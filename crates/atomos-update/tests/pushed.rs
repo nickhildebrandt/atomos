@@ -383,8 +383,9 @@ impl Receiving {
         }
     }
 
-    fn key(&self) -> PathBuf {
-        self.credentials.path().join(RECEIVER_KEY)
+    /// The credentials directory the receiver's key is among.
+    fn credentials(&self) -> PathBuf {
+        self.credentials.path().to_path_buf()
     }
 }
 
@@ -415,10 +416,14 @@ fn received_from<T: Send + 'static>(
     // end of it.
     let (accepted, administrators) = UnixStream::pair().expect("a pair");
     let updater = machine.updater();
-    let key = receiving.key();
+    let credentials = receiving.credentials();
     let receiver = std::thread::spawn(move || {
         let stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
-        received(&updater, &key, (stream, "an administrator's address"))
+        received(
+            &updater,
+            &credentials,
+            (stream, "an administrator's address"),
+        )
     });
     let credential = atomos_vault::administrator::admission::issued(
         issuer,
@@ -568,7 +573,7 @@ fn a_connection_that_says_nothing_is_refused_before_anything_of_the_machine_s_is
     let machine = Machine::new(None);
     std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
     let updater = machine.updater();
-    let key = PathBuf::from("/nonexistent/receiver.key");
+    let key = PathBuf::from("/nonexistent");
     // Gone without a word.
     let (accepted, client) = UnixStream::pair().expect("a pair");
     drop(client);
@@ -599,7 +604,7 @@ fn a_receiver_whose_machine_is_at_fault_fails() {
     // Admitted, and no writer listens on the free slot's socket.
     assert_eq!(push(&receiving), 1);
     // Its key not given.
-    std::fs::remove_file(receiving.key()).expect("taken away");
+    std::fs::remove_file(receiving.credentials().join(RECEIVER_KEY)).expect("taken away");
     assert_eq!(push(&receiving), 1);
     // A machine that runs from no slot: none is free.
     let receiving = Receiving::new();

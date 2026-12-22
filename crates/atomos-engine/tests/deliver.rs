@@ -1965,6 +1965,7 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
         common::policy_key()
             .private_pem()
             .expect("written")
+            .expose_secret()
             .as_bytes(),
     )
     .expect("written");

@@ -16,6 +16,9 @@ atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# Every key and passphrase it holds, in the one box: wiped when it goes and
+# never printed (decision 0156).
+atomos-secret = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
@@ -24,10 +27,6 @@ hex = { workspace = true }
 # 18; `ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
 thiserror = { workspace = true }
-# Keys wiped where they are held outside a box, by volatile writes the
-# compiler keeps (master prompt section 20); the box itself is
-# atomos-cryptography's (decision 0156).
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # The program Git asks for a passphrase, written so that starting it is never

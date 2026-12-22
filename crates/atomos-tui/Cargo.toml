@@ -9,17 +9,15 @@ rust-version.workspace = true
 description = "Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b)"
 
 [dependencies]
-# The box a secret typed is kept in, wiped when it goes and never printed:
-# the one secret type of atomos's own (decision 0156).
-atomos-cryptography = { workspace = true }
+# A secret typed at the terminal is held in the one box: wiped when it goes
+# and never printed (decision 0156).
+atomos-secret = { workspace = true }
 # A line read from its descriptor a byte at a time, so that nothing typed
 # waits in a buffer that is not wiped.
 atomos-syscall = { workspace = true }
 # The terminal's echo, turned off while a secret is typed: decision 0028.
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
-# What was typed, wiped when it goes: decision 0012.
-zeroize = { workspace = true }
 
 [lints]
 workspace = true

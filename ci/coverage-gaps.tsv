@@ -9,7 +9,7 @@ crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	82
 crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/main.rs	61
-crates/atomos-cli/src/material.rs	9
+crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	9
@@ -127,7 +127,7 @@ crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu.rs	135
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
-crates/atomos-tui/src/lib.rs	30
+crates/atomos-tui/src/lib.rs	29
 crates/atomos-vault/src/authority.rs	13
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

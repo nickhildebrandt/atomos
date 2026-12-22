@@ -39,12 +39,12 @@ pub struct Refused {
 /// configuration forbids it.
 pub fn response(
     identifier: u8,
-    secret: &secret::Bytes,
+    secret: &atomos_secret::Bytes,
     challenge: &[u8],
 ) -> Result<[u8; LENGTH], Refused> {
     let secret = secret.expose_secret();
     // The input holds the secret: in a box that wipes it when it goes.
-    let mut input = secret::bytes(&vec![0; 1 + secret.len() + challenge.len()]);
+    let mut input = atomos_secret::bytes(&vec![0; 1 + secret.len() + challenge.len()]);
     let bytes = input.expose_secret_mut();
     bytes[0] = identifier;
     bytes[1..=secret.len()].copy_from_slice(secret);
@@ -65,7 +65,7 @@ pub fn response(
 /// [`Refused`], as [`response`].
 pub fn verified(
     identifier: u8,
-    secret: &secret::Bytes,
+    secret: &atomos_secret::Bytes,
     challenge: &[u8],
     answer: &[u8],
 ) -> Result<bool, Refused> {
@@ -78,7 +78,6 @@ pub fn verified(
 #[cfg(test)]
 mod tests {
     use super::{LENGTH, response, verified};
-    use crate::secret;
 
     /// MD5 of the identifier 0x01, the secret `secret` and a challenge of
     /// sixteen bytes 0x00 to 0x0f, as Python's `hashlib` computes it.
@@ -87,20 +86,20 @@ mod tests {
     #[test]
     fn the_response_is_md5_of_the_identifier_the_secret_and_the_challenge() {
         let challenge: Vec<u8> = (0..16).collect();
-        let secret = secret::bytes(b"secret");
+        let secret = atomos_secret::bytes(b"secret");
         let answer = response(1, &secret, &challenge).expect("MD5");
         assert_eq!(answer.len(), LENGTH);
         // RFC 1321's own example, the digest of "abc", through the same
         // three parts: the identifier 'a', the secret "b", the challenge "c".
         assert_eq!(
-            hex::encode(response(b'a', &secret::bytes(b"b"), b"c").expect("MD5")),
+            hex::encode(response(b'a', &atomos_secret::bytes(b"b"), b"c").expect("MD5")),
             "900150983cd24fb0d6963f7d28e17f72"
         );
         assert_eq!(hex::encode(answer), KNOWN);
         assert!(verified(1, &secret, &challenge, &answer).expect("MD5"));
         // Another identifier, secret or challenge is another answer.
         assert!(!verified(2, &secret, &challenge, &answer).expect("MD5"));
-        assert!(!verified(1, &secret::bytes(b"Secret"), &challenge, &answer).expect("MD5"));
+        assert!(!verified(1, &atomos_secret::bytes(b"Secret"), &challenge, &answer).expect("MD5"));
         assert!(!verified(1, &secret, &challenge[1..], &answer).expect("MD5"));
         assert!(!verified(1, &secret, &challenge, &answer[1..]).expect("MD5"));
     }

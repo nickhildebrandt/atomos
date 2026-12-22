@@ -29,6 +29,9 @@ atomos-journal = { workspace = true }
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
 atomos-qemu = { workspace = true }
+# The sealed fixtures' seed and keys, held as the machine holds them:
+# wiped when they go and never printed (decision 0156).
+atomos-secret = { workspace = true }
 # Whose a port is, and a port held that refuses: a socket bound and never
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the

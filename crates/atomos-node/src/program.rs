@@ -34,10 +34,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::{secret, tls};
+use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_journal::Priority;
-use zeroize::Zeroizing;
 
 use crate::journal::Journal;
 use crate::journal::cursor::Cursor;
@@ -90,6 +89,15 @@ pub enum Error {
         /// Why.
         #[source]
         source: std::io::Error,
+    },
+    /// Its credential could not be read by the one reader of a credential.
+    #[error("{} cannot be read", path.display())]
+    Uncredentialed {
+        /// The credential's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_secret::credential::Error,
     },
     /// Its settings are not.
     #[error("{} is not the shipper's settings", path.display())]
@@ -145,7 +153,7 @@ impl Context {
     pub fn of_the_process() -> Self {
         Self {
             settings: PathBuf::from(settings::FILE),
-            credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
+            credentials: atomos_secret::credential::directory(),
             // systemd names one directory per `StateDirectory=` line, colon
             // apart; the unit names one.
             state: std::env::var_os("STATE_DIRECTORY").map(PathBuf::from),
@@ -710,11 +718,15 @@ pub fn started(context: &Context) -> Result<(Settings, tls::Certified, Machine, 
         .as_ref()
         .ok_or(Error::Ungiven("state directory"))?;
     let path = credentials.join(settings::CREDENTIAL);
-    // The chain and the key, in one file: the certificates read from it,
-    // and the key, which is held as a secret from here on.
-    // The key's copy as it was read is wiped as it goes: the secret's box
-    // holds it from here on.
-    let pem = secret::bytes(&Zeroizing::new(read(&path)?));
+    // The chain and the key, in one file, read by the one reader of a
+    // credential straight into a secret's box: the certificates read from
+    // it, and the key, which is held as a secret from here on.
+    let pem = atomos_secret::credential::bytes(Some(credentials), settings::CREDENTIAL).map_err(
+        |source| Error::Uncredentialed {
+            path: path.clone(),
+            source,
+        },
+    )?;
     let certified = tls::Certified::read(pem.expose_secret(), &pem)
         .map_err(|source| Error::Uncertified { path, source })?;
     let id = String::from_utf8_lossy(&read(&context.machine_id)?)

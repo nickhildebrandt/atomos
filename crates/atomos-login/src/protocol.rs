@@ -13,11 +13,11 @@
 
 use std::sync::LazyLock;
 
+use atomos_secret::SecretString;
 use atomos_varlink::message::{self, Message};
 use atomos_varlink::service::{Failure, Info};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use zeroize::Zeroizing;
 
 /// The interface's name.
 pub const INTERFACE: &str = "io.atomos.Login";
@@ -39,8 +39,9 @@ static INFO: LazyLock<Info> = LazyLock::new(|| Info {
     interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
 });
 
-/// A method of the interface, with what it was given.
-#[derive(Debug, PartialEq, Eq)]
+/// A method of the interface, with what it was given. It is compared by
+/// no `==`: an answer is a secret, compared by nothing but PAM.
+#[derive(Debug)]
 pub enum Method {
     /// `ListPeople`.
     ListPeople,
@@ -49,10 +50,10 @@ pub enum Method {
         /// The account, where one was named.
         account: Option<String>,
     },
-    /// `Answer`, with the answer, wiped when it goes.
+    /// `Answer`, with the answer, wiped when it goes and never printed.
     Answer {
         /// The answer to the last prompt.
-        answer: Zeroizing<String>,
+        answer: SecretString,
     },
     /// `Cancel`.
     Cancel,
@@ -64,7 +65,7 @@ pub enum Method {
 }
 
 /// A call: its method, and whether the client wants no reply.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Call {
     /// What is called.
     pub method: Method,
@@ -149,7 +150,7 @@ pub fn read(frame: &[u8]) -> Result<Call, Unreadable> {
             account: parameters.string("account", true).map_err(refused)?,
         },
         (INTERFACE, "Answer") => Method::Answer {
-            answer: Zeroizing::new(
+            answer: SecretString::from(
                 parameters
                     .string("answer", false)
                     .map_err(refused)?
@@ -328,6 +329,7 @@ pub fn write(reply: &Reply) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_secret::SecretString;
     use atomos_varlink::message::{self, Message};
     use atomos_varlink::service::Failure;
     use serde_json::{Map, Value, json};
@@ -339,6 +341,18 @@ mod tests {
 
     fn called(text: &str) -> Result<Call, Unreadable> {
         read(text.as_bytes())
+    }
+
+    /// What a test compares of a call: its form, with an answer's text
+    /// written out, which nothing but a test reads.
+    fn seen(call: &Result<Call, Unreadable>) -> String {
+        match call {
+            Ok(Call {
+                method: Method::Answer { answer },
+                oneway,
+            }) => format!("Answer({:?}), oneway: {oneway}", answer.expose_secret()),
+            other => format!("{other:?}"),
+        }
     }
 
     fn written(reply: &Reply) -> Value {
@@ -378,7 +392,7 @@ mod tests {
             (
                 r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"secret"}}"#,
                 Method::Answer {
-                    answer: zeroize::Zeroizing::new("secret".to_owned()),
+                    answer: SecretString::from("secret"),
                 },
             ),
             (r#"{"method":"io.atomos.Login.Cancel"}"#, Method::Cancel),
@@ -389,20 +403,28 @@ mod tests {
         ];
         for (text, method) in cases {
             assert_eq!(
-                called(text),
-                Ok(Call {
+                seen(&called(text)),
+                seen(&Ok(Call {
                     method,
                     oneway: false
-                }),
+                })),
                 "{text}"
             );
         }
         assert_eq!(
-            called(r#"{"method":"io.atomos.Login.Cancel","oneway":true}"#),
-            Ok(Call {
+            seen(&called(
+                r#"{"method":"io.atomos.Login.Cancel","oneway":true}"#
+            )),
+            seen(&Ok(Call {
                 method: Method::Cancel,
                 oneway: true
-            })
+            }))
+        );
+        assert_eq!(
+            seen(&called(
+                r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"typed"}}"#
+            )),
+            "Answer(\"typed\"), oneway: false"
         );
     }
 
@@ -470,14 +492,18 @@ mod tests {
             r#"{"method":"io.atomos.Login.Cancel","parameters":[]}"#,
             r#"{"method":"io.atomos.Login.Cancel","oneway":"yes"}"#,
         ] {
-            assert_eq!(called(text), Err(Unreadable::Malformed), "{text}");
+            assert_eq!(called(text).err(), Some(Unreadable::Malformed), "{text}");
         }
     }
 
     #[test]
     fn a_call_the_daemon_does_not_take_is_answered_with_varlink_s_errors() {
         let refused = |text: &str, failure: Failure| {
-            assert_eq!(called(text), Err(Unreadable::Refused(failure)), "{text}");
+            assert_eq!(
+                called(text).err(),
+                Some(Unreadable::Refused(failure)),
+                "{text}"
+            );
         };
         let invalid = |name: &str| Failure::InvalidParameter(name.to_owned());
         refused(
@@ -633,7 +659,10 @@ mod tests {
         fn any_account_is_carried_whole(account in "\\PC{0,40}") {
             let frame = sent("Begin", &json!({"account": account}));
             let read = read(&frame);
-            proptest::prop_assert_eq!(read, Ok(Call { method: Method::Begin { account: Some(account) }, oneway: false }));
+            proptest::prop_assert_eq!(
+                seen(&read),
+                seen(&Ok(Call { method: Method::Begin { account: Some(account) }, oneway: false }))
+            );
         }
     }
 }

@@ -13,7 +13,7 @@ openssl	policy	Debian's OpenSSL, the one implementation of atomos's cryptography
 openssl-sys	policy	the binding's C declarations, linking libssl3t64
 openssl-macros	policy	the binding's own macros
 foreign-types	policy	the binding's ownership of OpenSSL's objects
-zeroize	memory	memory wiped when a secret goes: what atomos-cryptography's SecretBox is built on (decision 0156)
+zeroize	memory	memory wiped when a secret goes: what atomos-secret's SecretBox is built on (decision 0156)
 getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases
 fastrand	non-security	tempfile's names
 rand	non-security	proptest's cases

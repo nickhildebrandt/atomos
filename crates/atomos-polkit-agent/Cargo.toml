@@ -32,6 +32,9 @@ atomos-peer = { workspace = true }
 # The helper's protocol, a request judged, the identities named, a process
 # placed and the conversation, without a screen.
 atomos-polkit-agent-model = { workspace = true }
+# The line written to the helper -- the answer to its prompt, a password --
+# wiped when it goes and never printed (decision 0156).
+atomos-secret = { workspace = true }
 # The agent's own user, which polkitd registers it for.
 atomos-syscall = { workspace = true }
 # The signals that end the agent.
@@ -42,8 +45,6 @@ glib = { workspace = true }
 glib-unix = { workspace = true }
 gtk = { workspace = true }
 thiserror = { workspace = true }
-# An answer cleared from memory once it is written to the helper.
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # The headless display, the harness, the reference pictures and the

@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 use atomos_config::schema::Config;
 use atomos_cryptography::random;
 use atomos_modulekit::material::Generated;
-use zeroize::Zeroizing;
+use atomos_secret::{SecretBox, SecretString};
 
 /// What the material of one thing is called.
 ///
@@ -77,7 +77,7 @@ pub struct Pair {
     /// The `authorized_keys` line, without a newline.
     public: String,
     /// The OpenSSH private key file, exactly as it will be written.
-    private: Zeroizing<String>,
+    private: SecretString,
 }
 
 impl std::fmt::Debug for Pair {
@@ -107,7 +107,7 @@ impl Pair {
     /// rather than an ordinary call.
     #[must_use]
     pub fn private(&self) -> &str {
-        &self.private
+        self.private.expose_secret()
     }
 }
 
@@ -122,7 +122,7 @@ pub struct Material {
 ///
 /// Only the private half, because the public one is derivable from it: two
 /// files that could disagree are two files that eventually do.
-pub type Given = BTreeMap<String, Zeroizing<String>>;
+pub type Given = BTreeMap<String, SecretString>;
 
 impl Material {
     /// Everything this configuration asks a build to produce.
@@ -175,7 +175,7 @@ impl Material {
             let pair = match (given.get(&want.name), want.kind) {
                 (Some(private), Kind::Ssh) => kept(&want.name, private)?,
                 (Some(private), Kind::WireGuard) => {
-                    WireGuardPair::kept(&want.name, private)?.into()
+                    WireGuardPair::kept(&want.name, private.expose_secret())?.into()
                 }
                 (None, kind) => {
                     fresh.push(want.name.clone());
@@ -223,8 +223,8 @@ impl Material {
 }
 
 /// A pair from a private key the operator already had.
-fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
-    let public = openssh::public_of(private.as_str()).map_err(|error| Error::NotAKey {
+fn kept(name: &str, private: &SecretString) -> Result<Pair, Error> {
+    let public = openssh::public_of(private.expose_secret()).map_err(|error| Error::NotAKey {
         name: name.to_owned(),
         why: atomos_error::said(&error),
     })?;
@@ -244,7 +244,7 @@ fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
 ///
 /// [`Error::NotAKey`] where `private` is no OpenSSH ed25519 key file.
 pub fn public_half(name: &str, private: &str) -> Result<String, Error> {
-    Ok(kept(name, &Zeroizing::new(private.to_owned()))?.public)
+    Ok(kept(name, &SecretString::from(private))?.public)
 }
 
 /// A pair nobody has seen before: an account's (Q-250), or the key a
@@ -266,15 +266,17 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
         }
     }
     let key = openssl::pkey::PKey::generate_ed25519().map_err(unusable("making an ed25519 key"))?;
-    let seed = Zeroizing::new(
+    let raw = SecretBox::new(Box::new(
         key.raw_private_key()
             .map_err(unusable("reading an ed25519 key's seed"))?,
-    );
+    ));
     let public = key
         .raw_public_key()
         .map_err(unusable("reading an ed25519 key's public half"))?;
+    // The seed read where OpenSSL's copy is, never copied out of the buffer
+    // that is wiped.
     let (Ok(seed), Ok(public)) = (
-        <[u8; 32]>::try_from(seed.as_slice()),
+        <&[u8; 32]>::try_from(raw.expose_secret().as_slice()),
         <[u8; 32]>::try_from(public.as_slice()),
     ) else {
         return Err(Error::Unusable {
@@ -282,13 +284,12 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
             errno: String::new(),
         });
     };
-    let seed = Zeroizing::new(seed);
     let mut check = [0u8; 4];
     let filled = random::private(&mut check).map_err(|error| error.why);
     filled.map_err(unusable("randomness for a key file"))?;
     Ok(Pair {
         public: openssh::public(&public, comment),
-        private: openssh::private(&seed, &public, comment, check),
+        private: openssh::private(seed, &public, comment, check),
     })
 }
 
@@ -297,7 +298,7 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
 /// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
 /// `ssh-keygen` in the tests.
 mod openssh {
-    use zeroize::Zeroizing;
+    use atomos_secret::{SecretBox, SecretString};
 
     /// Why a private key file does not read.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -359,38 +360,57 @@ mod openssh {
 
     /// The private key file, unencrypted: the public blob, then the private
     /// section -- two copies of one check number, the key, its comment, and
-    /// padding to a block of eight.
+    /// padding to a block of eight. Every buffer that holds the key is made
+    /// as long as all it will hold, so that none grows and leaves a copy
+    /// behind unwiped.
     pub(super) fn private(
         seed: &[u8; 32],
         public: &[u8; 32],
         comment: &str,
         check: [u8; 4],
-    ) -> Zeroizing<String> {
-        let mut section = Zeroizing::new(Vec::new());
+    ) -> SecretString {
+        // The check numbers, the type, the public point, the seed and the
+        // point, the comment, each string after its length, and at most
+        // seven bytes of padding.
+        let section_length = 8 + (4 + TYPE.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
+        let mut section_kept = SecretBox::new(Box::new(Vec::with_capacity(section_length)));
+        let section = section_kept.expose_secret_mut();
         section.extend_from_slice(&check);
         section.extend_from_slice(&check);
-        string(&mut section, TYPE.as_bytes());
-        string(&mut section, public);
-        let mut both = Zeroizing::new(seed.to_vec());
-        both.extend_from_slice(public);
-        string(&mut section, &both);
-        string(&mut section, comment.as_bytes());
+        string(section, TYPE.as_bytes());
+        string(section, public);
+        let mut both = SecretBox::new(Box::new(Vec::with_capacity(64)));
+        both.expose_secret_mut().extend_from_slice(seed);
+        both.expose_secret_mut().extend_from_slice(public);
+        string(section, both.expose_secret());
+        string(section, comment.as_bytes());
         let mut pad = 1u8;
         while section.len() % 8 != 0 {
             section.push(pad);
             pad += 1;
         }
 
-        let mut file = Zeroizing::new(MAGIC.to_vec());
-        string(&mut file, b"none");
-        string(&mut file, b"none");
-        string(&mut file, b"");
+        // The magic, the cipher, the derivation and its options, the count,
+        // the public blob and the section, each string after its length.
+        let blob_length = (4 + TYPE.len()) + (4 + 32);
+        let file_length =
+            MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob_length) + (4 + section_length);
+        let mut file_kept = SecretBox::new(Box::new(Vec::with_capacity(file_length)));
+        let file = file_kept.expose_secret_mut();
+        file.extend_from_slice(MAGIC);
+        string(file, b"none");
+        string(file, b"none");
+        string(file, b"");
         file.extend_from_slice(&1u32.to_be_bytes());
-        string(&mut file, &blob(public));
-        string(&mut file, &section);
+        string(file, &blob(public));
+        string(file, section);
 
-        let encoded = Zeroizing::new(atomos_cryptography::base64::encode(&file));
-        let mut out = Zeroizing::new(String::with_capacity(encoded.len() + 80));
+        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(file));
+        let encoded = encoded_kept.expose_secret();
+        // The armour's lines, and a line break after each of 70 characters.
+        let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
+        let mut out_kept = SecretBox::new(Box::new(String::with_capacity(out_length)));
+        let out = out_kept.expose_secret_mut();
         out.push_str(BEGIN);
         out.push('\n');
         for line in encoded.as_bytes().chunks(70) {
@@ -399,7 +419,7 @@ mod openssh {
         }
         out.push_str(END);
         out.push('\n');
-        out
+        SecretString::from(std::mem::take(out))
     }
 
     /// The `authorized_keys` line of the private key file `text`, of any
@@ -412,10 +432,13 @@ mod openssh {
             .and_then(|rest| rest.strip_suffix(END))
             .ok_or(Error::NotAKeyFile)?;
         let joined: String = body.split_whitespace().collect();
-        let file = Zeroizing::new(
+        let file = SecretBox::new(Box::new(
             atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
-        );
-        let mut at = file.strip_prefix(MAGIC).ok_or(Error::NotOpenSsh)?;
+        ));
+        let mut at = file
+            .expose_secret()
+            .strip_prefix(MAGIC)
+            .ok_or(Error::NotOpenSsh)?;
         let cipher = take(&mut at)?;
         take(&mut at)?;
         take(&mut at)?;
@@ -505,7 +528,7 @@ pub enum Error {
 /// base64.
 pub struct WireGuardPair {
     /// The private half, as `wg genkey` prints one.
-    private: Zeroizing<String>,
+    private: SecretString,
     /// The public half, as `wg pubkey` prints one.
     public: String,
 }
@@ -530,19 +553,21 @@ impl WireGuardPair {
     ///
     /// [`Error::Unusable`] if the machine cannot produce randomness.
     pub fn made() -> Result<Self, Error> {
-        let mut secret = Zeroizing::new([0u8; 32]);
-        random::private(secret.as_mut_slice()).map_err(|error| Error::Unusable {
+        let mut secret = atomos_secret::Key::default();
+        random::private(secret.expose_secret_mut()).map_err(|error| Error::Unusable {
             what: "randomness for a WireGuard key",
             errno: error.why.to_string(),
         })?;
-        clamped(&mut secret);
-        let public = public_of(&secret).map_err(|error| Error::Unusable {
+        clamped(secret.expose_secret_mut());
+        let public = public_of(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
-            private: Zeroizing::new(atomos_cryptography::base64::encode(secret.as_slice())),
+            private: SecretString::from(atomos_cryptography::base64::encode(
+                secret.expose_secret(),
+            )),
         })
     }
 
@@ -556,17 +581,19 @@ impl WireGuardPair {
     ///
     /// [`Error::Unusable`] where OpenSSL could not multiply the base point.
     pub fn the_tests(network: &str) -> Result<Self, Error> {
-        let mut secret = Zeroizing::new(atomos_cryptography::digest::sha256(
+        let mut secret = atomos_secret::Key::new(Box::new(atomos_cryptography::digest::sha256(
             format!("atomos test device: {network}").as_bytes(),
-        ));
-        clamped(&mut secret);
-        let public = public_of(&secret).map_err(|error| Error::Unusable {
+        )));
+        clamped(secret.expose_secret_mut());
+        let public = public_of(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of the test's own WireGuard key",
             errno: atomos_error::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
-            private: Zeroizing::new(atomos_cryptography::base64::encode(secret.as_slice())),
+            private: SecretString::from(atomos_cryptography::base64::encode(
+                secret.expose_secret(),
+            )),
         })
     }
 
@@ -580,7 +607,7 @@ impl WireGuardPair {
     /// server's; the person, for a peer's.
     #[must_use]
     pub fn private(&self) -> &str {
-        &self.private
+        self.private.expose_secret()
     }
 
     /// A pair from a private half the operator already had, as `wg genkey`
@@ -597,17 +624,15 @@ impl WireGuardPair {
         };
         let decoded = atomos_cryptography::base64::decode_secret(private.trim())
             .map_err(|_| not_a_key("not base64, as `wg genkey` writes a key"))?;
-        let secret = Zeroizing::new(
-            <[u8; 32]>::try_from(decoded.expose_secret())
-                .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?,
-        );
-        let public = public_of(&secret).map_err(|error| Error::Unusable {
+        let secret = <&[u8; 32]>::try_from(decoded.expose_secret())
+            .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?;
+        let public = public_of(secret).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
-            private: Zeroizing::new(private.trim().to_owned()),
+            private: SecretString::from(private.trim()),
         })
     }
 }
@@ -615,9 +640,10 @@ impl WireGuardPair {
 impl From<WireGuardPair> for Pair {
     /// Kept as `wg` keeps one: the private half on a line of its own.
     fn from(pair: WireGuardPair) -> Self {
+        let private = pair.private.expose_secret();
         Self {
             public: pair.public,
-            private: Zeroizing::new(format!("{}\n", pair.private.as_str())),
+            private: SecretString::from([private, "\n"].concat()),
         }
     }
 }

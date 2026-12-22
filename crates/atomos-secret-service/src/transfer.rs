@@ -19,10 +19,10 @@
 //! unique name the bus gives it, or the connection to the provider's own
 //! socket. Nobody else may use it, and it closes when its opener leaves.
 
-use atomos_cryptography::secret::{Bytes, SecretBox, bytes};
 use atomos_cryptography::secret_service::{ALGORITHM, Exchange, IV, TransferKey};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_secret::{Bytes, SecretBox, bytes};
 
 /// The algorithm that sends a secret as it is.
 pub const PLAIN: &str = "plain";

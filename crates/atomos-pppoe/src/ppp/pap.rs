@@ -16,12 +16,26 @@ pub mod code {
 }
 
 /// What an Authenticate-Request says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Request<'a> {
     /// The account (the Peer-ID).
     pub account: &'a [u8],
     /// The password.
     pub password: &'a [u8],
+}
+
+/// The account and the password's length: never the password, which a
+/// request carries in the clear (RFC 1334 section 2.2.1) and a failed test
+/// or a log line would print (CONTRIBUTING §5d rule 48).
+impl std::fmt::Debug for Request<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "Request {{ account: {:?}, password: {} bytes withheld }}",
+            self.account,
+            self.password.len()
+        )
+    }
 }
 
 /// A PAP packet's data that cannot be read.
@@ -114,6 +128,23 @@ mod tests {
     use proptest::num::u8 as byte;
 
     use super::{Error, Request, message, read, write, write_message};
+
+    #[test]
+    fn a_request_is_never_printed_with_its_password() {
+        // Requirement: a password is never printed (decision 0156).
+        // Technique: error guessing on Debug; oracle: the password is in
+        // neither printing, the account and the password's length are.
+        let request = Request {
+            account: b"me",
+            password: b"hunter2",
+        };
+        for printed in [format!("{request:?}"), format!("{request:#?}")] {
+            assert_eq!(
+                printed,
+                "Request { account: [109, 101], password: 7 bytes withheld }"
+            );
+        }
+    }
 
     #[test]
     fn a_request_whose_fields_do_not_fit_is_refused() {

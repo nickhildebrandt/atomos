@@ -29,7 +29,7 @@ const DOMAIN: &str = "office.example.com";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
 fn key() -> Key {
-    Key::new(KEY_NAME, &atomos_cryptography::secret::bytes(SECRET)).expect("a key")
+    Key::new(KEY_NAME, &atomos_secret::bytes(SECRET)).expect("a key")
 }
 
 fn now() -> u64 {
@@ -154,7 +154,7 @@ fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
         digested.extend_from_slice(&FUDGE.to_be_bytes());
         digested.extend_from_slice(&error.to_be_bytes());
         digested.extend_from_slice(&0u16.to_be_bytes());
-        atomos_cryptography::mac::Key::new(&atomos_cryptography::secret::bytes(SECRET))
+        atomos_cryptography::mac::Key::new(&atomos_secret::bytes(SECRET))
             .expect("a key")
             .sign(&digested)
             .expect("signed")
@@ -398,11 +398,7 @@ fn an_answer_signed_too_long_ago_is_not_believed() {
 #[test]
 fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     let (server, listening) = serve_dns(|request| answer(request, 0, 0, signature(request).time));
-    let other = Key::new(
-        "someone-else.example.net",
-        &atomos_cryptography::secret::bytes(SECRET),
-    )
-    .expect("a key");
+    let other = Key::new("someone-else.example.net", &atomos_secret::bytes(SECRET)).expect("a key");
     // The server here signs with KEY_NAME whatever the request was signed
     // with; the answer is then one the other key did not sign.
     let request_mac = {

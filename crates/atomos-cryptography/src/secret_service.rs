@@ -32,15 +32,15 @@
 //! keep out: it routes every message by the sender's unique name, which no
 //! client chooses.
 
+use atomos_secret::SecretBox;
+use atomos_secret::Zeroize;
 use openssl::bn::BigNum;
 use openssl::cipher::Cipher;
 use openssl::cipher_ctx::CipherCtx;
 use openssl::derive::Deriver;
 use openssl::dh::Dh;
 use openssl::pkey::{PKey, Private};
-use zeroize::Zeroize;
 
-use crate::secret::SecretBox;
 use crate::{derive, random};
 
 /// The algorithm's name, as a client asks for it in `OpenSession`.

@@ -121,10 +121,10 @@ fn reached(config: &Config, network: &str, joined: String) -> Vec<String> {
 
 /// What a device's file says it joins with, read back (Q-159): what the
 /// prober needs to stand where the device does, as the device would.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Joining {
-    /// The device's private half.
-    pub private: String,
+    /// The device's private half, wiped when it goes and never printed.
+    pub private: atomos_secret::SecretString,
     /// Its address on the network, without a prefix.
     pub address: String,
     /// The machine's public half.
@@ -133,6 +133,26 @@ pub struct Joining {
     pub port: u16,
     /// What goes through the tunnel: the network, or everything.
     pub allowed: String,
+}
+
+impl Joining {
+    /// Its address, private half, the machine's public half, the port and
+    /// what goes through, tab-separated: the fields of the line the prober
+    /// is handed for a device (Q-159), made to their length.
+    #[must_use]
+    pub fn handed(&self) -> atomos_secret::SecretString {
+        let port = self.port.to_string();
+        atomos_secret::SecretString::from(
+            [
+                self.address.as_str(),
+                self.private.expose_secret(),
+                &self.server,
+                &port,
+                &self.allowed,
+            ]
+            .join("\t"),
+        )
+    }
 }
 
 /// What a device's file lacks of what joining takes.
@@ -179,7 +199,7 @@ pub fn read(file: &str) -> Result<Joining, Error> {
         .ok_or(Error::Portless)?;
     let address = field("[Interface]", "Address")?;
     Ok(Joining {
-        private: field("[Interface]", "PrivateKey")?.to_owned(),
+        private: field("[Interface]", "PrivateKey")?.into(),
         address: address
             .split_once('/')
             .map_or(address, |(address, _)| address)
@@ -285,16 +305,36 @@ mod tests {
             "{through}"
         );
         // Read back as it was written.
+        let Joining {
+            private,
+            address,
+            server,
+            port,
+            allowed,
+        } = read(&written).expect("read back");
         assert_eq!(
-            read(&written),
-            Ok(Joining {
-                private: "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=".to_owned(),
-                address: "10.99.0.2".to_owned(),
-                server: "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=".to_owned(),
-                port: 51821,
-                allowed: "10.99.0.0/24".to_owned(),
-            })
+            private.expose_secret(),
+            "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE="
         );
+        assert_eq!(
+            (address.as_str(), server.as_str(), port, allowed.as_str()),
+            (
+                "10.99.0.2",
+                "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+                51821,
+                "10.99.0.0/24"
+            )
+        );
+        // Handed to the prober as one line of its fields.
+        assert_eq!(
+            read(&written).expect("read back").handed().expose_secret(),
+            "10.99.0.2\tcGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\t\
+             c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t51821\t10.99.0.0/24"
+        );
+        // Decision 0074: the private half is never printed with the rest.
+        let printed = format!("{:?}", read(&written).expect("read back"));
+        assert!(printed.contains("10.99.0.2"), "{printed}");
+        assert!(!printed.contains("cGVlcidz"), "{printed}");
         // A whole tunnel: everything, and names asked of the machine.
         let whole = on(
             &PROJECT.replace(
@@ -330,22 +370,25 @@ mod tests {
             read(JOINS).map(|joining| joining.address).as_deref(),
             Ok("10.99.0.2")
         );
-        let refused = read(&JOINS.replace("Endpoint", "Nowhere"));
+        let refused = read(&JOINS.replace("Endpoint", "Nowhere")).err();
         assert_eq!(
             refused,
-            Err(Error::Missing {
+            Some(Error::Missing {
                 section: "[Peer]",
                 key: "Endpoint"
             })
         );
         assert_eq!(
-            refused.map_err(|error| error.to_string()),
-            Err("no Endpoint in its [Peer]".to_owned())
+            refused.map(|error| error.to_string()),
+            Some("no Endpoint in its [Peer]".to_owned())
         );
-        assert_eq!(read(&JOINS.replace(":51821", "")), Err(Error::Portless));
         assert_eq!(
-            read(&JOINS.replace(":51821", ":port")),
-            Err(Error::Portless)
+            read(&JOINS.replace(":51821", "")).err(),
+            Some(Error::Portless)
+        );
+        assert_eq!(
+            read(&JOINS.replace(":51821", ":port")).err(),
+            Some(Error::Portless)
         );
         assert_eq!(Error::Portless.to_string(), "an endpoint without a port");
     }

@@ -1047,7 +1047,9 @@ fn the_key_is_its_credential_s_line_and_nothing_a_query_would_change() {
     let path = directory.path().join(atomos_location::CREDENTIAL);
     let with = |key: &str| {
         std::fs::write(&path, key).expect("the key");
-        credential(Some(directory.path())).map_err(|unkeyed| said(&unkeyed))
+        credential(Some(directory.path()))
+            .map(|key| key.expose_secret().to_owned())
+            .map_err(|unkeyed| said(&unkeyed))
     };
     assert_eq!(with("AIza-Sy_0\n"), Ok("AIza-Sy_0".to_owned()));
     assert_eq!(with("plain"), Ok("plain".to_owned()));
@@ -1068,8 +1070,8 @@ fn the_key_is_its_credential_s_line_and_nothing_a_query_would_change() {
         "{unread}"
     );
     assert_eq!(
-        credential(None).map_err(|unkeyed| said(&unkeyed)),
-        Err("the service is asked with a key, and systemd handed no credential key".to_owned())
+        credential(None).err().map(|unkeyed| said(&unkeyed)),
+        Some("the service is asked with a key, and systemd handed no credential key".to_owned())
     );
 }
 

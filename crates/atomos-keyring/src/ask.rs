@@ -15,8 +15,7 @@ use std::io;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::secret::SecretBox;
-use zeroize::Zeroizing;
+use atomos_secret::SecretBox;
 
 /// Where systemd's password agents look for questions.
 pub(crate) const QUESTIONS: &str = "/run/systemd/ask-password";
@@ -78,9 +77,10 @@ pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> io::Result
     fs::write(&written, question)?;
     fs::rename(&written, &asking.question)?;
 
-    let mut answer = Zeroizing::new(vec![0u8; LONGEST + 1]);
+    let mut kept = SecretBox::new(vec![0u8; LONGEST + 1].into_boxed_slice());
+    let answer = kept.expose_secret_mut();
     loop {
-        let read = socket.recv(&mut answer)?;
+        let read = socket.recv(answer)?;
         match answer.get(..read) {
             Some([b'+', passphrases @ ..]) if read <= LONGEST => {
                 // One or more, each ended by a NUL, as systemd's agents send

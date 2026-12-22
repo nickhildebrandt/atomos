@@ -28,6 +28,8 @@
 //! `g_strescape`, and the agent library reads it with `g_strcompress`;
 //! [`unescaped`] is that reading.
 
+use atomos_secret::Bytes;
+
 /// Where polkit's socket-activated helper listens on a machine.
 pub const SOCKET: &str = "/run/polkit/agent-helper.socket";
 
@@ -130,14 +132,15 @@ pub fn opening(account: &str, cookie: &str) -> Result<Vec<u8>, Unwritable> {
     Ok(written)
 }
 
-/// The line that answers a prompt.
+/// The line that answers a prompt, a secret: wiped when it goes and never
+/// printed, in the buffer it was written into.
 ///
 /// # Errors
 ///
 /// [`Unwritable`] where `text` holds a line break or a NUL, or is longer
 /// than [`ANSWER_LIMIT`]. An empty answer is one PAM may be given.
-pub fn answer(text: &str) -> Result<Vec<u8>, Unwritable> {
-    checked(text, ANSWER_LIMIT)
+pub fn answer(text: &str) -> Result<Bytes, Unwritable> {
+    checked(text, ANSWER_LIMIT).map(Bytes::from)
 }
 
 /// `text` and a newline, where it holds no line break or NUL and is at
@@ -428,17 +431,21 @@ mod tests {
 
     #[test]
     fn an_answer_the_helper_would_cut_or_split_is_refused() {
-        assert_eq!(answer("secret"), Ok(b"secret\n".to_vec()));
-        assert_eq!(answer(""), Ok(b"\n".to_vec()));
-        assert_eq!(answer("se\ncret"), Err(Unwritable::Break));
-        assert_eq!(answer("se\0cret"), Err(Unwritable::Break));
+        let written = |text: &str| answer(text).map(|line| line.expose_secret().to_vec());
+        assert_eq!(written("secret"), Ok(b"secret\n".to_vec()));
+        assert_eq!(written(""), Ok(b"\n".to_vec()));
+        assert_eq!(answer("se\ncret").err(), Some(Unwritable::Break));
+        assert_eq!(answer("se\0cret").err(), Some(Unwritable::Break));
         assert!(answer(&"a".repeat(ANSWER_LIMIT)).is_ok());
         assert_eq!(
-            answer(&"a".repeat(ANSWER_LIMIT + 1)),
-            Err(Unwritable::TooLong)
+            answer(&"a".repeat(ANSWER_LIMIT + 1)).err(),
+            Some(Unwritable::TooLong)
         );
         // Bytes, not characters: 128 four-byte characters are 512 bytes.
-        assert_eq!(answer(&"\u{1f511}".repeat(128)), Err(Unwritable::TooLong));
+        assert_eq!(
+            answer(&"\u{1f511}".repeat(128)).err(),
+            Some(Unwritable::TooLong)
+        );
     }
 
     #[test]
@@ -521,6 +528,7 @@ mod tests {
         fn an_answer_written_is_one_line_the_helper_reads_whole(text in "\\PC{0,200}") {
             match answer(&text) {
                 Ok(line) => {
+                    let line = line.expose_secret();
                     prop_assert_eq!(line.last(), Some(&b'\n'));
                     prop_assert!(!line[..line.len() - 1].contains(&b'\n'));
                     prop_assert!(line.len() <= ANSWER_LIMIT + 1);

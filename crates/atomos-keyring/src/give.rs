@@ -22,9 +22,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;

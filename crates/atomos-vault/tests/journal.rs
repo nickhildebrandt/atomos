@@ -653,7 +653,7 @@ fn what_an_epoch_and_a_file_cost_the_verifier() {
     use std::time::Instant;
 
     use atomos_cryptography::fsprg::{MasterKey, SECURITY};
-    use atomos_cryptography::{mac, policy, secret};
+    use atomos_cryptography::{mac, policy};
 
     let key = VerificationKey::read(sealed::VERIFICATION_KEY).expect("the fixtures' key");
     let started = Instant::now();
@@ -673,7 +673,7 @@ fn what_an_epoch_and_a_file_cost_the_verifier() {
         .step_by(2)
         .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).expect("hexadecimal"))
         .collect();
-    let seed = secret::bytes(&seed);
+    let seed = atomos_secret::bytes(&seed);
     let mut state = MasterKey::generated(&seed, SECURITY)
         .expect("a master key")
         .seek(0, &seed)
@@ -682,7 +682,7 @@ fn what_an_epoch_and_a_file_cost_the_verifier() {
     let started = Instant::now();
     for _ in 0..epochs_measured {
         state.evolve().expect("evolved");
-        let key = state.key(secret::KEY, 0).expect("a key");
+        let key = state.key(atomos_secret::KEY, 0).expect("a key");
         let _ = mac::Key::of(&key, &policy::JOURNAL_SEAL)
             .expect("a MAC key")
             .sign(&[0; 64])

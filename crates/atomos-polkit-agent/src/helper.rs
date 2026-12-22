@@ -14,8 +14,10 @@ use std::cell::RefCell;
 use std::path::Path;
 
 use atomos_polkit_agent_model::helper::{self, Lines, Said, Unwritable};
+use atomos_secret::Bytes;
 use gio::prelude::*;
-use zeroize::Zeroizing;
+
+use crate::fault;
 
 /// How much is read at once.
 const READ: usize = 1024;
@@ -28,10 +30,10 @@ pub enum Error {
     Opening(#[source] Unwritable),
     /// The socket could not be connected to.
     #[error("the authentication helper could not be reached")]
-    Unreached(#[source] glib::Error),
+    Unreached(#[source] std::io::Error),
     /// A line could not be written.
     #[error("the authentication helper could not be written to")]
-    Unwritten(#[source] glib::Error),
+    Unwritten(#[source] std::io::Error),
 }
 
 /// Why the helper's lines ended without its last word.
@@ -42,7 +44,7 @@ pub enum Lost {
     Closed,
     /// The connection could not be read.
     #[error("the authentication helper could not be read")]
-    Unread(#[source] glib::Error),
+    Unread(#[source] std::io::Error),
     /// The helper said a line that does not read.
     #[error("the authentication helper said what does not read")]
     Unreadable(#[source] helper::Error),
@@ -70,12 +72,12 @@ impl Conversation {
         let stream = gio::SocketClient::new()
             .connect_future(&address)
             .await
-            .map_err(Error::Unreached)?;
+            .map_err(|error| Error::Unreached(fault::from_glib(&error)))?;
         let conversation = Self {
             stream,
             reading: RefCell::new(None),
         };
-        conversation.write(Zeroizing::new(opening)).await?;
+        conversation.write(Bytes::from(opening)).await?;
         Ok(conversation)
     }
 
@@ -88,12 +90,14 @@ impl Conversation {
             let mut lines = Lines::default();
             let mut buffer = vec![0_u8; READ];
             loop {
-                let (returned, count) =
-                    match input.read_future(buffer, glib::Priority::DEFAULT).await {
-                        Ok((_, 0)) => return said(Err(Lost::Closed)),
-                        Ok(read) => read,
-                        Err((_, error)) => return said(Err(Lost::Unread(error))),
-                    };
+                let (returned, count) = match input
+                    .read_future(buffer, glib::Priority::DEFAULT)
+                    .await
+                {
+                    Ok((_, 0)) => return said(Err(Lost::Closed)),
+                    Ok(read) => read,
+                    Err((_, error)) => return said(Err(Lost::Unread(fault::from_glib(&error)))),
+                };
                 for line in lines.read(&returned[..count]) {
                     let line = match line {
                         Ok(line) => line,
@@ -117,13 +121,13 @@ impl Conversation {
     /// # Errors
     ///
     /// [`Error::Unwritten`] where the connection cannot be written to.
-    pub async fn write(&self, line: Zeroizing<Vec<u8>>) -> Result<(), Error> {
+    pub async fn write(&self, line: Bytes) -> Result<(), Error> {
         self.stream
             .output_stream()
-            .write_all_future(line, glib::Priority::DEFAULT)
+            .write_all_future(Lent(line), glib::Priority::DEFAULT)
             .await
             .map(drop)
-            .map_err(|(_, error)| Error::Unwritten(error))
+            .map_err(|(_, error)| Error::Unwritten(fault::from_glib(&error)))
     }
 
     /// Closes the conversation: the reading stops, and the helper sees the
@@ -140,5 +144,15 @@ impl Drop for Conversation {
     /// A conversation let go is closed.
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+/// A line lent to GIO for the length of one write: GIO reads it in place
+/// and hands it back, and it is wiped when it goes.
+struct Lent(Bytes);
+
+impl AsRef<[u8]> for Lent {
+    fn as_ref(&self) -> &[u8] {
+        self.0.expose_secret()
     }
 }

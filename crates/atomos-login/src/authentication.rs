@@ -36,8 +36,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::time::Duration;
 
+use atomos_secret::{Bytes, SecretString};
 use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
-use zeroize::Zeroizing;
 
 use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
@@ -135,7 +135,7 @@ struct Bridge {
     /// Where the steps go.
     events: Sender<Event>,
     /// Where the answers come from.
-    answers: Receiver<Zeroizing<String>>,
+    answers: Receiver<SecretString>,
     /// How long an answer is waited for.
     within: Duration,
     /// Whether a round has failed: every later one fails too.
@@ -186,10 +186,8 @@ impl Bridge {
                 },
             };
             self.events.send(asked).ok()?;
-            let mut answer = self.answers.recv_timeout(self.within).ok()?;
-            answers.push(Some(Zeroizing::new(
-                std::mem::take(&mut *answer).into_bytes(),
-            )));
+            let answer = self.answers.recv_timeout(self.within).ok()?;
+            answers.push(Some(Bytes::from(answer)));
         }
         Some(answers)
     }
@@ -199,7 +197,7 @@ impl Bridge {
 #[derive(Debug)]
 pub struct Authentication {
     /// Where the answers go; dropped, it abandons the conversation.
-    answers: SyncSender<Zeroizing<String>>,
+    answers: SyncSender<SecretString>,
     /// Where the steps come from.
     events: Receiver<Event>,
 }
@@ -270,7 +268,7 @@ impl Authentication {
     /// Hands the transaction the answer to its prompt; `false` where it
     /// no longer waits for one.
     #[must_use]
-    pub fn answer(&self, answer: Zeroizing<String>) -> bool {
+    pub fn answer(&self, answer: SecretString) -> bool {
         self.answers.try_send(answer).is_ok()
     }
 }
@@ -288,7 +286,7 @@ struct Asked<'a> {
 /// The transaction, on its own thread, to its end.
 fn transact(
     asked: &Asked<'_>,
-    answers: Receiver<Zeroizing<String>>,
+    answers: Receiver<SecretString>,
     events: &Sender<Event>,
     within: Duration,
 ) {
@@ -350,8 +348,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_secret::SecretString;
     use atomos_syscall::pam::{Conversation as _, Message, Status, Style};
-    use zeroize::Zeroizing;
 
     use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account};
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
@@ -393,9 +391,7 @@ mod tests {
             within: atomos_testkit::timeout::Timeout::Answer.duration(),
             failed: false,
         };
-        answers
-            .send(Zeroizing::new("right".to_owned()))
-            .expect("sent");
+        answers.send(SecretString::from("right")).expect("sent");
         let given = bridge
             .converse(&[
                 message(Style::Information, "Welcome"),
@@ -405,7 +401,12 @@ mod tests {
             .expect("answered");
         assert_eq!(given.len(), 3);
         assert!(given[0].is_none() && given[1].is_none());
-        assert_eq!(given[2].as_deref().map(Vec::as_slice), Some(&b"right"[..]));
+        assert_eq!(
+            given[2]
+                .as_ref()
+                .map(atomos_secret::SecretBox::expose_secret),
+            Some(&b"right"[..])
+        );
         assert_eq!(
             stepped.try_recv(),
             Ok(Event::Asked {
@@ -433,7 +434,7 @@ mod tests {
         within: Duration,
     ) -> (
         Bridge,
-        std::sync::mpsc::SyncSender<Zeroizing<String>>,
+        std::sync::mpsc::SyncSender<SecretString>,
         std::sync::mpsc::Receiver<Event>,
     ) {
         let (events, stepped) = std::sync::mpsc::channel();
@@ -492,9 +493,7 @@ mod tests {
         );
         // The late answer comes, and a module asks again: the conversation
         // stays failed, and the answer is never judged.
-        answers
-            .send(Zeroizing::new("late".to_owned()))
-            .expect("sent");
+        answers.send(SecretString::from("late")).expect("sent");
         assert!(
             bridge
                 .converse(&[message(Style::Secret, "Code: ")])

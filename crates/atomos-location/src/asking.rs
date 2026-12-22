@@ -12,19 +12,22 @@
 
 use std::fmt;
 
+use atomos_secret::SecretString;
+
 use crate::lookup::{self, Answer, LARGEST_ANSWER};
 
 /// What a lookup could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The service could not be asked.
+    /// The service could not be asked: said without the address, which
+    /// carries the key (§6).
     #[error("{host} could not be asked")]
     Unasked {
         /// The service's host.
         host: String,
         /// Why.
         #[source]
-        why: ureq::Error,
+        why: atomos_https::Failure,
     },
     /// The service answered with an HTTP status other than its answer's.
     #[error("{host} answered with HTTP {status}")]
@@ -41,7 +44,7 @@ pub enum Error {
         host: String,
         /// Why.
         #[source]
-        why: ureq::Error,
+        why: atomos_https::Failure,
     },
     /// The answer is none the protocol has.
     #[error("{host}'s answer")]
@@ -57,7 +60,8 @@ pub enum Error {
 /// The service a lookup is asked of.
 pub struct Asker {
     agent: ureq::Agent,
-    url: String,
+    /// The address asked, a secret where it carries the key.
+    url: SecretString,
     host: String,
 }
 
@@ -83,7 +87,12 @@ impl Asker {
             .next()
             .unwrap_or_default()
             .to_owned();
-        let url = key.map_or_else(|| url.to_owned(), |key| format!("{url}?key={key}"));
+        // Made at its length at once: a text that grows leaves the key
+        // behind where it was.
+        let url = match key {
+            Some(key) => SecretString::from([url, "?key=", key].concat()),
+            None => SecretString::from(url),
+        };
         Self { agent, url, host }
     }
 
@@ -97,7 +106,7 @@ impl Asker {
         let host = || self.host.clone();
         let answered = self
             .agent
-            .post(&self.url)
+            .post(self.url.expose_secret())
             .header("User-Agent", crate::USER_AGENT)
             .content_type("application/json")
             .send(body);
@@ -112,14 +121,22 @@ impl Asker {
                     status,
                 });
             }
-            Err(why) => return Err(Error::Unasked { host: host(), why }),
+            Err(why) => {
+                return Err(Error::Unasked {
+                    host: host(),
+                    why: why.into(),
+                });
+            }
         };
         let body = answer
             .body_mut()
             .with_config()
             .limit(LARGEST_ANSWER)
             .read_to_vec()
-            .map_err(|why| Error::Unread { host: host(), why })?;
+            .map_err(|why| Error::Unread {
+                host: host(),
+                why: why.into(),
+            })?;
         lookup::read(&body).map_err(|why| Error::Answer { host: host(), why })
     }
 }
@@ -153,5 +170,22 @@ mod tests {
             format!("{:?}", Asker::new(agent(), "nowhere", None)),
             r#"Asker { host: "nowhere", .. }"#
         );
+    }
+
+    /// §6: a service whose address is none a request is made to is said by
+    /// its host, never with the key the address carries -- `ureq`'s own
+    /// error would say the address whole (the oracle is the key).
+    #[test]
+    fn a_service_that_cannot_be_asked_is_said_without_the_key() {
+        let asker = Asker::new(agent(), "nowhere", Some("secret-key"));
+        let Err(refused) = asker.ask(b"{}") else {
+            panic!("an address that is none was asked");
+        };
+        let said = atomos_error::said(&refused);
+        assert_eq!(
+            said,
+            "nowhere could not be asked: the address is none a request is made to"
+        );
+        assert!(!said.contains("secret-key"), "{said}");
     }
 }

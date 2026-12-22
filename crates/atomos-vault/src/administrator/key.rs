@@ -13,7 +13,7 @@
 //! encrypts with it. The structure is DER written here field by field --
 //! OpenSSL's own writer offers PBKDF2 alone -- and OpenSSL reads it back.
 
-use atomos_cryptography::secret::{SecretBox, SecretString};
+use atomos_secret::{SecretBox, SecretString};
 use openssl::bn::{BigNum, BigNumContext};
 use openssl::pkey::{Id, PKey, Private};
 use openssl::sign::{Signer, Verifier};
@@ -466,7 +466,7 @@ fn unsalted(error: atomos_cryptography::random::Unavailable) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
     use openssl::derive::Deriver;
     use openssl::pkey::{Id, PKey};
 

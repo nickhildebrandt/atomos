@@ -33,7 +33,7 @@ use atomos_polkit_agent_model::accounts::Identity;
 use atomos_polkit_agent_model::conversation::{Conversation, Effect, Event, Outcome};
 use atomos_polkit_agent_model::request::Request;
 use atomos_polkit_agent_model::{helper as protocol, text};
-use zeroize::{Zeroize as _, Zeroizing};
+use atomos_secret::Zeroize as _;
 
 use crate::dialog::{Dialog, Handlers};
 use crate::helper;
@@ -294,7 +294,7 @@ impl Inner {
     /// The person gave `typed` as the answer: written to the helper, where
     /// it asks and the answer is one it reads whole.
     fn answered(self: &Rc<Self>, mut typed: String) {
-        let line = protocol::answer(&typed).map(Zeroizing::new);
+        let line = protocol::answer(&typed);
         typed.zeroize();
         let conversation = self.helper.borrow().clone();
         let (Some(conversation), true) = (conversation, self.conversation.borrow().asking()) else {

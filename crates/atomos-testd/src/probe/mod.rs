@@ -261,7 +261,6 @@ impl Side {
 
 /// What the prober is handed: the other machine's claims, its networks, its
 /// world and the wires.
-#[derive(Debug)]
 pub(crate) struct Handed {
     pub(crate) claims: String,
     pub(crate) networks: String,
@@ -303,6 +302,27 @@ pub(crate) struct Handed {
     pub(crate) scripts: Result<(), String>,
 }
 
+/// Everything but what holds a secret -- the clock's key, the devices'
+/// private halves, the provider's secret, the hub's keys and the accounts'
+/// SSH keys -- which a failed test or a log line would print (CONTRIBUTING
+/// §5d rule 48).
+impl std::fmt::Debug for Handed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Handed")
+            .field("claims", &self.claims)
+            .field("networks", &self.networks)
+            .field("world", &self.world)
+            .field("wires", &self.wires)
+            .field("authority", &self.authority)
+            .field("left_out", &self.left_out)
+            .field("provided", &self.provided)
+            .field("unasked", &self.unasked)
+            .field("scripts", &self.scripts)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What the prober was handed, if it was handed anything. The world may be
 /// left out, by a machine that expects nothing of it.
 pub(crate) fn handed() -> Option<Handed> {
@@ -342,7 +362,7 @@ fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
 /// its address there and the machine's, its private half, the machine's
 /// public half and the port it is reached on, and what goes through its
 /// tunnel -- what the file the build handed it says.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Device {
     network: String,
     name: String,
@@ -352,6 +372,23 @@ pub(crate) struct Device {
     server: String,
     port: u16,
     allowed: Vec<String>,
+}
+
+/// Everything but the private half, which a failed test or a log line
+/// would print (CONTRIBUTING §5d rule 48).
+impl std::fmt::Debug for Device {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Device")
+            .field("network", &self.network)
+            .field("name", &self.name)
+            .field("own", &self.own)
+            .field("target", &self.target)
+            .field("server", &self.server)
+            .field("port", &self.port)
+            .field("allowed", &self.allowed)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where the prober stands as a device (Q-159): its namespace, the tunnel's
@@ -1082,6 +1119,29 @@ mod tests {
     use crate::settling::tests::Moved;
     use crate::settling::{Clock, SETTLING};
 
+    #[test]
+    fn a_device_is_never_printed_with_its_private_half() {
+        // Requirement: a private key is never printed (decision 0156, §5d
+        // rule 48). Technique: error guessing on Debug; oracle: everything
+        // but the private half is printed.
+        let device = super::Device {
+            network: "office".to_owned(),
+            name: "laptop".to_owned(),
+            own: Ipv4Addr::new(10, 9, 0, 2),
+            target: Ipv4Addr::new(10, 9, 0, 1),
+            private: "cHJpdmF0ZSBoYWxm".to_owned(),
+            server: "gw.example.net".to_owned(),
+            port: 51820,
+            allowed: vec!["10.9.0.0/24".to_owned()],
+        };
+        let printed = format!("{device:?}");
+        assert_eq!(
+            printed,
+            "Device { network: \"office\", name: \"laptop\", own: 10.9.0.2, target: 10.9.0.1, \
+             server: \"gw.example.net\", port: 51820, allowed: [\"10.9.0.0/24\"], .. }"
+        );
+    }
+
     /// A prober standing on no wire, handed no provider: what it answers it
     /// answers from what it holds, asking nothing of a network.
     pub(super) fn standing_nowhere() -> Prober {
@@ -1519,6 +1579,12 @@ mod tests {
         );
         assert_eq!(handed.logins, "a login");
         assert_eq!((handed.world.as_str(), handed.unasked), ("", true));
+        // A login's key is never printed with the rest (§5d rule 48).
+        let printed = format!("{handed:?}");
+        assert!(
+            printed.contains("\"the claims\"") && !printed.contains("a login"),
+            "{printed}"
+        );
         assert_eq!(handed.scripts, Ok(()));
         assert!(run.join("bound").is_file() && run.join("handed.sh").is_file());
     }

@@ -38,8 +38,8 @@ use std::os::unix::fs::{
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use atomos_cryptography::secret::{self, KEY, SecretBox};
 use atomos_cryptography::{random, seal};
+use atomos_secret::{KEY, SecretBox};
 
 use super::Error;
 
@@ -93,7 +93,7 @@ pub enum Refusal {
 
 /// The key everything the editor writes beside a file is sealed under:
 /// the running user's own.
-pub struct JournalKey(secret::Key);
+pub struct JournalKey(atomos_secret::Key);
 
 impl std::fmt::Debug for JournalKey {
     /// Nothing of the secret.

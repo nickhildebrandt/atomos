@@ -8,7 +8,7 @@
 //! support and the one `tsig-keygen` makes by default -- the policy's MAC
 //! (decision 0074).
 
-use atomos_cryptography::{mac, secret};
+use atomos_cryptography::mac;
 
 use crate::wire::{self, CLASS_ANY, Malformed, TYPE_TSIG};
 
@@ -50,7 +50,7 @@ impl Key {
     /// # Errors
     ///
     /// [`Unkeyed`], with why, where the secret could not be held as a key.
-    pub fn new(name: &str, secret: &secret::Bytes) -> Result<Self, Unkeyed> {
+    pub fn new(name: &str, secret: &atomos_secret::Bytes) -> Result<Self, Unkeyed> {
         Ok(Self {
             name: name.trim_end_matches('.').to_ascii_lowercase(),
             secret: mac::Key::new(secret).map_err(|why| Unkeyed { why })?,
@@ -256,7 +256,7 @@ mod tests {
     fn key() -> Key {
         Key::new(
             "office-update.example.net",
-            &atomos_cryptography::secret::bytes(b"0123456789abcdef0123456789abcdef"),
+            &atomos_secret::bytes(b"0123456789abcdef0123456789abcdef"),
         )
         .expect("a key")
     }

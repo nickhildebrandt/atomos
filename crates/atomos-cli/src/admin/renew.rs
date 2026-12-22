@@ -34,8 +34,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use atomos_config::edit::Replacement;
-use atomos_cryptography::secret::SecretBox;
 use atomos_output::{Output, Summary};
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
 use atomos_vault::project;
 
@@ -487,8 +487,10 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
         "the vault encrypted anew holds other entries than it did"
     );
     for name in before.names() {
-        let same = again.get(name)?.expose_secret() == before.get(name)?.expose_secret()
-            && again.is_generated(name) == before.is_generated(name);
+        let same = atomos_cryptography::secret::equal(
+            again.get(name)?.expose_secret(),
+            before.get(name)?.expose_secret(),
+        ) && again.is_generated(name) == before.is_generated(name);
         anyhow::ensure!(
             same,
             "the entry {name:?} of the vault encrypted anew is another"
@@ -634,7 +636,7 @@ fn said(
 mod tests {
     use std::path::Path;
 
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project::Vault;
 

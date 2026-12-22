@@ -690,7 +690,7 @@ fn signing() -> &'static (atomos_engine::secure_boot::Signer, String) {
     SIGNING.get_or_init(|| {
         let (key, certificate) = atomos_engine::secure_boot::made_for_a_project("acceptance")
             .expect("a key of the run's own");
-        let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate)
+        let signer = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
             .expect("the key and its certificate");
         (signer, certificate)
     })

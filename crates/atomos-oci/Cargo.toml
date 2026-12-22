@@ -28,6 +28,9 @@ atomos-error = { workspace = true }
 # on its own schedule, while the machine's own is what its operator maintains
 # and what every other tool on it already honours.
 atomos-https = { workspace = true }
+# The registry's bearer token is held as a secret: wiped when it goes and
+# never printed (decision 0156).
+atomos-secret = { workspace = true }
 # A file of the cache is opened as itself, never through a link
 # (`O_NOFOLLOW`), as the pool opens it (decision 0011).
 atomos-syscall = { workspace = true }

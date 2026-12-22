@@ -32,8 +32,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
 use atomos_output::{Output, Summary};
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Vault, project};
 
@@ -529,11 +529,11 @@ pub(crate) fn of_the_machine(
         }
     }
     let own = theirs.get(&entry).context("the machine's passphrase")?;
-    let own: SecretBox<str> = SecretBox::new(
-        String::from_utf8(own.expose_secret().clone())
-            .context("the machine's passphrase is text")?
-            .into_boxed_str(),
-    );
+    // Read in place, never copied but into its box: a copy refused as no
+    // text would go unwiped.
+    let own: SecretBox<str> = std::str::from_utf8(own.expose_secret())
+        .map(SecretBox::from)
+        .context("the machine's passphrase is text")?;
     crate::material::make(keys)?;
     let (mut vault, held) = match &kept {
         Some(kept) => (
@@ -565,9 +565,9 @@ pub(crate) fn of_the_machine(
                 anyhow::bail!(why);
             }
         }
-        let same = vault
-            .get(wanted)
-            .is_ok_and(|held| held.expose_secret() == secret.expose_secret());
+        let same = vault.get(wanted).is_ok_and(|held| {
+            atomos_cryptography::secret::equal(held.expose_secret(), secret.expose_secret())
+        });
         if !same {
             vault.put(wanted, &secret).context("putting it in")?;
             changed = true;
@@ -1227,18 +1227,13 @@ pub(crate) fn write_text(path: &Path, written: &str) -> Result<()> {
     atomos_config::edit::replaced(&[replacement]).with_context(writing)
 }
 
-/// Whether two secrets are the same, without saying how they differ.
-pub(crate) fn same(one: &SecretBox<str>, other: &SecretBox<str>) -> bool {
-    one.expose_secret() == other.expose_secret()
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     use atomos_cryptography::password::Cost;
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::{Runtime, Vault, project};
 

@@ -25,7 +25,6 @@ deserializer	serde's Deserializer, and the parameter a deserialize function take
 serializer	serde's Serializer, and the parameter a serialize function takes by that name
 byte_buf	serde's Deserializer::deserialize_byte_buf, which every deserializer writes
 zeroize	the zeroize crate's Zeroize
-zeroizing	the zeroize crate's Zeroizing
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img
 systemd_analyze	the program systemd-analyze

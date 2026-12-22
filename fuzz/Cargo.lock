@@ -157,6 +157,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -218,10 +219,10 @@ name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-secret",
  "hex",
  "openssl",
  "thiserror",
- "zeroize",
 ]
 
 [[package]]
@@ -259,6 +260,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -282,6 +284,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
@@ -295,7 +298,6 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tracing",
- "zeroize",
 ]
 
 [[package]]
@@ -335,6 +337,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -473,6 +476,7 @@ dependencies = [
  "atomos-scand",
  "atomos-search",
  "atomos-search-feed",
+ "atomos-secret",
  "atomos-secret-service",
  "atomos-settings",
  "atomos-settingsd",
@@ -542,6 +546,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-secret",
  "thiserror",
  "ureq",
 ]
@@ -614,6 +619,7 @@ dependencies = [
  "atomos-https",
  "atomos-journal",
  "atomos-peer",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
@@ -633,6 +639,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-peer",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
@@ -640,7 +647,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "zeroize",
 ]
 
 [[package]]
@@ -741,8 +747,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-pppoe",
+ "atomos-secret",
  "thiserror",
- "zeroize",
 ]
 
 [[package]]
@@ -753,6 +759,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -760,7 +767,6 @@ dependencies = [
  "liblzma",
  "thiserror",
  "ureq",
- "zeroize",
  "zstd",
 ]
 
@@ -786,6 +792,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
+ "atomos-secret",
  "atomos-syscall",
  "flate2",
  "hex",
@@ -843,6 +850,7 @@ name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-secret",
  "thiserror",
 ]
 
@@ -852,6 +860,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-pgwire",
+ "atomos-secret",
  "thiserror",
 ]
 
@@ -997,6 +1006,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-secret"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "atomos-secret-service"
 version = "0.1.0"
 dependencies = [
@@ -1005,6 +1022,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-peer",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-version",
  "hex",
@@ -1062,11 +1080,11 @@ dependencies = [
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
+ "atomos-secret",
  "atomos-syscall-process",
  "bitflags",
  "libc",
  "thiserror",
- "zeroize",
 ]
 
 [[package]]
@@ -1129,6 +1147,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -1149,6 +1168,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",
@@ -1180,6 +1200,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-vault",
@@ -1206,10 +1227,10 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-journal",
+ "atomos-secret",
  "hex",
  "openssl",
  "thiserror",
- "zeroize",
 ]
 
 [[package]]

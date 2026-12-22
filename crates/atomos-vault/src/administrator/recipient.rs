@@ -12,7 +12,7 @@
 //! public points, encrypts the vault's key. Only the holder of the private
 //! half agrees the same secret.
 
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 use openssl::derive::Deriver;
 use openssl::pkey::{Id, PKey, Private};
 use openssl::symm::Cipher;
@@ -150,7 +150,7 @@ fn wrapping_key(
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
 
     use super::{KEY, Stanza, unwrap, wrap, wrapped};
     use crate::administrator::PrivateKey;

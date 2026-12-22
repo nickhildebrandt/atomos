@@ -31,7 +31,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_vault::sealing::{self, ESCROW, SEALING_KEY, VerificationKey};
-use zeroize::Zeroizing;
 
 /// The most the verification key's line may be: far past the 44 bytes
 /// `journalctl` prints.
@@ -139,12 +138,11 @@ pub fn escrow(
     journal: &Path,
     sealing: &Path,
 ) -> Result<Escrowed, Error> {
-    let mut read = Zeroizing::new(Vec::new());
-    input
-        .take(LONGEST)
-        .read_to_end(&mut read)
-        .map_err(Error::Input)?;
-    let key = std::str::from_utf8(&read)
+    // Read into a buffer made once, which never grows and is wiped when it
+    // goes; what is past the longest key is not read.
+    let longest = usize::try_from(LONGEST).unwrap_or(usize::MAX);
+    let read = atomos_secret::whole(&mut input.take(LONGEST), longest).map_err(Error::Input)?;
+    let key = std::str::from_utf8(read.expose_secret())
         .map_err(|_| Error::Malformed("it is not text"))
         .and_then(|text| {
             VerificationKey::read(text).map_err(|malformed| Error::Malformed(malformed.why))
@@ -190,8 +188,8 @@ pub fn escrow(
 fn moved(journal: &Path, sealing: &Path) -> std::io::Result<()> {
     let (from, to) = (journal.join(SEALING_KEY), sealing.join(SEALING_KEY));
     std::fs::set_permissions(sealing, std::fs::Permissions::from_mode(DIRECTORY_MODE))?;
-    let bytes = Zeroizing::new(std::fs::read(&from)?);
-    written_whole(sealing, &to, &bytes, ROOT_ALONE)?;
+    let bytes = atomos_secret::Bytes::from(std::fs::read(&from)?);
+    written_whole(sealing, &to, bytes.expose_secret(), ROOT_ALONE)?;
     let link = from.with_extension(BESIDE);
     std::os::unix::fs::symlink(&to, &link)?;
     std::fs::rename(&link, &from)?;

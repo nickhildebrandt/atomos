@@ -690,8 +690,14 @@ pub(crate) fn signing_keys(keys: &Path) {
             .expect("a keys directory");
         let made =
             atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
-        std::fs::write(&policy, made.private_pem().expect("written").as_bytes())
-            .expect("the policy key");
+        std::fs::write(
+            &policy,
+            made.private_pem()
+                .expect("written")
+                .expose_secret()
+                .as_bytes(),
+        )
+        .expect("the policy key");
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
     if key.exists() {
@@ -705,7 +711,7 @@ pub(crate) fn signing_keys(keys: &Path) {
         .create(keys)
         .expect("a keys directory");
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, private.as_bytes()).expect("the key");
+    std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }

@@ -39,7 +39,6 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cryptography::secret::SecretBox;
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
@@ -48,6 +47,7 @@ use atomos_qemu::machine::{
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_secret::SecretBox;
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
@@ -860,13 +860,13 @@ mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
 
-    use atomos_cryptography::secret::SecretBox;
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
         Identity, Network, Place, Port, Reboot, Serial, Start, Written, mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
+    use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
     use super::{ASKED, Emulator, Lines, Machine, Opened, Running, Typing, said_last};

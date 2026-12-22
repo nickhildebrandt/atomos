@@ -130,6 +130,7 @@ members = [
     "crates/atomos-notifications",
     "crates/atomos-secret-service",
     "crates/atomos-settingsd",
+    "crates/atomos-secret",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -297,6 +298,8 @@ xcursor = "0.3.12"
 # machine's layout, and what each key means (the input decision of block
 # D-3). Without its wayland feature, whose memmap2 maps a client's keymap.
 xkbcommon = { version = "0.9.0", default-features = false }
+# Memory wiped by volatile writes: atomos-secret's alone, which every secret
+# is held through (decision 0156; deny.toml lets no other crate depend on it).
 zeroize = "1.9.2"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 # JPEG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
@@ -380,6 +383,7 @@ atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
+atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }

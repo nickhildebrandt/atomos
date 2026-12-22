@@ -192,12 +192,12 @@ pub fn final_seal_cut(bytes: &[u8]) -> Vec<u8> {
 /// entry after its header, a tag's sequence number and epoch.
 pub struct Resealer {
     /// The seed.
-    seed: atomos_cryptography::secret::Bytes,
+    seed: atomos_secret::Bytes,
     /// The master key it gives.
     master: atomos_cryptography::fsprg::MasterKey,
     /// Each epoch's key, once sought: the files a test reseals share their
     /// epochs.
-    keys: std::sync::Mutex<std::collections::HashMap<u64, atomos_cryptography::secret::Bytes>>,
+    keys: std::sync::Mutex<std::collections::HashMap<u64, atomos_secret::Bytes>>,
 }
 
 impl std::fmt::Debug for Resealer {
@@ -226,7 +226,7 @@ impl Resealer {
             .chunks(2)
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
             .collect();
-        let seed = atomos_cryptography::secret::bytes(&seed?);
+        let seed = atomos_secret::bytes(&seed?);
         let master = atomos_cryptography::fsprg::MasterKey::generated(
             &seed,
             atomos_cryptography::fsprg::SECURITY,

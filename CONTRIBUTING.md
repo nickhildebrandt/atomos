@@ -507,8 +507,9 @@ however it is renamed, and through whatever crate pulls it in:
    package's type on. A member without the edge cannot name it: the
    compiler refuses.
 4. `atomos-cryptography`'s own public API names no type of a cryptography
-   crate but a `memory` crate's: `zeroize`'s, which its own `SecretBox` is
-   built on (decision 0156).
+   crate: a secret is `atomos-secret`'s, which is built on `zeroize`
+   (decision 0156), and `atomos-cryptography` names it without
+   re-exporting it (rule 11).
 5. A row's end is a phase-2 item, a standing exception `policy.rs`
    defines, `test`, `audit` or `non-security`; `test` admits test code
    alone. A row of atomos's own code that the `affected` stage's base has
@@ -820,6 +821,7 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
+| `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
@@ -1115,9 +1117,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-output` depends on nothing of this project but
   `atomos-syscall-process`, the terminal's size; `atomos-tui` on it too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
-  at a time, and on `atomos-cryptography`, itself on `atomos-error` and
-  OpenSSL, whose `SecretBox` a typed secret is kept in, the one secret type
-  of atomos's own (decision 0156). Every tool shows and asks through them,
+  at a time, and on `atomos-secret`, a leaf on nothing of this project,
+  whose `SecretBox` a typed secret is kept in, the one secret type of
+  atomos's own (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
   `atomos-yaml`, whose events say where a printed value landed, and
@@ -1844,7 +1846,7 @@ only shrinks: four files that read another crate's source as source), and a
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
     modulekit, modules, oci, peer, portal, pppoe, qemu, scan, scand,
-    testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -2437,10 +2439,16 @@ its line. A name bound otherwise -- a function's parameter, a field --
 and an `Err(Error::Io { source, .. })` that takes a cause out are beyond
 it, and review holds them. The same reading holds §6's rule on secrets: a
 `#[source]` or `#[from]` field, or one named `source`, of an error derived
-in `atomos-vault`, `atomos-keyring`, `atomos-dyndns` or `atomos-login` is an error of
-`std::io`'s or of atomos's own, each of which it reads in turn; a cause
-named by a plain imported name, and a `source()` written by hand, are
-beyond it. Rule 40 is held by the description itself, which tells QEMU no
+in a crate a secret passes through -- one that is `atomos-secret` or
+`atomos-vault`, names either as a dependency its own code is built with
+(`[dependencies]` or a target's, in any spelling Cargo takes, a renamed one
+included; a dev- or build-dependency is none), or reads
+`CREDENTIALS_DIRECTORY` by hand, derived from the manifests and never
+listed -- is an error of `std::io`'s or of atomos's own, each of which it
+reads in turn. A cause's type is read through the file's `use`
+declarations and as what a `Box`, `Arc`, `Rc` or `Option` holds, and a
+`dyn` cause is refused; a name a glob imports, and a `source()` written by
+hand, are beyond it. Rule 40 is held by the description itself, which tells QEMU no
 socket by its path and refuses one outside its directory
 (`Error::Socket`), and by the tests of every place that reaches a
 machine's sockets -- the TPM's, the switch's, the provider's, the serial
@@ -2457,6 +2465,64 @@ of `/proc` finds a process by what it carries is beyond a reading of the
 source. Rule 44 is held by the `flakes` stage, which runs the tests under
 the conditions they might depend on, and by review; what a test depends
 on is beyond a reading of the source.
+
+A secret is held in `atomos_secret`'s types by construction (decision
+0156): `SecretBox` and its aliases `SecretString`, `Bytes` and `Key` hold
+it on the heap, where a move moves the box and not the bytes, read only
+through `expose_secret`, wiped when it goes, their `Debug` the type and
+`withheld`. `zeroize` is a dependency of `atomos-secret` alone --
+`deny.toml` names it the one wrapper, and the `deps` stage refuses any
+other crate that depends on it -- so no crate can hold a secret in
+zeroize's `Zeroizing`, which is moved by value, read without a word that
+shows it, and printed its value whole before zeroize 1.9.2. A buffer is
+wiped in place through the trait `atomos_secret::Zeroize`. What the types
+cannot give is a secret held in a plain `String` or `Vec<u8>` and printed
+with the rest of its type, which rule 48 holds.
+
+48. **No secret printed: no derived `Debug` prints a secret.** A `Debug` is what a log, a
+    panic, an assertion's message, an error's chain and a `{:?}` in a
+    journal line print of a value, and a derived one prints every field.
+    So a type that derives `Debug` holds no field named as a secret that
+    holds it as plain text or bytes -- `String`, `str`, `Vec<u8>`,
+    `[u8; N]`, `[u8]`, and those in an `Option`, `Vec`, `Box`, `Arc`, `Rc`
+    or `Cow`, behind a reference, in a tuple or an array. Such a field is
+    held in `atomos_secret`'s types, whose `Debug` withholds it, or the
+    type writes its `Debug` by hand and leaves the secret out, as
+    atomos-oci's `Client` does its bearer token. A name is a secret's by
+    its words, split at `_` and at capitals: `password`, `passphrase`,
+    `secret`, `private`, `token`, `psk` and `authorization`, or their
+    plurals, in any carrier; `key` and `credential` only as a field's own
+    name, in the singular, held as bytes, and where its documentation does
+    not call it public without a secret's word -- as text they name a setting, a map's key, a vault
+    entry or a systemd credential, and keys held as bytes are key codes;
+    never where a word of the name says it holds none: `public`, `name`,
+    `reference`, `handle` (the desktop portal's `handle_token` names a
+    request and grants nothing), `no`. A field without a name is named by
+    its struct or variant: `struct Password(String)`. The words are
+    measured: over the 3,768 fields of a derived `Debug` that carried text
+    or bytes on 2026-12-22 they found the nine that held a secret -- two
+    WireGuard private keys, a TSIG secret, an HTTP `Authorization` value, a
+    PAP password, PostgreSQL's cancel key twice and atomos-login's answers
+    twice -- and one file's name called a token, renamed.
+    `pin` is no secret's word here: every field it named pins a digest or a
+    BPF object. A name says what a field holds: a public key's field says
+    `public`.
+
+**Enforcement of rule 48:** the lint stage's repository rule
+(`atomos-conformance`, decision 0200), §5d.48, "no secret printed": a
+security invariant of decision 0074, read as such -- a secret written to a
+log cannot be taken back, and no type makes a plain field unprintable. It
+reads every crate's Rust under `src/` and its build script from the index
+as the compiler reads it, outside the tests (`tests/`, `benches/`,
+`examples/`, `#[cfg(test)]`, `#[test]`), and fails a file it cannot read;
+`tests/repository.rs` holds the working tree to it alike, and its breakers
+and passers are its own test. It reads `Debug` derived by any path and
+under `cfg_attr`. Beyond the reading, and held by review: a type alias of a
+plain carrier, a hand-written `Debug` that prints a secret, a secret in a
+field whose name says nothing of it (atomos-testd's `Handed.logins`,
+private SSH keys, was one: its `Debug` is written by hand now) or whose
+type alone is named as one (`struct Password { value: String }`), a key
+held as text, and an item a macro writes from its variables.
 
 ### The glossary
 
@@ -2498,7 +2564,8 @@ sandbox could not be set up" four times. **Where an error is reported or
 made text, it is said whole** — `atomos_error::said`, its message and every
 cause under it (§5d rule 39) — since a message alone leaves its source out.
 **No cause under an error a secret passes through may carry that secret.** An
-error of the vault, the keyring or a credential's client holds as `#[source]`
+error of a crate a secret passes through -- the vault, the keyring, every
+reader of a credential, all that hold an `atomos-secret` type -- holds as `#[source]`
 an error of `std::io`'s or of atomos's own, never one of another crate's that
 may say the input it was handed — a serde or base64 error over secret bytes
 would put them in the journal the moment the chain is said; its reason is

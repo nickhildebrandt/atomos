@@ -27,7 +27,7 @@ The project vault was written on 2026-12-20 by the vault of this tree, to
 pin the anchor, which the vault of `f5fd66de` did not have. The programs
 below are shown as they ran, with the `secrecy` crate's `SecretBox`; since
 [decision 0156](../../../../../docs/decisions/0156-simplification-audit-first-measured-cuts.md)
-the box is `atomos_cryptography::secret::SecretBox`, read by its inherent
+the box is `atomos_secret::SecretBox`, read by its inherent
 `expose_secret`.
 
 The operator's files, by a program that depends on `atomos-vault` by path:

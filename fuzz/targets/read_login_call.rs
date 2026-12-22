@@ -33,12 +33,15 @@ fn exercise(data: &[u8]) {
                 let method = format!("{}.Begin", protocol::INTERFACE);
                 let frame = message::Call::new(&method, parameters).json();
                 let again = protocol::read(&frame).expect("written, read");
-                assert_eq!(
-                    again.method,
-                    Method::Begin {
-                        account: Some(account)
-                    }
-                );
+                // A method holds a secret answer, so it has no equality:
+                // the account read back is the one written.
+                let Method::Begin {
+                    account: Some(read_back),
+                } = again.method
+                else {
+                    panic!("a Begin written is read as one");
+                };
+                assert_eq!(read_back, account);
             }
             Method::Service(reply) => readable(Reply::Varlink(reply)),
             _ => {}

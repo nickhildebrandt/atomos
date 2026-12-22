@@ -1070,7 +1070,7 @@ mod tests {
         };
         assert_eq!(mode(&keys), 0o700, "the builder's alone");
         let (key, certificate) = crate::material::secure_boot(&keys).expect("a db key");
-        atomos_engine::secure_boot::Signer::new(&key, &certificate)
+        atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
             .expect("one a build signs with");
         // Named for what it is, the word atomos once.
         let named = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("a certificate");

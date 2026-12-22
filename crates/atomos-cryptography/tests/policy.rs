@@ -7,7 +7,7 @@
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
-use atomos_cryptography::{chap, derive, digest, mac, password, seal, secret, tls};
+use atomos_cryptography::{chap, derive, digest, mac, password, seal, tls};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -147,18 +147,18 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
 fn the_code_does_what_its_profile_says() {
     // A seal is a nonce, the sealed bytes and a tag, of the profile's
     // lengths, under a key of its cipher's.
-    let key = secret::SecretBox::new(Box::new([1; secret::KEY]));
+    let key = atomos_secret::SecretBox::new(Box::new([1; atomos_secret::KEY]));
     let sealed = seal::seal(&key, b"plain", b"about").expect("sealed");
     assert_eq!(sealed.len(), policy::SEAL.nonce + 5 + policy::SEAL.tag);
-    assert_eq!(policy::SEAL.aead.key(), secret::KEY);
+    assert_eq!(policy::SEAL.aead.key(), atomos_secret::KEY);
     // A MAC is its digest's length.
-    let mac = mac::Key::new(&secret::bytes(b"k")).expect("a key");
+    let mac = mac::Key::new(&atomos_secret::bytes(b"k")).expect("a key");
     assert_eq!(
         mac.sign(b"m").expect("signed").len(),
         policy::MAC.digest.length()
     );
     // CHAP's response is an MD5 digest, as its row and RFC 1994 say.
-    let response = chap::response(1, &secret::bytes(b"s"), b"c").expect("MD5");
+    let response = chap::response(1, &atomos_secret::bytes(b"s"), b"c").expect("MD5");
     assert_eq!(response.len(), chap::LENGTH);
     assert_eq!(chap::LENGTH, 16);
     assert!(

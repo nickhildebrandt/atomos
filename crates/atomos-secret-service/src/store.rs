@@ -40,7 +40,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt 
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::seal;
-use atomos_cryptography::secret::{Bytes, Key, SecretBox, bytes};
+use atomos_secret::{Bytes, Key, SecretBox, bytes};
 
 /// What the file's first line says, and what its seal is bound to.
 pub const MAGIC: &[u8] = b"atomos secret store\n";
@@ -703,7 +703,7 @@ impl<'a> Reader<'a> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_cryptography::secret::{KEY, Key, SecretBox, bytes};
+    use atomos_secret::{KEY, Key, SecretBox, bytes};
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::{

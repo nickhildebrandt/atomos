@@ -108,7 +108,7 @@ mod tests {
         git(&["init", "-q"]);
         let log = root.join("empty.log");
         assert!(
-            matches!(run(root, std::fs::File::create(&log).expect("made")), Outcome::Failed(ref why) if why.starts_with("the rules read no file: none of crates/atomos-ci/, ")),
+            matches!(run(root, std::fs::File::create(&log).expect("made")), Outcome::Failed(ref why) if why.starts_with("the rules read no file: none of crates/, ")),
             "nothing to read is no pass"
         );
         std::fs::create_dir_all(root.join("crates/atomos-ci/src")).expect("made");

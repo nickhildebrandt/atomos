@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::SystemTime;
 
-use atomos_cryptography::{secret, tls};
+use atomos_cryptography::tls;
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, Round, Shipper};
@@ -56,7 +56,7 @@ impl Project {
     /// The machine's certificate and key, as the keyring gives them.
     fn certified(issued: &Issued) -> tls::Certified {
         let pem = format!("{}{}", issued.certificate(), issued.key().expose_secret());
-        let pem = secret::bytes(pem.as_bytes());
+        let pem = atomos_secret::bytes(pem.as_bytes());
         tls::Certified::read(pem.expose_secret(), &pem).expect("certified")
     }
 

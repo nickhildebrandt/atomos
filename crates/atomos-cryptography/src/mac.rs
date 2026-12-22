@@ -50,7 +50,7 @@ impl Key {
     /// # Errors
     ///
     /// [`Refused`], where OpenSSL would not hold it.
-    pub fn new(secret: &secret::Bytes) -> Result<Self, Refused> {
+    pub fn new(secret: &atomos_secret::Bytes) -> Result<Self, Refused> {
         Self::of(secret, &policy::MAC)
     }
 
@@ -60,7 +60,10 @@ impl Key {
     /// # Errors
     ///
     /// [`Refused`], where OpenSSL would not hold it.
-    pub fn of(secret: &secret::Bytes, profile: &'static MacProfile) -> Result<Self, Refused> {
+    pub fn of(
+        secret: &atomos_secret::Bytes,
+        profile: &'static MacProfile,
+    ) -> Result<Self, Refused> {
         let made = PKey::hmac(secret.expose_secret());
         made.map(|key| Self { key, profile })
             .map_err(|why| Refused { why: why.into() })
@@ -124,9 +127,10 @@ impl Key {
 
 #[cfg(test)]
 mod tests {
+    use atomos_secret::bytes;
+
     use super::{Key, LENGTH, Refused};
     use crate::policy::{self, Digest, MacProfile};
-    use crate::secret::bytes;
 
     #[test]
     fn a_secret_of_no_bytes_is_no_key_openssl_holds() {

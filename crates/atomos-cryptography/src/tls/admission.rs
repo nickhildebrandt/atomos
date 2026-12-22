@@ -40,8 +40,6 @@ use openssl::x509::extension::{
 };
 use openssl::x509::{X509, X509NameBuilder, X509Ref};
 
-use crate::secret;
-
 /// The longest a certificate may be valid for, from its first second to
 /// its last, in seconds: an hour. `atomos publish` issues one valid five
 /// minutes back and ten ahead; a certificate valid for longer is one an
@@ -126,7 +124,7 @@ impl Credential {
 ///
 /// [`Unissued`] where OpenSSL cannot make the key or the certificate, or
 /// no randomness can be had for the serial.
-pub fn issued(issuer: &secret::Key, asked: &Asked<'_>) -> Result<Credential, Unissued> {
+pub fn issued(issuer: &atomos_secret::Key, asked: &Asked<'_>) -> Result<Credential, Unissued> {
     let authority = PKey::private_key_from_raw_bytes(issuer.expose_secret(), Id::ED25519)?;
     let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
     let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
@@ -331,8 +329,9 @@ fn after(one: &Asn1TimeRef, other: &Asn1TimeRef) -> Result<bool, openssl::error:
 
 #[cfg(test)]
 mod tests {
+    use atomos_secret::SecretBox;
+
     use super::{Admission, Admitted, Asked, LONGEST, Refusal, issued, judged};
-    use crate::secret::SecretBox;
 
     /// An administrator's key, its seed `seed` repeated, and its public
     /// half.

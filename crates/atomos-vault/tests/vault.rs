@@ -10,7 +10,7 @@
 //! the price.
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 use atomos_vault::{Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
 
 /// A passphrase, as the type that will not print itself.
@@ -750,7 +750,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
         &phrase(KNOWN),
     )
     .expect("it opens");
-    assert_eq!(hex::encode(early.bytes()), keys["early"]);
+    assert_eq!(hex::encode(early.expose_secret()), keys["early"]);
 }
 
 #[test]

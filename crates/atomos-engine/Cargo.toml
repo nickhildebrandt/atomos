@@ -52,6 +52,10 @@ atomos-image = { workspace = true }
 atomos-ingress = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
+# and the PCR policy's private halves -- in the one box, wiped and never
+# printed (decision 0156).
+atomos-secret = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }
@@ -85,7 +89,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).

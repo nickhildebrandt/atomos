@@ -7,9 +7,10 @@ Read: the repository root and the Rust sources to inspect, as arguments.
 Written on standard output: one finding a line, `BARE\t<where>\t<name>`,
 `TEXT\t<where>\t<name>` or `SECRET\t<where>\t<type>`, and last a line
 `inspected <n>` with the number of files read. Before it reads anything it
-asks itself the cases in FIXED and SECRET_FIXED, and answers with lines
-starting FAIL instead where one is wrong; then it puts the incident back
-into the tree's own file (INCIDENT), its breaker, and must find it there.
+asks itself the cases in FIXED, SECRET_FIXED and DERIVATION_FIXED, and
+answers with lines starting FAIL instead where one is wrong; then it puts
+the incident back into the tree's own file (INCIDENT), its breaker, and
+must find it there, and must find a crate a secret passes through.
 
 An error says its cause once (§6): in its own message when the cause is a
 string, as `source()` when it is an error a caller might inspect. Its
@@ -52,13 +53,31 @@ block around it. `why` is a `String` reason by rule 16, and is not one; a
 name bound by `Err(..)`, a closure or a `let` may hold a value that is no
 error, and is held to `Display` alone, never to `Debug`.
 
-SECRET is a cause an error of a crate a secret passes through
-(SECRET_CRATES) holds that is no error of the standard library's
-`io`, of the crate's own or of another atomos crate's: a `#[source]` or
-`#[from]` field, or one named `source`, of a type derived `Error`. A
-cause of another crate's -- a serde or base64 error over the bytes it
-was handed -- may say that input, and `said` would then put the secret in
-the journal. The atomos crates' own errors are each read here in turn.
+SECRET is a cause an error of a crate a secret passes through holds that
+is no error of the standard library's `io`, of the crate's own or of
+another atomos crate's: a `#[source]` or `#[from]` field, or one named
+`source`, of a type derived `Error`. A cause of another crate's -- a serde
+or base64 error over the bytes it was handed -- may say that input, and
+`said` would then put the secret in the journal. The atomos crates' own
+errors are each read here in turn.
+
+The crates a secret passes through are derived, never listed: each
+workspace member under `crates/` that is `atomos-secret` or
+`atomos-vault` (SECRET_HOLDERS), names one as a dependency its own code
+is built with -- `[dependencies]` or a target's, inherited from the
+workspace, a version, a dotted key, a table of its own, renamed by
+`package` here or in the workspace -- or whose `src/` names
+`CREDENTIALS_DIRECTORY`, systemd's credentials read by hand. A
+dev-dependency reaches only tests and a build-dependency only the build
+script; the code under `src/` can name neither, and neither counts.
+
+A cause's type is read as what a `Box`, `Arc`, `Rc` or `Option` holds,
+and through the file's own `use` declarations -- plain, grouped, renamed
+with `as`, `self` in a group: `use atomos_archive::tar;` makes
+`tar::Error` atomos's, `use base64::DecodeError as Undecoded;` makes
+`Undecoded` base64's. A plain name the file does not import is the
+crate's own; a glob imports no name the reading knows; a `dyn` is no
+type it can know.
 
 Comments are masked first, so that a report a comment shows is not one.
 """
@@ -66,6 +85,7 @@ Comments are masked first, so that a report a comment shows is not one.
 import os
 import re
 import sys
+import tomllib
 
 COMMENT = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\"|b?'(?:[^'\\]|\\.)')", re.S)
 REPORT = re.compile(
@@ -401,29 +421,146 @@ INCIDENT = (
     'panic!("the next run: {error}")',
 )
 
-# The crates a secret passes through: the vault, the keyring that holds it
-# open, the client that signs an update with a credential from it, and the
-# login daemon a person's password passes through to PAM.
-SECRET_CRATES = (
-    "crates/atomos-vault/src/",
-    "crates/atomos-keyring/src/",
-    "crates/atomos-dyndns/src/",
-    "crates/atomos-login/src/",
-)
+# The crates that hold a secret: a crate that is one of them, or names one
+# as a dependency its own code is built with, is one a secret passes
+# through; and so is one that reads systemd's credentials by hand.
+SECRET_HOLDERS = {"atomos-secret", "atomos-vault"}
+CREDENTIALS = re.compile(r"\bCREDENTIALS_DIRECTORY\b")
 DERIVED = re.compile(r"#\s*\[\s*derive\s*\([^)]*\b(?:thiserror\s*::\s*)?Error\b[^)]*\)\s*\]")
-CAUSE = re.compile(r"#\s*\[\s*(?:source|from)\s*\]\s*(?:[a-z_][a-z0-9_]*\s*:(?!:)\s*)?|\bsource\s*:(?!:)\s*")
+CAUSE = re.compile(r"#\s*\[\s*(?:source|from)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*(?:pub\b\s*(?:\([^)]*\)\s*)?)?"
+                   r"(?:[a-z_][a-z0-9_]*\s*:(?!:)\s*)?|\bsource\s*:(?!:)\s*")
 ADMITTED = re.compile(r"(?:std\s*::\s*)?io\s*::\s*Error|(?:crate|super|self|atomos_[a-z_]+)\s*::.*")
+WRAPPER = re.compile(r"(?:(?:std|alloc|core)::(?:boxed|sync|rc|option)::)?(?:Box|Arc|Rc|Option)<(.*)>")
+USE = re.compile(r"(?<![\w$])use\s+([^;]*);")
 
 
-def admitted(kind, modules):
+def dependencies(manifest, workspace):
+    """The packages a manifest's own code is built with, by their package
+    names: `[dependencies]` and each target's, a renamed one by its
+    `package`, one inherited from the workspace by the workspace's entry.
+    A dev-dependency reaches only tests, a build-dependency only the build
+    script; the code under `src/` can name neither."""
+    inherited = workspace.get("workspace", {}).get("dependencies", {})
+    tables = [manifest.get("dependencies", {})]
+    tables += [target.get("dependencies", {}) for target in manifest.get("target", {}).values()]
+    names = set()
+    for table in tables:
+        for key, entry in table.items():
+            entry = entry if isinstance(entry, dict) else {}
+            origin = inherited.get(key, {}) if entry.get("workspace") is True else {}
+            origin = origin if isinstance(origin, dict) else {}
+            names.add(entry.get("package") or origin.get("package") or key)
+    return names
+
+
+def secret_crate(manifest, sources, workspace=""):
+    """Why a secret passes through the crate of the manifest `manifest`
+    (TOML text) whose `src/` holds the Rust texts `sources`, under the
+    workspace manifest `workspace`; or None. A pure reading: no tree."""
+    package = tomllib.loads(manifest)
+    name = package.get("package", {}).get("name", "")
+    if name in SECRET_HOLDERS:
+        return f"is {name}"
+    held = sorted(dependencies(package, tomllib.loads(workspace)) & SECRET_HOLDERS)
+    if held:
+        return "depends on " + " and ".join(held)
+    if any(CREDENTIALS.search(masked(text)) for text in sources):
+        return "reads CREDENTIALS_DIRECTORY"
+    return None
+
+
+def secret_crates(root):
+    """Each crate under `root`'s `crates/` a secret passes through, as the
+    prefix of its `src/`, with why."""
+    found = {}
+    with open(os.path.join(root, "Cargo.toml"), encoding="utf-8") as handle:
+        workspace = handle.read()
+    crates = os.path.join(root, "crates")
+    for crate in sorted(os.listdir(crates)):
+        manifest = os.path.join(crates, crate, "Cargo.toml")
+        if not os.path.isfile(manifest):
+            continue
+        sources = []
+        for at, _, files in os.walk(os.path.join(crates, crate, "src")):
+            for file in sorted(name for name in files if name.endswith(".rs")):
+                with open(os.path.join(at, file), encoding="utf-8") as handle:
+                    sources.append(handle.read())
+        with open(manifest, encoding="utf-8") as handle:
+            why = secret_crate(handle.read(), sources, workspace)
+        if why:
+            found[f"crates/{crate}/src/"] = why
+    return found
+
+
+def imports(code):
+    """Each name `code`'s `use` declarations bring in, with the paths it
+    stands for: `use a::b;`, `use a::{b, c::{self, d}};`, `use a::b as c;`.
+    A glob brings in no name the reading knows; thiserror's `Error` is a
+    derive macro, and leaves the crate's own `Error` its name."""
+    found = {}
+
+    def walk(prefix, tree):
+        depth, begun, items = 0, 0, []
+        for here, char in enumerate(tree + ","):
+            depth += {"{": 1, "}": -1}.get(char, 0)
+            if char == "," and depth == 0:
+                items.append(tree[begun:here])
+                begun = here + 1
+        for item in filter(None, items):
+            if "{" in item:
+                walk(prefix + item[:item.index("{")], item[item.index("{") + 1:item.rindex("}")])
+                continue
+            path, _, alias = item.partition("@")
+            path = (prefix + path).lstrip(":")
+            if path.endswith("::self"):
+                path = path[:-len("::self")]
+            name = alias or path.split("::")[-1]
+            if name not in ("*", "_") and not path.startswith("thiserror::"):
+                found.setdefault(name, set()).add(path)
+
+    for declared in USE.finditer(code):
+        walk("", re.sub(r"\s+", "", re.sub(r"\s+as\s+", "@", declared.group(1))))
+    return found
+
+
+# The most segments a path read through imports grows to: an import of a
+# name by itself (`use tar::tar;`) or two that import each other would grow
+# it for ever; a path that long is kept as it stands.
+LONGEST_PATH = 16
+
+
+def resolved(kind, imported):
+    """The paths `kind` stands for, its first segment read through what
+    the file imports; itself where the file imports no such name."""
+    kinds, seen = {kind}, set()
+    while kinds - seen:
+        current = (kinds - seen).pop()
+        seen.add(current)
+        first, _, rest = current.partition("::")
+        if first in imported and current.count("::") < LONGEST_PATH:
+            kinds.discard(current)
+            kinds |= {origin + ("::" + rest if rest else "") for origin in imported[first]}
+    return kinds
+
+
+def admitted(kind, modules, imported=None):
     """Whether a cause of type `kind` is one of `std::io`'s or atomos's:
-    a path into this crate or another atomos crate, or a name the crate
-    defines -- one imported under a plain name is beyond the reading."""
-    if ADMITTED.fullmatch(kind):
-        return True
-    if "::" in kind:
-        return kind.split("::")[0] in modules
-    return re.fullmatch(r"[A-Z]\w*", kind) is not None
+    a `Box`, `Arc`, `Rc` or `Option` read as what it holds; read through
+    the file's imports `imported`, a path into this crate or another
+    atomos crate, or a name the crate defines. A `dyn` is none."""
+    wrapped = WRAPPER.fullmatch(kind)
+    while wrapped:
+        kind = wrapped.group(1)
+        wrapped = WRAPPER.fullmatch(kind)
+    for path in resolved(kind.lstrip(":"), imported or {}):
+        if ADMITTED.fullmatch(path):
+            continue
+        if "::" in path:
+            if path.split("::")[0] not in modules:
+                return False
+        elif re.fullmatch(r"[A-Z]\w*", path) is None:
+            return False
+    return True
 
 
 def causes(text, modules):
@@ -431,6 +568,7 @@ def causes(text, modules):
     `std::io`'s or of atomos's, with its line; `modules` the names of the
     crate's own modules."""
     code = skeleton(masked(text))
+    imported = imports(code)
     found = []
     for derived in DERIVED.finditer(code):
         body = ahead(code, derived.end(), "{(;")
@@ -439,8 +577,10 @@ def causes(text, modules):
         end = closing(code, body, code[body], "}" if code[body] == "{" else ")")
         for cause in CAUSE.finditer(code, body, end):
             stop = ahead(code, cause.end(), ",)}")
-            kind = re.sub(r"\s+", "", code[cause.end():min(stop, end)])
-            if kind and not admitted(kind, modules):
+            # Spaces go, but the one between two words: `dyn Error`.
+            typed = code[cause.end():min(stop, end)].strip()
+            kind = re.sub(r"\s+", "", re.sub(r"(?<=\w)\s+(?=\w)", "\0", typed)).replace("\0", " ")
+            if kind and not admitted(kind, modules, imported):
                 found.append((code.count("\n", 0, cause.start()) + 1, kind))
     return found
 
@@ -454,6 +594,67 @@ SECRET_FIXED = [
      [(4, "base64::DecodeError"), (8, "serde_json::Error")]),
     ("#[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub struct Unread {\n    #[source]\n    cause: toml::de::Error,\n}", [(4, "toml::de::Error")]),
     ("#[derive(Debug)]\npub struct Plain {\n    source: serde_json::Error,\n}", []),
+    # Read through the file's imports: plain, grouped, renamed, self and
+    # super; a foreign name imported plain or renamed is found, a module
+    # neither imported nor the crate's is foreign.
+    ("use atomos_archive::tar;\nuse atomos_x::{a, b::{self, Closed}};\nuse atomos_cryptography::tls as secure;\n"
+     "use self::inner::Fault;\nuse super::peer;\nuse std::io::{self, Read};\n"
+     "#[derive(Debug, Error)]\npub enum Error {\n"
+     "    A(#[from] tar::Error),\n    B(#[source] a::Error),\n    C(#[source] b::Error),\n    D(#[from] Closed),\n"
+     "    E(#[from] secure::Error),\n    F(#[from] Fault),\n    G(#[from] peer::Refused),\n"
+     "    H(#[source] io::Error),\n}", []),
+    ("use base64::DecodeError as Undecoded;\nuse serde_json as json;\nuse openssl::error::{self as stack};\n"
+     "#[derive(Debug, Error)]\npub enum Error {\n    A(#[source] Undecoded),\n    B(#[from] json::Error),\n"
+     "    C(#[from] stack::ErrorStack),\n    D(#[from] tar::Error),\n}",
+     [(6, "Undecoded"), (7, "json::Error"), (8, "stack::ErrorStack"), (9, "tar::Error")]),
+    # thiserror's Error is a derive macro: the crate's own Error keeps its
+    # name.
+    ("use thiserror::Error;\n#[derive(Debug, Error)]\npub enum Outer {\n    Inner(#[from] Error),\n}", []),
+    # A Box, an Arc, an Rc, an Option read as what it holds; a dyn is none.
+    ("use atomos_cryptography::tls;\n#[derive(Debug, Error)]\npub enum Error {\n    A(#[from] Box<atomos_x::Error>),\n"
+     "    B(#[source] std::sync::Arc<tls::Error>),\n    C(#[from] Rc<Option<Box<Unread>>>),\n"
+     "    D(#[source] Box<base64::DecodeError>),\n"
+     "    E {\n        source: Option<Arc<dyn std::error::Error + Send + Sync>>,\n    },\n}",
+     [(7, "Box<base64::DecodeError>"), (9, "Option<Arc<dyn std::error::Error+Send+Sync>>")]),
+    # An import of a name by itself, and two that import each other, read
+    # to an end: what neither makes atomos's is foreign.
+    ("use tar::tar;\nuse a::b;\nuse b::a;\n#[derive(Debug, Error)]\npub enum Error {\n"
+     "    A(#[from] tar::Error),\n    B(#[source] a::Error),\n}",
+     [(6, "tar::Error"), (7, "a::Error")]),
+    # A visibility before a field's type or name is no part of the type.
+    ("#[derive(Debug, Error)]\n#[error(\"x\")]\npub struct Sessionless(#[source] pub atomos_peer::Refusal);\n"
+     "#[derive(Debug, Error)]\n#[error(\"y\")]\npub struct Unread {\n"
+     "    #[source]\n    pub(crate) cause: serde_json::Error,\n}",
+     [(7, "serde_json::Error")]),
+]
+
+
+# Each a manifest, the texts of its src/, the workspace's manifest, and why
+# a secret passes through the crate, or None.
+CRATE = "[package]\nname = \"atomos-a\"\n"
+DERIVATION_FIXED = [
+    # Every spelling of a dependency on a holder: inherited, a version, a
+    # dotted key, a table of its own, renamed, renamed by the workspace,
+    # a target's.
+    (CRATE + "[dependencies]\natomos-secret = { workspace = true }\n", [], "", "depends on atomos-secret"),
+    (CRATE + "[dependencies]\natomos-vault = \"0.1\"\natomos-secret.workspace = true\n", [], "",
+     "depends on atomos-secret and atomos-vault"),
+    (CRATE + "[dependencies.atomos-vault]\nworkspace = true\n", [], "", "depends on atomos-vault"),
+    (CRATE + "[dependencies]\nsealed = { package = \"atomos-secret\", path = \"../atomos-secret\" }\n", [], "",
+     "depends on atomos-secret"),
+    (CRATE + "[dependencies]\nsealed = { workspace = true }\n", [],
+     "[workspace.dependencies]\nsealed = { package = \"atomos-vault\", path = \"crates/atomos-vault\" }\n",
+     "depends on atomos-vault"),
+    (CRATE + "[target.'cfg(target_os = \"linux\")'.dependencies]\natomos-secret = { workspace = true }\n", [], "",
+     "depends on atomos-secret"),
+    # A holder itself; systemd's credentials read by hand.
+    ("[package]\nname = \"atomos-vault\"\n", [], "", "is atomos-vault"),
+    (CRATE, ["fn f() {}", "let at = std::env::var_os(\"CREDENTIALS_DIRECTORY\");"], "", "reads CREDENTIALS_DIRECTORY"),
+    # A test's, a build script's, a comment's: none.
+    (CRATE + "[dev-dependencies]\natomos-secret = { workspace = true }\n"
+     "[target.'cfg(unix)'.dev-dependencies]\natomos-vault = { workspace = true }\n", [], "", None),
+    (CRATE + "[build-dependencies]\natomos-vault = { workspace = true }\n[dependencies]\natomos-error = \"0.1\"\n",
+     ["// systemd hands the key in CREDENTIALS_DIRECTORY"], "", None),
 ]
 
 
@@ -461,14 +662,22 @@ def selftest():
     """The FIXED cases this reading answers wrongly, as FAIL lines."""
     wrong = [f"FAIL\tthe reading says {findings(source)} of {source!r}, where it must say {expected}"
              for source, expected in FIXED if findings(source) != expected]
-    return wrong + [f"FAIL\tthe reading of causes says {causes(source, {'secrets'})} of {source!r}, where it must say {expected}"
-                    for source, expected in SECRET_FIXED if causes(source, {"secrets"}) != expected]
+    wrong += [f"FAIL\tthe reading of causes says {causes(source, {'secrets'})} of {source!r}, "
+              f"where it must say {expected}"
+              for source, expected in SECRET_FIXED if causes(source, {"secrets"}) != expected]
+    return wrong + [f"FAIL\tthe derivation says {secret_crate(manifest, sources, workspace)!r} of {manifest!r} "
+                    f"with {sources!r} under {workspace!r}, where it must say {expected!r}"
+                    for manifest, sources, workspace, expected in DERIVATION_FIXED
+                    if secret_crate(manifest, sources, workspace) != expected]
 
 
-def breakers(root):
+def breakers(root, secret):
     """The incident put back into the tree's own file, as FAIL lines where
     the reading does not find it at its line, or the file no longer holds
-    the site."""
+    the site; and a FAIL line where the derivation finds no crate a secret
+    passes through in the tree, `secret` -- where it read nothing."""
+    if not secret:
+        return [f"FAIL\tthe derivation finds no crate a secret passes through under {root}/crates"]
     where, said, bare_ = INCIDENT
     with open(os.path.join(root, where), encoding="utf-8") as handle:
         text = handle.read()
@@ -492,7 +701,8 @@ def modules_of(root, crate):
 
 def main():
     root, paths = sys.argv[1], sys.argv[2:]
-    wrong = selftest() + breakers(root)
+    secret = secret_crates(root)
+    wrong = selftest() + breakers(root, secret)
     if wrong:
         print("\n".join(wrong))
         sys.exit(1)
@@ -506,7 +716,7 @@ def main():
             text = handle.read()
         for line, name, kind in findings(text):
             print(f"{kind}\t{where}:{line}\t{name}")
-        for crate in SECRET_CRATES:
+        for crate in secret:
             if where.startswith(crate):
                 for line, kind in causes(text, modules_of(root, crate)):
                     print(f"SECRET\t{where}:{line}\t{kind}")

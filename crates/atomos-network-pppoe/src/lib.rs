@@ -51,7 +51,6 @@ mod link;
 
 use std::time::Duration;
 
-use atomos_cryptography::secret;
 use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
@@ -132,7 +131,7 @@ impl Packet {
 
 impl Drop for Packet {
     fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.0);
+        atomos_secret::Zeroize::zeroize(&mut self.0);
     }
 }
 
@@ -174,7 +173,7 @@ pub struct Settings {
     /// The account the provider issued.
     pub account: Vec<u8>,
     /// Its password.
-    pub password: secret::Bytes,
+    pub password: atomos_secret::Bytes,
     /// Whether PAP is admitted (A-7).
     pub pap: Pap,
     /// How the link is watched.

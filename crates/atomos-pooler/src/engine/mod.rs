@@ -363,9 +363,9 @@ impl Engine {
             ));
         }
         let key = if version == Version::V3_0 {
-            key.bytes()[..CancelKey::SHORTEST].to_vec()
+            atomos_secret::bytes(&key.bytes()[..CancelKey::SHORTEST])
         } else {
-            key.bytes().to_vec()
+            atomos_secret::bytes(key.bytes())
         };
         let session = Session::new(pool.clone(), process, key, settings);
         self.sessions.insert(id, session);
@@ -814,7 +814,7 @@ impl Engine {
         }
         told.extend(backend::write_backend_key_data(
             session.process,
-            &session.key,
+            session.key.expose_secret(),
         ));
         told.extend(backend::write_ready_for_query(Status::Idle));
         self.actions.push_back(Action::ToClient(id, told));

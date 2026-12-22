@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use atomos_pgwire::classifier::{Effects, Pin};
+use atomos_secret::Bytes;
 
 use super::server::Undo;
 use super::{PoolKey, ServerId};
@@ -45,8 +46,9 @@ pub(crate) struct Session {
     pub(crate) phase: Phase,
     /// The process number and key its `BackendKeyData` says.
     pub(crate) process: u32,
-    /// The cancel key's bytes.
-    pub(crate) key: Vec<u8>,
+    /// The cancel key's bytes: a credential, wiped when the session goes
+    /// and never printed with it.
+    pub(crate) key: Bytes,
     /// Bytes read that do not yet make a whole message.
     pub(crate) inbound: Vec<u8>,
     /// Whole messages waiting for a connection, or for the connection's
@@ -94,7 +96,7 @@ impl Session {
     pub(crate) fn new(
         pool: PoolKey,
         process: u32,
-        key: Vec<u8>,
+        key: Bytes,
         settings: BTreeMap<String, Vec<u8>>,
     ) -> Session {
         Session {
@@ -171,5 +173,32 @@ impl Session {
         }
         self.names.extend(effects.settings.iter().cloned());
         self.calls.extend(effects.calls.iter().cloned());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::Session;
+    use crate::engine::PoolKey;
+
+    #[test]
+    fn a_session_is_never_printed_with_its_cancel_key() {
+        // Requirement: a cancel key is a credential, never printed
+        // (decision 0156). Technique: error guessing on the derived Debug;
+        // oracle: the key's bytes appear in neither printing.
+        let pool = PoolKey {
+            role: "app".to_owned(),
+            database: "orders".to_owned(),
+        };
+        let key = [0xde, 0xad, 0xbe, 0xef];
+        let session = Session::new(pool, 7, atomos_secret::bytes(&key), BTreeMap::new());
+        assert_eq!(session.key.expose_secret(), key);
+        for printed in [format!("{session:?}"), format!("{session:#?}")] {
+            assert!(!printed.contains("222"), "{printed}");
+            assert!(!printed.contains("239"), "{printed}");
+            assert!(printed.contains("withheld"), "{printed}");
+        }
     }
 }

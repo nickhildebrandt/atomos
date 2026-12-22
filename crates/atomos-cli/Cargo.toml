@@ -139,6 +139,10 @@ atomos-qemu = { workspace = true }
 atomos-removal = { workspace = true }
 # `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
 atomos-scan = { workspace = true }
+# Every secret the command line reads, makes or hands on -- a private key, a
+# vault's passphrase -- in the one box, wiped and never printed (decision
+# 0156); a key file read into a buffer that never grows.
+atomos-secret = { workspace = true }
 atomos-settings = { workspace = true }
 # The kernel's calls the standard library does not make: a disk opened
 # past the page cache and alone, its data and holes, a named pipe, the
@@ -175,7 +179,6 @@ serde_json = { workspace = true }
 # The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
 # it and names it in what it takes: kept, not made, here.
 ureq = { workspace = true }
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).

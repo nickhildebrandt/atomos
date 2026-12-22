@@ -1,0 +1,27 @@
+[package]
+name = "atomos-secret"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them"
+
+[dependencies]
+# A credential that cannot be read, said as every crate of atomos says its
+# errors (§5d rule 22).
+thiserror = { workspace = true }
+# A secret's memory wiped when it goes, by volatile writes the compiler
+# keeps: what `SecretBox` is built on (decision 0156).
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# Any secret, of any length, kept and read back whole (§7).
+proptest = { workspace = true }
+# A test's credentials directory, removed when the test ends (§5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

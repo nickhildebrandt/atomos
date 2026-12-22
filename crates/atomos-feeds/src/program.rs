@@ -72,6 +72,7 @@ use std::net::{IpAddr, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
+use atomos_secret::SecretString;
 
 use crate::countries::{self, Country};
 use crate::feed::{self, Feed, Format};
@@ -197,7 +198,7 @@ impl Context {
             settings: PathBuf::from(settings::FILE),
             directory: PathBuf::from(DIRECTORY),
             requests: PathBuf::from(REQUESTS),
-            credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
+            credentials: atomos_secret::credential::directory(),
             transaction: PathBuf::from(TRANSACTION),
             metrics: PathBuf::from(METRICS),
             floor: PathBuf::from(crate::floor::DIRECTORY),
@@ -226,7 +227,7 @@ fn resolved(name: &str) -> Vec<IpAddr> {
 enum Failure {
     /// abuse.ch's key could not be read.
     #[error("abuse.ch's key, the credential {CREDENTIAL}, could not be read")]
-    Key(#[source] std::io::Error),
+    Key(#[source] atomos_secret::credential::Error),
     /// abuse.ch's key is none it issues.
     #[error("abuse.ch's key, the credential {CREDENTIAL}")]
     NoKey(#[from] feed::NoKey),
@@ -651,21 +652,18 @@ fn fetched(
     journal: &mut dyn Write,
 ) -> Result<Outcome, Failure> {
     let key = if feed.keyed() {
-        let place = context
-            .credentials
-            .as_deref()
-            .unwrap_or_else(|| Path::new("/nonexistent"))
-            .join(CREDENTIAL);
-        let text = std::fs::read_to_string(place).map_err(Failure::Key)?;
-        feed::key(&text)?.as_text().to_owned()
+        let text = atomos_secret::credential::text(context.credentials.as_deref(), CREDENTIAL)
+            .map_err(Failure::Key)?;
+        feed::key(text.expose_secret())?
     } else {
-        String::new()
+        SecretString::from("")
     };
+    let key = key.expose_secret();
     // The first address that has a version decides: DB-IP's of this month,
     // or, until it is published, of the month before.
     let mut answer = Answer::Absent;
-    for url in (context.url)(feed, &key, context.now) {
-        answer = fetch::fetched(&context.agent, feed, &url, &key, before, context.now)?;
+    for url in (context.url)(feed, key, context.now) {
+        answer = fetch::fetched(&context.agent, feed, &url, key, before, context.now)?;
         if answer != Answer::Absent {
             break;
         }

@@ -84,8 +84,8 @@ pub struct Watch {
     /// response.
     subscriptions: Vec<gio::SignalSubscription>,
     /// The token the session and its request are named by, the watch's
-    /// own.
-    token: String,
+    /// own: the portal's `handle_token`, a name that grants nothing.
+    handle_token: String,
     /// Whether the watch was dropped: a session the portal makes after it
     /// is closed at once, and nothing more is said.
     ended: Rc<Cell<bool>>,
@@ -95,7 +95,7 @@ impl Watch {
     /// The token the session and its request are named by.
     #[must_use]
     pub fn token(&self) -> &str {
-        &self.token
+        &self.handle_token
     }
 }
 
@@ -274,7 +274,7 @@ pub fn watch(
         connection: connection.clone(),
         session,
         subscriptions,
-        token,
+        handle_token: token,
         ended,
     }
 }

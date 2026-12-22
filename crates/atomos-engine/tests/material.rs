@@ -14,7 +14,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use atomos_engine::material::{Error, Given, Material, Want};
-use zeroize::Zeroizing;
+use atomos_secret::SecretString;
 
 /// The project [`GENERATED`] and [`DECLARED`] are machines of: a private
 /// network the machine serves, and the uplink.
@@ -123,7 +123,7 @@ fn the_two_halves_belong_to_each_other() {
     let (name, pair) = material.pairs().next().expect("one pair");
 
     let mut given = Given::new();
-    given.insert(name.to_owned(), Zeroizing::new(pair.private().to_owned()));
+    given.insert(name.to_owned(), SecretString::from(pair.private()));
     let again = Material::produced(&wanted(GENERATED), &given).expect("the key it just made");
     let (_, read_back) = again.pairs().next().expect("one pair");
 
@@ -160,7 +160,7 @@ fn a_key_that_was_handed_in_comes_back_exactly_as_it_was() {
     let private = pair.private().to_owned();
 
     let mut given = Given::new();
-    given.insert(name.to_owned(), Zeroizing::new(private.clone()));
+    given.insert(name.to_owned(), SecretString::from(private.as_str()));
     let second = Material::produced(&wanted(GENERATED), &given).expect("the key it was given");
     let (_, kept) = second.pairs().next().expect("one pair");
 
@@ -194,10 +194,7 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
     let first = produced(GENERATED);
     let (_, pair) = first.pairs().next().expect("one pair");
     let mut given = Given::new();
-    given.insert(
-        "ssh-nick".to_owned(),
-        Zeroizing::new(pair.private().to_owned()),
-    );
+    given.insert("ssh-nick".to_owned(), SecretString::from(pair.private()));
 
     let second =
         Material::produced(&wanted((GENERATED.0, &two)), &given).expect("one made, one kept");
@@ -220,7 +217,7 @@ fn something_in_the_directory_that_is_not_a_key_stops_the_build() {
     let mut given = Given::new();
     given.insert(
         "ssh-nick".to_owned(),
-        Zeroizing::new("a note to myself\n".to_owned()),
+        SecretString::from("a note to myself\n"),
     );
 
     let Err(error) = Material::produced(&wanted(GENERATED), &given) else {
@@ -248,7 +245,7 @@ fn a_key_that_was_truncated_is_not_taken_for_a_key() {
     let half = &pair.private()[..pair.private().len() / 2];
 
     let mut given = Given::new();
-    given.insert("ssh-nick".to_owned(), Zeroizing::new(half.to_owned()));
+    given.insert("ssh-nick".to_owned(), SecretString::from(half));
     let Err(error) = Material::produced(&wanted(GENERATED), &given) else {
         panic!("half a key is not a key");
     };
@@ -363,7 +360,7 @@ fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
     let mut given: Given = BTreeMap::new();
     given.insert(
         "wireguard-vpn-sensor-hall".to_owned(),
-        Zeroizing::new(pair.private().to_owned()),
+        SecretString::from(pair.private()),
     );
     let again = Material::produced(&wanted(PEERED), &given).expect("kept");
     let (_, kept) = again.pairs().next().expect("one pair");
@@ -373,7 +370,7 @@ fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
     // A file there that is no key stops the build, naming it.
     given.insert(
         "wireguard-vpn-sensor-hall".to_owned(),
-        Zeroizing::new("not a key\n".to_owned()),
+        SecretString::from("not a key\n"),
     );
     let Err(Error::NotAKey { name, why }) = Material::produced(&wanted(PEERED), &given) else {
         panic!("a file that is no key is not taken for one");
@@ -382,7 +379,7 @@ fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
     assert!(why.contains("base64"), "{why}");
     given.insert(
         "wireguard-vpn-sensor-hall".to_owned(),
-        Zeroizing::new("AAEC\n".to_owned()),
+        SecretString::from("AAEC\n"),
     );
     let Err(Error::NotAKey { why, .. }) = Material::produced(&wanted(PEERED), &given) else {
         panic!("a key cut short is not taken for one");

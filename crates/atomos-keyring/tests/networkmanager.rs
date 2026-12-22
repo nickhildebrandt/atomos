@@ -18,7 +18,6 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, QUEUED_BYTES};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
@@ -26,6 +25,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
+use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 

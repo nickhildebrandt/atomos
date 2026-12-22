@@ -13,6 +13,9 @@ description = "The atomos pooler for PostgreSQL (decision 0158): sessions lent a
 atomos-error = { workspace = true }
 # The protocol, the lexer and the classifier.
 atomos-pgwire = { workspace = true }
+# A session's cancel key, a credential, held wiped when it goes and never
+# printed (decision 0156).
+atomos-secret = { workspace = true }
 # A refused startup option's error (§5d rule 22).
 thiserror = { workspace = true }
 

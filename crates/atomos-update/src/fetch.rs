@@ -124,9 +124,9 @@ pub enum Error {
     Fetch {
         /// What was asked for.
         url: String,
-        /// What the client said.
+        /// What the client said, without what the request carried (§6).
         #[source]
-        source: ureq::Error,
+        source: atomos_https::Failure,
     },
     /// The file could not be fetched to its end, or handed on.
     #[error("handing {url} on to the writer")]
@@ -176,7 +176,7 @@ pub fn fetched(
     let url = settings.url(&request.file()).ok_or(Error::Unaddressed)?;
     let response = agent.get(&url).call().map_err(|source| Error::Fetch {
         url: url.clone(),
-        source,
+        source: source.into(),
     })?;
     let mut body = response.into_body().into_reader();
     let mut handing = Handing::onto(out);

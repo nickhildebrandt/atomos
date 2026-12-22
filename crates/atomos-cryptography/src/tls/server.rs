@@ -231,7 +231,6 @@ mod tests {
 
     use super::super::{Certified, Client, Error, Uninterrupted, hello, unmet};
     use super::Server;
-    use crate::secret;
 
     /// A stream whose every byte read is kept: what the server sent, from
     /// its hello on, for [`hello::read`] to say the group it agreed.
@@ -627,7 +626,7 @@ mod tests {
     ) -> Certified {
         let (own, key) = ed25519_certified(name, Some(issuer), false);
         let chain = [pem(&[&own]), pem(above)].concat();
-        let key = secret::bytes(&key.private_key_to_pem_pkcs8().expect("PEM"));
+        let key = atomos_secret::bytes(&key.private_key_to_pem_pkcs8().expect("PEM"));
         Certified::read(&chain, &key).expect("read")
     }
 

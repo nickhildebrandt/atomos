@@ -23,8 +23,8 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use atomos_config::edit::{Operation, Path as At, Replacement, Scalar, Value};
-use atomos_cryptography::secret::SecretString;
 use atomos_output::{Output, Summary};
+use atomos_secret::SecretString;
 use atomos_vault::administrator::{
     Acknowledgement, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, covered,
 };

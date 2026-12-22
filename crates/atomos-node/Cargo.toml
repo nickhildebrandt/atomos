@@ -19,6 +19,10 @@ atomos-https = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
+# The certificate's key, read by the one reader of a credential straight
+# into the box every secret is held in, wiped and never printed (decision
+# 0156).
+atomos-secret = { workspace = true }
 # The journal's directory watched by inotify(7), the wait for it, and the
 # machine's name, which the standard library has no call for (decision
 # 0125), as atomos-ingress watches Kea's.
@@ -32,9 +36,6 @@ hex = { workspace = true }
 liblzma = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
-# The certificate's file as it was read -- the key in it -- wiped when it
-# goes, as atomos-keyring wipes what it reads.
-zeroize = { workspace = true }
 # A field journald compressed with Zstandard, its default, by Debian's
 # libzstd (decision 0039).
 zstd = { workspace = true }

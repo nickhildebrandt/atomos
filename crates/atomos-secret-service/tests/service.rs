@@ -15,11 +15,11 @@ use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
-use atomos_cryptography::secret::bytes;
 use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Placement;
+use atomos_secret::bytes;
 use atomos_secret_service::service::{
     Caller, MOST_HANDED_OUT, MOST_SESSIONS, MOST_SESSIONS_PER_PEER, Program, Refusal, Service,
 };

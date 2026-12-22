@@ -429,29 +429,48 @@ fn own_name() -> std::ffi::OsString {
 /// ([`handed_on`]).
 pub(crate) const MARK: &str = ";;";
 
+/// The most bytes of commands a part of the inside reads from its standard
+/// input: far past any build's -- a step's commands are a few kilobytes --
+/// and made at once, never grown.
+const LONGEST_COMMANDS: usize = 16 << 20;
+
 /// The commands as they go to the inside on its standard input, and from
 /// each part of it to the next: JSON, a list of commands, each a list of
-/// its words. Wiped when it goes, as it may carry a secret.
-fn encoded(commands: &[Vec<String>]) -> zeroize::Zeroizing<Vec<u8>> {
+/// its words. A secret, as it may carry one: written into a buffer made as
+/// long as JSON can make them -- each byte of a word escaped as at most six,
+/// with its quotes, commas and brackets -- which so never grows.
+fn encoded(commands: &[Vec<String>]) -> atomos_secret::Bytes {
+    let mut written =
+        atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
     // A list of lists of strings: nothing in it can fail to serialise.
-    zeroize::Zeroizing::new(serde_json::to_vec(commands).unwrap_or_default())
+    let _ = serde_json::to_writer(written.expose_secret_mut(), commands);
+    atomos_secret::bytes(written.expose_secret())
+}
+
+/// The most bytes JSON writes `commands` as: each byte of a word escaped as
+/// at most six (`\u0001`), its two quotes and a comma; each command's
+/// brackets and comma; the list's brackets.
+fn longest_encoding(commands: &[Vec<String>]) -> usize {
+    2 + commands
+        .iter()
+        .map(|command| 3 + command.iter().map(|word| 6 * word.len() + 3).sum::<usize>())
+        .sum::<usize>()
 }
 
 /// The commands this part of the inside was handed on its standard input,
-/// `from`, as [`encoded`] writes them: read to its end.
-fn handed(mut from: impl std::io::Read) -> Result<zeroize::Zeroizing<Vec<u8>>, Error> {
-    let mut bytes = zeroize::Zeroizing::new(Vec::new());
-    from.read_to_end(&mut bytes).map_err(|source| Error::Io {
+/// `from`, as [`encoded`] writes them: read to its end, at most
+/// [`LONGEST_COMMANDS`] bytes.
+fn handed(mut from: impl std::io::Read) -> Result<atomos_secret::Bytes, Error> {
+    atomos_secret::whole(&mut from, LONGEST_COMMANDS).map_err(|source| Error::Io {
         path: "the commands on standard input".to_owned(),
         source,
-    })?;
-    Ok(bytes)
+    })
 }
 
 /// The commands `bytes` hold, as [`encoded`] writes them.
-fn decoded(bytes: &[u8]) -> Result<zeroize::Zeroizing<Vec<Vec<String>>>, Error> {
+fn decoded(bytes: &[u8]) -> Result<atomos_secret::SecretBox<Vec<Vec<String>>>, Error> {
     serde_json::from_slice(bytes)
-        .map(zeroize::Zeroizing::new)
+        .map(|commands| atomos_secret::SecretBox::new(Box::new(commands)))
         .map_err(|error| Error::Io {
             path: "the commands on standard input".to_owned(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
@@ -714,7 +733,7 @@ impl Sandbox {
         // them, and is gone, which is no failure of the telling.
         let told = child.stdin.take().map(|mut pipe| {
             pipe.write_all(go)?;
-            pipe.write_all(&encoded(commands))
+            pipe.write_all(encoded(commands).expose_secret())
         });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -1209,9 +1228,12 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
         });
     }
     match arguments.len() {
-        3 => runner(work, &decoded(&handed(std::io::stdin())?)?),
-        2 => launch(work, &handed(std::io::stdin())?, 3),
-        1 => first_process(work, &handed(std::io::stdin())?),
+        3 => runner(
+            work,
+            decoded(handed(std::io::stdin())?.expose_secret())?.expose_secret(),
+        ),
+        2 => launch(work, handed(std::io::stdin())?.expose_secret(), 3),
+        1 => first_process(work, handed(std::io::stdin())?.expose_secret()),
         _ => namespaces(work),
     }
 }
@@ -1287,7 +1309,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
             .arg(sentinel)
             .arg(work)
             .arg(MARK),
-        &commands,
+        commands.expose_secret(),
     )
     .map_err(failed)?;
     if status.success() {
@@ -1317,7 +1339,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     // nothing outside can remove. It is the whole of the job -- on every core,
     // because a tree is tens of thousands of names, and here rather than in
     // the process above, which made a PID namespace and can start no thread.
-    if decoded(commands)?.is_empty() {
+    if decoded(commands)?.expose_secret().is_empty() {
         let root = work.join(ROOT);
         return match empty(&root).and_then(|()| std::fs::remove_dir(&root)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
@@ -2554,7 +2576,9 @@ mod tests {
             vec!["a b\nc".to_owned()],
         ];
         assert_eq!(
-            *super::decoded(&super::encoded(&commands)).expect("read back"),
+            *super::decoded(super::encoded(&commands).expose_secret())
+                .expect("read back")
+                .expose_secret(),
             commands
         );
         let refused = super::decoded(b"[[1]]").expect_err("no words");
@@ -2570,10 +2594,30 @@ mod tests {
             "the sandbox at the commands on standard input: the pipe broke"
         );
         assert_eq!(
-            *super::handed(&b"[]"[..]).expect("read"),
+            super::handed(&b"[]"[..]).expect("read").expose_secret(),
             b"[]",
             "and what can is read to its end"
         );
+    }
+
+    proptest::proptest! {
+        /// The buffer the commands are written into is never grown: JSON's
+        /// own writing of any commands -- words of any character, control
+        /// characters escaped as six bytes among them -- is never longer
+        /// than [`super::longest_encoding`] says (a property test; the
+        /// oracle is serde_json's output).
+        #[test]
+        fn any_commands_fit_the_buffer_made_for_them(
+            commands in proptest::collection::vec(
+                proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
+                0..4,
+            ),
+        ) {
+            let written = serde_json::to_vec(&commands).expect("written");
+            proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
+            let encoded = super::encoded(&commands);
+            proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
+        }
     }
 
     #[test]

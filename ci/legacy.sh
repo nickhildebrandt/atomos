@@ -1888,7 +1888,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1904,7 +1904,7 @@ check_dependency_direction() {
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
         # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1915,7 +1915,7 @@ check_dependency_direction() {
         # written, by the one tar reader and writer (decision 0135).
         # And where a value of the configuration was written, which a
         # refusal names (decision 0126).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1946,7 +1946,7 @@ check_dependency_direction() {
         # the cache's lock a file arriving in a place of it is written under,
         # which its collection takes part in (PF-3).
         # And a layer's tar, read by the one tar reader (decision 0135).
-        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error"
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error atomos-secret"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
@@ -1962,7 +1962,7 @@ check_dependency_direction() {
         # the policy's server profile says it (decision 0074), and the ZIP
         # archive it publishes OSV's records in, by the one writer (decision
         # 0135; the review of M4.74, 2026-12-21, item 2).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive"
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
@@ -1977,7 +1977,7 @@ check_dependency_direction() {
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
         # brake it executes for a publish (decision 0097).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
@@ -1994,23 +1994,23 @@ check_dependency_direction() {
         # And DHCP's messages, read and written by the one codec the
         # machine's client speaks (decision 0137): the server a breaker and
         # the prober run, the flood's discoveries and their answers.
-        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process"
+        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
-        "atomos-vault: atomos-cryptography atomos-journal atomos-error"
+        "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150).
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-syscall-process"
-        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-secret"
+        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The login daemon (roadmap M22.16): PAM through atomos-syscall
         # (DQ-12), systemd asked over D-Bus through atomos's own client
         # (decision 0150); nothing from the build side.
-        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side.
-        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The XDP ingress program's loader, its attaching units, the teller
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
@@ -2020,7 +2020,7 @@ check_dependency_direction() {
         # M7.5): the HTTPS client it ships over with the machine's
         # certificate, the policy's TLS, the journal's reader of its files,
         # and its version; nothing from the build side.
-        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The broker of a person's wake (decision 0138): what it says, its
         # version, the judgment of a caller by its pidfd, and the timers and
         # poll(2) it holds a wake by; nothing from the build side.
@@ -2035,7 +2035,7 @@ check_dependency_direction() {
         "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
-        "atomos-https: atomos-cryptography"
+        "atomos-https: atomos-cryptography atomos-secret"
         # The hypervisor a machine under test runs on: the machine described
         # once and told to QEMU, its firmware's paths and QMP, which atomos
         # test and the harness both start a machine by; depending on nothing
@@ -2048,12 +2048,12 @@ check_dependency_direction() {
         # The Network Manager's PPPoE client (M21.9): a pure automaton on
         # the protocol, with the policy's randomness and CHAP's MD5, and the
         # one form errors are said in.
-        "atomos-network-pppoe: atomos-cryptography atomos-pppoe"
+        "atomos-network-pppoe: atomos-cryptography atomos-pppoe atomos-secret"
         # The provider a machine under test dials, simulated (Q-157): run by
         # atomos test and the acceptance tests on the host, on the same
         # protocol, the policy's randomness and MD5, and the machine's
         # description, for what a card is plugged into to reach it.
-        "atomos-provider-simulator: atomos-cryptography atomos-pppoe atomos-qemu"
+        "atomos-provider-simulator: atomos-cryptography atomos-pppoe atomos-qemu atomos-secret"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
@@ -2093,7 +2093,7 @@ check_dependency_direction() {
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
         # its offset, a journal line and what it says to --version, and the
         # judgment of a caller by its pidfd; nothing from the build side.
-        "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process"
+        "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-secret"
         # The portal front end (decision 0227): the session's bus it serves
         # on, the unit a caller runs in read by its pidfd, the kernel's
         # descriptors a file is trashed by, the journal and the version
@@ -2105,7 +2105,7 @@ check_dependency_direction() {
         # and its own peers' connections through atomos-dbus, the caller
         # judged and named by its pidfd through atomos-peer, an error said
         # whole; atomos-keyring's family, and nothing of the machine's vault.
-        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version"
+        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret"
         # The one entry to the workspace's own tasks, `cargo xtask`
         # (decision 0200): the CI's driver and nothing else. Nothing
         # depends on it.
@@ -2178,13 +2178,13 @@ check_dependency_direction() {
         # atomos-syscall, so that the CI's driver shows its work while
         # atomos-syscall does not build (decision 0200).
         "atomos-output: atomos-syscall-process"
-        "atomos-tui: atomos-syscall atomos-syscall-process atomos-cryptography"
+        "atomos-tui: atomos-syscall atomos-syscall-process atomos-secret"
         # The kernel's interface (decision 0125): every system call atomos
         # makes beyond the standard library's, and with the crate beneath
         # it the one place whose unsafe code makes them (§3, §15.1). A leaf
         # any crate may reach, PID 1's among them, depending on nothing of
         # this project but that crate.
-        "atomos-syscall: atomos-syscall-process"
+        "atomos-syscall: atomos-syscall-process atomos-secret"
         # A process's own calls -- the error number, its signals, the groups
         # and children it ends and waits for, its mask, its terminal --
         # moved beneath atomos-syscall, raw module and all, so that the CI's
@@ -2254,7 +2254,7 @@ check_dependency_direction() {
         "atomos-pgwire:"
         # The pooler's engine (decision 0158): sessions and connections, the
         # state carried between them, the fence; bytes in, actions out.
-        "atomos-pooler: atomos-pgwire atomos-error"
+        "atomos-pooler: atomos-pgwire atomos-error atomos-secret"
         # What an image needs of a machine's hardware and what a machine has,
         # read from its kernel, and the one comparison of the two (Q-318):
         # the build derives the one, the installer, the updater and doctor
@@ -2274,8 +2274,16 @@ check_dependency_direction() {
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
         # nothing of this project but atomos-error, the leaf whose one form
         # it says an OpenSSL error in (§5d rule 39) -- atomos-init stays free
-        # of OpenSSL.
-        "atomos-cryptography: atomos-error"
+        # of OpenSSL -- and atomos-secret, whose box every secret it makes,
+        # takes or hands back is held in.
+        "atomos-cryptography: atomos-error atomos-secret"
+        # A secret in memory, the one way (decision 0156, amended
+        # 2026-12-22): the box every crate holds its secrets in, and the one
+        # reader of a credential systemd hands a service. A leaf, on nothing
+        # of this project and no OpenSSL, so that every crate reaches it --
+        # PID 1's system calls and the programs that link no OpenSSL among
+        # them.
+        "atomos-secret:"
         # The atomos Desktop (decision 0103): a family nothing else of atomos
         # depends on. GNU gettext's catalogues, a file format both a test and
         # the build write: a leaf. The C library's message domains bound, the
@@ -2433,8 +2441,8 @@ check_dependency_direction() {
         # message type alone; the program GPL as it ports GNOME Shell's
         # agent, on the desktop kit, the peer's session (decision 0216), the
         # journal and the kernel's interface for its own user and signals.
-        "atomos-polkit-agent-model: atomos-gettext"
-        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process"
+        "atomos-polkit-agent-model: atomos-gettext atomos-secret"
+        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited

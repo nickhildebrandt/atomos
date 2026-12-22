@@ -18,10 +18,9 @@
 //! A refusal the concentrator persists in ends as a [`Failure`] naming the
 //! method -- and, for PAP, the acknowledgement that would admit it.
 
-use atomos_cryptography::{chap, secret};
+use atomos_cryptography::chap;
 use atomos_pppoe::ppp::chap::code as chap_code;
 use atomos_pppoe::ppp::{self, Method, control, pap, protocol};
-use zeroize::Zeroizing;
 
 use crate::{Failure, Packet};
 
@@ -184,7 +183,7 @@ pub(crate) struct Credentials {
     /// The account, as the provider issued it.
     pub(crate) account: Vec<u8>,
     /// Its password.
-    pub(crate) password: secret::Bytes,
+    pub(crate) password: atomos_secret::Bytes,
 }
 
 impl Proof {
@@ -325,10 +324,14 @@ fn chap_answer(
 /// every copy of the password on the way to it wiped as it goes, each
 /// written to its length with no growing that would leave one behind.
 fn pap_request(credentials: &Credentials, identifier: u8) -> Packet {
-    let data = Zeroizing::new(pap::write(pap::Request {
+    let data = atomos_secret::Bytes::from(pap::write(pap::Request {
         account: &credentials.account,
         password: credentials.password.expose_secret(),
     }));
-    let request = Zeroizing::new(control::write(pap::code::REQUEST, identifier, &data));
-    Packet::new(ppp::write(protocol::PAP, &request))
+    let request = atomos_secret::Bytes::from(control::write(
+        pap::code::REQUEST,
+        identifier,
+        data.expose_secret(),
+    ));
+    Packet::new(ppp::write(protocol::PAP, request.expose_secret()))
 }

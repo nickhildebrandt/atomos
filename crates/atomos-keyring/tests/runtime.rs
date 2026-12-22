@@ -15,7 +15,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::early::{self, Giving};
@@ -23,6 +22,7 @@ use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
+use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{EarlyKey, Runtime, Vault};
 
@@ -987,7 +987,7 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
     let socket = socket_in(&open, "give");
     let key = EarlyKey::create().expect("a key");
-    let expected = key.bytes().to_vec();
+    let expected = key.expose_secret().to_vec();
     let me = atomos_syscall::process::getuid().as_raw();
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     let served = early_unit(&socket, Some(key), Some("typed once"), me, until);

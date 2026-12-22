@@ -14,9 +14,10 @@ description = "The atomos Network Manager's PPPoE client (M21.9, decision 0145):
 atomos-cryptography = { workspace = true }
 # The protocol: its codec and RFC 1661's automaton.
 atomos-pppoe = { workspace = true }
+# The account's password is held as a secret: wiped when it goes and never
+# printed (decision 0156).
+atomos-secret = { workspace = true }
 thiserror = { workspace = true }
-# Every copy of a PAP request wiped when it goes: it holds the password.
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # The provider the end-to-end tests dial, and the description of the card

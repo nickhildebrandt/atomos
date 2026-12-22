@@ -44,6 +44,7 @@ use atomos_polkit_agent_model::request::Request;
 use gio::prelude::*;
 
 use crate::authentication::{Authentication, Journal};
+use crate::fault;
 use crate::interface::{self, Begin, Call};
 use crate::session::{Places, Session};
 
@@ -87,13 +88,13 @@ impl std::fmt::Debug for Settings {
 pub enum Error {
     /// The interface could not be served.
     #[error("the agent's interface could not be served on the system bus")]
-    Unserved(#[source] glib::Error),
+    Unserved(#[source] std::io::Error),
     /// The registration's arguments could not be made.
     #[error("the agent's registration could not be written")]
-    Unwritten(#[source] glib::BoolError),
+    Unwritten(#[source] std::io::Error),
     /// polkitd refused or did not answer.
     #[error("polkitd did not take the agent's registration")]
-    Refused(#[source] glib::Error),
+    Refused(#[source] std::io::Error),
 }
 
 /// The agent.
@@ -158,7 +159,7 @@ impl Agent {
     /// [`Error`] where the interface cannot be served, or polkitd does not
     /// take the registration; the interface is then no longer served.
     pub async fn register(&self) -> Result<(), Error> {
-        let info = interface::info().map_err(Error::Unserved)?;
+        let info = interface::info().map_err(|error| Error::Unserved(fault::from_glib(&error)))?;
         let registration = self
             .inner
             .connection
@@ -174,11 +175,12 @@ impl Agent {
                 }
             ))
             .build()
-            .map_err(Error::Unserved)?;
+            .map_err(|error| Error::Unserved(fault::from_glib(&error)))?;
         self.inner.registration.replace(Some(registration));
         let registered = async {
             let arguments =
                 interface::registration(self.inner.session.id(), &self.inner.settings.locale)
+                    .map_err(fault::unbuilt)
                     .map_err(Error::Unwritten)?;
             self.inner
                 .authority("RegisterAuthenticationAgent", arguments)
@@ -242,8 +244,9 @@ impl Agent {
         }
         self.inner.registered_with.take();
         let unregistered = async {
-            let arguments =
-                interface::unregistration(self.inner.session.id()).map_err(Error::Unwritten)?;
+            let arguments = interface::unregistration(self.inner.session.id())
+                .map_err(fault::unbuilt)
+                .map_err(Error::Unwritten)?;
             self.inner
                 .authority("UnregisterAuthenticationAgent", arguments)
                 .await
@@ -278,11 +281,11 @@ impl Inner {
             member,
         );
         call.set_body(&arguments);
-        let answer = self
+        let answered = self
             .connection
             .send_message_with_reply_future(&call, gio::DBusSendMessageFlags::NONE, -1)
-            .await
-            .map_err(Error::Refused)?;
+            .await;
+        let answer = answered.map_err(|error| Error::Refused(fault::from_glib(&error)))?;
         // An error reply, made GLib's error as GDBus makes it -- by hand:
         // the binding's `to_gerror` asserts the opposite of what
         // `g_dbus_message_to_gerror` returns.
@@ -292,8 +295,8 @@ impl Inner {
                 .and_then(|body| body.try_child_value(0))
                 .and_then(|text| text.get::<String>())
                 .unwrap_or_default();
-            return Err(Error::Refused(gio::DBusError::new_for_dbus_error(
-                &name, &message,
+            return Err(Error::Refused(fault::from_glib(
+                &gio::DBusError::new_for_dbus_error(&name, &message),
             )));
         }
         Ok(answer.sender().map_or_else(String::new, String::from))

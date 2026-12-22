@@ -17,6 +17,9 @@ atomos-pppoe = { workspace = true }
 # What a card is plugged into to reach it, as the machine's description
 # says it: the description tells it to QEMU.
 atomos-qemu = { workspace = true }
+# The accounts' passwords are held as secrets: wiped when they go and never
+# printed (decision 0156).
+atomos-secret = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits before it fails: the harness's categories (§7).

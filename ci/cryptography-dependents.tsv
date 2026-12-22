@@ -35,8 +35,8 @@ dependency	atomos-engine/openssl	normal	phase 2, items 4, 9, 13, 14 and 22	SSH a
 file	crates/atomos-engine/src/material.rs	code	phase 2, items 4 and 9	SSH's Ed25519 keys (EX-4) and WireGuard's X25519 keys, which the keys module makes
 file	crates/atomos-engine/src/openpgp/key.rs	code	EX-5	an OpenPGP key's v4 fingerprint, SHA-1, the format's name for a key; its pins move to SHA-256 with item 22
 file	crates/atomos-engine/src/openpgp/signature.rs	code	EX-5	Debian's and OpenZFS's RSA and Ed25519 signatures verified, a format verifier that keeps its structure and takes its floors from the policy (item 22)
-file	crates/atomos-engine/src/pcr_policy.rs	public	phase 2, item 14	the PCR policy's RSA-2048 key and signature (EX-3b); its error hands OpenSSL's on
-file	crates/atomos-engine/src/secure_boot.rs	public	phase 2, item 13	Secure Boot's db key, Authenticode and the kernel module's signature (EX-1); its error hands OpenSSL's on
+file	crates/atomos-engine/src/pcr_policy.rs	public	phase 2, item 14	the PCR policy's RSA-2048 key and signature (EX-3b); its error is made from OpenSSL's (`From<ErrorStack>`) and holds it as `atomos_cryptography::Refused`, OpenSSL's words
+file	crates/atomos-engine/src/secure_boot.rs	public	phase 2, item 13	Secure Boot's db key, Authenticode and the kernel module's signature (EX-1); its error is made from OpenSSL's (`From<ErrorStack>`) and holds it as `atomos_cryptography::Refused`, OpenSSL's words
 file	crates/atomos-engine/src/world.rs	code	phase 2, items 4 and 10	the test world's authority, its Ed25519 keys and its certificates
 file	crates/atomos-engine/tests/deliver.rs	test	test	the PCR policy's signature verified by OpenSSL's own verifier, the reference
 file	crates/atomos-engine/tests/facility.rs	test	test	a db key and its certificate, made as an operator makes them

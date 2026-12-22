@@ -97,8 +97,8 @@ pub struct Ledger {
 /// One holder's mark: its file, locked, and the folders written to it.
 #[derive(Debug)]
 struct Mark {
-    /// The token, the file's name.
-    token: String,
+    /// The file's name: the holder's token.
+    name: String,
     /// The file's path.
     path: PathBuf,
     /// The file, locked for as long as the holder lives.
@@ -118,7 +118,7 @@ impl Drop for Mark {
         if !self.kept {
             let _ = fs::remove_file(&self.path);
         }
-        living(|tokens| tokens.remove(&self.token));
+        living(|tokens| tokens.remove(&self.name));
     }
 }
 
@@ -157,7 +157,7 @@ impl Ledger {
             file.write_all(&listed)?;
             mark.folders.insert(folder);
         }
-        Ok(mark.token.clone())
+        Ok(mark.name.clone())
     }
 
     /// Keeps this holder's mark when it goes, for the next start to sweep:
@@ -186,7 +186,7 @@ impl Ledger {
             living(|tokens| tokens.remove(&token));
         }
         made.map(|(path, held)| Mark {
-            token,
+            name: token,
             path,
             held,
             folders: HashSet::new(),
