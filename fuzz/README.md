@@ -10,6 +10,9 @@ parser boundary):
 | `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
 | `read_layer` | A layer: gzip, then tar, then folded | A registry |
 | `read_tar` | A tar archive, before its compression: ustar, pax and GNU's, sparse files among them; every member and its contents | A registry's layers, Debian's packages, a file the Archive Manager opens |
+| `read_password_blocklist` | The list of compromised passwords every release ships, and one built from any lines | A release of atomos |
+| `read_password_attempts` | The login daemon's file of failed attempts, an account a line | The daemon's state directory |
+| `check_password` | A new password, normalised and judged by the project's policy against the shipped list | The person choosing it |
 | `read_zip` | A ZIP archive: its end and ZIP64's, its central directory, each local header held to it, and every entry's data inflated and checked | A file the Archive Manager opens, OSV's archive of advisories |
 | `read_deb` | A Debian package: the `ar` archive, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_dbus_message` | A D-Bus message as `atomos-dbus` reads it (decision 0150): any bytes read or refused; a message read whole, its length the bytes', written again with its serial as a message that reads and is written as the same bytes again, and written in the other byte order and read back, as those bytes in its own. Its seeds are messages `atomos-dbus` writes -- a `Hello`, an answer, an error, a signal of every type in each byte order, one carrying a descriptor -- and one cut short | A bus, or any peer of a connection, over its socket |

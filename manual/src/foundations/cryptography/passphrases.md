@@ -162,7 +162,9 @@ the hard way:
   explains and [Keep a secret](../../get-started/keep-a-secret.md) shows.
 - An administrator's personal key is kept in an encrypted PKCS #8 file
   whose key is derived by scrypt with `N` = 2^14, `r` = 8 and `p` = 64, and
-  its passphrase has to be twelve characters at least, as
+  its passphrase is held to the password policy's standard: fifteen
+  characters at least, already in Unicode's normal form, not on the list
+  of compromised passwords every release ships, as
   [Manage administrators and the recovery key](../../guides/users/manage-administrators.md)
   describes.
 - A passphrase is the start of a chain of keys, not the key that encrypts

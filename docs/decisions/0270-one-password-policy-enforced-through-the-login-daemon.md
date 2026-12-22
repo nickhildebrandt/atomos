@@ -1,0 +1,197 @@
+# 0270 -- One password policy per project, and every password typed at a machine judged by the login daemon
+
+**Date:** 2026-12-22 · **Status:** accepted (the owner, by voice,
+2026-12-22: "login 1" and "login 4", the project-wide password policy, and
+console and graphical login equally strict; block passwordpolicy) ·
+**Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30, M22.16
+· **Builds on:** [0059](0059-the-test-strategy.md),
+[0074](0074-the-cryptography-crate.md),
+[0154](0154-one-taxonomy-of-findings.md),
+[0216](0216-a-peer-s-identity-by-its-pidfd.md) · **Amends:**
+[0060](0060-the-administrators-keys.md)'s passphrase rule
+
+## Context
+
+The owner decided on 2026-12-22:
+
+1. one password policy per project, in the project's configuration,
+   whether or not the project runs Identity or any service; its default
+   the state of the art, NIST SP 800-63B-4 -- a minimum length of 15 where
+   the password is the only factor and 8 with a second, at least 64
+   characters allowed, all of Unicode with NFKC, no composition rules, no
+   periodic expiry, a check against a local and offline list of
+   compromised passwords shipped and updated with the image, a rate limit
+   with a growing wait and never a permanent lock ("login 1"), a forced
+   change only on evidence of compromise ("login 4"); a weaker setting an
+   acknowledged weakening;
+2. enforced everywhere through one implementation;
+3. console and graphical login equally strict: one authentication path,
+   one shared rate limit, so that nobody gains by changing the way they
+   come; SSH stays keys-only (Q-178).
+
+What existed (2026-12-22, develop `b653c876f`):
+
+- No person sets a password anywhere: every account in `/etc/shadow` is
+  `!` (`account`'s `LOCKED`), the `users` schema has no password field,
+  the desktop logs its one person in automatically, and the greeter
+  (M22.17) is not built.
+- The login daemon (`atomos-login`, M22.16) judges a password through
+  PAM for the greeter and a session's lock screen, with a **machine-wide**
+  lockout of four failures an hour (storage design §7.6). It is not yet
+  laid into an image.
+- Debian's own programs keep their own PAM stacks: `getty@tty1` runs
+  `/bin/login` (`common-auth`: `pam_unix nullok`); polkit's
+  socket-activated helper (decision 0244) runs `polkit-1`; `passwd` and
+  `chpasswd` run `common-password`.
+- An administrator's key passphrase is held to twelve characters, more
+  than three of them distinct (`atomos-cli`'s `vault::strong`, Q-223).
+
+## Decision
+
+1. **One crate, `atomos-password-policy`, is the policy.** Every place
+   that sets or checks a person's password calls it; nothing else decides
+   what a password must be.
+   - **The normal form** is NFKC (UAX #15), applied before anything is
+     judged, stored, handed to PAM or compared; the length is counted in
+     code points of the normal form.
+   - **A new password is taken** when it has at least the policy's
+     minimum, at most **120** characters, no control character, is no word
+     of its context made into a password (the account's name, the
+     person's, the machine's or project's, `atomos`: alone, repeated, or
+     with only digits and punctuation added), and is not on the list.
+     Nothing else: no class of character, no expiry.
+   - **The list of compromised passwords** ships with every release,
+     compiled into the crate (`data/blocklist`): every password of the
+     lists it is built from that a policy can take at all (8 to 120
+     characters, no control character), in its normal form, as a 48-bit
+     fingerprint (the first 48 bits of SHA-256) -- 500,463 passwords, 2.2
+     MB, a false match about once in 560 million lookups. Built from
+     SecLists' `xato-net-10-million-passwords-1000000.txt` and
+     `100k-most-used-passwords-NCSC.txt` (MIT; the NCSC's list is the most
+     frequent 100,000 of Have I Been Pwned's corpus) at a pinned commit,
+     each held to its SHA-256 (`data/blocklist-sources.tsv`); a test of
+     the crate, run with the lists downloaded (`--ignored`, it is a
+     measurement), rebuilds it from them and compares. No lookup ever
+     leaves the machine.
+   - **The throttle**: an account's first five failures in a row cost
+     nothing; then each further attempt waits 30 s, doubling with every
+     failure up to an hour; a success ends the run, and so does a day
+     without a failure. Never a lock that lasts. Each attempt is counted
+     on the disk before it is judged, refunded where it spent no guess,
+     and kept in one file a line an account, so that a restart buys
+     nothing and every way to the machine counts against the same line.
+   - **Evidence of compromise**: a password that was right is looked up in
+     the list again at every login -- the list grows with every release --
+     and a person whose password is on it is told to change it.
+2. **The project writes one field**, `passwords.minimum_length`, 8 to 64.
+   A project that writes none has 15, and 15 written is the standard
+   written, turned away (D6). Below 15 is the held finding
+   `passwords-below-standard`, acknowledged in the project's file with its
+   reason (a second factor at every login). Nothing else is written: the
+   list, the throttle and the absence of composition rules and of expiry
+   are the standard, and a weaker one would be no policy atomos keeps.
+3. **The login daemon is the one judge of a password typed at a machine.**
+   The greeter and the lock screen ask it, as before; every other program
+   of the machine's that asks a person's password -- `/bin/login` on the
+   recovery console, polkit's helper -- asks it too, through PAM:
+   `pam_exec` runs `atomos-login verify --socket ...` with the password on
+   its standard input (`expose_authtok`, and `seteuid`, so that it runs
+   with the effective user of the program that loaded the stack -- on
+   atomos always root, as nothing is set-user-ID, Q-364) and the account in
+   `PAM_USER`,
+   and the program asks the daemon as **root** -- a third caller beside
+   the greeter and a session's leader, answered for any person, starting
+   no session -- and ends with 0 only where the person is authenticated.
+   So the console, the greeter, the lock screen and polkit share one
+   normal form, one list, one code path and one throttle, and a test
+   proves it with a real Linux-PAM transaction through `pam_exec`. The
+   daemon's own PAM stack (`atomos-login`) never includes the delegation.
+   **The recovery console needs the daemon too**: DQ-18's getty, started
+   after the greeter failed three times, asks it like every other way in,
+   and where the daemon itself does not run -- its state directory not
+   writable, say -- `verify` answers `Unavailable` and that console lets
+   nobody in. Whether recovery keeps another way in -- an administrator's
+   SSH key, or `verify` judging in its own process against the same file --
+   is the owner's risk call, open (2026-12-22); until it is made, an
+   administrator reaches such a machine over SSH by key (Q-178), and a
+   machine without one by its installer stick.
+4. **Passwords are set only where the policy judges them.** No Debian
+   program sets a person's password on an atomos machine: once M6.27 is
+   built, the TPM-bound wrap of the person's key is the verifier and a
+   change rewraps it, which `passwd` writing `/etc/shadow` would leave
+   behind; the image's password stack refuses (M6.29). The paths that set
+   one -- atomos Setup's first person, Settings' change, Identity --
+   call `Policy::judge`.
+5. **An administrator's key passphrase** is held to the standard,
+   whatever a project writes for its persons -- the key is the person's
+   for every project, and its file can be attacked offline -- and must be
+   typed in its normal form: OpenSSH reads the same PKCS #8 file and
+   compares the bytes typed. This replaces 0060's twelve characters, more
+   than three distinct.
+
+## Each service, in harmony with the policy
+
+| Where a password is | How it meets the policy |
+| --- | --- |
+| Greeter, lock screen | The daemon, directly |
+| Console `login`, polkit's helper | `pam_exec` → `atomos-login verify` → the daemon (one counter, one normal form) |
+| `sudo`, `su`, anything set-user-ID | None on any atomos machine: elevation is `run0` and polkit (Q-364), so polkit's helper is the one way a password elevates |
+| SSH | Keys or certificates only (Q-178): no password at all |
+| `passwd`, `chpasswd` | Refused by the image's password stack (M6.29); changes go through the daemon |
+| PAM's own limits | `pam_unix` takes at most 512 bytes and polkit's helper 510 without a line break: 120 characters are at most 480 bytes, and a control character is refused |
+| An administrator's key (OpenSSH) | The standard, and the normal form required at creation |
+| Identity (the Kanidm fork, M6.5--M6.24) | Its password checks call this crate: Kanidm's zxcvbn score and its own bad list leave, its account policy's minimum is the project's, its soft lock is this throttle -- obligations its roadmap rows carry (M6.5, M6.6) |
+| The keyring (Secret Service) | Never the person's password: its store key is the one the daemon is to hand over at session start, derived from the person's key (M6.27), never the password ([decision 0242](0242-atomos-s-own-secret-service.md), its fifth point); its stand-in key file until then takes no password either -- an obligation its roadmap row carries (M12.4) |
+| Web services' admin accounts, databases | No person's password reaches a service: persons sign in through Identity's OIDC, databases by certificate (Q-264); a service's own secret is generated (`atomos vault generate`) |
+| The PIN of a machine (decision 0080) | Not a password in this policy's sense: an activation secret, guessed only through the TPM's own dictionary-attack counter and Argon2id; its rules are 0080's |
+| Wi-Fi, PPPoE, DynDNS | The network's or the provider's credentials, not a person's: their floors are `secret_floor`'s |
+
+## Alternatives
+
+- **`pam_pwquality`, configured from the policy**: it counts bytes, not
+  characters, normalises nothing, and its cracklib check refuses passwords
+  "based on a dictionary word" -- a rule of composition by another name;
+  a second source of truth beside the crate.
+- **`pam_faillock`**: a fixed unlock time, no growing wait, its tally on a
+  `tmpfs` by default; and a counter of its own beside the daemon's.
+- **An atomos PAM module in Rust** in place of `pam_exec`: no process per
+  attempt, but it exports C entry points and reads PAM's pointers -- a
+  fifth `unsafe` exception (§3). Not sought: a process per attempt costs
+  nothing a person notices, and `pam_exec` and a program are the same one
+  implementation without any `unsafe`.
+- **Have I Been Pwned's range API**: a network lookup, excluded. Its whole
+  corpus offline is about a thousand million SHA-1 hashes, far beyond an
+  image; a top slice of it is M6.30.
+- **A per-machine lockout** (storage design §7.6, as built until now): four
+  typing errors locked every person out for an hour -- the denial of
+  service "login 1" ended.
+
+## Consequences
+
+- The daemon's machine-wide lockout is gone; its file is
+  `--attempts`, a line an account.
+- NIST SP 800-63B-4 (3.2.2) limits consecutive failures on an account to
+  100; atomos never locks an account for good (the owner), so it limits
+  their rate instead: after the first hour at most one guess an hour,
+  twenty-four a day, against a password of fifteen characters that is on
+  no list.
+- One count for every way in has its price: whoever can reach a screen, a
+  console or a polkit prompt can make an account wait by typing wrong
+  passwords for it -- an hour at most at a time, never for good. A count per way in
+  would give a guesser one budget per way, which the owner's "equally
+  strict" rules out.
+- The daemon settles a counted answer only when its transaction ends: a
+  prompt that follows an answer -- a module that judged it, and a later
+  one that asks again -- keeps it counted, so that cancelling there makes
+  no guess free. The image's stacks never prompt after judging (M6.29).
+- The TPM's dictionary-attack budget, which M6.27 meant to keep with the
+  machine-wide four an hour, is no longer kept by the throttle across
+  accounts: M6.27 keeps it in its own step (Identity verifies first;
+  offline, the TPM's counter itself is the bound).
+- Rows: M6.28 (this), M6.29 (the image's PAM stacks and the QEMU claims,
+  built as M22.16's acceptance with its login wiring), M6.30 (the list from
+  Have I Been Pwned's corpus). Until M6.29, a project's written
+  `passwords` block changes nothing on a machine, and says so as the held
+  finding `unbuilt-password-policy`. The brief asked for the QEMU claims
+  with the policy; they wait for the wiring -- a departure the coordinator
+  reported to the owner (2026-12-22).

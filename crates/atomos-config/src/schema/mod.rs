@@ -28,6 +28,7 @@ pub mod mounts;
 pub mod networks;
 pub mod operator_tests;
 mod packages;
+pub mod passwords;
 pub mod recovery;
 pub mod removed;
 pub mod secret_floor;
@@ -309,6 +310,12 @@ pub struct Config {
     /// in a file, taken from the project's `administrators` as the machine
     /// is assembled.
     pub administrators: Vec<administrators::Appointed>,
+
+    /// The project's `passwords` block, where it writes one: the policy
+    /// every password a person of the project chooses is held to (decision
+    /// 0270), and where a minimum below the standard is said. Never in a
+    /// machine's file, taken from the project as the machine is assembled.
+    pub passwords: Option<passwords::Passwords>,
 
     /// The project's `brake` block, where it writes one: the velocity
     /// brake's limits each machine counts by (decision 0097), and what the

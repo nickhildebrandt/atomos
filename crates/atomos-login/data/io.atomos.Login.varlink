@@ -19,8 +19,9 @@ type Step (notes: []Note, prompt: ?Prompt)
 # The people of this machine. The greeter alone may ask.
 method ListPeople() -> (people: []Person)
 
-# Starts authenticating the account: the greeter names one; a lock screen
-# names none, or its own person, and is asked for that person only.
+# Starts authenticating the account: the greeter, and root's programs
+# through PAM, name one; a lock screen names none, or its own person, and is
+# asked for that person only.
 method Begin(account: ?string) -> (step: Step)
 
 # Answers the prompt of the last step.
@@ -32,7 +33,8 @@ method Cancel() -> ()
 # Starts the session of the person the greeter authenticated.
 method StartSession() -> ()
 
-# The caller is not the greeter, nor a lock screen of a session.
+# The caller is not the greeter, a lock screen of a session, or root's
+# programs through PAM.
 error NotPermitted ()
 
 # No person of this machine has the account.
@@ -41,8 +43,8 @@ error NoSuchPerson (account: string)
 # PAM said no; the notes are what its modules said.
 error AuthenticationFailed (notes: []Note)
 
-# Too many failed attempts on this machine: the next is taken in so many
-# seconds.
+# Too many failed attempts in a row on this account: the next is taken in
+# so many seconds. Never for good: the wait grows to an hour at most.
 error LockedOut (seconds: int)
 
 # What the authentication needs could not be reached, or it took too long:

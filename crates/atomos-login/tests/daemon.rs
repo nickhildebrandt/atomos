@@ -2,15 +2,21 @@
 
 //! The daemon served on a socket of the test's own, against Linux-PAM with
 //! a stack of the test's: whom it answers, what a right and a wrong
-//! password lead to, the machine's lockout, and the session started for
-//! the person authenticated and nobody else.
+//! password lead to, every account's growing wait, shared by every way a
+//! person comes to the machine, answers in their normal form, a right
+//! password on the list of compromised passwords said to be changed, and
+//! the session started for the person authenticated and nobody else. And
+//! the program PAM runs for the console and polkit, `atomos-login verify`,
+//! against the same daemon -- started as `pam_exec` starts it, and by
+//! `pam_exec` itself in a transaction of the test's.
 
 mod common;
 
 use std::time::Duration;
 
 use atomos_login::caller::Caller;
-use atomos_login::lockout::{LIMIT, WINDOW};
+use atomos_login::server::COMPROMISED;
+use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
 use serde_json::{Value, json};
 
 use common::{Bed, Made};
@@ -38,7 +44,7 @@ fn the_greeter_lists_the_persons_and_not_the_services() {
         ]}))
     );
     // Shown, the daemon tells where its accounts and stack are, nothing
-    // of its lockout.
+    // of its throttle.
     let shown = format!("{:?}", bed.daemon);
     assert!(shown.starts_with("Daemon { passwd: \""), "{shown}");
     assert!(shown.ends_with(", .. }"), "{shown}");
@@ -69,7 +75,7 @@ fn the_right_password_starts_the_session_of_that_person_only() {
         greeter.refused("StartSession", &json!({})),
         "io.atomos.Login.NotAuthenticated"
     );
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
@@ -89,43 +95,169 @@ fn a_wrong_password_fails_counts_and_starts_nothing() {
         "io.atomos.Login.NotAuthenticated"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
-    assert_eq!(bed.failures(), format!("{}\n", common::NOW));
+    assert_eq!(bed.attempts(), format!("bob 1 {}\n", common::NOW));
+}
+
+/// `count` wrong answers for `account` on `client`.
+fn wrong(client: &mut common::Client, account: &str, count: u32) {
+    for _ in 0..count {
+        step(client.call("Begin", &json!({"account": account})));
+        assert_eq!(
+            client.refused("Answer", &json!({"answer": "wrong"})),
+            "io.atomos.Login.AuthenticationFailed"
+        );
+    }
 }
 
 #[test]
-fn four_failures_lock_the_machine_out_for_the_rest_of_the_hour() {
+fn five_failures_make_that_account_wait_and_no_other() {
     let bed = Bed::new(&Made::default());
     let mut greeter = bed.connect(Caller::Greeter);
-    for _ in 0..LIMIT {
-        step(greeter.call("Begin", &json!({"account": "alice"})));
-        greeter.refused("Answer", &json!({"answer": "wrong"}));
-    }
-    // The right password is not even asked for: the machine is locked
-    // out, for every account and every caller.
+    wrong(&mut greeter, "alice", FREE);
+    // The right password is not even asked for: alice waits, at the
+    // greeter and at her lock screen alike.
     assert_eq!(
         greeter.call("Begin", &json!({"account": "alice"})),
         Err((
             "io.atomos.Login.LockedOut".to_owned(),
-            json!({"seconds": WINDOW})
+            json!({"seconds": FIRST_WAIT})
         ))
-    );
-    assert_eq!(
-        greeter.refused("Begin", &json!({"account": "bob"})),
-        "io.atomos.Login.LockedOut"
     );
     let mut lock = bed.connect(alice());
     assert_eq!(
         lock.refused("Begin", &json!({})),
         "io.atomos.Login.LockedOut"
     );
-    assert_eq!(bed.failures().lines().count(), LIMIT);
+    // Bob is not held by her failures: nobody locks another out.
+    step(greeter.call("Begin", &json!({"account": "bob"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
+}
+
+#[test]
+fn the_right_password_ends_the_account_s_run() {
+    let bed = Bed::new(&Made::default());
+    let mut greeter = bed.connect(Caller::Greeter);
+    wrong(&mut greeter, "alice", FREE - 1);
+    assert_eq!(bed.attempts(), format!("alice 4 {}\n", common::NOW));
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(bed.attempts(), "");
+    // Four more are free again.
+    wrong(&mut greeter, "alice", FREE - 1);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+}
+
+#[test]
+fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
+    // Root is PAM's program for the console's login and polkit's helper:
+    // failures there and at the greeter and the lock screen are one run,
+    // so that nobody gains by changing the way they come.
+    let bed = Bed::new(&Made::default());
+    let mut console = bed.connect(Caller::Root);
+    wrong(&mut console, "alice", 2);
+    let mut greeter = bed.connect(Caller::Greeter);
+    wrong(&mut greeter, "alice", 2);
+    let mut lock = bed.connect(alice());
+    step(lock.call("Begin", &json!({})));
+    lock.refused("Answer", &json!({"answer": "wrong"}));
+    for refused in [
+        console.refused("Begin", &json!({"account": "alice"})),
+        greeter.refused("Begin", &json!({"account": "alice"})),
+        lock.refused("Begin", &json!({})),
+    ] {
+        assert_eq!(refused, "io.atomos.Login.LockedOut");
+    }
+    assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
+}
+
+#[test]
+fn root_authenticates_any_person_and_starts_no_session() {
+    let bed = Bed::new(&Made::default());
+    let mut root = bed.connect(Caller::Root);
+    for account in ["alice", "bob"] {
+        step(root.call("Begin", &json!({"account": account})));
+        let done = step(root.call("Answer", &json!({"answer": "right"})));
+        assert_eq!(done, json!({"notes": []}));
+        // The program that asked opens its own session.
+        assert_eq!(
+            root.refused("StartSession", &json!({})),
+            "io.atomos.Login.NotPermitted"
+        );
+    }
+    // It names a person; the list of people is the greeter's alone; an
+    // account that is no person's is none.
+    assert_eq!(
+        root.refused("Begin", &json!({})),
+        "io.atomos.Login.NotPermitted"
+    );
+    assert_eq!(
+        root.refused("ListPeople", &json!({})),
+        "io.atomos.Login.NotPermitted"
+    );
+    assert_eq!(
+        root.refused("Begin", &json!({"account": "atomos-greeter"})),
+        "io.atomos.Login.NoSuchPerson"
+    );
+    assert!(bed.started.accounts.lock().expect("held").is_empty());
+}
+
+#[test]
+fn an_answer_is_judged_in_its_normal_form() {
+    // Full-width letters, as an input method writes them, and a ligature:
+    // the stack is handed "right", wherever it was typed.
+    let bed = Bed::new(&Made::default());
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    let done = step(greeter.call(
+        "Answer",
+        &json!({"answer": "\u{FF52}\u{FF49}\u{FF47}\u{FF48}\u{FF54}"}),
+    ));
+    assert_eq!(done.get("prompt"), None);
+    let mut root = bed.connect(Caller::Root);
+    step(root.call("Begin", &json!({"account": "bob"})));
+    let done = step(root.call("Answer", &json!({"answer": "r\u{FF49}ght"})));
+    assert_eq!(done.get("prompt"), None);
+}
+
+#[test]
+fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed() {
+    let bed = Bed::new(&Made {
+        stack: common::CHECKED_LISTED,
+        ..Made::default()
+    });
+    let compromised = json!({"notes": [{"kind": "error", "text": COMPROMISED}]});
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": common::LISTED}))),
+        compromised
+    );
+    // The person is in all the same: changing it is asked, not forced
+    // by a lock.
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    let mut lock = bed.connect(alice());
+    step(lock.call("Begin", &json!({})));
+    assert_eq!(
+        step(lock.call("Answer", &json!({"answer": common::LISTED}))),
+        compromised
+    );
+    // A wrong answer is no evidence of anything.
+    step(lock.call("Begin", &json!({})));
+    assert_eq!(
+        lock.call("Answer", &json!({"answer": "wrong"})),
+        Err((
+            "io.atomos.Login.AuthenticationFailed".to_owned(),
+            json!({"notes": []})
+        ))
+    );
 }
 
 #[test]
 fn an_authentication_given_up_spends_no_guess() {
     let bed = Bed::new(&Made::default());
     let mut greeter = bed.connect(Caller::Greeter);
-    for _ in 0..2 * LIMIT {
+    for _ in 0..2 * FREE {
         step(greeter.call("Begin", &json!({"account": "alice"})));
         assert_eq!(greeter.call("Cancel", &json!({})), Ok(json!({})));
     }
@@ -138,7 +270,7 @@ fn an_authentication_given_up_spends_no_guess() {
         "io.atomos.Login.NotAuthenticating"
     );
     // Begun again while one is under way, and on a connection that closes.
-    for _ in 0..2 * LIMIT {
+    for _ in 0..2 * FREE {
         step(greeter.call("Begin", &json!({"account": "alice"})));
     }
     drop(greeter);
@@ -151,7 +283,7 @@ fn an_authentication_given_up_spends_no_guess() {
         greeter.refused("StartSession", &json!({})),
         "io.atomos.Login.NotAuthenticated"
     );
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
@@ -216,13 +348,13 @@ fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
-    for _ in 0..2 * LIMIT {
+    for _ in 0..2 * FREE {
         assert_eq!(
             greeter.refused("Begin", &json!({"account": "alice"})),
             "io.atomos.Login.Unavailable"
         );
     }
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
@@ -237,7 +369,7 @@ fn an_expired_account_is_refused_without_a_guess_spent() {
         greeter.refused("Begin", &json!({"account": "alice"})),
         "io.atomos.Login.AuthenticationFailed"
     );
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
@@ -282,7 +414,7 @@ fn an_answer_that_comes_too_late_fails_closed() {
         greeter.refused("Answer", &json!({"answer": "right"})),
         "io.atomos.Login.Unavailable"
     );
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
@@ -303,7 +435,7 @@ fn a_session_systemd_did_not_take_is_said() {
 #[test]
 fn a_guess_that_cannot_be_counted_is_not_made() {
     let bed = Bed::new(&Made {
-        failures_in_missing_directory: true,
+        attempts_in_missing_directory: true,
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
@@ -502,19 +634,40 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
         greeter.refused("Answer", &json!({"answer": "right"})),
         "io.atomos.Login.Unavailable"
     );
-    assert_eq!(bed.failures(), format!("{}\n", common::NOW));
+    assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
 }
 
 #[test]
-fn a_refund_that_cannot_be_written_still_lets_the_person_in() {
+fn a_prompt_after_a_judged_answer_keeps_its_guess_counted() {
+    // A module that judges the answer and goes on, and one after it that
+    // asks again (`pam_stress` prompts for a password of its own): the
+    // second prompt may follow the first answer's judging, so its failure
+    // stays counted -- through the prompt, and when the caller gives up.
+    let bed = Bed::new(&Made {
+        stack: "auth required pam_exec.so expose_authtok quiet CHECKER\n\
+                auth required pam_stress.so\n\
+                account required pam_permit.so\n",
+        ..Made::default()
+    });
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    let again = step(greeter.call("Answer", &json!({"answer": "wrong"})));
+    assert!(again.get("prompt").is_some(), "{again:?}");
+    assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    greeter.call("Cancel", &json!({})).expect("cancelled");
+    assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+}
+
+#[test]
+fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     // The right password, and a module that puts a directory where the
-    // lockout's file is while PAM judges: the refund cannot be written,
+    // attempts' file is while PAM judges: the run's end cannot be written,
     // which is said, and the person is authenticated all the same -- the
     // failure stays counted on the disk, the side that fails closed.
     let bed = Bed::new(&Made {
         stack: "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet CHECKER\n\
                 auth requisite pam_deny.so\n\
-                auth required pam_exec.so quiet /bin/sh -c [rm FAILURES && mkdir FAILURES]\n\
+                auth required pam_exec.so quiet /bin/sh -c [rm ATTEMPTS && mkdir ATTEMPTS]\n\
                 account required pam_permit.so\n",
         ..Made::default()
     });
@@ -522,7 +675,7 @@ fn a_refund_that_cannot_be_written_still_lets_the_person_in() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
     let done = step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(done.get("prompt"), None);
-    assert!(bed.directory.path().join("failures").is_dir());
+    assert!(bed.directory.path().join("attempts").is_dir());
 }
 
 #[test]
@@ -569,19 +722,16 @@ fn an_expired_password_is_refused_and_spends_no_guess() {
         greeter.refused("StartSession", &json!({})),
         "io.atomos.Login.NotAuthenticated"
     );
-    assert_eq!(bed.failures(), "");
+    assert_eq!(bed.attempts(), "");
 }
 
 #[test]
-fn an_answer_after_the_machine_locked_out_is_refused() {
+fn an_answer_after_its_account_began_to_wait_is_refused() {
     let bed = Bed::new(&Made::default());
     let mut waiting = bed.connect(Caller::Greeter);
     step(waiting.call("Begin", &json!({"account": "alice"})));
-    let mut greeter = bed.connect(Caller::Greeter);
-    for _ in 0..LIMIT {
-        step(greeter.call("Begin", &json!({"account": "bob"})));
-        greeter.refused("Answer", &json!({"answer": "wrong"}));
-    }
+    let mut console = bed.connect(Caller::Root);
+    wrong(&mut console, "alice", FREE);
     // Begun before, answered after: the right password is not judged.
     assert_eq!(
         waiting.refused("Answer", &json!({"answer": "right"})),
@@ -590,5 +740,210 @@ fn an_answer_after_the_machine_locked_out_is_refused() {
     assert_eq!(
         waiting.refused("StartSession", &json!({})),
         "io.atomos.Login.NotAuthenticated"
+    );
+}
+
+/// The program, which PAM runs as `atomos-login verify`.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
+
+/// `atomos-login verify` run against `bed`'s daemon as `pam_exec` runs
+/// it -- the account in `PAM_USER`, where one is given, `password` on its
+/// standard input with the NUL `pam_exec` writes after it -- taken by the
+/// daemon for root: its exit code and what it said.
+fn verified(bed: &Bed, account: Option<&str>, password: &str) -> (Option<i32>, String) {
+    verified_bytes(bed, account, format!("{password}\0").into_bytes())
+}
+
+/// `verify` run as [`verified`] does, `written` on its standard input as
+/// it is.
+fn verified_bytes(bed: &Bed, account: Option<&str>, written: Vec<u8>) -> (Option<i32>, String) {
+    bed.callers
+        .lock()
+        .expect("not poisoned")
+        .push_back(Caller::Root);
+    let mut run = atomos_testkit::run::Run::new(PROGRAM)
+        .args([
+            "verify".as_ref(),
+            "--socket".as_ref(),
+            bed.socket.as_os_str(),
+        ])
+        .env_remove("PAM_USER")
+        .stdin(written);
+    if let Some(account) = account {
+        run = run.env("PAM_USER", account);
+    }
+    let out = run
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
+    let bed = Bed::new(&Made::default());
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(0), String::new())
+    );
+    // In its normal form, as at the greeter.
+    assert_eq!(
+        verified(&bed, Some("alice"), "\u{FF52}ight"),
+        (Some(0), String::new())
+    );
+    for _ in 0..FREE {
+        assert_eq!(
+            verified(&bed, Some("alice"), "wrong"),
+            (Some(1), String::new())
+        );
+    }
+    // The console's failures hold the greeter, and the greeter's wait
+    // holds the console.
+    let mut greeter = bed.connect(Caller::Greeter);
+    assert_eq!(
+        greeter.refused("Begin", &json!({"account": "alice"})),
+        "io.atomos.Login.LockedOut"
+    );
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (
+            Some(2),
+            format!("Too many failed attempts: the next is taken in {FIRST_WAIT} s.\n")
+        )
+    );
+    // No person of this machine, and no account at all.
+    assert_eq!(verified(&bed, Some("nobody"), "right").0, Some(1));
+    assert_eq!(verified(&bed, None, "right").0, Some(3));
+}
+
+#[test]
+fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
+    let bed = Bed::new(&Made::default());
+    // No UTF-8, and more than PAM ever hands a module: refused, and the
+    // daemon never asked -- the account's run is untouched.
+    assert_eq!(
+        verified_bytes(&bed, Some("alice"), b"r\xffght\0".to_vec()),
+        (Some(1), String::new())
+    );
+    assert_eq!(
+        verified_bytes(&bed, Some("alice"), vec![b'a'; 4096]),
+        (Some(1), String::new())
+    );
+    assert_eq!(bed.attempts(), "");
+}
+
+#[test]
+fn verify_says_what_the_daemon_says_and_fails_closed() {
+    let bed = Bed::new(&Made {
+        stack: common::CHECKED_LISTED,
+        ..Made::default()
+    });
+    assert_eq!(
+        verified(&bed, Some("alice"), common::LISTED),
+        (Some(0), format!("{COMPROMISED}\n"))
+    );
+    // A module that says why it refused: said, and refused.
+    let bed = Bed::new(&Made {
+        stack: "auth requisite pam_echo.so No, says the module.\n\
+                auth required pam_deny.so\n\
+                account required pam_permit.so\n",
+        ..Made::default()
+    });
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(1), "No, says the module.\n".to_owned())
+    );
+    // A daemon that fails closed, and one that is not there.
+    let bed = Bed::new(&Made {
+        stack: "auth required pam_debug.so auth=authinfo_unavail\n\
+                account required pam_permit.so\n",
+        ..Made::default()
+    });
+    assert_eq!(verified(&bed, Some("alice"), "right").0, Some(3));
+    std::fs::remove_file(&bed.socket).expect("removed");
+    assert_eq!(verified(&bed, Some("alice"), "right").0, Some(3));
+}
+
+/// A conversation of a program of the machine's: every secret prompt
+/// answered with the password, every line said kept.
+struct Typed {
+    password: &'static str,
+    said: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+}
+
+impl atomos_syscall::pam::Conversation for Typed {
+    fn converse(
+        &mut self,
+        messages: &[atomos_syscall::pam::Message],
+    ) -> Option<Vec<Option<atomos_syscall::pam::Answer>>> {
+        use atomos_syscall::pam::Style;
+        Some(
+            messages
+                .iter()
+                .map(|message| {
+                    if message.style == Style::Secret {
+                        Some(atomos_secret::bytes(self.password.as_bytes()))
+                    } else {
+                        self.said.borrow_mut().push(message.text.clone());
+                        None
+                    }
+                })
+                .collect(),
+        )
+    }
+}
+
+/// A transaction of the service `console`, whose stack is the one every
+/// program of the machine's is given (decision 0270): `pam_exec` runs
+/// `atomos-login verify` with the password, and its verdict is PAM's.
+fn console(
+    bed: &Bed,
+    password: &'static str,
+) -> (Result<(), atomos_syscall::pam::Status>, Vec<String>) {
+    let pam = bed.directory.path().join("pam.d");
+    std::fs::write(
+        pam.join("console"),
+        format!(
+            "auth required pam_exec.so expose_authtok seteuid stdout quiet {PROGRAM} verify --socket {}\n\
+             account required pam_permit.so\n",
+            bed.socket.display()
+        ),
+    )
+    .expect("the stack");
+    bed.callers
+        .lock()
+        .expect("not poisoned")
+        .push_back(Caller::Root);
+    let said = std::rc::Rc::default();
+    let typed = Typed {
+        password,
+        said: std::rc::Rc::clone(&said),
+    };
+    let ended = atomos_syscall::pam::Pam::start("console", Some("alice"), typed, Some(&pam))
+        .and_then(|mut started| {
+            started.authenticate(atomos_syscall::pam::Flags::DISALLOW_NULL_AUTHTOK)
+        });
+    (ended, said.take())
+}
+
+#[test]
+fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
+    let bed = Bed::new(&Made::default());
+    assert_eq!(console(&bed, "right").0, Ok(()));
+    for _ in 0..FREE {
+        assert!(console(&bed, "wrong").0.is_err());
+    }
+    assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
+    // The right password is not judged while alice waits, and the program
+    // is told why.
+    let (ended, said) = console(&bed, "right");
+    assert!(ended.is_err());
+    assert_eq!(
+        said,
+        [format!(
+            "Too many failed attempts: the next is taken in {FIRST_WAIT} s."
+        )]
     );
 }

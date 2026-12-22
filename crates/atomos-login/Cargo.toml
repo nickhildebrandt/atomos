@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password, the lockout, and the person's session started"
+description = "The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started"
 
 [dependencies]
 # Every read and write of a connection bounded by its silence and made
@@ -19,13 +19,17 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The project's password policy (decision 0270): an answer's normal form,
+# the list of compromised passwords a right one is looked up in, and the
+# throttle every account's failed attempts are counted by.
+atomos-password-policy = { workspace = true }
 # Who is at the other end of the socket: the process by its pidfd, judged
 # by the logind session it belongs to (decision 0216).
 atomos-peer = { workspace = true }
 # A password on its way from the greeter to PAM, wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
-# PAM's transactions (DQ-12), and the clock the lockout counts by.
+# PAM's transactions (DQ-12).
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).

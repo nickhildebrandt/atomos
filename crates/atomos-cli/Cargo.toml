@@ -131,6 +131,9 @@ atomos-node = { workspace = true }
 # (PF-3).
 atomos-oci = { workspace = true }
 atomos-output = { workspace = true }
+# The password policy an administrator's passphrase is held to (decision
+# 0270).
+atomos-password-policy = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.

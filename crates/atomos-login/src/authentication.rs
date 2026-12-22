@@ -75,7 +75,8 @@ pub enum Outcome {
     /// The person is who the account is, and may log in now.
     Authenticated,
     /// A guess failed: a wrong password, or a module's own limit reached.
-    /// It counts against the lockout.
+    /// It counts against the account's run of failures (the throttle of
+    /// decision 0270).
     Guessed(Status),
     /// The account may not log in now -- expired, refused, a new password
     /// refused, or `PAM_USER` changed by a module. No guess was spent.

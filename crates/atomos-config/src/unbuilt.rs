@@ -25,16 +25,23 @@ pub struct Unbuilt {
     pub about: &'static str,
     /// What the image has instead, and what it waits for.
     pub instead: &'static str,
+    /// The field and the line it is said at, where it is one of the
+    /// project's file -- acknowledged there once, for every machine.
+    pub at: Option<(&'static str, crate::error::Location)>,
 }
 
 impl Unbuilt {
     /// As every command says it, and the build's record keeps it.
     #[must_use]
     pub fn warning(&self) -> Warning {
-        Warning::new(
+        let warning = Warning::new(
             self.entry,
             format!("{} is not built yet: {}", self.about, self.instead),
-        )
+        );
+        match self.at {
+            Some((field, location)) => warning.at(field, location),
+            None => warning,
+        }
     }
 }
 
@@ -54,6 +61,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     });
     if unbound {
         out.push(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_NETWORK_SOCKETS,
             about: "networks",
             instead: if config.is_persistent() {
@@ -78,6 +86,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // -- one a TPM opens, not until the installer seals it (M8.4).
     if !opens && config.has_an_encrypted_pool() {
         out.push(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_STORAGE_POOLS,
             about: "storage",
             instead: "each pool is created at the machine's first start, and an encrypted \
@@ -90,6 +99,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     }
     if !config.references().is_empty() && !opens {
         out.push(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_VAULT_AT_BOOT,
             about: "vault: references",
             // The clock of a network it serves is certified from the
@@ -110,16 +120,19 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // verification key to somebody (Q-439).
     if config.journal_pool().is_some() && !config.seals_its_journal() {
         out.push(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_JOURNAL_SEALING,
             about: "journal: sealing",
             instead: crate::expectations::journal::unsealed(config),
         });
     }
     out.extend(telemetry(config));
+    out.extend(passwords(config));
     // A backup is given its keys by the keyring, which opens the vault at
     // boot -- one a TPM opens, not until the installer seals it (Q-454).
     if config.backup.is_some() && !opens {
         out.push(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_BACKUP,
             about: "backup",
             instead: "it is given its keys from the vault, which is not opened at boot: a TPM \
@@ -142,6 +155,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
 fn receiver(config: &Config) -> Option<Unbuilt> {
     if config.pushed().is_some() && config.vault.is_none() {
         return Some(Unbuilt {
+            at: None,
             entry: &warnings::UNBUILT_RECEIVER,
             about: "administrators: pushed versions",
             instead: "the receiver an administrator's `atomos publish` reaches answers with the \
@@ -152,6 +166,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
         });
     }
     (config.device_of().is_some() && config.published.is_some()).then_some(Unbuilt {
+        at: None,
         entry: &warnings::UNBUILT_RECEIVER,
         about: "administrators: pushed versions, on a class",
         instead: "a class's devices would answer an administrator's `atomos publish` with \
@@ -169,6 +184,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
 /// at boot -- and a class's devices would share one between them.
 fn telemetry(config: &Config) -> Option<Unbuilt> {
     (config.telemetry.is_some() && !config.ships_its_journal()).then_some(Unbuilt {
+        at: None,
         entry: &warnings::UNBUILT_TELEMETRY,
         about: "telemetry",
         instead: if config.device_of().is_some() {
@@ -187,5 +203,26 @@ fn telemetry(config: &Config) -> Option<Unbuilt> {
              installer is not built -- until then the machine keeps its journal and ships none \
              of it"
         },
+    })
+}
+
+/// The project's password policy, which nothing on the machine holds yet
+/// (decision 0270, roadmap M6.29): it is held where a person's password is
+/// set or judged, and no image lays the login daemon or a way to set one
+/// -- every account's password is locked -- until the login's wiring
+/// (M22.16). Said at the project's line, and acknowledged there once.
+fn passwords(config: &Config) -> Option<Unbuilt> {
+    let passwords = config.passwords.as_ref()?;
+    Some(Unbuilt {
+        at: Some((
+            "passwords.minimum_length",
+            crate::schema::at(&passwords.minimum_length),
+        )),
+        entry: &warnings::UNBUILT_PASSWORD_POLICY,
+        about: "passwords",
+        instead: "the minimum is held where a person's password is set or judged, and no image \
+                  lays the login daemon or a way to set one yet: every account's password is \
+                  locked until the login's wiring (M22.16, M6.29) -- until then the field \
+                  changes nothing on the machine",
     })
 }
