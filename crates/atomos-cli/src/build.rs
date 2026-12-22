@@ -19,8 +19,9 @@ use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
 use crate::cache::Caching;
+use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
-use crate::{Inputs, Wanted, Where, material, peers, placing};
+use crate::{material, peers, placing};
 
 /// `atomos-pools`, for a machine with a pool, which it creates at its first
 /// start with the program that looks at its disks (Q-370): nothing for one
@@ -31,7 +32,7 @@ fn pools_program(
 ) -> Result<Option<Vec<u8>>> {
     config
         .is_persistent()
-        .then(|| crate::shipped_program(named, crate::POOLS))
+        .then(|| crate::program::shipped_program(named, crate::program::POOLS))
         .transpose()
 }
 
@@ -45,7 +46,7 @@ fn update_program(
     config
         .published
         .is_some()
-        .then(|| crate::shipped_program(named, crate::UPDATE))
+        .then(|| crate::program::shipped_program(named, crate::program::UPDATE))
         .transpose()
 }
 
@@ -58,7 +59,7 @@ fn threats_program(
 ) -> Result<Option<Vec<u8>>> {
     atomos_config::threats::fetched(config)
         .is_some()
-        .then(|| crate::shipped_program(named, crate::THREATS))
+        .then(|| crate::program::shipped_program(named, crate::program::THREATS))
         .transpose()
 }
 
@@ -70,7 +71,7 @@ fn ingress_program(
     named: Option<&PathBuf>,
 ) -> Result<Option<Vec<u8>>> {
     (!atomos_config::ingress::attachments(config).is_empty())
-        .then(|| crate::shipped_program(named, crate::INGRESS))
+        .then(|| crate::program::shipped_program(named, crate::program::INGRESS))
         .transpose()
 }
 
@@ -82,7 +83,7 @@ fn reflect_program(
     named: Option<&PathBuf>,
 ) -> Result<Option<Vec<u8>>> {
     (!atomos_config::reflection::pairs(config).is_empty())
-        .then(|| crate::shipped_program(named, crate::REFLECT))
+        .then(|| crate::program::shipped_program(named, crate::program::REFLECT))
         .transpose()
 }
 
@@ -95,7 +96,7 @@ fn manual_tree(
     config
         .desktop
         .is_some()
-        .then(|| crate::shipped_manual(named))
+        .then(|| crate::program::shipped_manual(named))
         .transpose()
 }
 
@@ -107,7 +108,7 @@ fn desktop_tree(
 ) -> Result<Option<atomos_engine::desktop::Desktop>> {
     atomos_config::schema::desktop::carried(config)
         .is_some()
-        .then(|| crate::shipped_desktop(named))
+        .then(|| crate::program::shipped_desktop(named))
         .transpose()
 }
 
@@ -123,26 +124,38 @@ fn built_from(
     let carried =
         |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
     let taken = [
-        (crate::INIT, asked.init, true),
-        (crate::POOLS, asked.pools, pools),
-        (crate::UPDATE, asked.update, booted.update.is_some()),
-        (crate::THREATS, asked.threats, booted.threats.is_some()),
-        (crate::INGRESS, asked.ingress, booted.ingress.is_some()),
-        (crate::KEYRING, asked.keyring, vaulted.is_some()),
+        (crate::program::INIT, asked.init, true),
+        (crate::program::POOLS, asked.pools, pools),
         (
-            crate::DYNDNS,
+            crate::program::UPDATE,
+            asked.update,
+            booted.update.is_some(),
+        ),
+        (
+            crate::program::THREATS,
+            asked.threats,
+            booted.threats.is_some(),
+        ),
+        (
+            crate::program::INGRESS,
+            asked.ingress,
+            booted.ingress.is_some(),
+        ),
+        (crate::program::KEYRING, asked.keyring, vaulted.is_some()),
+        (
+            crate::program::DYNDNS,
             asked.dyndns,
             carried(|programs| programs.dyndns.is_some()),
         ),
         (
-            crate::NODE,
+            crate::program::NODE,
             asked.node,
             carried(|programs| programs.node.is_some()),
         ),
     ];
     let mut lists = atomos_engine::sbom::crates::Lists::new();
     for (program, named, _) in taken.into_iter().filter(|(_, _, taken)| *taken) {
-        if let Some(list) = crate::shipped_crates(named, program)? {
+        if let Some(list) = crate::program::shipped_crates(named, program)? {
             lists.insert(program.to_owned(), list);
         }
     }
@@ -150,7 +163,7 @@ fn built_from(
         .desktop
         .iter()
         .flat_map(atomos_engine::desktop::Desktop::programs);
-    lists.extend(crate::desktop_crates(asked.desktop, desktop)?);
+    lists.extend(crate::program::desktop_crates(asked.desktop, desktop)?);
     Ok(lists)
 }
 
@@ -282,15 +295,15 @@ impl Carried {
             return Ok(None);
         }
         Ok(Some(Programs {
-            keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+            keyring: crate::program::shipped_program(asked.keyring, crate::program::KEYRING)?,
             dyndns: config
                 .dyndns
                 .as_ref()
-                .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
+                .map(|_| crate::program::shipped_program(asked.dyndns, crate::program::DYNDNS))
                 .transpose()?,
             node: config
                 .ships_its_journal()
-                .then(|| crate::shipped_program(asked.node, crate::NODE))
+                .then(|| crate::program::shipped_program(asked.node, crate::program::NODE))
                 .transpose()?,
         }))
     }
@@ -426,7 +439,7 @@ fn own_vault(
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted<'_>) -> Result<()> {
     if let Wanted::ATest(named) = wanted {
-        crate::shipped_program(named, crate::TESTD)?;
+        crate::program::shipped_program(named, crate::program::TESTD)?;
     }
     Ok(())
 }
@@ -543,7 +556,7 @@ fn ready(
     let (booted, pools, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
-                init: crate::init_binary(asked.init)?,
+                init: crate::program::init_binary(asked.init)?,
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
@@ -577,7 +590,7 @@ fn ready(
     })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
-    let sources = crate::sources_beside(place.file());
+    let sources = crate::program::sources_beside(place.file());
     let prepared = route.step("Derive build plan", || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
             .with_context(|| format!("{display}: working out what to build"))
@@ -1516,7 +1529,7 @@ mod tests {
 
     #[test]
     fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
-        use crate::Wanted;
+        use crate::program::Wanted;
         let directory = tempfile::Builder::new()
             .prefix("atomos-testable-")
             .tempdir()
@@ -1568,13 +1581,14 @@ mod tests {
     fn a_program_not_found_names_the_option_that_says_where_it_is() {
         // Beside this program, the test binary, where no release is.
         for (program, option) in [
-            (crate::POOLS, "--pools"),
-            (crate::THREATS, "--threats"),
-            (crate::INGRESS, "--ingress"),
-            (crate::REFLECT, "--reflect"),
-            (crate::NODE, "--node"),
+            (crate::program::POOLS, "--pools"),
+            (crate::program::THREATS, "--threats"),
+            (crate::program::INGRESS, "--ingress"),
+            (crate::program::REFLECT, "--reflect"),
+            (crate::program::NODE, "--node"),
         ] {
-            let error = crate::shipped_program(None, program).expect_err("not beside a test");
+            let error =
+                crate::program::shipped_program(None, program).expect_err("not beside a test");
             let said = atomos_error::said(error.as_ref());
             assert!(
                 said.contains(&format!("cannot read {program} at "))
@@ -1583,8 +1597,8 @@ mod tests {
             );
         }
         // A program no command takes an option for: no option named.
-        let error =
-            crate::shipped_program(None, "atomos-elsewhere").expect_err("not beside a test");
+        let error = crate::program::shipped_program(None, "atomos-elsewhere")
+            .expect_err("not beside a test");
         let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("--release`") && !said.contains("says where it is"),
@@ -1796,7 +1810,7 @@ mod tests {
             "{said}"
         );
         // Beside this program, the test binary, where no release is.
-        let said = crate::shipped_manual(None).expect_err("not beside a test");
+        let said = crate::program::shipped_manual(None).expect_err("not beside a test");
         assert!(
             atomos_error::said(said.as_ref()).contains("cannot read the atomos Manual at "),
             "{}",
@@ -1856,7 +1870,7 @@ mod tests {
             "{said}"
         );
         // Beside this program, the test binary, where no release is.
-        let said = crate::shipped_desktop(None).expect_err("not beside a test");
+        let said = crate::program::shipped_desktop(None).expect_err("not beside a test");
         assert!(
             atomos_error::said(said.as_ref()).contains("cannot read the atomos Desktop at "),
             "{}",
@@ -1874,10 +1888,10 @@ mod tests {
     fn a_machine_that_ships_its_journal_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
      {
         let program = std::path::PathBuf::from("/bin/true");
-        let asked = crate::Where {
+        let asked = crate::program::Where {
             keyring: Some(&program),
             node: Some(&program),
-            ..crate::Where::default()
+            ..crate::program::Where::default()
         };
         let received = "domain: office.example.com\ntelemetry:\n  to: \
                         https://telemetry.office.example.com:4318\n";
@@ -1891,7 +1905,7 @@ mod tests {
         assert_eq!(carried.dyndns, None);
         // Not there: said, naming it.
         let missing = std::path::PathBuf::from("/nonexistent/atomos-node");
-        let lacking = crate::Where {
+        let lacking = crate::program::Where {
             node: Some(&missing),
             ..asked
         };
@@ -2378,13 +2392,13 @@ mod tests {
             path("atomos-node"),
             path("desktop"),
         );
-        let asked = crate::Where {
+        let asked = crate::program::Where {
             init: Some(&init),
             pools: Some(&pools),
             keyring: Some(&keyring),
             node: Some(&node),
             desktop: Some(&desktop),
-            ..crate::Where::default()
+            ..crate::program::Where::default()
         };
         // The updater, the feeds' fetcher and the loader taken, and looked
         // for beside the test, where no release wrote a list.
@@ -2437,7 +2451,7 @@ mod tests {
             ["atomos-init"]
         );
         // The desktop's programs, by the lists beside its directory.
-        let lists = crate::desktop_crates(
+        let lists = crate::program::desktop_crates(
             Some(&desktop),
             ["atomos-compositor", "atomos-calculator"].into_iter(),
         )
@@ -2459,7 +2473,7 @@ mod tests {
         std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
         let init = at.path().join("atomos-init");
         let said = atomos_error::said(
-            crate::shipped_crates(Some(&init), crate::INIT)
+            crate::program::shipped_crates(Some(&init), crate::program::INIT)
                 .expect_err("refused")
                 .as_ref(),
         );
@@ -2473,14 +2487,14 @@ mod tests {
         );
         let pools = at.path().join("atomos-pools");
         let said = atomos_error::said(
-            crate::shipped_crates(Some(&pools), crate::POOLS)
+            crate::program::shipped_crates(Some(&pools), crate::program::POOLS)
                 .expect_err("a directory")
                 .as_ref(),
         );
         assert!(said.starts_with("cannot read "), "{said}");
         let root = std::path::PathBuf::from("/");
         let said = atomos_error::said(
-            crate::shipped_crates(Some(&root), crate::POOLS)
+            crate::program::shipped_crates(Some(&root), crate::program::POOLS)
                 .expect_err("no file")
                 .as_ref(),
         );

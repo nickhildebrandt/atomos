@@ -183,12 +183,12 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
-    use atomos_cli::arguments::{Report, ReportFormat};
     use atomos_report_oracles::stream::{Ended, read};
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::proptest;
     use serde_json::Value;
 
+    use crate::command_line::arguments::{Report, ReportFormat};
     use crate::testing::record::tests::{answered, kept_run, records, streamed, subject};
     use crate::testing::record::{Entry, Outcome, Recording};
 

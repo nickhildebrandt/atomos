@@ -23,7 +23,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
-use atomos_cli::arguments::DoctorArguments;
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_hardware::capability::Capability;
@@ -32,6 +31,8 @@ use atomos_hardware::judged::{self, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Requirements};
 use atomos_hardware::sysfs::SecureBoot;
 use atomos_output::{Output, Summary};
+
+use crate::command_line::arguments::DoctorArguments;
 
 /// What `atomos doctor` exits with when the machine falls short of the
 /// image's minimum, or its firmware does not enforce Secure Boot: what is
@@ -277,13 +278,13 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
-    use atomos_cli::arguments::DoctorArguments;
     use atomos_config::requirements::Acknowledged;
     use atomos_hardware::capability::Capability;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
 
     use super::{SHORT, answered, examined, found, required, unenforced};
+    use crate::command_line::arguments::DoctorArguments;
 
     const GIB: u64 = 1 << 30;
 

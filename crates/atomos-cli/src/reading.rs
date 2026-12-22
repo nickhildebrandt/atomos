@@ -240,7 +240,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
         // it has neither a name nor the networks it is on.
         Some(named) if named.exists() || named.components().count() > 1 => {
             match (
-                project_in(crate::directory_of(named)),
+                project_in(crate::program::directory_of(named)),
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
@@ -266,7 +266,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
     let (_, rendered) = resolved(&project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
     let reminders = reminded(&display, &read)?;
-    let directory = crate::directory_of(&project);
+    let directory = crate::program::directory_of(&project);
     let machines: Vec<Place> = read
         .machines
         .iter()
@@ -478,7 +478,7 @@ pub(crate) fn every_machine(
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
     let read = atomos_config::project::read(&project_display, &rendered)?;
-    let directory = crate::directory_of(project);
+    let directory = crate::program::directory_of(project);
     let mut machines = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
         let file = directory.join(entry.file());
@@ -1092,7 +1092,7 @@ pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
     let directory = if named.is_dir() {
         named
     } else {
-        crate::directory_of(named)
+        crate::program::directory_of(named)
     };
     let project = directory.join(atomos_config::project::FILE);
     anyhow::ensure!(
@@ -1267,7 +1267,7 @@ pub(crate) fn resolved(
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.
     let resolved =
-        atomos_engine::variables::resolve(display, &declared, crate::directory_of(path))?;
+        atomos_engine::variables::resolve(display, &declared, crate::program::directory_of(path))?;
     let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
     Ok((resolved, rendered))
 }
