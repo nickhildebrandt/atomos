@@ -35,7 +35,9 @@ CASES = [
     ("collapse", "/home/ann/$HOME", HOME),
     ("collapse", "/home/ann/a b/c", HOME),
     ("collapse", "/home/ann/notes", "/home/ann/"),
-    ("collapse", "/home/ann", "/home/ann/"),
+    ("collapse", "/home/ann/", "/home/ann/"),
+    ("collapse", "/home/ann//", HOME),
+    ("collapse", "/home/ann//notes", "/home/ann/"),
     ("collapse", "/etc", "/"),
     ("collapse", "/", "/"),
     ("expand", "/etc", HOME),
@@ -45,6 +47,13 @@ CASES = [
     ("expand", "~bob/x", HOME),
     ("expand", "a//b", "/home/ann/"),
 ]
+
+# Why the port matches a home directory written with trailing separators
+# by its name, without them.
+BY_NAME = (
+    "a home directory is matched by its name, without its trailing separators, "
+    "and what follows the name is kept, so that a collapsed path collapses to itself"
+)
 
 # The port's answers where upstream's differ, and why.
 DEPARTURES = {
@@ -62,6 +71,11 @@ DEPARTURES = {
     ("expand", "~", HOME): ("/home/ann", "~ is expanded; upstream's quotes kept it"),
     ("expand", "~/", HOME): ("/home/ann/", "~ is expanded; upstream's quotes kept it"),
     ("collapse", "/etc", ""): ("/etc", "an empty home directory collapses nothing"),
+    ("collapse", "/home/ann", "/home/ann/"): ("~/", BY_NAME),
+    ("collapse", "/home/ann//", "/home/ann/"): ("~//", BY_NAME),
+    ("collapse", "/home/ann///", "/home/ann/"): ("~///", BY_NAME),
+    ("collapse", "/home/ann/notes", "/home/ann//"): ("~/notes", BY_NAME),
+    ("collapse", "~///", "/home/ann/"): ("~///", "~ is expanded before the path is collapsed"),
     ("expand", "'quoted", HOME): (
         "/home/ann/'quoted",
         "glibc's wordexp splits the quoted path into an empty word and the rest",
