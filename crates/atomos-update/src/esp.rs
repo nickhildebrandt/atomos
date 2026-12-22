@@ -859,11 +859,11 @@ impl Esp {
     /// # Errors
     ///
     /// [`Error::Io`] where the directory cannot be made, opened or locked.
-    pub fn locked(&self) -> Result<atomos_syscall::fs::Locked, Error> {
+    pub fn locked(&self) -> Result<atomos_syscall_process::locked::Locked, Error> {
         let directory = self.at.join(REFUSED_IN);
         std::fs::create_dir_all(&directory)
             .and_then(|()| std::fs::File::open(&directory))
-            .and_then(atomos_syscall::fs::Locked::exclusive)
+            .and_then(atomos_syscall_process::locked::Locked::exclusive)
             .map_err(io("locking the brake's ledger in", &directory))
     }
 

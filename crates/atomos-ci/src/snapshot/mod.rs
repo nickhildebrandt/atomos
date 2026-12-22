@@ -1,0 +1,987 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The local snapshots stages 1 and 2 judge against, never the network
+//! (decision 0200, the owner's answer Q3; Q-625): the `RustSec` advisory
+//! database, and the current stable release of Rust.
+//!
+//! A snapshot is a copy this machine keeps, and the moment its last
+//! refresh finished, which the refresh writes beside it (`atomos-refreshed`,
+//! RFC 3339). It is current for 24 hours from that moment. An older one,
+//! one with no such moment, one whose moment lies more than an hour past
+//! this machine's clock, or a place that holds no copy or two, is refused,
+//! and what judges against it says to refresh it. A scheduled job
+//! refreshes each every six hours ([`crate::schedule`]); stage 3 and every
+//! release refresh first. What is published within the day is caught at
+//! the next refresh, not at the commit: the trade the owner chose for a
+//! commit judged with the network down and never failed by it.
+//!
+//! - **The advisories** are the copy `cargo deny fetch db` keeps under
+//!   `$CARGO_HOME/advisory-dbs`, which `cargo deny --offline` and `cargo
+//!   audit --no-fetch --db` read: the place is cargo-deny's own, so that
+//!   both tools read the one copy.
+//! - **The toolchain**'s copy is the version of Rust's stable channel as
+//!   its manifest says it (`channel-rust-stable.toml`, `[pkg.rust]`),
+//!   against which the pin of `rust-toolchain.toml` is held to be the
+//!   current stable release (§2). It is kept beside the toolchains it
+//!   judges, under `$RUSTUP_HOME/atomos-toolchain-snapshot`: every user
+//!   that builds with the machine's toolchain reads its `RUSTUP_HOME` --
+//!   a gate host's slots each have a home of their own and share the
+//!   person's toolchain, read-only -- so the one refresh serves them all,
+//!   where a state directory of each user's would leave every slot's
+//!   empty.
+//!
+//! Beside the advisories, their refresh keeps crates.io's index entries of
+//! the crates adopted code follows, which the yanked check reads
+//! ([`adopted`]).
+
+pub mod adopted;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use jiff::{SignedDuration, Timestamp};
+
+use self::adopted::Given;
+use crate::model::Stage;
+use crate::process::{self, Program};
+
+/// How long a refreshed copy is current.
+pub const LIFETIME: SignedDuration = SignedDuration::from_hours(24);
+
+/// How far past this machine's clock a stamp may lie and still be
+/// credible: a stamp written by a clock that kept time is never ahead by
+/// this much.
+pub const SKEW: SignedDuration = SignedDuration::from_hours(1);
+
+/// The file a finished refresh writes, in the snapshot's place.
+pub const STAMP: &str = "atomos-refreshed";
+
+/// The name `cargo deny` gives a database's copy: the URL's last part and
+/// a hash of it.
+pub const COPY: &str = "advisory-db-";
+
+/// The file the toolchain's copy is, in its place.
+pub const STABLE: &str = "stable";
+
+/// Where Rust's stable channel says its release.
+pub const CHANNEL: &str = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
+
+/// How long a refresh may take: a clone of the advisory database, a few
+/// tens of megabytes.
+pub const REFRESHING: Duration = Duration::from_secs(600);
+
+/// A snapshot of the CI's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// The `RustSec` advisory database.
+    Advisories,
+    /// The current stable release of Rust.
+    Toolchain,
+}
+
+impl Kind {
+    /// Both, in order.
+    pub const ALL: [Self; 2] = [Self::Advisories, Self::Toolchain];
+
+    /// The stage that judges against it: the deps stage the advisories,
+    /// the contract stage the toolchain's pin (§2).
+    #[must_use]
+    pub fn judged_by(self) -> Stage {
+        match self {
+            Self::Advisories => Stage::Deps,
+            Self::Toolchain => Stage::Contract,
+        }
+    }
+
+    /// The snapshot, as a sentence names it.
+    #[must_use]
+    pub fn named(self) -> &'static str {
+        match self {
+            Self::Advisories => "the advisory snapshot",
+            Self::Toolchain => "the toolchain snapshot",
+        }
+    }
+
+    /// The scheduled job that refreshes it.
+    #[must_use]
+    pub fn job(self) -> &'static str {
+        crate::schedule::of(self).name
+    }
+
+    /// What one copy is, as a sentence counts them.
+    #[must_use]
+    pub fn copies(self) -> &'static str {
+        match self {
+            Self::Advisories => "copies of the database",
+            Self::Toolchain => "versions of the stable release",
+        }
+    }
+}
+
+/// The environment a snapshot's place is found from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Places {
+    /// `CARGO_HOME`.
+    pub cargo_home: Option<PathBuf>,
+    /// `RUSTUP_HOME`: the toolchains', shared by every user that builds
+    /// with them.
+    pub rustup_home: Option<PathBuf>,
+    /// `HOME`.
+    pub home: Option<PathBuf>,
+}
+
+impl Places {
+    /// The process's own.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        let named = |name: &str| {
+            std::env::var_os(name)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
+        Self {
+            cargo_home: named("CARGO_HOME"),
+            rustup_home: named("RUSTUP_HOME"),
+            home: named("HOME"),
+        }
+    }
+
+    /// Where `kind`'s copy and stamp are kept, or None where neither its
+    /// variable nor `HOME` is set.
+    #[must_use]
+    pub fn of(&self, kind: Kind) -> Option<PathBuf> {
+        match kind {
+            Kind::Advisories => self
+                .cargo_home
+                .clone()
+                .or_else(|| self.home.as_ref().map(|home| home.join(".cargo")))
+                .map(|home| home.join("advisory-dbs")),
+            Kind::Toolchain => self
+                .rustup_home
+                .clone()
+                .or_else(|| self.home.as_ref().map(|home| home.join(".rustup")))
+                .map(|rustup| rustup.join("atomos-toolchain-snapshot")),
+        }
+    }
+}
+
+/// A snapshot found current.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Current {
+    /// What it is: the advisories' copy, or the stable release's version.
+    pub held: String,
+    /// How old it is, as a sentence.
+    pub said: String,
+}
+
+/// A snapshot's age, said: `1 hour`, `3 hours`.
+fn hours(age: SignedDuration) -> String {
+    match age.as_hours() {
+        1 => "1 hour".to_owned(),
+        hours => format!("{} hours", hours.max(0)),
+    }
+}
+
+/// Why a snapshot is not current, judged by its stamp and its copies.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Stale {
+    /// Its place holds no copy, or more than one.
+    #[error("{} holds {count} {}, not one", .kind.named(), .kind.copies())]
+    Copies {
+        /// The snapshot.
+        kind: Kind,
+        /// How many it holds.
+        count: usize,
+    },
+    /// No refresh ever finished.
+    #[error("{} was never refreshed here", .kind.named())]
+    Never {
+        /// The snapshot.
+        kind: Kind,
+    },
+    /// Its stamp says no moment.
+    #[error("{}'s stamp says no moment: {stamp:?}", .kind.named())]
+    NoMoment {
+        /// The snapshot.
+        kind: Kind,
+        /// What the stamp says.
+        stamp: String,
+    },
+    /// Its stamp is more than [`SKEW`] ahead of the clock.
+    #[error("{} says it was refreshed at {stamp}, ahead of this machine's clock", .kind.named())]
+    Ahead {
+        /// The snapshot.
+        kind: Kind,
+        /// What the stamp says.
+        stamp: String,
+    },
+    /// It is older than [`LIFETIME`].
+    #[error("{} was refreshed {age} ago, past the {} hours it is current for", .kind.named(), LIFETIME.as_hours())]
+    Old {
+        /// The snapshot.
+        kind: Kind,
+        /// How old it is, said.
+        age: String,
+    },
+}
+
+/// A snapshot a run cannot judge by: where it is, why, and the command
+/// that refreshes it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NotCurrent {
+    /// Its place cannot be found.
+    #[error("{}: neither its variable nor HOME is set; refresh it with cargo xtask schedule run {}", .0.named(), .0.job())]
+    Placeless(Kind),
+    /// Its place holds no current copy.
+    #[error(
+        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program",
+        .kind.named(),
+        .kind.job(),
+        .kind.job()
+    )]
+    Stale {
+        /// The snapshot.
+        kind: Kind,
+        /// Its place.
+        place: String,
+        /// Why.
+        #[source]
+        stale: Stale,
+    },
+}
+
+/// Whether `kind`'s snapshot, whose stamp says `stamp` (none: no stamp)
+/// and whose place holds `copies` copies, is current at `now`: how old it
+/// is, or why it is refused.
+///
+/// # Errors
+///
+/// It is not current: why.
+pub fn judged(
+    kind: Kind,
+    stamp: Option<&str>,
+    copies: usize,
+    now: Timestamp,
+) -> Result<String, Stale> {
+    if copies != 1 {
+        return Err(Stale::Copies {
+            kind,
+            count: copies,
+        });
+    }
+    let Some(stamp) = stamp else {
+        return Err(Stale::Never { kind });
+    };
+    let stamp = stamp.trim().to_owned();
+    let Ok(refreshed) = stamp.parse::<Timestamp>() else {
+        return Err(Stale::NoMoment { kind, stamp });
+    };
+    if refreshed > now.saturating_add(SKEW).unwrap_or(now) {
+        return Err(Stale::Ahead { kind, stamp });
+    }
+    let age = now.duration_since(refreshed);
+    if age > LIFETIME {
+        return Err(Stale::Old {
+            kind,
+            age: hours(age),
+        });
+    }
+    Ok(format!("{} was refreshed {} ago", kind.named(), hours(age)))
+}
+
+/// What `kind`'s place holds: its copies -- the advisories' directories,
+/// or the stable release's version, one if its file holds one -- and its
+/// stamp.
+fn held(kind: Kind, place: &Path) -> (Vec<String>, Option<String>) {
+    let stamp = std::fs::read_to_string(place.join(STAMP)).ok();
+    let copies = match kind {
+        Kind::Advisories => {
+            let mut copies: Vec<String> = std::fs::read_dir(place)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|entry| entry.path().join("crates").is_dir())
+                .map(|entry| entry.path().to_string_lossy().into_owned())
+                .filter(|path| {
+                    Path::new(path)
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().starts_with(COPY))
+                })
+                .collect();
+            copies.sort();
+            copies
+        }
+        Kind::Toolchain => std::fs::read_to_string(place.join(STABLE))
+            .ok()
+            .and_then(|text| version_of(&text))
+            .into_iter()
+            .collect(),
+    };
+    (copies, stamp)
+}
+
+/// A stable release's version, `1.92.0`, as the toolchain's copy holds it:
+/// three numbers and nothing beside them.
+fn version_of(text: &str) -> Option<String> {
+    let version = text.trim();
+    let parts: Vec<&str> = version.split('.').collect();
+    (parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())))
+    .then(|| version.to_owned())
+}
+
+/// `kind`'s snapshot in `place`, judged at `now`.
+///
+/// # Errors
+///
+/// It is not current: why, with the command that refreshes it.
+pub fn check(kind: Kind, place: Option<&Path>, now: Timestamp) -> Result<Current, NotCurrent> {
+    let place = place.ok_or(NotCurrent::Placeless(kind))?;
+    let (copies, stamp) = held(kind, place);
+    match judged(kind, stamp.as_deref(), copies.len(), now) {
+        Ok(said) => Ok(Current {
+            held: copies.into_iter().next().unwrap_or_default(),
+            said: format!("{said} ({})", place.display()),
+        }),
+        Err(stale) => Err(NotCurrent::Stale {
+            kind,
+            place: place.display().to_string(),
+            stale,
+        }),
+    }
+}
+
+/// The snapshots a run judges against, as found before its first job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshots {
+    /// The advisories: their copy, or why it is not current.
+    pub advisories: Result<Current, NotCurrent>,
+    /// The toolchain: the stable release, or why it is not current.
+    pub toolchain: Result<Current, NotCurrent>,
+}
+
+impl Snapshots {
+    /// Both, as `places` hold them at `now`.
+    #[must_use]
+    pub fn found(places: &Places, now: Timestamp) -> Self {
+        let judged = |kind| check(kind, places.of(kind).as_deref(), now);
+        Self {
+            advisories: judged(Kind::Advisories),
+            toolchain: judged(Kind::Toolchain),
+        }
+    }
+
+    /// What the stages of the shell script are told of them: the
+    /// advisories' copy where it is current (`ATOMOS_CI_ADVISORY_DB`), and
+    /// the stable release where its snapshot is (`ATOMOS_CI_STABLE`), or
+    /// why not (`ATOMOS_CI_STABLE_REFUSED`).
+    #[must_use]
+    pub fn environment(&self) -> Vec<(String, String)> {
+        let mut told = Vec::new();
+        if let Ok(current) = &self.advisories {
+            told.push(("ATOMOS_CI_ADVISORY_DB".to_owned(), current.held.clone()));
+        }
+        match &self.toolchain {
+            Ok(current) => told.push(("ATOMOS_CI_STABLE".to_owned(), current.held.clone())),
+            Err(refused) => told.push((
+                "ATOMOS_CI_STABLE_REFUSED".to_owned(),
+                atomos_error::said(refused),
+            )),
+        }
+        told
+    }
+}
+
+/// Why a snapshot could not be refreshed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Its place could not be found.
+    #[error("{0}: neither its variable nor HOME is set")]
+    Placeless(&'static str),
+    /// A file of it could not be written.
+    #[error("{path} could not be written")]
+    Written {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The program that fetches it could not be run.
+    #[error("{what} could not be fetched")]
+    Fetched {
+        /// What was to be fetched.
+        what: &'static str,
+        /// Why.
+        #[source]
+        source: process::Error,
+    },
+    /// The program that fetches it failed.
+    #[error("{what} could not be fetched: {said}")]
+    Refused {
+        /// What was to be fetched.
+        what: &'static str,
+        /// What the program said last.
+        said: String,
+    },
+    /// What was fetched is not what it must be.
+    #[error("{0}")]
+    Unfit(String),
+    /// The channel's manifest named no release.
+    #[error("the stable channel's manifest could not be read")]
+    Channel(#[from] Unchannelled),
+    /// The refresh's lock was not taken: another refresh held it past the
+    /// wait, or the kernel refused it.
+    #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
+    Untaken {
+        /// The lock.
+        path: PathBuf,
+        /// How long this one waited.
+        wait: Duration,
+        /// Why.
+        #[source]
+        untaken: atomos_syscall_process::locked::Untaken,
+    },
+}
+
+/// `path` written whole with `text`, or not at all: written beside it,
+/// then renamed over it.
+fn written(path: &Path, text: &str) -> Result<(), Error> {
+    let fail = |source| Error::Written {
+        path: path.to_owned(),
+        source,
+    };
+    let beside = path.with_extension(format!("{}.part", std::process::id()));
+    std::fs::write(&beside, text).map_err(fail)?;
+    std::fs::rename(&beside, path).map_err(fail)
+}
+
+/// The last lines of what a program said on its error output.
+fn last(said: &[u8]) -> String {
+    let text = String::from_utf8_lossy(said);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    lines[lines.len().saturating_sub(3)..].join(" / ")
+}
+
+/// A channel's manifest that names no stable release.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unchannelled {
+    /// It is no TOML.
+    #[error("the channel's manifest is no TOML: {0}")]
+    NoToml(String),
+    /// It names no release.
+    #[error("the channel's manifest names no [pkg.rust] version")]
+    Unnamed,
+    /// It names a release of no version.
+    #[error("the channel's manifest says the release is {0:?}, no version")]
+    NoVersion(String),
+}
+
+/// The version `channel-rust-stable.toml` says Rust's stable release is.
+///
+/// # Errors
+///
+/// The text is no manifest of a channel, or names no release.
+pub fn stable_of(manifest: &str) -> Result<String, Unchannelled> {
+    let read: toml::Table = manifest.parse().map_err(|unread: toml::de::Error| {
+        Unchannelled::NoToml(unread.message().trim().to_owned())
+    })?;
+    let said = read
+        .get("pkg")
+        .and_then(|pkg| pkg.get("rust"))
+        .and_then(|rust| rust.get("version"))
+        .and_then(toml::Value::as_str)
+        .ok_or(Unchannelled::Unnamed)?;
+    said.split_whitespace()
+        .next()
+        .and_then(version_of)
+        .ok_or_else(|| Unchannelled::NoVersion(said.to_owned()))
+}
+
+/// `kind`'s snapshot fetched anew into `place`, then stamped at the moment
+/// it finished -- and for the advisories, one refresh at a time, then the
+/// index entries of the crates adopted code follows, as `given` names them
+/// ([`adopted`]): what a person is told, a line each.
+///
+/// # Errors
+///
+/// It could not be fetched, or its files not written; another refresh
+/// held the advisories' place too long; the index entries could not be
+/// fetched -- after the stamp, which stands.
+pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<String>, Error> {
+    let place = place.ok_or(Error::Placeless(kind.named()))?;
+    std::fs::create_dir_all(place).map_err(|source| Error::Written {
+        path: place.to_owned(),
+        source,
+    })?;
+    match kind {
+        Kind::Advisories => {
+            // What a checkout gives is read before the lock is waited for:
+            // it reads the checkout, not the place.
+            let mut said = Vec::new();
+            let handed = match given {
+                Given::Recorded => None,
+                Given::Checkout(checkout) => match adopted::pinned(checkout) {
+                    Ok(pinned) => Some(pinned),
+                    Err(why) => {
+                        said.push(format!(
+                            "{} gives no adopted crates or no Rust release ({}): the crates recorded are refreshed",
+                            checkout.display(),
+                            atomos_error::said(&why)
+                        ));
+                        None
+                    }
+                },
+                Given::Handed { lock, release } => Some((
+                    std::fs::read_to_string(lock).map_err(|source| Error::Written {
+                        path: lock.clone(),
+                        source,
+                    })?,
+                    release.clone(),
+                )),
+            };
+            let _alone = adopted::alone(place, adopted::REFRESH_WAIT)?;
+            let copy = fetch_advisories(place)?;
+            said.push(stamped(kind, place, &copy)?);
+            said.extend(adopted::refresh(
+                place,
+                Path::new(&copy),
+                handed
+                    .as_ref()
+                    .map(|(lock, release)| (lock.as_str(), release.as_str())),
+                &Program::new("cargo-audit"),
+            )?);
+            Ok(said)
+        }
+        Kind::Toolchain => {
+            let said = Program::new("curl")
+                .args([
+                    "--silent",
+                    "--show-error",
+                    "--fail",
+                    "--location",
+                    "--max-time",
+                    "120",
+                    CHANNEL,
+                ])
+                .output(REFRESHING)
+                .map_err(|source| Error::Fetched {
+                    what: "the stable channel's manifest",
+                    source,
+                })?;
+            if !said.exit.success() {
+                return Err(Error::Refused {
+                    what: "the stable channel's manifest",
+                    said: last(&said.errors),
+                });
+            }
+            let version = stable_of(&String::from_utf8_lossy(&said.output))?;
+            written(&place.join(STABLE), &format!("{version}\n"))?;
+            Ok(vec![stamped(kind, place, &version)?])
+        }
+    }
+}
+
+/// `place` stamped at this moment, the one the refresh of `kind` that
+/// fetched `held` finished -- not the one it began: the snapshot is
+/// current for its lifetime from what it holds. What is said of it.
+fn stamped(kind: Kind, place: &Path, held: &str) -> Result<String, Error> {
+    let now = Timestamp::now();
+    let moment = now.round(jiff::Unit::Second).unwrap_or(now);
+    written(&place.join(STAMP), &format!("{moment}\n"))?;
+    Ok(format!("{} refreshed at {moment}: {held}", kind.named()))
+}
+
+/// The advisory database fetched by `cargo-deny fetch db` into `place`,
+/// from a crate of its own -- the fetch needs a manifest, and the job no
+/// checkout: the copy's path. cargo-deny's own program, not `cargo deny`:
+/// the fetch reads no metadata, and a machine whose rustup names no
+/// default toolchain has no `cargo` outside a checkout.
+fn fetch_advisories(place: &Path) -> Result<String, Error> {
+    let scratch = place.join(format!(".fetching-{}", std::process::id()));
+    let made = std::fs::create_dir_all(scratch.join("src"))
+        .and_then(|()| std::fs::write(scratch.join("src/lib.rs"), ""))
+        .and_then(|()| {
+            std::fs::write(
+                scratch.join("Cargo.toml"),
+                "[package]\nname = \"advisory-snapshot\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+            )
+        })
+        .and_then(|()| {
+            std::fs::write(
+                scratch.join("deny.toml"),
+                format!(
+                    "[advisories]\ndb-path = {}\n",
+                    toml::Value::String(place.to_string_lossy().into_owned())
+                ),
+            )
+        });
+    let fetched = made
+        .map_err(|source| Error::Written {
+            path: scratch.clone(),
+            source,
+        })
+        .and_then(|()| {
+            Program::new("cargo-deny")
+                .arg("--manifest-path")
+                .arg(scratch.join("Cargo.toml"))
+                .arg("--config")
+                .arg(scratch.join("deny.toml"))
+                .args(["fetch", "db"])
+                .output(REFRESHING)
+                .map_err(|source| Error::Fetched {
+                    what: "the advisory database",
+                    source,
+                })
+        });
+    let _ = std::fs::remove_dir_all(&scratch);
+    let said = fetched?;
+    if !said.exit.success() {
+        return Err(Error::Refused {
+            what: "the advisory database",
+            said: last(&said.errors),
+        });
+    }
+    let (copies, _) = held(Kind::Advisories, place);
+    match copies.as_slice() {
+        [copy] => Ok(copy.clone()),
+        _ => Err(Error::Unfit(format!(
+            "{} holds {} copies of the database, not one",
+            place.display(),
+            copies.len()
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use jiff::Timestamp;
+    use proptest::prelude::*;
+
+    use super::{
+        Given, Kind, Places, STABLE, STAMP, Stale, Unchannelled, check, judged, refresh, stable_of,
+        version_of,
+    };
+
+    /// The moment the cases are judged at.
+    fn now() -> Timestamp {
+        "2026-12-21T12:00:00Z".parse().expect("a moment")
+    }
+
+    /// The fixed cases of the shell's job (`ci/advisory-snapshot.py`, gone
+    /// since), answered as the script answered them: the edges of the 24
+    /// hours, a stamp ahead of the clock and one an hour ahead, a stamp of
+    /// no moment and one of no offset, no stamp, no copy and two.
+    #[test]
+    fn the_age_rule_is_answered_at_its_edges() {
+        let cases: &[(Option<&str>, usize, bool, &str)] = &[
+            (
+                Some("2026-12-21T11:00:00Z"),
+                1,
+                true,
+                "the advisory snapshot was refreshed 1 hour ago",
+            ),
+            (
+                Some("2026-12-20T12:00:00Z"),
+                1,
+                true,
+                "the advisory snapshot was refreshed 24 hours ago",
+            ),
+            (
+                Some("2026-12-20T11:59:59Z"),
+                1,
+                false,
+                "the advisory snapshot was refreshed 24 hours ago, past",
+            ),
+            (
+                Some("2026-12-21T13:00:00+01:00"),
+                1,
+                true,
+                "the advisory snapshot was refreshed 0 hours",
+            ),
+            (
+                Some("2026-12-21T13:00:00Z"),
+                1,
+                true,
+                "the advisory snapshot was refreshed 0 hours",
+            ),
+            (
+                Some("2026-12-21T13:00:01Z"),
+                1,
+                false,
+                "the advisory snapshot says it was refreshed at",
+            ),
+            (
+                Some("2026-12-21T11:00:00"),
+                1,
+                false,
+                "the advisory snapshot's stamp says no moment",
+            ),
+            (
+                Some("yesterday"),
+                1,
+                false,
+                "the advisory snapshot's stamp says no moment",
+            ),
+            (
+                None,
+                1,
+                false,
+                "the advisory snapshot was never refreshed here",
+            ),
+            (
+                Some("2026-12-21T11:00:00Z"),
+                0,
+                false,
+                "the advisory snapshot holds 0 copies",
+            ),
+            (
+                Some("2026-12-21T11:00:00Z"),
+                2,
+                false,
+                "the advisory snapshot holds 2",
+            ),
+        ];
+        for (stamp, copies, current, said) in cases {
+            let got = judged(Kind::Advisories, *stamp, *copies, now());
+            let text = got
+                .clone()
+                .unwrap_or_else(|stale| atomos_error::said(&stale));
+            assert_eq!(got.is_ok(), *current, "{stamp:?}: {text}");
+            assert!(text.starts_with(said), "{stamp:?}: {text}");
+        }
+        assert_eq!(
+            judged(Kind::Toolchain, None, 0, now()),
+            Err(Stale::Copies {
+                kind: Kind::Toolchain,
+                count: 0
+            })
+        );
+        assert_eq!(
+            atomos_error::said(&Stale::Copies {
+                kind: Kind::Toolchain,
+                count: 0
+            }),
+            "the toolchain snapshot holds 0 versions of the stable release, not one"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_snapshot_is_current_exactly_within_its_day(seconds in -7_200i64..200_000) {
+            // Boundary and partition over the age: ahead of the clock by
+            // more than the skew, within the day, past it.
+            let stamp = now().checked_sub(jiff::SignedDuration::from_secs(seconds)).expect("in range");
+            let got = judged(Kind::Advisories, Some(&stamp.to_string()), 1, now());
+            prop_assert_eq!(got.is_ok(), (-3_600..=86_400).contains(&seconds));
+        }
+    }
+
+    /// Verifies: REQ-CI-20. Technique: equivalence partitioning over the
+    /// variables set. Oracle: specification -- each place as the
+    /// environment names it.
+    #[test]
+    fn a_place_is_found_from_the_environment() {
+        let places = Places {
+            cargo_home: None,
+            rustup_home: None,
+            home: Some(PathBuf::from("/h")),
+        };
+        assert_eq!(
+            places.of(Kind::Advisories),
+            Some(PathBuf::from("/h/.cargo/advisory-dbs"))
+        );
+        assert_eq!(
+            places.of(Kind::Toolchain),
+            Some(PathBuf::from("/h/.rustup/atomos-toolchain-snapshot"))
+        );
+        let named = Places {
+            cargo_home: Some(PathBuf::from("/c")),
+            rustup_home: Some(PathBuf::from("/r")),
+            home: None,
+        };
+        assert_eq!(
+            named.of(Kind::Advisories),
+            Some(PathBuf::from("/c/advisory-dbs"))
+        );
+        assert_eq!(
+            named.of(Kind::Toolchain),
+            Some(PathBuf::from("/r/atomos-toolchain-snapshot"))
+        );
+        assert_eq!(Places::default().of(Kind::Toolchain), None);
+        // A gate host's slot: a home and a cargo home of its own, the
+        // person's toolchain. It reads the person's toolchain snapshot,
+        // which the person's refresh writes -- not a place of its own that
+        // nothing fills.
+        let person = Places {
+            cargo_home: None,
+            rustup_home: None,
+            home: Some(PathBuf::from("/home/person")),
+        };
+        let slot = Places {
+            cargo_home: Some(PathBuf::from("/home/lane03/.cargo")),
+            rustup_home: Some(PathBuf::from("/home/person/.rustup")),
+            home: Some(PathBuf::from("/home/lane03")),
+        };
+        assert_eq!(slot.of(Kind::Toolchain), person.of(Kind::Toolchain));
+    }
+
+    fn written(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+
+    #[test]
+    fn a_place_s_copies_and_stamp_are_read() {
+        // State transitions of a place: empty, a copy without a stamp, a
+        // copy stamped, a second copy.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path();
+        let why =
+            atomos_error::said(&check(Kind::Advisories, Some(place), now()).expect_err("empty"));
+        assert_eq!(
+            why,
+            format!(
+                "the advisory snapshot in {} is not current; refresh it with cargo xtask schedule run advisory-snapshot, and ask cargo xtask schedule check advisory-snapshot whether its timer runs this program: the advisory snapshot holds 0 copies of the database, not one",
+                place.display()
+            )
+        );
+        std::fs::create_dir_all(place.join("advisory-db-3157b0e258782691/crates")).expect("made");
+        std::fs::create_dir_all(place.join("other/crates")).expect("made");
+        let why =
+            atomos_error::said(&check(Kind::Advisories, Some(place), now()).expect_err("no stamp"));
+        assert!(
+            why.ends_with(": the advisory snapshot was never refreshed here"),
+            "{why}"
+        );
+        written(&place.join(STAMP), "2026-12-21T10:30:00Z\n");
+        let current = check(Kind::Advisories, Some(place), now()).expect("current");
+        assert!(
+            current.held.ends_with("/advisory-db-3157b0e258782691"),
+            "{current:?}"
+        );
+        assert!(
+            current
+                .said
+                .starts_with("the advisory snapshot was refreshed 1 hour ago (")
+        );
+        std::fs::create_dir_all(place.join("advisory-db-0/crates")).expect("made");
+        assert!(check(Kind::Advisories, Some(place), now()).is_err());
+        assert_eq!(
+            atomos_error::said(&check(Kind::Advisories, None, now()).expect_err("no place")),
+            "the advisory snapshot: neither its variable nor HOME is set; refresh it with cargo xtask schedule run advisory-snapshot"
+        );
+        // The toolchain's copy: a version, or nothing that counts.
+        written(&place.join("toolchain").join(STAMP), "2026-12-21T11:00:00Z");
+        written(
+            &place.join("toolchain").join(STABLE),
+            "1.99.0 (abc 2026-12-11)\n",
+        );
+        assert!(check(Kind::Toolchain, Some(&place.join("toolchain")), now()).is_err());
+        written(&place.join("toolchain").join(STABLE), "1.99.0\n");
+        let current =
+            check(Kind::Toolchain, Some(&place.join("toolchain")), now()).expect("current");
+        assert_eq!(current.held, "1.99.0");
+    }
+
+    #[test]
+    fn a_run_is_told_what_is_current_and_why_not() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let home = directory.path();
+        let places = Places {
+            cargo_home: None,
+            rustup_home: None,
+            home: Some(home.to_owned()),
+        };
+        let none = super::Snapshots::found(&places, now());
+        assert!(none.advisories.is_err());
+        let told = none.environment();
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].0, "ATOMOS_CI_STABLE_REFUSED");
+        assert!(
+            told[0].1.ends_with(
+                ": the toolchain snapshot holds 0 versions of the stable release, not one"
+            ),
+            "{told:?}"
+        );
+        let advisories = home.join(".cargo/advisory-dbs");
+        std::fs::create_dir_all(advisories.join("advisory-db-1/crates")).expect("made");
+        written(&advisories.join(STAMP), "2026-12-21T11:00:00Z");
+        let toolchain = home.join(".rustup/atomos-toolchain-snapshot");
+        written(&toolchain.join(STAMP), "2026-12-21T11:00:00Z");
+        written(&toolchain.join(STABLE), "1.99.0");
+        let told = super::Snapshots::found(&places, now()).environment();
+        assert_eq!(
+            told,
+            [
+                (
+                    "ATOMOS_CI_ADVISORY_DB".to_owned(),
+                    advisories.join("advisory-db-1").display().to_string()
+                ),
+                ("ATOMOS_CI_STABLE".to_owned(), "1.99.0".to_owned())
+            ]
+        );
+        assert_eq!(Kind::Advisories.judged_by(), crate::model::Stage::Deps);
+        assert_eq!(Kind::Toolchain.judged_by(), crate::model::Stage::Contract);
+    }
+
+    #[test]
+    fn a_place_that_cannot_be_written_is_refused_before_anything_is_fetched() {
+        // Error guessing: the place under a file; a stamp whose path is a
+        // directory, which no rename replaces.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let file = directory.path().join("a-file");
+        written(&file, "x");
+        let refused = refresh(Kind::Toolchain, Some(&file.join("place")), &Given::Recorded)
+            .expect_err("under a file");
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "{} could not be written: ",
+                file.join("place").display()
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let stamp = directory.path().join("stamp");
+        std::fs::create_dir_all(stamp.join("inside")).expect("made");
+        let refused = super::written(&stamp, "now").expect_err("a directory");
+        assert!(
+            atomos_error::said(&refused)
+                .starts_with(&format!("{} could not be written: ", stamp.display())),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    #[test]
+    fn the_stable_release_is_read_from_its_channel_s_manifest() {
+        // Partition: the manifest as Rust's server writes it; no release;
+        // a release of no version; no TOML.
+        assert_eq!(
+            stable_of(
+                "manifest-version = \"2\"\n[pkg.rust]\nversion = \"1.92.0 (ded5c06cf 2025-12-08)\"\n"
+            ),
+            Ok("1.92.0".to_owned())
+        );
+        assert_eq!(
+            stable_of("[pkg.cargo]\nversion = \"1\"\n"),
+            Err(Unchannelled::Unnamed)
+        );
+        assert_eq!(
+            stable_of("[pkg.rust]\nversion = \"nightly\"\n"),
+            Err(Unchannelled::NoVersion("nightly".to_owned()))
+        );
+        assert!(matches!(stable_of("[pkg\n"), Err(Unchannelled::NoToml(_))));
+        assert_eq!(version_of(" 1.2.3\n"), Some("1.2.3".to_owned()));
+        assert_eq!(version_of("1.2"), None);
+        assert_eq!(version_of("1..2"), None);
+        assert_eq!(version_of("1.2.x"), None);
+    }
+}

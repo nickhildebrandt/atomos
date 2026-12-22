@@ -1229,7 +1229,10 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 ///
 /// The lock file cannot be opened or locked, or another holds it past
 /// `wait`, naming it.
-pub(crate) fn locked(path: &Path, wait: std::time::Duration) -> Result<atomos_syscall::fs::Locked> {
+pub(crate) fn locked(
+    path: &Path,
+    wait: std::time::Duration,
+) -> Result<atomos_syscall_process::locked::Locked> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
     crate::material::locked(

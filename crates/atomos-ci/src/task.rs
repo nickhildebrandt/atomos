@@ -33,6 +33,8 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built by each of two builders, compared, and signed only where they
 //!   agree ([`crate::release`], decision 0115);
+//! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
+//!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
@@ -57,6 +59,7 @@ use crate::model::{Stage, Tier, kept_word};
 use crate::plan::{self, Asked, Plan};
 use crate::process::{self, Program};
 use crate::run::{self, Done, Outcome, Setting};
+use crate::snapshot::{self, Snapshots};
 use crate::tools;
 
 /// A usage error's status.
@@ -108,6 +111,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
+        "schedule" => crate::schedule::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
@@ -157,6 +161,8 @@ fn usage() -> String {
          \x20 release build|compare|request|sign ...\n\
          \x20                    a release built by each of two builders, compared byte for byte,\n\
          \x20                    and signed only where they agree (decision 0115)\n\
+         \x20 schedule [list | run <job> | check <job> | install]\n\
+         \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
@@ -578,6 +584,30 @@ fn pipeline(
         output.error(&tools::said_missing(&missing));
         return Ok(ExitCode::FAILURE);
     }
+    // The snapshots the planned stages judge against, refreshed first in
+    // the release tier (decision 0200, Q3), then found as they are.
+    let places = snapshot::Places::from_environment();
+    if plan.tier == Tier::Release {
+        for kind in snapshot::Kind::ALL {
+            if plan.jobs.iter().any(|job| job.stage == kind.judged_by()) {
+                // Given the checkout, whose adopted crates and pinned
+                // release the advisories' refresh records.
+                let given = snapshot::adopted::Given::Checkout(root.clone());
+                let refreshed = snapshot::refresh(kind, places.of(kind).as_deref(), &given)
+                    .map_err(|error| atomos_error::said(&error));
+                match refreshed {
+                    Ok(said) => said.iter().for_each(|line| output.note(line)),
+                    Err(why) => {
+                        output.error(&format!(
+                            "the release tier refreshes its snapshots first: {why}"
+                        ));
+                        return Ok(ExitCode::FAILURE);
+                    }
+                }
+            }
+        }
+    }
+    let snapshots = Snapshots::found(&places, jiff::Timestamp::now());
     let history = Places::from_environment().directory(&plan.machine.key)?;
     history::made(&history)?;
     // Each job's deadline, drawn as it starts from its stage's runs here in
@@ -624,6 +654,7 @@ fn pipeline(
     if !hook {
         environment.extend(revision(&root)?);
     }
+    environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let done = run::execute(
@@ -637,6 +668,7 @@ fn pipeline(
             interrupted,
             keep_going: false,
             deadline: &deadline_of,
+            snapshots: &snapshots,
         },
     )
     .map_err(Error::Run)?;

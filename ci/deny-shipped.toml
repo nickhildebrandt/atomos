@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# cargo-deny's configuration for the graph of each program a release ships,
+# as a release builds it: no development dependency, the default features,
+# the target the release is built for. The `deps` stage holds every program
+# the Debian package of atomos-cli carries to it, one root at a time
+# (atomos_ci::deps::shipped): `cargo deny --frozen --exclude-dev
+# --manifest-path <its manifest> --config ci/deny-shipped.toml check bans`.
+#
+# What no shipped program may turn on, whoever asks for it -- a dependency
+# renamed, a member of the workspace between, a default left on -- as Cargo
+# resolves it. A test build may unify a feature back (libtest-mimic asks for
+# clap's defaults, and a test's output is no terminal), which is why this
+# graph is the release's and not the workspace's.
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[bans]
+# The workspace's deny.toml holds the versions; this graph is held to the
+# features alone.
+multiple-versions = "allow"
+
+# clap without its colour (decision 0156): atomos-output's NO_COLOR and
+# TERM=dumb are the one colour policy, and `--help` is plain text.
+[[bans.features]]
+crate = "clap_builder"
+deny = ["color"]
+reason = "atomos-output alone decides whether a terminal is coloured (decision 0156)"

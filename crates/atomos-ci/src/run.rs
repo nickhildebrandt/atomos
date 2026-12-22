@@ -35,9 +35,11 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_output::{Ended, Output};
 
 use crate::deadline::Deadline;
+use crate::deps::CARGO;
 use crate::ledger::{Bank, Ledger, Tokens};
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
+use crate::snapshot::Snapshots;
 
 /// How often the run looks at its jobs.
 pub const LOOK: Duration = Duration::from_millis(25);
@@ -159,6 +161,9 @@ pub struct Setting<'a> {
     /// The deadline of a job, drawn as it starts: by the CI's one rule
     /// over its stage's runs ([`crate::deadline::of_job`]).
     pub deadline: &'a dyn Fn(&Job) -> Deadline,
+    /// The local snapshots the run judges against, as found before its
+    /// first job.
+    pub snapshots: &'a Snapshots,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -172,6 +177,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("output", &self.output)
             .field("interrupted", &self.interrupted)
             .field("keep_going", &self.keep_going)
+            .field("snapshots", &self.snapshots)
             .finish_non_exhaustive()
     }
 }
@@ -425,6 +431,16 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>, plan: &Plan) -> std::io:
             };
             thread(
                 Box::new(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
+                stop,
+            )
+        }
+        // Cargo and the tools it starts, ended once the job is asked to
+        // end.
+        Work::Deps(deps) => {
+            let (deps, cargo) = (*deps, Program::new(CARGO).until(Arc::clone(&stop)));
+            let advisories = setting.snapshots.advisories.clone();
+            thread(
+                Box::new(move || crate::deps::run(deps, &root, &cargo, log, &advisories)),
                 stop,
             )
         }
@@ -947,13 +963,27 @@ mod tests {
                     within: Duration::ZERO,
                     basis: Basis::Floor,
                 },
+                snapshots: &crate::snapshot::Snapshots {
+                    advisories: Err(crate::snapshot::NotCurrent::Placeless(
+                        crate::snapshot::Kind::Advisories
+                    )),
+                    toolchain: Err(crate::snapshot::NotCurrent::Placeless(
+                        crate::snapshot::Kind::Toolchain
+                    )),
+                },
             }
         );
         assert!(
             said.starts_with("Setting { root: \"/repository\""),
             "{said}"
         );
-        assert!(said.ends_with("keep_going: true, .. }"), "{said}");
+        assert!(
+            said.ends_with(
+                "keep_going: true, snapshots: Snapshots { advisories: \
+                 Err(Placeless(Advisories)), toolchain: Err(Placeless(Toolchain)) }, .. }"
+            ),
+            "{said}"
+        );
     }
 
     /// The slot of a job that ended, its log `log`.

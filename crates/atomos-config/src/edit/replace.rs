@@ -29,7 +29,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::fs::Locked;
+use atomos_syscall_process::locked::Locked;
 
 use super::Error;
 use super::journal::{self, Journal, PREFIX, Recorded};
@@ -562,7 +562,7 @@ mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
-    use atomos_syscall::fs::Locked;
+    use atomos_syscall_process::locked::Locked;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Access, Disk, Replacement, System, directory, kept, replaced, replaced_on};

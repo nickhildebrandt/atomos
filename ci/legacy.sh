@@ -416,14 +416,6 @@ BREAKERS=(
     "check_dependency_direction|breaker_direction_renamed|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
     "check_dependency_direction|breaker_direction_target|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
     "check_epoch_unshipped|breaker_epoch_shipped|-|atomos-cli, a program a release ships, links atomos-epoch (atomos-cli -> atomos-tool -> atomos-epoch)"
-    "check_crate_table|breaker_crate_table_unlisted|-|atomos-beta, a member of the workspace (crates/atomos-beta), has no row in the table of §5"
-    "check_crate_table|breaker_crate_table_stale|-|the table of §5 has a row for atomos-gamma, which is no member of the workspace"
-    "check_crate_table|breaker_crate_table_twice|-|the table of §5 has 2 rows for atomos-alpha"
-    "check_crate_table|breaker_crate_table_outside|-|crates/atomos-gamma holds a crate that is no member of the workspace"
-    "check_crate_table|breaker_crate_table_renamed|-|atomos-beta-renamed, a member of the workspace (crates/atomos-beta), has no row in the table of §5"
-    "check_crate_table|breaker_crate_table_shape|-|a line of the table of §5 is no row of the form"
-    "check_crate_table|breaker_crate_table_hollow|-|the workspace names the member crates/atomos-beta, which holds no Cargo.toml"
-    "check_crate_table|breaker_crate_table_moved|-|CONTRIBUTING.md has no §5, whose table lists every crate"
     "check_hardening|breaker_hardening_lone_section|-|writes a unit's section itself"
     "check_hardening|breaker_hardening_socket|-|writes a unit's section itself"
     "check_hardening|breaker_hardening_unreadable|-|could not be read as the build compiles it, so it is held a unit writer"
@@ -494,7 +486,6 @@ BREAKERS=(
     "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
     "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
     "check_side_by_side|breaker_side_by_side_asked_each|-|was said 3 times in one stage, not once"
-    "check_fuzz_lock|breaker_fuzz_lock_moved|-|fuzz/Cargo.toml is not there"
     "check_temporary_exceptions|breaker_temporary_outlived|-|crates/a/src/b.rs outlived M0.7, which removes it and has landed"
     "check_temporary_exceptions|breaker_temporary_expired|-|crates/a/src/b.rs expired on 2026-01-01"
     "check_temporary_exceptions|breaker_temporary_too_long|-|more than 92 days ahead"
@@ -521,18 +512,6 @@ BREAKERS=(
     "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<qemu target>::<module>::<test>"
     "check_machine_tests|breaker_machine_tests_moved|-|ci/coverage-machines.tsv is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
-    "check_one_colour_policy|breaker_colour_by_default|-|clap has its color feature in a program a release ships"
-    "check_one_colour_policy|breaker_colour_renamed|-|clap has its color feature in a program a release ships"
-    "check_one_colour_policy|breaker_colour_through_a_member|-|clap has its color feature in a program a release ships"
-    "check_one_colour_policy|breaker_colour_unlocked|-|because --locked was passed to prevent this"
-    "check_one_colour_policy|breaker_colour_nothing_shipped|-|could not be read (ci/release-flags.sh): FileNotFoundError"
-    "check_published_or_adopted|breaker_sources_quoted_patch|-|Cargo.toml has a [patch] table, which no rule allows"
-    "check_published_or_adopted|breaker_sources_configured_patch|-|.cargo/config.toml has patch, which no rule allows"
-    "check_published_or_adopted|breaker_sources_outside|-|x 1.0.0 from"
-    "check_published_or_adopted|breaker_sources_no_member|-|atomos-b 0.0.0 from"
-    "check_published_or_adopted|breaker_sources_fuzz_member|-|calloop 0.14.5 from"
-    "check_tracing_without_log|breaker_tracing_with_log|-|tracing has its log feature in ./Cargo.lock"
-    "check_tracing_without_log|breaker_tracing_no_lock|-|fuzz/Cargo.lock is missing"
     "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
     "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
     "check_sockets_out_of_reach|breaker_sockets_within_reach|LC_ALL=C|a socket's address holds a path below it"
@@ -591,13 +570,12 @@ ask_breakers() {
 AWAITING_BREAKERS=(
     check_adopted check_allow_comments check_anyhow check_attributes
     check_bounded_programs check_build_sweep check_cache_epoch check_core_paths
-    check_cryptography_dependents check_data_places check_dependency_docs
+    check_cryptography_dependents check_data_places
     check_desktop_conformance check_documented_examples
     check_documented_transcripts check_error_bindings check_error_causes
     check_error_chains check_error_impls check_error_names
     check_executables_written_apart check_identifier_words check_item_docs
-    check_licence_boundary check_licence_fence check_license_headers
-    check_linked_from_debian check_long_files check_manifests
+    check_license_headers check_long_files
     check_module_contract check_module_docs check_module_golden_cases
     check_module_names check_no_async check_no_configuration_from_code
     check_no_unwrap check_one_hypervisor_command_line check_one_way_of_speaking
@@ -975,26 +953,6 @@ breaker_language_encoding() {
     check_language
 }
 
-# The current stable Rust release, as the release server says, or nothing.
-#
-# rustup asks the server about a stable toolchain it has, and answers "up to
-# date: V" or "update available: V -> W". Without one it says nothing about
-# stable, so the server's own manifest is asked instead. Whether the local
-# stable is current is not the question -- an up-to-date stable beside an old
-# pin is exactly what has to fail.
-current_stable() {
-    local line=""
-    command -v rustup >/dev/null 2>&1 && line="$(timeout 60 rustup check 2>/dev/null | grep -E '^stable-')"
-    case "$line" in
-        *"->"*) sed -E 's/.*-> ([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$line"; return ;;
-        *"up to date"*) sed -E 's/.*up to date ?: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$line"; return ;;
-    esac
-    command -v curl >/dev/null 2>&1 || return 0
-    { curl -sf --max-time 30 https://static.rust-lang.org/dist/channel-rust-stable.toml || true; } \
-        | awk '/^\[pkg\.rust\]$/ { found = 1; next }
-               found && /^version = / { match($0, /[0-9]+\.[0-9]+\.[0-9]+/); print substr($0, RSTART, RLENGTH); exit }'
-}
-
 check_toolchain() {
     # §2: a concrete current stable release, and nothing unstable anywhere.
     local pin="$REPO_ROOT/rust-toolchain.toml" channel
@@ -1012,11 +970,17 @@ check_toolchain() {
         *) fail "toolchain channel \"$channel\" is not a recognised stable version (§2)" ;;
     esac
 
-    local latest; latest="$(current_stable)"
+    # The current stable release, as the toolchain snapshot this machine
+    # keeps says it, never asked of the network (decision 0200, Q3): the
+    # driver judges the snapshot before the run's first job, refreshes it
+    # first in the release tier, and hands the release over
+    # (atomos_ci::snapshot).
+    local latest="${ATOMOS_CI_STABLE:-}"
     if [ -z "$latest" ]; then
-        skip "toolchain currency: the current stable release could not be learned (no network, or neither rustup nor curl)"
+        fail "toolchain currency: ${ATOMOS_CI_STABLE_REFUSED:-the driver handed over no toolchain snapshot} (§2)"
+        action "cargo xtask schedule run toolchain-snapshot, and cargo xtask schedule install for its timer"
     elif [ "$channel" = "$latest" ]; then
-        note "and $latest is the current stable release"
+        note "and $latest is the current stable release, as the toolchain snapshot says"
     else
         fail "pinned to $channel but current stable is $latest (§2: the MSRV is current stable)"
         action "rustup update stable, then raise the pin in its own commit"
@@ -1030,27 +994,16 @@ check_toolchain() {
 }
 
 # The crates of the atomos Desktop that port GNOME (§11, decision 0103):
-# licensed GPL-3.0-or-later from their first commit, as their manifests say.
-# One list, so that adding one is a visible diff here; the deps stage holds
-# it to the manifests and to what links them (ci/licence-boundary.py).
-GPL_CRATES=(atomos-calculator atomos-calculator-model)
-GPL_CRATES+=(atomos-clocks atomos-clocks-model atomos-clocks-interface atomos-clocks-alarms)
-GPL_CRATES+=(atomos-places atomos-weather atomos-weather-model)
-GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
-GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
-GPL_CRATES+=(atomos-compositor atomos-multiprecision atomos-giac)
-GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
-GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
-GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
-GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
-GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
-GPL_CRATES+=(atomos-image-viewer-model atomos-picture atomos-picture-loader)
-GPL_CRATES+=(atomos-camera atomos-camera-model)
-GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
-GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
-GPL_CRATES+=(atomos-settingsd)
-GPL_CRATES+=(atomos-document-scanner atomos-document-scanner-model atomos-scanner-interface)
-GPL_CRATES+=(atomos-shell-interface)
+# licensed GPL-3.0-or-later from their first commit. Read from their
+# manifests, the one place a crate's licence is written, so that a crate
+# licensed so is held to the GPL header with no second list to keep; the
+# deps stage holds the licences to what links them (atomos_ci::deps).
+GPL_CRATES=()
+for manifest in "$REPO_ROOT"/crates/*/Cargo.toml; do
+    grep -qx 'license = "GPL-3.0-or-later"' "$manifest" || continue
+    GPL_CRATES+=("$(basename "$(dirname "$manifest")")")
+done
+unset manifest
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit, their harness and the launcher of
@@ -1495,7 +1448,7 @@ check_dependency_direction() {
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
-        "atomos-cache: atomos-cryptography atomos-syscall"
+        "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
         # the cache's lock a file arriving in a place of it is written under,
@@ -1525,7 +1478,7 @@ check_dependency_direction() {
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
         # 0099), and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall atomos-error"
+        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall-process atomos-error"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and
@@ -7459,151 +7412,6 @@ check_test_kinds() {
     done < <(grep -oE '^\| atomos-[a-z-]+' "$table" | sed 's/^| //')
 }
 
-# §5: the table of crates and the workspace's members are one list. Every
-# member -- by its package's name, read from its manifest -- has its row,
-# with its responsibility; every row names a member, once; and every crate
-# under crates/ is a member. How many there are is written nowhere by hand:
-# the members are the count (M0.111). A row has one shape, CRATE_ROW, which
-# check_manifests reads the same table by; a line of the table in another
-# shape is a finding, never a row passed over.
-CRATE_ROW='\| `(atomos-[a-z0-9]+(?:-[a-z0-9]+)*)` \| (.*) \|'
-check_crate_table() {
-    ask_breakers check_crate_table || return
-    have_python "§5's table of crates" || return
-    local found manifests=()
-    mapfile -t manifests < <(crate_manifests)
-    if ! found="$(python3 -I - "$REPO_ROOT" "$CRATE_ROW" "${manifests[@]}" <<'PYTHON'
-import collections, pathlib, re, sys, tomllib
-
-root, row_shape = pathlib.Path(sys.argv[1]), sys.argv[2]
-crates = [pathlib.Path(manifest).parent for manifest in sys.argv[3:]]
-text = (root / "CONTRIBUTING.md").read_text(encoding="utf-8")
-start = text.find("\n## §5 ")
-if start < 0:
-    print("CONTRIBUTING.md has no §5, whose table lists every crate")
-    sys.exit(0)
-end = text.find("\n## ", start + 1)
-section = text[start:] if end < 0 else text[start:end]
-rows = collections.Counter()
-for line in section.splitlines():
-    if not line.startswith("| `"):
-        continue
-    row = re.fullmatch(row_shape, line)
-    if row:
-        rows[row.group(1)] += 1
-    else:
-        print(f"a line of the table of §5 is no row of the form | `atomos-<name>` | <responsibility> |: {line}")
-
-workspace = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]
-members = {}
-for pattern in workspace.get("members", []):
-    for directory in sorted(root.glob(pattern)) or [root / pattern]:
-        manifest = directory / "Cargo.toml"
-        place = directory.relative_to(root).as_posix()
-        if not manifest.is_file():
-            print(f"the workspace names the member {place}, which holds no Cargo.toml")
-            continue
-        package = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"]
-        members[package] = place
-
-for crate in sorted(crates):
-    place = crate.relative_to(root).as_posix()
-    if place not in members.values():
-        print(f"{place} holds a crate that is no member of the workspace")
-for package, place in sorted(members.items()):
-    if package not in rows:
-        print(f"{package}, a member of the workspace ({place}), has no row in the table of §5")
-for name, count in sorted(rows.items()):
-    if name not in members:
-        print(f"the table of §5 has a row for {name}, which is no member of the workspace")
-    if count > 1:
-        print(f"the table of §5 has {count} rows for {name}")
-print(f"read {len(members)}")
-PYTHON
-)"; then
-        fail "§5's table of crates could not be read against the workspace; python's error is above"
-        return
-    fi
-    local line said="" findings=0
-    while IFS= read -r line; do
-        if [[ "$line" == "read "* ]]; then
-            said="${line#read }"
-            continue
-        fi
-        findings=$((findings + 1))
-        fail "$line"
-    done <<<"$found"
-    if [ "$findings" -gt 0 ]; then
-        action "a crate is added or removed in one change: its member in Cargo.toml and its row in §5's table, saying its responsibility"
-    elif [ -z "$said" ]; then
-        fail "§5's table of crates: the reading said nothing of what it read"
-    else
-        note "$said member(s) of the workspace, each with its one row in §5's table, and no row besides"
-    fi
-}
-
-# The check's breakers: a workspace of two crates, each with its row, then
-# broken one way each.
-crate_table_breakers_workspace() {
-    printf '[workspace]\nmembers = ["crates/atomos-alpha", "crates/atomos-beta"]\n' >"$1/Cargo.toml"
-    local crate
-    for crate in atomos-alpha atomos-beta; do
-        mkdir -p "$1/crates/$crate"
-        printf '[package]\nname = "%s"\n' "$crate" >"$1/crates/$crate/Cargo.toml"
-    done
-    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |'
-}
-crate_table_breakers_contributing() {
-    local tree="$1"
-    shift
-    {
-        printf '# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n'
-        printf '%s\n' "$@"
-        printf '\n## §6 Next\n'
-    } >"$tree/CONTRIBUTING.md"
-}
-breaker_crate_table_unlisted() {
-    crate_table_breakers_workspace "$1"
-    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |'
-    check_crate_table
-}
-breaker_crate_table_stale() {
-    crate_table_breakers_workspace "$1"
-    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |' '| `atomos-gamma` | Three |'
-    check_crate_table
-}
-breaker_crate_table_twice() {
-    crate_table_breakers_workspace "$1"
-    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |' '| `atomos-alpha` | One again |'
-    check_crate_table
-}
-breaker_crate_table_outside() {
-    crate_table_breakers_workspace "$1"
-    mkdir -p "$1/crates/atomos-gamma"
-    printf '[package]\nname = "atomos-gamma"\n' >"$1/crates/atomos-gamma/Cargo.toml"
-    check_crate_table
-}
-breaker_crate_table_renamed() {
-    crate_table_breakers_workspace "$1"
-    printf '[package]\nname = "atomos-beta-renamed"\n' >"$1/crates/atomos-beta/Cargo.toml"
-    check_crate_table
-}
-breaker_crate_table_shape() {
-    crate_table_breakers_workspace "$1"
-    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two'
-    check_crate_table
-}
-breaker_crate_table_hollow() {
-    crate_table_breakers_workspace "$1"
-    rm "$1/crates/atomos-beta/Cargo.toml"
-    check_crate_table
-}
-breaker_crate_table_moved() {
-    crate_table_breakers_workspace "$1"
-    printf '# Contributing\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n' >"$1/CONTRIBUTING.md"
-    check_crate_table
-}
-
 # The core (§7) names files; a name that is no file holds nothing to 100 %
 # and no mutant to account, and says nothing of where the code went. A name
 # given twice counts one file twice in the figure the coverage stage reports.
@@ -7634,435 +7442,8 @@ stage_clippy() {
 }
 
 # ---------------------------------------------------------------------------
-# Stage: deps — §4 and the no-C list from §3
+# Stage: deps — the adopted code, until it is ported
 # ---------------------------------------------------------------------------
-
-check_dependency_docs() {
-    # §4: every direct dependency has a paragraph in docs/decisions/.
-    #
-    # Development dependencies count. `indoc` has had an entry since the first
-    # one was written, and a test dependency is a choice in exactly the same
-    # way -- it is simply a choice about a different environment, which is what
-    # its entry has to say.
-    #
-    # fuzz/ is included although it is not a workspace member: it is ours, and
-    # §4 is about what we decided to depend on, not about what gets linked.
-    local documented=0
-    while IFS= read -r manifest; do
-        local crate; crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
-        while IFS= read -r dep; do
-            [ -z "$dep" ] && continue
-            case "$dep" in atomos-*) continue ;; esac
-            if grep -rqE "(^|[^a-z0-9_-])${dep}([^a-z0-9_-]|$)" "$REPO_ROOT/docs/decisions" 2>/dev/null; then
-                documented=$((documented + 1))
-                continue
-            fi
-            fail "$crate depends on \"$dep\" with no entry in docs/decisions/ (§4)"
-            action "write what it does, why this one, and what the alternative was"
-        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-|dev-)?dependencies\]/); next }
-                      in_deps && /^[[:space:]]*[a-zA-Z]/ { print $1 }' "$manifest" | sort -u)
-    done < <(crate_manifests; [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] && printf '%s\n' "$REPO_ROOT/fuzz/Cargo.toml")
-    note "$documented direct dependency declaration(s), each with a decision entry"
-}
-
-# Decision 0039: every C library is Debian's, linked as a shared object. A
-# `-sys` crate compiles a copy of its own when asked to -- a feature named
-# `vendored`, `bundled` or `static` -- and `zstd-sys` does so unless asked
-# for `pkg-config`. Read from what cargo resolved, so a feature turned on by
-# a crate in between counts as much as one in our manifests. The other way
-# a copy arrives -- `pkg-config` finding nothing, and the crate falling back
-# -- leaves a library out of a program's DT_NEEDED, which each shipped
-# program's tests/linked.rs asks.
-check_linked_from_debian() {
-    have_python "the C libraries' features" || return
-    local found
-    if ! found="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --locked 2>/dev/null | python3 -c '
-import json, sys
-metadata = json.load(sys.stdin)
-names = {package["id"]: package["name"] for package in metadata["packages"]}
-for node in metadata["resolve"]["nodes"]:
-    name, features = names[node["id"]], node.get("features", [])
-    if not name.endswith("-sys"):
-        continue
-    for feature in features:
-        if any(word in feature for word in ("vendored", "bundled", "static")):
-            print(f"{name} has its feature {feature!r} on, which compiles a copy of its own")
-    if name == "zstd-sys" and "pkg-config" not in features:
-        print("zstd-sys is not asked for pkg-config, and compiles its bundled copy")
-')"; then
-        fail "cargo metadata could not say which features are on (decision 0039)"
-        return
-    fi
-    if [ -n "$found" ]; then
-        while IFS= read -r line; do
-            fail "$line (decision 0039)"
-            action "link Debian's library: its -dev package, found by pkg-config"
-        done <<<"$found"
-        return
-    fi
-    if grep -q '^name = "ring"$' "$REPO_ROOT/Cargo.lock"; then
-        # Not a -sys crate, and C of its own all the same: under rustls, until
-        # HTTPS is OpenSSL's (Q-237).
-        note "no -sys crate compiles a copy of its library; ring still compiles its own C, under rustls until Q-237"
-        return
-    fi
-    note "no -sys crate compiles a copy of its library; every C library is Debian's"
-}
-
-# CONTRIBUTING §5d rules 1 and 2: every dependency is versioned once, in the
-# root manifest's [workspace.dependencies], and a member writes
-# `{ workspace = true }`; a member manifest has its sections in one order,
-# inherits `publish`, and its `description` is its sentence in §5's table,
-# word for word. Each finding is printed as `<rule> <text>`; the last line is
-# the number of manifests read. Key order within a section is not read here.
-check_manifests() {
-    have_python "the member manifests' shape" || return
-    local manifests=() found
-    mapfile -t manifests < <(crate_manifests)
-    if ! found="$(python3 -I -c '
-import re, sys, tomllib
-
-row_shape, contributing, root, manifests = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-order = ["package", "package.metadata.deb", "[bin]", "[test]", "dependencies",
-         "dev-dependencies", "build-dependencies", "features", "lints"]
-tables = ("dependencies", "dev-dependencies", "build-dependencies")
-
-text = open(contributing, encoding="utf-8").read()
-start = text.index("\n## §5 ")
-section = text[start:text.index("\n## ", start + 1)]
-sentences = {}
-for line in section.splitlines():
-    row = re.fullmatch(row_shape, line)
-    if row:
-        sentences[row.group(1)] = row.group(2)
-
-for path in manifests:
-    where = path.removeprefix(root + "/")
-    source = open(path, encoding="utf-8").read()
-    manifest = tomllib.loads(source)
-    package = manifest.get("package", {})
-    name = package.get("name", where)
-    said = package.get("description")
-    # A member without its row is a finding of check_crate_table, in this stage.
-    if name in sentences and said != sentences[name]:
-        print(f"2 {where}: the description \"{said}\" is not the sentence of the table of §5, \"{sentences[name]}\"")
-    if package.get("publish") != {"workspace": True}:
-        print(f"2 {where}: publish is not inherited from [workspace.package]")
-    for table in tables:
-        names = list(manifest.get(table, {}))
-        for before, after in zip(names, names[1:]):
-            if after < before:
-                print(f"2 {where}: [{table}] lists {after} after {before}, out of order")
-        for dep, value in manifest.get(table, {}).items():
-            if not isinstance(value, dict) or value.get("workspace") is not True:
-                print(f"1 {where}: [{table}] {dep} is written {value!r}, not {{ workspace = true }}")
-            elif {"version", "path", "git"} & value.keys():
-                print(f"1 {where}: [{table}] {dep} inherits from the workspace and names its own source as well")
-    rank = -1
-    for header in re.findall(r"^\[(\[?[^\]]+\]?)\]\s*$", source, re.MULTILINE):
-        if header not in order:
-            print(f"2 {where}: [{header}] is not one of the sections §5d rule 2 names")
-        elif header == "package.metadata.deb" and name != "atomos-cli":
-            print(f"2 {where}: [{header}] is the Debian package, and that is atomos-cli alone")
-        elif order.index(header) < rank:
-            print(f"2 {where}: [{header}] comes after [{order[rank]}]")
-        else:
-            rank = order.index(header)
-print(len(manifests))
-' "$CRATE_ROW" "$REPO_ROOT/CONTRIBUTING.md" "$REPO_ROOT" "${manifests[@]}")"; then
-        fail "the member manifests could not be read (§5d rules 1 and 2)"
-        return
-    fi
-    local count="${found##*$'\n'}" findings=0 line
-    while IFS= read -r line; do
-        [ "$line" = "$count" ] && continue
-        findings=$((findings + 1))
-        fail "${line#* } (§5d rule ${line%% *})"
-        case "${line%% *}" in
-            1) action "name it once, with its version, in the root Cargo.toml's [workspace.dependencies], and write { workspace = true } here with only the features this crate needs" ;;
-            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [package.metadata.deb] for atomos-cli alone, [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints], each table of dependencies in order of their names; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
-        esac
-    done <<<"$found"
-    if [ "$findings" -eq 0 ]; then
-        note "$count member manifest(s): every dependency from the workspace, in order of its name, the sections in order, the description as in §5"
-    fi
-}
-
-# §11 and decision 0070: a crate let in by a licence exception goes no
-# further than where it was granted. cargo-deny's exception is a crate's, not
-# its dependent's, so the fence is `[bans] deny` with `wrappers`: every
-# excepted crate denied, but where atomos-manual-build or another excepted crate
-# reaches it. This holds the two lists to each other, and breaks a copy of
-# them twice -- an exception left unfenced, a shipped crate let in as a
-# wrapper -- to show that it would see each.
-check_licence_fence() {
-    have_python "the licence fence" || return
-    local said
-    if ! said="$(python3 -I - "$REPO_ROOT/deny.toml" <<'PYEOF'
-import copy, sys, tomllib
-
-with open(sys.argv[1], "rb") as file:
-    config = tomllib.load(file)
-
-# The atomos Desktop's grant (decision 0103) is held by what Cargo resolved,
-# in check_licence_boundary, not by a fence: a GPL crate's dependents are
-# GPL crates, wherever they are.
-DESKTOP_GRANT = {"GPL-3.0-or-later", "LGPL-3.0-or-later", "LGPL-3.0-only", "CC-BY-SA-3.0"}
-
-def faults(config):
-    excepted = {entry["crate"] for entry in config.get("licenses", {}).get("exceptions", [])
-                if not set(entry.get("allow", [])) <= DESKTOP_GRANT}
-    fenced = {entry["crate"]: entry.get("wrappers") for entry in config.get("bans", {}).get("deny", [])}
-    for crate in sorted(excepted):
-        if crate not in fenced or not fenced[crate]:
-            yield f"deny.toml: {crate} is excepted from the licence policy and not fenced in: [bans] deny names it with no wrappers"
-            continue
-        for wrapper in fenced[crate]:
-            if wrapper != "atomos-manual-build" and wrapper not in excepted:
-                yield f"deny.toml: {crate} may be reached through {wrapper}, which is neither atomos-manual-build nor excepted itself"
-
-for fault in faults(config):
-    print(f"FAIL\t{fault}")
-excepted = [entry for entry in config.get("licenses", {}).get("exceptions", [])
-            if not set(entry.get("allow", [])) <= DESKTOP_GRANT]
-if excepted:
-    first = excepted[0]["crate"]
-    unfenced = copy.deepcopy(config)
-    unfenced["bans"]["deny"] = [e for e in unfenced["bans"]["deny"] if e["crate"] != first]
-    widened = copy.deepcopy(config)
-    for entry in widened["bans"]["deny"]:
-        if entry["crate"] == first:
-            entry["wrappers"] = entry.get("wrappers", []) + ["atomos-cli"]
-    for name, broken in (("an exception unfenced", unfenced), ("a shipped crate as a wrapper", widened)):
-        if not any(True for _ in faults(broken)):
-            print(f"FAIL\tthe licence fence's breaker: {name} went unseen")
-print(f"NOTE\t{len(excepted)} crate(s) excepted from the licence policy, each fenced in to atomos-manual-build")
-PYEOF
-)"; then
-        fail "the licence fence: deny.toml could not be read"
-        return
-    fi
-    local line wrong=0
-    while IFS= read -r line; do
-        case "$line" in
-            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
-            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
-        esac
-    done <<<"$said"
-    [ "$wrong" -eq 0 ] || action "name the crate in [bans] deny, its wrappers atomos-manual-build or crates of the same exception (decision 0070)"
-}
-
-# §11 and decision 0103: the atomos Desktop's crates that port GNOME are
-# GPL-3.0-or-later, and nothing of atomos's Apache-2.0 links them.
-# ci/licence-boundary.py holds it on what Cargo resolved for both workspaces
-# with every feature on -- each member's licence, each copyleft package
-# granted by deny.toml and no further, every edge of every kind into one,
-# and a GPL crate's attribution -- and asks itself its FIXED cases first.
-check_licence_boundary() {
-    have_python "the licence boundary" || return
-    local scratch said line wrong=0 status=0
-    scratch="$(mktemp -d)"
-    if ! (cd "$REPO_ROOT" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/metadata.json" 2>"$scratch/error") \
-        || ! (cd "$REPO_ROOT/fuzz" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/fuzz.json" 2>>"$scratch/error"); then
-        fail "the licence boundary: cargo metadata could not say what is resolved: $(head -c 400 "$scratch/error")"
-        rm -r -- "$scratch"
-        return
-    fi
-    said="$(python3 -I "$REPO_ROOT/ci/licence-boundary.py" "$REPO_ROOT" "$scratch/metadata.json" "$scratch/fuzz.json")" || status=$?
-    rm -r -- "$scratch"
-    # 1 is a finding, said in FAIL lines; anything else -- a traceback, a
-    # usage error -- is a script that could not read what it holds.
-    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-        fail "the licence boundary: ci/licence-boundary.py could not read what it checks (exit $status); its error is above"
-        return
-    fi
-    while IFS= read -r line; do
-        case "$line" in
-            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
-            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
-        esac
-    done <<<"$said"
-    if [ "$status" -eq 1 ] && [ "$wrong" -eq 0 ]; then
-        fail "the licence boundary: ci/licence-boundary.py failed and said no finding"
-    fi
-    [ "$wrong" -eq 0 ] || action "license what ports GNOME GPL-3.0-or-later, grant its copyleft dependencies in deny.toml, and depend on it from GPL crates alone (decision 0103)"
-    local crate manifest listed
-    for crate in "${GPL_CRATES[@]}"; do
-        grep -qx 'license = "GPL-3.0-or-later"' "$REPO_ROOT/crates/$crate/Cargo.toml" 2>/dev/null && continue
-        fail "crates/$crate/Cargo.toml does not say license = \"GPL-3.0-or-later\", and ci/legacy.sh's GPL_CRATES names it (decision 0103)"
-    done
-    # The other way: a member licensed GPL that GPL_CRATES does not name would
-    # escape the header check, which reads the list.
-    for manifest in "$REPO_ROOT"/crates/*/Cargo.toml; do
-        grep -qx 'license = "GPL-3.0-or-later"' "$manifest" || continue
-        crate="$(basename "$(dirname "$manifest")")" listed=0
-        for entry in "${GPL_CRATES[@]}"; do [ "$entry" = "$crate" ] && listed=1; done
-        [ "$listed" -eq 1 ] && continue
-        fail "crates/$crate is licensed GPL-3.0-or-later, and ci/legacy.sh's GPL_CRATES does not name it (decision 0103)"
-        action "add it to GPL_CRATES, so that its files are held to the GPL header"
-    done
-    [ -f "$REPO_ROOT/LICENSES/GPL-3.0-or-later.txt" ] || fail "LICENSES/GPL-3.0-or-later.txt is missing, and ${#GPL_CRATES[@]} crate(s) are licensed under it (§11)"
-}
-
-# No tracing in either graph has its `log` feature: every event macro would
-# compile a fallback to `log` for a program with no tracing subscriber -- a
-# branch no test under a dispatcher runs, in every program of a workspace
-# build: 41 lines of atomos-engine's were counted uncovered the day
-# calloop's manifest unified it in (decisions 0112 and 0149). No atomos
-# program installs a `log` logger, so nothing is lost.
-check_tracing_without_log() {
-    ask_breakers check_tracing_without_log || return
-    local project features
-    for project in . fuzz; do
-        if [ ! -f "$REPO_ROOT/$project/Cargo.lock" ]; then
-            fail "$project/Cargo.lock is missing: what tracing's features are cannot be said (decision 0149)"
-            continue
-        fi
-        if ! grep -qx 'name = "tracing"' "$REPO_ROOT/$project/Cargo.lock"; then
-            note "tracing is not in $project/Cargo.lock"
-            continue
-        fi
-        if ! features="$(cd "$REPO_ROOT/$project" \
-            && cargo tree --locked --offline -e features -i tracing --all-features --target all 2>&1)"; then
-            fail "cargo tree could not say the features of tracing in $project/Cargo.lock (decision 0149): $(grep -m 1 '^error' <<<"$features")"
-            continue
-        fi
-        if grep -q 'tracing feature "log"' <<<"$features"; then
-            fail "tracing has its log feature in $project/Cargo.lock (decision 0149)"
-            action "cargo tree -e features -i tracing names what asks for it; turn it off there, or adopt the crate that cannot (decision 0149)"
-        else
-            note "tracing has no log feature in $project/Cargo.lock, on every target, with every feature"
-        fi
-    done
-}
-
-# Rule 4 of §5d (decision 0149): another's code is a dependency as published
-# or adopted under crates/ -- there is no fork. ci/published-or-adopted.py
-# parses both manifests and every configuration Cargo reads for a crate put
-# in place of a registry's, in any spelling TOML allows, and refuses a
-# package of either graph built from a path that is no member of the
-# workspace; cargo deny refuses an unknown registry or git source, but not
-# a path.
-check_published_or_adopted() {
-    ask_breakers check_published_or_adopted || return
-    have_python "the sources of the crates" || return
-    local project scratch said status=0 kind text graphs=()
-    scratch="$(mktemp -d)"
-    # A graph Cargo cannot say is a finding of its own; the manifests and
-    # configurations are read all the same.
-    for project in . fuzz; do
-        if (cd "$REPO_ROOT/$project" && cargo metadata --format-version 1 --locked --offline --all-features \
-            >"$scratch/${project/./workspace}.json" 2>"$scratch/error"); then
-            graphs+=("$scratch/${project/./workspace}.json")
-        else
-            fail "cargo metadata could not say where $project/Cargo.lock's packages come from (decision 0149): $(grep -m 1 '^error' "$scratch/error")"
-            graphs+=(-)
-        fi
-    done
-    said="$(python3 -I "$PIPELINE_ROOT/ci/published-or-adopted.py" "$REPO_ROOT" "${graphs[@]}")" || status=$?
-    rm -r -- "$scratch"
-    # 1 is a finding, said in FAIL lines; anything else -- a traceback -- is a
-    # script that could not read what it holds.
-    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-        fail "ci/published-or-adopted.py could not read the sources of the crates (exit $status; decision 0149); its error is above"
-        return
-    fi
-    while IFS=$'\t' read -r kind text; do
-        case "$kind" in
-            FAIL)
-                fail "$text"
-                action "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 4)" ;;
-            NOTE) note "$text" ;;
-        esac
-    done <<<"$said"
-    if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then
-        fail "ci/published-or-adopted.py ended in failure and said no finding (decision 0149)"
-    fi
-}
-
-# The source breakers' workspace: a member, atomos-a, whose dependencies are
-# <dependencies>, a crate beside it under crates/, atomos-b, one of
-# another's elsewhere in the tree, vendored/x, a stand-in for tracing by
-# path, and the fuzz targets' own workspace. <manifest> is added to the
-# workspace's manifest, <excluded> to what it excludes, and <configuration>
-# is .cargo/config.toml's; both locks are written offline, last.
-sources_breakers_workspace() {
-    local root="$1" dependencies="$2" manifest="${3:-}" excluded="${4:-}" configuration="${5:-}"
-    mkdir -p "$root/crates/atomos-a/src" "$root/crates/atomos-b/src" "$root/crates/tracing/src" \
-        "$root/vendored/x/src" "$root/fuzz/src"
-    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
-    printf '[workspace]\nresolver = "3"\nmembers = ["crates/atomos-a"]\nexclude = ["fuzz"%s]\n%s\n' \
-        "$excluded" "$manifest" >"$root/Cargo.toml"
-    if [ -n "$configuration" ]; then
-        mkdir -p "$root/.cargo"
-        printf '%s\n' "$configuration" >"$root/.cargo/config.toml"
-    fi
-    printf '[package]\nname = "tracing"\nversion = "0.1.44"\nedition = "2024"\n\n[features]\nlog = []\n' \
-        >"$root/crates/tracing/Cargo.toml"
-    : >"$root/crates/tracing/src/lib.rs"
-    printf '[package]\nname = "atomos-a"\nversion = "0.0.0"\nedition = "2024"\n\n[dependencies]\n%s\n' \
-        "$dependencies" >"$root/crates/atomos-a/Cargo.toml"
-    printf '[package]\nname = "atomos-b"\nversion = "0.0.0"\nedition = "2024"\n\n[features]\nlog = []\n' \
-        >"$root/crates/atomos-b/Cargo.toml"
-    printf '[package]\nname = "x"\nversion = "1.0.0"\nedition = "2024"\n' >"$root/vendored/x/Cargo.toml"
-    printf '[package]\nname = "atomos-fuzz"\nversion = "0.0.0"\nedition = "2024"\n\n[workspace]\n' >"$root/fuzz/Cargo.toml"
-    : >"$root/crates/atomos-a/src/lib.rs"
-    : >"$root/crates/atomos-b/src/lib.rs"
-    : >"$root/vendored/x/src/lib.rs"
-    : >"$root/fuzz/src/lib.rs"
-    (cd "$root" && cargo generate-lockfile --offline --quiet)
-    (cd "$root/fuzz" && cargo generate-lockfile --offline --quiet)
-    return 0
-}
-# A patch table, in a spelling a search for its header misses.
-breaker_sources_quoted_patch() {
-    sources_breakers_workspace "$1" '' '["patch"."crates-io"]
-x = { path = "vendored/x" }'
-    check_published_or_adopted
-}
-# A patch where Cargo reads its configuration, not its manifest.
-breaker_sources_configured_patch() {
-    sources_breakers_workspace "$1" '' '' '' '[patch.crates-io]
-x = { path = "vendored/x" }'
-    check_published_or_adopted
-}
-# Another's crate taken by its path from elsewhere in the tree: Cargo makes
-# it a member, beneath no place a member may be.
-breaker_sources_outside() {
-    sources_breakers_workspace "$1" 'x = { path = "../../vendored/x" }'
-    check_published_or_adopted
-}
-# A copy kept beneath fuzz/ and taken by its path there: Cargo makes it a
-# member of the fuzz targets' workspace, which is not the fuzz targets' own
-# package.
-breaker_sources_fuzz_member() {
-    sources_breakers_workspace "$1" ''
-    mkdir -p "$1/fuzz/vendored/calloop/src"
-    : >"$1/fuzz/vendored/calloop/src/lib.rs"
-    printf '[package]\nname = "calloop"\nversion = "0.14.5"\nedition = "2024"\n' >"$1/fuzz/vendored/calloop/Cargo.toml"
-    printf '\n[dependencies]\ncalloop = { path = "vendored/calloop" }\n' >>"$1/fuzz/Cargo.toml"
-    (cd "$1/fuzz" && cargo generate-lockfile --offline --quiet)
-    check_published_or_adopted
-}
-# A crate under crates/ that the workspace excludes: no member, so no rule
-# of a member reads it.
-breaker_sources_no_member() {
-    sources_breakers_workspace "$1" 'atomos-b = { path = "../atomos-b" }' '' ', "crates/atomos-b"'
-    check_published_or_adopted
-}
-# No lock to read: tracing's features cannot be said, and nothing said is no
-# pass.
-breaker_tracing_no_lock() {
-    sources_breakers_workspace "$1" ''
-    rm -- "$1/fuzz/Cargo.lock"
-    check_tracing_without_log
-}
-# tracing's log feature, asked by a member: a stand-in named tracing, by
-# path, so that Cargo resolves it offline.
-breaker_tracing_with_log() {
-    sources_breakers_workspace "$1" 'tracing = { path = "../tracing", features = ["log"] }'
-    check_tracing_without_log
-}
 
 # Adopted code (decision 0125): another project's code taken into a crate of
 # atomos's own, held to the whole standard and compatible with nothing
@@ -8101,7 +7482,7 @@ check_adopted() {
     if python3 -I "$REPO_ROOT/ci/adopted.py" lock "$REPO_ROOT" >"$lock"; then
         # The yanked check reads crates.io's index entries of these crates,
         # which no fetch of the workspace's brings: those the advisory
-        # snapshot's refresh keeps (ci/advisory-snapshot.py, atomos-index),
+        # snapshot's refresh keeps (atomos_ci::snapshot::adopted, atomos-index),
         # linked into a cargo home of this run's own, where cargo audit takes
         # its lock -- read-only, the same for every user of the machine.
         home="$(mktemp -d)"
@@ -8111,10 +7492,10 @@ check_adopted() {
             while read -r name; do
                 compgen -G "$index/index/*/.cache/*/*/$name" >/dev/null \
                     || compgen -G "$index/index/*/.cache/*/$name" >/dev/null \
-                    || note "the advisory snapshot keeps no index entry of $name: its yanked versions are not judged; the refresh of the snapshot's owner keeps it once given this checkout (ci/advisory-snapshot.py refresh ., as that user; a gate host does so before a gate)"
+                    || note "the advisory snapshot keeps no index entry of $name: its yanked versions are not judged; the refresh of the snapshot's owner keeps it once given this checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host does so before a gate)"
             done < <(sed -n 's/^name = "\(.*\)"$/\1/p' "$lock")
         elif [ -n "$ADVISORY_DB" ]; then
-            note "the advisory snapshot keeps no index entries: the yanked versions adopted code may follow are not judged; ci/advisory-snapshot.py refresh ., run by the snapshot's owner, keeps them"
+            note "the advisory snapshot keeps no index entries: the yanked versions adopted code may follow are not judged; cargo xtask schedule run advisory-snapshot ., run by the snapshot's owner, keeps them"
         fi
         CARGO_HOME="$home" audited "cargo audit (the versions adopted code follows)" --file "$lock" \
             --deny warnings || true
@@ -8125,176 +7506,12 @@ check_adopted() {
     rm -f "$lock"
 }
 
-# §5d rule 1: fuzz/ resolves its own graph into its own lock, and a crate
-# both graphs hold is fuzzed at the version the workspace builds, or the
-# targets hold a parser to a dependency no image links. A version of the fuzz
-# lock's fails where the workspace's lock resolves the same crate at another
-# version Cargo counts as compatible with it -- the same major, or the same
-# minor below 1.0, or the same patch below 0.1; a version of its own that the
-# workspace has no compatible one of is the fuzz harness's own dependency.
-check_fuzz_lock() {
-    ask_breakers check_fuzz_lock || return
-    have_python "the fuzz targets' lock" || return
-    [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] || { missing fuzz/Cargo.toml "the fuzz lock's check"; return; }
-    if [ ! -f "$REPO_ROOT/fuzz/Cargo.lock" ]; then
-        fail "fuzz/Cargo.lock is missing, and fuzz/Cargo.toml resolves through it (§5d rule 1)"
-        action "cargo generate-lockfile --manifest-path fuzz/Cargo.toml, then commit it"
-        return
-    fi
-    local found
-    if ! found="$(python3 -I -c '
-import re, sys, tomllib
-
-def versions(path):
-    resolved = {}
-    for package in tomllib.load(open(path, "rb")).get("package", []):
-        resolved.setdefault(package["name"], set()).add(package["version"])
-    return resolved
-
-def compatible(version):
-    major, minor, patch = (int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
-    return (major,) if major else (0, minor) if minor else (0, 0, patch)
-
-workspace, fuzz = versions(sys.argv[1]), versions(sys.argv[2])
-for name in sorted(fuzz.keys() & workspace.keys()):
-    for version in sorted(fuzz[name] - workspace[name]):
-        wanted = [other for other in workspace[name] if compatible(other) == compatible(version)]
-        if wanted:
-            print(name, version, *sorted(wanted))
-' "$REPO_ROOT/Cargo.lock" "$REPO_ROOT/fuzz/Cargo.lock")"; then
-        fail "the fuzz targets' lock: the two locks could not be read"
-        return
-    fi
-    if [ -z "$found" ]; then
-        note "fuzz/Cargo.lock resolves every crate it shares with the workspace's lock at the workspace's version, wherever Cargo counts the two compatible"
-        return
-    fi
-    local name version wanted
-    while read -r name version wanted; do
-        fail "fuzz/Cargo.lock resolves $name $version, and the workspace's lock $wanted (§5d rule 1)"
-        action "cargo update --manifest-path fuzz/Cargo.toml -p $name@$version --precise $wanted"
-    done <<<"$found"
-}
-
-# Decision 0156: clap without its colour in every program a release ships,
-# so that atomos-output's NO_COLOR and TERM=dumb are the one colour policy
-# and `--help` is plain text. A test build may unify it back -- libtest-mimic
-# asks for clap's defaults, and a test's output is no terminal -- so the
-# graph held is the shipped programs' alone, as a release builds them. The
-# list is read by the pipeline's own reader from the tree's manifests, and
-# the features by Cargo's resolver, so that a renamed dependency or one
-# reached through another crate is seen as Cargo sees it.
-check_one_colour_policy() {
-    ask_breakers check_one_colour_policy || return
-    local shipped package packages=() features
-    # shellcheck source=ci/release-flags.sh
-    . "$PIPELINE_ROOT/ci/release-flags.sh"
-    if ! shipped="$(release_programs "$REPO_ROOT" 2>&1)"; then
-        fail "one colour policy: the programs a release ships could not be read (ci/release-flags.sh): $(tail -n 1 <<<"$shipped")"
-        return
-    fi
-    while read -r package _; do
-        packages+=(-p "$package")
-    done <<<"$shipped"
-    if ! features="$(cd "$REPO_ROOT" && cargo tree --locked --offline "${packages[@]}" \
-        -e normal,build,features -i clap_builder --target x86_64-unknown-linux-gnu 2>&1)"; then
-        fail "cargo tree could not say clap's features in the programs a release ships (decision 0156): $(grep -m 1 '^error' <<<"$features")"
-        note "$(tail -n 5 <<<"$features")"
-        return
-    fi
-    if grep -q 'clap_builder feature "color"' <<<"$features"; then
-        fail "clap has its color feature in a program a release ships (decision 0156)"
-        action "cargo tree -e features -i clap_builder names what asks for it; atomos-output alone decides whether a terminal is coloured"
-    else
-        note "clap has no color feature in the programs a release ships: atomos-output's is the one colour policy"
-    fi
-}
-
-# The colour policy's breakers' workspace: the program a release ships,
-# `atomos` of atomos-cli, and stand-ins for clap and clap_builder by path --
-# clap's `color` on by default and handed to clap_builder's, as the real
-# crates have it -- so that Cargo resolves the features offline with
-# nothing fetched, by the toolchain the project pins. <dependencies> are
-# atomos-cli's; a library member, atomos-grammar, takes <grammar's> where
-# they are given. The lock is written where <locked> is 1.
-colour_breakers_workspace() {
-    local root="$1" dependencies="$2" grammar="${3:-}" locked="${4:-1}" crate
-    mkdir -p "$root/stand-ins/clap/src" "$root/stand-ins/clap_builder/src" "$root/crates/atomos-cli/src"
-    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
-    printf '[workspace]\nresolver = "3"\nmembers = ["crates/*", "stand-ins/*"]\n' >"$root/Cargo.toml"
-    printf '[package]\nname = "clap_builder"\nversion = "4.6.7"\nedition = "2024"\n\n[features]\ncolor = []\n' \
-        >"$root/stand-ins/clap_builder/Cargo.toml"
-    printf '[package]\nname = "clap"\nversion = "4.6.7"\nedition = "2024"\n\n[dependencies]\nclap_builder = { path = "../clap_builder" }\n\n[features]\ndefault = ["color"]\ncolor = ["clap_builder/color"]\n' \
-        >"$root/stand-ins/clap/Cargo.toml"
-    printf '[package]\nname = "atomos-cli"\nversion = "0.0.0"\nedition = "2024"\n\n[[bin]]\nname = "atomos"\npath = "src/main.rs"\n\n[package.metadata.deb]\nassets = [["target/release/atomos", "usr/bin/", "755"]]\n\n[dependencies]\n%s\n' \
-        "$dependencies" >"$root/crates/atomos-cli/Cargo.toml"
-    printf 'fn main() {}\n' >"$root/crates/atomos-cli/src/main.rs"
-    if [ -n "$grammar" ]; then
-        mkdir -p "$root/crates/atomos-grammar/src"
-        printf '[package]\nname = "atomos-grammar"\nversion = "0.0.0"\nedition = "2024"\n\n[dependencies]\n%s\n' \
-            "$grammar" >"$root/crates/atomos-grammar/Cargo.toml"
-    fi
-    for crate in "$root"/stand-ins/*/src "$root"/crates/atomos-grammar/src; do
-        [ -d "$crate" ] && : >"$crate/lib.rs"
-    done
-    [ "$locked" = 1 ] && (cd "$root" && cargo generate-lockfile --offline --quiet)
-    return 0
-}
-# clap as it comes, its default features and with them `color`.
-breaker_colour_by_default() {
-    colour_breakers_workspace "$1" 'clap = { path = "../../stand-ins/clap" }'
-    check_one_colour_policy
-}
-# The feature asked by name, under another name for the crate.
-breaker_colour_renamed() {
-    colour_breakers_workspace "$1" \
-        'arguments = { package = "clap", path = "../../stand-ins/clap", default-features = false, features = ["color"] }'
-    check_one_colour_policy
-}
-# The program's own clap without it, and a library it links asking for it:
-# Cargo unifies the two, and the program is built with the colour.
-breaker_colour_through_a_member() {
-    colour_breakers_workspace "$1" \
-        'clap = { path = "../../stand-ins/clap", default-features = false }
-atomos-grammar = { path = "../atomos-grammar" }' \
-        'clap = { path = "../../stand-ins/clap", default-features = false, features = ["color"] }'
-    check_one_colour_policy
-}
-# A workspace whose lock was never written: Cargo cannot say, and nothing
-# said is no pass.
-breaker_colour_unlocked() {
-    colour_breakers_workspace "$1" 'clap = { path = "../../stand-ins/clap", default-features = false }' "" 0
-    check_one_colour_policy
-}
-# No manifest says what a release ships.
-breaker_colour_nothing_shipped() {
-    check_one_colour_policy
-}
-
-# The local advisory snapshot every audit of a run reads (Q-625, the
-# owner's CI question 3; CONTRIBUTING section 10, "The advisory snapshot, a
-# portable job"): stages 1 and 2 judge against the copy this machine keeps,
-# refreshed by a timer at least daily, and never fetch -- a commit is not
-# failed by the network or by an advisory published since the last refresh;
-# the release tier refreshes first. ADVISORY_DB is the copy, where it is
-# current; none, and the run's audits do not run, the snapshot's finding
-# said once.
-ADVISORY_DB=""
-advisory_snapshot() {
-    ADVISORY_DB=""
-    have_python "the advisory snapshot" || return 1
-    if [ "$TIER" = "release" ] && ! python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" refresh "$REPO_ROOT"; then
-        fail "the advisory snapshot could not be refreshed before the release tier"
-        return 1
-    fi
-    local said
-    if ! said="$(python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" check)"; then
-        fail "the advisory snapshot is not current: the advisories are not judged"
-        action "ci/advisory-snapshot.py refresh ., and ci/advisory-snapshot.py install for its timer"
-        return 1
-    fi
-    ADVISORY_DB="$said"
-}
+# The local advisory snapshot the adopted code's audit reads (Q-625, the
+# owner's CI question 3): the driver judges it before the run's first job,
+# refreshes it first in the release tier, and hands the copy over in
+# ATOMOS_CI_ADVISORY_DB where it is current (atomos_ci::snapshot); none,
+# and the audit does not run, the deps stage's own audit job saying why.
+ADVISORY_DB="${ATOMOS_CI_ADVISORY_DB:-}"
 
 # `cargo audit` of what its arguments name, against the snapshot alone.
 audited() {
@@ -8306,48 +7523,15 @@ audited() {
     cargo_step "$what" cargo-audit cargo audit --no-fetch --db "$ADVISORY_DB" "$@"
 }
 
+# The deps stage is the driver's (atomos_ci::deps, decision 0200's slice
+# CI-4); the adopted code's watch stays here until it is ported with the
+# watch's offline form (decision 0125 §6, adoptedwatch).
 stage_deps() {
-    advisory_snapshot || true
-    check_crate_table
-    check_manifests
-    check_fuzz_lock
-    check_tracing_without_log
-    check_published_or_adopted
-    check_one_colour_policy
     check_adopted
-    check_dependency_docs
-    check_linked_from_debian
-    check_licence_fence
-    check_licence_boundary
-    # The advisories are judged only against a current snapshot; without
-    # one, the rest of what cargo deny holds is checked all the same.
-    local deny_checks=(advisories bans licenses sources) fuzz_deny_checks=(licenses advisories)
-    if [ -z "$ADVISORY_DB" ]; then deny_checks=(bans licenses sources) fuzz_deny_checks=(licenses); fi
-    cargo_step "cargo deny"  cargo-deny  cargo deny --offline check "${deny_checks[@]}" || true
-    audited "cargo audit" || true
-    # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
-    # forbids. --with-metadata resolves crates whose package name differs from
-    # the name they are imported under, which is this tool's one sharp edge.
-    # Our own crates and the fuzz targets, by name.
-    cargo_step "cargo machete" cargo-machete \
-        cargo machete --with-metadata "$REPO_ROOT/crates" "$REPO_ROOT/fuzz" || true
-
-    # fuzz/ resolves its own dependency graph, so the workspace run does not
-    # see it. Nothing there is linked into an image, which is what §11's
-    # copyleft reasoning is about -- but "we never looked" is a worse answer
-    # than a check that costs a tenth of a second.
-    if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
-        cargo_step "cargo deny (fuzz)" cargo-deny \
-            cargo deny --offline --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" \
-            --config "$REPO_ROOT/deny.toml" check "${fuzz_deny_checks[@]}" || true
-    fi
 }
 
 # The breakers of the checks that read a place the tree may move (D8): each
 # over a tree without it, where it once passed in silence.
-breaker_fuzz_lock_moved() {
-    check_fuzz_lock
-}
 breaker_manual_moved() {
     check_manual
 }
