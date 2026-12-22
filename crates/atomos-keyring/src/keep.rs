@@ -90,7 +90,7 @@ fn serve_from<S>(
 fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
     let answer = match keep(stream, keeper) {
         Ok(said) => {
-            say!(Priority::Info, "{said}");
+            crate::audit(said);
             "kept\n".to_owned()
         }
         Err(error) => {
