@@ -221,3 +221,12 @@ two secret types again.
 - **C11** -- one `oracle::needs()` per test instead of the oracle group
   table in `ci/run-all.sh` -- touches that table throughout, and waits for
   the move of `ci/run-all.sh` to `ci/legacy.sh` (lane ci1).
+
+## Amendment of 2026-12-22: the colour policy as a ban
+
+`check_one_colour_policy` is a construction since roadmap M0.83
+(decision 0200): `ci/deny-shipped.toml` bans `clap_builder`'s `color`
+feature, and the `deps` stage's shipped job runs `cargo deny
+--exclude-dev` with it over each program the Debian package ships, read
+from `atomos-cli`'s assets, so that a test edge's unification is not
+counted.

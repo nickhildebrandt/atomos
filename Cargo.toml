@@ -1,5 +1,5 @@
 # The crates of CONTRIBUTING.md §5, each with its row in its table (the deps
-# stage's check_crate_table), added deliberately and with its reason written
+# stage's rule §5), added deliberately and with its reason written
 # down. Cutting a grown monolith into crates afterwards does not work: by the
 # time you try, everything depends on everything.
 
@@ -311,6 +311,12 @@ sourceview5 = { version = "0.11.3", features = ["v5_16"] }
 syn = { version = "3.0.6", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+# Cargo's own manifests, locks and cargo-deny's configuration read as TOML,
+# every spelling the format allows, by the repository's rules and the CI's
+# driver (decision 0200, slice CI-4), in place of tomllib, awk and grep:
+# the reader Cargo itself parses them with. The order a table is written
+# in is kept, which §5d rule 2's order of dependencies is held by.
+toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
 # VTE, the terminal widget the Console is built on: Debian 13's 0.80,
