@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Data classes (manual/src/concepts/data-classes.md): each class of data
+// and the one way it is copied between servers. The platform services and
+// atomos's own copies are decided and not built yet.
+
+digraph "Each class of data and the one way it is copied between servers" {
+    rankdir=LR;
+
+    subgraph cluster_never {
+        label="Never copied";
+        d [label="D. Stateless workloads\nweb tiers, workers"];
+        e [label="E. A machine's own state\njournal, runtime vault, feeds"];
+        f [label="F. Scratch\ncaches, indexes, temporary files"];
+        none [label="Nothing to copy\nor kept on its machine"];
+    }
+
+    subgraph cluster_atomos {
+        label="Copied by atomos (planned)";
+        c [label="C. A volume atomos copies\nan app run once,\na virtual machine's disk", class="accent"];
+        copies [label="atomos's copies\nraw ZFS sends,\npulled from the holder", class="atomos planned"];
+    }
+
+    subgraph cluster_own {
+        label="Copied by the app";
+        a [label="A. Platform services\nPostgreSQL, the S3 store, etcd", class="planned"];
+        b [label="B. A project's app\nthat replicates itself"];
+        service [label="The service's own replication\nreplicas, consensus, objects spread", class="good planned"];
+        own [label="The app's own replication\nreplicas of its own", class="good"];
+    }
+
+    a -> service [class="planned"];
+    b -> own;
+    c -> copies [class="planned"];
+    d -> none;
+    e -> none;
+    f -> none;
+}
