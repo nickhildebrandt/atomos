@@ -32,11 +32,12 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 use libtest_mimic::{Arguments, Trial};
 
-use crate::display::{self, Display, orphanless};
+use crate::display::{self, Display};
 use crate::warnings;
 
 /// The variable that tells the child it is one.

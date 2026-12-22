@@ -1612,6 +1612,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",
+ "hex",
  "liblzma",
  "proptest",
  "serde_json",

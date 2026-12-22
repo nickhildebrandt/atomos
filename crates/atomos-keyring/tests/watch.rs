@@ -86,7 +86,7 @@ fn watched_table() -> Table {
 /// `TryRestartUnit` answered with a job and sent to `restarted`, unit and
 /// mode -- once it is there.
 fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
-    let address = bus.address.clone();
+    let address = bus.address().to_owned();
     let (there, is_there) = mpsc::channel();
     std::thread::spawn(move || {
         let mut connection = common::connected(&address);
@@ -153,7 +153,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     );
     let (first, first_key) = given(&issued);
     let first_ends = issued.read().expect("read").validity().expect("valid");
@@ -314,7 +314,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     )
     .keeping(Periods::SHORT);
     assert_eq!(lines(watch.look(minutes(10))), Vec::<String>::new());
@@ -322,7 +322,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         watched_table(),
         Arc::clone(&vault),
         lasting(&vault),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     );
     let said = lines(shipped.look(minutes(10)));
     assert!(said[0].starts_with(again), "{said:?}");
@@ -363,7 +363,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     )
     .keeping(Periods::SHORT);
 
@@ -534,7 +534,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         table.clone(),
         Arc::new(without),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
     let said = lines(watch.look(made));
@@ -553,7 +553,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         table,
         Arc::new(vault),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
     let said = lines(watch.look(after(made, 1)));
@@ -636,7 +636,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         table,
         Arc::new(vault),
         Arc::clone(&issued),
-        Some(bus.address.clone()),
+        Some(bus.address().to_owned()),
     )
     .kept_in(Arc::new(Mutex::new(kept)));
     let said = lines(watch.look(after(made, 1)));

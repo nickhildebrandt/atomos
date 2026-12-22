@@ -18,9 +18,9 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
-use common::bus::Bus;
 use common::systemd::{Fault, State, Systemd, Unit};
 use common::world::{CONSOLE, Making, PATIENCE, World, console, dictionary, strings};
 
@@ -29,6 +29,9 @@ struct Terminal {
     writer: File,
     read: mpsc::Receiver<Vec<u8>>,
     seen: Vec<u8>,
+    /// The commands [`Terminal::run_after`] had the shell run: each one's
+    /// number makes its marks its own.
+    commands: u32,
 }
 
 impl Terminal {
@@ -55,27 +58,87 @@ impl Terminal {
                 writer,
                 read,
                 seen: Vec::new(),
+                commands: 0,
             },
             unit,
         )
     }
 
-    /// Types `line`, and waits until the terminal shows `shown`.
-    fn ask(&mut self, line: &str, shown: &str) -> String {
-        self.writer.write_all(line.as_bytes()).expect("typed");
+    /// Types `text`, as keys are typed: when the program reads it is the
+    /// program's.
+    fn type_text(&mut self, text: &str) {
+        self.writer.write_all(text.as_bytes()).expect("typed");
+    }
+
+    /// Waits until the terminal shows `shown`, a word a program writes of
+    /// itself where nothing is typed.
+    fn showing(&mut self, shown: &str) {
+        self.until(&format!("{shown:?}"), |seen| {
+            position(seen, shown.as_bytes()).map(drop)
+        });
+    }
+
+    /// Has the shell run `command`, and returns what it wrote.
+    fn run(&mut self, command: &str) -> String {
+        self.run_after("", command)
+    }
+
+    /// Types `before` and, in the same write, the line that has the shell
+    /// run `command`; returns what `command` wrote, read between two marks
+    /// the line has the shell print before and after it. What the terminal
+    /// shows around them is not the test's to know: a line's echo comes
+    /// when the terminal takes the line, and the prompt that asks for it
+    /// before or after that, as the shell is quick or slow -- a build
+    /// machine under load had its prompt come after the next line's echo,
+    /// right before that line's output (`$ 0 0`). Between the marks is what
+    /// the command wrote alone: nothing is typed until the end's mark with
+    /// its line's end, the shell prompts only once the whole line has run,
+    /// and each mark is the shell's own arithmetic, so the echo of the
+    /// typed line -- the expression, not its value -- is never taken for
+    /// one.
+    fn run_after(&mut self, before: &str, command: &str) -> String {
+        self.commands += 1;
+        let number = self.commands;
+        let from = self.seen.len();
+        self.type_text(&format!(
+            "{before}echo \"begin-$(({number}))\"; {command}; echo \"end-$(({number}))\"\n"
+        ));
+        let begin = format!("begin-{number}\r\n");
+        let end = format!("end-{number}\r\n");
+        let written = self.until(&format!("{end:?}"), |seen| {
+            let seen = &seen[from..];
+            let start = position(seen, begin.as_bytes())? + begin.len();
+            let length = position(&seen[start..], end.as_bytes())?;
+            Some(seen[start..start + length].to_vec())
+        });
+        String::from_utf8(written).expect("text")
+    }
+
+    /// Reads the terminal until `found` finds what it looks for in all it
+    /// has shown, a [`PATIENCE`] at most.
+    fn until<T>(&mut self, what: &str, found: impl Fn(&[u8]) -> Option<T>) -> T {
         let deadline = Instant::now() + PATIENCE;
-        while !String::from_utf8_lossy(&self.seen).contains(shown) {
+        loop {
+            if let Some(value) = found(&self.seen) {
+                return value;
+            }
             let left = deadline.saturating_duration_since(Instant::now());
             let bytes = self.read.recv_timeout(left).unwrap_or_else(|_| {
                 panic!(
-                    "the terminal never showed {shown:?}; it showed {:?}",
+                    "the terminal never showed {what}; it showed {:?}",
                     String::from_utf8_lossy(&self.seen)
                 )
             });
             self.seen.extend(bytes);
         }
-        String::from_utf8_lossy(&self.seen).into_owned()
     }
+}
+
+/// Where `needle` first is in `haystack`.
+fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// The answer to `Inspect` where nothing runs beside the shell.
@@ -110,32 +173,20 @@ fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
     // its own, starts in the directory asked for, and is told what it runs
     // in; the terminal carries what is typed and what is shown.
     let uid = atomos_syscall::process::getuid().as_raw();
-    let shown = terminal.ask(
-        "echo \"uid=$(id -u) tty=$(tty) pwd=$(pwd) $TERM $COLORTERM $VTE_VERSION x$((6*7))x\"\n",
-        "x42x",
+    assert_eq!(
+        terminal.run("echo \"uid=$(id -u) tty=$(tty) pwd=$(pwd) $TERM $COLORTERM $VTE_VERSION\""),
+        format!(
+            "uid={uid} tty={path} pwd={} xterm-256color truecolor 8001\r\n",
+            directory.path().display()
+        )
     );
-    assert!(shown.contains(&format!("uid={uid} ")), "{shown}");
-    assert!(shown.contains(&format!("tty={path} ")), "{shown}");
-    assert!(
-        shown.contains(&format!("pwd={} ", directory.path().display())),
-        "{shown}"
-    );
-    assert!(
-        shown.contains("xterm-256color truecolor 8001 x42x"),
-        "{shown}"
-    );
-    // The terminal's size is the window's to set, and the shell sees it.
-    let shown = terminal.ask("stty size; echo \"s$((1+1))e\"\n", "s2e");
-    assert!(
-        shown.contains("\r\n0 0\r\n") || shown.contains("\r\n24 80\r\n"),
-        "{shown}"
-    );
+    // The terminal's size is the window's to set: the service sets none.
+    assert_eq!(terminal.run("stty size"), "0 0\r\n");
     // Ctrl+S and Ctrl+Q reach the programs: no software flow control.
-    let shown = terminal.ask(
-        "stty -a | tr ' ' '\\n' | grep -x -- '-ix[a-z]*' | tr '\\n' ' '; echo \"f$((1+1))c\"\n",
-        "f2c",
+    assert_eq!(
+        terminal.run("stty -a | tr ' ' '\\n' | grep -x -E -- '-?ix(on|off)'"),
+        "-ixon\r\n-ixoff\r\n"
     );
-    assert!(shown.contains("-ixon -ixoff "), "{shown}");
     drop(terminal);
     world.end().expect("the service ends with its bus");
 }
@@ -178,14 +229,26 @@ fn flow_control_is_kept_where_the_console_asks_for_it() {
         .open(vec![(interface::FLOW_CONTROL, true.into())])
         .expect("opened");
     let (mut terminal, _) = Terminal::of(&mut answer);
-    let shown = terminal.ask(
-        "stty -a | tr ' ' '\\n' | grep -x -- '-*ixon' ; echo \"f$((1+1))c\"\n",
-        "f2c",
+    assert_eq!(
+        terminal.run("stty -a | tr ' ' '\\n' | grep -x -E -- '-?ixon'"),
+        "ixon\r\n"
     );
-    assert!(
-        shown.contains("ixon\r\nf2c") && !shown.contains("-ixon"),
-        "{shown}"
-    );
+    world.end().expect("the service ends with its bus");
+}
+
+/// What a command writes is read between the marks its line prints, never
+/// by where the shell's prompt falls: typed in one write with the line
+/// before it, it waits in the terminal while the shell runs the first, and
+/// the prompt that asks for it comes after its echo, beside its output --
+/// what a build machine under load made of two lines typed apart
+/// (2026-12-21). The former reading, by where the prompt falls, failed
+/// this in 200 runs of 200.
+#[test]
+fn a_line_typed_before_the_shell_prompts_for_it_is_read_by_its_own_marks() {
+    let mut world = World::new("console-ahead", Making::default());
+    let mut answer = world.open(Vec::new()).expect("opened");
+    let (mut terminal, _) = Terminal::of(&mut answer);
+    assert_eq!(terminal.run_after("stty size\n", "stty size"), "0 0\r\n");
     world.end().expect("the service ends with its bus");
 }
 
@@ -199,7 +262,7 @@ fn a_command_runs_in_place_of_the_shell() {
         )])
         .expect("opened");
     let (mut terminal, _) = Terminal::of(&mut answer);
-    terminal.ask("", "ran-here");
+    terminal.showing("ran-here");
     world.end().expect("the service ends with its bus");
 }
 
@@ -492,7 +555,7 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    terminal.ask("", "left");
+    terminal.showing("left");
     assert_eq!(
         world.exited(PATIENCE),
         Some((unit, interface::EXITED, 3)),
@@ -520,7 +583,7 @@ fn a_shell_a_signal_ended_is_said_with_the_signal() {
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    terminal.ask("", "up");
+    terminal.showing("up");
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::KILLED, 15)));
     world.end().expect("the service ends with its bus");
 }
@@ -542,11 +605,11 @@ fn the_service_runs_while_a_shell_it_started_does() {
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    terminal.ask("", "waiting");
+    terminal.showing("waiting");
     // Thrice its idle time without a call, and its shell runs: it does.
     assert_eq!(world.exited(Duration::from_millis(900)), None);
     assert!(!world.service.as_ref().expect("the service").is_finished());
-    terminal.ask("\n", "waiting");
+    terminal.type_text("\n");
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 0)));
     let ended = world
         .service
@@ -774,7 +837,7 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    terminal.ask("", "waiting");
+    terminal.showing("waiting");
     let service_name = world
         .client
         .name_owner(interface::NAME, PATIENCE)
@@ -812,7 +875,7 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
         None,
         "no end another sender says"
     );
-    terminal.ask("\n", "waiting");
+    terminal.type_text("\n");
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 5)));
     world.end().expect("the service ends with its bus");
 }

@@ -198,11 +198,15 @@ pub(crate) fn arp_request(hardware: [u8; 6]) -> Vec<u8> {
 }
 
 /// A DHCP server's answer, as a client reads it: the transaction, the
-/// message type, the address it is for, and the server's identifier.
+/// client it is for, the message type, the address it is for, and the
+/// server's identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Answered {
     /// The client's transaction.
     pub(crate) xid: u32,
+    /// The hardware address of the client it is for (`chaddr`), which a
+    /// server copies from the message it answers (RFC 2131, 4.3.1).
+    pub(crate) hardware: [u8; 6],
     /// The message type.
     pub(crate) kind: Kind,
     /// The address it is for (`yiaddr`).
@@ -232,6 +236,7 @@ pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
         .filter(|message| message.op == Op::Reply)?;
     Some(Answered {
         xid: message.transaction,
+        hardware: message.hardware.0,
         kind: message.kind,
         address: message.your_address,
         server: message.options.server_identifier().and_then(Result::ok),
@@ -500,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_read_by_its_transaction_type_address_and_server() {
+    fn an_answer_is_read_by_its_transaction_client_type_address_and_server() {
         let mut ack = request(
             [0x02; 6],
             7,
@@ -514,6 +519,7 @@ mod tests {
             answered(&ack),
             Some(Answered {
                 xid: 7,
+                hardware: [0x02; 6],
                 kind: Kind::Ack,
                 address: Ipv4Addr::new(10, 30, 0, 100),
                 server: Some(Ipv4Addr::new(10, 30, 0, 1)),

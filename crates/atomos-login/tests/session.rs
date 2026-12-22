@@ -4,8 +4,6 @@
 //! `StartUnit` of the session unit's instance for the account, in mode
 //! `replace`; and a bus that is not there, said.
 
-use std::io::{BufRead as _, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 
 use atomos_dbus::connection::Connection;
@@ -13,52 +11,8 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_login::session::{Sessions as _, Systemd};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
-
-/// A bus of the test's own, gone with the test.
-struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    address: String,
-}
-
-impl Bus {
-    fn start() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-login-")
-            .tempdir()
-            .expect("a directory");
-        let mut daemon = Command::new("dbus-daemon")
-            .arg("--session")
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg("--print-address=1")
-            .arg(format!(
-                "--address=unix:path={}",
-                directory.path().join("bus").display()
-            ))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("dbus-daemon");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.take().expect("its output"))
-            .read_line(&mut address)
-            .expect("its address");
-        Self {
-            daemon,
-            _directory: directory,
-            address: address.trim().to_owned(),
-        }
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
-}
 
 /// A systemd on the bus: each `StartUnit` answered with a job and its unit
 /// and mode sent to `started`.
@@ -98,11 +52,11 @@ fn systemd(address: &str, started: mpsc::Sender<(String, String)>) {
 
 #[test]
 fn the_session_unit_of_the_person_is_started() {
-    let bus = Bus::start();
+    let bus = Bus::start("login");
     let (started, heard) = mpsc::channel();
-    systemd(&bus.address, started);
+    systemd(bus.address(), started);
     let systemd = Systemd {
-        address: bus.address.clone(),
+        address: bus.address().to_owned(),
     };
     systemd.start("alice").expect("started");
     assert_eq!(

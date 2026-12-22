@@ -265,6 +265,26 @@ mod tests {
         assert_eq!(events.iter().count(), 2);
     }
 
+    /// What this thread has waited for a processor since it began: the
+    /// second field of its `schedstat`, which the kernel counts up each time
+    /// the thread is given a processor, and so whole for the thread itself.
+    fn queued() -> Duration {
+        let schedstat =
+            std::fs::read_to_string("/proc/thread-self/schedstat").expect("its schedstat");
+        let nanoseconds = schedstat
+            .split_whitespace()
+            .nth(1)
+            .and_then(|field| field.parse().ok())
+            .expect("its wait for a processor");
+        Duration::from_nanos(nanoseconds)
+    }
+
+    /// What this thread has waited for a processor since it had waited
+    /// `before`.
+    fn queued_since(before: Duration) -> Duration {
+        queued().saturating_sub(before)
+    }
+
     #[test]
     fn a_timeout_is_kept_below_a_millisecond() {
         let epoll = super::create().expect("an instance");
@@ -274,15 +294,19 @@ mod tests {
             tv_sec: 0,
             tv_nsec: 300_000,
         };
-        // The shortest of twenty waits, as a loaded machine may run a thread
-        // late after any one of them.
+        // The shortest of twenty waits, each counted in the thread's own
+        // time -- the clock less what it waited for a processor once its
+        // timer had fired, which a loaded machine's run queue adds and the
+        // wait does not (§5d rule 45; atomos-testkit's `own_time`, which
+        // this crate's tests cannot reach: the testkit depends on it).
         let shortest = (0..20)
             .map(|_| {
+                let queued = queued();
                 let started = Instant::now();
                 assert_eq!(super::wait(&epoll, &mut events, Some(&timeout)), Ok(0));
                 let took = started.elapsed();
                 assert!(took >= asked, "{took:?}");
-                took
+                took.saturating_sub(queued_since(queued))
             })
             .min()
             .expect("twenty waits");

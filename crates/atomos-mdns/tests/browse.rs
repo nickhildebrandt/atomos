@@ -114,12 +114,15 @@ fn a_browse_asks_again_for_what_the_first_answer_leaves_out_and_ends_once_all_is
             sent(responding, &reply(query, answers, additionals), from);
         }
     });
-    let window = WINDOW * 4;
+    // A window no load runs a browse to while it ends for quiet: the end
+    // for quiet is told from the end at the window by which it came first,
+    // never by a span of the clock a loaded machine's scheduler outlasts.
+    let window = Timeout::Answer.duration();
     let (found, took) = browsed(&responder, window);
     let heard = responder.ended();
     assert!(
-        took >= QUIET && took < WINDOW,
-        "ended for quiet, long before its window: {took:?}"
+        took >= QUIET && took < window,
+        "ended for quiet, before its window: {took:?}"
     );
     let queries: Vec<&Message> = heard.iter().map(|(query, _)| query).collect();
     assert_eq!(queries.len(), 2, "a round and its follow-up: {queries:?}");

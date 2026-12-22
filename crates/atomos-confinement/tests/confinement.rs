@@ -34,7 +34,7 @@ use atomos_confinement::trace;
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
-use atomos_syscall_process::process::Signal;
+use atomos_syscall_process::process::{Pid, Signal};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -65,7 +65,9 @@ const LIMITS: Limits = Limits {
 const REQUEST: usize = 4096;
 
 /// The start budget of a helper's layers, in nanoseconds: desktop-quality
-/// SE-3's 3 ms at the 95th percentile (measurement 0128).
+/// SE-3's 3 ms at the 95th percentile (measurement 0128), held in the gate
+/// to the processor time of the start, and measured on the wall clock
+/// where the machine has room.
 const BUDGET_NANOSECONDS: u128 = 3_000_000;
 
 fn main() {
@@ -154,8 +156,12 @@ fn main() {
             a_trace_a_process_outlives_its_helper_in_is_refused,
         ),
         Trial::test(
-            "the_layers_are_laid_within_the_start_budget",
-            the_layers_are_laid_within_the_start_budget,
+            "the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits",
+            the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits,
+        ),
+        Trial::test(
+            "the_layers_take_within_the_start_budget_of_processor_time",
+            the_layers_take_within_the_start_budget_of_processor_time,
         ),
         // A measurement, run by hand: "a measurement: run it with
         // --ignored when the layers or the kernel change" (measurement 0128).
@@ -188,11 +194,26 @@ fn probe(arguments: &[String]) -> ! {
         std::process::exit(90)
     };
     let layers = arguments.first().map_or("none", String::as_str);
+    // The start's span, from the processor time read here to the first
+    // word: its parent reads the same clock once the word is said, which
+    // the filter keeps the probe from reading itself -- and once the probe
+    // has left its processor for its wait, which its count of the switches
+    // it made says, read here first.
+    let (Some(switched), Some(processor)) = (switches(None), processor_time(None)) else {
+        std::process::exit(91)
+    };
     let started = Instant::now();
+    if arguments.get(1).map(String::as_str) == Some("budget") {
+        intrude(arguments.get(2).map_or("", String::as_str), processor);
+    }
     let laid = lay(layers);
     let took = started.elapsed();
     let said = match laid {
-        Ok(()) => attack(&mut channel, &arguments[1..], took.as_nanos()),
+        Ok(()) => attack(
+            &mut channel,
+            &arguments[1..],
+            (processor, took.as_nanos(), switched),
+        ),
         Err(error) => format!("layer {}", atomos_error::said(&error)),
     };
     let _ = channel.write_all(format!("{said}\n").as_bytes());
@@ -242,6 +263,53 @@ fn parent(layers: &[String]) -> ! {
     let process = process_of(&helper);
     let _ = write!(std::io::stdout().lock(), "{process} {said}");
     std::process::exit(0)
+}
+
+/// The processor time of the process `pid` -- the probe's own where `None`
+/// -- in nanoseconds, on the scheduler's exact clock: the probe's one
+/// thread's, as `confine` refuses a probe with another.
+fn processor_time(pid: Option<Pid>) -> Option<u128> {
+    let pid = pid.or_else(|| atomos_syscall::process::getpid().ok())?;
+    let time = clock_gettime(ClockId::ProcessCpuTime(pid)).ok()?;
+    let seconds = u128::try_from(time.tv_sec).ok()?;
+    let nanoseconds = u128::try_from(time.tv_nsec).ok()?;
+    Some(seconds * 1_000_000_000 + nanoseconds)
+}
+
+/// The switches the process `pid` -- the probe's own where `None` -- made
+/// by its own call, to wait: `voluntary_ctxt_switches` of its
+/// `/proc/<pid>/status`. The kernel counts a switch once it has taken the
+/// thread off its processor and counted its processor time up to it
+/// (`__schedule`: the dequeue's `update_curr`, then the count), so a count
+/// that moved says the clock holds what the thread ran before it -- which
+/// the clock of a thread still running, read by another process, does not
+/// (it is brought up to date only by its own reading).
+fn switches(pid: Option<Pid>) -> Option<u64> {
+    let path = pid.map_or_else(
+        || "/proc/self/status".to_owned(),
+        |pid| format!("/proc/{}/status", pid.as_raw_nonzero()),
+    );
+    std::fs::read_to_string(path)
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))
+        .and_then(|count| count.trim().parse().ok())
+}
+
+/// What a breaker of the start's budget lays into the start, after its
+/// processor time was read at `processor` and before the layers: `slept`,
+/// a wait on a timer; `spun`, work until twice the budget of processor
+/// time is used; anything else, nothing.
+fn intrude(breaker: &str, processor: u128) {
+    match breaker {
+        // A wait that is the breaker's subject: its length does not count.
+        "slept" => std::thread::sleep(std::time::Duration::from_millis(1)),
+        "spun" => {
+            while processor_time(None).is_some_and(|now| now < processor + 2 * BUDGET_NANOSECONDS) {
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The layers named, laid in their order.
@@ -333,15 +401,18 @@ fn outcome(result: std::io::Result<String>) -> String {
     }
 }
 
-/// The attack named in `arguments`, made; what came of it.
-fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String {
+/// The attack named in `arguments`, made; what came of it. `start` is the
+/// processor time read at the start's span, the nanoseconds the layers
+/// took on the wall clock and the switches made before the span, which
+/// `budget` says.
+fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u64)) -> String {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Asked by the attacks that need it alone: the work makes no call it
     // does not need.
     let parent = std::os::unix::process::parent_id;
     match argument(0) {
         "work" => outcome(work(channel)),
-        "budget" => format!("ok {took}"),
+        "budget" => format!("ok {} {} {}", start.0, start.1, start.2),
         "open" => outcome(std::fs::File::open("/etc/hostname").map(|_| String::new())),
         "descriptor" => outcome(
             std::fs::File::open(format!("/proc/{}/fd/{}", parent(), argument(1)))
@@ -504,25 +575,7 @@ impl Probe {
     /// What it said, within the strictest timeout: `None` where it ended
     /// without a word.
     fn said(&mut self) -> Option<String> {
-        let mut channel = self.channel.try_clone().expect("a copy");
-        let (sender, receiver) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = Vec::new();
-            let mut byte = [0_u8; 1];
-            while matches!(channel.read(&mut byte), Ok(1)) && byte[0] != b'\n' {
-                line.push(byte[0]);
-            }
-            let _ = sender
-                .send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
-        });
-        let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
-            let ended = self.helper.end();
-            panic!(
-                "the probe said nothing within {:?}: {ended:?}",
-                Timeout::Answer.duration()
-            )
-        };
-        said
+        said(&self.channel, &mut self.helper)
     }
 
     /// How it ended: by itself within the strictest timeout, or by the
@@ -535,6 +588,31 @@ impl Probe {
             Err(error) => panic!("the probe: {}", atomos_error::said(&error)),
         }
     }
+}
+
+/// What `helper` said on `channel`, its first line, within the strictest
+/// timeout: `None` where it ended without a word. One that says nothing
+/// in time is ended, and the test with it.
+fn said(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
+    let mut channel = channel.try_clone().expect("a copy");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = Vec::new();
+        let mut byte = [0_u8; 1];
+        while matches!(channel.read(&mut byte), Ok(1)) && byte[0] != b'\n' {
+            line.push(byte[0]);
+        }
+        let _ =
+            sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
+    });
+    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+        let ended = helper.end();
+        panic!(
+            "the probe said nothing within {:?}: {ended:?}",
+            Timeout::Answer.duration()
+        )
+    };
+    said
 }
 
 /// The probe run with `arguments` to its end: what it said, how it ended.
@@ -635,57 +713,6 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         .map_err(|error| atomos_error::said(&error))?;
     if after.is_empty() || trace.numbers().len() <= after.len() {
         return Err(format!("no confinement in the trace: {:?}", trace.numbers()).into());
-    }
-    // The layers, in the order `confine` lays them and with nothing
-    // between them but memory taken or given back and the ruleset's
-    // descriptor closed: the threads counted, the five limits, the signal
-    // of the starting thread's end, no_new_privs and the dump, Landlock's
-    // ABI asked and its domain made and entered, the filter.
-    let names: Vec<&str> = trace
-        .numbers()
-        .iter()
-        .filter_map(|&number| SystemCall::from_number(u32::try_from(number).ok()?))
-        .map(SystemCall::word)
-        .collect();
-    let order = [
-        "prlimit64",
-        "prlimit64",
-        "prlimit64",
-        "prlimit64",
-        "prlimit64",
-        "prctl",
-        "prctl",
-        "prctl",
-        "landlock_create_ruleset",
-        "landlock_create_ruleset",
-        "landlock_restrict_self",
-        "seccomp",
-    ];
-    // From the thread count's last read of its directory to the filter:
-    // the runtime reads a limit of its own before `main`, and the
-    // standard library's debug build checks a descriptor it closes
-    // (`fcntl`).
-    let sealed = names.iter().rposition(|&name| name == "seccomp");
-    let counted = sealed.and_then(|sealed| {
-        names[..sealed]
-            .iter()
-            .rposition(|&name| name == "getdents64")
-    });
-    let laid: Vec<&str> = match (counted, sealed) {
-        (Some(counted), Some(sealed)) => names[counted + 1..=sealed]
-            .iter()
-            .copied()
-            .filter(|name| {
-                ![
-                    "brk", "mmap", "munmap", "mremap", "madvise", "close", "fcntl",
-                ]
-                .contains(name)
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    if laid != order {
-        return Err(format!("the layers not in their order: {names:?}").into());
     }
     let list = AllowList::read(LIST).map_err(|error| atomos_error::said(&error))?;
     let comparison = list.compared(&after);
@@ -1246,57 +1273,249 @@ fn a_tracer_that_cannot_trace_says_why() -> Result<(), Failed> {
     }
 }
 
-/// The layers' time in `runs` probes, each in nanoseconds, sorted.
-fn layered(runs: usize) -> Vec<u128> {
-    let mut times: Vec<u128> = (0..runs)
-        .map(|_| {
-            let (said, _) = run(&["all", "budget"], &[]);
-            said.as_deref()
-                .and_then(|said| said.strip_prefix("ok "))
-                .and_then(|nanoseconds| nanoseconds.parse().ok())
-                .unwrap_or_else(|| panic!("the budget's probe said {said:?}"))
+/// The layers' calls, in the order `confine` lays them: the five limits,
+/// the signal of the starting thread's end, `no_new_privs` and the dump,
+/// Landlock's ABI asked and its domain made and entered, the filter.
+const LAID: [&str; 12] = [
+    "prlimit64",
+    "prlimit64",
+    "prlimit64",
+    "prlimit64",
+    "prlimit64",
+    "prctl",
+    "prctl",
+    "prctl",
+    "landlock_create_ruleset",
+    "landlock_create_ruleset",
+    "landlock_restrict_self",
+    "seccomp",
+];
+
+/// The calls a start makes beside its layers, none of them a wait on a
+/// timer, an event or another process: memory taken or given back, a
+/// descriptor's flags read or closed (the standard library's debug build
+/// checks one it closes) and the thread count's read of its directory.
+/// Each may wait for the kernel's own work, a page read in, as any call
+/// may; none waits for anything the helper asks for.
+const BESIDE_THE_LAYERS: [&str; 11] = [
+    "brk",
+    "mmap",
+    "munmap",
+    "mremap",
+    "madvise",
+    "close",
+    "fcntl",
+    "openat",
+    "newfstatat",
+    "fstat",
+    "getdents64",
+];
+
+/// The calls of a start of the probe's under the tracer, by name, every one
+/// from its first in the child on: `breaker` laid into it, if any
+/// (`intrude`).
+fn traced_start(breaker: Option<&str>) -> Result<Vec<&'static str>, Failed> {
+    let (channel, theirs) = UnixStream::pair().expect("a channel");
+    let binary = this_binary();
+    let mut arguments = vec![OsStr::new(PROBE), OsStr::new("all"), OsStr::new("budget")];
+    arguments.extend(breaker.map(OsStr::new));
+    let environment = environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let mut traced = trace::traced(&Program {
+        path: &binary,
+        arguments: &arguments,
+        descriptors: &[(theirs.as_fd(), 0)],
+        environment: &environment,
+    })
+    .map_err(|error| atomos_error::said(&error))?;
+    drop(theirs);
+    let word = said(&channel, traced.helper());
+    if !word.as_deref().is_some_and(|word| word.starts_with("ok ")) {
+        return Err(format!("the traced start said {word:?}").into());
+    }
+    let _ = traced.helper().end();
+    let trace = traced
+        .finish(Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
+    Ok(trace
+        .numbers()
+        .iter()
+        .map(|&number| {
+            u32::try_from(number)
+                .ok()
+                .and_then(SystemCall::from_number)
+                .map_or("unnamed", SystemCall::word)
         })
-        .collect();
-    times.sort_unstable();
-    times
+        .collect())
 }
 
-fn the_layers_are_laid_within_the_start_budget() -> Result<(), Failed> {
-    // SE-3's percentile, the 95th, of 40 runs: the two slowest, which a
-    // busy scheduler may delay, do not decide (measurement 0128 found the
-    // slowest of 300 at a tenth of the budget).
-    let times = layered(40);
-    let at_95 = times[times.len() * 95 / 100 - 1];
-    if at_95 <= BUDGET_NANOSECONDS {
+/// Whether the calls `names` of a start keep to its mechanism: its span --
+/// from the reading of its processor time, the last call of that name
+/// before the filter, to its first word, the first `sendto` after it --
+/// counts the process's threads before its first limit, holds the
+/// layers' calls in their order and then the word, and beside them only
+/// calls that wait for nothing the helper asks for. Where it does not, why.
+fn keeps_to_the_mechanism(names: &[&str]) -> Result<(), String> {
+    let sealed = names
+        .iter()
+        .rposition(|&name| name == "seccomp")
+        .ok_or_else(|| format!("no filter installed: {names:?}"))?;
+    let read = names[..sealed]
+        .iter()
+        .rposition(|&name| name == "clock_gettime")
+        .ok_or_else(|| format!("no processor time read before the filter: {names:?}"))?;
+    let word = names[sealed..]
+        .iter()
+        .position(|&name| name == "sendto")
+        .ok_or_else(|| format!("no word said after the filter: {names:?}"))?;
+    let whole = &names[read + 1..=sealed + word];
+    let counted = whole.iter().rposition(|&name| name == "getdents64");
+    let limited = whole.iter().position(|&name| name == "prlimit64");
+    if !matches!((counted, limited), (Some(counted), Some(limited)) if counted < limited) {
+        return Err(format!(
+            "the start's span does not count its threads before its limits: {whole:?}"
+        ));
+    }
+    let span: Vec<&str> = whole
+        .iter()
+        .copied()
+        .filter(|name| !BESIDE_THE_LAYERS.contains(name))
+        .collect();
+    let mut expected = LAID.to_vec();
+    expected.push("sendto");
+    if span == expected {
         Ok(())
     } else {
-        Err(format!("the layers took {at_95} ns at the 95th percentile of {times:?}").into())
+        Err(format!(
+            "the start's span, its calls beside the layers set aside, is {span:?}, \
+             not the layers and the word, {expected:?}; every call: {names:?}"
+        ))
     }
 }
 
+fn the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits() -> Result<(), Failed> {
+    // The mechanism of SE-3's budget, which no load changes: the helper lays
+    // its layers in their order and says its first word with nothing
+    // between that waits -- no timer, no event, no other process.
+    keeps_to_the_mechanism(&traced_start(None)?)?;
+    // The breaker: a wait on a timer laid into the span is found, by its
+    // call -- a wait the processor time does not count.
+    let slept = traced_start(Some("slept"))?;
+    match keeps_to_the_mechanism(&slept) {
+        Err(why) if why.contains("\"clock_nanosleep\", \"prlimit64\"") => Ok(()),
+        other => Err(format!("a start that slept kept to the mechanism: {other:?}").into()),
+    }
+}
+
+/// A start of the probe's, as the budget's probe says it and its parent
+/// reads it.
+#[derive(Debug, Clone, Copy)]
+struct Start {
+    /// The processor time of its span: from its own reading before its
+    /// layers to its parent's once it has said its first word, in
+    /// nanoseconds.
+    processor: u128,
+    /// The time its layers took on the wall clock, in nanoseconds.
+    wall: u128,
+}
+
+/// The probe's start, `breaker` laid into it, if any (`intrude`).
+fn start(breaker: Option<&str>) -> Start {
+    let mut arguments = vec!["all", "budget"];
+    arguments.extend(breaker);
+    let mut probe = Probe::start(&arguments, &[]);
+    let said = probe.said();
+    let words: Vec<&str> = said
+        .as_deref()
+        .and_then(|said| said.strip_prefix("ok "))
+        .map_or_else(Vec::new, |words| words.split(' ').collect());
+    let (Some(before), Some(wall), Some(switched)) = (
+        words.first().and_then(|word| word.parse::<u128>().ok()),
+        words.get(1).and_then(|word| word.parse::<u128>().ok()),
+        words.get(2).and_then(|word| word.parse::<u64>().ok()),
+    ) else {
+        panic!("the budget's probe said {said:?}")
+    };
+    let pid = process_of(&probe.helper)
+        .parse()
+        .ok()
+        .and_then(Pid::from_raw)
+        .expect("its process");
+    // Its clock read once it has left its processor for its wait for this
+    // end of it: the switch the kernel counts after it counted its time.
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while switches(Some(pid)).is_some_and(|now| now <= switched) && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    let waiting = switches(Some(pid)).is_some_and(|now| now > switched);
+    let after = processor_time(Some(pid));
+    probe.helper.end().expect("ended");
+    match after {
+        Some(after) if waiting && before <= after => Start {
+            processor: after - before,
+            wall,
+        },
+        _ => panic!(
+            "the budget's probe said {said:?}; it had left its processor: {waiting}; its \
+             processor time was {after:?}"
+        ),
+    }
+}
+
+fn the_layers_take_within_the_start_budget_of_processor_time() -> Result<(), Failed> {
+    // SE-3's budget at its percentile, the 95th, of 40 starts, counted in
+    // what the start does -- the processor time of its one thread -- and
+    // not on the wall clock, which counts the waits of a loaded machine's
+    // run queue too (measurement 0128: a wall-clock latency is measured
+    // where the machine has room, never gated). A guest's processor time
+    // still holds what its host took the processor away for, which an
+    // Azure guest is told nothing of: at a tenth of the budget, room enough.
+    let mut times: Vec<u128> = (0..40).map(|_| start(None).processor).collect();
+    times.sort_unstable();
+    let at_95 = times[times.len() * 95 / 100 - 1];
+    if at_95 > BUDGET_NANOSECONDS {
+        return Err(format!(
+            "the start took {at_95} ns of processor time at the 95th percentile of {times:?}"
+        )
+        .into());
+    }
+    // The breaker: twice the budget's work laid into the span is counted.
+    let spun = start(Some("spun"));
+    if spun.processor < 2 * BUDGET_NANOSECONDS {
+        return Err(format!("a start that worked twice its budget counted {spun:?}").into());
+    }
+    Ok(())
+}
+
 fn the_start_budget_measured() {
-    let times = layered(300);
-    let at = |share: usize| times[(times.len() * share / 100).min(times.len() - 1)];
-    let mut starts: Vec<u128> = (0..300)
-        .map(|_| {
-            let started = Instant::now();
-            let mut probe = Probe::start(&["all", "budget"], &[]);
-            let _ = probe.said();
-            let took = started.elapsed().as_nanos();
-            let _ = probe.helper.end();
-            took
-        })
-        .collect();
-    starts.sort_unstable();
-    let start_at = |share: usize| starts[(starts.len() * share / 100).min(starts.len() - 1)];
+    let layers: Vec<Start> = (0..300).map(|_| start(None)).collect();
+    let percentiles = |mut values: Vec<u128>| {
+        values.sort_unstable();
+        let at = |share: usize| values[(values.len() * share / 100).min(values.len() - 1)];
+        format!(
+            "p50 {} p95 {} p99 {} max {}",
+            at(50),
+            at(95),
+            at(99),
+            values[values.len() - 1]
+        )
+    };
+    let walls = percentiles(layers.iter().map(|start| start.wall).collect());
+    let processors = percentiles(layers.iter().map(|start| start.processor).collect());
+    let starts = percentiles(
+        (0..300)
+            .map(|_| {
+                let started = Instant::now();
+                let mut probe = Probe::start(&["all", "budget"], &[]);
+                let _ = probe.said();
+                let took = started.elapsed().as_nanos();
+                let _ = probe.helper.end();
+                took
+            })
+            .collect(),
+    );
     println!(
-        "layers: p50 {} p95 {} p99 {} max {} ns; started to its first word: p50 {} p95 {} p99 {} ns",
-        at(50),
-        at(95),
-        at(99),
-        times[times.len() - 1],
-        start_at(50),
-        start_at(95),
-        start_at(99),
+        "layers on the wall clock: {walls} ns; the span's processor time: {processors} ns; \
+         started to its first word: {starts} ns"
     );
 }

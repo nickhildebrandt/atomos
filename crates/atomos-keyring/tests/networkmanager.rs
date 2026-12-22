@@ -57,7 +57,7 @@ struct NetworkManager {
 
 impl NetworkManager {
     fn start(bus: &Bus) -> Self {
-        let mut connection = common::connected(&bus.address);
+        let mut connection = common::connected(bus.address());
         // Replacing whoever holds it, and not queued: the primary owner.
         assert_eq!(
             connection
@@ -155,7 +155,7 @@ struct Watching(Connection);
 
 impl Watching {
     fn who_holds(bus: &Bus) -> Self {
-        let mut connection = common::connected(&bus.address);
+        let mut connection = common::connected(bus.address());
         let rules = Array::new(
             Type::String,
             vec!["type='method_call',member='GetNameOwner'".into()],
@@ -196,7 +196,7 @@ impl Watching {
 /// The keyring, answering on `bus` from its own thread; `known` is told each
 /// time NetworkManager took it. What ended it, once it ended.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
-    let address = bus.address.clone();
+    let address = bus.address().to_owned();
     std::thread::spawn(move || {
         let Err(ended) =
             networkmanager::answer(Some(&address), vault_of_secrets(), secrets_table(), &|| {
@@ -435,7 +435,7 @@ fn nobody_but_network_manager_is_answered() {
     agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    let mut stranger = common::connected(&bus.address);
+    let mut stranger = common::connected(bus.address());
     assert_eq!(
         ask(&mut stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
         PERMISSION_DENIED
@@ -467,7 +467,7 @@ fn a_stranger_s_signal_of_a_body_that_breaks_the_rules_is_passed_over() {
     let (agent_name, _) = nm.registration();
     // A signal to the keyring whose body is a descriptor's index, 5, and
     // that carries none: the bus forwards it as it is.
-    let mut stranger = common::connected(&bus.address);
+    let mut stranger = common::connected(bus.address());
     let signal = Message::signal("/a", "org.atomos.Junk", "Junk")
         .and_then(|signal| signal.with_destination(&agent_name))
         .and_then(|signal| signal.with_body(vec![Value::Uint32(5)]))
@@ -522,7 +522,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     // the bus has passed the flood on before the answer -- and goes on in
     // small signals, from before the answer until NetworkManager has asked
     // for a secret: what comes while the keyring asks the bus again.
-    let stranger = std::cell::RefCell::new(Some(common::connected(&bus.address)));
+    let stranger = std::cell::RefCell::new(Some(common::connected(bus.address())));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let trickle = std::cell::RefCell::new(None);
     let (agent_name, _) = nm.registration_answered(|call| {
@@ -629,8 +629,10 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
     nm.registration_answered(|_| None);
     drop(bus);
     let ended = answering.join().expect("the keyring's thread");
+    // The bus's end, whether the socket was read to its end or reset with
+    // data still in flight: atomos-dbus says both as `Closed`.
     assert!(
-        matches!(ended, Error::Closed | Error::Socket(_)),
+        matches!(ended, Error::Closed),
         "{}",
         atomos_error::said(&ended)
     );

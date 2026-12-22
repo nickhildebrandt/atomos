@@ -225,6 +225,7 @@ mod tests {
 
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
 
     use super::Poll;
     use crate::Error;
@@ -258,23 +259,29 @@ mod tests {
     fn a_wait_ends_at_the_next_deadline_or_the_timeout_whichever_comes_first() {
         let mut poll = Poll::new().expect("a poll");
         let mut ready = Vec::new();
-        // Far enough that a loaded machine's 1 ms wait ends well before it.
-        let deadline = Instant::now() + Duration::from_millis(500);
+        // The timeout first: nothing is due before a deadline as far as the
+        // strictest timeout, which a 1 ms wait ends long before however late
+        // a loaded machine runs it -- never one a scheduler's delay could
+        // pass first; and a wait that took no notice of its timeout ends
+        // there, with the timer's token, and fails.
+        let unreached = Instant::now() + Timeout::Answer.duration();
         poll.timers()
             .borrow_mut()
-            .insert(deadline, Token::first(1, 0));
-        // The timeout first: nothing is due.
+            .insert(unreached, Token::first(1, 0));
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         assert_eq!(ready, []);
         poll.wait(Some(Duration::from_millis(1)), &mut ready)
             .expect("waited");
-        assert!(Instant::now() < deadline);
         assert_eq!(ready, []);
         // The deadline first, though the wait was asked to have no end:
         // the timer descriptor fired, and was read.
+        let deadline = Instant::now() + Duration::from_millis(500);
+        poll.timers()
+            .borrow_mut()
+            .insert(deadline, Token::first(3, 0));
         poll.wait(None, &mut ready).expect("waited");
         assert!(Instant::now() >= deadline);
-        assert_eq!(ready, [Token::first(1, 0)]);
+        assert_eq!(ready, [Token::first(3, 0)]);
         assert_eq!(poll.armed, None);
         // A timeout longer than an `Instant` holds waits for the deadline.
         poll.timers()

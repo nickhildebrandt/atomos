@@ -730,22 +730,28 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
     // as asking a registry.
     let config = common::config("");
-    let started = std::time::Instant::now();
-    let Err(error) = atomos_engine::build::assemble(
-        (&config, &three(), &Sources::new("/nonexistent")),
-        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
-        &Cache::none(),
-        &atomos_engine::material::Given::new(),
-        &atomos_engine::progress::Silent,
-    ) else {
+    // Counted in the thread's own time, which a registry's answer waited
+    // for would fill and a loaded machine's run queue does not (§5d rule
+    // 45).
+    let (refused, took) = atomos_testkit::own_time::own_time(|| {
+        atomos_engine::build::assemble(
+            (&config, &three(), &Sources::new("/nonexistent")),
+            (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
+            &Cache::none(),
+            &atomos_engine::material::Given::new(),
+            &atomos_engine::progress::Silent,
+        )
+        .err()
+    });
+    let Some(error) = refused else {
         panic!("a build that installs packages with no sandbox cannot succeed");
     };
     let said = atomos_error::said(&error);
     assert!(said.contains("sandbox"), "{said}");
     assert!(said.contains("installs packages"), "{said}");
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(5),
-        "and it took no registry's time to say so"
+        took < std::time::Duration::from_secs(5),
+        "and it took no registry's time to say so: {took:?}"
     );
 }
 

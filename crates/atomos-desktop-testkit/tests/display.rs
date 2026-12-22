@@ -614,7 +614,7 @@ fn nothing_left() {
         // The environment written whole: this process is a child of the
         // harness, and the run it starts is a harness's own -- under
         // setpriv, so that it dies with this one.
-        let output = Command::new(display::SETPRIV)
+        let output = Command::new(atomos_testkit::run::SETPRIV)
             .args(["--pdeathsig", "KILL", "--"])
             .arg(&binary)
             .args(["--exact", "a_run_leaves_no_display_behind"])
@@ -683,7 +683,7 @@ fn failed_windows() {
         .prefix("display-")
         .tempdir()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = Command::new(display::SETPRIV)
+    let output = Command::new(atomos_testkit::run::SETPRIV)
         .args(["--pdeathsig", "KILL", "--"])
         .arg(&binary)
         .arg(FAILED_TESTS)

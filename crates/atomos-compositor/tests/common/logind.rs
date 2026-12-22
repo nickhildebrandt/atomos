@@ -8,7 +8,6 @@
 
 use std::fs::File;
 use std::os::fd::OwnedFd;
-use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -26,6 +25,10 @@ use atomos_testkit::timeout::Timeout;
 
 use super::devices::FakeDevices;
 
+/// A bus of the test's own, gone when the test is: atomos-testkit's,
+/// listening once it is started.
+pub(crate) use atomos_testkit::bus::Bus;
+
 /// How long a bus or logind is waited for.
 const PATIENCE: Duration = Timeout::Start.duration();
 
@@ -37,57 +40,6 @@ pub(crate) const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 
 /// `/dev/null`'s numbers, the one device the test's logind gives.
 pub(crate) const NULL: DeviceNumber = DeviceNumber { major: 1, minor: 3 };
-
-/// A bus of the test's own, gone when the test is.
-pub(crate) struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    pub(crate) address: String,
-}
-
-impl Bus {
-    pub(crate) fn start() -> Self {
-        // A shallow directory (§5d rule 31): dbus-daemon binds the
-        // socket by its path, which deep in a checkout is longer than a
-        // socket's address holds (108 bytes).
-        let directory = atomos_testkit::shallow::directory("compositor-logind")
-            .expect("a directory of the test's own");
-        let socket = directory.path().join("bus");
-        let daemon = Command::new("dbus-daemon")
-            .arg("--session")
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg(format!("--address=unix:path={}", socket.display()))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let started = Instant::now();
-        while !socket.exists() {
-            assert!(started.elapsed() < PATIENCE, "the bus did not come up");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        Self {
-            daemon,
-            _directory: directory,
-            address: format!("unix:path={}", socket.display()),
-        }
-    }
-}
-
-impl Bus {
-    /// Ends the bus, under every connection to it.
-    pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
 
 /// How the test's logind keeps its session.
 #[derive(Debug, Clone)]
@@ -181,7 +133,7 @@ impl FakeLogind {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let (say, heard) = mpsc::channel();
         let (ready, started) = mpsc::channel();
-        let address = bus.address.clone();
+        let address = bus.address().to_owned();
         let kept = Arc::clone(&calls);
         let thread = std::thread::spawn(move || play(&address, &keeping, &kept, &heard, &ready));
         started.recv_timeout(PATIENCE).expect("logind on the bus");
@@ -431,7 +383,7 @@ pub(crate) fn seat(bus: &Bus) -> Seat {
 /// The seat of the test's session on the logind of `bus`, its input read
 /// by `devices`.
 pub(crate) fn seat_with(bus: &Bus, devices: impl Devices + 'static) -> Seat {
-    let logind = Logind::connect_to_session(Some(&bus.address), Some("31")).expect("logind");
+    let logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
     Seat::with_devices(logind, devices)
 }
 
@@ -439,7 +391,7 @@ pub(crate) fn seat_with(bus: &Bus, devices: impl Devices + 'static) -> Seat {
 /// through libinput: the machine's input devices are offered to it, and the
 /// test's logind refuses every one, so libinput goes on without them.
 pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
-    let logind = Logind::connect_to_session(Some(&bus.address), Some("31")).expect("logind");
+    let logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
     Seat::new(logind).expect("the seat's devices")
 }
 

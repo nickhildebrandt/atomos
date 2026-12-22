@@ -21,7 +21,7 @@
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Instant;
 
 use atomos_testkit::run::Run;
@@ -85,7 +85,7 @@ impl Daemon {
         let errors = log
             .try_clone()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let child = Command::new("pipewire")
+        let child = atomos_testkit::run::orphanless("pipewire")
             .arg("-c")
             .arg(&configuration)
             .env("XDG_RUNTIME_DIR", directory.path())

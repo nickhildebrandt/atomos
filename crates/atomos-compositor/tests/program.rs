@@ -78,9 +78,9 @@ fn a_device_without_a_system_bus_is_said() {
 
 #[test]
 fn a_device_that_cannot_be_read_is_said() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let logind = FakeLogind::start(&bus, Keeping::default());
-    let (code, said) = refused_on(&bus.address, &["--device", "/dev/dri/card9"]);
+    let (code, said) = refused_on(bus.address(), &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
     assert!(
         said.starts_with("<3>the device /dev/dri/card9 could not be read: no device of the kernel's has this name"),
@@ -98,9 +98,9 @@ fn a_device_that_cannot_be_read_is_said() {
 #[test]
 fn a_device_that_is_no_drm_device_is_said() {
     // The test's logind hands over /dev/null, which answers no DRM call.
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let logind = FakeLogind::start(&bus, Keeping::default());
-    let (code, said) = refused_on(&bus.address, &["--device", "/dev/null"]);
+    let (code, said) = refused_on(bus.address(), &["--device", "/dev/null"]);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("<3>the DRM device refused to "), "{said}");
     let calls = logind.calls();

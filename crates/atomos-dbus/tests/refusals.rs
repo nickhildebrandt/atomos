@@ -539,7 +539,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
 }
 
 #[test]
-fn a_peer_that_resets_the_connection_is_said_as_the_socket_failed() {
+fn a_peer_that_resets_the_connection_ends_it() {
     let fake = Fake::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
@@ -560,19 +560,12 @@ fn a_peer_that_resets_the_connection_is_said_as_the_socket_failed() {
     let signal = Message::signal("/a", "org.atomos.Test", "Unread").expect("a signal");
     connection.send(&signal, PATIENCE).expect("sent");
     fake.ended();
+    // The reset the kernel says is the bus's end, as its end of file is.
     let reset = connection.receive(PATIENCE).expect_err("reset");
-    assert!(
-        matches!(&reset, Error::Socket(errno)
-            if std::io::Error::from(*errno).kind() == ErrorKind::ConnectionReset),
-        "{reset:?}"
-    );
-    // And a send fails the same way: nobody is at the other end.
+    assert!(matches!(reset, Error::Closed), "{reset:?}");
+    // And a send, the broken pipe: nobody is at the other end.
     let gone = connection.send(&signal, PATIENCE).expect_err("gone");
-    assert!(
-        matches!(&gone, Error::Socket(errno)
-            if std::io::Error::from(*errno).kind() == ErrorKind::BrokenPipe),
-        "{gone:?}"
-    );
+    assert!(matches!(gone, Error::Closed), "{gone:?}");
 }
 
 #[test]
