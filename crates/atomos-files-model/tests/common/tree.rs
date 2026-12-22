@@ -15,11 +15,44 @@ use atomos_files_model::operation::TEMPORARY_PREFIX;
 use proptest::prelude::{Just, Strategy, any};
 
 /// A directory of the test's own (§5d rule 31).
-pub(crate) fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("files-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+pub(crate) fn scratch() -> Scratch {
+    Scratch(
+        tempfile::Builder::new()
+            .prefix("files-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    )
+}
+
+/// A directory of a test's own, removed once dropped whatever its folders'
+/// permission bits, and however the test ended: a folder a test closed to
+/// its owner is opened again first, so that no test leaves a tree behind
+/// that its owner cannot remove.
+pub(crate) struct Scratch(pub(crate) tempfile::TempDir);
+
+impl Scratch {
+    /// Where the directory is.
+    pub(crate) fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        opened(self.0.path());
+    }
+}
+
+/// Opens `folder` and every folder below it to its owner, each before it is
+/// read: a folder closed to listing is listed once opened. What cannot be
+/// opened is left to the removal, which says nothing of it either.
+fn opened(folder: &Path) {
+    let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            opened(&entry.path());
+        }
+    }
 }
 
 /// What a test's failure says of an error: all of it.
@@ -187,7 +220,8 @@ pub(crate) fn temporaries(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Makes every folder under `root`, and `root`, writable for its owner, so
-/// that the directory of the test can be removed.
+/// that a test reads and changes again what it closed; its removal opens
+/// them itself ([`Scratch`]).
 pub(crate) fn writable(root: &Path) {
     let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
     for (path, shot) in snapshot(root) {

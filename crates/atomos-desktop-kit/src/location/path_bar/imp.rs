@@ -41,6 +41,10 @@ pub struct PathBar {
     /// What is searched: empty unless the mode is the search.
     #[property(get, set = Self::set_query, explicit_notify)]
     pub(super) query: RefCell<String>,
+    /// Whether the bar itself sets its search entry's text: GTK replaces a
+    /// text by deleting it, and says the empty text searched for at once,
+    /// which is then no one's typing.
+    pub(super) showing_query: Cell<bool>,
     /// What the bar shows.
     #[property(get, set = Self::set_mode, explicit_notify, builder(Mode::Path))]
     pub(super) mode: Cell<Mode>,
@@ -75,6 +79,7 @@ impl Default for PathBar {
             location: RefCell::new("/".to_owned()),
             typed_location: RefCell::default(),
             query: RefCell::default(),
+            showing_query: Cell::new(false),
             mode: Cell::default(),
             stack: TemplateChild::default(),
             scroller: TemplateChild::default(),
@@ -165,10 +170,16 @@ impl ObjectImpl for PathBar {
             }
         ));
         self.location_entry.add_controller(escape);
+        // What is typed is searched for; what the bar shows of a query set
+        // from outside is not typed.
         self.search_entry.connect_search_changed(glib::clone!(
             #[weak]
             bar,
-            move |entry| bar.set_query(entry.text())
+            move |entry| {
+                if !bar.imp().showing_query.get() {
+                    bar.set_query(entry.text());
+                }
+            }
         ));
         self.search_entry.connect_stop_search(glib::clone!(
             #[weak]
@@ -256,10 +267,15 @@ impl PathBar {
         let typed = self.search_entry.text() == query;
         self.query.replace(query);
         // Typed, the entry holds it already, and is not told again; set
-        // from outside, it is shown, the query already the entry's.
+        // from outside, it is shown, the query already the entry's. GTK
+        // replaces a text in two steps, its deletion said at once and the
+        // new text 150 ms later: the first would end the bar's query while
+        // the app's kept the new one, and the bar and its entry disagree.
         if !typed {
             let query = self.query.borrow().clone();
+            self.showing_query.set(true);
             self.search_entry.set_text(&query);
+            self.showing_query.set(false);
         }
         self.obj().notify_query();
     }

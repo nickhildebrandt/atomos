@@ -369,6 +369,10 @@ fn search() {
         .unwrap_or_else(|| panic!("no hit"));
     assert_eq!(item.location(), many.to_string_lossy());
     browser.set_query("nothing-is-called-so");
+    // The bar holds the query it was given in place of the last one: one
+    // left empty kept a new place from clearing the search entry, whose
+    // delayed search-changed then searched again.
+    assert_eq!(bar(&window).query(), "nothing-is-called-so");
     // The same query asked again is no new search.
     browser.set_query("nothing-is-called-so");
     until("the search finds nothing", || {

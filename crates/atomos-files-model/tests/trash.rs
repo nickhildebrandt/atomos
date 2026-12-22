@@ -29,7 +29,7 @@ use atomos_files_model::trash::{
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
-use common::tree::{Node, lay_out, said, scratch, shot, snapshot, sure, writable};
+use common::tree::{Node, Scratch, lay_out, said, scratch, shot, snapshot, sure, writable};
 
 /// The time every test puts its files in the trash.
 fn when() -> DateTime {
@@ -38,7 +38,7 @@ fn when() -> DateTime {
 
 /// A data folder of the test's own with `nodes` under `home/`, and its
 /// trash.
-fn home(nodes: &[(&str, Node)]) -> (tempfile::TempDir, Trash) {
+fn home(nodes: &[(&str, Node)]) -> (Scratch, Trash) {
     let root = scratch();
     let laid: Vec<(String, Node)> = nodes
         .iter()
@@ -214,7 +214,6 @@ fn what_cannot_be_put_in_the_trash_is_refused() {
         fs::read_dir(trash.info()).map(Iterator::count).ok(),
         Some(0)
     );
-    writable(root.path());
 }
 
 #[test]
@@ -762,7 +761,6 @@ fn a_trash_that_cannot_be_written_says_so() {
         "{refused:?}"
     );
     assert!(b.file.exists() && b.info.exists());
-    writable(root.path());
 }
 
 #[test]
