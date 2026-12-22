@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The system in its slot (decisions 0061, 0067, 0098, 0133, 0141): a bit
+//! flipped and repaired by the parity, a system spoiled past it and
+//! refused, and a newer version pushed into the other slot -- started and
+//! marked good on every disk layout, or fallen back from.
+
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use crate::acceptance::building::enrolled_firmware;
+use crate::acceptance::slots::{
+    Laying, Started, Update, fell_back_after_three_tries, pushed_started_and_marked_good,
+    until_said, updated, with_its_system_spoiled,
+};
+
+#[test]
+fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
+    // Decision 0061, stage 3: one bit of the system's first block -- the
+    // squashfs's superblock, read as the root is mounted -- flipped on the
+    // disk. dm-verity finds the block does not hash to the tree, the parity
+    // on the verity partition repairs it, and the kernel says so; the
+    // machine starts, and every claim holds, the root's among them.
+    let at = workspace("flipped-bit");
+    let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    assert!(
+        said.contains("verity-fec") && said.contains("corrected"),
+        "the kernel did not say it repaired the block:\n{}",
+        tail(&said)
+    );
+    every_claim_it_makes_about_itself(&said, &[], 10);
+}
+
+#[test]
+fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
+    // Decision 0061, stage 3: every byte of the system changed, past what
+    // two roots of parity repair -- each codeword wrong in every byte. Under
+    // the policy the table is loaded with -- dm-verity's own, no restart and
+    // no panic -- a block that is neither the tree's nor repairable is an
+    // I/O error: the root is never mounted, and the init says why and stops,
+    // at the rescue shell a test image asks for.
+    let at = workspace("spoiled-system");
+    let disk = with_its_system_spoiled(&at, |system| {
+        for byte in system.iter_mut() {
+            *byte ^= 0xff;
+        }
+    });
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until_any(
+        &["A rescue shell was asked for", "TESTD summary"],
+        Timeout::Boot.duration(),
+    ));
+    assert!(
+        !said.contains("TESTD summary"),
+        "a spoiled system was started:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("is corrupted"),
+        "dm-verity did not refuse the block:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("cannot start this system")
+            && said.contains("while: mounting the root filesystem"),
+        "the init did not say what it could not do:\n{}",
+        tail(&said)
+    );
+}
+
+#[test]
+fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
+    // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
+    // `atomos publish`, written, started by systemd-boot after the restart,
+    // marked good, kept -- and the publication waits for it.
+    pushed_started_and_marked_good(
+        &workspace("slot-update"),
+        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+    );
+}
+
+#[test]
+fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good() {
+    // Decision 0133: an update is unaffected by the disk's sectors -- the
+    // daemon reads the table in the disk's own, writes the free slot through
+    // its partition and its ESP through the kernel's FAT -- on a disk laid
+    // out in 4096-byte sectors and presented to the machine in them.
+    pushed_started_and_marked_good(
+        &workspace("slot-update-4kn"),
+        (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
+    );
+}
+
+#[test]
+fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_good() {
+    // Decision 0141, M8.28: the virtual machine's disk as `atomos installer
+    // write` writes it from the build -- installed -- started, and a newer
+    // version pushed onto it, started after the restart and marked good.
+    pushed_started_and_marked_good(
+        &workspace("vm-disk-update"),
+        (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
+    );
+}
+
+#[test]
+fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good() {
+    // Decisions 0133 and 0141: the same on the disk the installer laid out
+    // in 4096-byte sectors, presented to the machine in them.
+    pushed_started_and_marked_good(
+        &workspace("vm-disk-update-4kn"),
+        (
+            atomos_image::sector::Size::Bytes4096,
+            Laying::ByTheInstaller,
+        ),
+    );
+}
+
+#[test]
+fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
+    // Decisions 0061, 0067 and 0098, stage 3: a version spoiled past its
+    // parity, its record holding it, pushed; each start fails, and PID 1
+    // starts the machine again itself after a minute -- as a machine does,
+    // the rescue shell a test image asks for not started on trial: after
+    // three, the version before, kept, and the publication says it fell
+    // back.
+    let at = workspace("slot-fallback");
+    let update = updated(&at, Update::Spoiled);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
+    fell_back_after_three_tries(&update, &machine);
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(!published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped fell back to {}", update.before)),
+        "{publication}"
+    );
+}

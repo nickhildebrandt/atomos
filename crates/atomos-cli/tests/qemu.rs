@@ -64,6 +64,16 @@ mod asked;
 #[path = "qemu/rollback.rs"]
 mod rollback;
 
+// The vm target: a disk the installer writes, in each format and sector
+// size, started by a hypervisor (decision 0141).
+#[path = "qemu/vm_target.rs"]
+mod vm_target;
+// The system in its slot: a flipped bit repaired, a spoiled system refused,
+// a pushed version started and marked good or fallen back from (decisions
+// 0061, 0098).
+#[path = "qemu/slotted.rs"]
+mod slotted;
+
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
@@ -81,9 +91,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_provider_simulator::Proof;
-use atomos_qemu::machine::{self, Bus, Card, Display, Handed, Network};
+use atomos_qemu::machine::{self, Card, Display, Handed, Network};
 use atomos_testkit::qemu::{
-    self, Machine, NETWORK_CARD, bench, booted_from, card, credential, described, enclosing, plain,
+    self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
     user_network, workspace,
 };
 use atomos_testkit::served::Served;
@@ -138,10 +148,7 @@ use acceptance::projects::{
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
 use acceptance::settings::the_settings_show_the_sound_card;
-use acceptance::slots::{
-    Laying, Started, Update, fell_back_after_three_tries, on_the_esp,
-    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
-};
+use acceptance::slots::on_the_esp;
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
@@ -151,9 +158,7 @@ use acceptance::vaulted::{
     vaulted_office,
 };
 use acceptance::vm::{
-    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
-    broken_again, changed_in_its_project, empty_disk, filesystem, in_its_project, root_logs_in,
-    smartd_watches_both, the_watchdog_is_kept, written_in_each_format_and_booted,
+    alone_in_a_project, assembled, broken_again, changed_in_its_project, root_logs_in,
 };
 use common::fixtures::edited;
 
@@ -227,153 +232,6 @@ fn a_configuration_becomes_a_machine_that_starts() {
     }
     every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
     nothing_failed_to_start(&said);
-}
-
-// --- the vm target -------------------------------------------------------
-
-#[test]
-fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
-    // The vm target end to end (Q-070, Q-071, decision 0141): the
-    // configuration is built, the installer writes its disk from the build
-    // into one qcow2 file, and a hypervisor with nothing but that file on a
-    // virtio disk starts it -- firmware, partition table, ESP, UKI, kernel,
-    // systemd -- and the machine answers its own claims, including its
-    // console.
-    let at = workspace("built-vm");
-    // The runner as it ships, and two filesystems somebody else made for it,
-    // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
-    // btrfs one by its label. And a kiosk on its console, in text, with no
-    // display server (Q-113).
-    let configuration = at.join("runner.atomos.yaml");
-    in_its_project(&at, VM_CONFIGURATION);
-    std::fs::write(
-        &configuration,
-        format!(
-            "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
-             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
-             packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
-             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
-            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
-        ),
-    )
-    .expect("a writable configuration");
-    let cache = filesystem(
-        &at,
-        "cache.img",
-        &["/usr/sbin/mkfs.ext4", "-q", "-U", CACHE_UUID],
-    );
-    let scratch = at.join("scratch.root");
-    std::fs::create_dir_all(scratch.join("builds")).expect("a subvolume's directory");
-    let scratch = filesystem(
-        &at,
-        "scratch.img",
-        &[
-            "/usr/sbin/mkfs.btrfs",
-            "-q",
-            "-L",
-            "scratch",
-            "-r",
-            &scratch.display().to_string(),
-            "-u",
-            "rw:builds",
-        ],
-    );
-    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with a db key, and started on firmware that
-    // enrols it.
-    signing_keys(&at.join("keys"));
-    let disk = build_from(&at, &configuration.display().to_string());
-    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
-    let file = at.join("runner.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
-
-    let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
-    let beside = [
-        qemu::beside(&cache, Bus::Virtio, 0),
-        qemu::beside(&scratch, Bus::Virtio, 1),
-        qemu::beside(&sata, Bus::Sata, 2),
-        qemu::beside(&nvme, Bus::Nvme, 3),
-    ];
-    // On a bench, which systemd takes for hardware: what runs on real
-    // hardware alone runs, and is asked (V5).
-    let mut machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            identity: bench(&at),
-            disks: [vec![booted_from(&started_from(&at))], beside.to_vec()].concat(),
-            ..described(&at)
-        },
-    );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-
-    it_handed_over(&said);
-    smartd_watches_both(&said);
-    the_watchdog_is_kept(&said);
-    assert!(
-        said.contains("vda: vda1 vda2"),
-        "the kernel did not find the ESP and the pool's partition:\n{}",
-        tail(&said)
-    );
-    // Asked, and answered: not only claims that did not fail.
-    for claim in ANSWERED_ON_ITS_DISK {
-        assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
-    // The pool created on the partition the installer marked as its member,
-    // at this first start (Q-370), and nothing failed to start: every mount was
-    // made, the pool's and both filesystems somebody else made.
-    created_on_its_member(&said, "data", &file, "/dev/vda");
-    nothing_failed_to_start(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-
-    // Booted once more, made to break what it claims (Q-230): the
-    // filesystems somebody else made, the kiosk on its console.
-    broken_again(
-        &file,
-        machine::Machine {
-            memory: machine::mebibytes(2048),
-            disks: beside.to_vec(),
-            ..described(&at)
-        },
-        &at,
-    );
-}
-
-#[test]
-fn a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots() {
-    // Decision 0141, M8.28: the disk a hypervisor takes, written by `atomos
-    // installer write` from the build in each format -- qcow2, vmdk, vhd,
-    // raw -- told by the file's ending, in the 512-byte sectors a hypervisor
-    // presents a disk in unless told otherwise; each read back by QEMU, and
-    // a machine started from each.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats"),
-        atomos_image::sector::Size::Bytes512,
-    );
-}
-
-#[test]
-fn a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots() {
-    // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
-    // (`--sector-size 4096`) for a hypervisor told to present the disk in
-    // them, and presented so.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats-4kn"),
-        atomos_image::sector::Size::Bytes4096,
-    );
 }
 
 // --- a desktop session --------------------------------------------------------
@@ -2243,147 +2101,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     );
 }
 
-// --- the system in its slot, a bit flipped ----------------------------------
-
-#[test]
-fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
-    // Decision 0061, stage 3: one bit of the system's first block -- the
-    // squashfs's superblock, read as the root is mounted -- flipped on the
-    // disk. dm-verity finds the block does not hash to the tree, the parity
-    // on the verity partition repairs it, and the kernel says so; the
-    // machine starts, and every claim holds, the root's among them.
-    let at = workspace("flipped-bit");
-    let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            disks: vec![booted_from(&disk)],
-            ..described(&at)
-        },
-    );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    assert!(
-        said.contains("verity-fec") && said.contains("corrected"),
-        "the kernel did not say it repaired the block:\n{}",
-        tail(&said)
-    );
-    every_claim_it_makes_about_itself(&said, &[], 10);
-}
-
-#[test]
-fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
-    // Decision 0061, stage 3: every byte of the system changed, past what
-    // two roots of parity repair -- each codeword wrong in every byte. Under
-    // the policy the table is loaded with -- dm-verity's own, no restart and
-    // no panic -- a block that is neither the tree's nor repairable is an
-    // I/O error: the root is never mounted, and the init says why and stops,
-    // at the rescue shell a test image asks for.
-    let at = workspace("spoiled-system");
-    let disk = with_its_system_spoiled(&at, |system| {
-        for byte in system.iter_mut() {
-            *byte ^= 0xff;
-        }
-    });
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            disks: vec![booted_from(&disk)],
-            ..described(&at)
-        },
-    );
-    let said = plain(&machine.until_any(
-        &["A rescue shell was asked for", "TESTD summary"],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        !said.contains("TESTD summary"),
-        "a spoiled system was started:\n{}",
-        tail(&said)
-    );
-    assert!(
-        said.contains("is corrupted"),
-        "dm-verity did not refuse the block:\n{}",
-        tail(&said)
-    );
-    assert!(
-        said.contains("cannot start this system")
-            && said.contains("while: mounting the root filesystem"),
-        "the init did not say what it could not do:\n{}",
-        tail(&said)
-    );
-}
-
-#[test]
-fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
-    // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
-    // `atomos publish`, written, started by systemd-boot after the restart,
-    // marked good, kept -- and the publication waits for it.
-    pushed_started_and_marked_good(
-        &workspace("slot-update"),
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
-    );
-}
-
-#[test]
-fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good() {
-    // Decision 0133: an update is unaffected by the disk's sectors -- the
-    // daemon reads the table in the disk's own, writes the free slot through
-    // its partition and its ESP through the kernel's FAT -- on a disk laid
-    // out in 4096-byte sectors and presented to the machine in them.
-    pushed_started_and_marked_good(
-        &workspace("slot-update-4kn"),
-        (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
-    );
-}
-
-#[test]
-fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_good() {
-    // Decision 0141, M8.28: the virtual machine's disk as `atomos installer
-    // write` writes it from the build -- installed -- started, and a newer
-    // version pushed onto it, started after the restart and marked good.
-    pushed_started_and_marked_good(
-        &workspace("vm-disk-update"),
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
-    );
-}
-
-#[test]
-fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good() {
-    // Decisions 0133 and 0141: the same on the disk the installer laid out
-    // in 4096-byte sectors, presented to the machine in them.
-    pushed_started_and_marked_good(
-        &workspace("vm-disk-update-4kn"),
-        (
-            atomos_image::sector::Size::Bytes4096,
-            Laying::ByTheInstaller,
-        ),
-    );
-}
-
-#[test]
-fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
-    // Decisions 0061, 0067 and 0098, stage 3: a version spoiled past its
-    // parity, its record holding it, pushed; each start fails, and PID 1
-    // starts the machine again itself after a minute -- as a machine does,
-    // the rescue shell a test image asks for not started on trial: after
-    // three, the version before, kept, and the publication says it fell
-    // back.
-    let at = workspace("slot-fallback");
-    let update = updated(&at, Update::Spoiled);
-    let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    let publishing = update.publishing(port);
-    fell_back_after_three_tries(&update, &machine);
-    let (published, publication) = publishing.ended(Timeout::Scenario);
-    assert!(!published, "{publication}");
-    assert!(
-        publication.contains(&format!("flipped fell back to {}", update.before)),
-        "{publication}"
-    );
-}
+// --- the flagship, broken ----------------------------------------------------
 
 #[test]
 fn every_claim_the_flagship_makes_fails_when_broken() {
