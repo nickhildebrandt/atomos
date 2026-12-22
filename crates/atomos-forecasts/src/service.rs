@@ -5,18 +5,20 @@
 //! Every call is answered for the user whose program made it, by the
 //! number the kernel gives its socket's peer.
 //!
-//! - **A forecast is told to the users who asked for it.** `Held` gives
-//!   the forecast held for the cell -- however old within
-//!   [`crate::cache::OLDEST`] -- only to a user whose program asked for it
-//!   with `Forecast`; to any other it is `NotHeld`, so that no user learns
-//!   which places, and when, another asked for. Who asked is known in
-//!   memory -- read from the cells' files at the start and kept in step
-//!   with every write of one -- so that `Held` for a user who did not ask
-//!   opens no file and writes nothing: neither its answer, nor its time,
-//!   nor any trace on the disk tells whether anyone else asked. `Held`
-//!   never fetches, counts like `Forecast` against the caller's cells of
-//!   the hour, and takes no lock a request or a write holds: it reads a
-//!   file a request replaces whole.
+//! - **Each person's forecasts are its own** (decision 0206, as amended on
+//!   2026-12-22). A call reads and writes what is held for its caller's
+//!   user and nothing else ([`crate::cache`]); a request in flight is
+//!   shared only by the calls of one user for one cell, and a cell's wait
+//!   after a failure is the user's who asked. So no answer, and no time an
+//!   answer takes, depends on what another person asked for: a cell
+//!   another person fetched a minute ago is fetched again for the caller,
+//!   as if nobody had. What is shared is the network's: MET's request to
+//!   wait, which names no cell, and the bound of the hour's requests.
+//! - **`Held` gives the forecast held for the caller**, however old within
+//!   the day after the caller last asked for it ([`crate::cache::HELD_FOR`]),
+//!   and never fetches, counts or writes anything: it reads one file of
+//!   the caller's, which a request replaces whole, and takes no lock a
+//!   request or a write holds.
 //! - **`Forecast` fetches only once the one held expired**: never before
 //!   its lifetime is over -- `Expires` less MET's `Date` (RFC 9111,
 //!   4.2.1), counted from when it came by the machine's clock, so that a
@@ -29,41 +31,42 @@
 //!   than it can be -- a forecast expiring later than the longest lifetime
 //!   from now, a wait or a pause of MET's ending later than the longest one
 //!   begun now, a cell counted after now -- is taken as over.
-//! - **A cell whose request failed is not asked again at once**: after a
-//!   failure of the network or a status MET should not answer, [`SHORTEST`],
-//!   doubled with each failure in a row up to [`LIFETIME`]; after an answer
-//!   that is no forecast, its own lifetime. Kept in the state, so that a
-//!   start of the service does not lift it.
+//! - **A user's cell whose request failed is not asked again at once**:
+//!   after a failure of the network or a status MET should not answer,
+//!   [`SHORTEST`], doubled with each failure in a row up to [`LIFETIME`];
+//!   after an answer that is no forecast, its own lifetime. Kept in the
+//!   state, so that a start of the service does not lift it.
 //! - **MET's requests to wait are kept**: a 429 stops every request for
 //!   [`THROTTLED_FOR`], a 403 for [`REFUSED_FOR`], in the same state.
-//! - **At most [`CELLS_AN_HOUR`] distinct cells are asked of MET in a
-//!   rolling hour**, and at most [`CELLS_A_USER_AN_HOUR`] distinct cells
-//!   given to one user, from MET or from what is held: one more is
+//! - **At most [`CELLS_AN_HOUR`] cells are asked of MET in a rolling
+//!   hour**, each user's counted apart, and at most
+//!   [`CELLS_A_USER_AN_HOUR`] distinct cells for one user: one more is
 //!   `TooMany`, so that no program on the machine makes the service a
-//!   scanner of MET's grid, or of what others asked. A cell is counted
-//!   before the request is made.
+//!   scanner of MET's grid, nor one user exhausts the others' share. A
+//!   cell is counted before the request is made.
 //! - **The limits fail closed.** The state they are judged by is in
 //!   memory, read at the start; the file keeps it for the next start. A
 //!   change of it a call makes before it asks MET is kept before MET is
 //!   asked, and where it cannot be kept the call is `Unavailable` with the
-//!   cause `state`. A start that finds the state kept unreadable gives no
-//!   cell and asks MET nothing for an hour -- the longest the hour's lists
-//!   and MET's longest pause remember -- and keeps that, so that no start
-//!   until then lifts it; never a state of nothing. `Held`'s counts are
-//!   kept with the next write, at the latest at the end of the run.
-//! - **Concurrent calls for one cell make one request**: the first asks;
-//!   the others wait for it to land and are then answered from what it
-//!   left.
-//! - A failure with a forecast the caller asked for held answers with the
-//!   held one, whose `expires` in the past says it is not current; with
-//!   none, it is `Unavailable` with its cause. A 203 -- MET's product
-//!   deprecated -- is read and said to the journal once a day.
+//!   cause `state`. A start that finds the state kept unreadable asks MET
+//!   nothing for an hour -- the longest the hour's list and MET's longest
+//!   pause remember -- and keeps that, so that no start until then lifts
+//!   it; never a state of nothing. What is held is answered all the same.
+//! - **Concurrent calls of one user for one cell make one request**: the
+//!   first asks; the others wait for it to land and are then answered from
+//!   what it left.
+//! - A failure with a forecast held for the caller answers with it, whose
+//!   `expires` in the past says it is not current; with none, it is
+//!   `Unavailable` with its cause. A 203 -- MET's product deprecated -- is
+//!   read and said to the journal once a day.
 //!
 //! Each fetch's outcome is said to the journal with its status, and with
 //! no cell and no user, so that the journal is no history of the places
-//! asked for; a cell's file that cannot be read or written is said with
-//! its path, which names the cell, as a failure of the disk an operator is
-//! to find.
+//! asked for. A file of the cache that cannot be read or written is said
+//! by its role and the kind of the fault alone -- "a person's forecast
+//! could not be read or written: permission denied" -- as the cache's
+//! error carries nothing else ([`crate::cache::Error`]): no line can name
+//! the file, and so neither the user nor the cell its name holds.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -72,13 +75,13 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_varlink::message::Reply;
 
-use crate::cache::{Asker, CELLS, Kept, Store};
+use crate::cache::{Kept, Store};
 use crate::cell::Cell;
 use crate::fetch::{Fetch, Fetched, Fetcher};
 use crate::forecast::Forecast;
 use crate::interface::{self, Cause, Request};
 use crate::journal::Journal;
-use crate::state::{Asked, Backoff, State, Wait};
+use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 use crate::time::{http_date, since_1970};
 
 /// How long a forecast is current where MET gives no `Expires`, in
@@ -101,10 +104,11 @@ pub const THROTTLED_FOR: i64 = 600;
 /// How long no request is made after a 403, in seconds.
 pub const REFUSED_FOR: i64 = 3_600;
 
-/// The most distinct cells asked of MET in a rolling hour.
+/// The most cells asked of MET in a rolling hour, each user's counted
+/// apart: two users asking for one cell are two.
 pub const CELLS_AN_HOUR: usize = 60;
 
-/// The most distinct cells given to one user in a rolling hour.
+/// The most distinct cells asked of MET for one user in a rolling hour.
 pub const CELLS_A_USER_AN_HOUR: usize = 40;
 
 /// An hour, in seconds.
@@ -143,11 +147,11 @@ pub fn lifetime(expires: Option<&str>, date: Option<&str>, now: i64) -> i64 {
 pub enum Answer {
     /// A forecast.
     Forecast(Forecast),
-    /// Nothing held for the cell that may be told to the caller.
+    /// Nothing held for the caller of the cell.
     NotHeld,
     /// Nothing held, and nothing fetched, for a cause.
     Unavailable(Cause),
-    /// No more cells fetched this hour, or given to the caller.
+    /// No more cells fetched this hour, or for the caller.
     TooMany,
 }
 
@@ -164,20 +168,24 @@ impl Answer {
     }
 }
 
-/// One request for a cell in flight: those waiting for it hold it too.
+/// What a request in flight is for: a user, and a cell.
+type Route = (u32, Cell);
+
+/// One request for a user's cell in flight: those waiting for it hold it
+/// too.
 #[derive(Debug)]
 struct Flight;
 
-/// A cell boarded: the one call that may ask MET for it and write its
-/// file, until this is dropped.
+/// A user's cell boarded: the one call that may ask MET for it and write
+/// its file, until this is dropped.
 struct Boarded<'a> {
     service: &'a Service,
-    cell: Cell,
+    route: Route,
 }
 
 impl Drop for Boarded<'_> {
     fn drop(&mut self) {
-        self.service.flights().remove(&self.cell);
+        self.service.flights().remove(&self.route);
         self.service.landed.notify_all();
     }
 }
@@ -191,8 +199,6 @@ struct Memory {
     state: State,
     /// Whether the state changed since it was last kept.
     unkept: bool,
-    /// The users each cell's file names, as its last write left them.
-    askers: BTreeMap<Cell, Vec<Asker>>,
 }
 
 /// The service.
@@ -201,15 +207,15 @@ pub struct Service {
     fetcher: Fetcher,
     clock: Clock,
     journal: Journal,
-    /// The requests in flight, by cell: held for a moment at a time,
-    /// never while a file is written.
-    flights: Mutex<BTreeMap<Cell, Arc<Flight>>>,
+    /// The requests in flight, by user and cell: held for a moment at a
+    /// time, never while a file is written.
+    flights: Mutex<BTreeMap<Route, Arc<Flight>>>,
     /// Told whenever a request landed.
     landed: Condvar,
-    /// The state and who asked for each cell.
+    /// The state.
     memory: Mutex<Memory>,
     /// The lock the state is changed and written under: one write at a
-    /// time, in the order of the changes, never one a `Held` waits for.
+    /// time, in the order of the changes.
     keeping: Mutex<()>,
 }
 
@@ -248,13 +254,12 @@ fn waited(failures: u32) -> i64 {
 
 impl Service {
     /// A service of `cache`, asking `fetcher`, by `clock`, saying what it
-    /// does in `journal`, started: what is kept of the users who asked cut
-    /// to what is still needed at the clock's moment -- the cells' askers
-    /// no longer named ([`crate::cache::ASKED_FOR`]) and the state's lists
-    /// of the hour past dropped -- and the state and who asked for each
-    /// cell read into memory. So nothing of a user outlives its need by
-    /// more than the time between two starts, which the hourly timer
-    /// bounds.
+    /// does in `journal`, started: what is held cut to what is still
+    /// needed at the clock's moment -- each person's forecasts asked a day
+    /// ago or longer taken away ([`crate::cache::Cache::sweep`]) and the
+    /// state's list of the hour past dropped -- and the state read into
+    /// memory. So nothing of a person outlives its need by more than the
+    /// time between two starts, which the hourly timer bounds.
     #[must_use]
     pub fn new(
         cache: impl Store + 'static,
@@ -276,49 +281,50 @@ impl Service {
         service
     }
 
-    /// The start's sweep, and the state and the askers read into memory: a
-    /// state that does not read closes the service for an hour.
+    /// The start's sweep, and the state read into memory: a state that
+    /// does not read closes the way to MET for an hour.
     fn started(&self) {
         let now = (self.clock)();
-        let askers = match self.cache.forget(now) {
+        match self.cache.sweep(now) {
             Ok(swept) => {
-                if swept.forgotten > 0 {
+                if swept.taken > 0 {
                     self.journal.say(
                         Priority::Info,
                         format!(
-                            "users who last asked a day ago or longer were forgotten: {} files \
-                             written again",
-                            swept.forgotten
+                            "forecasts last asked a day ago or longer were taken away: {} files",
+                            swept.taken
+                        ),
+                    );
+                }
+                if swept.gone > 0 {
+                    self.journal.say(
+                        Priority::Info,
+                        format!(
+                            "the forecasts of accounts the machine no longer has were taken away: \
+                             {} directories",
+                            swept.gone
                         ),
                     );
                 }
                 for error in swept.failed {
                     self.journal.say(
                         Priority::Error,
-                        format!("a file could not be swept: {}", said(&error)),
+                        format!("an entry of the cache could not be swept: {}", said(&error)),
                     );
                 }
-                swept.askers
             }
-            Err(error) => {
-                self.journal.say(
-                    Priority::Error,
-                    format!(
-                        "the users who asked could not be forgotten: {}",
-                        said(&error)
-                    ),
-                );
-                BTreeMap::new()
-            }
-        };
+            Err(error) => self.journal.say(
+                Priority::Error,
+                format!("the cache could not be swept: {}", said(&error)),
+            ),
+        }
         let (state, unkept) = match self.cache.state() {
             Ok(state) => (state, false),
             Err(error) => {
                 self.journal.say(
                     Priority::Error,
                     format!(
-                        "the state kept could not be read, so for an hour no cell is given and \
-                         MET is asked nothing: {}",
+                        "the state kept could not be read, so for an hour MET is asked nothing: {}",
                         said(&error)
                     ),
                 );
@@ -329,17 +335,13 @@ impl Service {
                 (closed, true)
             }
         };
-        *self.memory() = Memory {
-            state,
-            unkept,
-            askers,
-        };
+        *self.memory() = Memory { state, unkept };
         let _ = self.changed(now, |state| Self::pruned(state, now));
     }
 
-    /// The state kept where a change of it is not yet: what the end of a
-    /// run does, so that the counts of `Held`, which writes nothing of its
-    /// own, reach the next start.
+    /// The state kept where a change of it is not yet, as a write that
+    /// failed leaves it: what the end of a run does, so that the change
+    /// reaches the next start.
     pub fn stopped(&self) {
         let now = (self.clock)();
         let _ = self.changed(now, |_| ());
@@ -351,7 +353,7 @@ impl Service {
     }
 
     /// The lock of the requests in flight.
-    fn flights(&self) -> MutexGuard<'_, BTreeMap<Cell, Arc<Flight>>> {
+    fn flights(&self) -> MutexGuard<'_, BTreeMap<Route, Arc<Flight>>> {
         self.flights.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -363,30 +365,11 @@ impl Service {
         }
     }
 
-    /// The forecast held for `cell`, where `uid` asked for it: counted
-    /// against the cells `uid` is given in the hour, in memory, and asked
-    /// of the memory of who asked first, so that for a caller who did not
-    /// ask no file is opened and nothing is written.
+    /// The forecast held for `uid` of `cell`: read, and nothing else.
     fn held_for(&self, cell: &Cell, uid: u32) -> Answer {
-        let now = (self.clock)();
-        {
-            let mut memory = self.memory();
-            if let Err(refused) = self.given(&mut memory.state, cell, uid, now) {
-                return refused;
-            }
-            memory.unkept = true;
-            let named = memory.askers.get(cell).is_some_and(|askers| {
-                askers
-                    .iter()
-                    .any(|asker| asker.uid == uid && asker.named(now))
-            });
-            if !named {
-                return Answer::NotHeld;
-            }
-        }
-        match self.cache.peek(cell, now) {
-            Ok(Some(kept)) if kept.asked_by(uid, now) => Answer::Forecast(kept.forecast),
-            Ok(_) => Answer::NotHeld,
+        match self.cache.held(uid, cell, (self.clock)()) {
+            Ok(Some(kept)) => Answer::Forecast(kept.forecast),
+            Ok(None) => Answer::NotHeld,
             Err(error) => {
                 self.journal.say(
                     Priority::Warning,
@@ -397,12 +380,13 @@ impl Service {
         }
     }
 
-    /// `cell` boarded, once no other call has it.
-    fn boarded(&self, cell: &Cell) -> Boarded<'_> {
+    /// `uid`'s `cell` boarded, once no other call of `uid`'s has it.
+    fn boarded(&self, uid: u32, cell: &Cell) -> Boarded<'_> {
+        let route = (uid, *cell);
         let mut flights = self.flights();
-        while let Some(flight) = flights.get(cell).cloned() {
+        while let Some(flight) = flights.get(&route).cloned() {
             while flights
-                .get(cell)
+                .get(&route)
                 .is_some_and(|boarded| Arc::ptr_eq(boarded, &flight))
             {
                 flights = self
@@ -411,18 +395,18 @@ impl Service {
                     .unwrap_or_else(PoisonError::into_inner);
             }
         }
-        flights.insert(*cell, Arc::new(Flight));
+        flights.insert(route, Arc::new(Flight));
         Boarded {
             service: self,
-            cell: *cell,
+            route,
         }
     }
 
-    /// The forecast held for `cell` at `now`: none where a file does not
-    /// read, which is said. Where none is, nobody is known to have asked
-    /// for it.
-    fn held(&self, cell: &Cell, now: i64) -> Option<Kept> {
-        let held = self.cache.held(cell, now).unwrap_or_else(|error| {
+    /// The forecast held for `uid` of `cell` at `now`, as `Forecast` reads
+    /// it, and when `uid` last asked for it: none where a file does not
+    /// read, which is said.
+    fn own(&self, uid: u32, cell: &Cell, now: i64) -> Option<(Kept, i64)> {
+        self.cache.forecast(uid, cell, now).unwrap_or_else(|error| {
             self.journal.say(
                 Priority::Warning,
                 format!(
@@ -431,11 +415,7 @@ impl Service {
                 ),
             );
             None
-        });
-        if held.is_none() {
-            self.memory().askers.remove(cell);
-        }
-        held
+        })
     }
 
     /// `change` made to the state at `now`, and the state kept where it is
@@ -471,36 +451,50 @@ impl Service {
         (result, Ok(()))
     }
 
-    /// The forecast of `cell` for `uid`: the one held where it is current,
-    /// or a request's own.
+    /// The forecast of `cell` for `uid`: the one held for `uid` where it is
+    /// current, its file marked asked, or a request's own. The one held is
+    /// given without its file marked where MET cannot be asked, so that a
+    /// file's day begins anew only with a request or within six hours of
+    /// one, which bounds the files held by the requests the hour allows.
+    /// Its file is marked only where it was last marked at least
+    /// [`SHORTEST`] before -- or after, by a clock since set back -- so
+    /// that a caller asking in a loop writes nothing: the day it is kept
+    /// for ends less than a minute early. A caller of no account is
+    /// `TooMany`, and nothing is written: nothing held could keep its
+    /// requests to MET's `Expires`, so its share of them is none.
     fn forecast(&self, cell: &Cell, uid: u32) -> Answer {
-        let _boarded = self.boarded(cell);
+        if !self.cache.holds(uid) {
+            self.journal.say(
+                Priority::Notice,
+                "not fetched, as its caller has no account of the machine's",
+            );
+            return Answer::TooMany;
+        }
+        let _boarded = self.boarded(uid, cell);
         let now = (self.clock)();
-        let held = self.held(cell, now);
-        if let Some(mut kept) = held.clone()
+        let (held, asked) = self.own(uid, cell, now).unzip();
+        let own = held
+            .as_ref()
+            .map(|kept| Answer::Forecast(kept.forecast.clone()));
+        if let Some(kept) = &held
             && current(kept.forecast.expires, now)
         {
-            if !kept.asked_by(uid, now) {
-                let (given, kept) = self.changed(now, |state| self.given(state, cell, uid, now));
-                if let Err(refused) = kept.and(given) {
-                    return refused;
-                }
+            let marked_lately =
+                asked.is_some_and(|asked| now.abs_diff(asked) < SHORTEST.unsigned_abs());
+            if !marked_lately && let Err(error) = self.cache.asked(uid, cell, now) {
+                self.journal.say(
+                    Priority::Warning,
+                    format!(
+                        "the forecast held could not be marked asked: {}",
+                        said(&error)
+                    ),
+                );
             }
-            // Named anew, and written, only once its last ask is a minute
-            // old, so that a caller asking in a loop writes nothing.
-            if !kept.asked_within(uid, now, SHORTEST) {
-                kept.ask(uid, now);
-                self.kept(cell, &kept, now);
-            }
-            return Answer::Forecast(kept.forecast);
+            return Answer::Forecast(kept.forecast.clone());
         }
-        let theirs = held
-            .as_ref()
-            .filter(|kept| kept.asked_by(uid, now))
-            .map(|kept| Answer::Forecast(kept.forecast.clone()));
         let (fetching, kept) = self.changed(now, |state| self.fetching(state, cell, uid, now));
         if let Err(refused) = kept.and(fetching) {
-            return theirs.unwrap_or(refused);
+            return own.unwrap_or(refused);
         }
         let fetch = self.fetcher.fetch(
             cell,
@@ -508,19 +502,18 @@ impl Service {
             now,
         );
         self.settled(cell, uid, held, fetch)
-            .unwrap_or_else(|refused| theirs.unwrap_or(refused))
+            .unwrap_or_else(|refused| own.unwrap_or(refused))
     }
 
-    /// The hour's lists and the waits an hour past at `now` dropped.
+    /// The hour's list and the waits an hour past at `now` dropped.
     ///
-    /// A moment kept further ahead of `now` than it can be -- a cell given
+    /// A moment kept further ahead of `now` than it can be -- a cell asked
     /// after now, a wait or MET's pause ending later than the longest one
     /// begun now would -- is of a clock since set back, and is dropped, so
     /// that a step of the clock stretches nothing by its size.
     fn pruned(state: &mut State, now: i64) {
         let within_the_hour = |at: i64| (0..HOUR).contains(&now.saturating_sub(at));
-        state.fetched.retain(|(_, at)| within_the_hour(*at));
-        state.asked.retain(|asked| within_the_hour(asked.at));
+        state.fetched.retain(|asked| within_the_hour(asked.at));
         state.waits.retain(|wait| {
             now.saturating_sub(wait.until) < HOUR
                 && wait.until.saturating_sub(now) <= LONGEST_LIFETIME
@@ -539,41 +532,58 @@ impl Service {
         }
     }
 
-    /// Whether `cell` may be given to `uid` at `now`, counted in `state`
-    /// where it may: `TooMany` where `uid` was given its
-    /// [`CELLS_A_USER_AN_HOUR`] other cells this hour, or the hour's list
-    /// is full; `Unavailable` with the cause `state` in the hour after a
-    /// start found no state that reads.
-    fn given(&self, state: &mut State, cell: &Cell, uid: u32, now: i64) -> Result<(), Answer> {
+    /// Whether `cell` may be asked of MET for `uid` at `now`, counted in
+    /// `state` where it may: `Unavailable` in the hour after a start found
+    /// no state that reads, while MET asks to wait, or while `uid`'s last
+    /// failure of the cell does; `TooMany` where `uid` was asked
+    /// [`CELLS_A_USER_AN_HOUR`] other cells this hour, or the machine
+    /// [`CELLS_AN_HOUR`].
+    fn fetching(&self, state: &mut State, cell: &Cell, uid: u32, now: i64) -> Result<(), Answer> {
         Self::pruned(state, now);
         if state.closed_until.is_some() {
             return Err(Answer::Unavailable(Cause::State));
         }
+        if let Some(backoff) = state.backoff
+            && now < backoff.until
+        {
+            return Err(Answer::Unavailable(cause_of(backoff.status)));
+        }
+        if let Some(wait) = state
+            .waits
+            .iter()
+            .find(|wait| wait.cell == *cell && wait.uid == uid)
+            && now < wait.until
+        {
+            return Err(Answer::Unavailable(wait.cause));
+        }
         let listed = state
-            .asked
+            .fetched
             .iter()
             .position(|asked| asked.cell == *cell && asked.uid == uid);
         if let Some(index) = listed {
-            state.asked.remove(index);
-        } else if state.asked.iter().filter(|asked| asked.uid == uid).count()
+            state.fetched.remove(index);
+        } else if state
+            .fetched
+            .iter()
+            .filter(|asked| asked.uid == uid)
+            .count()
             >= CELLS_A_USER_AN_HOUR
         {
             self.journal.say(
                 Priority::Notice,
                 format!(
-                    "not given, as its caller was given {CELLS_A_USER_AN_HOUR} cells \
-                     this hour"
+                    "not fetched, as {CELLS_A_USER_AN_HOUR} cells were for its caller this hour"
                 ),
             );
             return Err(Answer::TooMany);
-        } else if state.asked.len() >= CELLS {
+        } else if state.fetched.len() >= CELLS_AN_HOUR {
             self.journal.say(
                 Priority::Notice,
-                format!("not given, as {CELLS} cells were given to callers this hour"),
+                format!("not fetched, as {CELLS_AN_HOUR} cells were this hour"),
             );
             return Err(Answer::TooMany);
         }
-        state.asked.push(Asked {
+        state.fetched.push(Asked {
             cell: *cell,
             uid,
             at: now,
@@ -581,43 +591,9 @@ impl Service {
         Ok(())
     }
 
-    /// Whether `cell` may be asked of MET for `uid` at `now`, counted in
-    /// `state` where it may: `TooMany` past the caller's or the hour's
-    /// bound, `Unavailable` while MET or the cell's last failure asks to
-    /// wait. The cell is given to the caller -- counted against its
-    /// [`CELLS_A_USER_AN_HOUR`] -- before its wait is told, so that a wait,
-    /// which says that someone asked the cell, is told for no more cells
-    /// than a user is given in an hour (decision 0206, point 4).
-    fn fetching(&self, state: &mut State, cell: &Cell, uid: u32, now: i64) -> Result<(), Answer> {
-        self.given(state, cell, uid, now)?;
-        if let Some(backoff) = state.backoff
-            && now < backoff.until
-        {
-            return Err(Answer::Unavailable(cause_of(backoff.status)));
-        }
-        if let Some(wait) = state.waits.iter().find(|wait| wait.cell == *cell)
-            && now < wait.until
-        {
-            return Err(Answer::Unavailable(wait.cause));
-        }
-        let listed = state.fetched.iter().position(|(asked, _)| asked == cell);
-        if listed.is_none() && state.fetched.len() >= CELLS_AN_HOUR {
-            self.journal.say(
-                Priority::Notice,
-                format!("not fetched, as {CELLS_AN_HOUR} cells were this hour"),
-            );
-            return Err(Answer::TooMany);
-        }
-        if let Some(index) = listed {
-            state.fetched.remove(index);
-        }
-        state.fetched.push((*cell, now));
-        Ok(())
-    }
-
-    /// What `fetch`, MET's answer for `cell` asked by `uid`, is answered
-    /// with -- `held` what was held before -- kept, and said: a failure is
-    /// the answer to give where the caller has nothing of its own held.
+    /// What `fetch`, MET's answer for `cell` asked for `uid`, is answered
+    /// with -- `held` what was held for `uid` before -- kept, and said: a
+    /// failure is the answer to give where the caller has nothing held.
     fn settled(
         &self,
         cell: &Cell,
@@ -643,17 +619,15 @@ impl Service {
                     Priority::Info,
                     format!("MET answered {status}, a forecast current for {lifetime} s"),
                 );
-                let mut kept = Kept {
+                let kept = Kept {
                     forecast: answer.forecast(cell, now, now + lifetime),
                     modified,
-                    askers: held.map_or_default(|held| held.askers),
                 };
-                kept.ask(uid, now);
-                Ok(self.renewed(cell, kept, now))
+                Ok(self.renewed(uid, cell, kept, now))
             }
             Ok(Fetched::Unchanged) => {
                 let Some(mut kept) = held else {
-                    let wait = self.waiting(cell, Cause::Malformed, lifetime, now);
+                    let wait = self.waiting(uid, cell, Cause::Malformed, lifetime, now);
                     self.journal.say(
                         Priority::Warning,
                         format!(
@@ -665,12 +639,11 @@ impl Service {
                 };
                 kept.forecast.expires = now + lifetime;
                 kept.forecast.fetched = now;
-                kept.ask(uid, now);
                 self.journal.say(
                     Priority::Info,
                     format!("MET answered 304, the forecast held current for {lifetime} s"),
                 );
-                Ok(self.renewed(cell, kept, now))
+                Ok(self.renewed(uid, cell, kept, now))
             }
             Ok(Fetched::Throttled) => {
                 self.backed_off(429, THROTTLED_FOR, now);
@@ -682,7 +655,7 @@ impl Service {
             }
             Err(error) => {
                 let cause = error.cause();
-                let wait = self.waiting(cell, cause, lifetime, now);
+                let wait = self.waiting(uid, cell, cause, lifetime, now);
                 self.journal.say(
                     Priority::Warning,
                     format!(
@@ -696,32 +669,47 @@ impl Service {
         }
     }
 
-    /// `kept`, MET's forecast for `cell` as of `now`, held, and the cell's
-    /// wait after a failure lifted: the answer it is.
-    fn renewed(&self, cell: &Cell, kept: Kept, now: i64) -> Answer {
-        self.kept(cell, &kept, now);
-        let _ = self.changed(now, |state| state.waits.retain(|wait| wait.cell != *cell));
+    /// `kept`, MET's forecast for `cell` as of `now`, held for `uid`, and
+    /// `uid`'s wait of the cell after a failure lifted: the answer it is.
+    fn renewed(&self, uid: u32, cell: &Cell, kept: Kept, now: i64) -> Answer {
+        if let Err(error) = self.cache.keep(uid, cell, &kept, now) {
+            self.journal.say(
+                Priority::Error,
+                format!("the forecast could not be kept: {}", said(&error)),
+            );
+        }
+        let _ = self.changed(now, |state| {
+            state
+                .waits
+                .retain(|wait| wait.cell != *cell || wait.uid != uid);
+        });
         Answer::Forecast(kept.forecast)
     }
 
-    /// `cell` not asked again for a while after a failure for `cause` at
-    /// `now`, its answer current for `lifetime`: how long, in seconds.
-    fn waiting(&self, cell: &Cell, cause: Cause, lifetime: i64, now: i64) -> i64 {
+    /// `uid`'s `cell` not asked again for a while after a failure for
+    /// `cause` at `now`, its answer current for `lifetime`: how long, in
+    /// seconds.
+    fn waiting(&self, uid: u32, cell: &Cell, cause: Cause, lifetime: i64, now: i64) -> i64 {
         let (seconds, _) = self.changed(now, |state| {
+            let of = |wait: &Wait| wait.cell == *cell && wait.uid == uid;
             let failures = state
                 .waits
                 .iter()
-                .find(|wait| wait.cell == *cell)
+                .find(|wait| of(wait))
                 .map_or(0, |wait| wait.failures);
-            state.waits.retain(|wait| wait.cell != *cell);
+            state.waits.retain(|wait| !of(wait));
             let (failures, seconds) = if cause == Cause::Network {
                 let failures = failures.saturating_add(1);
                 (failures, waited(failures))
             } else {
                 (failures, lifetime)
             };
-            // Full, the wait that ends soonest of the others makes room.
-            if state.waits.len() >= CELLS
+            // Never full while the hour's bound holds -- a wait lives at
+            // most seven hours after its request, and the hour allows 60
+            // requests (`the_waits_of_seven_hours_of_requests_fit`) -- and
+            // full, the wait that ends soonest of the others makes room, so
+            // that the state stays one that reads.
+            if state.waits.len() >= ENTRIES
                 && let Some(soonest) =
                     (0..state.waits.len()).min_by_key(|index| (state.waits[*index].until, *index))
             {
@@ -729,6 +717,7 @@ impl Service {
             }
             state.waits.push(Wait {
                 cell: *cell,
+                uid,
                 until: now + seconds,
                 failures,
                 cause,
@@ -736,20 +725,6 @@ impl Service {
             seconds
         });
         seconds
-    }
-
-    /// `kept` held for `cell`, and who asked for it known as its file now
-    /// names them, or why not said.
-    fn kept(&self, cell: &Cell, kept: &Kept, now: i64) {
-        match self.cache.keep(cell, kept, now) {
-            Ok(()) => {
-                self.memory().askers.insert(*cell, kept.askers.clone());
-            }
-            Err(error) => self.journal.say(
-                Priority::Error,
-                format!("the forecast could not be kept: {}", said(&error)),
-            ),
-        }
     }
 
     /// No request for `seconds` after MET answered `status`, kept and said.
@@ -796,16 +771,17 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Answer, CELLS_A_USER_AN_HOUR, LIFETIME, LONGEST_LIFETIME, REFUSED_FOR, SHORTEST, Service,
+        Answer, CELLS_AN_HOUR, HOUR, LIFETIME, LONGEST_LIFETIME, REFUSED_FOR, SHORTEST, Service,
         lifetime, waited,
     };
-    use crate::cache::{CELLS, Cache};
+    use crate::accounts::Accounts;
+    use crate::cache::Cache;
     use crate::cell::Cell;
     use crate::fetch::{Fetch, Fetched, Fetcher, configuration};
     use crate::forecast::Forecast;
     use crate::interface::{Cause, Request};
     use crate::journal::Journal;
-    use crate::state::{Asked, Backoff, State, Wait};
+    use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 
     /// A moment of the tests', in seconds since 1970.
     const NOW: i64 = 1_797_816_664;
@@ -839,7 +815,10 @@ mod tests {
     /// [`NOW`].
     fn service(directory: &std::path::Path, fetcher: Fetcher, said: &Said) -> Service {
         Service::new(
-            Cache::new(directory.to_owned()),
+            Cache::new(
+                directory.to_owned(),
+                Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+            ),
             fetcher,
             Arc::new(|| NOW),
             Journal::new(said.clone()),
@@ -881,13 +860,17 @@ mod tests {
             "<4>atomos-forecasts: MET answered 304, unchanged, and nothing was \
              held; it is asked again in 1800 s\n"
         );
-        let state = Cache::new(directory.path().to_owned())
-            .state()
-            .expect("the state");
+        let state = Cache::new(
+            directory.path().to_owned(),
+            Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+        )
+        .state()
+        .expect("the state");
         assert_eq!(
             state.waits,
             [Wait {
                 cell: oslo(),
+                uid: 1_000,
                 until: NOW + LIFETIME,
                 failures: 0,
                 cause: Cause::Malformed,
@@ -901,28 +884,23 @@ mod tests {
         let said = Said::default();
         let gone = directory.path().join("gone");
         let unswept = service(&gone, nowhere(), &said);
-        assert!(
-            said.lines().starts_with(&format!(
-                "<3>atomos-forecasts: the users who asked could not be forgotten: {} could not be \
-                 read or written",
-                gone.display()
-            )),
-            "{}",
-            said.lines()
+        assert_eq!(
+            said.lines(),
+            "<3>atomos-forecasts: the cache could not be swept: the cache directory could not \
+             be read or written: entity not found\n"
         );
         assert_eq!(
             unswept.answer(Request::Held(oslo()), 1_000),
             Answer::NotHeld
         );
-        // A file it cannot sweep is said, and the rest is swept.
+        // An entry it cannot sweep is said, and the rest is swept.
         let said = Said::default();
-        std::fs::create_dir(directory.path().join("0.30,0.00.json")).expect("a directory");
+        std::fs::create_dir(directory.path().join(".state.json.partial")).expect("a directory");
         let _ = service(directory.path(), nowhere(), &said);
-        assert!(
-            said.lines()
-                .starts_with("<3>atomos-forecasts: a file could not be swept: "),
-            "{}",
-            said.lines()
+        assert_eq!(
+            said.lines(),
+            "<3>atomos-forecasts: an entry of the cache could not be swept: a file being \
+             written could not be read or written: is a directory\n"
         );
     }
 
@@ -1006,54 +984,72 @@ mod tests {
     }
 
     #[test]
-    fn the_hour_s_list_of_cells_given_is_bounded_and_past_it_too_many() {
+    fn the_hour_s_list_of_cells_asked_is_bounded_and_past_it_too_many() {
         let directory = tempfile::tempdir().expect("a directory");
         let said = Said::default();
         let service = service(directory.path(), nowhere(), &said);
-        // Seven users, each given cells below their own bound: the list
-        // full.
+        // Two users, each asked for thirty cells: the hour's list full.
         let mut state = State {
-            asked: (0..CELLS)
+            fetched: (0..CELLS_AN_HOUR)
                 .map(|index| Asked {
-                    cell: cell(index % CELLS_A_USER_AN_HOUR),
-                    uid: u32::try_from(index / CELLS_A_USER_AN_HOUR).expect("a user"),
+                    cell: cell(index % 30),
+                    uid: u32::try_from(index / 30).expect("a user"),
                     at: NOW,
                 })
                 .collect(),
             ..State::default()
         };
         assert_eq!(
-            service.given(&mut state, &oslo(), 99, NOW),
+            service.fetching(&mut state, &oslo(), 99, NOW),
             Err(Answer::TooMany)
         );
-        assert_eq!(state.asked.len(), CELLS);
+        assert_eq!(state.fetched.len(), CELLS_AN_HOUR);
         assert_eq!(
             said.lines(),
-            "<5>atomos-forecasts: not given, as 256 cells were given to callers \
-             this hour\n"
+            "<5>atomos-forecasts: not fetched, as 60 cells were this hour\n"
         );
-        // A cell given before is given again, its moment the latest.
-        assert_eq!(service.given(&mut state, &cell(0), 0, NOW + 1), Ok(()));
-        assert_eq!(state.asked.len(), CELLS);
+        // A user's cell asked before is asked again, its moment the
+        // latest; another user's is not the user's.
+        assert_eq!(service.fetching(&mut state, &cell(0), 0, NOW + 1), Ok(()));
+        assert_eq!(state.fetched.len(), CELLS_AN_HOUR);
         assert_eq!(
-            state.asked.last(),
+            state.fetched.last(),
             Some(&Asked {
                 cell: cell(0),
                 uid: 0,
                 at: NOW + 1
             })
         );
+        assert_eq!(
+            service.fetching(&mut state, &cell(0), 2, NOW + 1),
+            Err(Answer::TooMany)
+        );
+    }
+
+    #[test]
+    fn the_waits_of_seven_hours_of_requests_fit() {
+        // A wait ends at most the longest lifetime after its request, and
+        // is kept an hour after it ends: seven hours of the hour's
+        // requests, each its own user's cell, fit in the state's list, so
+        // that no person's wait is ever taken for another's.
+        let hours = usize::try_from((LONGEST_LIFETIME + HOUR) / HOUR).expect("hours");
+        assert_eq!(hours, 7);
+        assert!(CELLS_AN_HOUR * hours <= ENTRIES);
     }
 
     #[test]
     fn waits_past_the_bound_lose_the_soonest_over() {
         let directory = tempfile::tempdir().expect("a directory");
         let said = Said::default();
-        let cache = Cache::new(directory.path().to_owned());
+        let cache = Cache::new(
+            directory.path().to_owned(),
+            Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+        );
         let full = State {
-            waits: (0..CELLS)
+            waits: (0..ENTRIES)
                 .map(|index| Wait {
                     cell: cell(index),
+                    uid: 1_000,
                     until: NOW + 100 + i64::try_from(index).expect("a count"),
                     failures: 1,
                     cause: Cause::Network,
@@ -1063,18 +1059,32 @@ mod tests {
         };
         cache.keep_state(&full, NOW).expect("kept");
         let service = service(directory.path(), nowhere(), &said);
-        assert_eq!(service.waiting(&oslo(), Cause::Network, LIFETIME, NOW), 60);
+        assert_eq!(
+            service.waiting(2_000, &oslo(), Cause::Network, LIFETIME, NOW),
+            60
+        );
         let waits = cache.state().expect("the state").waits;
-        assert_eq!(waits.len(), CELLS);
+        assert_eq!(waits.len(), ENTRIES);
         // The first, which ended soonest, is gone; the new one is last.
         assert!(waits.iter().all(|wait| wait.cell != cell(0)));
-        assert_eq!(waits.last().map(|wait| wait.cell), Some(oslo()));
-        // A second failure of the same cell doubles its wait.
-        assert_eq!(service.waiting(&oslo(), Cause::Network, LIFETIME, NOW), 120);
+        assert_eq!(
+            waits.last().map(|wait| (wait.uid, wait.cell)),
+            Some((2_000, oslo()))
+        );
+        // A second failure of the same user's cell doubles its wait; the
+        // same cell's first failure for another user does not.
+        assert_eq!(
+            service.waiting(2_000, &oslo(), Cause::Network, LIFETIME, NOW),
+            120
+        );
+        assert_eq!(
+            service.waiting(3_000, &oslo(), Cause::Network, LIFETIME, NOW),
+            60
+        );
     }
 
     #[test]
-    fn calls_for_one_cell_at_once_make_one_request_and_each_is_answered_from_it() {
+    fn calls_of_one_user_for_one_cell_at_once_make_one_request_and_another_user_s_its_own() {
         let published = Published::start();
         let path = "/weatherapi/locationforecast/2.0/complete";
         published.publish(
@@ -1100,21 +1110,25 @@ mod tests {
             .and_then(|(_, port)| port.parse::<u16>().ok())
             .expect("a port");
         let holding = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        // Eight callers, four of each of two users.
+        let users = [1_000, 2_000];
         let callers: Vec<_> = (0..8)
-            .map(|_| {
+            .map(|index| {
                 let service = Arc::clone(&service);
-                std::thread::spawn(move || service.answer(Request::Forecast(oslo()), 1_000))
+                let uid = users[index % 2];
+                std::thread::spawn(move || service.answer(Request::Forecast(oslo()), uid))
             })
             .collect();
-        // The map holds the flight once, and each caller waiting once more.
-        let waiting = || {
+        // The map holds each user's flight once, and each caller waiting
+        // for it once more.
+        let waiting = |uid: u32| {
             service
                 .flights()
-                .get(&oslo())
+                .get(&(uid, oslo()))
                 .map_or(0, |flight| Arc::strong_count(flight) - 1)
         };
         let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-        while waiting() < 7 {
+        while users.iter().any(|uid| waiting(*uid) < 3) {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the callers never waited"
@@ -1128,9 +1142,10 @@ mod tests {
                 Answer::Unavailable(Cause::Network)
             );
         }
-        // One request: those that waited found the cell's wait after it.
-        assert_eq!(published.heard().len(), 1);
-        assert_eq!(waiting(), 0);
+        // One request a user: those that waited found their user's wait
+        // after it, and no user's caller was answered from the other's.
+        assert_eq!(published.heard().len(), 2);
+        assert!(users.iter().all(|uid| waiting(*uid) == 0));
         assert!(service.flights().is_empty());
     }
 }

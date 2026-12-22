@@ -2,8 +2,9 @@
 
 //! The state the forecast service keeps beside its forecasts, as
 //! `atomos-forecasts` reads it back (§7: every parser boundary; decision
-//! 0206): MET's last request to wait, the cells asked this hour, each a
-//! cell's centre, and when a deprecation was said.
+//! 0206): MET's last request to wait, the cells asked of MET this hour and
+//! each person's waits after a failure, each a cell's centre with its
+//! user's number, and when a deprecation was said.
 //!
 //! What reads is written again and reads back as itself.
 

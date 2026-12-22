@@ -63,6 +63,10 @@ pub struct Heard {
     pub conditional: bool,
     /// The status it was answered with.
     pub status: u16,
+    /// Whether its connection resumed a session the publisher gave an
+    /// earlier one -- which it offers every client, as a server of the
+    /// policy's does -- rather than agreeing a key anew.
+    pub resumed: bool,
 }
 
 /// The years of NVD's feeds [`Published::feeds`] publishes.
@@ -429,6 +433,7 @@ fn serving(
                 path: request.path,
                 conditional: request.validators.is_some(),
                 status,
+                resumed: tls.resumed(),
             });
             let _ = tls.write_all(&answer);
             tls.close();
@@ -439,6 +444,7 @@ fn serving(
                 path: line.to_owned(),
                 conditional: false,
                 status: 0,
+                resumed: false,
             });
         },
     );

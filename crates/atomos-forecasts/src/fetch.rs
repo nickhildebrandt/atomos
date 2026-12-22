@@ -147,10 +147,19 @@ pub struct Head {
 
 /// What every agent the fetcher asks with is configured with: HTTPS alone,
 /// IPv4 alone, no redirect, a status read here rather than an error of the
-/// client's, and the whole fetch within [`DEADLINE`].
+/// client's, the whole fetch within [`DEADLINE`], and no connection kept
+/// for the next fetch -- a connection left warm by one person's request
+/// would answer another person's sooner, and so tell that someone asked a
+/// moment before (decision 0206, as amended on 2026-12-22). Keeping none
+/// costs nothing measurable (measurement 0190). Nor is a TLS session
+/// resumed: atomos's client hands no session it was given to a connection
+/// after it (atomos-cryptography's `Stream::resumed` says so), so each
+/// fetch's handshake agrees its key anew, and MET cannot link one person's
+/// connection to another's by the ticket it issued.
 #[must_use]
 pub fn configuration() -> atomos_https::Configuration {
     ureq::Agent::config_builder()
+        .max_idle_connections(0)
         .https_only(true)
         .ip_family(ureq::config::IpFamily::Ipv4Only)
         .max_redirects(0)
@@ -336,6 +345,13 @@ mod tests {
         assert_eq!(configured.max_redirects(), 0);
         assert!(!configured.http_status_as_error());
         assert_eq!(LARGEST_TRANSFER, 1 << 20);
+    }
+
+    #[test]
+    fn no_connection_is_kept_for_another_fetch() {
+        // The pool keeps no idle connection: each fetch opens its own, so
+        // that none is sooner for another person's having come before.
+        assert_eq!(configuration().build().max_idle_connections(), 0);
     }
 
     #[test]
