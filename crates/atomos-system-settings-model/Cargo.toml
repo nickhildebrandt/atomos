@@ -13,14 +13,13 @@ description = "The Settings' model, without a screen: GNOME Settings' panels, th
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The search's folding, the desktop's one (decision 0205).
+atomos-matching = { workspace = true }
 # A service's state as its Varlink interface sends it, read into the
 # model's own types (decision 0136: a Varlink message is a JSON object).
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-# Unicode's compatibility decomposition, which the search folds a panel's
-# name with, as GNOME Settings folds it (`cc_util_normalize_casefold_and_unaccent`).
-unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).

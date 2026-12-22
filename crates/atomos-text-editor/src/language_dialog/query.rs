@@ -10,14 +10,37 @@
 //! identifier and its name, both lowered: "c sharp" finds "C#"'s row by
 //! its name "c sharp", and "py 3" finds "python3". A `*` the person types
 //! is any run of characters and a `?` any one, as GLib's patterns read
-//! them.
+//! them. Here the text and the row are folded by the desktop's one folding
+//! ([`atomos_matching::folded`], decision 0205) where upstream lowers
+//! them, so that case and accents are aside alike, and a `?` stands for
+//! one character of the folding. Only the ASCII `*` and `?` and white
+//! space typed are a pattern's own -- any white space, as the desktop's
+//! one matching splits words, the ideographic space an input method types
+//! too, where upstream turns the ASCII space alone into a run: the text
+//! is split at them before the runs between are folded, so that a
+//! full-width `\u{FF1F}` or `\u{FF0A}`, and the spacing diaeresis
+//! `\u{A8}`, whose folding is a space, are characters to find.
 
-/// A search of the rows: the lowered pattern, or nothing, which keeps
+use atomos_matching::folded;
+
+/// A part of a pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Token {
+    /// Any run of characters, the empty run too: a `*` or white space
+    /// typed.
+    Run,
+    /// Any one character: a `?` typed.
+    One,
+    /// This character, of the folding of what was typed.
+    Character(char),
+}
+
+/// A search of the rows: the folded pattern, or nothing, which keeps
 /// every row.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Query {
-    /// The pattern's characters, `None` where the search is empty.
-    pattern: Option<Vec<char>>,
+    /// The pattern, `None` where the search is empty.
+    pattern: Option<Vec<Token>>,
 }
 
 impl Query {
@@ -27,45 +50,61 @@ impl Query {
         if text.is_empty() {
             return Self::default();
         }
-        let mut pattern = vec!['*'];
-        pattern.extend(
-            text.to_lowercase()
-                .chars()
-                .map(|character| if character == ' ' { '*' } else { character }),
-        );
-        pattern.push('*');
+        let mut pattern = vec![Token::Run];
+        let mut literal = String::new();
+        for character in text.chars() {
+            let wildcard = match character {
+                '?' => Token::One,
+                '*' => Token::Run,
+                _ if character.is_whitespace() => Token::Run,
+                _ => {
+                    literal.push(character);
+                    continue;
+                }
+            };
+            pattern.extend(folded(&literal).chars().map(Token::Character));
+            literal.clear();
+            pattern.push(wildcard);
+        }
+        pattern.extend(folded(&literal).chars().map(Token::Character));
+        pattern.push(Token::Run);
         Self {
             pattern: Some(pattern),
         }
     }
 
     /// Whether a row of `identifier` and `name` is kept: always where the
-    /// search is empty, else where either matches, compared lowered.
+    /// search is empty, else where either matches, compared folded.
     #[must_use]
     pub fn keeps(&self, identifier: &str, name: &str) -> bool {
         match &self.pattern {
             None => true,
             Some(pattern) => [identifier, name].iter().any(|text| {
-                let text: Vec<char> = text.to_lowercase().chars().collect();
+                let text: Vec<char> = folded(text).chars().collect();
                 matches(pattern, &text)
             }),
         }
     }
 }
 
-/// Whether `text` matches the GLib pattern `pattern`: `*` any run, `?` any
-/// one character, every other character itself. Iterative, with one point
-/// to return to, so that its time is bounded by the product of the lengths.
-fn matches(pattern: &[char], text: &[char]) -> bool {
+/// Whether `text` matches the GLib pattern `pattern`: a run any run, one
+/// any one character, every other character itself. Iterative, with one
+/// point to return to, so that its time is bounded by the product of the
+/// lengths.
+fn matches(pattern: &[Token], text: &[char]) -> bool {
     let (mut at, mut from) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while from < text.len() {
         match pattern.get(at) {
-            Some('*') => {
+            Some(Token::Run) => {
                 star = Some((at, from));
                 at += 1;
             }
-            Some(&expected) if expected == '?' || expected == text[from] => {
+            Some(Token::One) => {
+                at += 1;
+                from += 1;
+            }
+            Some(&Token::Character(expected)) if expected == text[from] => {
                 at += 1;
                 from += 1;
             }
@@ -79,11 +118,12 @@ fn matches(pattern: &[char], text: &[char]) -> bool {
             },
         }
     }
-    pattern[at..].iter().all(|character| *character == '*')
+    pattern[at..].iter().all(|token| *token == Token::Run)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Token::{Character, Run};
     use super::{Query, matches};
 
     #[test]
@@ -121,10 +161,46 @@ mod tests {
     }
 
     #[test]
+    fn the_rows_and_the_text_fold_by_the_desktops_one_folding() {
+        // Accents either way round, and the full case folding.
+        assert!(Query::new("a").keeps("x", "\u{c4}"));
+        assert!(Query::new("\u{e4}").keeps("x", "A"));
+        assert!(Query::new("strasse").keeps("x", "Stra\u{df}e"));
+        assert!(Query::new("cyrillic \u{ff08}").keeps("koi8-r", "Cyrillic (KOI8-R)"));
+        // A vowel sign of class 0 still tells words apart.
+        assert!(!Query::new("\u{915}\u{93E}").keeps("x", "\u{915}\u{93F}"));
+    }
+
+    #[test]
+    fn only_the_ascii_wildcards_typed_are_wildcards() {
+        // The full-width question mark and star fold to the ASCII ones,
+        // and are still characters to find.
+        assert!(!Query::new("c\u{FF1F}").keeps("cpp", "C++"));
+        assert!(Query::new("c\u{FF1F}").keeps("x", "C?"));
+        assert!(!Query::new("c\u{FF0A}p").keeps("cpp", "C++"));
+        assert!(Query::new("c\u{FF0A}p").keeps("x", "c*p"));
+        // The spacing diaeresis folds to a space, which is no wildcard
+        // either: it finds a space alone.
+        assert!(!Query::new("py\u{A8}3").keeps("python3", "Python3"));
+        assert!(Query::new("py\u{A8}3").keeps("x", "Py 3"));
+    }
+
+    #[test]
+    fn any_white_space_typed_is_a_run() {
+        // The ideographic space an input method types, and an em space.
+        assert!(Query::new("py\u{3000}3").keeps("python3", "Python 3"));
+        assert!(Query::new("utf\u{2003}16").keeps("utf-16le", "Unicode (UTF-16LE)"));
+        assert!(Query::new("\u{3000}").keeps("c", "C"));
+    }
+
+    #[test]
     fn matching_backtracks_past_a_false_start() {
-        assert!(matches(&['*', 'a', 'b', '*'], &['a', 'a', 'b']));
-        assert!(!matches(&['a'], &['a', 'b']));
-        assert!(matches(&['*'], &[]));
-        assert!(!matches(&['a'], &[]));
+        assert!(matches(
+            &[Run, Character('a'), Character('b'), Run],
+            &['a', 'a', 'b']
+        ));
+        assert!(!matches(&[Character('a')], &['a', 'b']));
+        assert!(matches(&[Run], &[]));
+        assert!(!matches(&[Character('a')], &[]));
     }
 }

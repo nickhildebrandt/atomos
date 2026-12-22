@@ -236,8 +236,12 @@ dropped dialogs leave the catalogues with them.
   alignment of its header's title, only its text.
 - **F6** Upstream reads the search as a regular expression of its words,
   and falls back to an escaped one when it does not compile; the port
-  matches the words as text, case-folded, any word matching, so typing
-  `c++` or `(` searches for it.
+  matches the words as text, any word matching, so typing `c++` or `(`
+  searches for it; words are parted at any white space, the ideographic
+  space too, where upstream parts them at the ASCII space and the bar
+  alone; case and accents fold away by the desktop's one
+  folding (`atomos_matching::folded`, decision 0205), where upstream
+  lowers case alone (2026-12-22).
 - **F7** The actions are withheld for a process that is not the person's
   -- the action bar's buttons insensitive when one such process is among
   the selected -- rather than failing after the confirmation (upstream

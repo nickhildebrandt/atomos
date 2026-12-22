@@ -2304,7 +2304,9 @@ check_dependency_direction() {
         # crate (§3, decision 0204), a leaf: only the helper process that
         # runs it links it, and the model's tests (a development dependency).
         "atomos-giac:"
-        "atomos-calculator-model: atomos-gettext atomos-multiprecision"
+        # The Calculator's model: its history's search by the desktop's one
+        # matching (decision 0205).
+        "atomos-calculator-model: atomos-gettext atomos-matching atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The desktop's places, libgweather's table, its reader and its
         # search (decisions 0108 and 0206), the search by the desktop's one
@@ -2321,7 +2323,9 @@ check_dependency_direction() {
         # service belongs to.
         "atomos-weather-model: atomos-gettext atomos-matching atomos-places"
         "atomos-weather: atomos-weather-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-places atomos-varlink atomos-version"
-        "atomos-sound-recorder-model: atomos-gettext"
+        # The Sound Recorder: its search by the desktop's one matching
+        # (decision 0205).
+        "atomos-sound-recorder-model: atomos-gettext atomos-matching"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version atomos-error"
         # The Image Viewer's model (M22.27 extended by the editor research):
         # GTK-free, as every model is; a PNG's chunks walked by the one
@@ -2392,25 +2396,28 @@ check_dependency_direction() {
         # The System Monitor: the model reads the kernel's files under /proc
         # and the mount table through the one parser of each, and signals a
         # process through its pidfd, so it alone stands on the kernel's
-        # interface; the program on its model and the desktop kit, GPL as it
+        # interface; its search by the desktop's one matching (decision
+        # 0205); the program on its model and the desktop kit, GPL as it
         # ports GNOME System Monitor.
-        "atomos-system-monitor-model: atomos-gettext atomos-mounts atomos-syscall atomos-syscall-process"
+        "atomos-system-monitor-model: atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The Settings (decision 0217): the model on nothing of this project
-        # but the catalogues' leaf; the program on its model, the kit and the
+        # but the catalogues' leaf and the desktop's one matching, by which
+        # its search folds (decision 0205); the program on its model, the kit and the
         # same leaves, and on the Varlink message alone, which it speaks
         # with the system services that own its settings -- the power
         # service and the Network Manager -- over GIO's sockets on the main
         # loop.
-        "atomos-system-settings-model: atomos-gettext"
+        "atomos-system-settings-model: atomos-gettext atomos-matching"
         "atomos-system-settings: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-system-settings-model atomos-varlink atomos-version"
         # Files: the model on the kernel's interface, which its operations
         # write through, and on the helpers' launcher, which starts the one
         # helper it allows -- the thumbnailer, which decodes an image it
-        # must not trust (decision 0139); the helper on the model, whose
+        # must not trust (decision 0139), and on the desktop's one matching,
+        # by which its search folds (decision 0205); the helper on the model, whose
         # protocol it speaks, and on the confinement it lays; the program
         # GPL as it ports GNOME Files, on the desktop kit.
-        "atomos-files-model: atomos-confinement atomos-gettext atomos-mounts atomos-syscall atomos-syscall-process"
+        "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
         "atomos-files: atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The Console (roadmap M22.24): the model on nothing of this

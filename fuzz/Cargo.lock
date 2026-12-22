@@ -88,6 +88,7 @@ name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "atomos-multiprecision",
  "thiserror",
 ]
@@ -349,6 +350,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1055,6 +1057,7 @@ name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "thiserror",
 ]
 
@@ -1083,6 +1086,7 @@ name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1094,10 +1098,10 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "serde",
  "serde_json",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]

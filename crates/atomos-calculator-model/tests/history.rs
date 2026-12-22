@@ -145,6 +145,17 @@ fn a_search_folds_each_character_alone() {
     assert!(calculation.matches("\u{3c3}\u{3c3}"));
 }
 
+#[test]
+fn a_search_folds_case_and_accents_as_every_filter_of_the_desktop() {
+    let calculation = Calculation::new("Caf\u{e9}", "3");
+    assert!(calculation.matches("cafe"));
+    assert!(calculation.matches("CAF\u{c9}"));
+    assert!(Calculation::new("Cafe", "3").matches("caf\u{e9}"));
+    assert!(Calculation::new("2 \u{b5}m", "2e-6").matches("\u{3bc}m"));
+    assert!(calculation.matches("\u{301}"), "a mark alone keeps all");
+    assert!(!calculation.matches("tea"));
+}
+
 /// A calculation of a short equation and answer, of any characters.
 fn calculation() -> impl Strategy<Value = Calculation> {
     ("\\PC{0,8}", "\\PC{0,8}").prop_map(|(equation, answer)| Calculation::new(equation, answer))

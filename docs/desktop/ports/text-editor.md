@@ -87,8 +87,8 @@ per rules §4):
 | editor-preferences-dialog.c (798), .ui (243), editor-preferences-font.c, -radio.c, -row.c, -spin.c, -switch.c | preferences | `preferences` (`mod`, `imp`) | ported; the row helpers are replaced by libadwaita's rows bound to the settings |
 | editor-theme-selector.c (210), .ui | follow/light/dark selector in the menu | dropped | section 9 |
 | editor-properties.c (845), editor-properties-panel.c (223), .ui (220), editor-indent-model.c, editor-newline-model.c | the document properties panel and its ViewModel | `properties` (`mod`, `imp`, `panel`, `statistics`) | ported |
-| editor-language-dialog.c (447), .ui, editor-language-row.c, .ui | choose the syntax | `language_dialog` (`mod`, `imp`, `query`, `row`) | ported |
-| editor-encoding-dialog.c (338), .ui, editor-encoding-row.c, .ui, editor-encoding-model.c | choose the encoding to reopen in | `encoding_dialog` (`mod`, `imp`, `row`) | ported |
+| editor-language-dialog.c (447), .ui, editor-language-row.c, .ui | choose the syntax | `language_dialog` (`mod`, `imp`, `query`, `row`) | ported; the search's text and rows folded by the desktop's one folding (`atomos_matching::folded`, decision 0205) where upstream lowers them, the GLib pattern kept, its wildcards only the ASCII `*` and `?` and white space typed -- any white space a run, the ideographic space too (2026-12-22) |
+| editor-encoding-dialog.c (338), .ui, editor-encoding-row.c, .ui, editor-encoding-model.c | choose the encoding to reopen in | `encoding_dialog` (`mod`, `imp`, `row`) | ported; its search is the language dialog's `query`, folded alike (2026-12-22) |
 | editor-save-changes-dialog.c (391) | ask before closing unsaved documents | `save_changes` | ported; a draft is saved through the save dialog (item 28) |
 | editor-print-operation.c (360) | printing | `print` | ported |
 | editor-statusbar.c (318), .ui | the Vim command and mode bar | `statusbar` (`mod`, `imp`) | ported; shown only while Vim's keys are on, as upstream (`Window::bind_session`) |
