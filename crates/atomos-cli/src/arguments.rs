@@ -281,10 +281,11 @@ pub enum Command {
         /// working directory where none is named.
         config: Option<PathBuf>,
 
-        /// What to name the files, before their endings: one per format the
-        /// configuration names (`gw.efi`, `gw.qcow2`, `gw.img`), the record
-        /// and the bill of materials. Defaults to the configuration's `name`
-        /// here; an ending of one of its formats is taken off.
+        /// What to name the files, before their endings: the UKI (`gw.efi`),
+        /// the system and its verity partition (`gw.root.raw`,
+        /// `gw.root-verity.raw`), the boot loader (`gw.loader.efi`), the
+        /// record and the bill of materials. Defaults to the configuration's
+        /// `name` here; the UKI's ending is taken off.
         #[arg(long, short)]
         output: Option<PathBuf>,
 
@@ -447,8 +448,8 @@ pub enum Command {
     /// Test an image: boot it beside a machine on every one of its networks,
     /// and ask every claim it carries.
     ///
-    /// Any file a build wrote -- the UKI, or a disk in any of its formats --
-    /// built here or elsewhere: what is asked travels in the image. Or a
+    /// Any file a build or the installer wrote -- the UKI, or a virtual
+    /// machine's raw disk -- built here or elsewhere: what is asked travels in the image. Or a
     /// configuration, whose image is built first, as `atomos build` builds
     /// it, into the cache rather than beside it. The image is booted as the
     /// image made from it for a test: its root, its kernel, everything it
@@ -1499,10 +1500,10 @@ pub enum Medium {
     /// (M8.24), is to install the chosen machine from it; until Setup is
     /// built, the medium starts the chosen machine's system and installs
     /// nothing. A virtual machine is no machine a medium carries: named, its
-    /// own disk is written instead, into a file in the format its
-    /// hypervisor takes -- told by the file's ending, `.qcow2`, `.vmdk`,
-    /// `.vhd`, or `.img` or `.raw` -- laid out in the sectors the
-    /// hypervisor presents it in (decision 0141).
+    /// own disk is written instead, into a file named `.img` or `.raw`, as
+    /// the one sparse raw image every hypervisor imports, with the
+    /// descriptor VMware reads it through beside it (`.vmdk`) -- laid out in
+    /// the sectors the hypervisor presents it in (decision 0141, Q-427).
     /// Everything that would stop it is asked first: whether this is root,
     /// which a device needs, whether the device is a whole disk, large
     /// enough and in use by nothing. Then the disk is named -- its name,
@@ -1513,8 +1514,8 @@ pub enum Medium {
         /// `/dev/sdb`, never a partition of it nor a link to it -- or a file,
         /// which is made or written over: a file is laid out for a disk of
         /// exactly its size, so a stick is written by naming its device. A
-        /// virtual machine's disk goes into a file alone, of the ending of
-        /// its format.
+        /// virtual machine's disk goes into a file alone, named `.img` or
+        /// `.raw`.
         destination: PathBuf,
 
         /// The project, its directory, or one of its machines, whose project

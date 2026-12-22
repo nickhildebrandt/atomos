@@ -296,7 +296,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
             .join(", ")
     };
     match only {
-        // Said as both, since it is either: `first-image.qcow2` before the
+        // Said as both, since it is either: `first-image.img` before the
         // build that makes it was read as a machine, and only said so
         // (stage 3, 2026-12-17).
         Only::Called(name) if machines.is_empty() => anyhow::bail!(

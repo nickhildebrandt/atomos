@@ -8,7 +8,7 @@ disk in memory twice.
 
 The installer lays it out on every disk it writes: a virtual machine's disk,
 an ESP and the slots and -- where the configuration asks for them -- one
-partition per pool, in the format its hypervisor takes; an installed
+partition per pool, as the one raw image every hypervisor imports; an installed
 machine's disks; the project's medium
 ([the disks](disks.md)). One table serves them all, in the logical sectors
 of the disk it goes onto.

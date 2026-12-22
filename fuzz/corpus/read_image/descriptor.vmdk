@@ -1,0 +1,9 @@
+# Disk DescriptorFile
+version=1
+encoding="UTF-8"
+CID=0a1b2c3d
+parentCID=ffffffff
+createType="monolithicFlat"
+
+# Extent description
+RW 131072 FLAT "runner.img" 0

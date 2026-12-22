@@ -1113,7 +1113,7 @@ line carries is in the record ([decision 0061](decisions/0061-the-system-on-part
 from a slot. A build writes no disk, for an installation or a virtual
 machine: a disk is laid out by the installer, in the sectors of where it goes
 -- an installation's by [`atomos install`](#atomos-install-config---settings-file),
-a medium and a virtual machine's disk, in the format its hypervisor takes, by
+a medium and a virtual machine's disk, the one raw image every hypervisor imports, by
 [`atomos installer write`](#atomos-installer-write-destination-config)
 ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
 
@@ -1800,8 +1800,10 @@ built skipped, saying which. The report is written whether the test passed or
 not, whole or not at all.
 
 **The UKI a build wrote, or a disk the installer wrote**, on this machine or
-another: a virtual machine's disk in any of its four formats and either sector
-size ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
+another: a virtual machine's raw disk in either sector size
+([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md));
+its VMDK descriptor, which holds no disk, is refused, saying to hand over the
+raw file it names.
 What is asked travels in the image — its UKI carries the claims, its networks
 and what it expects of the world in sections of their own ([the
 UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
@@ -2306,7 +2308,7 @@ file standing for one
 ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 Q-324): every machine of the project whose target is an installation, on
 one medium. Named for one virtual machine, it writes that machine's disk
-into a file instead, in the format its hypervisor takes ([a virtual
+into a file instead, as the one raw image every hypervisor imports ([a virtual
 machine's disk](#a-virtual-machines-disk), [decision
 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)). Either
 is laid out for the disk it is written onto, never copied from an image laid
@@ -2321,12 +2323,12 @@ atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cac
 atomos build office/atomos.project.yaml
 sudo atomos installer write /dev/sdb office/atomos.project.yaml
 atomos installer write office-medium.img office --sector-size 4096
-atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
+atomos installer write runner.img examples/ci/runner.atomos.yaml --images build
 ```
 
 | Option | |
 | --- | --- |
-| `<destination>` | The disk, by the name the kernel gives it -- `/dev/sdb`, never a partition of it nor a link to it -- or a file, made or written over; a virtual machine's disk only a file, its ending naming the format |
+| `<destination>` | The disk, by the name the kernel gives it -- `/dev/sdb`, never a partition of it nor a link to it -- or a file, made or written over; a virtual machine's disk only a file, named `.img` or `.raw`, its descriptor written beside it |
 | `[config]` | The project, its directory, or one of its machines, whose project is meant -- but a virtual machine, which names its own disk; the project in the working directory where none is named |
 | `--images <dir>` | Where the machines' finished builds are, each `<machine>.efi` with its system and record beside it, as `atomos build` writes them; the working directory where none is named |
 | `--keys <dir>` | Where the project's db certificate is found; each machine's own keys, `atomos.project.keys/<machine>/`, where none is named |
@@ -2440,47 +2442,58 @@ A virtual machine is started by a hypervisor from a disk image it imports,
 and the installer writes that image, laid out for the hypervisor that starts
 it, from the machine's finished build
 ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
-A build writes no disk: what format and what sectors a hypervisor takes is
-known when the machine is delivered, not when it is built, and a second
-format is a second `write` of the same build, never a second build.
+A build writes no disk: what sectors a hypervisor takes is known when the
+machine is delivered, not when it is built, and a disk in other sectors is a
+second `write` of the same build, never a second build.
 
 ```text
 atomos build examples/ci/runner.atomos.yaml --output build/runner
-atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
-atomos installer write runner.vhd examples/ci/runner.atomos.yaml --images build
-atomos installer write runner-4k.qcow2 examples/ci/runner.atomos.yaml --images build --sector-size 4096
+atomos installer write runner.img examples/ci/runner.atomos.yaml --images build
+atomos installer write runner-4k.img examples/ci/runner.atomos.yaml --images build --sector-size 4096
 ```
 
 - **The machine named.** A virtual machine named alone -- by its file, or by
   its name in the project's directory -- is its disk, never a medium. A
   project whose machines are all virtual machines has no medium, and the
   command says to name one.
-- **The format, by the file's ending**, as a hypervisor's import tells it,
-  each written by atomos's own writer ([the disks](output/disks.md)):
+- **One image for every hypervisor** (Q-427, the owner's): the disk is
+  written as a raw disk, byte for byte, sparse -- each piece that holds
+  anything where it goes, the rest a hole the file system does not store --
+  into a file named `.img` or `.raw`, which QEMU, libvirt and Proxmox import
+  as it is ([the disks](output/disks.md#a-virtual-machines-disk)). Beside
+  it, under the same name ending `.vmdk`, the installer writes the flat
+  VMDK descriptor VMware reads the same file through: `runner.img` and
+  `runner.vmdk`, moved together. At the descriptor's place the installer
+  writes over only nothing, an empty file, or a descriptor whose extents
+  name this disk alone -- one an earlier write left; a descriptor of
+  another disk (a VMware machine's own `runner.vmdk` beside its
+  `runner-flat.vmdk`, or the one `runner.img` left where `runner.raw` would
+  put its own) and a file of anything else are refused, never written
+  over. No format of any one hypervisor's is written, and Hyper-V is not supported (Q-425). Any other name -- `.qcow2`,
+  `.vmdk`, `.vhd`, or none -- is refused before anything is read, naming the
+  decision and the name to write instead.
 
-  | Ending | Format | Taken by |
-  | --- | --- | --- |
-  | `.qcow2` | qcow2, version 3 | QEMU, libvirt, Proxmox |
-  | `.vmdk` | a stream-optimised VMDK | VMware, VirtualBox |
-  | `.vhd` | a fixed VHD | Hyper-V, Azure |
-  | `.img`, `.raw` | the disk byte for byte, sparse | every one of them |
+  | Hypervisor | Takes |
+  | --- | --- |
+  | QEMU, libvirt, Proxmox VE | `runner.img`, as it is (Proxmox: `qm disk import`) |
+  | VMware Workstation, Fusion | `runner.vmdk`, beside `runner.img` (not yet run on VMware: roadmap M11.7) |
+  | VMware vSphere | `runner.vmdk` and `runner.img` uploaded together, then `vmkfstools -i runner.vmdk -d thin` into the datastore (not yet run on VMware: roadmap M11.7) |
 
-  Any other ending is refused before anything is read, naming the endings;
-  a disk larger than its format describes -- a VHD's 2040 GiB -- before
-  anything is written.
 - **The sectors, by `--sector-size`.** 512 bytes where it is not given, as a
   hypervisor presents a virtual disk unless it is told otherwise; 4096 for a
   hypervisor told to present the disk in them -- QEMU's
-  `logical_block_size=4096`. None of the four formats records a logical
-  sector size: the hypervisor is told it apart from the file, and finds the
+  `logical_block_size=4096`. Neither file records a logical sector size:
+  the hypervisor is told it apart from the file, and finds the
   partition table only where it presents the sectors the disk is laid out
   in. One parametric path lays out both
   ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
 - **Into a file only.** A device is refused as the destination, before
   anything is written: a hypervisor imports a file. A file there is written
-  over; one of the build it is written from is refused. A medium, which is
-  a raw disk, is refused a file named for another format -- `.qcow2`,
-  `.vmdk`, `.vhd` -- which a hypervisor would read as no such disk.
+  over, and so is its descriptor; one of the build it is written from is
+  refused, and so is a descriptor's place that is a link or the disk's own
+  file under a second name. A medium, which is a raw disk, is refused a file
+  named for another format -- `.qcow2`, `.vmdk`, `.vhd`, `.vhdx`, `.vdi` --
+  which a hypervisor would read as no such disk.
 - **What the build is, is held** before a byte is written, as for a medium:
   the build in `--images`, `<machine>.efi` with its system, its boot loader
   and its record beside it, to its record, every file by its SHA-256, and
@@ -2497,20 +2510,20 @@ atomos installer write runner-4k.qcow2 examples/ci/runner.atomos.yaml --images b
   named by it in the list, empty, which the machine creates its pool on at
   its first start ([storage](modules/storage.md)). Whole, it is as large as a disk of
   atomos's is held to be ([decision 0099](decisions/0099-hardware-requirements-per-image.md)),
-  in whole mebibytes, as Azure takes a VHD of no other size, and the file
-  holds only what is written, wherever the format keeps holes.
-- **Read back** through the file it was written to, in its format: the UKI
-  its ESP holds is the build's, systemd-boot starts it, and the list of
-  members on it is the one drawn for it, each member a partition of its
-  table.
+  in whole mebibytes, and the file holds only what is written.
+- **Read back** through the file it was written to: the UKI its ESP holds
+  is the build's, systemd-boot starts it, and the list of members on it is
+  the one drawn for it, each member a partition of its table; and the
+  descriptor as it was written.
 
 The summary, `Virtual machine's disk written`, names the machine and its
-version (`Machine`), the file (`Written to`), its format (`Format`), the
-sectors it is laid out in and, for 4096, what the hypervisor has to be told
-(`Laid out in`), its size to the machine and in the file (`Size`), each
-pool's partition and its size, or none (`Pools`), and how long it took
-(`Took`). [`atomos test`](#atomos-test-file) boots the file as it was
-written, in any of its formats and either sector size.
+version (`Machine`), the raw file (`Written to`), the descriptor beside it
+(`For VMware`), the sectors it is laid out in and, for 4096, what the
+hypervisor has to be told (`Laid out in`), its size to the machine and what
+the file takes of the file system, measured (`Size`), each pool's partition
+and its size, or none (`Pools`), and how long it took (`Took`).
+[`atomos test`](#atomos-test-file) boots the raw file as it was written, in
+either sector size; handed the descriptor, it says to hand it the raw file.
 
 ## `atomos install [config] --settings <file>`
 

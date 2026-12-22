@@ -66,12 +66,12 @@ impl super::Config {
 pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
-/// pebibyte. The disk they are on is the largest in a qcow2 file, which QEMU
-/// opens to two pebibytes; the rest is room for what every boot disk carries
-/// -- the EFI System Partition and the system's two slots
-/// (`atomos_image::disk::BOOT_DISK`, decision 0061) -- and the table. A
-/// format of a smaller bound -- a VHD's 2040 GiB -- is refused by the
-/// installer as it writes the disk in it (decision 0141).
+/// pebibyte. `atomos test` starts a virtual machine from a qcow2 laid out
+/// around its UKI, which QEMU opens to two pebibytes; the rest is room for
+/// what every boot disk carries -- the EFI System Partition and the
+/// system's two slots (`atomos_image::disk::BOOT_DISK`, decision 0061) --
+/// and the table. The raw image the installer writes is bounded by the file
+/// system it is written to alone.
 pub const LARGEST_DISK: u64 = 1 << 50;
 
 /// [`MINIMUM_POOL`] as the size a refusal names: a bound of none would fail
