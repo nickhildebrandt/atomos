@@ -18,11 +18,11 @@
 use std::process::ExitCode;
 
 use anyhow::Result;
-use atomos_cli::arguments::Journals;
 use atomos_config::schema::Config;
 use atomos_config::unbuilt::journal_seal;
 use atomos_output::Output;
 
+use crate::command_line::arguments::Journals;
 use crate::reading::{self, Place};
 use crate::scan::INCOMPLETE;
 
@@ -79,10 +79,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
-    use atomos_cli::arguments::{JournalVerifyArguments, Journals};
     use atomos_output::Output;
 
     use super::{INCOMPLETE, command, in_memory, machine};
+    use crate::command_line::arguments::{JournalVerifyArguments, Journals};
 
     /// A directory of the test's own.
     fn directory() -> tempfile::TempDir {

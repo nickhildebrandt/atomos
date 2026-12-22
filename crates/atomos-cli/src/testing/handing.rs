@@ -8,12 +8,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cli::arguments::Borrowed;
 use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
 use atomos_config::schema::vault::Unlock;
 use atomos_secret::SecretBox;
 
 use super::{Asked, Beside, Besides, Carried, Shadow, plan, qemu};
+use crate::command_line::arguments::Borrowed;
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
 /// directory `keys` (Q-159): an account and its private half a line, the key
@@ -557,9 +557,8 @@ fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf> {
 mod tests {
     use std::path::Path;
 
-    use atomos_cli::arguments::Borrowed;
-
     use super::{devices, fed, hand, instance_root, logins, proven, vault_handed};
+    use crate::command_line::arguments::Borrowed;
 
     #[test]
     fn the_names_the_world_s_resolvers_prove_are_certified_each_once() {

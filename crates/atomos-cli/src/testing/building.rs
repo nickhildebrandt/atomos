@@ -18,7 +18,7 @@ use super::enrolling::Enrolled;
 use super::fixtures::Daemon;
 use super::{Asked, PROBER};
 use crate::build::Afterwards;
-use crate::{Wanted, Where};
+use crate::program::{Wanted, Where};
 
 /// The logical sector of every disk a test lays out itself -- around a UKI,
 /// a pool's stand-in -- and that QEMU presents it in: 512 bytes, as QEMU
@@ -121,7 +121,7 @@ where
     B: FnOnce(
         &crate::reading::Place,
         (&Where<'_>, &crate::cache::Commanding),
-        crate::Inputs<'_>,
+        crate::program::Inputs<'_>,
         Wanted<'_>,
         (&Output, &crate::vault::Asking),
         Afterwards,
@@ -158,8 +158,8 @@ where
 /// lock list). A publication of Debian's leaves its steps in the cache and
 /// a test's inputs what they were; nothing of it is fetched again but what
 /// the lock list names.
-fn prober_inputs(lock: &Path) -> crate::Inputs<'_> {
-    crate::Inputs {
+fn prober_inputs(lock: &Path) -> crate::program::Inputs<'_> {
+    crate::program::Inputs {
         fresh: false,
         record: None,
         lock: crate::lock::Taken::Own(lock),
@@ -1416,7 +1416,7 @@ mod tests {
         // would see its UKI signed with the project's db key.
         use std::path::PathBuf;
 
-        use crate::Where;
+        use crate::program::Where;
 
         let (project, named, cache, keys, init, other) = (
             PathBuf::from("/project/keys"),
@@ -1490,9 +1490,9 @@ mod tests {
         std::fs::create_dir_all(&cache).expect("its own cache");
         let config = at.join("prober.atomos.yaml");
         let lock = crate::lock::kept_beside(&config);
-        let building = crate::Where {
+        let building = crate::program::Where {
             cache: Some(&cache),
-            ..crate::Where::default()
+            ..crate::program::Where::default()
         };
         atomos_cache::Store::open(cache.join("steps"))
             .expect("a store")
@@ -1509,14 +1509,14 @@ mod tests {
         let (named, listed) = (config.as_path(), lock.as_path());
         let made = |failing: bool| {
             move |place: &crate::reading::Place,
-                  (_, command): (&crate::Where<'_>, &crate::cache::Commanding),
-                  inputs: crate::Inputs<'_>,
-                  wanted: crate::Wanted<'_>,
+                  (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
+                  inputs: crate::program::Inputs<'_>,
+                  wanted: crate::program::Wanted<'_>,
                   _: (&atomos_output::Output, &crate::vault::Asking),
                   afterwards: crate::build::Afterwards| {
                 assert_eq!(place.file(), named);
                 assert!(matches!(inputs.lock, crate::lock::Taken::Own(path) if path == listed));
-                assert!(matches!(wanted, crate::Wanted::WhatShips));
+                assert!(matches!(wanted, crate::program::Wanted::WhatShips));
                 assert!(matches!(afterwards, crate::build::Afterwards::Untold));
                 // The test's cache held under the prober's record meanwhile.
                 assert_eq!(
