@@ -1152,31 +1152,15 @@ fn emptied_within(path: &Path) {
     }
 }
 
-/// `path` taken away whole, whatever an earlier run left in it: the build's
-/// sandbox leaves directories nobody may enter -- an overlay's `work` --
-/// which stop a removal at the first of them, and a removal that stopped
-/// silently left the earlier run's files for this one to trip over, as a
-/// vault that "is already a vault" (QA, 2026-12-09). Each directory is made
-/// its owner's to enter and write, and the removal tried again.
+/// `path` taken away whole, whatever an earlier run left in it -- by the
+/// build sandbox of the release's `atomos`, which made what is in it, where
+/// the person testing cannot ([`emptied_by`]).
 ///
 /// # Panics
 ///
 /// If anything is still there, naming it.
 fn emptied(path: &Path) {
-    let gone = match removed(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            opened(path);
-            removed(path)
-        }
-        _ => Ok(()),
-    };
-    if let Err(error) = gone {
-        panic!(
-            "{} could not be emptied for the test: {}",
-            path.display(),
-            atomos_error::said(&error)
-        );
-    }
+    emptied_by(path, &crate::measured::programs().join("atomos"));
 }
 
 /// `path` removed as what it is: a directory with everything in it, and
@@ -1190,21 +1174,55 @@ fn removed(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Every directory under `path`, `path` too, made its owner's to enter,
-/// read and write -- never through a link, which leads out of the tree.
-fn opened(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return;
+/// How `atomos` is started as the inside of its build sandbox (the hidden
+/// `atomos __sandbox`), and the word after a path that has it take the path
+/// away as the sandbox takes its own tree away: what the harness asks it
+/// with, and what atomos-cli's tests hold its real grammar to.
+pub const TAKEN_AWAY_BY: [&str; 2] = ["__sandbox", "take-away"];
+
+/// `path` taken away whole, whoever of the build sandbox's ids own what is in
+/// it: by this process where it may, and otherwise by the sandbox of the
+/// `atomos` at `atomos`, in a namespace with the sandbox's ids.
+///
+/// An earlier run killed while its build had a sandbox -- a gate stopped or
+/// evicted -- leaves files of the sandbox's subordinate ids, say uid 100997
+/// under `cache/sandbox/<n>/root/base/run/systemd/netif`, which the person
+/// testing cannot remove, and directories nobody may enter, an overlay's
+/// `work`. Every later run of the test stopped at its first line, "could
+/// not be emptied for the test" (QA, 2026-12-22); one that stopped silently
+/// left the earlier run's files for this one to trip over, as a vault that
+/// "is already a vault" (QA, 2026-12-09). The sandbox takes such a tree away
+/// as it takes its own -- the one way, in atomos-engine's `sandbox::warden`
+/// -- so the harness asks the program that made it, which links that way,
+/// rather than a second copy of it here.
+///
+/// # Panics
+///
+/// If anything is still there, naming it and why.
+fn emptied_by(path: &Path, atomos: &Path) {
+    match removed(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {}
+        _ => return,
+    }
+    let [sandbox, take_away] = TAKEN_AWAY_BY;
+    let taken = crate::run::Run::new(atomos)
+        .args([sandbox.as_ref(), path.as_os_str(), take_away.as_ref()])
+        .timeout(crate::timeout::Timeout::Start)
+        .output();
+    let why = match taken {
+        Ok(output) if output.status.success() => return,
+        Ok(output) => format!(
+            "{} {}: {}",
+            atomos.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+        Err(error) => atomos_error::said(&error),
     };
-    if !metadata.is_dir() {
-        return;
-    }
-    let mode = metadata.permissions().mode() | 0o700;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
-    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
-        opened(&entry.path());
-    }
+    panic!(
+        "{} could not be emptied for the test: {why}",
+        path.display()
+    );
 }
 
 /// Where tests' directories are: on a disk, not in a temporary directory
@@ -2045,7 +2063,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_closed_directories() {
+    fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories() {
         use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-emptied-")
@@ -2055,13 +2073,12 @@ mod tests {
         // What a failed run keeps: its machine's SSH key, a plain file at
         // the workspace's top ...
         std::fs::write(base.join("key"), b"an earlier run's key").unwrap();
-        // ... the build's sandbox, with a directory nobody may enter ...
-        let closed = base.join("cache/sandbox/1/root/overlay/work");
-        std::fs::create_dir_all(closed.join("inside")).unwrap();
-        std::fs::write(closed.join("held"), b"a file the closed directory keeps").unwrap();
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // ... a directory of the build's ...
+        std::fs::create_dir_all(base.join("cache/sandbox/1/root/overlay")).unwrap();
         // ... and a link to a directory outside, which is removed as the
-        // link it is and never followed.
+        // link it is and never followed. A tree only the sandbox's ids may
+        // take away is the sandbox's to take, held by
+        // `a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said`.
         let temporary_outside = tempfile::Builder::new()
             .prefix("atomos-outside-")
             .tempdir()
@@ -2096,28 +2113,77 @@ mod tests {
         assert!(base.is_dir());
     }
 
+    /// A workspace the person testing cannot take away -- one under a
+    /// directory nobody may write stands in for a tree of the sandbox's
+    /// ids -- handed to the sandbox's program with the words it takes, and
+    /// said, naming it and why, where that program could not.
     #[test]
-    fn a_workspace_that_cannot_be_emptied_says_which() {
+    fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said() {
         use std::os::unix::fs::PermissionsExt as _;
-        // Under a directory nobody may write, the workspace itself cannot
-        // be taken away: said, naming it, rather than tested on.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-unwritable-")
             .tempdir()
             .expect("a directory of the test's own");
-        let parent = temporary.path();
+        let parent = temporary.path().join("parent");
         let path = parent.join("workspace");
-        std::fs::create_dir_all(&path).unwrap();
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o500)).unwrap();
-        let said = std::panic::catch_unwind(|| super::emptied(&path));
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::remove_dir_all(parent).unwrap();
-        let said = said.expect_err("refused");
-        let said = said.downcast_ref::<String>().map_or_default(String::clone);
-        assert!(said.contains("could not be emptied for the test"), "{said}");
-        assert!(said.contains("workspace"), "{said}");
-        // A path that is not there opens nothing.
-        super::opened(parent);
+        let shut = |mode| {
+            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // Stand-ins for the sandbox's program, asked as `atomos` is: one
+        // that takes the workspace away, and one that says why it could not.
+        let stand_in = |name: &str, does: &str| {
+            let program = temporary.path().join(name);
+            crate::executable::write(
+                &program,
+                format!(
+                    "#!/bin/sh\n[ \"$1\" = __sandbox ] && [ \"$3\" = take-away ] || exit 3\n{does}\n"
+                ),
+                0o755,
+            );
+            program
+        };
+        let sandbox = stand_in("sandbox", "chmod 700 \"${2%/*}\" && rm -r \"$2\"");
+        let refusing = stand_in("refusing", "echo 'a warden that could not' >&2; exit 1");
+        let unwritable = || {
+            std::fs::create_dir_all(&path).unwrap();
+            shut(0o500);
+        };
+
+        unwritable();
+        super::emptied_by(&path, &sandbox);
+        assert!(!path.exists(), "taken away by the sandbox's program");
+
+        shut(0o700);
+        unwritable();
+        let refused = std::panic::catch_unwind(|| super::emptied_by(&path, &refusing));
+        shut(0o700);
+        let refused = refused.expect_err("refused");
+        let refused = refused
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        assert!(
+            refused.contains("could not be emptied for the test"),
+            "{refused}"
+        );
+        assert!(refused.contains("workspace"), "{refused}");
+        assert!(refused.contains("a warden that could not"), "{refused}");
+
+        shut(0o500);
+        let missing = temporary.path().join("no-atomos-here");
+        let unstarted = std::panic::catch_unwind(|| super::emptied_by(&path, &missing));
+        shut(0o700);
+        let unstarted = unstarted.expect_err("refused");
+        let unstarted = unstarted
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        assert!(unstarted.contains("no-atomos-here"), "{unstarted}");
+        assert!(unstarted.contains("could not be started"), "{unstarted}");
+
+        // And a workspace that is not there is emptied already, by the
+        // release's `atomos` too, which is not asked.
+        std::fs::remove_dir_all(&path).unwrap();
+        super::emptied_by(&path, &missing);
+        super::emptied(&path);
     }
 
     /// Whether `name` is six hexadecimal digits, a `-` and twelve.
@@ -2360,15 +2426,13 @@ mod tests {
 
     #[test]
     fn a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run() {
-        use std::os::unix::fs::PermissionsExt as _;
         let under = tempfile::tempdir().expect("a directory of the test's own");
         let failed = std::panic::catch_unwind(|| {
             let at = super::workspace_in(under.path());
-            // What a sandbox leaves: a directory nobody may enter.
-            let closed = at.join("work");
-            std::fs::create_dir_all(closed.join("inside")).expect("made");
-            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
-                .expect("closed");
+            // What the failed run leaves behind. A tree only the sandbox's
+            // ids may take away is the sandbox's to take, held by
+            // `a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said`.
+            std::fs::create_dir_all(at.join("work/inside")).expect("made");
             panic!("the test failed at {}", at.display());
         })
         .expect_err("failed");
@@ -2387,8 +2451,8 @@ mod tests {
             ),
             "{named}"
         );
-        // Its lock went with the failed run: the next one takes it, opens
-        // what the sandbox closed and empties it.
+        // Its lock went with the failed run: the next one takes it and
+        // empties it.
         let next = super::workspace_in(under.path());
         assert_eq!(*next, *path);
         assert!(

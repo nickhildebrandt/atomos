@@ -32,6 +32,23 @@ const REPLACED: &str = "__sandbox_replaced";
 /// sandbox then made as the shipped program makes one ([`Sandbox::new`]).
 const BUILD_REPLACED: &str = "__build_replaced";
 
+/// What this binary answers to when it is a build that is killed, given the
+/// directory of its sandboxes: [`killed_build`].
+const KILLED: &str = "__build_killed";
+
+/// What this binary answers to when it watches such a build to the end of
+/// everything it started, given the same: [`witness`].
+const WITNESS: &str = "__witness";
+
+/// What a program of systemd-networkd's package leaves in an image, made
+/// as the package makes it: a directory of its account's, which the tree
+/// kept from run to run keeps as an id of the range (QA, 2026-12-22, uid
+/// 100997 under `root/base/run/systemd/netif`).
+const OWNED_BY_THE_RANGE: &str = "busybox mkdir -p /run/systemd/netif/links \
+     && echo up > /run/systemd/netif/state \
+     && busybox chown -R 997:997 /run/systemd/netif \
+     && busybox chmod 0755 /run/systemd/netif";
+
 /// What the program put in place of this one says, as a file.
 const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
 
@@ -205,6 +222,29 @@ const TESTS: &[(&str, Test)] = &[
         "a module's step runs the same sandbox, and hears its refusal as a module's",
         as_a_module_runs_it,
     ),
+    (
+        "a tree of the range's ids an earlier run left is taken away whole, and nothing a link \
+         in it leads to",
+        taken_away_whoever_owns_it,
+    ),
+    (
+        "a build killed while its programs run leaves neither its tree nor a process behind",
+        killed_leaves_nothing,
+    ),
+    (
+        "a sandbox whose warden was killed leaves its directory, and the next build clears it",
+        its_warden_killed,
+    ),
+    (
+        "what even the sandbox's namespace cannot take away, or where it cannot be had, is \
+         refused saying why",
+        not_taken_away,
+    ),
+    (
+        "a run's first process whose starter was killed before it could end with it runs \
+         nothing",
+        a_first_process_left_runs_nothing,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -214,6 +254,12 @@ fn main() -> ExitCode {
     }
     if arguments.get(1).map(String::as_str) == Some(BUILD_REPLACED) {
         return built_replaced(Path::new(&arguments[2]));
+    }
+    if arguments.get(1).map(String::as_str) == Some(KILLED) {
+        return killed_build(Path::new(&arguments[2]));
+    }
+    if arguments.get(1).map(String::as_str) == Some(WITNESS) {
+        return witness(Path::new(&arguments[2]));
     }
     if arguments.get(1).map(String::as_str) == Some(REPLACED) {
         // The outermost part alone, which has the work directory and no mark
@@ -1072,8 +1118,8 @@ fn in_order(work: &Path) {
 /// What a command says reaches the programs on no command line of the
 /// sandbox's own: every account on the machine reads those in `/proc`, and
 /// a command may carry a secret. While a program runs, no part of the sandbox -- the
-/// helper and the three processes it starts, each this binary under the
-/// sentinel -- has any of its words among its arguments; the program alone
+/// helper and the three processes it starts, and the sandbox's warden, each
+/// this binary under the sentinel -- has any of its words among its arguments; the program alone
 /// does, which shows that they were looked for where they would be. And
 /// since no command line carries them, a word the way in once could not --
 /// the marks the parts are told apart by -- is carried as any other.
@@ -1085,19 +1131,19 @@ fn on_no_command_line(work: &Path) {
         seen.carrying
     );
     assert_eq!(
-        seen.parts, 4,
-        "the helper and the three parts it starts, all seen"
+        seen.parts, 5,
+        "the helper, the three parts it starts and the warden, all seen"
     );
 }
 
 /// The breaker of [`on_no_command_line`]: where every part of the sandbox
 /// does carry the word -- in the path of its directory, which is on each
-/// one's command line -- each of the four is found carrying it.
+/// one's command line -- each of the five is found carrying it.
 fn a_command_line_that_carries_is_found(work: &Path) {
     let carried = carried_in(work);
     let seen = seen_while_held(&work.join(&carried), &carried);
-    assert_eq!(seen.parts, 4, "{:?}", seen.carrying);
-    assert_eq!(seen.carrying.len(), 4, "{:?}", seen.carrying);
+    assert_eq!(seen.parts, 5, "{:?}", seen.carrying);
+    assert_eq!(seen.carrying.len(), 5, "{:?}", seen.carrying);
 }
 
 /// A sandbox that ends before it says it has a namespace of its own is
@@ -1105,8 +1151,26 @@ fn a_command_line_that_carries_is_found(work: &Path) {
 /// stopped, with how it ended: one that never opened the named pipe it says
 /// so through, and one that opened it and closed it saying nothing. One that
 /// does say so is given its ids -- which a process already gone cannot be.
+/// Its warden, started before it, the same: ended at once, gone once it
+/// said so, and not there at all.
 fn stopped_before_its_namespace(work: &Path) {
+    // A run's parts as `script` makes them, and its warden this binary's
+    // own, which the sandbox starts first: `ward` after the directory.
     let helper = |name: &str, script: &str| {
+        let path = work.join(name);
+        let warden = std::env::current_exe().expect("this binary");
+        atomos_testkit::executable::write(
+            &path,
+            format!(
+                "#!{SHELL} sh\n[ \"$3\" = ward ] && exec {} {SENTINEL} \"$2\" ward\n{script}\n",
+                warden.display()
+            ),
+            0o755,
+        );
+        path
+    };
+    // And a warden as `script` makes it.
+    let warden = |name: &str, script: &str| {
         let path = work.join(name);
         atomos_testkit::executable::write(&path, format!("#!{SHELL} sh\n{script}\n"), 0o755);
         path
@@ -1114,7 +1178,19 @@ fn stopped_before_its_namespace(work: &Path) {
     for (helper, expected) in [
         (
             PathBuf::from(SHELL),
-            "the sandbox stopped before it had a namespace of its own (exit status: 1)",
+            "the sandbox's warden ended before it could be told to go on (exit status: 1)",
+        ),
+        (
+            warden("unmapped", "printf u; exit 6"),
+            "would not map this user's subordinate ids",
+        ),
+        (
+            warden("refusing", "echo 'no warden here' >&2; exit 7"),
+            "(exit status: 7): ",
+        ),
+        (
+            work.join("not-installed"),
+            "not-installed could not be started",
         ),
         (
             helper("silent", ": > \"$2/ready\"; exit 4"),
@@ -1137,6 +1213,9 @@ fn stopped_before_its_namespace(work: &Path) {
             "{}: {refusal}",
             helper.display()
         );
+        if helper.ends_with("refusing") {
+            assert!(refusal.contains("it said: no warden here"), "{refusal}");
+        }
     }
 }
 
@@ -2361,4 +2440,297 @@ fn ended_past_its_limit(work: &Path) {
         .run(&mut image, &shell("touch /after"), &environment)
         .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
+}
+
+/// A tree of the range's ids, made through the sandbox's own mapping and
+/// left where no sandbox wards it -- what a build killed together with its
+/// warden leaves -- with a directory nobody may enter, an overlay's `work`,
+/// and a link out of it: taken away whole by this binary asked as the
+/// harness asks `atomos` (`__sandbox <path> take-away`), which the person
+/// building could not, and nothing the link leads to is touched.
+fn taken_away_whoever_owns_it(work: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let beside = work.join("sandboxes");
+    let sandbox = sandbox_in(&beside);
+    let mut image = with_a_shell();
+    sandbox
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
+        panic!("one sandbox, one directory");
+    };
+    let left = work.join("left");
+    std::fs::rename(kept.join("root/base"), &left).expect("the tree out of its sandbox");
+    drop(sandbox);
+    let closed = left.join("overlay/work");
+    std::fs::create_dir_all(closed.join("inside")).expect("a directory");
+    set_mode(&closed, 0o000);
+    let outside = outside(work);
+    std::os::unix::fs::symlink(&outside, left.join("out")).expect("a link out");
+
+    let netif = left.join("run/systemd/netif");
+    assert_ne!(
+        std::fs::symlink_metadata(&netif).expect("kept").uid(),
+        atomos_syscall::process::getuid().as_raw(),
+        "the directory is an id's of the range, or this proves less"
+    );
+    assert_eq!(
+        std::fs::remove_file(netif.join("state"))
+            .expect_err("the person building may not")
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let taken = take_away_asked(&left, false);
+    assert!(
+        taken.status.success(),
+        "{}: {}",
+        taken.status,
+        String::from_utf8_lossy(&taken.stderr)
+    );
+    assert!(left.symlink_metadata().is_err(), "the tree is gone");
+    untouched(&outside);
+    // And asked again, there is nothing to take away.
+    let again = take_away_asked(&left, false);
+    assert!(again.status.success(), "{}", again.status);
+}
+
+/// A build killed while its programs run -- a stopped gate, `timeout`'s
+/// `SIGKILL` -- runs no `Drop`: its programs end with it, its warden takes
+/// its directory away, the tree of the range's ids in it, and ends too.
+/// Watched by a process of its own that every process the build leaves is
+/// handed to ([`witness`]), so that the end of each is an event waited for.
+fn killed_leaves_nothing(work: &Path) {
+    let beside = work.join("sandboxes");
+    let witnessed = atomos_testkit::run::Run::new(std::env::current_exe().expect("this binary"))
+        .args([WITNESS.as_ref(), beside.as_os_str()])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&witnessed.stdout),
+        String::from_utf8_lossy(&witnessed.stderr)
+    );
+    assert!(witnessed.status.success(), "{}: {said}", witnessed.status);
+    assert!(said.contains("the build was killed"), "{said}");
+    let left: Vec<String> = std::fs::read_dir(&beside)
+        .expect("the sandboxes' directory")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, ["lock"], "only the lock beside them all is left");
+}
+
+/// The build [`killed_leaves_nothing`] kills: a sandbox in `beside` that has
+/// run once, leaving a tree of the range's ids, and runs a program that
+/// sleeps -- killed, `SIGKILL` by itself, once the program says it runs.
+fn killed_build(beside: &Path) -> ExitCode {
+    atomos_testkit::heard::listen();
+    let sandbox = sandbox_in(beside);
+    let mut image = with_a_shell();
+    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
+        eprintln!("{}", atomos_error::said(&error));
+        return ExitCode::FAILURE;
+    }
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let _ = sandbox.run(
+                &mut image,
+                &shell("echo started; exec busybox sleep 600"),
+                &path_only(),
+            );
+        });
+        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+        if atomos_testkit::heard::awaited(|line| line.trim() == "started", until) {
+            let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
+                .expect("this process's ID");
+            let _ = atomos_syscall_process::process::kill_process(
+                own,
+                atomos_syscall_process::process::Signal::KILL,
+            );
+        }
+        eprintln!("the program never said it started, or this build outlived SIGKILL");
+        std::process::exit(1);
+    })
+}
+
+/// [`killed_build`] started, and every process it leaves waited for to its
+/// end: this process is the reaper of its orphans, so the warden and
+/// anything else it left running are handed here as the build ends. Says
+/// how the build ended and how many it left; succeeds where it was killed.
+fn witness(beside: &Path) -> ExitCode {
+    use std::os::unix::process::ExitStatusExt as _;
+
+    use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
+
+    if let Err(error) = atomos_syscall_process::process::set_child_subreaper() {
+        eprintln!(
+            "this process could not be the reaper of orphans: {}",
+            atomos_error::said(&error)
+        );
+        return ExitCode::FAILURE;
+    }
+    let ended = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+        .arg(KILLED)
+        .arg(beside)
+        .status();
+    let mut left = 0u32;
+    while waitid(WaitId::All, WaitIdOptions::EXITED).is_ok() {
+        left += 1;
+    }
+    match ended {
+        Ok(status)
+            if status.signal() == Some(atomos_syscall_process::process::Signal::KILL.as_raw()) =>
+        {
+            println!("the build was killed, and left {left} processes, each waited for");
+            if left == 0 {
+                eprintln!("the build left no warden");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(status) => {
+            eprintln!("the build was not killed: it ended {status}");
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("the build did not start: {}", atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// This binary asked to take `path` away as the harness asks `atomos`,
+/// under `no_new_privs` where `unmappable`: how it ended and what it said.
+fn take_away_asked(path: &Path, unmappable: bool) -> std::process::Output {
+    let this = std::env::current_exe().expect("this binary");
+    let run = if unmappable {
+        atomos_testkit::run::Run::new(atomos_testkit::run::SETPRIV)
+            .args(["--no-new-privs".as_ref(), this.as_os_str()])
+    } else {
+        atomos_testkit::run::Run::new(&this)
+    };
+    run.args([SENTINEL.as_ref(), path.as_os_str(), "take-away".as_ref()])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// A run's first process whose starter was killed before it could be made
+/// to end with it -- the moment `PR_SET_PDEATHSIG` leaves open -- runs
+/// nothing: its commands all there, and the pipe they came on hung up, it
+/// ends saying so. The commands framed as the sandbox frames them: their
+/// length, eight bytes little-endian, and then them.
+fn a_first_process_left_runs_nothing(work: &Path) {
+    use std::io::Write as _;
+    let commands = format!("[[\"{SHELL}\",\"true\"]]");
+    let mut handed = u64::try_from(commands.len())
+        .expect("a length")
+        .to_le_bytes()
+        .to_vec();
+    handed.extend_from_slice(commands.as_bytes());
+    // All of it in the pipe, and the pipe's writer gone, before the process
+    // starts: the starter that was killed.
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    writer.write_all(&handed).expect("handed");
+    drop(writer);
+    let child = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+        .args([SENTINEL.as_ref(), work.as_os_str(), ";;".as_ref()])
+        .stdin(reader)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("started");
+    let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
+        .expect("waited for");
+    let ended = child.wait_with_output().expect("its end");
+    assert!(in_time, "it ended at once");
+    let said = String::from_utf8_lossy(&ended.stderr);
+    assert!(!ended.status.success(), "{said}");
+    assert!(
+        said.contains("the part of the sandbox that started this one is gone"),
+        "{said}"
+    );
+}
+
+/// A build killed together with its warden -- the whole group sent
+/// `SIGKILL` -- leaves its directory: the sandbox, dropped with its warden
+/// gone, says so to the log and leaves it, and the next build to start
+/// takes it away, the tree of the range's ids in it, through a warden of
+/// its own.
+fn its_warden_killed(work: &Path) {
+    let beside = work.join("sandboxes");
+    let sandbox = sandbox_in(&beside);
+    let mut image = with_a_shell();
+    sandbox
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
+        panic!("one sandbox, one directory");
+    };
+    // Its warden, found by descent: the one process of this test's started
+    // to ward the sandbox's directory, a child that waits until it is told.
+    let kept_said = kept.to_string_lossy().into_owned();
+    let wardens: Vec<u32> = processes()
+        .into_iter()
+        .filter(|(_, words)| words.ends_with(&[kept_said.clone(), "ward".to_owned()]))
+        .map(|(process, _)| process)
+        .collect();
+    let [warden] = wardens[..] else {
+        panic!("one warden, not {wardens:?}");
+    };
+    let pid = atomos_syscall_process::process::Pid::from_child(warden).expect("an ID");
+    let held =
+        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+            .expect("the warden, held");
+    atomos_syscall::process::pidfd_send_signal(
+        &held,
+        atomos_syscall_process::process::Signal::KILL,
+    )
+    .expect("killed");
+    drop(sandbox);
+    assert!(
+        kept.join("root/base/run/systemd/netif").exists(),
+        "left behind"
+    );
+    let heard = atomos_testkit::heard::heard();
+    assert!(
+        heard.iter().any(|(_, line)| line.starts_with(
+            "the sandbox's directory was not taken away, and the next build clears it: "
+        ) && line.contains("the warden could not take it away")),
+        "{heard:?}"
+    );
+    let next = sandbox_in(&beside);
+    assert!(!kept.exists(), "the next build cleared it");
+    drop(next);
+    assert!(directories(&beside).is_empty(), "and took its own with it");
+}
+
+/// What the namespace cannot take away either -- this process's own list of
+/// descriptors, which no one may change -- is refused, naming it and what
+/// the warden said; and where the ids cannot be mapped at all, under
+/// `no_new_privs`, the warden is told so and the refusal says why.
+fn not_taken_away(work: &Path) {
+    let fixed = take_away_asked(Path::new("/proc/self/fd"), false);
+    let said = String::from_utf8_lossy(&fixed.stderr);
+    assert!(!fixed.status.success(), "{said}");
+    assert!(said.contains("/proc/self/fd"), "{said}");
+    assert!(said.contains("the warden could not take it away"), "{said}");
+    assert!(said.contains("it said: "), "{said}");
+
+    let left = work.join("left");
+    std::fs::create_dir_all(left.join("shut/inside")).expect("directories");
+    set_mode(&left.join("shut"), 0o500);
+    let unmapped = take_away_asked(&left, true);
+    let taken = take_away_asked(&left, false);
+    let said = String::from_utf8_lossy(&unmapped.stderr);
+    assert!(!unmapped.status.success(), "{said}");
+    assert!(said.contains("no_new_privs"), "{said}");
+    assert!(
+        taken.status.success(),
+        "{}",
+        String::from_utf8_lossy(&taken.stderr)
+    );
+    assert!(!left.exists(), "taken away where the ids could be mapped");
 }
