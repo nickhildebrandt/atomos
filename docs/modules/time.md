@@ -323,11 +323,15 @@ all three, and the router's clock answers on the network it serves. The
 gateway is built without its settings, so its served network's address is on
 no interface and `time:answers/` is excused there by name, with the network
 claims; and it boots with no network card, so `time:synchronised` is excused
-there too. The router and its client and the kiosk reach the world through
-QEMU's user network, on a network each says the internet is behind: their clocks follow PTB's
-and Netnod's real servers, over NTS — a machine built so followed `ptbtime4`
+there too. The kiosk reaches the world through QEMU's user network, on a
+network it says the internet is behind: its clock follows PTB's and
+Netnod's real servers, over NTS — a machine built so followed `ptbtime4`
 9.3 seconds after it started, and one whose way out came up forty seconds
 late found its servers 0.02 seconds after and followed one 4.5 seconds later.
+The router goes out by a wire to the prober, which serves it the world's
+clock as below, and its client follows the router's; the same router on
+QEMU's user network, following the real servers, is measurement 0176's
+(roadmap M0.117).
 The machines a login and a kept host key are tested on join their network
 with no `internet` on it, so no default route leads anywhere, and claim no
 server. A machine `atomos test` stands the

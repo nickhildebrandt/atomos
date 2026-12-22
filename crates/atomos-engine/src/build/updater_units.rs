@@ -321,10 +321,30 @@ fn floor_units(settable: bool) -> [(String, String); 2] {
     ]
 }
 
-/// `commands` as a unit's command line carries them inside single quotes:
-/// each dollar doubled, as systemd reads one it is not to expand.
+/// `commands` as a unit's command line carries them inside single quotes,
+/// so that systemd hands `sh -c` exactly them as one word
+/// (systemd.service(5), "Command lines"): each dollar doubled, as systemd
+/// reads one it is not to expand, and each backslash and single quote
+/// escaped, as systemd resolves C escapes inside quotes too -- a quote left
+/// bare ends the word there, and the rest of the script became words of
+/// its own: the velocity brake's "brake's" made `ledger` the shell's `$0`
+/// and cut its script mid-string, so that the ledger's anchor was never
+/// kept (`sh: ledger: 3: Syntax error: Unterminated quoted string`, the
+/// router's console, 2026-12-22). A `%` is left as it is: the commands
+/// name systemd's specifiers on purpose (`%b`, the boot).
 fn in_unit(commands: &str) -> String {
-    commands.replace('$', "$$")
+    let mut out = String::with_capacity(commands.len());
+    for c in commands.chars() {
+        match c {
+            '$' => out.push_str("$$"),
+            '\\' | '\'' => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// The unit that starts the machine again where the version that runs is
@@ -779,8 +799,94 @@ fn reporter_units() -> [(String, String); 2] {
     ]
 }
 
+/// The words of the command an `ExecStart=` line's `value` runs, as
+/// systemd splits it (systemd.service(5), "Command lines"): its prefixes
+/// (`-`, `+`, `!`, `@`, `:`) taken away, words apart by whitespace, a quote
+/// -- single or double -- taking whitespace into the word until the same
+/// quote ends it, the word going on after it, and a backslash, in quotes
+/// or not, taking the character after it as it is: the C escapes these
+/// units write are `\\` and `\'` alone. `$$` is left as it is, as systemd
+/// resolves it only when it starts the program.
+#[cfg(test)]
+pub(crate) fn command_words(value: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut chars = value
+        .trim_start_matches(['-', '+', '!', '@', ':'])
+        .chars()
+        .peekable();
+    loop {
+        while chars.next_if(char::is_ascii_whitespace).is_some() {}
+        if chars.peek().is_none() {
+            return words;
+        }
+        let (mut word, mut quote) = (String::new(), None);
+        while let Some(c) = chars.next() {
+            match (c, quote) {
+                ('\\', _) => word.extend(chars.next()),
+                ('\'' | '"', None) => quote = Some(c),
+                (c, Some(open)) if c == open => quote = None,
+                (c, None) if c.is_ascii_whitespace() => break,
+                (c, _) => word.push(c),
+            }
+        }
+        words.push(word);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::{command_words, in_unit, updater_units};
+
+    #[test]
+    fn systemd_hands_every_shell_of_the_updater_s_units_its_script_as_one_word() {
+        // The velocity brake's unit wrote "the velocity brake's ledger
+        // anchor" inside a single-quoted script, and systemd ended the
+        // word at its quote: `sh` was handed the script's first half, and
+        // `ledger` as its `$0`. Each unit, pushed to and not, its clock
+        // settable or not: every command run by `sh -c` is three words. And
+        // no percent sign but `%b`, the boot, which the brake's commands
+        // name on purpose: `in_unit` leaves a `%` to systemd's specifiers.
+        for (pushed, settable) in [(true, true), (true, false), (false, true), (false, false)] {
+            for (name, text) in updater_units(pushed, settable) {
+                for value in text
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("ExecStart="))
+                {
+                    let words = command_words(value);
+                    if words.first().map(String::as_str) != Some("/bin/sh") {
+                        continue;
+                    }
+                    assert_eq!(words.len(), 3, "{name}: {words:?}");
+                    assert_eq!(words[1], "-c", "{name}: {words:?}");
+                    assert!(
+                        !words[2].replace("%b", "").contains('%'),
+                        "{name}: a specifier systemd would replace: {}",
+                        words[2]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_script_is_read_back_by_systemd_as_it_was_written_but_its_dollars() {
+        let script = "echo \"the brake's ledger\" 'quoted' \\n; x=$(date) %b";
+        let written = format!("-/bin/sh -c '{}'", in_unit(script));
+        assert_eq!(
+            command_words(&written),
+            ["/bin/sh", "-c", &script.replace('$', "$$")]
+        );
+    }
+
+    #[test]
+    fn systemd_s_words_are_split_quoted_and_escaped_as_systemd_splits_them() {
+        assert_eq!(
+            command_words("+/bin/x  a\\ b \"c d\"e 'f\\'g' h"),
+            ["/bin/x", "a b", "c de", "f'g", "h"]
+        );
+        assert_eq!(command_words("  "), Vec::<String>::new());
+    }
+
     #[test]
     fn the_writer_is_shown_the_directory_atomos_init_records_the_root_hash_in() {
         assert_eq!(

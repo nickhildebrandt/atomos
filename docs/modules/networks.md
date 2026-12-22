@@ -299,7 +299,15 @@ address; the client binds itself, in its configuration, by the **PCI slots** of
 its cards and with no settings file at all (Q-119). The client, booted
 second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
 one aggregator across both wires. The router asks the same before the client
-is up, and excuses it by name for that reason.
+is up, and excuses it by name for that reason. The router's way out is a
+third wire, to the prober, which stands as the world there as it does
+behind a machine `atomos test` tests, asking nothing of the router -- the
+network that hands the router its address, and beyond it
+the resolvers, time servers and threat feeds the router asks, over TLS and
+NTS under the names it pins, certified by an authority only a test image
+trusts. No card of the three machines is on QEMU's user network, so the
+test's verdict depends on nothing outside the host it runs on (roadmap
+M0.117).
 
 A router that goes out by **two ways** (Q-272, multi-WAN) -- fibre at the
 fixed address its provider gave it first, LTE behind its carrier's address

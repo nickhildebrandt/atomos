@@ -39,6 +39,8 @@ use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
 
 pub use updater_units::UPDATE_CONFINED;
+#[cfg(test)]
+pub(crate) use updater_units::command_words;
 pub(crate) use updater_units::{ON_TRIAL, check_falls_back, rescued_on_trial, updater_units};
 
 /// What the steps produced, before anything is made of it.

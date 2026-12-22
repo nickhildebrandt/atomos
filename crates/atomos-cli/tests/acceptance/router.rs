@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A router that serves its network to a machine on it, its cables pulled
-//! and put back.
+//! and put back, with the prober standing as the world on its way out --
+//! the router measurement 0176 boots on QEMU's user network, too.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::machine::{self, Handed, Network};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, failing, plain,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
-use super::building::{built, built_answering};
+use super::building::{built, built_answering, started_from, wire};
 use super::kept::vault_secret;
+use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
+use super::vm::{alone_in_a_project, assembled};
 
 /// The project of a router and a client (round 15): `router`, a virtual
-/// machine that joins the host's network on one card and runs `private` on
+/// machine that joins its way out on one card and runs `private` on
 /// another, and `client`, one that joins its two networks and runs none.
 pub(crate) const WIRED: &str = "data/machines/wired";
 
@@ -26,6 +32,10 @@ pub(crate) const WIRED_FILES: [&str; 3] = [
     "router.atomos.yaml",
     "client.atomos.yaml",
 ];
+
+/// The network of [`WIRED`] the router goes out by, which the internet
+/// reaches into.
+const WAY_OUT: &str = "uplink";
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each
@@ -41,6 +51,10 @@ pub(crate) const CLIENT_CARDS: [&str; 2] = ["52:54:00:00:02:01", "52:54:00:00:02
 /// networks with no settings file (Q-119).
 pub(crate) const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 
+/// The prober's card, at the other end of the router's way out, where it
+/// stands as the world (Q-144).
+const WORLD_CARD: &str = "52:54:00:00:01:04";
+
 /// What the router does not make true when its daemon asks, and why: what is
 /// not built yet, by the rule of [`NOT_BUILT_YET`] -- and what needs the
 /// machine on the other end of its bond, which boots after it.
@@ -51,33 +65,12 @@ pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
          and proves the two agreed",
 )];
 
-/// What the router cannot make true at any time: its way out is QEMU's user
-/// network, so its resolver asks the real world rather than the one the
-/// prober signs.
-pub(crate) const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
-    (
-        "dns:validates",
-        "the real world's a.root-servers.net is in a zone nobody signed, so no answer for it \
-         is marked checked",
-    ),
-    (
-        "dns:refuses_forgeries",
-        "and the real world has no bogus.example to refuse, only a name that is not there",
-    ),
-];
-
-/// The router built in `router_at` and the client in `client_at`, both at
-/// once, each with a cache of its own, from their project copied into
-/// `router_at` with its vault made, as an operator makes it: the router's
-/// clock is served over NTS with a certificate of the internal CA, whose
-/// root the router's build makes into the vault (M3.5) and the client
-/// trusts (Q-263). Two builds of one machine each, not a project's build,
-/// which would make the root first: the client's, which opens no vault,
-/// begins once the root's certificate is beside the project. The router
-/// carries a vault of its own, made from the project's, bound to its cards
-/// by its settings; the client binds its networks itself, to the slots its
-/// cards are in. The router's own passphrase, which its hypervisor hands it.
-pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> String {
+/// The router's project copied into `router_at` with its vault made, as an
+/// operator makes it, and the settings that bind the router's networks to
+/// its cards by their addresses -- its way out to [`UPLINK_CARD`], and
+/// `private` and `guests` to a bond of [`PRIVATE_CARDS`]: the project's
+/// directory and the settings file.
+pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
     let project = with_its_vault(WIRED, &WIRED_FILES, &router_at.join("wired"));
     let settings = router_at.join("machine.settings.yaml");
     std::fs::write(
@@ -85,20 +78,52 @@ pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> Str
         settings_binding(
             "router",
             &PRIVATE_CARDS,
-            &[("uplink", UPLINK_CARD), ("private", "trunk")],
+            &[(WAY_OUT, UPLINK_CARD), ("private", "trunk")],
             &[("guests", "trunk")],
         ),
     )
     .expect("a writable settings file");
-    std::thread::scope(|both| {
-        let router = both.spawn(|| {
-            built_answering(
-                router_at,
-                &project.join("router.atomos.yaml").display().to_string(),
-                (true, Some(&settings)),
-                &[PASSPHRASE],
-            );
+    (project, settings)
+}
+
+/// The router built for a test in `router_at`, from [`the_router_s_project`],
+/// its vault opened by `PASSPHRASE` at the build: its file.
+pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path) -> PathBuf {
+    let router = project.join("router.atomos.yaml");
+    built_answering(
+        router_at,
+        &router.display().to_string(),
+        (true, Some(settings)),
+        &[PASSPHRASE],
+    );
+    router
+}
+
+/// The router built in `router_at`, the client in `client_at` and the
+/// prober in `world_at`, all at once, each with a cache of its own -- the
+/// router and the client from their project copied into `router_at` with
+/// its vault made, as an operator makes it: the router's clock is served
+/// over NTS with a certificate of the internal CA, whose root the router's
+/// build makes into the vault (M3.5) and the client trusts (Q-263). Two
+/// builds of one machine each, not a project's build, which would make the
+/// root first: the client's, which opens no vault, begins once the root's
+/// certificate is beside the project. The router carries a vault of its
+/// own, made from the project's, bound to its cards by its settings; the
+/// client binds its networks itself, to the slots its cards are in. The
+/// prober is the image every test with a world builds for it. The router's
+/// file, and its own passphrase, which its hypervisor hands it.
+pub(crate) fn router_client_and_world_built(
+    router_at: &Path,
+    client_at: &Path,
+    world_at: &Path,
+) -> (PathBuf, String) {
+    let (project, settings) = the_router_s_project(router_at);
+    let router = std::thread::scope(|all| {
+        let world = all.spawn(|| {
+            let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
+            built(world_at, &prober.display().to_string(), true, None);
         });
+        let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
         let root = project.join("atomos.project.keys/ca-root.crt");
@@ -117,8 +142,117 @@ pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> Str
             true,
             None,
         );
+        world.join().expect("the prober built");
+        router.join().expect("the router built")
     });
-    vault_secret(&project, "passphrase_router")
+    (router, vault_secret(&project, "passphrase_router"))
+}
+
+/// The router of `at`, opened by `own`, its way out on `way_out` and its
+/// two private cards each on a wire it makes, for the client to connect to
+/// -- and told that the claims `failing_where_it_boots` fail where it boots
+/// (docs/boot/testd.md): started in its own directory.
+pub(crate) fn the_router(
+    at: &Path,
+    own: &str,
+    way_out: Network,
+    failing_where_it_boots: &[&str],
+) -> machine::Machine {
+    machine::Machine {
+        memory: atomos_qemu::machine::mebibytes(2048),
+        disks: vec![booted_from(&started_from(at))],
+        cards: vec![
+            card(UPLINK_CARD, None, way_out),
+            card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
+            card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
+        ],
+        credentials: std::iter::once(credential("atomos.vault", own))
+            .chain(failing(failing_where_it_boots))
+            .collect(),
+        ports: vec![asked(at)],
+        ..described(at)
+    }
+}
+
+/// The router's way out where the prober of `world_at` stands as the world:
+/// the wire the prober makes.
+pub(crate) fn the_world_s_wire(world_at: &Path) -> Network {
+    wire(world_at, 0, false)
+}
+
+/// The prober built in `world_at`, standing as the world on the router's
+/// way out and nowhere else (Q-144), the world `atomos test` stands behind a
+/// machine it tests: the network itself, which hands the router its
+/// address, and beyond it the resolvers the router forwards to, answering
+/// over TLS (RFC 7858) with a certificate for the name the router pins
+/// them by, its time servers over NTS and its threat feeds' pages -- the
+/// world's names signed for the run, which only a test image trusts. Unlike
+/// `atomos test`'s, it is handed no claim to ask, nor the instance's root
+/// that asking needs: what only a network can ask of the router, the
+/// gateway's prober test and `atomos test` ask of theirs, and here the
+/// router and the client answer for themselves. Started in its own
+/// directory, its wire made.
+pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
+    use atomos_config::expectations::wire;
+    let config = assembled(router);
+    let ([world, zone, clock], _) = the_world_handed(world_at, &config);
+    let handed: Vec<Handed> = [
+        ("claims", handed(world_at, "claims", String::new())),
+        (
+            "networks",
+            handed(world_at, "networks", wire::networks(&config)),
+        ),
+        ("world", world),
+        (
+            "wires",
+            handed(
+                world_at,
+                "wires",
+                format!("{WAY_OUT}\t{WORLD_CARD}\tuntagged\n"),
+            ),
+        ),
+        ("zone", zone),
+        ("clock", clock),
+    ]
+    .into_iter()
+    .map(|(name, file)| Handed {
+        name: name.to_owned(),
+        file,
+    })
+    .collect();
+    machine::Machine {
+        memory: atomos_qemu::machine::mebibytes(1536),
+        disks: vec![booted_from(&started_from(world_at))],
+        cards: vec![card(WORLD_CARD, None, wire(world_at, 0, true))],
+        handed,
+        ..described(world_at)
+    }
+}
+
+/// That no card of `machines` is on QEMU's user network, the one way out of
+/// this host a test machine can be given: whatever they ask of the world
+/// the prober on their wires answers, and the test's verdict depends on no
+/// resolver, time server or feed outside it -- nor on how one judges the
+/// address a cloud hands the host it runs on (2026-12-21: Quad9 refused
+/// every query from one build machine's, plain and over TLS).
+pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
+    for described in machines {
+        let outside: Vec<String> = described
+            .cards
+            .iter()
+            .filter(|plugged| match plugged.network {
+                Network::User { .. } => true,
+                Network::Stream { .. } | Network::Datagram { .. } => false,
+            })
+            .map(|plugged| plugged.address.to_string())
+            .collect();
+        assert!(
+            outside.is_empty(),
+            "the cards {outside:?} of the machine started in {} go out by QEMU's user network, \
+             past the world the test serves",
+            described.directory.display()
+        );
+    }
 }
 
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
@@ -162,7 +296,7 @@ pub(crate) fn settings_binding(
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
-    every_claim_it_makes_about_itself(&settled, IN_THE_REAL_WORLD, 30);
+    every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
         router
@@ -183,7 +317,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
     let back = plain(&router.ask_again(Timeout::Scenario.duration()));
-    every_claim_it_makes_about_itself(&back, IN_THE_REAL_WORLD, 30);
+    every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
     // answers on the way up as at its first boot.
@@ -207,5 +341,5 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
         );
         std::thread::sleep(Duration::from_millis(500));
     };
-    every_claim_it_makes_about_itself(&again, IN_THE_REAL_WORLD, 30);
+    every_claim_it_makes_about_itself(&again, &[], 30);
 }
