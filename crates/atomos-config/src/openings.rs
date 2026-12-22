@@ -299,3 +299,80 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     out.dedup();
     out
 }
+
+/// One client of a network whose clients are kept apart reaching a machine
+/// of the project on it, through this machine, its provider (Q-492): what
+/// the provider lets through from one client to another, and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Hairpin {
+    /// The network, which is also its interface.
+    pub network: String,
+    /// The machine reached, by its host name.
+    pub machine: String,
+    /// Its address there.
+    pub address: String,
+    /// TCP or UDP.
+    pub protocol: Protocol,
+    /// The port.
+    pub port: u16,
+    /// The one client it is let through from, where the machine's opening is
+    /// narrowed to one.
+    pub source: Option<String>,
+    /// Why the machine opens it.
+    pub because: String,
+}
+
+impl Hairpin {
+    /// What a packet is matched by, as the ruleset writes it and `nft list
+    /// ruleset` prints it: its sender where the opening is narrowed to one,
+    /// the machine's address and the port.
+    #[must_use]
+    pub fn matched(&self) -> String {
+        let source = self
+            .source
+            .as_ref()
+            .map_or_else(String::new, |source| format!("ip saddr {source} "));
+        format!(
+            "{source}ip daddr {} {} dport {}",
+            self.address,
+            self.protocol.word(),
+            self.port
+        )
+    }
+}
+
+/// What this machine lets through from one client of a network it provides
+/// to another, where the network keeps its clients apart (Q-492): each
+/// opening of every machine of the project on it, at that machine's address
+/// there -- read from the machine's own openings, told as the project is
+/// assembled ([`crate::project::Neighbour::openings`]), never written twice.
+/// Sorted, each once.
+#[must_use]
+pub fn hairpins(config: &Config) -> Vec<Hairpin> {
+    let mut out = Vec::new();
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.keeps_clients_apart())
+    {
+        for neighbour in &network.neighbours {
+            let Some(address) = neighbour.address() else {
+                continue;
+            };
+            for reached in &neighbour.openings {
+                out.push(Hairpin {
+                    network: network.name.value.clone(),
+                    machine: neighbour.name.clone(),
+                    address: address.to_owned(),
+                    protocol: reached.protocol,
+                    port: reached.port,
+                    source: reached.source.clone(),
+                    because: reached.because.clone(),
+                });
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}

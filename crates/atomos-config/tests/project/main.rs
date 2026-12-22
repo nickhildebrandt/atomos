@@ -9,6 +9,7 @@
 mod common;
 
 mod addresses;
+mod apart;
 mod classes;
 mod dns;
 mod links;

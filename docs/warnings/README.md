@@ -8,7 +8,7 @@ identifier, a category, a kind, and a page here that says what it says, why
 it is raised and what to do. A command says each with its identifier --
 
 ```
-warning[clients-isolated-on-a-wire]: the clients of "lan" are isolated (networks.isolation, line 9), and this machine keeps apart only what passes through it: ...
+warning[clients-not-isolated]: the clients of "lan" reach each other unfiltered (networks.isolation, line 9): it carries every device it hands an address to, ...
 ```
 
 -- all of them together at the end of what it says, and the build's record
@@ -109,9 +109,9 @@ naming the one it answers as its `subject`, the catalogue's last column.
 
 ```yaml
 acknowledge:
-  - warning: clients-isolated-on-a-wire
+  - warning: clients-not-isolated
     subject: lan
-    because: the switch keeps every port of the guest VLAN apart
+    because: the desk phones send their calls to each other directly
 ```
 
 `because` is required, and is a sentence -- three words at the least; an
@@ -154,9 +154,9 @@ acknowledgement that answered nothing.
 
 **Each file acknowledges what is raised at its own lines.** The project's
 file has an `acknowledge` of its own, held to the same rules: it answers a
-finding raised at one of its lines -- `clients-isolated-on-a-wire` at a
-network's `isolation`, for every machine that provides the network on a wire
--- and nothing a machine's own lines raise, which that machine's file
+finding raised at one of its lines -- `clients-not-isolated` at a
+network's `isolation`, for every machine that provides the network -- and
+nothing a machine's own lines raise, which that machine's file
 acknowledges. A machine's file may acknowledge for itself what the project's
 lines raise in its build. A machine's acknowledgement that answers nothing is
 refused by `validate` and the build alike, as the paragraph before says;
@@ -176,7 +176,8 @@ rather than left to answer nothing:
 
 | Identifier | Category | What it says | Kind | Subject |
 | --- | --- | --- | --- | --- |
-| [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | held until acknowledged | network |
+| [`clients-not-isolated`](clients-not-isolated.md) | security | A network's clients reach each other unfiltered | held until acknowledged | network |
+| [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Clients kept apart on a wire depend on the switch | operational | -- |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | operational | -- |
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | operational | -- |
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |

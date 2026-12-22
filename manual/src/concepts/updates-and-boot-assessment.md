@@ -132,8 +132,9 @@ name, gets no receiver at all, since its devices would share the key.
 The receiver answers only on the networks the machine's
 `updates.reachable_from` names. Left out, those are the networks the
 project runs that the machine is on, but a network the internet reaches
-into and a network for guests, whose clients are kept apart: never a
-network somebody else runs, such as a provider's or a cafe's.
+into and a network for guests -- for now, one whose DHCP pool hands an
+address to any device: never a network somebody else runs, such as a
+provider's or a cafe's.
 
 So a reboot never changes the identity, and no key is ever trusted because
 it came first. The key needs a vault that opens at boot: an installation's

@@ -21,6 +21,7 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
+use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
 use super::{
@@ -30,9 +31,9 @@ use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
     Connections, Port, Protocol, Rated, Route, Way, network_concurrent_set, network_limit,
-    network_new_set, nft_named_limit, parse_port, route_limit,
+    network_new_set, nft_named_limit, parse_port, peer_attempts_set, route_limit,
 };
-use crate::schema::networks::{Network, Role};
+use crate::schema::networks::{Isolation, Network, Role};
 
 /// The services atomos runs on a network it provides.
 ///
@@ -82,6 +83,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
     out.extend(clients(config));
+    out.extend(reached_apart(config));
     out.extend(core_services(config));
     out.extend(echoes(config));
     out.extend(within_the_subnet(config));
@@ -1349,47 +1351,145 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
 }
 
 /// Whether each network this machine runs lets its clients reach each other
-/// through it (Q-199), as the loaded ruleset says: the accept from the
+/// through it (Q-199, Q-492), as the loaded ruleset says: the accept from the
 /// network's interface back out of it is there where they are together, and
-/// nowhere where they are isolated.
+/// nowhere where they are kept apart -- and there, what one client sends
+/// another is let through to a machine of the project on what it opens, and
+/// otherwise dropped with its sender counted.
 fn clients(config: &Config) -> Vec<Expectation> {
-    config
+    let mut out = Vec::new();
+    let hairpins = crate::openings::hairpins(config);
+    for network in config
         .networks
         .iter()
-        .filter(|network| network.role.value == crate::schema::networks::Role::Provider)
-        .map(|network| {
-            let name = &network.name.value;
-            let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
-            let argv = nft_ruleset();
-            Expectation {
-                // None: the accept taken away with the ruleset. Its clients:
-                // one added to it.
-                breaker: match network.isolation_or_default() {
-                    crate::schema::networks::Isolation::None => flushed(),
-                    crate::schema::networks::Isolation::Clients => Breaker::Commands {
-                        breaks: format!(
-                            "nft list ruleset > {SAVED} && nft add rule inet atomos forward {needle}"
-                        ),
-                        mends: format!("nft flush ruleset && nft -f {SAVED}"),
-                    },
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        let name = &network.name.value;
+        let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
+        let argv = nft_ruleset();
+        let isolation = network.isolation_or_default();
+        let origin = network.isolation.as_ref().map_or_else(
+            || Origin::defaulted("networks.isolation"),
+            |isolation| Origin::declared("networks.isolation", isolation.defined.line()),
+        );
+        out.push(Expectation {
+            // Together: the accept taken away with the ruleset. Apart: the
+            // accept of the network's clients together put first in the
+            // forward chain, ahead of the drop, so that it takes effect.
+            breaker: match isolation {
+                Isolation::None => flushed(),
+                Isolation::Clients => Breaker::Commands {
+                    breaks: format!(
+                        "nft list ruleset > {SAVED} && nft insert rule inet atomos forward {needle}"
+                    ),
+                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
                 },
-                id: format!("networks:isolation/{name}"),
-                // What the kernel holds, which is the operating system having
-                // taken the setting.
-                level: Level::Two,
-                origin: network.isolation.as_ref().map_or_else(
-                    || Origin::defaulted("networks.isolation"),
-                    |isolation| Origin::declared("networks.isolation", isolation.defined.line()),
+            },
+            id: format!("networks:isolation/{name}"),
+            // What the kernel holds, which is the operating system having
+            // taken the setting.
+            level: Level::Two,
+            origin: origin.clone(),
+            check: match isolation {
+                Isolation::None => Check::CommandOutputContains { argv, needle },
+                Isolation::Clients => Check::CommandOutputExcludes { argv, needle },
+            },
+        });
+        if isolation == Isolation::None {
+            continue;
+        }
+        out.push(Expectation {
+            breaker: flushed(),
+            id: format!("networks:peers_counted/{name}"),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: nft_ruleset(),
+                needle: format!("update @{} {{ ip saddr counter", peer_attempts_set(name)),
+            },
+        });
+        for hairpin in hairpins.iter().filter(|hairpin| &hairpin.network == name) {
+            let entered = network
+                .neighbours
+                .iter()
+                .find(|neighbour| neighbour.name == hairpin.machine)
+                .map(|neighbour| neighbour.entered.line);
+            out.push(Expectation {
+                breaker: flushed(),
+                // A backup hub pulls from several sources on one network,
+                // each let through alone: the sender is part of the claim.
+                id: format!(
+                    "firewall:hairpin/{name}/{}/{}/{}{}",
+                    hairpin.machine,
+                    hairpin.protocol.word(),
+                    hairpin.port,
+                    hairpin
+                        .source
+                        .as_ref()
+                        .map_or_else(String::new, |source| format!("/from/{source}"))
                 ),
-                check: match network.isolation_or_default() {
-                    crate::schema::networks::Isolation::None => {
-                        Check::CommandOutputContains { argv, needle }
-                    }
-                    crate::schema::networks::Isolation::Clients => {
-                        Check::CommandOutputExcludes { argv, needle }
-                    }
+                level: Level::Two,
+                origin: Origin::in_the_project("machines.name", entered),
+                check: Check::CommandOutputContains {
+                    argv: nft_ruleset(),
+                    needle: format!("oifname \"{name}\" {} accept", hairpin.matched()),
                 },
-            }
+            });
+        }
+    }
+    out
+}
+
+/// What a client of a network whose clients its provider keeps apart meets
+/// reaching this machine there (Q-492; the coordinator's decision of
+/// 2026-12-22): each TCP port the machine opens to such a network, where it
+/// has an address of its own -- but one narrowed to one sender, which the
+/// prober is not -- reached by a client that takes the latest answer to its
+/// question for a neighbour, and what it sends acknowledged. On a wire the
+/// provider answers for no address but its own until the wiring is known
+/// (M5.74), and the connection goes to the machine directly; a provider
+/// that answered for it, as on a switch that does not keep its ports apart,
+/// would take the client's traffic one way and drop the rest of the
+/// connection as invalid -- which this claim, asked with the provider
+/// beside, finds. Broken by the machine's input dropping the port.
+fn reached_apart(config: &Config) -> Vec<Expectation> {
+    // Once for each network and port, however many openings share them.
+    let reached: BTreeSet<(String, u16)> = crate::openings::openings(config)
+        .into_iter()
+        .filter(|opening| {
+            opening.protocol == Protocol::Tcp
+                && !matches!(
+                    opening.of,
+                    crate::openings::Of::Backup(_) | crate::openings::Of::Failover(_)
+                )
+        })
+        .map(|opening| (opening.from, opening.port))
+        .collect();
+    reached
+        .into_iter()
+        .filter_map(|(from, port)| {
+            let network = config.networks.iter().find(|network| {
+                network.name.value == from
+                    && network.kept_apart_by_its_provider
+                    && network.written_address()
+            })?;
+            Some(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname \
+                         {} tcp dport {port} drop",
+                        quoted(&format!("\"{from}\""))
+                    ),
+                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                },
+                id: format!("networks:reached_apart/{from}/tcp/{port}"),
+                level: Level::Four,
+                origin: Origin::declared("networks.network", network.name.defined.line()),
+                check: Check::ReachedApart {
+                    network: from,
+                    port: Port::tcp(port),
+                },
+            })
         })
         .collect()
 }

@@ -1,0 +1,34 @@
+# A file server on the router's network at an address of its own, which
+# opens SSH to the network: what a client of the network reaches of it, its
+# clients kept apart (Q-492), is that port alone -- asked by
+# `networks:reached_apart` with the router booted beside it.
+
+target: vm
+
+networks:
+  - network: lan
+    role: consumer
+    address: 192.168.46.20
+    socket: "52:54:00:00:46:02"
+    tagged: false
+
+users:
+  - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: ada
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+acknowledge:
+  - warning: unbuilt-receiver
+    because: a test of a neighbour, which takes its one build and no pushed version

@@ -397,11 +397,9 @@ fn a_network_s_rate_holds_what_the_routes_from_it_carry() {
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_start_through_this_machine() {
     let ceilings = "    connections:\n      concurrent: 64\n";
-    // Isolated, and no route from it: its clients start nothing here.
-    let refused = expect_contradiction_on(
-        &private_says(&format!("    isolation: clients\n{ceilings}")),
-        LAN_AND_UPLINK,
-    );
+    // Kept apart, the standard (Q-492), no route from it, and no machine of
+    // the project there to reach: its clients start nothing here.
+    let refused = expect_contradiction_on(&private_says(ceilings), LAN_AND_UPLINK);
     assert_eq!(refused.primary.field, "networks.connections");
     assert!(
         refused
@@ -410,13 +408,13 @@ fn a_network_s_ceilings_hold_what_its_clients_start_through_this_machine() {
         "{}",
         refused.problem
     );
-    // Its clients reaching each other through it, as they do unless it
-    // keeps them apart (Q-199): that is forwarded, and held.
-    let together = accepts_on(&private_says(ceilings), LAN_AND_UPLINK);
+    // Its clients reaching each other through it, `isolation: none`: that
+    // is forwarded, and held.
+    let together = accepts_on(
+        &private_says(&format!("    isolation: none\n{ceilings}")),
+        LAN_AND_UPLINK,
+    );
     assert!(together.networks[0].connections.is_some());
     // Kept apart, a route from it carries what they start.
-    accepts_on(
-        &private_says(&format!("    isolation: clients\n{ceilings}")),
-        &routed_out(),
-    );
+    accepts_on(&private_says(ceilings), &routed_out());
 }

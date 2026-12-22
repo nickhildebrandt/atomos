@@ -815,27 +815,33 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
 
 #[test]
 fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network() {
-    // Q-199: a property of a network its provider runs.
-    for (isolation, said) in [
-        ("none", atomos_config::schema::networks::Isolation::None),
+    // Q-199 as changed by Q-492, equivalence partitions of `isolation`:
+    // absent, the standard -- its clients kept apart; `none`, the weakening,
+    // read; `clients`, the standard written, refused at its line (decision
+    // 0100), as `dnssec: true` is.
+    let on = |written: &str| gateway(10).replace("vlan: 10\n", &format!("vlan: 10\n{written}"));
+    for (written, said) in [
+        ("", atomos_config::schema::networks::Isolation::Clients),
         (
-            "clients",
-            atomos_config::schema::networks::Isolation::Clients,
+            "    isolation: none\n",
+            atomos_config::schema::networks::Isolation::None,
         ),
     ] {
-        let machine = accepts_on(
-            &gateway(10).replace(
-                "vlan: 10\n",
-                &format!("vlan: 10\n    isolation: {isolation}\n"),
-            ),
-            &providing(UPSTREAM),
-        );
+        let machine = accepts_on(&on(written), &providing(UPSTREAM));
         assert_eq!(
             machine.networks[0].isolation_or_default(),
             said,
-            "{isolation}"
+            "{written:?}"
         );
     }
+    let refused = expect_invalid_on(&on("    isolation: clients\n"), &providing(UPSTREAM));
+    assert_eq!(refused.field, "networks.isolation", "{refused}");
+    assert_eq!(refused.found, "isolation: clients", "{refused}");
+    assert!(
+        refused.problem.contains("the standard written"),
+        "{refused}"
+    );
+    assert!(refused.remedy.contains("Q-492"), "{refused}");
 }
 
 /// A project under `office.example.com` whose router hands addresses out on
@@ -1164,9 +1170,9 @@ fn a_subdomain_on_a_network_nobody_of_the_project_provides_is_refused() {
 
 #[test]
 fn clients_isolated_on_a_network_nobody_of_the_project_provides_is_refused() {
-    // Only its provider can keep its clients apart: `isolation: clients`
-    // here, and they would reach each other while the file said otherwise.
-    refused_on_hall("    isolation: clients\n", "networks.isolation", 16);
+    // Only its provider keeps its clients apart, or lets them reach each
+    // other: `isolation: none` here would say what somebody else decides.
+    refused_on_hall("    isolation: none\n", "networks.isolation", 16);
 }
 
 #[test]

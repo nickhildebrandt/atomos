@@ -4,10 +4,12 @@
 //! (decision 0098, the review of 2026-12-16, amended by 0100):
 //! `updates.reachable_from`, a choice written where it applies, whose
 //! recommendation is the networks the project runs that the machine is on,
-//! but one the internet reaches into or one whose clients are kept apart --
-//! never a network somebody else runs. And the openings that follow, held
-//! to the list written: an exposed and an outbound network of somebody
-//! else's never opened unless named.
+//! but one the internet reaches into, one whose DHCP pool hands addresses
+//! to any device -- a network for guests, until `for: guests` names one
+//! (roadmap M5.125) -- and one whose clients are kept apart where the
+//! machine has no address of its own; never a network somebody else runs.
+//! And the openings that follow, held to the list written: an exposed and
+//! an outbound network of somebody else's never opened unless named.
 
 use atomos_config::error::Error;
 use atomos_config::openings::{Of, openings};
@@ -16,9 +18,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::update::RECEIVE_PORT;
 
 /// An office, its administrator added by [`office_project`]: its router
-/// provides the staff's network and the guests', whose clients it keeps
-/// apart, and goes out by the provider's uplink, which the internet reaches
-/// into; a desk is on both of the router's and on the shop floor's --
+/// provides the staff's network, its machines at addresses of their own,
+/// and the guests', whose pool hands an address to any device, and goes
+/// out by the provider's uplink, which the internet reaches into; a desk is on both of the router's and on the shop floor's --
 /// somebody else's, the internet behind it nowhere -- and a laptop on a
 /// home network behind somebody else's router alone.
 const OFFICE: &str = "\
@@ -33,11 +35,9 @@ networks:
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
-    dhcp: 192.168.10.100-192.168.10.200
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    isolation: clients
     dhcp: 192.168.20.100-192.168.20.200
   - name: shopfloor
     range: 10.0.0.0/24
@@ -75,6 +75,12 @@ firewall:
 /// The desk's file, on the router's two networks and the shop floor's.
 const DESK: &str = "networks:\n  - network: lan\n  - network: guests\n  - network: shopfloor\n    address: 10.0.0.5\n";
 
+/// The desk's file with its address on the staff's network from a PPPoE
+/// session: no address of its own there that the project knows.
+const PPPOE_DESK: &str = "networks:\n  - network: lan\n    pppoe:\n      username: desk\n      \
+                          password: vault:desk\n  - network: guests\n  - network: shopfloor\n    \
+                          address: 10.0.0.5\n";
+
 /// The laptop's file, at home alone.
 const LAPTOP: &str = "networks:\n  - network: home\n";
 
@@ -86,24 +92,26 @@ fn office_project() -> String {
 
 /// The office's machines, as each file is written: the entry, its path and
 /// the file read.
-fn office_files(
-    project: &project::Project,
-) -> Result<Vec<(&project::Entry, String, project::MachineFile)>, Error> {
+fn office_files<'a>(
+    project: &'a project::Project,
+    desk: &str,
+) -> Result<Vec<(&'a project::Entry, String, project::MachineFile)>, Error> {
     project
         .machines
         .iter()
-        .zip([GW, DESK, LAPTOP])
+        .zip([GW, desk, LAPTOP])
         .map(|(entry, text)| Ok((entry, entry.file(), project::machine(&entry.file(), text)?)))
         .collect()
 }
 
 /// What `atomos validate` recommends each of the office's machines'
 /// `updates.reachable_from` be, by machine, in the project's order: the
-/// line to copy, and the value recommended, where one is.
-fn recommended() -> Vec<(String, String, Option<String>)> {
+/// line to copy, and the value recommended, where one is -- the desk's
+/// file as `desk` writes it.
+fn recommended(desk: &str) -> Vec<(String, String, Option<String>)> {
     let source = office_project();
     let project = project::read(project::FILE, &source).expect("the project");
-    let files = office_files(&project).expect("the files");
+    let files = office_files(&project, desk).expect("the files");
     let Err(Error::Unwritten(unwritten)) =
         atomos_config::choices::settle(&project, project::FILE, &files)
     else {
@@ -172,10 +180,11 @@ fn opened(config: &Config) -> Vec<String> {
 #[test]
 fn recommended_the_networks_the_project_runs_but_the_guests_and_the_uplink() {
     assert_eq!(
-        recommended(),
+        recommended(DESK),
         [
-            // The router: its staff's network, not the guests' it keeps
-            // apart, nor the uplink the internet reaches into.
+            // The router: its staff's network, not the guests', whose pool
+            // hands an address to any device, nor the uplink the internet
+            // reaches into.
             (
                 "gw.atomos.yaml".to_owned(),
                 "updates: { reachable_from: [lan] }  # the networks a pushed version may arrive \
@@ -204,6 +213,71 @@ fn recommended_the_networks_the_project_runs_but_the_guests_and_the_uplink() {
             ),
         ]
     );
+}
+
+#[test]
+fn a_network_kept_apart_the_machine_has_no_address_on_is_never_recommended() {
+    // Boundary of the derivation (Q-492, the coordinator's decision of
+    // 2026-12-22): the desk takes its address on the staff's network from a
+    // PPPoE session -- the one way to no address of its own on a network
+    // with no pool, as `address: dhcp` asks a pool, which leaves the network
+    // out by itself -- so the network's provider cannot let a client through
+    // to it there: the staff's network is left out, and with the guests'
+    // left out for their pool, nothing is recommended.
+    let desk = PPPOE_DESK;
+    let [_, (path, _, value), _] = <[_; 3]>::try_from(recommended(desk)).expect("three machines");
+    assert_eq!((path.as_str(), value), ("desk.atomos.yaml", None));
+    // Oracle: the staff's network written for it is refused at the desk's
+    // network line, the receiver's opening unreachable there.
+    let file = format!("{desk}vault:\n  unlock: passphrase\nupdates:\n  reachable_from: [lan]\n");
+    let Err(Error::Invalid(refusal)) = atomos_config::recommended::assembled(
+        project::FILE,
+        &office_project(),
+        &[
+            ("gw", "gw.atomos.yaml", GW),
+            ("desk", "desk.atomos.yaml", &file),
+            ("laptop", "laptop.atomos.yaml", LAPTOP),
+        ],
+    ) else {
+        panic!("the staff's network accepted for a desk with no address on it");
+    };
+    assert_eq!(
+        (refusal.path.as_str(), refusal.field.as_str()),
+        ("desk.atomos.yaml", "networks.network")
+    );
+    assert!(
+        refusal
+            .problem
+            .contains(&format!("opens tcp/{RECEIVE_PORT} to \"lan\"")),
+        "{}",
+        refusal.problem
+    );
+}
+
+#[test]
+fn a_network_whose_clients_reach_each_other_is_recommended_whatever_the_address() {
+    // The other partition of `isolation`: where the staff's network says
+    // `none`, a client reaches the desk on the wire, past the router, at
+    // whatever address its session gave it -- the staff's network is
+    // recommended again.
+    let desk = PPPOE_DESK;
+    let together =
+        office_project().replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n");
+    let project = project::read(project::FILE, &together).expect("the project");
+    let files = office_files(&project, desk).expect("the files");
+    let Err(Error::Unwritten(unwritten)) =
+        atomos_config::choices::settle(&project, project::FILE, &files)
+    else {
+        panic!("no choice of `updates` asked for");
+    };
+    let asked = unwritten
+        .missing
+        .iter()
+        .find(|missing| {
+            missing.field == "updates.reachable_from" && missing.path == "desk.atomos.yaml"
+        })
+        .expect("the desk asked for its networks");
+    assert_eq!(asked.recommended.as_deref(), Some("[lan]"));
 }
 
 #[test]
@@ -342,7 +416,7 @@ fn a_choice_written_is_said_among_no_decisions() {
 #[test]
 fn a_project_without_an_administrator_who_pushes_is_asked_for_no_networks() {
     let project = project::read(project::FILE, OFFICE).expect("the project");
-    let files = office_files(&project).expect("the files");
+    let files = office_files(&project, DESK).expect("the files");
     let asked = match atomos_config::choices::settle(&project, project::FILE, &files) {
         Ok(_) => Vec::new(),
         Err(Error::Unwritten(unwritten)) => unwritten.missing,

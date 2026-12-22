@@ -185,10 +185,10 @@ Decided here and not offered:
   twelve characters and `-wg`** — fifteen is what the kernel takes, and a
   dash, which no network's name has, is never another network's. Two networks
   alike in their first twelve characters, each joined, are refused.
-- **Peers reach each other as the network's clients do** (Q-199): the
-  network's `clients` says whether its clients — the wire's hosts and the
-  peers alike — reach each other through this machine, `together` unless it
-  says `isolated`. There is no rule of a VPN network's own.
+- **Peers reach each other as the network's clients do** (Q-492): the
+  network's `isolation` says whether its clients — the wire's hosts and the
+  peers alike — reach each other through this machine: kept apart, the
+  standard, unless it says `none`. There is no rule of a VPN network's own.
 
 ## Prerequisites
 

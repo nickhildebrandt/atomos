@@ -13,33 +13,101 @@
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
 
+/// Each network this machine provides whose clients reach each other
+/// unfiltered, `isolation: none` (Q-492): a weakening written, raised at the
+/// line that writes it -- one finding for the network, worded by what it
+/// carries, as the risk analysis words a finding (Q-338).
+fn clients_not_isolated(config: &Config) -> Vec<Warning> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == crate::schema::networks::Role::Provider)
+        .filter_map(|network| {
+            let isolation = network
+                .isolation
+                .as_ref()
+                .filter(|isolation| isolation.value == crate::schema::networks::Isolation::None)?;
+            let name = &network.name.value;
+            Some(
+                Warning::new(
+                    &warnings::CLIENTS_NOT_ISOLATED,
+                    format!(
+                        "the clients of {name:?} reach each other unfiltered (networks.isolation, \
+                         line {}): {}, and a device taken over among them reaches every other one \
+                         past this machine's firewall, where atomos keeps them apart and lets one \
+                         reach another only on what a machine of the project opens there",
+                        isolation.defined.line(),
+                        carried(config, network),
+                    ),
+                )
+                .at("networks.isolation", crate::schema::at(isolation))
+                .of(name.clone()),
+            )
+        })
+        .collect()
+}
+
+/// The wired networks this machine keeps the clients of apart (Q-492), said
+/// once for the machine (Q-338): their clients are apart only where what one
+/// sends another passes it, and on a wire that is where the switch keeps its
+/// ports apart -- which nothing detects until the wiring is known at run
+/// time (M5.74). Until then this machine answers there for no address but
+/// its own, as a switch that does not keep its ports apart would turn such
+/// answers into connections that hang (the coordinator's decision of
+/// 2026-12-22): an operational finding, about the wiring the configuration
+/// cannot describe, never acknowledged.
+fn clients_isolated_on_a_wire(config: &Config) -> Option<Warning> {
+    let wires: Vec<String> = config
+        .wires_kept_apart()
+        .map(|network| format!("{:?}", network.name.value))
+        .collect();
+    if wires.is_empty() {
+        return None;
+    }
+    Some(Warning::new(
+        &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
+        format!(
+            "the clients of {} are kept apart where what one sends another passes this \
+             machine, and on a wire it passes only where the switch keeps its ports apart -- \
+             protected ports, an isolated private VLAN: on any other switch they reach each \
+             other directly. Isolation there depends on the switch, and atomos enforces it \
+             once the wiring is detected (M5.74)",
+            wires.join(", ")
+        ),
+    ))
+}
+
+/// What a network carries, as a finding about it says it: the devices it
+/// hands addresses to, its `WireGuard` peers, the machines of the project
+/// on it.
+fn carried(config: &Config, network: &crate::schema::networks::Network) -> String {
+    let mut parts = Vec::new();
+    if network.dhcp.is_some() {
+        parts.push("every device it hands an address to, foreign ones among them".to_owned());
+    }
+    if config.is_tunnel(network) || config.beside(network).is_some() {
+        parts.push("its WireGuard peers, wherever they are".to_owned());
+    }
+    if !network.neighbours.is_empty() {
+        let names: Vec<&str> = network
+            .neighbours
+            .iter()
+            .map(|neighbour| neighbour.name.as_str())
+            .collect();
+        parts.push(format!("the project's {}", names.join(", ")));
+    }
+    if parts.is_empty() {
+        return "it carries whatever device is plugged into it".to_owned();
+    }
+    format!("it carries {}", parts.join("; "))
+}
+
 /// Every caveat this configuration carries, in a settled order.
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
-    // Isolated clients on a wire are apart only where they pass this machine
-    // (Q-199): the switch between them is nobody's configuration here.
-    for network in &config.networks {
-        if let Some(isolation) = &network.isolation
-            && isolation.value == crate::schema::networks::Isolation::Clients
-            && !config.is_tunnel(network)
-        {
-            out.push(
-                Warning::new(
-                    &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
-                    format!(
-                        "the clients of {:?} are isolated (networks.isolation, line {}), and this \
-                     machine keeps apart only what passes through it: the hosts on its wire \
-                     reach each other through the switch, unless the switch keeps them apart",
-                        network.name.value,
-                        isolation.defined.line()
-                    ),
-                )
-                .at("networks.isolation", crate::schema::at(isolation))
-                .of(network.name.value.clone()),
-            );
-        }
-    }
+    out.extend(clients_not_isolated(config));
+    out.extend(clients_isolated_on_a_wire(config));
     out.extend(pools_without_integrity(config));
     out.extend(without_backup(config));
     out.extend(pools_on_external_disks(config));
@@ -621,10 +689,13 @@ mod tests {
     /// warnings each such machine has here: it serves its networks' clock
     /// with a certificate of the project's CA, whose root a build makes and
     /// a test does not; and it keeps its threat feeds' zones in memory, with
-    /// no pool (decision 0094).
+    /// no pool (decision 0094) -- and beside what is said of the wires whose
+    /// clients it keeps apart, which a test of its own asks.
     fn derived(config: &crate::schema::Config) -> Vec<crate::warnings::Warning> {
-        let (each, said): (Vec<_>, Vec<_>) =
-            super::derive(config).into_iter().partition(|warning| {
+        let (each, said): (Vec<_>, Vec<_>) = super::derive(config)
+            .into_iter()
+            .filter(|warning| warning.id() != "clients-isolated-on-a-wire")
+            .partition(|warning| {
                 ["instance-root-not-made", "state-in-memory"].contains(&warning.id())
             });
         assert_eq!(each.len(), 2, "{each:?}");
@@ -672,24 +743,123 @@ mod tests {
     }
 
     #[test]
-    fn isolated_clients_on_a_wire_are_said_to_be_the_switch_s_as_well() {
-        // Q-199: on a wire, isolation is the switch's job too, and the build
-        // says so; a network of WireGuard's own has no wire to say it of.
-        let wired = crate::recommended::on(
-            &GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    isolation: clients\n"),
+    fn clients_reaching_each_other_are_a_weakening_said_once_for_their_network() {
+        // Q-492, Q-518 -- equivalence partitions of `isolation` on a network
+        // the machine provides: the standard (absent) raises nothing, as a
+        // recommended value never warns (decision 0100, D6); `none` raises
+        // one finding for the network, at its line, worded by what the
+        // network carries (Q-338).
+        let together = crate::recommended::on(
+            &GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    isolation: none\n"),
             GATEWAY,
         )
         .expect("parses");
-        let said = derived(&wired);
+        let said = derived(&together);
         assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].id(), "clients-not-isolated");
+        assert_eq!(said[0].subject.as_deref(), Some("lan"));
+        assert_eq!(
+            said[0].at.as_ref().map(|(field, _)| field.as_str()),
+            Some("networks.isolation")
+        );
         assert!(
-            said[0].text.contains("through the switch"),
+            said[0].text.contains("reach each other unfiltered"),
             "{}",
             said[0].text
         );
-        assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
-        let together = crate::recommended::on(GATEWAY_BLOCKS, GATEWAY).expect("parses");
-        assert_eq!(derived(&together), Vec::new());
+        // A wire that hands nothing out and carries no machine of the
+        // project: what it carries is whatever is plugged into it.
+        assert!(
+            said[0]
+                .text
+                .contains("it carries whatever device is plugged into it"),
+            "{}",
+            said[0].text
+        );
+        let apart = crate::recommended::on(GATEWAY_BLOCKS, GATEWAY).expect("parses");
+        assert_eq!(derived(&apart), Vec::new());
+        // A WireGuard network of its own carries its peers, wherever they
+        // are.
+        let tunnel = crate::recommended::on(
+            &format!(
+                "{GATEWAY_BLOCKS}  - name: vpn\n    range: 10.99.0.0/24\n    isolation: none\n    \
+                 wireguard:\n      peers:\n        - name: phone\n          address: \
+                 10.99.0.2\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+            ),
+            &GATEWAY.replace(
+                "  - network: wan\n",
+                "  - network: wan\n  - network: vpn\n    role: provider\n",
+            ),
+        )
+        .expect("parses");
+        let peers: Vec<String> = super::derive(&tunnel)
+            .into_iter()
+            .filter(|warning| warning.id() == "clients-not-isolated")
+            .map(|warning| warning.text)
+            .collect();
+        assert_eq!(peers.len(), 1, "{peers:?}");
+        assert!(
+            peers[0].contains("it carries its WireGuard peers, wherever they are"),
+            "{}",
+            peers[0]
+        );
+    }
+
+    #[test]
+    fn clients_kept_apart_on_wires_are_said_once_for_the_machine_naming_every_wire() {
+        // The coordinator's decision of 2026-12-22 and Q-338: one finding for
+        // the machine, one root cause -- a switch that may not keep its ports
+        // apart -- naming each wired network kept apart, and not a WireGuard
+        // network of its own, whose every packet passes the machine; an
+        // operational finding, of no line and no subject. Partitions: two
+        // wires and a tunnel kept apart (said once, the two named); a wire
+        // whose clients reach each other (not named).
+        let blocks = format!(
+            "{GATEWAY_BLOCKS}  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n  - \
+             name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: \
+             phone\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+        );
+        let source = GATEWAY.replace(
+            "  - network: wan\n",
+            "  - network: wan\n  - network: guests\n    role: provider\n  - network: vpn\n    \
+             role: provider\n",
+        );
+        let said = |blocks: &str| -> Vec<crate::warnings::Warning> {
+            super::derive(&crate::recommended::on(blocks, &source).expect("parses"))
+                .into_iter()
+                .filter(|warning| warning.id() == "clients-isolated-on-a-wire")
+                .collect()
+        };
+        let apart = said(&blocks);
+        assert_eq!(apart.len(), 1, "{apart:?}");
+        assert_eq!(apart[0].subject, None);
+        assert_eq!(apart[0].at, None);
+        assert!(
+            apart[0]
+                .text
+                .starts_with("the clients of \"lan\", \"guests\" are kept apart where"),
+            "{}",
+            apart[0].text
+        );
+        assert!(!apart[0].text.contains("vpn"), "{}", apart[0].text);
+        assert!(apart[0].text.contains("(M5.74)"), "{}", apart[0].text);
+        let lan_together = said(&blocks.replace("vlan: 10\n", "vlan: 10\n    isolation: none\n"));
+        assert_eq!(lan_together.len(), 1, "{lan_together:?}");
+        assert!(
+            lan_together[0]
+                .text
+                .starts_with("the clients of \"guests\" are kept apart"),
+            "{}",
+            lan_together[0].text
+        );
+        // No wire kept apart: nothing said.
+        let none_apart = said(
+            &blocks
+                .replace("vlan: 10\n", "vlan: 10\n    isolation: none\n")
+                .replace("vlan: 20\n", "vlan: 20\n    isolation: none\n"),
+        );
+        assert_eq!(none_apart, Vec::new());
     }
 
     #[test]

@@ -107,13 +107,14 @@ pub struct Network {
     /// and which one is not guessed.
     pub tagged: Option<Spanned<bool>>,
 
-    /// What a network this machine runs keeps apart (Q-199): `none`, the
-    /// default, its clients reaching each other through it, or `clients`,
-    /// none of them. A property of the network, whatever joins it:
-    /// `WireGuard`'s peers are its clients like any other. What passes
-    /// through this machine is all it can keep apart -- clients on one wire
-    /// reach each other through the switch, unless the switch keeps them
-    /// apart.
+    /// What a network this machine runs keeps apart (Q-199 as changed by
+    /// Q-492): its clients, the standard and never written, or `none`, its
+    /// clients reaching each other through it -- a weakening, acknowledged.
+    /// A property of the network, whatever joins it: `WireGuard`'s peers are
+    /// its clients like any other. Kept apart, a client reaches another only
+    /// through this machine, on what a machine of the project there opens to
+    /// the network; on a wire, what the switch carries between two clients
+    /// never comes here, so the switch must keep them apart too.
     pub isolation: Option<Spanned<Isolation>>,
 
     /// A limit on what its clients start through this machine, every route
@@ -152,6 +153,11 @@ pub struct Network {
     /// as the project's machines are assembled, and said among its
     /// decisions.
     pub from_the_name: Option<crate::project::AddressFromName>,
+
+    /// Whether the machine of its project that runs it keeps its clients
+    /// apart (Q-492), where this machine is one of those clients: never in
+    /// a file, told as the project's machines are assembled.
+    pub kept_apart_by_its_provider: bool,
 
     /// Whether nothing wrote its address: derived where atomos knows it --
     /// a provider's, from the range; a session's, from its `pppoe` block --
@@ -220,11 +226,14 @@ impl Internet {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Isolation {
-    /// Nothing: they reach each other, as the hosts on one wire do. The
-    /// default.
+    /// Nothing: they reach each other, as the hosts on one wire do. A
+    /// weakening, raised until it is acknowledged (Q-492).
     None,
-    /// Its clients: nothing passes this machine from one of them to
-    /// another.
+    /// Its clients, the standard (Q-492): no device needs to talk to
+    /// another directly, and nothing passes this machine from one of them
+    /// to another but what a machine of the project there opens to the
+    /// network. Never written: atomos's standard is written only to depart
+    /// from it (decision 0100).
     Clients,
 }
 
@@ -240,12 +249,21 @@ impl Network {
         )
     }
 
-    /// What it keeps apart, written or defaulted.
+    /// What it keeps apart: its clients, the standard (Q-492), unless it
+    /// writes `none`.
     #[must_use]
     pub fn isolation_or_default(&self) -> Isolation {
         self.isolation
             .as_ref()
-            .map_or(Isolation::None, |isolation| isolation.value)
+            .map_or(Isolation::Clients, |isolation| isolation.value)
+    }
+
+    /// Whether this machine runs the network and keeps its clients apart
+    /// (Q-492): one client reaches another only through it, and only what
+    /// a machine of the project opens there.
+    #[must_use]
+    pub fn keeps_clients_apart(&self) -> bool {
+        self.role.value == Role::Provider && self.isolation_or_default() == Isolation::Clients
     }
 
     /// The subdomain its own names are under, and where it has none: the one

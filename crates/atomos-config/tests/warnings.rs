@@ -17,13 +17,14 @@ use atomos_config::warnings::{self, Known, Warning};
 use common::projects::{FILE, alone, on};
 use common::refusals::{expect_contradiction, expect_contradiction_on};
 
-/// A project whose `lan` keeps its clients apart, and whose `wan` the
-/// internet reaches into.
-const ISOLATING: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
-                         192.168.10.0/24\n    vlan: 10\n    isolation: clients\n  - name: wan\n    \
+/// A project whose `lan` lets its clients reach each other, `isolation:
+/// none`, and whose `wan` the internet reaches into.
+const TOGETHER: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
+                         192.168.10.0/24\n    vlan: 10\n    isolation: none\n  - name: wan\n    \
                          internet: exposed\n";
 
-/// A project of the same two networks, `lan`'s clients reaching each other.
+/// A project of the same two networks, `lan`'s clients kept apart, the
+/// standard.
 const LAN_AND_WAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                            192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\n";
 
@@ -32,30 +33,29 @@ const LAN_AND_WAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    rang
 const GATEWAY: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
                        provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
-/// Why the gateway of [`ISOLATING`], its file `source`, is refused, as a
+/// Why the gateway of [`TOGETHER`], its file `source`, is refused, as a
 /// contradiction.
 fn refusal(source: &str) -> String {
-    expect_contradiction_on(ISOLATING, source).to_string()
+    expect_contradiction_on(TOGETHER, source).to_string()
 }
 
-/// The gateway's file in [`ISOLATING`], whose clients are isolated on a
-/// wire, which raises `clients-isolated-on-a-wire`, with `acknowledge` as
+/// The gateway's file in [`TOGETHER`], whose clients reach each other
+/// unfiltered, which raises `clients-not-isolated`, with `acknowledge` as
 /// given.
-fn isolated(acknowledge: &str) -> String {
+fn unfiltered(acknowledge: &str) -> String {
     format!("{GATEWAY}{acknowledge}")
 }
 
-/// The gateway of [`ISOLATING`], its file `source`, accepted.
-fn isolating(source: &str) -> Config {
-    on(ISOLATING, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+/// The gateway of [`TOGETHER`], its file `source`, accepted.
+fn together(source: &str) -> Config {
+    on(TOGETHER, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 #[test]
 fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
-    let config = isolating(&isolated(
-        "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    because: \
-         the switch keeps every guest port apart\n",
+    let config = together(&unfiltered(
+        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: \
+         its phones call each other directly\n",
     ));
     // The one warning acknowledged; beside it, what a provider of a
     // project is warned of besides -- its root not made yet -- as it is.
@@ -64,30 +64,30 @@ fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
         atomos_config::caveats::derive(&config),
         Some(Known::Configuration),
     );
-    let isolated_said = |said: &[warnings::Said]| -> Vec<Option<String>> {
+    let unfiltered_said = |said: &[warnings::Said]| -> Vec<Option<String>> {
         said.iter()
-            .filter(|said| said.warning.id() == "clients-isolated-on-a-wire")
+            .filter(|said| said.warning.id() == "clients-not-isolated")
             .map(|said| said.because.clone())
             .collect()
     };
     assert_eq!(
-        isolated_said(&said),
-        [Some("the switch keeps every guest port apart".to_owned())]
+        unfiltered_said(&said),
+        [Some("its phones call each other directly".to_owned())]
     );
     assert!(
         said.iter()
-            .filter(|said| said.warning.id() != "clients-isolated-on-a-wire")
+            .filter(|said| said.warning.id() != "clients-not-isolated")
             .all(|said| said.because.is_none()),
         "{said:?}"
     );
     // Without the acknowledgement, the same warning, said as one.
-    let config = isolating(&isolated(""));
+    let config = together(&unfiltered(""));
     let said = warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
         Some(Known::Configuration),
     );
-    assert_eq!(isolated_said(&said), [None]);
+    assert_eq!(unfiltered_said(&said), [None]);
 }
 
 #[test]
@@ -233,8 +233,8 @@ fn a_held_entry_is_known_before_any_operation_and_an_operation_s_is_never_held()
 
 #[test]
 fn an_acknowledgement_is_refused_that_names_no_warning() {
-    let said = refusal(&isolated(
-        "acknowledge:\n  - warning: clients-isolated\n    because: the switch keeps them apart\n",
+    let said = refusal(&unfiltered(
+        "acknowledge:\n  - warning: clients-isolated\n    because: its phones call each other\n",
     ));
     assert!(
         said.contains("\"clients-isolated\" is no warning"),
@@ -278,7 +278,7 @@ fn what_the_operation_met_cannot_be_acknowledged() {
         "not-tested",
         "vault-entry-unused",
     ] {
-        let said = refusal(&isolated(&format!(
+        let said = refusal(&unfiltered(&format!(
             "acknowledge:\n  - warning: {id}\n    because: the mirror is often down\n"
         )));
         assert!(said.contains("cannot be acknowledged"), "{id}: {said}");
@@ -289,13 +289,13 @@ fn what_the_operation_met_cannot_be_acknowledged() {
 
 #[test]
 fn information_and_an_error_cannot_be_acknowledged() {
-    let said = refusal(&isolated(
+    let said = refusal(&unfiltered(
         "acknowledge:\n  - warning: package-unit-disabled\n    because: the server runs by hand\n",
     ));
     assert!(said.contains("cannot be acknowledged"), "{said}");
     assert!(said.contains("it is information"), "{said}");
     assert!(said.contains("acknowledge.warning"), "{said}");
-    let said = refusal(&isolated(
+    let said = refusal(&unfiltered(
         "acknowledge:\n  - warning: acknowledged-but-not-raised\n    because: kept for later \
          on\n",
     ));
@@ -304,16 +304,16 @@ fn information_and_an_error_cannot_be_acknowledged() {
 
 #[test]
 fn a_subject_is_written_where_its_entry_has_one_and_nowhere_else() {
-    let said = refusal(&isolated(
-        "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch keeps \
-         every guest port apart\n",
+    let said = refusal(&unfiltered(
+        "acknowledge:\n  - warning: clients-not-isolated\n    because: its phones call \
+         each other directly\n",
     ));
     assert!(
         said.contains("raised once for each network, and the acknowledgement names none"),
         "{said}"
     );
     assert!(said.contains("write `subject:` beside it"), "{said}");
-    let said = refusal(&isolated(&format!(
+    let said = refusal(&unfiltered(&format!(
         "{}acknowledge:\n  - warning: root-over-ssh\n    subject: root\n    because: the key \
          is on a token\n",
         "ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: [generate]\n"
@@ -328,8 +328,8 @@ fn a_subject_is_written_where_its_entry_has_one_and_nowhere_else() {
 #[test]
 fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     for because in ["\"\"", "fine", "it is"] {
-        let said = refusal(&isolated(&format!(
-            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    \
+        let said = refusal(&unfiltered(&format!(
+            "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
              because: {because}\n"
         )));
         assert!(said.contains("without a reason"), "{because}: {said}");
@@ -338,8 +338,8 @@ fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     // And `because` is not optional.
     assert!(
         on(
-            ISOLATING,
-            &isolated("acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n")
+            TOGETHER,
+            &unfiltered("acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n")
         )
         .is_err()
     );
@@ -347,18 +347,18 @@ fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
 
 #[test]
 fn a_finding_is_acknowledged_once_for_each_subject() {
-    let twice = "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    \
-                 because: the switch keeps them apart\n  - warning: clients-isolated-on-a-wire\n    \
+    let twice = "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
+                 because: its phones call each other\n  - warning: clients-not-isolated\n    \
                  subject: lan\n    because: and the other reason too\n";
     assert!(
-        refusal(&isolated(twice))
-            .contains("\"clients-isolated-on-a-wire\" of \"lan\" is acknowledged twice")
+        refusal(&unfiltered(twice))
+            .contains("\"clients-not-isolated\" of \"lan\" is acknowledged twice")
     );
     // Two subjects, two acknowledgements: each its own.
     let two = "acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \
                the laptop has one disk\n  - warning: pool-without-integrity\n    subject: \
                scratch\n    because: nothing on it outlives a day\n";
-    let config = isolating(&format!("{}{}{two}", isolated(""), TWO_POOLS));
+    let config = together(&format!("{}{}{two}", unfiltered(""), TWO_POOLS));
     let said = warnings::said(&config, atomos_config::caveats::derive(&config), None);
     let pools: Vec<(Option<&str>, Option<&str>)> = said
         .iter()
@@ -386,7 +386,7 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     // pool's, a later one among them.
     let one = "acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \
                the laptop has one disk\n";
-    let config = isolating(&format!("{}{}{one}", isolated(""), TWO_POOLS));
+    let config = together(&format!("{}{}{one}", unfiltered(""), TWO_POOLS));
     let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config) else {
         panic!("the second pool's finding holds the build");
     };
@@ -639,21 +639,21 @@ fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
     }
 }
 
-/// A project whose `lan` keeps its clients apart, with `acknowledge` as
-/// given: its router provides `lan` on a wire, and so raises
-/// `clients-isolated-on-a-wire` at the project file's line.
-fn isolated_in_a_project(acknowledge: &str) -> String {
+/// A project whose `lan` lets its clients reach each other, with
+/// `acknowledge` as given: its router provides `lan`, and so raises
+/// `clients-not-isolated` at the project file's line.
+fn together_in_a_project(acknowledge: &str) -> String {
     format!(
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
-         range: 192.168.10.0/24\n    vlan: 10\n    isolation: clients\nmachines:\n  - name: gw\n    \
+         range: 192.168.10.0/24\n    vlan: 10\n    isolation: none\nmachines:\n  - name: gw\n    \
          instances: one\n{acknowledge}"
     )
 }
 
 /// The project's router, with `more` in its file -- after its resolvers,
 /// which a line indented by two continues.
-fn isolating_router(project: &str, more: &str) -> Result<Config, Error> {
+fn together_router(project: &str, more: &str) -> Result<Config, Error> {
     common::projects::machine(
         project,
         "gw",
@@ -665,28 +665,28 @@ fn isolating_router(project: &str, more: &str) -> Result<Config, Error> {
     )
 }
 
-const SWITCH: &str = "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    \
-                      because: the switch keeps every port of the VLAN apart\n";
+const PHONES: &str = "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
+                      because: the phones of the VLAN call each other\n";
 
 #[test]
 fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
-    let config = isolating_router(&isolated_in_a_project(SWITCH), "").expect("assembled");
+    let config = together_router(&together_in_a_project(PHONES), "").expect("assembled");
     let raised = atomos_config::caveats::derive(&config);
     let clients = raised
         .iter()
-        .find(|warning| warning.id() == "clients-isolated-on-a-wire")
+        .find(|warning| warning.id() == "clients-not-isolated")
         .expect("raised");
     assert!(warnings::of_the_project(&config, clients), "{clients:?}");
     assert_eq!(
         warnings::answered_by_the_project(&config, &raised),
-        std::collections::BTreeSet::from([("clients-isolated-on-a-wire", Some("lan".to_owned()))])
+        std::collections::BTreeSet::from([("clients-not-isolated", Some("lan".to_owned()))])
     );
     let said = warnings::said(&config, raised, Some(Known::Configuration));
     assert_eq!(
         said.iter()
-            .find(|said| said.warning.id() == "clients-isolated-on-a-wire")
+            .find(|said| said.warning.id() == "clients-not-isolated")
             .and_then(|said| said.because.as_deref()),
-        Some("the switch keeps every port of the VLAN apart")
+        Some("the phones of the VLAN call each other")
     );
     // The project's acknowledgement is not the machine's: nothing is said of
     // it as unanswered by one machine's build, which knows only its own.
@@ -696,7 +696,7 @@ fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
         "{said:?}"
     );
     // Without it, the same warning, said as one.
-    let config = isolating_router(&isolated_in_a_project(""), "").expect("assembled");
+    let config = together_router(&together_in_a_project(""), "").expect("assembled");
     let said = warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
@@ -709,14 +709,14 @@ fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
 fn the_project_does_not_acknowledge_what_a_machine_s_own_lines_raise() {
     // `dns.dnssec: false` is the router's line: the project's acknowledgement
     // answers nothing of it, so it holds the machine unacknowledged.
-    let project = isolated_in_a_project(
+    let project = together_in_a_project(
         "acknowledge:\n  - warning: dns-without-dnssec\n    because: the plant's resolver signs \
          nothing at all\n",
     );
-    let config = isolating_router(
+    let config = together_router(
         &project,
-        "  dnssec: false\nacknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: \
-         lan\n    because: the switch keeps them apart\n",
+        "  dnssec: false\nacknowledge:\n  - warning: clients-not-isolated\n    subject: \
+         lan\n    because: its phones call each other\n",
     )
     .expect("assembled");
     let raised = atomos_config::caveats::derive(&config);
@@ -767,10 +767,10 @@ fn the_project_does_not_acknowledge_what_a_machine_s_own_lines_raise() {
 #[test]
 fn a_machine_s_acknowledgement_answers_its_build_s_warnings_wherever_they_were_raised() {
     // A provider on a wire may answer for itself what the project raises.
-    let config = isolating_router(
-        &isolated_in_a_project(""),
-        "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    because: \
-         this router's switch keeps them apart\n",
+    let config = together_router(
+        &together_in_a_project(""),
+        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: \
+         this router's phones call each other\n",
     )
     .expect("assembled");
     let said = warnings::said(
@@ -780,9 +780,9 @@ fn a_machine_s_acknowledgement_answers_its_build_s_warnings_wherever_they_were_r
     );
     assert_eq!(
         said.iter()
-            .find(|said| said.warning.id() == "clients-isolated-on-a-wire")
+            .find(|said| said.warning.id() == "clients-not-isolated")
             .and_then(|said| said.because.as_deref()),
-        Some("this router's switch keeps them apart")
+        Some("this router's phones call each other")
     );
 }
 
@@ -791,7 +791,7 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
     let refused = |acknowledge: &str| {
         let error = atomos_config::project::read(
             "atomos.project.yaml",
-            &isolated_in_a_project(acknowledge),
+            &together_in_a_project(acknowledge),
         )
         .expect_err("refused");
         assert!(
@@ -803,7 +803,7 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
     };
     for (acknowledge, field, part) in [
         (
-            "acknowledge:\n  - warning: clients-isolated\n    because: the switch keeps them apart\n",
+            "acknowledge:\n  - warning: clients-isolated\n    because: its phones call each other\n",
             "acknowledge.warning",
             "is no warning atomos raises",
         ),
@@ -824,14 +824,14 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
             "is raised no more",
         ),
         (
-            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    \
+            "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
              because: it is\n",
             "acknowledge.because",
             "without a reason",
         ),
         (
             &format!(
-                "{SWITCH}  - warning: clients-isolated-on-a-wire\n    subject: lan\n    because: and \
+                "{PHONES}  - warning: clients-not-isolated\n    subject: lan\n    because: and \
                  the other reason\n"
             ),
             "acknowledge.warning",
