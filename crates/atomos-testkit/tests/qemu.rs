@@ -61,6 +61,11 @@
 #[path = "qemu/drivers.rs"]
 mod drivers;
 
+// atomos Setup, the UKI's second profile, started beside the system it
+// carries (decision 0260): a seam of its own.
+#[path = "qemu/setup.rs"]
+mod setup;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -738,6 +743,7 @@ fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8])
             },
         ],
         Section::Initrd,
+        &[],
     )
     .expect("a usable stub");
     archive.write(&mut image).expect("a writable archive");
@@ -1074,6 +1080,21 @@ fn the_shipped_init_s_system_named(
     parts: &Parts,
     hostname: &'static [u8],
 ) -> (Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
+    let (fs, line, system, written) =
+        the_shipped_init_starting(parts, &root_named(&parts.busybox, hostname));
+    let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
+    (image, system, written)
+}
+
+/// The shipped init's archive, starting the system `root` from its slot,
+/// and the line its UKI carries: the init the way it ships, the drivers it
+/// loads, and those that find the slot and read it through dm-verity, the
+/// line naming the root hash, as a build writes it (decision 0061) -- with
+/// `root` padded and held by its verity partition.
+fn the_shipped_init_starting(
+    parts: &Parts,
+    root: &[u8],
+) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     for (name, relative) in [
@@ -1097,11 +1118,10 @@ fn the_shipped_init_s_system_named(
         )
         .unwrap();
     }
-    let (system, written) = held(&root_named(&parts.busybox, hostname));
+    let (system, written) = held(root);
     let line = measured(parts, &mut fs, &the_image_s_line(&written));
     add_the_line(&mut fs, &line);
-    let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
-    (image, system, written)
+    (fs, line, system, written)
 }
 
 /// The command line the UKI of the system `written` holds, as a build

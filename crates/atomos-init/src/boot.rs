@@ -26,6 +26,17 @@
 /// over it with the test's line, as its `.cmdline` holds that.
 pub const COMMAND_LINE: &str = "/atomos/cmdline";
 
+/// The target atomos Setup starts into (storage design §9.1, roadmap
+/// M8.24): the image's own system, its initialisation (`sysinit.target`)
+/// and nothing that opens the vault, listens, reaches a network or takes a
+/// login.
+pub const SETUP_TARGET: &str = "atomos-setup.target";
+
+/// The one parameter atomos Setup's profile of the UKI adds after the
+/// image's own line -- `systemd.unit=`, systemd's, naming [`SETUP_TARGET`]
+/// -- and the one the kernel's line may end in beyond the image's.
+pub const SETUP_PARAMETER: (&str, &str) = ("systemd.unit", SETUP_TARGET);
+
 /// How large the writable layer may grow.
 ///
 /// The root filesystem is a read-only squashfs held in RAM with a tmpfs over
@@ -67,6 +78,10 @@ pub struct Options {
     /// appears by itself on a physical console is a back door and not a
     /// convenience (master prompt section 17).
     pub rescue: bool,
+    /// Whether the kernel's line ends in atomos Setup's [`SETUP_PARAMETER`]:
+    /// the start of the UKI's Setup profile, which the stub hands the PCR
+    /// policy's key without its signature (decision 0260).
+    pub setup: bool,
 }
 
 /// The share of memory the writable layer may reach when nothing says
@@ -85,6 +100,7 @@ impl Default for Options {
         Self {
             upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
             rescue: false,
+            setup: false,
         }
     }
 }
@@ -176,9 +192,17 @@ pub enum Unsized {
 /// The kernel's line holds the image's parameters, in its order, and nothing
 /// else -- but `atomos.rescue`, which either line may name or not: a request
 /// for the shell a failed boot opens, which changes nothing a running system
-/// is (its decision, master prompt section 17). Compared as the kernel reads
-/// each, so that quotes it takes off differ in nothing. The options are the
-/// image's line's alone; the rescue shell is asked for by either.
+/// is (its decision, master prompt section 17); and, as its last, atomos
+/// Setup's [`SETUP_PARAMETER`], which the UKI's Setup profile adds to the
+/// image's line in a section of its own that the stub measures (roadmap
+/// M8.24, decision 0260) -- a target that opens no vault, where the image's
+/// key opens nothing anyway: under Secure Boot the line comes only from
+/// that profile, which measures another PCR 11, and without it a line from
+/// the load options is measured into PCR 12, which every seal holds at
+/// noughts. Compared as the
+/// kernel reads each, so that quotes it takes off differ in nothing. The
+/// options are the image's line's alone; the rescue shell is asked for by
+/// either.
 ///
 /// Unknown parameters of the image's line are ignored, because the line is
 /// not only ours: the kernel's own parameters are on it.
@@ -191,9 +215,10 @@ pub enum Unsized {
 /// back to the default would mean a machine that boots with a setting nobody
 /// chose.
 pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
-    held_to(image, effective).map_err(Error::Departed)?;
+    let setup = held_to(image, effective).map_err(Error::Departed)?;
     let mut options = Options {
         rescue: asks_for_rescue(image) || asks_for_rescue(effective),
+        setup,
         ..Options::default()
     };
     for (name, value) in parameters(image) {
@@ -207,19 +232,24 @@ pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
 }
 
 /// The kernel's line, `effective`, held to the image's, `image`: where they
-/// part, said.
-fn held_to(image: &str, effective: &str) -> Result<(), Departure> {
+/// part, said; and whether it is atomos Setup's, the image's and
+/// [`SETUP_PARAMETER`] after it.
+fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
     let mine: Vec<Parameter<'_>> = parameters(image).filter(|found| !rescue(*found)).collect();
-    let given: Vec<Parameter<'_>> = parameters(effective)
+    let mut given: Vec<Parameter<'_>> = parameters(effective)
         .filter(|found| !rescue(*found))
         .collect();
+    let setup = given.last() == Some(&(SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)));
+    if setup {
+        given.pop();
+    }
     let at = mine
         .iter()
         .zip(&given)
         .take_while(|(mine, given)| mine == given)
         .count();
     match (mine.get(at), given.get(at)) {
-        (None, None) => Ok(()),
+        (None, None) => Ok(setup),
         (Some(_), Some(_)) if !given.iter().any(|found| mine.contains(found)) => {
             Err(Departure::Replaced(printable(effective.trim())))
         }
@@ -432,7 +462,7 @@ pub const INIT_CANDIDATES: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_UPPER_SHARE, Departure, Error, Options, UpperSize, read};
+    use super::{DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, UpperSize, read};
 
     /// The options of `line`, as an image's own line that the kernel was
     /// given as it is.
@@ -510,6 +540,19 @@ mod tests {
             asked.insert(at.min(words.len()), "atomos.rescue".to_owned());
             let options = read(&image, &asked.join("\t"));
             proptest::prop_assert!(options.is_ok_and(|options| options.rescue));
+        }
+
+        #[test]
+        fn any_image_s_line_holds_as_atomos_setup_s_with_its_target_last(
+            words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
+        ) {
+            let image = words.join(" ");
+            let setup = format!("{image} {}={}", SETUP_PARAMETER.0, SETUP_PARAMETER.1);
+            // The same options, and the start said to be Setup's.
+            proptest::prop_assert_eq!(
+                read(&image, &setup),
+                read(&image, &image).map(|options| Options { setup: true, ..options })
+            );
         }
 
         #[test]
@@ -654,6 +697,51 @@ mod tests {
     }
 
     #[test]
+    fn atomos_setup_s_profile_ends_the_image_s_line_with_its_target_and_nothing_else() {
+        // The UKI's Setup profile: the image's line and the one parameter
+        // after it, as its `.cmdline` holds them (roadmap M8.24).
+        let setup = format!("{IMAGE} systemd.unit=atomos-setup.target");
+        assert_eq!(
+            read(IMAGE, &setup),
+            Ok(Options {
+                setup: true,
+                ..Options::default()
+            })
+        );
+        // The system's start is none.
+        assert!(read(IMAGE, IMAGE).is_ok_and(|options| !options.setup));
+        // With the rescue shell asked for anywhere, as at any start.
+        let rescued = format!("atomos.rescue {setup}");
+        assert!(read(IMAGE, &rescued).is_ok_and(|options| options.rescue && options.setup));
+        // Anywhere but last, another target, the parameter twice, or a word
+        // after it: no profile of the image's says so.
+        assert_eq!(
+            departure(IMAGE, &format!("systemd.unit=atomos-setup.target {IMAGE}")),
+            Departure::Changed(
+                "atomos.upper_size=50%".to_owned(),
+                "systemd.unit=atomos-setup.target".to_owned()
+            )
+        );
+        assert_eq!(
+            departure(IMAGE, &format!("{IMAGE} systemd.unit=rescue.target")),
+            Departure::Extended("systemd.unit=rescue.target".to_owned())
+        );
+        assert_eq!(
+            departure(IMAGE, &format!("{setup} systemd.unit=atomos-setup.target")),
+            Departure::Extended("systemd.unit=atomos-setup.target".to_owned())
+        );
+        assert_eq!(
+            departure(IMAGE, &format!("{setup} init=/bin/sh")),
+            Departure::Extended("systemd.unit=atomos-setup.target".to_owned())
+        );
+        // Nor does it stand in for a parameter of the image's it replaced.
+        assert_eq!(
+            departure(IMAGE, &setup.replace(" systemd.gpt_auto=0", "")),
+            Departure::Shortened("systemd.gpt_auto=0".to_owned())
+        );
+    }
+
+    #[test]
     fn a_long_line_is_cut_short_where_it_is_shown() {
         let given = "x".repeat(200);
         let Departure::Replaced(shown) = departure(IMAGE, &given) else {
@@ -718,6 +806,7 @@ mod tests {
             Options {
                 upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
                 rescue: false,
+                setup: false,
             }
         );
     }

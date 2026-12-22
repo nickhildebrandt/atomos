@@ -74,11 +74,16 @@ pub enum Section {
     /// image, at each moment of the boot a secret may be opened, signed
     /// ([`crate::pcr`]). The one section the stub does not measure.
     PcrSignature,
+    /// `.profile` -- what a profile of a multi-profile image says of itself,
+    /// `ID=` and `TITLE=` as `os-release` says them (the UAPI Group's UKI
+    /// specification, systemd 257): never given as a payload of its own, but
+    /// as the first section of a [`Profile`], which it begins.
+    Profile,
 }
 
 impl Section {
     /// Every section a UKI may carry.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Linux,
         Self::Initrd,
         Self::Cmdline,
@@ -90,6 +95,7 @@ impl Section {
         Self::Breakers,
         Self::PcrPublicKey,
         Self::PcrSignature,
+        Self::Profile,
     ];
 
     /// The name as it appears in the PE section table.
@@ -107,6 +113,7 @@ impl Section {
             Self::Breakers => ".breaks",
             Self::PcrPublicKey => ".pcrpkey",
             Self::PcrSignature => ".pcrsig",
+            Self::Profile => ".profile",
         }
     }
 }
@@ -118,6 +125,24 @@ pub struct Payload<'a> {
     pub section: Section,
     /// Its contents, written verbatim.
     pub data: &'a [u8],
+}
+
+/// One profile of a multi-profile UKI (the UAPI Group's UKI specification,
+/// systemd 257): a `.profile` section and the sections after it, up to the
+/// next `.profile`, which the stub takes in place of the base's -- the
+/// sections before the first `.profile` -- when the profile is the one
+/// started. Profiles are numbered from nought in the order they are written;
+/// systemd-boot lists each as an entry of its own, `<file>@<ID>` -- the
+/// `ID=` its `.profile` says, or its number where it says none -- but for
+/// the first, and the stub measures the profile's `.profile` and its own
+/// sections into PCR 11 with the base's others, so every profile has a PCR 11
+/// of its own ([`crate::pcr::measured`]).
+#[derive(Debug)]
+pub struct Profile<'a> {
+    /// What its `.profile` says: `ID=` and `TITLE=` lines.
+    pub metadata: &'a [u8],
+    /// The sections it carries in place of the base's.
+    pub sections: &'a [Payload<'a>],
 }
 
 /// What can go wrong assembling an image.
@@ -183,9 +208,31 @@ pub enum Error {
     /// The image carries no section by that name.
     #[error("uki: the image carries no {0} section")]
     Missing(&'static str),
+
+    /// `.profile` given as a section of its own, in the base or within a
+    /// profile: it would begin a profile nobody described.
+    #[error(
+        "uki: .profile was given as a section of its own; it begins a profile, so a profile is \
+         given whole, its .profile and the sections it carries in place of the base's"
+    )]
+    Misplaced,
+
+    /// A profile asked of an image that does not carry it.
+    #[error(
+        "uki: the image carries no profile {asked}, counted from nought; it carries {carried} in all"
+    )]
+    NoProfile {
+        /// The profile asked for, counted from nought.
+        asked: u32,
+        /// How many it carries: one, the base alone, where it has no
+        /// `.profile`.
+        carried: u32,
+    },
 }
 
-/// What an image carries in `section`, read out of the finished file.
+/// What an image carries in `section`, read out of the finished file, as
+/// the profile that starts by default -- profile nought, the system's --
+/// sees it ([`carried_in`]).
 ///
 /// What `atomos test` asks of an image it is handed: the claims and the
 /// networks are in sections of their own, so nothing has to boot to know what
@@ -196,9 +243,35 @@ pub enum Error {
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
 /// [`Error::Missing`] for one without the section.
 pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
-    located(image, section.word())?
+    carried_in(image, section, 0)
+}
+
+/// What an image carries in `section` as its profile `profile` sees it:
+/// the profile's own section where it carries one, the base's where not --
+/// as systemd's stub takes them.
+///
+/// # Errors
+///
+/// As [`carried`], and [`Error::NoProfile`] for a profile the image does
+/// not carry.
+pub fn carried_in(image: &[u8], section: Section, profile: u32) -> Result<&[u8], Error> {
+    located(image, section.word(), profile)?
         .map(|located| located.stored)
         .ok_or(Error::Missing(section.word()))
+}
+
+/// How many profiles an image carries: as many as its `.profile` sections,
+/// and one -- the base, profile nought -- where it has none.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
+pub fn profiles(image: &[u8]) -> Result<u32, Error> {
+    let described = table(image)?
+        .iter()
+        .filter(|(name, ..)| named(*name, Section::Profile.word()))
+        .count();
+    Ok(u32::try_from(described).unwrap_or(u32::MAX).max(1))
 }
 
 /// A section found in an image by its name: the bytes the file holds of it,
@@ -213,13 +286,25 @@ pub(crate) struct Located<'a> {
     pub(crate) loaded: u32,
 }
 
-/// The first section of `image` named `word`, where there is one -- any
-/// section of the table, the stub's own among them.
+/// Whether the eight bytes of a section table's `name` say `word`.
+fn named(name: [u8; 8], word: &str) -> bool {
+    let end = name.iter().position(|byte| *byte == 0).unwrap_or(8);
+    name.get(..end) == Some(word.as_bytes())
+}
+
+/// One entry of a section table: the eight bytes of its name, its size
+/// loaded, `VirtualSize`, its size in the file, `SizeOfRawData`, and where in
+/// the file it is, `PointerToRawData`.
+type Entry = ([u8; 8], u32, u32, u32);
+
+/// Every entry of `image`'s section table, in its order -- read whole, so
+/// that a profile is known by the `.profile` entries around it; a section's
+/// bytes are read only once it is the one asked for ([`stored`]).
 ///
 /// # Errors
 ///
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
-pub(crate) fn located<'a>(image: &'a [u8], word: &str) -> Result<Option<Located<'a>>, Error> {
+fn table(image: &[u8]) -> Result<Vec<Entry>, Error> {
     let bad = |why: &str| Error::Unreadable(why.to_owned());
     let at = |offset: usize, len: usize| image.get(offset..offset.checked_add(len)?);
     let u16_at = |offset: usize| at(offset, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
@@ -237,52 +322,118 @@ pub(crate) fn located<'a>(image: &'a [u8], word: &str) -> Result<Option<Located<
     let count = u16_at(pe + 6).ok_or_else(|| bad("no COFF header"))?;
     let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
     let table = pe + 24 + usize::from(optional);
-    let mut wanted = [0u8; 8];
-    let Some(name) = wanted.get_mut(..word.len()) else {
-        return Ok(None);
-    };
-    name.copy_from_slice(word.as_bytes());
-    for index in 0..usize::from(count) {
-        let entry = table + index * SECTION_HEADER_SIZE as usize;
-        if at(entry, 8) != Some(wanted.as_slice()) {
-            continue;
+    (0..usize::from(count))
+        .map(|index| {
+            let entry = table + index * SECTION_HEADER_SIZE as usize;
+            match (
+                at(entry, 8).and_then(|name| <[u8; 8]>::try_from(name).ok()),
+                u32_at(entry + 8),
+                u32_at(entry + 16),
+                u32_at(entry + 20),
+            ) {
+                (Some(name), Some(size), Some(raw), Some(pointer)) => {
+                    Ok((name, size, raw, pointer))
+                }
+                _ => Err(bad("a section header is cut short")),
+            }
+        })
+        .collect()
+}
+
+/// What `image` holds of the section `entry` describes.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a section whose data is past the end of the
+/// file.
+fn stored(image: &[u8], (_, size, raw, pointer): Entry) -> Result<Located<'_>, Error> {
+    let bad = |why: &str| Error::Unreadable(why.to_owned());
+    // What was put there is the section's own size; the file pads it to its
+    // alignment.
+    let length = usize::try_from(size.min(raw)).map_err(|_| bad("a section too large"))?;
+    let offset = usize::try_from(pointer).map_err(|_| bad("a section past the end"))?;
+    let stored = offset
+        .checked_add(length)
+        .and_then(|end| image.get(offset..end))
+        .ok_or_else(|| bad("a section's data is past the end of the file"))?;
+    Ok(Located {
+        stored,
+        loaded: size,
+    })
+}
+
+/// The section of `image` named `word` as its profile `profile` sees it --
+/// any section of the table, the stub's own among them -- where there is
+/// one. As systemd 257's stub finds them (`pe_locate_profile_sections`):
+/// the base is every section before the first `.profile`, profile `n` the
+/// `n`th `.profile`, counted from nought, and the sections after it up to
+/// the next; the profile's own section where it carries one, else the
+/// base's, the first of a name in either. An image without a `.profile` is
+/// its base alone, profile nought.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
+/// and [`Error::NoProfile`] for a profile it does not carry.
+pub(crate) fn located<'a>(
+    image: &'a [u8],
+    word: &str,
+    profile: u32,
+) -> Result<Option<Located<'a>>, Error> {
+    let sections = table(image)?;
+    let starts: Vec<usize> = sections
+        .iter()
+        .enumerate()
+        .filter(|(_, (name, ..))| named(*name, Section::Profile.word()))
+        .map(|(index, _)| index)
+        .collect();
+    let base = starts.first().copied().unwrap_or(sections.len());
+    let own = match usize::try_from(profile).ok().and_then(|at| starts.get(at)) {
+        Some(&start) => {
+            let end = starts
+                .iter()
+                .copied()
+                .find(|&next| next > start)
+                .unwrap_or(sections.len());
+            &sections[start..end]
         }
-        let (Some(size), Some(raw), Some(pointer)) =
-            (u32_at(entry + 8), u32_at(entry + 16), u32_at(entry + 20))
-        else {
-            return Err(bad("a section header is cut short"));
-        };
-        // What was put there is the section's own size; the file pads it to
-        // its alignment.
-        let length = usize::try_from(size.min(raw)).map_err(|_| bad("a section too large"))?;
-        let offset = usize::try_from(pointer).map_err(|_| bad("a section past the end"))?;
-        let stored = at(offset, length)
-            .ok_or_else(|| bad("a section's data is past the end of the file"))?;
-        return Ok(Some(Located {
-            stored,
-            loaded: size,
-        }));
-    }
-    Ok(None)
+        None if profile == 0 && starts.is_empty() => &[],
+        None => {
+            return Err(Error::NoProfile {
+                asked: profile,
+                carried: u32::try_from(starts.len()).unwrap_or(u32::MAX).max(1),
+            });
+        }
+    };
+    own.iter()
+        .chain(&sections[..base])
+        .find(|(name, ..)| named(*name, word))
+        .map(|entry| stored(image, *entry))
+        .transpose()
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
 /// whose contents are whatever the caller appends to the image next.
-/// [`Open::close`] then takes that as the section and finishes the headers.
+/// [`Open::close`] then takes that as the section, lays `profiles` out after
+/// it -- each its `.profile` and its sections, in order -- and finishes the
+/// headers. Without `profiles` the image is its base alone, one profile.
 ///
 /// For the section written last: the initramfs, written once, where it
-/// stays, rather than written and then copied in.
+/// stays, rather than written and then copied in. It belongs to the base,
+/// so the profiles follow it: the stub takes every section before the first
+/// `.profile` as the base.
 ///
 /// # Errors
 ///
 /// [`Error`], which says which thing went wrong and, where it is a property of
 /// the stub rather than of the input, says that too.
-pub fn open(
+pub fn open<'a>(
     stub: &[u8],
     payloads: &[Payload<'_>],
     last: Section,
-) -> Result<(Vec<u8>, Open), Error> {
-    open_within(stub, payloads, last, MAX_IMAGE_SIZE)
+    profiles: &'a [Profile<'a>],
+) -> Result<(Vec<u8>, Open<'a>), Error> {
+    open_within(stub, (payloads, last, profiles), MAX_IMAGE_SIZE)
 }
 
 /// The stub a UKI was made from: the image without the sections this module
@@ -381,29 +532,67 @@ pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
 /// is an underestimate -- alignment padding comes on top -- so a payload set
 /// that passes here can still be refused when it is closed, and one refused
 /// here could never have fitted.
-fn declared_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<(), Error> {
-    let declared: u64 =
-        stub.len() as u64 + payloads.iter().map(|p| p.data.len() as u64).sum::<u64>();
+fn declared_within(
+    stub: &[u8],
+    payloads: &[Payload<'_>],
+    profiles: &[Profile<'_>],
+    limit: u64,
+) -> Result<(), Error> {
+    let carried = profiles
+        .iter()
+        .flat_map(|profile| profile.sections)
+        .chain(payloads);
+    let declared: u64 = stub.len() as u64
+        + carried.map(|p| p.data.len() as u64).sum::<u64>()
+        + profiles
+            .iter()
+            .map(|profile| profile.metadata.len() as u64)
+            .sum::<u64>();
     if declared > limit {
         return Err(Error::TooLarge { size: declared });
     }
     Ok(())
 }
 
-/// [`open`], with the size limit as an argument.
-fn open_within(
-    stub: &[u8],
+/// Each section given once in the base and once in each profile -- the
+/// stub reads the first of a name, and the firmware would carry the other
+/// unread -- and `.profile` nowhere but where a profile begins.
+fn given_once(
     payloads: &[Payload<'_>],
     last: Section,
-    limit: u64,
-) -> Result<(Vec<u8>, Open), Error> {
-    let mut seen = BTreeSet::new();
-    for section in payloads.iter().map(|payload| payload.section).chain([last]) {
-        if !seen.insert(section) {
-            return Err(Error::Duplicate(section.word()));
+    profiles: &[Profile<'_>],
+) -> Result<(), Error> {
+    let base = payloads.iter().map(|payload| payload.section).chain([last]);
+    for sections in
+        std::iter::once(base.collect::<Vec<_>>()).chain(profiles.iter().map(|profile| {
+            profile
+                .sections
+                .iter()
+                .map(|payload| payload.section)
+                .collect()
+        }))
+    {
+        let mut seen = BTreeSet::new();
+        for section in sections {
+            if section == Section::Profile {
+                return Err(Error::Misplaced);
+            }
+            if !seen.insert(section) {
+                return Err(Error::Duplicate(section.word()));
+            }
         }
     }
-    declared_within(stub, payloads, limit)?;
+    Ok(())
+}
+
+/// [`open`], with the size limit as an argument.
+fn open_within<'a>(
+    stub: &[u8],
+    (payloads, last, profiles): (&[Payload<'_>], Section, &'a [Profile<'a>]),
+    limit: u64,
+) -> Result<(Vec<u8>, Open<'a>), Error> {
+    given_once(payloads, last, profiles)?;
+    declared_within(stub, payloads, profiles, limit)?;
 
     let pe = Pe::parse(stub)?;
     // What lies past the stub's last section would be cut off where the first
@@ -422,7 +611,11 @@ fn open_within(
     // Checked before anything is written, and the count comes back narrowed:
     // everything below can then add sections without another fallible
     // conversion in the middle of building the file.
-    let added = pe.room_for(payloads.len() + 1)?;
+    let in_profiles: usize = profiles
+        .iter()
+        .map(|profile| 1 + profile.sections.len())
+        .sum();
+    let added = pe.room_for(payloads.len() + 1 + in_profiles)?;
 
     // Where the new sections go: after everything the stub already occupies,
     // in memory and in the file. Both are read from the section table rather
@@ -438,25 +631,16 @@ fn open_within(
     };
 
     let mut image = stub.to_vec();
-    let mut headers = Vec::with_capacity(payloads.len() + 1);
+    let mut headers = Vec::with_capacity(payloads.len() + 1 + in_profiles);
 
     for payload in payloads {
-        let (header, after) = lay_out(
+        next = appended(
             &pe,
+            (&mut image, &mut headers),
             next,
-            payload.section.word(),
-            payload.data.len() as u64,
+            (payload.section.word(), payload.data),
             limit,
         )?;
-        // The file is padded out to the section's start before its bytes are
-        // written, so the gap an alignment leaves is zeroes rather than
-        // whatever happened to be in the buffer. Reproducibility depends on
-        // padding being defined (§13).
-        image.resize(next.offset as usize, 0);
-        image.extend_from_slice(payload.data);
-        image.resize(after.offset as usize, 0);
-        headers.push(header);
-        next = after;
     }
     image.resize(next.offset as usize, 0);
 
@@ -469,8 +653,29 @@ fn open_within(
             last: last.word(),
             next,
             limit,
+            profiles,
         },
     ))
+}
+
+/// `data` laid out as the section `name` at `next`, in `image` and its
+/// `headers`: the file padded out to the section's start before its bytes
+/// are written, so the gap an alignment leaves is zeroes rather than
+/// whatever happened to be in the buffer -- reproducibility depends on
+/// padding being defined (§13). Where the section after it starts.
+fn appended(
+    pe: &Pe,
+    (image, headers): (&mut Vec<u8>, &mut Vec<SectionHeader>),
+    next: Place,
+    (name, data): (&'static str, &[u8]),
+    limit: u64,
+) -> Result<Place, Error> {
+    let (header, after) = lay_out(pe, next, name, data.len() as u64, limit)?;
+    image.resize(next.offset as usize, 0);
+    image.extend_from_slice(data);
+    image.resize(after.offset as usize, 0);
+    headers.push(header);
+    Ok(after)
 }
 
 /// Where a section starts, in memory and in the file.
@@ -523,7 +728,7 @@ fn lay_out(
 /// An image whose last section is still being written — see [`open`].
 #[derive(Debug)]
 #[must_use = "an image that is not closed has headers that do not describe it"]
-pub struct Open {
+pub struct Open<'a> {
     pe: Pe,
     headers: Vec<SectionHeader>,
     added: u16,
@@ -531,11 +736,14 @@ pub struct Open {
     /// Where the last section starts.
     next: Place,
     limit: u64,
+    /// What follows the last section: the image's profiles.
+    profiles: &'a [Profile<'a>],
 }
 
-impl Open {
+impl Open<'_> {
     /// Take everything appended to `image` since [`open`] as the last
-    /// section, and bring the headers and the checksum into agreement with it.
+    /// section, lay the profiles out after it, and bring the headers and the
+    /// checksum into agreement with them.
     ///
     /// # Errors
     ///
@@ -544,9 +752,26 @@ impl Open {
     /// than a PE can say.
     pub fn close(mut self, mut image: Vec<u8>) -> Result<Vec<u8>, Error> {
         let data = (image.len() - self.next.offset as usize) as u64;
-        let (header, end) = lay_out(&self.pe, self.next, self.last, data, self.limit)?;
+        let (header, mut end) = lay_out(&self.pe, self.next, self.last, data, self.limit)?;
         image.resize(end.offset as usize, 0);
         self.headers.push(header);
+        for profile in self.profiles {
+            let sections = std::iter::once((Section::Profile.word(), profile.metadata)).chain(
+                profile
+                    .sections
+                    .iter()
+                    .map(|payload| (payload.section.word(), payload.data)),
+            );
+            for section in sections {
+                end = appended(
+                    &self.pe,
+                    (&mut image, &mut self.headers),
+                    end,
+                    section,
+                    self.limit,
+                )?;
+            }
+        }
         // The aligned end of the last section in memory is the image's size.
         self.pe
             .write_headers(&mut image, &self.headers, self.added, end.address);
@@ -871,7 +1096,7 @@ mod tests {
 
     /// What a build makes of these, with `limit` in place of the real one.
     fn built(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
-        let (image, open) = open_within(stub, payloads, Section::Initrd, limit)?;
+        let (image, open) = open_within(stub, (payloads, Section::Initrd, &[]), limit)?;
         open.close(image)
     }
 
@@ -1082,9 +1307,9 @@ mod tests {
             u64::from(u32::MAX),
         )
         .expect("an image");
-        assert!(located(&image, ".cmdline").expect("read").is_some());
+        assert!(located(&image, ".cmdline", 0).expect("read").is_some());
         assert!(
-            located(&image, ".cmdline-and-more")
+            located(&image, ".cmdline-and-more", 0)
                 .expect("read")
                 .is_none()
         );

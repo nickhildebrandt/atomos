@@ -289,7 +289,9 @@ pub(crate) mod tests {
     /// (decision 0065).
     fn a_stub() -> Vec<u8> {
         const MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
-        let mut pe = vec![0u8; 0x600];
+        // Its headers end where Debian 13's stub's do, at 0x600: room for
+        // the section headers of every image's UKI, its profiles' among them.
+        let mut pe = vec![0u8; 0x800];
         pe[..2].copy_from_slice(b"MZ");
         pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
         pe[0x80..0x84].copy_from_slice(b"PE\0\0");
@@ -304,7 +306,7 @@ pub(crate) mod tests {
         pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes());
         pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes());
         pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes());
-        pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes());
+        pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x600u32.to_le_bytes());
         // Every data directory, the certificate table among them.
         pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
         let entry = 0x98 + 240;
@@ -313,8 +315,8 @@ pub(crate) mod tests {
         pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
         pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
         pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
-        pe[entry + 20..entry + 24].copy_from_slice(&0x400u32.to_le_bytes());
-        pe[0x400..0x400 + MAGIC.len()].copy_from_slice(MAGIC);
+        pe[entry + 20..entry + 24].copy_from_slice(&0x600u32.to_le_bytes());
+        pe[0x600..0x600 + MAGIC.len()].copy_from_slice(MAGIC);
         pe
     }
 
@@ -337,7 +339,7 @@ pub(crate) mod tests {
         .into_iter()
         .map(|(section, data)| Payload { section, data })
         .collect();
-        let (mut uki, last) = open(&stub, &payloads, Section::Initrd).expect("opened");
+        let (mut uki, last) = open(&stub, &payloads, Section::Initrd, &[]).expect("opened");
         uki.extend_from_slice(b"an initramfs");
         last.close(uki).expect("closed")
     }

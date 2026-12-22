@@ -317,7 +317,7 @@ fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
         })
         .collect();
     let (mut partial, open) =
-        atomos_image::uki::open(&stub, &kept, Section::Initrd).expect("laid out");
+        atomos_image::uki::open(&stub, &kept, Section::Initrd, &[]).expect("laid out");
     partial.extend_from_slice(carried(&tested, Section::Initrd).expect("carried"));
     let partial = open.close(partial).expect("closed");
     assert!(matches!(
@@ -1039,7 +1039,7 @@ fn laid_out(claims: &[u8], breakers: Option<&[u8]>) -> Vec<u8> {
         data: b"a kernel",
     });
     let (mut image, open) =
-        atomos_image::uki::open(&common::stub(), &payloads, Section::Initrd).expect("opened");
+        atomos_image::uki::open(&common::stub(), &payloads, Section::Initrd, &[]).expect("opened");
     image.extend_from_slice(b"an initrd");
     open.close(image).expect("an image")
 }
@@ -1819,6 +1819,145 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
 }
 
 #[test]
+fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signature() {
+    // Roadmap M8.24: the UKI's first profile the system's, holding the
+    // signed policy; its second atomos Setup's, its command line the
+    // image's and the target after it, handed no signature -- and its
+    // PCR 11 not the one the policy signs.
+    let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
+    let setup = atomos_image::pcr::SETUP_PROFILE;
+    assert_eq!(atomos_image::uki::profiles(&shipped).expect("read"), 2);
+    let line = String::from_utf8(
+        carried(&shipped, Section::Cmdline)
+            .expect("a line")
+            .to_vec(),
+    )
+    .expect("text");
+    let setup_line = |image: &[u8]| {
+        String::from_utf8(
+            atomos_image::uki::carried_in(image, Section::Cmdline, setup)
+                .expect("Setup's line")
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    assert_eq!(
+        setup_line(&shipped),
+        format!(
+            "{line} systemd.unit={}",
+            atomos_config::schema::SETUP_TARGET
+        )
+    );
+    assert_eq!(
+        carried(&shipped, Section::Profile).expect("the system's"),
+        b"ID=system\n"
+    );
+    assert_eq!(
+        atomos_image::uki::carried_in(&shipped, Section::Profile, setup).expect("Setup's"),
+        b"ID=setup\nTITLE=atomos Setup\n"
+    );
+    assert!(matches!(
+        atomos_image::uki::carried_in(&shipped, Section::PcrSignature, setup),
+        Err(atomos_image::uki::Error::Missing(".pcrsig"))
+    ));
+    // Setup's release the image's without its sort key, so that
+    // systemd-boot lists every version's system before every Setup and
+    // starts a system by default, a version on trial too.
+    assert!(sort_keyed(
+        carried(&shipped, Section::OsRelease).expect("the image's")
+    ));
+    assert!(!sort_keyed(
+        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's")
+    ));
+    assert_ne!(
+        atomos_image::pcr::policy_of(&shipped).expect("measured"),
+        atomos_image::pcr::policy(&atomos_image::pcr::measured(&shipped, setup).expect("measured"))
+    );
+    // A test image's Setup has the test's line, and keeps it once the
+    // run's own policy is signed into it.
+    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
+    let tested_line =
+        String::from_utf8(carried(&tested, Section::Cmdline).expect("a line").to_vec())
+            .expect("text");
+    assert_ne!(tested_line, line);
+    assert_eq!(
+        setup_line(&tested),
+        format!(
+            "{tested_line} systemd.unit={}",
+            atomos_config::schema::SETUP_TARGET
+        )
+    );
+    let signed = deliver::with_policy(&tested, common::policy_key()).expect("signed");
+    assert_eq!(setup_line(&signed), setup_line(&tested));
+    assert!(atomos_image::uki::carried_in(&signed, Section::PcrSignature, 0).is_ok());
+    assert!(atomos_image::uki::carried_in(&signed, Section::PcrSignature, setup).is_err());
+    for image in [&tested, &signed] {
+        assert!(!sort_keyed(
+            atomos_image::uki::carried_in(image, Section::OsRelease, setup).expect("Setup's")
+        ));
+    }
+    // An image a test laid out without profiles gains every image's two:
+    // Setup's line made from its own, as the build makes it.
+    let unprofiled = unprofiled(&shipped);
+    assert!(matches!(
+        atomos_image::uki::carried_in(&unprofiled, Section::Cmdline, setup),
+        Err(atomos_image::uki::Error::NoProfile { .. })
+    ));
+    let profiled = deliver::with_policy(&unprofiled, common::policy_key()).expect("signed");
+    assert_eq!(atomos_image::uki::profiles(&profiled).expect("read"), 2);
+    assert_eq!(
+        setup_line(&profiled),
+        format!(
+            "{line} systemd.unit={}",
+            atomos_config::schema::SETUP_TARGET
+        )
+    );
+    assert_eq!(
+        deliver::setup_line(line.as_bytes()),
+        setup_line(&profiled).as_bytes()
+    );
+    assert!(atomos_image::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
+    assert!(!sort_keyed(
+        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's")
+    ));
+}
+
+/// Whether `release` names what systemd-boot sorts its entries by:
+/// `IMAGE_ID=` or `ID=`.
+fn sort_keyed(release: &[u8]) -> bool {
+    release
+        .split(|byte| *byte == b'\n')
+        .any(|line| line.starts_with(b"ID=") || line.starts_with(b"IMAGE_ID="))
+}
+
+/// `image` laid out again without its profiles: what no build of this
+/// atomos makes.
+fn unprofiled(image: &[u8]) -> Vec<u8> {
+    let stub = atomos_image::uki::stub_of(image).expect("its stub");
+    let payloads: Vec<atomos_image::uki::Payload<'_>> = [
+        Section::OsRelease,
+        Section::Cmdline,
+        Section::Uname,
+        Section::Claims,
+        Section::Networks,
+        Section::World,
+        Section::Breakers,
+        Section::Linux,
+    ]
+    .into_iter()
+    .map(|section| atomos_image::uki::Payload {
+        section,
+        data: carried(image, section).expect("carried"),
+    })
+    .collect();
+    let (mut laid, open) =
+        atomos_image::uki::open(&stub, &payloads, Section::Initrd, &[]).expect("opened");
+    laid.extend_from_slice(carried(image, Section::Initrd).expect("carried"));
+    open.close(laid).expect("closed")
+}
+
+#[test]
 fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
     // An image whose `.pcrpkey` is another key's, or that carries none --
     // what a test boots -- is signed by nothing: a policy for a key the
@@ -1884,10 +2023,15 @@ const SYSTEMD_MEASURE: [(&str, &str); 13] = [
 ];
 
 /// Each section of `image` systemd-measure has an option for, in the stub's
-/// order, read off the image's section table as the stub reads it: the
-/// first of a name, its bytes as loaded, none that is empty loaded. The
-/// option, the name and the bytes.
-fn measurable(image: &[u8]) -> Vec<(&'static str, &'static str, Vec<u8>)> {
+/// order, read off the image's section table as systemd 257's stub reads
+/// it started in its profile `profile` (`pe_locate_profile_sections`): the
+/// base every section before the first `.profile`, the profile the
+/// `profile`th `.profile` and the sections after it to the next; of each
+/// name the profile's own where it has one, else the base's, the first of a
+/// name in either, its bytes as loaded, none that is empty loaded. The
+/// option, the name and the bytes. Read here, not through the build's own
+/// reader, so that the oracle holds that reader too.
+fn measurable(image: &[u8], profile: usize) -> Vec<(&'static str, &'static str, Vec<u8>)> {
     let get16 = |at: usize| usize::from(u16::from_le_bytes([image[at], image[at + 1]]));
     let get32 = |at: usize| {
         usize::try_from(u32::from_le_bytes(
@@ -1898,14 +2042,26 @@ fn measurable(image: &[u8]) -> Vec<(&'static str, &'static str, Vec<u8>)> {
     let pe = get32(0x3c);
     let table = pe + 24 + get16(pe + 20);
     let entries: Vec<usize> = (0..get16(pe + 6)).map(|index| table + index * 40).collect();
+    let named = |entry: usize, word: &str| {
+        let mut name = [0u8; 8];
+        name[..word.len()].copy_from_slice(word.as_bytes());
+        image[entry..entry + 8] == name
+    };
+    let starts: Vec<usize> = (0..entries.len())
+        .filter(|index| named(entries[*index], ".profile"))
+        .collect();
+    let base = &entries[..starts.first().copied().unwrap_or(entries.len())];
+    let own = starts.get(profile).map_or(&entries[..0], |start| {
+        &entries[*start..starts.get(profile + 1).copied().unwrap_or(entries.len())]
+    });
+    assert!(
+        profile < starts.len().max(1),
+        "the image carries no profile {profile}"
+    );
     SYSTEMD_MEASURE
         .iter()
         .filter_map(|(option, word)| {
-            let mut name = [0u8; 8];
-            name[..word.len()].copy_from_slice(word.as_bytes());
-            let entry = entries
-                .iter()
-                .find(|entry| image[**entry..**entry + 8] == name)?;
+            let entry = own.iter().chain(base).find(|entry| named(**entry, word))?;
             let loaded = get32(entry + 8).min(get32(entry + 16));
             let at = get32(entry + 20);
             (get32(entry + 8) != 0).then(|| (*option, *word, image[at..at + loaded].to_vec()))
@@ -1913,16 +2069,17 @@ fn measurable(image: &[u8]) -> Vec<(&'static str, &'static str, Vec<u8>)> {
         .collect()
 }
 
-/// `systemd-measure <verb>` told of every section of `image` it knows, each
-/// as a file in `directory`, and of `arguments`: what it wrote.
+/// `systemd-measure <verb>` told of every section of `image` it knows, as
+/// its profile `profile` carries them, each as a file in `directory`, and
+/// of `arguments`: what it wrote.
 fn systemd_measure(
     verb: &str,
-    image: &[u8],
+    (image, profile): (&[u8], usize),
     directory: &std::path::Path,
     arguments: &[String],
 ) -> String {
     let mut sections = Vec::new();
-    for (option, _, bytes) in measurable(image) {
+    for (option, _, bytes) in measurable(image, profile) {
         let path = directory.join(option);
         std::fs::write(&path, bytes).expect("written");
         sections.push(format!("--{option}={}", path.display()));
@@ -1966,7 +2123,7 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
     assert_eq!(
         systemd_measure(
             "sign",
-            &shipped,
+            (&shipped, 0),
             directory.path(),
             &[
                 format!("--private-key={}", key.display()),
@@ -1986,21 +2143,29 @@ struct SoftwareTpm {
 }
 
 impl SoftwareTpm {
-    /// The TPM of a machine `image` started on, as the stub leaves it: the
-    /// firmware's Secure Boot state measured into PCR 7, and every section
-    /// of the image the stub measures into PCR 11 -- held to the value
-    /// systemd-measure works out of them, so that what is extended here is
-    /// systemd's measurement and not this test's idea of it.
-    fn started_as_the_stub_leaves(image: &[u8], directory: &std::path::Path) -> Self {
+    /// The TPM of a machine `image` started on in its profile `profile`, as
+    /// the stub leaves it: the firmware's Secure Boot state measured into
+    /// PCR 7, and every section of the image the stub measures into PCR 11
+    /// -- held to the value systemd-measure works out of them, so that what
+    /// is extended here is systemd's measurement and not this test's idea
+    /// of it.
+    fn started_as_the_stub_leaves(
+        (image, profile): (&[u8], usize),
+        directory: &std::path::Path,
+    ) -> Self {
         let tpm = Self::started(directory);
         tpm.extend(7, b"secure boot, with the project's db");
-        for (_, word, bytes) in measurable(image) {
+        for (_, word, bytes) in measurable(image, profile) {
             tpm.extend(11, format!("{word}\0").as_bytes());
             tpm.extend(11, &bytes);
         }
-        let calculated: serde_json::Value =
-            serde_json::from_str(&systemd_measure("calculate", image, directory, &[]))
-                .expect("JSON");
+        let calculated: serde_json::Value = serde_json::from_str(&systemd_measure(
+            "calculate",
+            (image, profile),
+            directory,
+            &[],
+        ))
+        .expect("JSON");
         assert_eq!(
             hex::encode(tpm.read(11)),
             calculated["sha256"][0]["hash"]
@@ -2143,14 +2308,16 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
     )
     .expect("written");
     std::fs::write(path("plain"), b"the early key").expect("written");
-    // Each refusal on a TPM of its own, started and sealed as a machine is.
-    let machine = |name: &str| {
+    // Each refusal on a TPM of its own, started -- in the profile given --
+    // and sealed as a machine is.
+    let started_in = |name: &str, profile: usize| {
         let at = path(name);
         std::fs::create_dir_all(&at).expect("a directory");
-        let tpm = SoftwareTpm::started_as_the_stub_leaves(&shipped, &at);
+        let tpm = SoftwareTpm::started_as_the_stub_leaves((&shipped, profile), &at);
         tpm.sealed(&path("public.pem"), &path("plain"), &at.join("sealed"));
         (tpm, at.join("sealed"))
     };
+    let machine = |name: &str| started_in(name, 0);
 
     let (tpm, sealed) = machine("started");
     assert_eq!(
@@ -2180,6 +2347,77 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
         None,
         "opened under another PCR 7"
     );
+
+    // atomos Setup, the image's own second profile (roadmap M8.24): PCR 7
+    // as at the system's start, PCR 11 its own, which the policy does not
+    // sign -- and PCR 12 as the firmware leaves it there, measured on OVMF
+    // (the testkit's QEMU test of Setup): systemd-boot's load options for
+    // the UKI, `@1`, and the stub's profile, `1`, each UTF-16 with its
+    // nought. Sealed there as the system seals, opened there by nothing;
+    // and by nothing either where PCR 12 were left at noughts, as PCR 11
+    // alone refuses it.
+    let utf_16 = |text: &str| -> Vec<u8> {
+        format!("{text}\0")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
+    let (tpm, sealed) = started_in("setup", 1);
+    tpm.extend(12, &utf_16("@1"));
+    tpm.extend(12, &utf_16("1"));
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed),
+        None,
+        "opened in atomos Setup"
+    );
+    let (tpm, sealed) = started_in("setup-by-pcr-11-alone", 1);
+    assert_eq!(tpm.read(12), vec![0u8; 32], "PCR 12 untouched");
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed),
+        None,
+        "opened in atomos Setup by PCR 11"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
+fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
+    // The system's profile and atomos Setup's, each told to systemd-measure
+    // as the stub reads it started in that profile -- `.profile` among the
+    // sections -- give the value the build's own model gives, and two
+    // values: the policy signed for the one is not the other's.
+    let directory = common::directory("systemd-measure-profiles");
+    let shipped = shipped_on_debian_s_stub();
+    let calculated = |profile: usize| {
+        let said: serde_json::Value = serde_json::from_str(&systemd_measure(
+            "calculate",
+            (&shipped, profile),
+            directory.path(),
+            &[],
+        ))
+        .expect("JSON");
+        said["sha256"][0]["hash"]
+            .as_str()
+            .expect("a value")
+            .to_ascii_lowercase()
+    };
+    let system = calculated(0);
+    let setup = calculated(1);
+    assert_eq!(
+        system,
+        hex::encode(
+            atomos_image::pcr::measured(&shipped, atomos_image::pcr::SYSTEM_PROFILE)
+                .expect("measured")
+        )
+    );
+    assert_eq!(
+        setup,
+        hex::encode(
+            atomos_image::pcr::measured(&shipped, atomos_image::pcr::SETUP_PROFILE)
+                .expect("measured")
+        )
+    );
+    assert_ne!(system, setup);
 }
 
 /// [`common::init`] built for measuring: section headers whose names

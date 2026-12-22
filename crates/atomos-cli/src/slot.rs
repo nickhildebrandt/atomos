@@ -299,7 +299,7 @@ pub(crate) mod tests {
 
     /// A UKI of nothing but `last`, a section saying `said`.
     pub(crate) fn a_uki_of(last: Section, said: &str) -> Vec<u8> {
-        let (mut uki, opened) = open(&stub(), &[] as &[Payload<'_>], last).expect("opened");
+        let (mut uki, opened) = open(&stub(), &[] as &[Payload<'_>], last, &[]).expect("opened");
         uki.extend_from_slice(said.as_bytes());
         opened.close(uki).expect("closed")
     }

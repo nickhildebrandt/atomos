@@ -6,7 +6,8 @@
 //! file; and what systemd's stub would measure of the bytes as a UKI, which
 //! reads its section table (decision 0065). The image may be anyone's: each
 //! reading ends in the UKI or in an error, never in a panic, a loop or an
-//! allocation the file asked for.
+//! allocation the file asked for -- and so are its profiles, each measured
+//! as the stub measures it started in that profile (roadmap M8.24).
 
 use std::io::Cursor;
 use std::path::Path;
@@ -24,6 +25,13 @@ fn exercise(data: &[u8]) {
         (Path::new("input"), Path::new("/image")),
     );
     let _ = atomos_image::pcr::policy_of(data);
+    if let Ok(profiles) = atomos_image::uki::profiles(data) {
+        // Every profile the table says it carries, and the one past them.
+        for profile in 0..=profiles.min(8) {
+            let _ = atomos_image::pcr::measured(data, profile);
+            let _ = atomos_image::uki::carried_in(data, atomos_image::uki::Section::Cmdline, profile);
+        }
+    }
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

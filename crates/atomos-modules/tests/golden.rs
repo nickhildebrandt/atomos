@@ -55,6 +55,12 @@ fn memory_writes_its_goldens() {
 }
 
 #[test]
+fn setup_writes_its_goldens() {
+    // atomos Setup's target, the same in every image (decision 0260).
+    built("").golden("setup", "setup/every-image");
+}
+
+#[test]
 fn locale_writes_its_goldens() {
     built("locale: de_DE.UTF-8\n").golden("locale", "locale/german");
 }

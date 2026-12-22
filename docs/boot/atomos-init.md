@@ -80,6 +80,15 @@ anything of the system starts:
   nothing;
 - but for `atomos.rescue`, which either line may name: it opens a shell
   where the boot fails, and changes nothing a running system is;
+- and but for `systemd.unit=atomos-setup.target` as the kernel's last
+  parameter: the line of atomos Setup, the UKI's second profile, which the
+  stub measured with it into a PCR 11 of its own, so that nothing sealed to
+  the image opens on that boot ([the UKI](../output/uki.md#two-profiles-the-system-and-atomos-setup),
+  roadmap M8.24). Under Secure Boot that line reaches a kernel only from
+  Setup's profile; without it, a line given in the load options reaches the
+  system's profile too, as any line does there, and the stub measures it
+  into PCR 12, which seals hold at noughts. Anywhere else, twice, or with
+  another target, it is a parameter added like any other;
 - and nothing else. A parameter changed, missing or added -- the kernel
   keeps the later of two values, so `init_on_free=0` after the image's
   `init_on_free=1` takes it back -- stops the boot, saying where the lines
@@ -196,8 +205,12 @@ A machine started from a slot is told three things of it before systemd starts
 
 - **Its version**: the UKI systemd-boot started is named
   `atomos_<version>.efi` (Q-325), with the boots it counts where it is on
-  trial -- `+<left>` or `+<left>-<done>`, decimal -- and systemd-boot says
-  which it started in its EFI variable `LoaderEntrySelected`. Only a name
+  trial -- `+<left>` or `+<left>-<done>`, decimal -- and, where
+  systemd-boot started a profile of the UKI other than the first, the
+  profile's `ID=` after an `@`, or its number where it has none: atomos
+  Setup's `atomos_<version>.efi@setup`.
+  systemd-boot says which it started in its EFI variable
+  `LoaderEntrySelected`. Only a name
   exactly so is a version's: one that begins as one and is not --
   `atomos_<version>+x.efi`, whose suffix systemd-boot does not strip, or a
   `.conf` entry, which starts whatever file it names -- names none, said
@@ -255,10 +268,16 @@ never does, so `atomos-init` copies both, read-only, to the new root's
 the initramfs (`atomos_init::policy`), as systemd's own `tmpfiles.d` line
 does in an initramfs of systemd's. There `systemd-creds` and the service
 manager find them: the signature that opens what is sealed to the key, and
-the key a secret is sealed to. Both or neither -- an image that carries
-neither is said at the notice level (a test's carries a policy of the run's
-own, decision 0065); one without the
-other, or one that cannot be copied, is said as a warning and stops
+the key a secret is sealed to. Both at the system's start; the key alone
+at atomos Setup's -- told by the kernel's line, which ends in Setup's
+parameter, never by which files are there -- whose profile of the UKI is
+handed the base's `.pcrpkey` and not the system's own `.pcrsig`: the key a
+credential staged in Setup is sealed to, said at the info level
+([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md));
+neither where the image carries none, said at the notice level (a test's
+carries a policy of the run's own, decision 0065). The key without its
+signature at the system's start, a signature without its key, or a file
+that cannot be copied is said as a warning, hands nothing on and stops
 nothing: what is sealed to the policy does not open then, and says so where
 it is asked.
 

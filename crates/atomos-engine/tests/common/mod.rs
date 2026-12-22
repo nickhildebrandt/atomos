@@ -164,7 +164,9 @@ pub(crate) fn stub() -> Vec<u8> {
     // this needs is a file it accepts, so the smallest real one is built by
     // borrowing the shape from there.
     const MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
-    let mut pe = vec![0u8; 0x600];
+    // Its headers end where Debian 13's stub's do, at 0x600: room for the
+    // section headers of every image's UKI, its profiles' among them.
+    let mut pe = vec![0u8; 0x800];
     pe[..2].copy_from_slice(b"MZ");
     pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
     pe[0x80..0x84].copy_from_slice(b"PE\0\0");
@@ -180,7 +182,7 @@ pub(crate) fn stub() -> Vec<u8> {
     pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
     pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
     pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes()); // size of image
-    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x600u32.to_le_bytes()); // size of headers
     // Every data directory, the certificate table among them: what a
     // signature hangs from, as every build signs (Q-405).
     pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
@@ -192,8 +194,8 @@ pub(crate) fn stub() -> Vec<u8> {
     pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
     pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
     pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
-    pe[entry + 20..entry + 24].copy_from_slice(&0x400u32.to_le_bytes());
-    pe[0x400..0x400 + MAGIC.len()].copy_from_slice(MAGIC);
+    pe[entry + 20..entry + 24].copy_from_slice(&0x600u32.to_le_bytes());
+    pe[0x600..0x600 + MAGIC.len()].copy_from_slice(MAGIC);
     pe
 }
 

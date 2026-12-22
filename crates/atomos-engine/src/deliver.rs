@@ -55,7 +55,7 @@ use std::collections::BTreeMap;
 use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_image::initramfs::{self, Content, Initramfs};
-use atomos_image::uki::{self, Payload, Section};
+use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_world::TEST_SLICE;
 
@@ -94,6 +94,112 @@ pub const TEST_LAYER: &str = "atomos/test";
 /// root and its options from here and holds the kernel's line to it -- its
 /// `boot::COMMAND_LINE` (decision 0102).
 pub const COMMAND_LINE: &str = "atomos/cmdline";
+
+/// What the first profile of every image's UKI says of itself: the system,
+/// which systemd-boot starts by default and the one profile the image's PCR
+/// policy is signed for (`atomos_image::pcr::SYSTEM_PROFILE`, decision
+/// 0065).
+const SYSTEM_METADATA: &[u8] = b"ID=system\n";
+
+/// What the second says: atomos Setup, the installer every image carries
+/// (storage design §9.1, roadmap M8.24), an entry of its own in systemd-boot's
+/// menu (`atomos_<version>.efi@setup`, by its `ID=`).
+const SETUP_METADATA: &[u8] = b"ID=setup\nTITLE=atomos Setup\n";
+
+/// atomos Setup's command line: the image's own, `line`, and the target
+/// Setup starts into after it
+/// ([`atomos_config::schema::SETUP_TARGET`]), named to systemd --
+/// the one parameter `atomos-init` lets the kernel's line end in beyond the
+/// image's (`boot::SETUP_PARAMETER`, decision 0102).
+///
+/// Bytes, as a UKI carries its line: the image's is never read back as
+/// text to make Setup's.
+#[must_use]
+pub fn setup_line(line: &[u8]) -> Vec<u8> {
+    [
+        line,
+        b" systemd.unit=",
+        atomos_config::schema::SETUP_TARGET.as_bytes(),
+    ]
+    .concat()
+}
+
+/// atomos Setup's `os-release`, the `.osrel` of its profile: the image's
+/// own, `release`, without the fields systemd-boot takes an entry's sort
+/// key from -- `IMAGE_ID=`, else `ID=` -- and named `atomos` where it names
+/// nothing by `PRETTY_NAME=` or `NAME=`, as an entry needs a name.
+///
+/// systemd-boot starts the first entry of its menu where nothing names
+/// another, and sorts an entry without a sort key after every entry with
+/// one (`boot_entry_compare`), whatever else it compares. So every
+/// version's system comes before every Setup, and the first entry is a
+/// system's. Without this, Setup's came first whenever a version's file
+/// counted its boots -- every version on trial: systemd-boot 257 takes the
+/// counts out of a counted file's entry IDs, and with them Setup's
+/// `@setup`, and then compares the system's ID, without the counts, with
+/// the file's name Setup's entry keeps, with them -- the later of the two.
+fn setup_release(release: &[u8]) -> Vec<u8> {
+    let key = |line: &[u8]| -> Vec<u8> {
+        line.split(|byte| *byte == b'=')
+            .next()
+            .unwrap_or_default()
+            .trim_ascii()
+            .to_vec()
+    };
+    let lines: Vec<&[u8]> = release
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.trim_ascii().is_empty())
+        .collect();
+    let mut said = Vec::new();
+    for line in &lines {
+        if !matches!(key(line).as_slice(), b"IMAGE_ID" | b"ID") {
+            said.extend_from_slice(line);
+            said.push(b'\n');
+        }
+    }
+    if !lines
+        .iter()
+        .any(|line| matches!(key(line).as_slice(), b"PRETTY_NAME" | b"NAME"))
+    {
+        said.extend_from_slice(b"NAME=atomos\n");
+    }
+    said
+}
+
+/// atomos Setup's sections, in place of the base's: its `os-release`, made
+/// from the image's, `release`, where the image carries one
+/// ([`setup_release`]), and its command line, `line` ([`setup_line`]).
+fn setup_sections<'a>(release: Option<&'a [u8]>, line: &'a [u8]) -> Vec<Payload<'a>> {
+    release
+        .map(|data| Payload {
+            section: Section::OsRelease,
+            data,
+        })
+        .into_iter()
+        .chain([Payload {
+            section: Section::Cmdline,
+            data: line,
+        }])
+        .collect()
+}
+
+/// The two profiles of every image's UKI: the system's, carrying
+/// `system`'s sections in place of the base's -- the signed policy, where
+/// there is one, so that Setup is handed no signature -- and atomos Setup's,
+/// carrying `setup`'s, its `os-release` and its command line
+/// ([`setup_sections`]).
+fn profiles<'a>(system: &'a [Payload<'a>], setup: &'a [Payload<'a>]) -> [Profile<'a>; 2] {
+    [
+        Profile {
+            metadata: SYSTEM_METADATA,
+            sections: system,
+        },
+        Profile {
+            metadata: SETUP_METADATA,
+            sections: setup,
+        },
+    ]
+}
 
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
@@ -1122,26 +1228,42 @@ pub fn bootable(
                 data: testable.breakers.as_bytes(),
             },
         ],
-        (&kernel.image, &initrd),
+        ((&kernel.image, &initrd), &setup_line(cmdline.as_bytes())),
         policy,
     )
 }
 
 /// A UKI laid out from `stub`: the sections `measured`, in order, the public
-/// half of `policy` in `.pcrpkey`, PCR 11 as the stub will measure the image
-/// signed in `.pcrsig`, and the kernel and initramfs of `booted`. Laid out
-/// twice, the second time with the signature: `.pcrsig` is the one section
-/// the stub does not measure, so what was signed is what the image with it
-/// measures (decision 0065). One way for the image a build makes and the
-/// test image given a run's own policy ([`with_policy`]).
-fn signed_for(
+/// half of `policy` in `.pcrpkey`, the kernel and initramfs of `booted`, and
+/// every image's two profiles (decision 0260): the system's, with PCR 11 as the stub
+/// will measure the image started in it signed, in `.pcrsig`, and atomos
+/// Setup's, its command line `setup` ([`setup_line`]) and its
+/// `os-release` made from the one `measured` carries
+/// (without its sort key). Laid out twice,
+/// the second time with the signature: `.pcrsig` is the one section the stub
+/// does not measure, so what was signed is what the image with it measures
+/// (decision 0065). One way for the image a build makes, the test image
+/// given a run's own policy ([`with_policy`]), and the UKIs the QEMU tests
+/// start.
+///
+/// # Errors
+///
+/// [`Error::Uki`] where the stub has no room for the sections, and the
+/// [`Error::Policy`] where the policy key cannot give its public half or
+/// sign.
+pub fn signed_for(
     stub: &[u8],
     measured: &[Payload<'_>],
-    booted: (&[u8], &[u8]),
+    (booted, setup): ((&[u8], &[u8]), &[u8]),
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
     let (linux, initrd) = booted;
     let public = policy.public_pem()?;
+    let release = measured
+        .iter()
+        .find(|payload| payload.section == Section::OsRelease)
+        .map(|payload| setup_release(payload.data));
+    let setup = setup_sections(release.as_deref(), setup);
     let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
         let mut payloads: Vec<Payload<'_>> = measured
             .iter()
@@ -1154,17 +1276,19 @@ fn signed_for(
             section: Section::PcrPublicKey,
             data: &public,
         });
-        if let Some(signature) = signature {
-            payloads.push(Payload {
-                section: Section::PcrSignature,
-                data: signature,
-            });
-        }
         payloads.push(Payload {
             section: Section::Linux,
             data: linux,
         });
-        let (mut image, uki) = uki::open(stub, &payloads, Section::Initrd)?;
+        let signed: Vec<Payload<'_>> = signature
+            .map(|data| Payload {
+                section: Section::PcrSignature,
+                data,
+            })
+            .into_iter()
+            .collect();
+        let profiles = profiles(&signed, &setup);
+        let (mut image, uki) = uki::open(stub, &payloads, Section::Initrd, &profiles)?;
         image.extend_from_slice(initrd);
         Ok(uki.close(image)?)
     };
@@ -1728,7 +1852,13 @@ fn fitted(
             },
         });
     }
-    let (mut image, open) = uki::open(&stub, &payloads, Section::Initrd)?;
+    let (release, line) = (
+        setup_release(carried(Section::OsRelease)?),
+        setup_line(cmdline.as_bytes()),
+    );
+    let setup = setup_sections(Some(&release), &line);
+    let profiles = profiles(&[], &setup);
+    let (mut image, open) = uki::open(&stub, &payloads, Section::Initrd, &profiles)?;
     image.extend_from_slice(carried(Section::Initrd)?);
     layer.write(&mut image)?;
     Ok(open.close(image)?)
@@ -1741,8 +1871,11 @@ fn fitted(
 /// test boots seals to the TPM, and opens again, what a machine seals and
 /// opens -- its SSH host key where no vault keeps it -- while nothing a
 /// test makes opens what a machine sealed to its own key. Every other
-/// section is the image's, byte for byte, in the order a build lays them
-/// out in; the same image and key, the same bytes (§13).
+/// section of the base is the image's, byte for byte, in the order a build
+/// lays them out in, and the profiles are every image's
+/// ([`signed_for`]): atomos Setup's line made from the image's own, as the
+/// build makes it, so an image a test laid out without profiles gains
+/// them; the same image and key, the same bytes (§13).
 ///
 /// # Errors
 ///
@@ -1771,8 +1904,11 @@ pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKey) -> Resul
         &uki::stub_of(image)?,
         &measured,
         (
-            section_of(image, Section::Linux)?,
-            section_of(image, Section::Initrd)?,
+            (
+                section_of(image, Section::Linux)?,
+                section_of(image, Section::Initrd)?,
+            ),
+            &setup_line(section_of(image, Section::Cmdline)?),
         ),
         policy,
     )
@@ -1955,7 +2091,7 @@ mod tests {
 
     use atomos_modulekit::rootfs::{Content, Entry};
 
-    use super::{Aired, Vaulted, followed};
+    use super::{Aired, Vaulted, followed, setup_release};
 
     #[test]
     fn what_is_shown_for_debugging_says_no_secret() {
@@ -2096,5 +2232,37 @@ mod tests {
         let user = text("/etc/systemd/user/atomos-.service.d/atomos-measurement.conf");
         assert!(user.contains("Environment=LLVM_PROFILE_FILE="), "{user}");
         assert!(!user.contains("ReadWritePaths"), "{user}");
+    }
+
+    #[test]
+    fn setup_s_release_has_no_sort_key_and_keeps_the_image_s_name() {
+        // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
+        // else ID= -- after every entry with one, so Setup's never comes
+        // before a system's; the rest of the image's release stays, its
+        // name the menu shows Setup's entry by.
+        let release = b"# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
+                        NAME=\"Debian GNU/Linux\"\nID=debian\nVERSION_ID=\"13\"\n\
+                        \n IMAGE_ID = flipped\nIMAGE_VERSION=1\n";
+        assert_eq!(
+            String::from_utf8(setup_release(release)).expect("text"),
+            "# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
+             NAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nIMAGE_VERSION=1\n"
+        );
+        // Named where the image's names nothing but by its sort key, as an
+        // entry without a name is no entry.
+        for (release, said) in [
+            (&b"ID=atomos\n"[..], "NAME=atomos\n"),
+            (
+                b"IMAGE_ID=flipped\nVERSION_ID=13",
+                "VERSION_ID=13\nNAME=atomos\n",
+            ),
+            (b"", "NAME=atomos\n"),
+            (b"NAME=x\nID=y\n", "NAME=x\n"),
+        ] {
+            assert_eq!(
+                String::from_utf8(setup_release(release)).expect("text"),
+                said
+            );
+        }
     }
 }
