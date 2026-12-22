@@ -19,7 +19,7 @@ atomos-hardware = { workspace = true }
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The record's lock, let go by name the moment it is dropped (§5d rule 42).
-atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

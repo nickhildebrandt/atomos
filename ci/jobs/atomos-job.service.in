@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by `cargo xtask schedule install` from the one definition of
+# the CI's scheduled jobs (atomos_ci::schedule; docs/ci.md, "Scheduled jobs").
+[Unit]
+Description=atomos CI: @TITLE@
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@PROGRAM@ schedule run @JOB@

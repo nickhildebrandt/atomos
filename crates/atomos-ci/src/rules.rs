@@ -69,7 +69,7 @@ fn judged(root: &Path, set: Set, strict: bool, today: Day) -> (Vec<String>, Outc
         .collect();
     let reasons = match set {
         Set::Docs => atomos_conformance::documents::due_again(&tree, today),
-        Set::Lint | Set::Unsafe => Vec::new(),
+        Set::Lint | Set::Unsafe | Set::Deps => Vec::new(),
     };
     let allowed = if reasons.is_empty() {
         crate::skips::Allowed::default()

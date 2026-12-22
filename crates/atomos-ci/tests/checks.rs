@@ -4,7 +4,8 @@
 //! 0200). A stage not yet ported is a job of `ci/legacy.sh`, which runs the
 //! stage's function, `stage_<name>`; the checks that function reaches --
 //! called, or handed to `checks_side_by_side` -- and those a slice ported
-//! into the driver's own jobs, by the shell's names ([`PORTED`]), are held
+//! into the driver's own jobs or replaced by a construction, by the shell's
+//! names ([`PORTED`], [`CONSTRUCTED`]), are held
 //! to `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
 //! (`flakes_rounds`, `skip`): what can fail a stage, by either name.
@@ -53,6 +54,39 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("lint", "check_derive_order", "rules", "\u{a7}5d rule 24"),
     ("lint", "check_import_groups", "rules", "\u{a7}5d rule 25"),
     ("unsafe", "check_gtk_macros", "rules", "R6.5"),
+    // Slice CI-4 (M0.83): the deps stage's rules over the manifests, and
+    // the graph's job.
+    ("deps", "check_crate_table", "rules", "\u{a7}5"),
+    ("deps", "check_dependency_docs", "rules", "\u{a7}4"),
+    ("deps", "check_fuzz_lock", "rules", "\u{a7}5d.1"),
+    ("deps", "check_manifests", "rules", "\u{a7}5d.2"),
+    ("deps", "check_licence_fence", "rules", "\u{a7}11"),
+    ("deps", "check_licence_boundary", "graph", ""),
+    ("deps", "check_linked_from_debian", "graph", ""),
+    ("deps", "check_published_or_adopted", "graph", ""),
+];
+
+/// The checks of the shell a slice replaced by a construction rather than
+/// a job (decision 0259 \u{a7}14, the owner's 2026-12-21 rule: construction
+/// before absence checks), each with its stage, its name in the shell, and
+/// the file that says the construction, by its path and its text, with the
+/// words it says it with. Slice CI-4: two absence scans that became
+/// cargo-deny's bans of a feature.
+const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "deps",
+        "check_tracing_without_log",
+        "deny.toml",
+        include_str!("../../../deny.toml"),
+        "crate = \"tracing\"\ndeny = [\"log\"]",
+    ),
+    (
+        "deps",
+        "check_one_colour_policy",
+        "ci/deny-shipped.toml",
+        include_str!("../../../ci/deny-shipped.toml"),
+        "crate = \"clap_builder\"\ndeny = [\"color\"]",
+    ),
 ];
 
 /// The script whose stages the driver's jobs run.
@@ -226,6 +260,21 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             "{check} is still the shell's"
         );
         sets.get_mut(stage.word())
+            .expect("a stage")
+            .insert((*check).to_owned());
+    }
+    // Each construction says what the shell's scan looked for, and the
+    // shell no longer has the scan.
+    for (stage, check, file, text, words) in CONSTRUCTED {
+        assert!(
+            text.contains(words),
+            "{check}: {file} does not say {words:?}"
+        );
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is still the shell's"
+        );
+        sets.get_mut(*stage)
             .expect("a stage")
             .insert((*check).to_owned());
     }

@@ -674,7 +674,7 @@ fn one_collection_runs_at_a_time() {
     let step = cache.step(&key(1), 10, long_ago(0));
     let roots = cache.path().join("roots");
     fs::create_dir_all(&roots).expect("made");
-    let lock = atomos_syscall::fs::Locked::exclusive(
+    let lock = atomos_syscall_process::locked::Locked::exclusive(
         fs::File::create(roots.join("collecting")).expect("made"),
     )
     .expect("locked");

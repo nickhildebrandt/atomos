@@ -28,6 +28,31 @@ pub enum Error {
         /// What Git said.
         said: String,
     },
+    /// No directory could be made to write the index's files into.
+    #[error(
+        "no directory could be made in {} to write the index's files into",
+        .within.display()
+    )]
+    Scratch {
+        /// Where it was to be made.
+        within: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
+    /// person's own to write the index's files into.
+    #[error(
+        "neither XDG_CACHE_HOME nor HOME names an absolute directory to write the index's files into"
+    )]
+    Placeless,
+    /// Files the tools read are symbolic links in the index: Cargo and the
+    /// tools would follow them, where the rules read a link's text alone.
+    #[error(
+        "the index holds symbolic links that Cargo and the tools would follow and the rules do not read: {}",
+        .0.join(", ")
+    )]
+    Linked(Vec<String>),
     /// Git answered what is not its form.
     #[error("Git's answer to {asked} is not in its form")]
     Malformed {
@@ -156,6 +181,19 @@ fn listing(listed: &[u8], arguments: &[&str]) -> Result<Vec<(String, String)>, E
     })
 }
 
+/// `listed`, Git's answer to `arguments` in the form of `ls-files --stage
+/// -z`, read: the paths of its symbolic links.
+///
+/// # Errors
+///
+/// An answer out of that form.
+fn links(listed: &[u8], arguments: &[&str]) -> Result<Vec<String>, Error> {
+    linked(listed).map_err(|source| Error::Malformed {
+        asked: format!("git {}", arguments.join(" ")),
+        source,
+    })
+}
+
 /// The bytes of each of `objects`, in order.
 ///
 /// # Errors
@@ -194,6 +232,75 @@ pub(crate) fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error
             answered: blobs.len(),
         }))
     }
+}
+
+/// The directory of the person's own the index's files are written out
+/// in, by the variables `variable` reads: `$XDG_CACHE_HOME/atomos-ci`, or
+/// `$HOME/.cache/atomos-ci` where that names no absolute directory (the XDG
+/// Base Directory Specification ignores a relative one). Never the shared
+/// directory for temporary files: Cargo reads its configuration from every
+/// directory above the one it runs in, and another user may write
+/// `/tmp/.cargo/config.toml`.
+#[must_use]
+pub fn scratch(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let absolute = |name| {
+        variable(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    absolute("XDG_CACHE_HOME")
+        .or_else(|| absolute("HOME").map(|home| home.join(".cache")))
+        .map(|cache| cache.join("atomos-ci"))
+}
+
+/// The files of the index under `places` written to a directory of their
+/// own, made in `within` -- which is made first, readable by its owner
+/// alone, where it is missing -- as the index holds them, the modes
+/// recorded. A symbolic link among them is refused: what Cargo and the
+/// tools read must be what the rules read, and they would follow it where
+/// the rules read its text. It is the tree the next commit would be, for the
+/// programs that read files and not Git, out of the repository, so that
+/// nothing of its working tree -- no file beside the index, no
+/// configuration of Cargo's in a directory above -- reaches them. The
+/// directory is removed when the answer is dropped.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form; a file
+/// is a symbolic link; no directory could be made.
+pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::TempDir, Error> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let mut arguments = vec!["ls-files", "--stage", "-z", "--"];
+    arguments.extend(places);
+    let staged = asked(root, &arguments, None)?;
+    let links = links(&staged, &arguments)?;
+    if !links.is_empty() {
+        return Err(Error::Linked(links));
+    }
+    let listed: Vec<u8> = listing(&staged, &arguments)?
+        .into_iter()
+        .flat_map(|(_, path)| path.into_bytes().into_iter().chain([0]))
+        .collect();
+    let unmade = |source| Error::Scratch {
+        within: within.to_owned(),
+        source,
+    };
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(within)
+        .map_err(unmade)?;
+    let into = tempfile::Builder::new()
+        .prefix("atomos-ci-index-")
+        .tempdir_in(within)
+        .map_err(unmade)?;
+    let prefix = format!("--prefix={}/", into.path().display());
+    asked(
+        root,
+        &["checkout-index", "-z", "--stdin", &prefix],
+        Some(listed),
+    )
+    .map(|_| into)
 }
 
 /// The tree of the entries `listed` -- `git ls-files --stage -z`'s answer --
@@ -384,7 +491,109 @@ pub fn base(root: &Path, named: Option<&str>) -> Result<String, Error> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Malformed, batch, linked, staged, tree_of};
+    use super::{Error, Malformed, batch, export, linked, scratch, staged, tree_of};
+
+    /// Git asked in `directory`, which must agree.
+    fn git(directory: &std::path::Path, arguments: &[&str]) {
+        let said = crate::process::Program::new("git")
+            .args(arguments)
+            .current_dir(directory)
+            .output(super::WITHIN)
+            .expect("git ran");
+        assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+    }
+
+    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over a
+    /// file's states -- staged and changed after, untracked, a link, out
+    /// of the places asked. Oracle: specification -- the index's bytes,
+    /// and nothing the index does not hold; a link refused, nothing written.
+    #[test]
+    fn the_index_is_exported_as_it_holds_each_file_and_nothing_beside() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(root.join("crates")).expect("made");
+        std::fs::write(root.join("crates/Cargo.toml"), "staged").expect("written");
+        std::fs::write(root.join("README"), "not asked").expect("written");
+        std::os::unix::fs::symlink("Cargo.toml", root.join("crates/linked")).expect("linked");
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        std::fs::write(root.join("crates/Cargo.toml"), "changed after").expect("written");
+        std::fs::write(root.join("crates/untracked.rs"), "").expect("written");
+        let scratch = directory.path().join("scratch");
+        std::fs::create_dir(&scratch).expect("made");
+        // A link, which Cargo would follow and the rules read the text of:
+        // refused, nothing written.
+        let refused = export(&root, &["crates/"], &scratch).expect_err("a link");
+        assert_eq!(
+            refused.to_string(),
+            "the index holds symbolic links that Cargo and the tools would follow and the rules do not read: crates/linked"
+        );
+        assert_eq!(std::fs::read_dir(&scratch).expect("read").count(), 0);
+        git(&root, &["rm", "-q", "--cached", "crates/linked"]);
+        let exported = export(&root, &["crates/"], &scratch).expect("exported");
+        let into = exported.path();
+        assert!(into.starts_with(&scratch));
+        assert_eq!(
+            std::fs::read_to_string(into.join("crates/Cargo.toml")).expect("read"),
+            "staged"
+        );
+        assert!(into.join("crates/linked").symlink_metadata().is_err());
+        assert!(!into.join("crates/untracked.rs").exists());
+        assert!(!into.join("README").exists());
+        let kept = into.to_owned();
+        drop(exported);
+        assert!(!kept.exists(), "removed with its answer");
+        // A directory made where it is missing, its owner's alone.
+        let made = directory.path().join("cache/atomos-ci");
+        drop(export(&root, &["crates/"], &made).expect("exported"));
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(&made).expect("made").permissions()
+            ) & 0o777,
+            0o700
+        );
+        // No place to make the directory in: below a file.
+        let nowhere = root.join("README/below");
+        let why = export(&root, &["crates/"], &nowhere).expect_err("nowhere");
+        assert!(
+            atomos_error::said(&why).starts_with(&format!(
+                "no directory could be made in {} to write the index's files into: ",
+                nowhere.display()
+            )),
+            "{}",
+            atomos_error::said(&why)
+        );
+        assert!(matches!(
+            export(&nowhere, &["crates/"], &scratch),
+            Err(Error::Asked(_) | Error::Refused { .. })
+        ));
+    }
+
+    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the
+    /// two variables -- an absolute cache home, a relative one, none with a
+    /// home, neither, a relative home. Oracle: specification -- the XDG
+    /// Base Directory Specification's cache home, never the shared
+    /// directory for temporary files.
+    #[test]
+    fn the_index_is_written_out_in_the_person_s_own_cache() {
+        let of = |cache: Option<&str>, home: Option<&str>| {
+            scratch(&|name| match name {
+                "XDG_CACHE_HOME" => cache.map(std::ffi::OsString::from),
+                "HOME" => home.map(std::ffi::OsString::from),
+                _ => None,
+            })
+        };
+        let at = |path: &str| Some(std::path::PathBuf::from(path));
+        assert_eq!(of(Some("/c"), Some("/h")), at("/c/atomos-ci"));
+        assert_eq!(of(Some("c"), Some("/h")), at("/h/.cache/atomos-ci"));
+        assert_eq!(of(None, Some("/h")), at("/h/.cache/atomos-ci"));
+        assert_eq!(of(None, None), None);
+        assert_eq!(of(Some("c"), Some("h")), None);
+        assert_eq!(
+            atomos_error::said(&Error::Placeless),
+            "neither XDG_CACHE_HOME nor HOME names an absolute directory to write the index's files into"
+        );
+    }
 
     #[test]
     fn the_index_s_regular_files_are_read_and_the_rest_passed_over() {
@@ -506,6 +715,15 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "Git's answer to git ls-tree -r HEAD is not in its form"
+        );
+        assert_eq!(
+            super::links(b"120000 bbbb 0\ty\x00100644 aaaa 0\tx\0", &["ls-files"]).expect("read"),
+            ["y"]
+        );
+        let refused = super::links(b"garbage\0", &["ls-files", "--stage"]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "Git's answer to git ls-files --stage is not in its form"
         );
         let answer = b"aaaa blob 1\nx\n";
         assert_eq!(super::blobs(answer, 1).expect("read"), [b"x".to_vec()]);

@@ -1,7 +1,7 @@
 a whole run of the feature tier, strict, its times kept under feature
 on 8 cores and the machine's memory
 
-15 jobs, started in this order as they fit:
+22 jobs, started in this order as they fit:
    1  commit/messages    1 core, 0.50 GiB; the feature tier runs it
                          the block's commit messages, read with git, in the driver
    2  format/rustfmt     1 core, 0.50 GiB; the feature tier runs it
@@ -12,25 +12,39 @@ on 8 cores and the machine's memory
                          the repository's rules over the index, in the driver
    5  deps/legacy        1 core, 1 GiB; the feature tier runs it
                          bash ci/legacy.sh deps
-   6  secrets/scan       1 core, 0.50 GiB; the feature tier runs it
-                         the scope's files and every version its commits wrote, read with git, in the driver
-   7  docs/rules         1 core, 0.50 GiB; the feature tier runs it
+   6  deps/rules         1 core, 0.50 GiB; the feature tier runs it
                          the repository's rules over the index, in the driver
-   8  docs/style         1 core, 0.50 GiB; the feature tier runs it
+   7  deps/graph         1 core, 0.50 GiB; the feature tier runs it
+                         what Cargo resolved for both workspaces: licences, sources, C libraries, in the driver
+   8  deps/shipped       1 core, 0.50 GiB; the feature tier runs it
+                         cargo deny over each shipped program's graph (ci/deny-shipped.toml)
+   9  deps/deny          1 core, 0.50 GiB; the feature tier runs it
+                         cargo deny over the workspace's graph
+  10  deps/deny-fuzz     1 core, 0.50 GiB; the feature tier runs it
+                         cargo deny over the fuzz targets' graph
+  11  deps/audit         1 core, 0.50 GiB; the feature tier runs it
+                         cargo audit against the advisory snapshot
+  12  deps/machete       1 core, 0.50 GiB; the feature tier runs it
+                         cargo machete over the crates and the fuzz targets
+  13  secrets/scan       1 core, 0.50 GiB; the feature tier runs it
+                         the scope's files and every version its commits wrote, read with git, in the driver
+  14  docs/rules         1 core, 0.50 GiB; the feature tier runs it
+                         the repository's rules over the index, in the driver
+  15  docs/style         1 core, 0.50 GiB; the feature tier runs it
                          vale over manual/src, in manual/
-   9  contract/legacy    2 cores, 4 GiB, builds in target; the feature tier runs it
+  16  contract/legacy    2 cores, 4 GiB, builds in target; the feature tier runs it
                          bash ci/legacy.sh contract
-  10  clippy/legacy      1 core, 8 GiB, builds in target; the feature tier runs it
+  17  clippy/legacy      1 core, 8 GiB, builds in target; the feature tier runs it
                          bash ci/legacy.sh clippy
-  11  docbuild/legacy    1 core, 8 GiB, builds in target; the feature tier runs it
+  18  docbuild/legacy    1 core, 8 GiB, builds in target; the feature tier runs it
                          bash ci/legacy.sh docbuild
-  12  docbuild/doctests  1 core, 8 GiB, the tests' turn, builds in target; the feature tier runs it
+  19  docbuild/doctests  1 core, 8 GiB, the tests' turn, builds in target; the feature tier runs it
                          cargo test --locked --doc --workspace, started by the driver
-  13  replay/corpus      1 core, 8 GiB, builds in fuzz/target; the feature tier runs it
+  20  replay/corpus      1 core, 8 GiB, builds in fuzz/target; the feature tier runs it
                          every fuzz target built, and run once over each committed input of its corpus, in the driver
-  14  affected/legacy    1 core, 16 GiB, the tests' turn, builds in target; the feature tier runs it
+  21  affected/legacy    1 core, 16 GiB, the tests' turn, builds in target; the feature tier runs it
                          bash ci/legacy.sh affected
-  15  coverage/legacy    1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
+  22  coverage/legacy    1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
                          bash ci/legacy.sh coverage
 
 left out, not in the feature tier:

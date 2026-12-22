@@ -55,7 +55,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::{SHA256, Sha256, sha256};
-use atomos_syscall::fs::{Locked, Untaken};
+use atomos_syscall_process::locked::{Locked, Untaken};
 
 use super::Error;
 use super::key::{JournalKey, Keyring, SEALED};
@@ -795,7 +795,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use atomos_syscall::fs::Locked;
+    use atomos_syscall_process::locked::Locked;
     use proptest::prelude::*;
 
     use super::{Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};

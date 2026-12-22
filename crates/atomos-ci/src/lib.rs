@@ -30,7 +30,10 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, and the fuzz targets' corpora
-//! replayed ([`replay`]). A stage moves into Rust whole, its
+//! replayed ([`replay`]). The `deps` stage is the driver's own whole
+//! ([`deps`]), judged against the local snapshots of the advisories and of
+//! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
+//! ([`schedule`]). A stage moves into Rust whole, its
 //! findings shown identical to the script's, and leaves the script in the
 //! same commit (decision 0200's slices). The library is linked by
 //! `atomos-xtask` alone, the workspace's tasks' one program, and links no
@@ -58,6 +61,7 @@ pub mod bless;
 pub mod commits;
 pub mod control_groups;
 pub mod deadline;
+pub mod deps;
 pub mod fold;
 pub mod frametrace;
 pub mod hardware;
@@ -76,8 +80,10 @@ pub mod replay;
 pub mod repository;
 pub mod rules;
 pub mod run;
+pub mod schedule;
 pub mod secrets;
 pub mod skips;
+pub mod snapshot;
 pub mod style;
 pub mod task;
 pub mod tools;

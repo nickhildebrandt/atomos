@@ -304,12 +304,14 @@ dependencies = [
  "atomos-output",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jiff",
  "jobserver",
  "proptest",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -546,6 +548,7 @@ dependencies = [
  "pulldown-cmark",
  "regex",
  "syn 3.0.10",
+ "toml",
  "unicode-normalization",
 ]
 
@@ -1460,6 +1463,7 @@ dependencies = [
  "atomos-journal",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -1656,7 +1660,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
- "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "proptest",
@@ -2059,6 +2063,7 @@ dependencies = [
  "bitflags",
  "libc",
  "linux-raw-sys",
+ "tempfile",
  "thiserror",
 ]
 

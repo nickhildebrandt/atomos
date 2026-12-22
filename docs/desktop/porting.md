@@ -58,12 +58,12 @@ worked example for every step.
    - `atomos-<app>-model: atomos-gettext`;
    - `atomos-<app>: atomos-<app>-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version`.
 
-   Add both to `GPL_CRATES` in `ci/legacy.sh`, and give each
-   `license = "GPL-3.0-or-later"` and an `ATTRIBUTION.md`.
+   Give each `license = "GPL-3.0-or-later"` and an `ATTRIBUTION.md`;
+   the checks that hold the GPL crates read them from the manifests.
 2. **Grant the licences.** Each crate's `deny.toml` exception grants
    GPL-3.0-or-later. A copyleft dependency of the model is granted with
-   its own licence, and nothing more. `ci/licence-boundary.py` fails an
-   exception nothing uses.
+   its own licence, and nothing more. The deps stage's licence boundary
+   fails an exception nothing uses.
 3. **Fix the names** (rules §17):
    - app id `de.ts13.atomos.<App>`;
    - domain `atomos-<app>`;

@@ -51,6 +51,9 @@ ureq = { workspace = true }
 
 [dev-dependencies]
 atomos-journal = { workspace = true }
+# A lock of the cache's held by a test, as another process holds it (§5d
+# rule 42).
+atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7);
 # and a port held where nothing listens.
 atomos-testkit = { workspace = true }

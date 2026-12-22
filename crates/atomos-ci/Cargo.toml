@@ -30,22 +30,28 @@ atomos-output = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# The moment a snapshot was refreshed, written and read in RFC 3339 and
+# judged against the clock (decision 0200, Q3).
+jiff = { workspace = true }
 # The GNU make jobserver every cargo the driver starts draws its cores from.
 jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it;
 # a release builder's statement, in-toto provenance (decision 0115).
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+# The directory the index's files are written to for Cargo and the tools
+# of the deps stage, out of the repository and removed when the job ends.
+tempfile = { workspace = true }
 thiserror = { workspace = true }
+# cargo-deny's configuration, the manifests' Debian package and Rust's
+# channel manifest, read as TOML (decision 0200, slice CI-4).
+toml = { workspace = true }
 
 [dev-dependencies]
 # A program a test starts, written by a process of its own (§5d rule 36).
 atomos-testkit = { workspace = true }
 # The plan, the ledger and the judge, over arbitrary inputs.
 proptest = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

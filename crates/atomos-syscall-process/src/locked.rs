@@ -13,8 +13,10 @@
 //! finds it free at once. Every lock atomos takes on a file is taken and held
 //! so (CONTRIBUTING.md §5d rule 42): the standard library's `File::lock` and
 //! its kin are refused everywhere else (`disallowed-methods`). Here, in the
-//! lowest crate every other may depend on (§5d rule 28), beside the calls it
-//! is a guard over -- though these are the standard library's.
+//! lowest crate every other may depend on (§5d rule 28) -- the CI's driver
+//! among them, which takes the advisory snapshot's lock and links no
+//! atomos-syscall (decision 0200) -- beside the process calls, though these
+//! are the standard library's.
 
 use std::fs::{File, TryLockError};
 

@@ -44,7 +44,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use atomos_syscall::fs::{AtFlags, Dir, Locked, Mode, OFlags, Untaken};
+use atomos_syscall::fs::{AtFlags, Dir, Mode, OFlags};
+use atomos_syscall_process::locked::{Locked, Untaken};
 
 /// How the name of every partial file ends.
 pub const SUFFIX: &str = ".partial";

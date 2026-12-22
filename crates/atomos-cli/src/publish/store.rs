@@ -86,7 +86,7 @@ pub(crate) struct Store {
     /// The lock of [`LOCK`], taken: one command keeps, pushes and prunes
     /// at a time, so that no prune takes away a version another run just
     /// kept, and no two take the same version away at once.
-    _lock: atomos_syscall::fs::Locked,
+    _lock: atomos_syscall_process::locked::Locked,
 }
 
 /// A version kept, and its generation.

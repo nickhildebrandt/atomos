@@ -24,6 +24,7 @@ use std::fmt::Write as _;
 
 use atomos_conformance::Set;
 
+use crate::deps;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
 
@@ -88,6 +89,9 @@ pub enum Work {
     /// Every fuzz target built and run once over every committed input of
     /// its corpus, by the driver itself ([`crate::replay`]).
     Replay,
+    /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
+    /// cargo-machete, started by the driver ([`crate::deps`]).
+    Deps(crate::deps::Job),
 }
 
 /// What a job needs of the machine while it runs.
@@ -172,6 +176,7 @@ impl Job {
             Work::Replay => "every fuzz target built, and run once over each committed input \
                              of its corpus, in the driver"
                 .to_owned(),
+            Work::Deps(job) => job.does().to_owned(),
         }
     }
 }
@@ -347,6 +352,23 @@ fn jobs_of(
         Stage::Lint => vec![job("rules", Work::Rules(Set::Lint), OWN)],
         Stage::Unsafe => vec![job("rules", Work::Rules(Set::Unsafe), OWN)],
         Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
+        // The adopted crates' yanked check is the script's until the
+        // adoption's tooling moves (ci/adopted.py); the rest is the
+        // driver's, its tools started by it (CI-4).
+        Stage::Deps => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("rules", Work::Rules(Set::Deps), OWN),
+            job("graph", Work::Deps(deps::Job::Graph), OWN),
+            job("shipped", Work::Deps(deps::Job::Shipped), OWN),
+            job("deny", Work::Deps(deps::Job::Deny { fuzz: false }), OWN),
+            job("deny-fuzz", Work::Deps(deps::Job::Deny { fuzz: true }), OWN),
+            job("audit", Work::Deps(deps::Job::Audit), OWN),
+            job("machete", Work::Deps(deps::Job::Machete), OWN),
+        ],
         Stage::Docs => vec![
             job("rules", Work::Rules(Set::Docs), OWN),
             job("style", Work::Style, OWN),
@@ -547,7 +569,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, GIB, Job, OWN, Set, TARGET, Work, gibibytes, jobs_of, listed, need_of, plan,
+        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gibibytes, jobs_of, listed, need_of, plan,
     };
     use crate::ledger::Ledger;
     use crate::machine::Machine;
@@ -573,6 +595,13 @@ mod tests {
                 "lint/rules",
                 "unsafe/rules",
                 "deps/legacy",
+                "deps/rules",
+                "deps/graph",
+                "deps/shipped",
+                "deps/deny",
+                "deps/deny-fuzz",
+                "deps/audit",
+                "deps/machete",
                 "secrets/scan",
                 "docs/rules",
                 "docs/style"
@@ -713,6 +742,12 @@ mod tests {
                     arguments: vec!["one".to_owned()],
                 },
             ),
+            job(Stage::Deps, Work::Deps(deps::Job::Graph)),
+            job(Stage::Deps, Work::Deps(deps::Job::Shipped)),
+            job(Stage::Deps, Work::Deps(deps::Job::Deny { fuzz: false })),
+            job(Stage::Deps, Work::Deps(deps::Job::Deny { fuzz: true })),
+            job(Stage::Deps, Work::Deps(deps::Job::Audit)),
+            job(Stage::Deps, Work::Deps(deps::Job::Machete)),
         ]
         .map(|job| job.does());
         assert_eq!(
@@ -725,6 +760,13 @@ mod tests {
                  driver",
                 "vale over manual/src, in manual/",
                 "bash ci/legacy.sh deps one",
+                "what Cargo resolved for both workspaces: licences, sources, C libraries, in the \
+                 driver",
+                "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
+                "cargo deny over the workspace's graph",
+                "cargo deny over the fuzz targets' graph",
+                "cargo audit against the advisory snapshot",
+                "cargo machete over the crates and the fuzz targets",
             ]
         );
         // A stage of the shell is handed its arguments.
@@ -747,6 +789,7 @@ mod tests {
             (Stage::Lint, Set::Lint),
             (Stage::Unsafe, Set::Unsafe),
             (Stage::Docs, Set::Docs),
+            (Stage::Deps, Set::Deps),
         ] {
             let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
             let runs: Vec<Stage> = Stage::ALL
@@ -765,7 +808,12 @@ mod tests {
         for job in &plan(&asked, &machine(16, 64)).jobs {
             let light = matches!(
                 job.work,
-                Work::Rules(_) | Work::Commits { .. } | Work::Format | Work::Secrets | Work::Style
+                Work::Rules(_)
+                    | Work::Commits { .. }
+                    | Work::Format
+                    | Work::Secrets
+                    | Work::Style
+                    | Work::Deps(_)
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

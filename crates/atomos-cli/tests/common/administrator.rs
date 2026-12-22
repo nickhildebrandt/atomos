@@ -216,14 +216,14 @@ pub(crate) fn atomos_typed_within(
 /// admin init` is waited for by the clock ([`atomos_testkit::run::ceiling`]
 /// of [`Timeout::Start`]): the test that holds it holds it for one, which
 /// [`atomos_testkit::run`] ends by then, and lets it go by name when it is
-/// done ([`atomos_syscall::fs::Locked`]), or as it panics. A test that waited
+/// done ([`atomos_syscall_process::locked::Locked`]), or as it panics. A test that waited
 /// finds the key made and lets the lock go at once; where the holder failed
 /// to make it, the next makes it, waited for as long.
 ///
 /// A lock `flock` takes, of the open file: two tests of one process exclude
 /// each other as two processes do -- but where `target/` is on NFS, where
 /// Linux takes it as a POSIX lock, which tests of one process share.
-fn held(key: &Path) -> atomos_syscall::fs::Locked {
+fn held(key: &Path) -> atomos_syscall_process::locked::Locked {
     use std::os::unix::fs::DirBuilderExt as _;
 
     let directory = key.parent().expect("the key's directory");
@@ -237,7 +237,7 @@ fn held(key: &Path) -> atomos_syscall::fs::Locked {
     // lock is let go; the wait for it has the clock's end.
     let (taken, waited) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = taken.send(atomos_syscall::fs::Locked::exclusive(lock));
+        let _ = taken.send(atomos_syscall_process::locked::Locked::exclusive(lock));
     });
     let longest = atomos_testkit::run::ceiling(Timeout::Start.duration());
     match waited.recv_timeout(longest) {

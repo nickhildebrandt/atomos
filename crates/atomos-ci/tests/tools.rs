@@ -248,8 +248,9 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
         calls[4]
     );
     for step in [
-        "ci/advisory-snapshot.py refresh",
-        "ci/advisory-snapshot.py install",
+        "cargo xtask schedule run advisory-snapshot .",
+        "cargo xtask schedule run toolchain-snapshot",
+        "cargo xtask schedule install",
     ] {
         assert!(calls[4].contains(step), "{} runs no {step}", calls[4]);
     }

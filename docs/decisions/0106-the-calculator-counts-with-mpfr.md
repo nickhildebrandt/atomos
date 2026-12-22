@@ -82,3 +82,8 @@ two crates are adopted as `atomos-multiprecision`, and nothing is pinned.*
 - **Building MPFR and MPC from `gmp-mpfr-sys`'s bundled sources**: a second
   copy of libraries Debian ships, compiled by the build. Decision 0039 links
   Debian's.
+
+## Amendment of 2026-12-22: the boundary's check
+
+The licence boundary named in point 3 is checked by the `deps` stage's
+graph job since roadmap M0.83 (decision 0103's amendment of the day).

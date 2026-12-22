@@ -304,8 +304,15 @@ been judged then.
 
 - **The commit, not the working tree.** The rules in Rust read the files
   the index holds; a run after `git add -p` judges what will be committed.
-  (Stages still in the script read the working tree until they are
-  ported.)
+  Cargo and the deps stage's tools read files, so each of their jobs is
+  handed the index's files, written out of the repository into the
+  person's own cache (`$XDG_CACHE_HOME/atomos-ci`): a change not staged,
+  or a configuration of Cargo's in the working tree, reaches none -- nor
+  one another user wrote above the shared `/tmp`, since Cargo reads its
+  configuration from every directory above the one it runs in. A
+  symbolic link among those files is refused: Cargo would follow it, where
+  the rules read its text alone. (Stages still in the script read the
+  working tree until they are ported.)
 - **Nothing to inspect is a failure.** A rule that reads no file fails,
   each rule on its own.
 - **Every rule can fail.** Each conformance rule carries breakers -- trees
@@ -322,7 +329,18 @@ been judged then.
   system-call crates.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
   the rules' reading of Rust, the command lines, a fold's sides and locks,
-  and a bless's list each have a fuzz target.
+  and a bless's list each have a fuzz target; so do the dependency rules
+  over any manifest, lock or record, and what the deps stage reads --
+  licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
+  Rust's channel manifest, the Debian package's assets.
+- **A tool never changes what it judges.** Every run of Cargo in a stage
+  is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
+  a lock that no longer fits its manifests is a finding, not rewritten
+  under the run; `cargo machete` runs without `--with-metadata`, which
+  could not be locked.
+- **One finding per cause.** A graph Cargo could not read is one finding;
+  the checks that need it say nothing further, and the shipped programs'
+  bans stop at the first graph cargo-deny could not read.
 
 ## Folding a batch
 
@@ -567,19 +585,38 @@ agree (and the request was signed), 1 where they do not or a step failed,
 ## Scheduled jobs
 
 Some of the CI runs on a schedule rather than on a commit. Each is defined
-once, here, by its command and its schedule -- what a systemd user timer
-runs today, and what a GitLab or GitHub schedule would run tomorrow, the
-same command at the same times:
+once, in `atomos_ci::schedule`, by its command and its schedule -- what a
+systemd user timer runs today, and what a GitLab or GitHub schedule would
+run tomorrow, the same command at the same times. `cargo xtask schedule
+install` writes the timers from that definition -- into the unit text of
+`ci/jobs/atomos-job.service.in` and `ci/jobs/atomos-job.timer.in`, user
+units of the CI's own machines, which no image carries -- `cargo xtask
+schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
+says whether its snapshot is current and whether the timer runs the
+program checking (an install runs a copy, which a later change to where
+the snapshots are kept leaves behind: reinstall), and the table below is
+written from it as well; a test fails while it says otherwise
+(`ATOMOS_BLESS=1` writes it):
 
-| Job | Command | Schedule | Where |
-| --- | --- | --- | --- |
-| Fuzzing | `cargo xtask ci fuzz`, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one campaign after another | the router's VM |
-| Mutation | `cargo xtask ci mutation`, `ATOMOS_MUTATION_SCOPE=all` | always, one round after another | the router's VM |
-| Advisory snapshot | refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against; a snapshot older than 24 hours fails them | daily (`OnCalendar=daily`, cron `0 3 * * *`) | every machine that runs stages 1 and 2 -- built with roadmap M0.83 |
-| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds` in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again | after each green stage-3 run, as its last step (the stage-3 loop, block 01-cirust7) | the release VM, `atomos-build4` -- decision 0115, roadmap M2.14 |
-| Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`, in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose (`ci/jobs/atomos-release-rebuild.{service,timer}`) | every six hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the router's VM, outside the release VM's operators -- roadmap M2.8, M2.10 |
-| Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`, the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | the release VM, `atomos-build4`, never where the key is -- decision 0115, §3 |
-| Release signature | `cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign`, both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`) | once both builds of a candidate are there | the test laptop, whose TPM holds the release key -- held until the release set is a root of the epoch generator |
+<!-- schedule: begin -->
+| Job | Command | Schedule | Needs | Where |
+| --- | --- | --- | --- | --- |
+| Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
+| Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
+| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
+| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
+| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
+| Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`: in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose, outside the release VM's operators (`ci/jobs/atomos-release-rebuild.{service,timer}`; roadmap M2.8, M2.10) | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | a checkout of `main`, the network to fetch its sources | the router's VM |
+| Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`: the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | diffoscope (`diffoscope-minimal`) | the release VM, `atomos-build4` |
+| Release signature | `cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign`: both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once both builds of a candidate are there | the release key in the laptop's TPM | the test laptop, whose TPM holds the release key |
+<!-- schedule: end -->
+
+The release lane's steps (decision 0115) are jobs of the same definition,
+so that the table says them with the rest. They run by units of their own
+where they run -- `ci/jobs/atomos-release-*`, the signer's with a user
+of its own and started by a path unit -- which `cargo xtask schedule
+install` does not write; `cargo xtask schedule run` refuses them, naming
+where they run.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

@@ -86,6 +86,8 @@ pub mod commits;
 pub mod documents;
 mod gtk;
 mod ids;
+pub mod licences;
+pub mod manifests;
 mod markers;
 mod motion;
 pub mod order;
@@ -285,6 +287,9 @@ pub enum Set {
     Unsafe,
     /// The `docs` stage's: the documentation's structure.
     Docs,
+    /// The `deps` stage's: the manifests, the locks and cargo-deny's
+    /// configuration, as the index holds them.
+    Deps,
 }
 
 /// Every rule, each of one stage's set: the one list, whose sets [`of`]
@@ -305,6 +310,11 @@ pub const RULES: &[Rule] = &[
     documents::DATABASE_STANDARDS,
     documents::MODULE_PAGES,
     documents::CUT_TO_ATOMOS,
+    manifests::DEPENDENCY_RECORDS,
+    manifests::CRATE_TABLE,
+    manifests::WORKSPACE_VERSIONS,
+    manifests::MANIFEST_SHAPE,
+    licences::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -375,7 +385,7 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
-    /// the stages names them.
+    /// the stages names them: the `deps` stage's among them.
     #[test]
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
@@ -410,15 +420,22 @@ mod tests {
                 "\u{a7}12e"
             ]
         );
+        assert_eq!(
+            paragraphs(Set::Deps),
+            ["\u{a7}4", "\u{a7}5", "\u{a7}5d.1", "\u{a7}5d.2", "\u{a7}11"]
+        );
         // Every rule the registry holds is run by one stage: the sets
         // together are the list, each rule once.
-        let run: usize = [Set::Lint, Set::Unsafe, Set::Docs]
+        let run: usize = [Set::Lint, Set::Unsafe, Set::Docs, Set::Deps]
             .into_iter()
             .map(|set| super::of(set).len())
             .sum();
         assert_eq!(run, RULES.len());
     }
 
+    /// Verifies: REQ-CI-21. Technique: exhaustive. Oracle: specification.
+    /// Every rule of the one list finds each of its breakers and passes
+    /// each of its passers.
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
         let mut paragraphs = BTreeSet::new();
@@ -593,12 +610,16 @@ mod tests {
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
-            // A finding is in a file read, or names a place of the docs
-            // rules this tree does not hold (D8).
+            // A finding is in a file read, or names a place of the docs or
+            // the deps rules this tree does not hold (D8).
+            let deps = super::places(&super::of(Set::Deps));
             for finding in super::check(RULES, &tree) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
-                        || finding.path.starts_with("docs/"),
+                        || finding.path.starts_with("docs/")
+                        || deps
+                            .iter()
+                            .any(|place| !place.is_empty() && finding.path.starts_with(place)),
                     "{}",
                     finding
                 );

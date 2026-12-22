@@ -623,7 +623,7 @@ impl Roots {
     }
 
     /// The lock roots are registered and taken away under, held.
-    fn locked(&self) -> Result<atomos_syscall::fs::Locked, Error> {
+    fn locked(&self) -> Result<atomos_syscall_process::locked::Locked, Error> {
         let unusable = |source| Error::Unusable {
             path: self.directory.display().to_string(),
             source,
@@ -635,7 +635,7 @@ impl Roots {
             .write(true)
             .open(self.directory.join(LOCK))
             .map_err(unusable)?;
-        atomos_syscall::fs::Locked::exclusive(lock).map_err(unusable)
+        atomos_syscall_process::locked::Locked::exclusive(lock).map_err(unusable)
     }
 
     /// `root` written to `path`: aside, under a name starting with a dot

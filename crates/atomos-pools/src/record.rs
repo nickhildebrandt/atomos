@@ -184,7 +184,7 @@ pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
         .open(path)
         .map_err(unread(path))?;
     // Two pools created at one start write here at once.
-    let locked = atomos_syscall::fs::Locked::exclusive(file).map_err(unread(path))?;
+    let locked = atomos_syscall_process::locked::Locked::exclusive(file).map_err(unread(path))?;
     let mut file = locked.file();
     let text = held(path, file)?;
     let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {

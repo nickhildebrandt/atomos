@@ -31,7 +31,8 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use atomos_syscall::fs::{Locked, Mode, OFlags, Untaken};
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall_process::locked::{Locked, Untaken};
 
 /// The lock of one stem's names, held.
 #[derive(Debug)]

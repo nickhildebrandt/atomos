@@ -44,7 +44,7 @@ pub struct Lease {
     path: PathBuf,
     /// Held locked for as long as the lease is, let go by name once its
     /// file is taken away (§5d rule 42).
-    _file: atomos_syscall::fs::Locked,
+    _file: atomos_syscall_process::locked::Locked,
 }
 
 impl Lease {
@@ -70,14 +70,14 @@ impl Lease {
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         );
         let (temporary, path) = (directory.join(format!(".{name}")), directory.join(&name));
-        let made = || -> std::io::Result<atomos_syscall::fs::Locked> {
+        let made = || -> std::io::Result<atomos_syscall_process::locked::Locked> {
             let file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?;
             // Waited for: a collection may hold it shared for a moment,
             // asking whether anybody holds it.
-            let file = atomos_syscall::fs::Locked::exclusive(file)?;
+            let file = atomos_syscall_process::locked::Locked::exclusive(file)?;
             if let Some(anchor) = anchor {
                 let anchor = match anchor {
                     Anchor::File(path) => Anchor::File(std::path::absolute(path)?),
@@ -132,8 +132,8 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime) -> Vec<Held> {
         };
         // Asked shared, and let go at once: a build's lease that a program
         // started meanwhile carries a copy of is the build's to take again.
-        match atomos_syscall::fs::Locked::try_shared(file) {
-            Err(atomos_syscall::fs::Untaken::Held(_)) if !dotted => {
+        match atomos_syscall_process::locked::Locked::try_shared(file) {
+            Err(atomos_syscall_process::locked::Untaken::Held(_)) if !dotted => {
                 let anchor = std::fs::read_to_string(&path).ok().and_then(|text| {
                     text.strip_suffix('\n')
                         .and_then(|line| roots::anchor_read(line, 1).ok())

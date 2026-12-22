@@ -19,9 +19,12 @@
 #
 # The person's toolchain, cargo programs, snapshot and AFL++ are stand-ins
 # -- what the script links and opens a way to, not what it runs -- and the
-# snapshot's refresh, which runs in the setup, is answered by stand-ins of
-# cargo-deny and cargo-audit that write what the real ones would, without
-# the network (the refresh itself: crates/atomos-ci/tests/advisory_snapshot.rs).
+# snapshots' refreshes, which run in the setup, are the task program's own
+# (`cargo xtask schedule`), copied into the machine, which has no Rust: the
+# driver's where the pipeline runs this (ATOMOS_CI_DRIVER), else built
+# here. `cargo` there runs it, and cargo-deny, cargo-audit and curl are
+# stand-ins that write what the real ones would, without the network (the
+# refresh itself: crates/atomos-xtask/tests/advisory_snapshot.rs).
 # The scripts are this checkout's ci/ and rust-toolchain.toml as they
 # stand, uncommitted changes included.
 #
@@ -65,6 +68,19 @@ base="$(debian_13_image "$IMAGES")" || exit 2
 scripts="$WORK/slots-install.tar"
 tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ ci rust-toolchain.toml
 
+# The task program the setup's snapshot jobs run.
+program="${ATOMOS_CI_DRIVER:-}"
+if [ -z "$program" ]; then
+    program="$(cd "$REPO_ROOT" && cargo build --locked --quiet -p atomos-xtask --message-format=json \
+        | python3 -I -c 'import json, sys
+for line in sys.stdin:
+    said = json.loads(line)
+    if said.get("executable"):
+        print(said["executable"])' | tail -n 1)" \
+        || { echo "slots-install: the task program could not be built" >&2; exit 2; }
+fi
+[ -x "$program" ] || { echo "slots-install: no task program to copy into the machine: [$program]" >&2; exit 2; }
+
 dir="$WORK/slots-install"
 say "debian-13 ($DEBIAN_13_IMAGE), $CLOUD_CPUS processors, $CLOUD_MEMORY"
 cloud_machine_boot slots-install "$base" "$dir" "$MACHINE_WITHIN" "$BOOTED_WITHIN" \
@@ -72,6 +88,7 @@ cloud_machine_boot slots-install "$base" "$dir" "$MACHINE_WITHIN" "$BOOTED_WITHI
 trap cloud_machine_stop EXIT
 "${CLOUD_SSH[@]}" "cat /etc/debian_version" | sed 's/^/  machine: /'
 "${CLOUD_SCP[@]}" "$scripts" "t@127.0.0.1:atomos-ci.tar"
+"${CLOUD_SCP[@]}" "$program" "t@127.0.0.1:atomos-xtask"
 
 # The machine's part, as the person `t`, who may sudo.
 cat >"$dir/checks.sh" <<'CHECKS'
@@ -104,7 +121,19 @@ sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
     mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
 done
 STAND_IN
-chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit
+cat >~/.cargo/bin/cargo <<'STAND_IN'
+#!/bin/sh
+# `cargo xtask <task>`: the task program copied in.
+[ "$1" = xtask ] || { echo "cargo: only xtask runs here" >&2; exit 1; }
+shift
+exec "$HOME/atomos-xtask" "$@"
+STAND_IN
+cat >~/.cargo/bin/curl <<'STAND_IN'
+#!/bin/sh
+# Rust's stable channel's manifest, as static.rust-lang.org answers it.
+printf '[pkg.rust]\nversion = "1.100.1 (3acc79c0c 2026-11-05)"\n'
+STAND_IN
+chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit ~/.cargo/bin/cargo ~/.cargo/bin/curl
 # shellcheck disable=SC2016 # the person's shell expands it
 printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
 # shellcheck disable=SC2016

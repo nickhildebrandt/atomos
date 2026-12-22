@@ -52,7 +52,7 @@ exceptions = [
     # are GPL-3.0-or-later from their first commit, and so is the fuzz
     # package where a target of theirs is in it, and so are the numbers the
     # Calculator counts with, adopted from rug (decision 0131), with which
-    # the last LGPL-3.0-or-later grant went. ci/licence-boundary.py holds
+    # the last LGPL-3.0-or-later grant went. The deps stage's graph job holds
     # what this list cannot: that no
     # crate licensed Apache-2.0 alone reaches one of them, and that every
     # grant here is used.
@@ -106,6 +106,10 @@ exceptions = [
 # §4: two versions of the same crate means two behaviours in one binary.
 multiple-versions = "deny"
 wildcards = "deny"
+# A path dependency carries no version where its package is never published
+# (`publish = false`): the fuzz targets' manifest names atomos's crates so,
+# and its graph is held to the bans below as the workspace's is.
+allow-wildcard-paths = true
 # Default features are deliberately not policed here. Whether a transitive
 # crate has its defaults on is decided by whoever depends on it, not by us, so
 # denying it reports other people's choices as our defects. What we do control
@@ -190,6 +194,17 @@ skip = [
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]
+
+# No graph turns on tracing's `log` feature: every event macro would compile
+# a fallback to `log` for a program with no tracing subscriber -- a branch no
+# test under a dispatcher runs, in every program of a workspace build: 41
+# lines of atomos-engine's were counted uncovered the day calloop's manifest
+# unified it in (decisions 0112 and 0149). No atomos program installs a `log`
+# logger, so nothing is lost. Held over both graphs, every feature on.
+[[bans.features]]
+crate = "tracing"
+deny = ["log"]
+reason = "an uncovered fallback to log in every event macro, and no log logger in any atomos program (decisions 0112, 0149)"
 
 [sources]
 unknown-registry = "deny"

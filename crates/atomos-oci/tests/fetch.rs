@@ -1595,9 +1595,10 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
         Fault::default(),
     );
     let lock = cache.path().join(format!(".{}.lock", one.sha256));
-    let holder =
-        atomos_syscall::fs::Locked::try_exclusive(std::fs::File::create(&lock).expect("its lock"))
-            .expect("held");
+    let holder = atomos_syscall_process::locked::Locked::try_exclusive(
+        std::fs::File::create(&lock).expect("its lock"),
+    )
+    .expect("held");
     std::fs::write(
         cache.path().join(format!(".{}.0.partial", one.sha256)),
         &large[..100_000],
