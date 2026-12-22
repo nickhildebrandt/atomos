@@ -500,7 +500,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  311                                                                                │
+│ Expectations  312                                                                                │
 │ Build steps   34                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -598,6 +598,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ data     it keeps the pool system                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
@@ -1085,6 +1086,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does

@@ -34,7 +34,7 @@ use crate::error::{Error, Location};
 use crate::project::{Entry, Instances, MachineFile, Project};
 use crate::schema::backup::Holds;
 use crate::schema::journal::Journal;
-use crate::schema::networks::Internet;
+use crate::schema::networks::{Internet, Isolation};
 use crate::schema::units::{Duration, Share};
 use crate::schema::wireguard::Tunnel;
 use crate::schema::{Sleep, Target, at};
@@ -634,8 +634,10 @@ impl Asked<'_> {
     /// `updates.reachable_from`: a choice on a single machine on a network,
     /// of a project that admits an administrator who pushes versions --
     /// recommended, decision 0098's rule, the networks the project runs
-    /// that the machine is on but one the internet reaches into or whose
-    /// clients are kept apart; nothing recommended where that is none.
+    /// that the machine is on but one the internet reaches into, one whose
+    /// DHCP pool hands an address to any device, and one whose clients are
+    /// kept apart where it has no address of its own; nothing recommended
+    /// where that is none.
     ///
     /// Written where it does not apply, it is refused: on a class, which
     /// runs no receiver while its devices would answer with one key between
@@ -681,17 +683,21 @@ impl Asked<'_> {
         let (recommended, why) = if networks.is_empty() {
             (
                 None,
-                "no network the project runs reaches it but one the internet reaches into or \
-                 whose clients are kept apart: name such a network, a weakening acknowledged \
-                 as reached-from-the-internet, or write [] for versions by stick alone, \
-                 acknowledged as updates-by-stick-alone"
+                "no network the project runs reaches it but one the internet reaches into, one \
+                 whose DHCP pool hands an address to any device -- a network for guests -- or \
+                 one whose clients are kept apart where it has no address of its own: name such \
+                 a network, a weakening acknowledged as reached-from-the-internet where the \
+                 internet reaches into it, or write [] for versions by stick alone, acknowledged \
+                 as updates-by-stick-alone"
                     .to_owned(),
             )
         } else {
             (
                 Some(format!("[{listed}]")),
                 "the networks the project runs that the machine is on, but one the internet \
-                 reaches into or whose clients are kept apart (decision 0098)"
+                 reaches into, one whose DHCP pool hands an address to any device -- a network \
+                 for guests -- and one whose clients are kept apart where it has no address of \
+                 its own (decision 0098, Q-492)"
                     .to_owned(),
             )
         };
@@ -716,10 +722,17 @@ impl Asked<'_> {
 
     /// The networks of the machine's that its project runs -- it provides
     /// them, or another machine of the project read with it does -- that
-    /// the internet does not reach into, and whose clients are not kept
-    /// apart: never somebody else's, a cafe's or a provider's, behind which
-    /// the internet is, nor a network for guests (decision 0098, the review
-    /// of 2026-12-16).
+    /// the internet does not reach into: never somebody else's, a cafe's or
+    /// a provider's, behind which the internet is (decision 0098, the review
+    /// of 2026-12-16) -- and never a network for guests. Whether a network
+    /// keeps its clients apart tells one from another no more, as every
+    /// network does (Q-492): until `for: guests` names one (roadmap
+    /// M5.125), a network whose DHCP pool hands an address to any device is
+    /// taken for one, and left out (the coordinator's decision of
+    /// 2026-12-22). And a network kept apart the machine has no address of
+    /// its own on, taking one by DHCP or from a session, is left out too:
+    /// its provider could let no client through to it, and the build
+    /// refuses an opening there.
     fn runs_inside(&self) -> Vec<String> {
         self.machine
             .networks
@@ -735,14 +748,23 @@ impl Asked<'_> {
                                 there.network.value == attachment.network.value && there.provides()
                             })
                     });
-                let apart = network.isolation.as_ref().is_some_and(|isolation| {
-                    isolation.value != crate::schema::networks::Isolation::None
-                });
                 let exposed = network
                     .internet
                     .as_ref()
                     .is_some_and(|internet| internet.value == Internet::Exposed);
-                run && !apart && !exposed
+                let pooled = network.dhcp.is_some();
+                let apart = network
+                    .isolation
+                    .as_ref()
+                    .is_none_or(|isolation| isolation.value == Isolation::Clients);
+                let unnamed = attachment.pppoe.is_some()
+                    || attachment
+                        .address
+                        .as_ref()
+                        .is_some_and(|address| address.value == "dhcp");
+                // Its provider could let no client through to it there.
+                let unreached = apart && unnamed && !attachment.provides();
+                run && !exposed && !pooled && !unreached
             })
             .map(|attachment| attachment.network.value.clone())
             .collect()

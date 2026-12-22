@@ -174,3 +174,20 @@ every example and fixture to its findings and its acknowledgements; the
 engine's test that an acknowledgement nothing answers stops the build
 before anything is packed; and the `docs` stage's check of the catalogue's
 table against the entries.
+
+> **Amended 2026-12-22** (roadmap M5.67, Q-492; the coordinator's decision
+> of 2026-12-22 on its review): every network keeps its clients apart by
+> default, and `isolation: clients` is written no more. The written
+> weakening of the list above is now `isolation: none`, the finding
+> `clients-not-isolated`. `clients-isolated-on-a-wire` is no written
+> weakening any more but an operational finding, said once for each machine
+> that provides wired networks kept apart and naming them: isolation on a
+> wire depends on a switch that keeps its ports apart, and atomos enforces
+> it once the wiring is detected at run time (M5.74), or once it manages the
+> switch (M5.71). Until then the provider answers on a wire for no address
+> but its own (no `proxy_arp_pvlan`): behind a switch that does not keep its
+> ports apart, a proxy's later answer taken by a Windows or macOS client
+> turns a connection to an allowed machine into one that hangs, and isolates
+> nobody besides. A wireless network keeps its clients apart through the
+> access point's isolation and `proxy_arp_pvlan`; no machine of atomos's
+> provides one (Q-348, Q-573).

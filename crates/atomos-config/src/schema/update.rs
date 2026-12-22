@@ -18,7 +18,9 @@
 //! machine's receiver from, `reachable_from` -- a choice written wherever
 //! it applies (decision 0100), whose recommendation is decision 0098's
 //! rule: the networks the project runs that the machine is on, but one the
-//! internet reaches into or whose clients are kept apart
+//! internet reaches into, one whose DHCP pool hands an address to any
+//! device -- a network for guests, until `for: guests` names one -- and one
+//! whose clients are kept apart where it has no address of its own
 //! ([`crate::choices`]). Written empty, no network reaches it, and
 //! versions reach the machine by an installer stick alone, which weakens it
 //! (`updates-by-stick-alone`) and so is acknowledged with why.

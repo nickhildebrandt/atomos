@@ -327,6 +327,14 @@ fn of_the_project(out: &mut Defaults) {
         "networks.connections.new",
         format!("{}/s", schema::firewall::PER_SECOND),
     );
+    // A network's isolation, where it writes none: its clients kept apart
+    // (Q-492), read from a network its provider runs.
+    default_of(
+        out,
+        p,
+        "networks.isolation",
+        word(providing_lan("").networks[0].isolation_or_default()),
+    );
     let administrator: schema::administrators::Administrator =
         block("name: ada\nmail: ada@example.org\nkey: k\ncreated: d\nexpires: d\n");
     default_of(
@@ -426,18 +434,20 @@ fn a_network_s_subdomain_is_derived_as_its_row_says() {
 }
 
 #[test]
-fn a_network_isolates_nothing_unless_it_says_so_as_its_row_says() {
-    // Its default is the word `none`, which the table's one-value defaults
-    // leave out, as there it is most often no value at all: held here.
+fn a_network_keeps_its_clients_apart_unless_it_says_none_as_its_row_says() {
+    // Q-492: the standard, `clients`, is the one value the table's row names
+    // as the default, and the row says it is turned away when written --
+    // held here against the reading of an absent field.
     use atomos_config::schema::networks::Isolation;
     assert_eq!(
         providing_lan("").networks[0].isolation_or_default(),
-        Isolation::None
-    );
-    assert_eq!(
-        providing_lan("    isolation: clients\n").networks[0].isolation_or_default(),
         Isolation::Clients
     );
+    assert_eq!(
+        providing_lan("    isolation: none\n").networks[0].isolation_or_default(),
+        Isolation::None
+    );
     let row = table_row("networks.isolation");
-    assert!(row.contains("| standard | none: "), "{row}");
+    assert!(row.contains("| standard | clients, the standard"), "{row}");
+    assert!(row.contains("is turned away"), "{row}");
 }

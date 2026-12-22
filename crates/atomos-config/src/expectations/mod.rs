@@ -810,6 +810,26 @@ pub enum Check {
         /// Whether this machine is to answer for it.
         answered: bool,
     },
+    /// A client of a network whose clients are kept apart reaches this
+    /// machine's TCP port there and has what it sends acknowledged -- asked
+    /// as a client that takes the latest answer to its question for a
+    /// neighbour does, as Windows and macOS do where Linux keeps the first,
+    /// and after a moment longer than a proxy's answer waits (Q-492, the
+    /// coordinator's decision of 2026-12-22).
+    ///
+    /// Asked by the prober from the network, with the network's provider
+    /// beside the machine: what a connection meets is the path, and a
+    /// provider that answers for the machine's address sends the client one
+    /// way through itself while the machine answers past it -- a handshake a
+    /// scan sees completed, and data its tracking drops, which only bytes
+    /// acknowledged tell.
+    ReachedApart {
+        /// The network asked from, and the one whose address of this
+        /// machine is asked.
+        network: String,
+        /// The TCP port this machine opens there.
+        port: Port,
+    },
     /// Traffic sent from one network does **not** reach the other.
     ///
     /// Derived for every ordered pair of declared networks that no rule

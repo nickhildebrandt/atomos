@@ -30,7 +30,7 @@ use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 
 pub use host_keys::{HostKey, SshHosts};
-pub use introduce::{NamedBy, Neighbour, Trust};
+pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
@@ -208,7 +208,8 @@ pub struct ProjectNetwork {
     /// Its names below the domain.
     #[serde(default)]
     pub subdomain: Option<Spanned<String>>,
-    /// What it keeps apart: its clients from each other, or nothing.
+    /// What it keeps apart: its clients from each other, the standard and
+    /// never written (Q-492), or nothing, `none`, a weakening acknowledged.
     #[serde(default)]
     pub isolation: Option<Spanned<Isolation>>,
     /// A limit on what its clients start through its provider, every route
@@ -546,6 +547,30 @@ fn refused(
         remedy: remedy.to_owned(),
     }
     .at()
+}
+
+/// A network's `isolation: clients` refused: atomos's standard, written
+/// only to depart from it (Q-492, decision 0100), as `dnssec: true` is.
+fn isolation_unwritten(path: &str, network: &ProjectNetwork) -> Result<(), Error> {
+    let Some(isolation) = network
+        .isolation
+        .as_ref()
+        .filter(|isolation| isolation.value == Isolation::Clients)
+    else {
+        return Ok(());
+    };
+    Err(refused(
+        path,
+        at(isolation),
+        "networks.isolation",
+        (
+            "the standard written: a network keeps its clients apart without it",
+            "no `isolation`, or `isolation: none` for clients that reach each other",
+        ),
+        "isolation: clients".to_owned(),
+        "take it out: atomos's standard is written only to depart from it (Q-492, decision \
+         0100)",
+    ))
 }
 
 /// Read a project file and check it on its own terms: its names, its sites,
@@ -926,6 +951,7 @@ impl Project {
             if let Some(dhcp) = &network.dhcp {
                 crate::schema::networks::validate_range(path, dhcp)?;
             }
+            isolation_unwritten(path, network)?;
             if let Some(range) = &network.range
                 && !crate::schema::networks::a_range(&range.value)
             {
@@ -1993,6 +2019,8 @@ fn network(
     let address_derived = attachment.address.is_none();
     Ok(Network {
         address_derived,
+        // Told once every machine is read ([`introduce`]).
+        kept_apart_by_its_provider: false,
         name: attachment.network,
         role,
         address,
@@ -2317,8 +2345,10 @@ pub fn assemble_every<'p>(
         settled.backup.as_ref(),
         &mut assembled,
     )?;
+    introduce::told_what_they_open(&mut assembled)?;
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
+        crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;
     }
     Ok(assembled)
 }
@@ -2338,8 +2368,8 @@ pub fn assemble_every<'p>(
 /// `connections` and `dhcp` are refused (§11b): its names, its clients kept
 /// apart and held to their share, and its addresses handed out are its
 /// provider's to serve, and no machine of the project is, so each would be
-/// read and dropped -- `isolation: clients` written, and clients isolated by
-/// nobody.
+/// read and dropped -- `isolation: none` written, and clients kept apart or
+/// not by somebody else.
 ///
 /// # Errors
 ///

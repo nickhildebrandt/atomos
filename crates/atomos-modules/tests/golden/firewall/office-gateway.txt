@@ -254,6 +254,14 @@ table inet atomos {
 		timeout 1m
 		gc-interval 6s
 	}
+	# Each client of private that sent another what nothing lets through.
+	set network.private.peer_attempts {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
 
 	chain fragments {
 		# Before the kernel reassembles fragments, which it does at -400:
@@ -397,8 +405,9 @@ table inet atomos {
 		iifname "private" oifname "external" meta l4proto { tcp, udp } accept
 		iifname "private" oifname "external" icmp type echo-request accept
 
-		# private's clients reach each other.
-		iifname "private" oifname "private" accept
+		# private's clients are kept apart.
+		# Anything from one client to another: dropped, its sender counted.
+		iifname "private" oifname "private" update @network.private.peer_attempts { ip saddr counter } drop
 	}
 
 	chain output {

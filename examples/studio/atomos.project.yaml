@@ -13,7 +13,10 @@
 #   falls.
 # - What one network may reach of another is the router's to route: the
 #   desks reach the file server and the intranet through it, and nothing
-#   else does.
+#   else does. Within a network, no device reaches another but on what a
+#   server there opens to it, through the router: the intranet's web page,
+#   the file server's SSH and the endpoint the intranet pulls its backups
+#   from, and nothing else.
 # - Nobody names where a machine backs up: the intranet's pool holds the
 #   site's backups, so it pulls every server with a pool (Q-454).
 # - A test of one machine is asked by another, named here.
@@ -44,11 +47,11 @@ networks:
     vlan: 20
     subdomain: srv
 
-  # Visitors' telephones and laptops: the web, and nothing of the studio's.
+  # Visitors' telephones and laptops: the web, and nothing of the studio's
+  # -- nor of each other, as no network's clients reach each other.
   - name: guests
     range: 192.168.30.0/24
     vlan: 30
-    isolation: clients
     dhcp: 192.168.30.100-192.168.30.250
 
   # The provider's DSL line, on the VLAN it asks for: the router's address
@@ -71,14 +74,6 @@ networks:
           tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.20.0.12
           key: generate
-
-# What this file's lines raise, acknowledged here: the router provides
-# `guests`, isolated above, on a wire, where only the switch keeps the
-# visitors apart.
-acknowledge:
-  - warning: clients-isolated-on-a-wire
-    subject: guests
-    because: the switch keeps every port of the guests' VLAN apart
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 
