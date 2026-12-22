@@ -4424,11 +4424,10 @@ tier -- the `effect` stage named alone -- an acceptance test leaves out
 what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
 the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
 two minutes unless named. The `mutation` stage's scope is
-`ATOMOS_MUTATION_SCOPE`: `changed` in the release tier, against
-`ATOMOS_MUTATION_BASE` (`main`, which every release moves); `core` where the
-stage is named alone, under two hours four at a time
-([measurement 0062](docs/measurements/0062-mutants-of-the-core.md)); `all`,
-every file of the workspace. `ATOMOS_MUTATION_SHARDS` splits a run into that
+`ATOMOS_MUTATION_SCOPE`: `core` unless named, under two hours four at a
+time ([measurement 0062](docs/measurements/0062-mutants-of-the-core.md));
+`changed`, what changed since `ATOMOS_MUTATION_BASE` (`main`, which every
+release moves); `all`, every file of the workspace. `ATOMOS_MUTATION_SHARDS` splits a run into that
 many parts, a part a run by the day of the week, `ATOMOS_MUTATION_SHARD` names
 the part and `ATOMOS_MUTATION_JOBS` how many at once; `ATOMOS_MUTATION_AGAIN=1`
 tries only what the last run did not catch, for whoever wrote the tests for

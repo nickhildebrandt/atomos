@@ -13841,11 +13841,10 @@ stage_mutation() {
         return
     fi
     # Where a line every test runs is still a line no test checks, a mutant
-    # says so: over what changed since the last release in the release tier,
-    # over the core (round 14) where the stage is named alone, over all of it
-    # on a machine given to it.
+    # says so: over the core (round 14) unless named otherwise, over what
+    # changed since the last release where named `changed`, over all of it
+    # on a machine given to it. The stage is in no tier (decision 0059).
     local scope="${MUTATION_SCOPE:-core}"
-    [ -z "$MUTATION_SCOPE" ] && [ "$TIER" = release ] && scope=changed
     local files=() path
     case "$scope" in
         core)
