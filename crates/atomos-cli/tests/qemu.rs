@@ -98,7 +98,8 @@ use acceptance::building::{
 };
 use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws,
-    hostile_clients_end_alone, its_hardware, served, two_apps_arranged,
+    her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware, served,
+    two_apps_arranged,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
@@ -438,7 +439,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // straight into ada's session -- the session's unit logs her in on the
     // first console and runs the compositor, which serves on the screen
     // within a bound -- and every app of the kit draws its window there,
-    // each held alone on the screen to its reference picture. And what F1
+    // each held alone on the screen to its reference picture, with ada's
+    // settings that make each draw one picture at any moment set first. And
+    // what F1
     // opens (M12.16): the atomos Manual's HTML at /usr/share/doc/atomos/html,
     // claimed whole by the machine itself -- every page of its desktop part,
     // what it loads and links to, its search index -- and a page handed to
@@ -470,6 +473,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);

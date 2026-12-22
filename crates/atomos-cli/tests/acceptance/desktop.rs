@@ -101,49 +101,51 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
     }
 }
 
-/// How many pictures a second apart are the same once the screen is still:
-/// five, four seconds, so that neither a text cursor still blinking -- GTK
-/// blinks it every 1.2 seconds for the first ten after a window has the
-/// focus -- nor a focus ring a key press made visible -- GTK hides it three
-/// seconds after the last key (`gtk_window_set_focus_visible`) -- is taken
-/// for a still screen.
-const STILL: usize = 5;
+/// How long the screen stays the same once it is still: four seconds, past
+/// the end of what an app animates as its window appears and past the focus
+/// outline a key press makes GTK show, which it hides three seconds after
+/// the last key (`gtk_window_set_focus_visible`; measured, the Clocks'
+/// "Add Alarm..." outlined from 0.6 to 3.8 seconds after `Alt+2`).
+const STILL_FOR: Duration = Duration::from_secs(4);
 
-/// The screen once it is still: [`STILL`] pictures a second apart the same.
+/// How often the screen is looked at while it settles, from the start of
+/// one picture to the next's -- or as often as QEMU's `screendump` allows,
+/// where one takes longer (60 ms idle): a state that lasts longer than that
+/// is seen. A picture a second missed one: GTK's caret blinks with a period
+/// of 1.2 seconds, and on a loaded machine a second's pause and a
+/// `screendump` came to that period, so that four pictures in a row fell on
+/// its hidden phase and the Calculator was held to its reference without
+/// its caret (50 pixels, its 2 by 25; the Text Editor's 1 by 17). A picture
+/// each 200 ms sees the caret's shorter phase, 0.4 seconds, twice.
+const LOOKED_AT_EVERY: Duration = Duration::from_millis(200);
+
+/// The screen once it is still: every picture taken for [`STILL_FOR`], one
+/// each [`LOOKED_AT_EVERY`], the same.
 pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
     let deadline = Instant::now() + Timeout::Boot.duration();
-    let mut same = 0;
-    let mut before: Option<Picture> = None;
+    let mut still: Option<(Picture, Instant)> = None;
     loop {
+        let looked = Instant::now();
         let now = machine
             .screen()
             .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
-        if before
-            .as_ref()
-            .is_some_and(|before| before.differing(&now, 0) == Some(0))
-        {
-            same += 1;
-            if same + 1 >= STILL {
-                return now;
+        let taken = Instant::now();
+        match &still {
+            Some((before, since)) if before.differing(&now, 0) == Some(0) => {
+                if taken.duration_since(*since) >= STILL_FOR {
+                    return now;
+                }
             }
-        } else {
-            same = 0;
+            _ => still = Some((now, taken)),
         }
         assert!(
-            Instant::now() < deadline,
+            taken < deadline,
             "{what}: the screen did not settle\n{}",
             tail(&plain(&machine.said()))
         );
-        before = Some(now);
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
     }
 }
-
-/// Keys pressed in an app's window before its picture is taken: the Clocks
-/// open on the World page, and the picture is of the Alarms page, `Alt+2`,
-/// whose empty state -- the kit's, as every face's (decision 0267) -- is
-/// the same at any hour.
-const BEFORE_THE_PICTURE: &[(&str, &[&str])] = &[("atomos-clocks", &["alt", "2"])];
 
 /// What the compositor says once it serves, on the machine's screen.
 const SERVING: &str = "serving wayland-1 on DISPLAY-1, 1280x800";
@@ -574,6 +576,113 @@ fn said_on_the_console(machine: &Machine, what: &str) {
     }
 }
 
+/// A value of a person's setting, as dconf keeps it.
+#[derive(Debug, Clone, Copy)]
+enum Setting {
+    /// A boolean, `b`.
+    Boolean(bool),
+    /// A string, `s` -- an enumeration's too, by its nick.
+    String(&'static str),
+}
+
+impl Setting {
+    /// The value as a `GVariant` variant: its own bytes -- a boolean's one,
+    /// a string's with its closing zero -- a zero, and its type.
+    fn variant(self) -> Vec<u8> {
+        let mut bytes = match self {
+            Self::Boolean(value) => vec![u8::from(value)],
+            Self::String(value) => [value.as_bytes(), &[0]].concat(),
+        };
+        bytes.push(0);
+        bytes.push(match self {
+            Self::Boolean(_) => b'b',
+            Self::String(_) => b's',
+        });
+        bytes
+    }
+}
+
+/// `ada`'s settings every picture of the screen is taken with, each a key
+/// by its dconf path and its value: what makes an app draw one picture, the
+/// same at any moment, where it would draw another by a timer or by the
+/// time of day.
+const FOR_THE_PICTURES: [(&str, Setting); 2] = [
+    // `org.gnome.desktop.interface`'s `cursor-blink`, off: GTK reads it
+    // through GSettings, the schema being on the machine, and draws the
+    // caret of a text it has the focus in shown, never hidden -- as every
+    // reference has it. Blinking, it is hidden for 0.8 of each 1.2 seconds
+    // until ten seconds after the focus (the Calculator's 50 pixels, the
+    // Text Editor's 17). Decision 0225 decided the same of its key scenes
+    // (M22.102): a blink is a frame nobody asked for.
+    (
+        "/org/gnome/desktop/interface/cursor-blink",
+        Setting::Boolean(false),
+    ),
+    // The Clocks' page, `panel`, the Alarms page, which the Clocks open on:
+    // its empty state is the same at any hour, where the World page shows
+    // the time of day. Set, not chosen by a key (`Alt+2`): a key makes GTK
+    // show the focus outline of the button the focus is on for about three
+    // seconds (856 pixels about "Add Alarm..."), which a picture taken
+    // after three still seconds held; set, the page is drawn as it opens.
+    ("/de/ts13/atomos/Clocks/panel", Setting::String("alarm")),
+];
+
+/// Sets `ada`'s [`FOR_THE_PICTURES`]: her own settings, written as a
+/// settings app writes them, through dconf's service on her bus, before any
+/// app the test starts and any picture it takes. The apps the session
+/// started at boot follow each change as GSettings tells them. Waits until
+/// she can log in first.
+pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &Path) {
+    until_logged_in(machine, port, key);
+    for (setting, value) in FOR_THE_PICTURES {
+        let change = changeset(setting, value);
+        let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+        let tag = as_ada(
+            port,
+            key,
+            &format!(
+                "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
+                 ca.desrt.dconf.Writer Change ay {} {}",
+                change.len(),
+                bytes.join(" ")
+            ),
+            &format!("ada's {setting} could not be set"),
+        );
+        // The writer answers the change's tag, a string, once it is written.
+        assert!(
+            tag.starts_with("s \""),
+            "dconf's writer answered {setting}'s change other than with its tag: {tag}"
+        );
+    }
+}
+
+/// A change of one key, as dconf's writer takes it
+/// (`ca.desrt.dconf.Writer.Change`, `dconf_changeset_serialise`): the
+/// `GVariant` `a{smv}` holding `key` and `value`, in the serialisation's
+/// normal form (GLib's "`GVariant` Serialisation"). The entry is the key
+/// with its closing zero, padding to the variant's alignment of eight, the
+/// maybe's one child -- the variant ([`Setting::variant`]) -- with the
+/// maybe's closing zero, and the key's end as the entry's one framing
+/// offset; the array is the entry and its end, its one framing offset. Each
+/// offset is a byte, which holds for an array of up to 255 bytes.
+fn changeset(key: &str, value: Setting) -> Vec<u8> {
+    let mut entry = key.as_bytes().to_vec();
+    entry.push(0);
+    let key_end = entry.len();
+    entry.resize(entry.len().next_multiple_of(8), 0);
+    entry.extend_from_slice(&value.variant());
+    entry.push(0);
+    let entry_end = entry.len() + 1;
+    let offsets = [key_end, entry_end].map(|offset| {
+        u8::try_from(offset)
+            .ok()
+            .filter(|offset| *offset < u8::MAX)
+            .unwrap_or_else(|| panic!("{key}'s change is too long for offsets of a byte"))
+    });
+    entry.extend_from_slice(&offsets);
+    entry
+}
+
 /// Waits until `ada` can log in over SSH.
 fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
     let until = Instant::now() + Timeout::Boot.duration();
@@ -637,6 +746,7 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
     );
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
+        let started = Instant::now();
         as_ada(
             port,
             key,
@@ -658,24 +768,16 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             );
             std::thread::sleep(Duration::from_secs(1));
         };
-        let drawn = match BEFORE_THE_PICTURE
-            .iter()
-            .find(|(program, _)| *program == app.program)
-        {
-            Some((_, keys)) => {
-                machine
-                    .press_together(keys)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                settled(machine, app.program)
-            }
-            None => drawn,
-        };
         let reference = references.join(format!("{}.ppm.gz", app.program));
         let differing = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // How long it took to be still, for the record: a caret blinking
+        // keeps a window from being still until GTK ends its blink, ten
+        // seconds after the focus.
         println!(
-            "{}: {differing:?} pixel(s) differ from its reference",
-            app.program
+            "{}: {differing:?} pixel(s) differ from its reference, still {:?} after its start",
+            app.program,
+            started.elapsed()
         );
         assert_eq!(
             differing,
@@ -788,14 +890,11 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// The screen's size, as the compositor serves it ([`SERVING`]).
 const SCREEN: (u32, u32) = (1280, 800);
 
-/// An app as [`two_apps_arranged`] places it: started, the keys pressed
-/// together once it draws, then dragged by its header bar from `from` to
-/// `to` on the screen.
+/// An app as [`two_apps_arranged`] places it: started, then dragged by its
+/// header bar from `from` to `to` on the screen.
 struct Arranged {
     /// Its application identifier, the name of its unit.
     identifier: &'static str,
-    /// The keys pressed together once it draws, or none.
-    keys: &'static [&'static str],
     /// Where its header bar is taken.
     from: (u32, u32),
     /// Where it is let go.
@@ -820,20 +919,17 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
     let apps = [
         Arranged {
             identifier: "de.ts13.atomos.Clocks",
-            keys: &["alt", "2"],
             from: (320, 78),
             to: (200, 78),
         },
         Arranged {
             identifier: "de.ts13.atomos.Calculator",
-            keys: &[],
             from: (540, 236),
             to: (916, 276),
         },
     ];
     for Arranged {
         identifier,
-        keys,
         from,
         to,
     } in apps
@@ -845,7 +941,7 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
             &format!("{identifier} could not be started"),
         );
         let deadline = Instant::now() + Timeout::Boot.duration();
-        let mut drawn = loop {
+        let drawn = loop {
             let shown = settled(machine, identifier);
             if shown != before {
                 break shown;
@@ -857,12 +953,6 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
             );
             std::thread::sleep(Duration::from_secs(1));
         };
-        if !keys.is_empty() {
-            machine
-                .press_together(keys)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            drawn = settled(machine, identifier);
-        }
         // QMP takes one client at a time: asked anew for each, as each
         // picture of the screen is.
         atomos_testkit::screen::drag(&mut machine.monitor().expect("QMP"), from, to, SCREEN)
@@ -898,3 +988,27 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
+
+#[test]
+fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
+    // GLib 2.84's own bytes of each `a{smv}` (`g_variant_get_data`), the
+    // independent oracle: `{'/org/gnome/desktop/interface/cursor-blink':
+    // <false>}`, the same with `true`, whose one byte differs, and
+    // `{'/de/ts13/atomos/Clocks/panel': <'alarm'>}`.
+    let caret = "/org/gnome/desktop/interface/cursor-blink";
+    let mut caret_off = caret.as_bytes().to_vec();
+    caret_off.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 42, 53]);
+    assert_eq!(changeset(caret, Setting::Boolean(false)), caret_off);
+    let mut caret_on = caret_off.clone();
+    caret_on[48] = 1;
+    assert_eq!(changeset(caret, Setting::Boolean(true)), caret_on);
+    let panel = "/de/ts13/atomos/Clocks/panel";
+    let mut alarms = panel.as_bytes().to_vec();
+    alarms.extend_from_slice(&[0, 0, 0, 0, 97, 108, 97, 114, 109, 0, 0, 115, 0, 29, 42]);
+    assert_eq!(changeset(panel, Setting::String("alarm")), alarms);
+    // What the test sends is those bytes: the caret off, the Alarms page.
+    assert_eq!(
+        FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
+        [caret_off, alarms]
+    );
+}
