@@ -373,3 +373,4 @@ crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(1)	a second, which th
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed to the broker under test
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
 crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after
+crates/atomos-camera/src/pipeline.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second

@@ -14,15 +14,18 @@
 //!
 //! **F** (upstream issue #364): Aperture reads no rotation at all, and a
 //! laptop's sensor mounted upside down shows its scene upside down. Here
-//! the correction is applied to every frame before the viewfinder and the
-//! captures branch off, by `GStreamer`'s `videoflip`, whose
-//! `video-direction` [`Orientation::word`] names.
+//! the correction is applied to every frame shown and written: by GTK as
+//! it draws the viewfinder -- a transform of the graphics processor, which
+//! leaves the camera's frame untouched and lets GTK hand it to the
+//! compositor as it is -- and by `GStreamer`'s `videoflip` in a picture's
+//! and a video's own branch, whose `video-direction` [`Orientation::word`]
+//! names: their frames are encoded by the processor anyway.
 //!
 //! The viewfinder mirrors every camera but one facing away from the person
 //! (`aperture/src/viewfinder.rs:1245, 452-458`: a widget's drawing,
-//! scaled by -1), so that a person sees themselves as in a mirror; a
-//! picture or a video is written as the scene is, never mirrored
-//! ([`saved`], upstream issue #360).
+//! scaled by -1), so that a person sees themselves as in a mirror
+//! ([`viewfinder`]); a picture or a video is written as the scene is,
+//! never mirrored ([`saved`], upstream issue #360).
 
 use std::str::FromStr;
 
@@ -129,4 +132,14 @@ pub const fn saved(camera: &Camera) -> Orientation {
 #[must_use]
 pub const fn viewfinder_mirrored(camera: &Camera) -> bool {
     !matches!(camera.location, Location::Back)
+}
+
+/// How the viewfinder shows `camera`: its rotation corrected, and mirrored
+/// where [`viewfinder_mirrored`] says.
+#[must_use]
+pub const fn viewfinder(camera: &Camera) -> Orientation {
+    Orientation {
+        rotation: camera.rotation,
+        mirrored: viewfinder_mirrored(camera),
+    }
 }

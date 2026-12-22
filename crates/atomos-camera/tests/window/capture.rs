@@ -13,14 +13,15 @@ use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
+use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::profile;
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
-    Answers, BACK, FRONT, TESTED, act, closed, files, fresh_settings, opened, opened_with, part,
-    places, provider, running, said, scratch, streaming, toasted, until,
+    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
+    opened_with, part, places, provider, running, said, scratch, streaming, toasted, turn, until,
 };
 
 /// The tests of this module.
@@ -83,6 +84,11 @@ impl Image {
     pub(crate) fn read(path: &Path) -> Self {
         let texture = gtk::gdk::Texture::from_filename(path)
             .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
+        Self::of(&texture)
+    }
+
+    /// The image of `texture`.
+    pub(crate) fn of(texture: &gtk::gdk::Texture) -> Self {
         let width = usize::try_from(texture.width()).unwrap_or_default();
         let height = usize::try_from(texture.height()).unwrap_or_default();
         let mut pixels = vec![0; width * height * 4];
@@ -206,7 +212,14 @@ fn turned() {
     let root = scratch("turned-");
     let window = opened(places(root.path()), &[BACK]);
     let viewfinder: gtk::Picture = part(&window, "viewfinder");
-    assert!(!viewfinder.has_css_class("mirrored"));
+    // The viewfinder turns it as the picture is turned, unmirrored.
+    assert_eq!(
+        turn(&viewfinder),
+        asked_turn(Orientation {
+            rotation: Rotation::Quarter,
+            mirrored: false
+        })
+    );
     let path = photographed(&window, &root.path().join("Pictures"));
     // libcamera's quarter turn is corrected a quarter counter-clockwise:
     // the sent frame's top right is the picture's top left.

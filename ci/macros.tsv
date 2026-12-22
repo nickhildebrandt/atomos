@@ -5,6 +5,7 @@
 # own inside logic, kept only until it is removed. The count is met exactly:
 # a new macro is a new row someone reads, a macro gone lowers its row, and the
 # list only shrinks.
+crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
 crates/atomos-config/src/schema/brake.rs	1	repetition: the same written() for each block of per-class rates
 crates/atomos-config/src/warnings.rs	1	repetition: each warning declared once, as its constant and its line of the catalogue

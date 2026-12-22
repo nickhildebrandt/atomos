@@ -34,11 +34,21 @@ atomos-gettext = { workspace = true }
 atomos-journal = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
+# Whether the compositor takes DMA-BUFs (`zwp_linux_dmabuf_v1`, `wl_drm`):
+# where it does not, Mesa draws the window with the processor, and the
+# journal's line says so.
+gdk4-wayland = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # The camera's stream from PipeWire, the viewfinder, the pictures' and the
 # videos' encoders and the device provider the cameras are listed by.
 gstreamer = { workspace = true }
+# The base transform the viewfinder's element of its own is: frames passed
+# on untouched, their caps relabelled.
+gstreamer-base = { workspace = true }
+# The DMA-BUF formats' names (`DMA_DRM` and the DRM fourcc of each raw
+# format).
+gstreamer-video = { workspace = true }
 gtk = { workspace = true }
 thiserror = { workspace = true }
 

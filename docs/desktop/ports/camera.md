@@ -68,12 +68,100 @@ and the widgets.
 ```text
 portal: AccessCamera (handle_token) -> Request.Response -> OpenPipeWireRemote (fd)
 PipeWire remote (fd) -> pipewiredeviceprovider -> Video/Source devices -> model: camera, mode
-camera ! capsfilter ! [jpegdec] ! videoconvert ! videoflip ! tee
-    tee. ! queue leaky ! gtk4paintablesink                     -> GtkGraphicsOffload > GtkPicture
-    tee. ! queue leaky ! videoconvert ! vp9enc ! webmmux ! filesink   (while recording)
+camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
+    tee. ! queue leaky ! atomoscameradmadrm ! converter ! gtk4paintablesink
+                                       -> GtkGraphicsOffload > GtkPicture, turned by GTK
+    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux ! filesink
+                                                                    (while recording)
     pulsesrc ! audioconvert ! audioresample ! opusenc ! webmmux.
-picture: the sink's last sample -> appsrc ! videoconvert ! jpegenc ! filesink
+picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc ! filesink
 ```
+
+- **The best way to the screen, by negotiation, for every camera**
+  (decision 0223, amended 2026-12-22; the owner: "always the best way
+  available"). One pipeline for every camera; what each step can do
+  decides, never a case per camera class:
+  - *A raw camera's DMA-BUF is handed to GTK as it is.* PipeWire exports a
+    UVC camera's V4L2 buffers (`VIDIOC_EXPBUF`) and hands over libcamera's,
+    but names no modifier for their plain layout, so `pipewiresrc` 1.4
+    describes them by system memory's caps; Debian 13's `gtk4paintablesink`
+    (gst-plugins-rs 0.13.5) imports a DMA-BUF only under `DMA_DRM` caps. The
+    Camera's element of its own, `atomoscameradmadrm` (`src/dmadrm/`),
+    passes the frames on untouched and offers them downstream as the DMA-BUF
+    they are, first; the sink takes it wherever the format is among the
+    display's DMA-BUF formats (`GdkDisplay:dmabuf-formats`), and GTK draws
+    it on the graphics processor and hands it to the compositor through
+    `GtkGraphicsOffload`. The first frame decides, since PipeWire agrees the
+    buffers' kind after the caps, and a later frame of another memory
+    decides again. Caveat, stated: GTK lists beside the formats its renderer
+    imports those it can only read through the processor (its `mmap`
+    downloader, the one a software renderer has); for those the copy is
+    GTK's, not the Camera's, and `GDK_DEBUG=dmabuf` names it. The laptop
+    measures which its camera gets (M22.33).
+  - *A JPEG camera is decoded by the graphics processor* through VA-API
+    (`vajpegdec`, GStreamer's VA plugin, where the machine's VA driver
+    decodes JPEG) into a DMA-BUF, after `jpegparse`, since its pads ask for
+    the `sof-marker`, `colorspace` and `sampling` that only the frames'
+    headers say (the parser goes where a decoder's sink template does not
+    take the camera's caps as they are), and by the processor (`jpegdec`)
+    where there is none. The graphics decoder's own failure before the first
+    frame leaves the camera to the processor's, said in the journal: not
+    made, not linked, not opened (its error read off the bus as the pipeline
+    fails to start), the camera's caps refused (its answer to the caps
+    filter's accept-caps query, said as its own error rather than the
+    stream's `not-negotiated`), or its own error in the stream; a camera
+    that fails elsewhere -- a source that does not start, a stream that
+    fails -- is the camera's failure. A decoder fails the stream after a
+    second of frames it could not decode (`max-errors` 30; GStreamer's
+    default passes over every error, which would leave the viewfinder
+    black). Upstream ranks `vajpegdec` `NONE`, unproven for automatic
+    choice; the laptop proves it on a UVC camera's 4:2:2 JPEG (M22.33).
+  - *The graphics processor converts, the processor only where it cannot*
+    (the coordinator, 2026-12-22: "the direct way, always the best path"): a
+    format GTK takes neither as a DMA-BUF nor from system memory (I420, YUY2
+    where the renderer imports no DMA-BUF of it, the processor's decoder's
+    I420) is converted by `vapostproc` where VA serves the format, otherwise
+    by `glupload ! glcolorconvert` where GTK draws with GL, and by
+    `videoconvert` only where neither can, said at `notice`. The choice is
+    the pad templates': the converter's first element takes the frames, its
+    last hands over what the sink, once ready, takes of a converted frame --
+    GL memory only where GTK has a GL context. One converter stands in the
+    branch, never two: a `videoconvert` behind the graphics processor's
+    would let that one pass the frames on and convert them itself. A format
+    GTK takes from system memory (libcamera's software ISP's `BGRx`) gets no
+    converter's work and is uploaded by GTK unconverted.
+  - *Turned and mirrored by GTK*: the sensor's mounting and a front
+    camera's mirror are the paintable's `orientation`, a dihedral
+    transform of GTK's drawing, which GTK 4.18 hands the compositor as the
+    buffer's own transform (`gsk/gskoffload.c`: every dihedral transform
+    offloads). Pictures and videos are turned by `videoflip` in their own
+    branches, whose encoders need system memory anyway.
+  - *The camera's caps are not renegotiated* once it plays: the request
+    a recording's branch makes as it is linked to the tee stops at the
+    capsfilter, whose caps fix the camera's anyway. `pipewiresrc` 1.4
+    answers one by reconnecting its stream and taking back every buffer,
+    those the viewfinder and a picture still hold among them ("disconnect
+    capture"); the PipeWire camera's window test crashed on it.
+  - *Said in the journal* once the first frame is shown: the way taken --
+    who decoded, who converted, what GTK was handed -- and how the window
+    reaches the screen, and why not a better one; at `info` only where the
+    graphics processor does all of it, at `notice` where the processor
+    decodes, converts, copies or draws (`atomos_camera_model::path`). The
+    drawing is read, not guessed: Cairo from GTK's renderer, and Mesa's
+    software rasteriser where the compositor offers neither
+    `zwp_linux_dmabuf_v1` nor `wl_drm` (GDK's Wayland registry; Mesa's
+    Wayland platform uses the graphics processor only through one of them).
+    A software GL on a compositor that does offer DMA-BUFs -- a graphics
+    processor without a Mesa driver -- is the one case the line cannot name:
+    GTK exposes no `GL_RENDERER`.
+  - *The sink keeps no last sample*: a picture is the tee's last frame, so
+    the sink holds none of the camera's buffers besides the one it shows.
+  - *Where the zero-copy way ends today:* the atomos compositor serves only
+    shared memory until M22.5's `linux-dmabuf`, so Mesa renders an app's GL
+    with its software rasteriser, or GTK draws with Cairo -- the processor
+    composites the camera's frame into the window, said at `notice` -- and
+    the compositor receives the window, not the camera's buffer. The last
+    step, the compositor scanning the camera's buffer out, waits for M22.5.
 
 - **Only the portal and PipeWire** (R22.22, ME-15): the program never opens
   `/dev/video*`. It speaks `org.freedesktop.portal.Camera` version 1, the
@@ -93,8 +181,10 @@ picture: the sink's last sample -> appsrc ! videoconvert ! jpegenc ! filesink
   `api.libcamera.rotation` where libcamera gives them. The images'
   packages and WirePlumber's choice are the image's (M22.92).
 - **No `camerabin`**: the pipeline above is base and good plugins plus
-  `gtk4paintablesink` (`gstreamer1.0-gtk4`) and, in the session,
-  `pipewiresrc` (`gstreamer1.0-pipewire`) and `pulsesrc`. Upstream itself
+  `gtk4paintablesink` (`gstreamer1.0-gtk4`), the VA plugin of the bad
+  ones where it is installed (`gstreamer1.0-plugins-bad`, M22.92 decides
+  the image's package) and, in the session, `pipewiresrc`
+  (`gstreamer1.0-pipewire`) and `pulsesrc`. Upstream itself
   proposes dropping `camerabin` (#166); the media research cuts the bad
   plugins where it can (desktop-quality `media.md` §2).
 
@@ -160,7 +250,9 @@ window's first frame, and GStreamer started then on a worker thread
 - **The model**: unit and property tests of every module; upstream's own
   tests of `aperture/src/utils.rs` as rows with their upstream line (the
   rows that differ on purpose say why); every `Orientation`'s `videoflip`
-  word proven against composed pixel maps; the choice of a mode and the
+  word proven against composed pixel maps; the way to the screen's line in
+  the journal for every way, and the processor named exactly where it
+  works; the choice of a mode and the
   list of cameras held to one result in every order of their input; the
   states over random sequences of events; and the fuzz target
   `describe_camera`, which feeds the model what `PipeWire` writes of a
@@ -179,7 +271,34 @@ window's first frame, and GStreamer started then on a worker thread
   that cannot be written, cameras plugged in, out and switched, the last
   camera opened again, the keys, the primary menu, §23's conformance, the
   smallest size, the command line, and reference pictures and
-  accessibility trees of each page.
+  accessibility trees of each page. The way to the screen: a camera in
+  shared memory converted only where GTK takes not its format and passed
+  unconverted where it does, a JPEG camera's decoder the first installed,
+  the processor's taking over where a graphics decoder cannot link, does
+  not open, refuses the camera's caps or fails before the first frame, a
+  failing processor's decoder, a source that does not start and a stream
+  failing outside the decoder each failing the camera once, a camera
+  without a decoder failing, a converter of the graphics processor's
+  (`videoconvert` standing in for one) chosen where GTK takes not the
+  format, passed by where it does and passed over where it takes not the
+  frames, the sink keeping no last sample, the window's drawing by the
+  processor on the tests' compositor said at `notice`, every one of the
+  eight turns drawn by GTK as the model corrects a frame and as no other
+  turn, and the camera's rate kept in the viewfinder.
+- **The element of the Camera's own** (`atomoscameradmadrm`): its caps
+  both ways for every raw format with a DRM fourcc, a list, none, tiled
+  formats and memory of other kinds; a real negotiation through it; and
+  the frame budget of the processor's way, a 1080-line YUY2 frame
+  converted in less than a frame's period at 30 frames a second, and a
+  format the sink takes passed untouched; `DMA_DRM` caps passing
+  `videoconvert` untouched; the converters' choice as a decision table
+  over VA, GL and the sink's caps, against `GStreamer` 1.26's templates;
+  a front that cannot be linked failing as the decoder's own. A DMA-BUF
+  itself no build
+  machine has -- no camera, no graphics processor, and the safe GStreamer
+  API wraps no descriptor as one -- so its negotiation is held by the
+  element's caps functions, and the real camera's by the test laptop
+  (M22.33).
 - **PipeWire itself, on the host**: one window test starts a PipeWire
   daemon of its own on a private runtime directory -- no session daemon
   behind it -- with a camera node of `media.class` `Video/Source` and
@@ -258,11 +377,11 @@ left as upstream has it until it is decided. Issues are
 2. **F** Videos are titled "Audio" in players (#150): the muxer carries the
    file's name as its title.
 3. **F** libcamera's `api.libcamera.rotation` is ignored, so a sensor
-   mounted upside down shows and records upside down (#364): `videoflip`
-   turns the stream by libcamera's correction, counter-clockwise, before
-   the viewfinder, a picture and a video take it.
+   mounted upside down shows and records upside down (#364): GTK turns the
+   viewfinder's drawing by libcamera's correction, counter-clockwise, and
+   `videoflip` a picture's and a video's frames.
 4. **F** Pictures can come out mirrored where the viewfinder is (#360): the
-   mirror is the viewfinder widget's alone, and nothing written is
+   mirror is the viewfinder's drawing alone, and nothing written is
    mirrored.
 5. **F** A capture's directory that cannot be made is ignored and the
    capture fails unsaid (`src/utils.rs`, "TODO ... return a result"): the

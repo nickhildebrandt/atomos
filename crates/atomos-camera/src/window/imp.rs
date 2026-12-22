@@ -5,12 +5,14 @@
 //! `src/widgets/camera.rs`).
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::BTreeSet;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::capture::State;
+use atomos_camera_model::path::Unit;
 
 use crate::devices::{Devices, Listed};
 use crate::pipeline::Pipeline;
@@ -87,6 +89,11 @@ pub struct Window {
     /// The camera that failed last, which the window opens again only where
     /// no other is listed.
     pub(super) failed: RefCell<Option<String>>,
+    /// Who decodes the camera being opened, until its first frame.
+    pub(super) decoding: Cell<Option<Unit>>,
+    /// The cameras the graphics processor's decoder failed, decoded by the
+    /// processor since.
+    pub(super) decoded_by_processor: RefCell<BTreeSet<String>>,
 }
 
 #[glib::object_subclass]

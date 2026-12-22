@@ -319,9 +319,19 @@ Model-View-ViewModel.)*
 
 ## 6. GObject types
 
-- **R6.1** A GObject type is subclassed only where GTK must see one: a
-  template's class, a custom widget, an item of a `gio::ListModel`. All
-  other state is plain Rust.
+- **R6.1** A GObject type is subclassed only where GTK or GStreamer must
+  see one: a template's class, a custom widget, an item of a
+  `gio::ListModel`, a GStreamer element an app needs that GStreamer's
+  installed plugins lack (the Camera's `atomoscameradmadrm`, decision 0223
+  amended 2026-12-22), registered in the app's process alone, never as a
+  plugin of the system. All other state is plain Rust. *Amended
+  2026-12-22 (block camerapath; accepted by the coordinator on its
+  review):* GStreamer's elements joined the list because an element is a
+  GObject type GStreamer itself instantiates and negotiates with -- no
+  plain-Rust state can stand in a pipeline -- and Debian 13's
+  `gtk4paintablesink` 0.13.5 imports a camera's DMA-BUF only under caps no
+  installed element writes for it. Registered in-process, the element
+  reaches no other program and needs no plugin path in the sandbox.
 - **R6.2** The idioms:
   - an `imp` struct with `#[glib::object_subclass]`;
   - `glib::wrapper!` with its complete `@extends` and `@implements` lists;
@@ -1075,8 +1085,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7).
 - **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18) Media plays through GStreamer
-  (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` linked directly
-  on `memory:DMABuf`; no app bundles codecs; `va*dec` first, then avdec or
+  (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` on
+  `memory:DMABuf`, no element touching the frame between its source and
+  the sink -- an element that passes the buffer on as it is, such as the
+  Camera's `atomoscameradmadrm` or a converter left in passthrough, does
+  not touch it (reworded to its substance by the coordinator, 2026-12-22,
+  on the review of block camerapath; it read "linked directly"); no app
+  bundles codecs; `va*dec` first, then avdec or
   dav1d; never libvpx, openh264 or libde265 for playback; libaom only
   while no dav1d element ships (ME-5, ME-10).
 - **R22.19** [A] Each app's GStreamer plugin allow-list lives in its

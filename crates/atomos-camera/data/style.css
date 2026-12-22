@@ -28,12 +28,6 @@
   margin-bottom: 24px;
 }
 
-/* A front camera's viewfinder is shown as a mirror shows it (upstream's
-   viewfinder.rs:451-462); what is written is never mirrored. */
-.viewfinder.mirrored {
-  transform: scaleX(-1);
-}
-
 /* The flash a picture is taken with: white, faded out by the window's
    animation. */
 .flash {
