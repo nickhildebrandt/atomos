@@ -106,6 +106,12 @@ impl Output {
         locked(&self.inner).identity.name.clone()
     }
 
+    /// What it is.
+    #[must_use]
+    pub fn identity(&self) -> Identity {
+        locked(&self.inner).identity.clone()
+    }
+
     /// What it shows now.
     #[must_use]
     pub fn state(&self) -> State {

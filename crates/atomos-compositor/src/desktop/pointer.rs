@@ -36,6 +36,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
+use super::outputs::centred;
 use super::window::{Mode, Side, Snap};
 use super::{Desktop, Placed, Press};
 use crate::cursor;
@@ -275,7 +276,7 @@ impl Pointer {
 
 /// A coordinate's whole pixel, towards minus infinity.
 fn whole(coordinate: f64) -> i32 {
-    // Held to the output by the callers, so well within `i32`.
+    // Held to the outputs by the callers, so well within `i32`.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a coordinate on the output, floored, is a whole pixel within i32"
@@ -285,10 +286,18 @@ fn whole(coordinate: f64) -> i32 {
 }
 
 impl Desktop {
-    /// Where the pointer is on the output.
+    /// Where the pointer is in the logical space the outputs span.
     #[must_use]
     pub const fn pointer_position(&self) -> (f64, f64) {
         (self.pointer.x, self.pointer.y)
+    }
+
+    /// The pointer held to the outputs as they are now: moved, where it is
+    /// on none, to the nearest pixel of the nearest, and picked anew.
+    pub(super) fn hold_pointer(&mut self) {
+        let (x, y) = self.held_to_outputs((self.pointer.x, self.pointer.y));
+        (self.pointer.x, self.pointer.y) = (x, y);
+        self.pointer.stale = true;
     }
 
     /// The pointer moved by `dx`, `dy` at `time`, in milliseconds.
@@ -296,12 +305,10 @@ impl Desktop {
         self.place_pointer(time, self.pointer.x + dx, self.pointer.y + dy);
     }
 
-    /// The pointer placed at `x`, `y` of the output at `time`, held to the
-    /// output.
+    /// The pointer placed at `x`, `y` of the logical space at `time`, held
+    /// to the outputs.
     pub fn place_pointer(&mut self, time: u32, x: f64, y: f64) {
-        let size = self.output.state().mode.size;
-        let x = x.clamp(0.0, f64::from(size.width.max(1) - 1));
-        let y = y.clamp(0.0, f64::from(size.height.max(1) - 1));
+        let (x, y) = self.held_to_outputs((x, y));
         self.use_pointer();
         if (x, y) == (self.pointer.x, self.pointer.y) {
             return;
@@ -397,6 +404,21 @@ impl Desktop {
         self.damaged = true;
     }
 
+    /// The window at `index` moved into the middle of the work area of
+    /// `output`, where its middle is on another output: a window let go
+    /// with the pointer at an edge of `output` is laid out on `output`, as
+    /// Mutter tiles on the monitor under the pointer, and floats there
+    /// again later.
+    fn bring_onto(&mut self, index: usize, output: Rectangle<Logical>) {
+        if self.output_of(index) == output {
+            return;
+        }
+        let size = self
+            .geometry(self.windows[index].toplevel.wl_surface())
+            .size;
+        self.put(index, centred(self.work_area_in(output), size));
+    }
+
     /// The window at `index` put at `location`: a window shaken loose
     /// takes the place it is dragged to, not the one it was given, once its
     /// client answers.
@@ -409,12 +431,13 @@ impl Desktop {
     }
 
     /// Where the window at `index` would go if let go with the pointer at
-    /// `x`, `y`: tiled to a side within the shake threshold of the work
-    /// area's left or right edge, maximised above the work area's top
-    /// (`update_move_maybe_tile`).
+    /// `x`, `y`: tiled to a side within the shake threshold of the left or
+    /// right edge of the work area of the output the pointer is on,
+    /// maximised above its top (`update_move_maybe_tile`) -- the output it
+    /// is laid out on once let go ([`Desktop::bring_onto`]).
     fn snap_at(&self, index: usize, x: f64, y: f64) -> Option<Snap> {
-        let work = self.work_area();
-        let output = self.output_rect();
+        let output = self.area_at((x, y));
+        let work = self.work_area_in(output);
         let left = f64::from(work.location.x);
         let right = f64::from(work.location.x.saturating_add(work.size.width));
         if self.can_tile(index) && x < left + SHAKE_THRESHOLD {
@@ -775,10 +798,13 @@ impl Desktop {
     fn released_all(&mut self, time: u32) {
         if self.pointer.buttons.is_empty() {
             self.pointer.implicit = None;
+            // A grab ends with its window: one held names a window shown.
             if let Some(moving) = self.pointer.moving.take()
                 && let Some(snap) = self.management.snap.take()
+                && let Some(index) = self.index_of(&moving.window)
             {
                 self.damaged = true;
+                self.bring_onto(index, self.home());
                 let _laid_out = self.set_mode(
                     &moving.window,
                     match snap {

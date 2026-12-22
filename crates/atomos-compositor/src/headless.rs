@@ -15,12 +15,17 @@
 //! machine has.
 
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
+use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
 use crate::frame_clock::extrapolate_next_interval_boundary;
+use crate::monitor::Scale;
 use crate::scene::Painted;
-use crate::session::{self, Rendered, Screen};
+use crate::session::{self, Head, Rendered, Screen};
+
+/// The headless output's name.
+pub const NAME: &str = "HEADLESS-1";
 
 /// A headless output: a renderer and the framebuffer it draws the desktop
 /// into.
@@ -79,29 +84,40 @@ impl Headless {
 }
 
 impl Screen for Headless {
-    fn size(&self) -> Size {
-        self.size
-    }
-
-    fn refresh_millihertz(&self) -> u32 {
-        self.refresh_millihertz
+    /// One head, [`NAME`], of the size and refresh rate chosen.
+    fn heads(&self) -> Vec<Head> {
+        vec![Head {
+            name: NAME.to_owned(),
+            description: format!("{NAME}, {}x{}", self.size.width, self.size.height),
+            make: String::from("atomos"),
+            model: NAME.to_owned(),
+            size_millimetres: (0, 0),
+            size: self.size,
+            refresh_millihertz: self.refresh_millihertz,
+            vblank_duration_us: 0,
+            scale: Scale::ONE,
+            serial: 1,
+        }]
     }
 
     fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
     }
 
-    /// Draws what of `desktop` changed and waits until the GPU is done, so
-    /// that the time this takes is the frame's whole cost; it is shown at
-    /// the first vertical blank after, and never two frames at one.
+    /// Draws what of `area` of `desktop` changed and waits until the GPU
+    /// is done, so that the time this takes is the frame's whole cost; it
+    /// is shown at the first vertical blank after, and never two frames at
+    /// one.
     fn render(
         &mut self,
+        _head: usize,
         desktop: &mut Desktop,
+        area: Rectangle<Logical>,
         interval_us: i64,
     ) -> Result<Rendered, session::Error> {
         if !self
             .composer
-            .compose(&mut self.renderer, &mut self.target, desktop)?
+            .compose(&mut self.renderer, &mut self.target, desktop, area)?
         {
             return Ok(Rendered::Unchanged);
         }
@@ -117,7 +133,7 @@ impl Screen for Headless {
         Ok(Rendered::Shown(shown))
     }
 
-    fn painted(&self) -> Painted {
+    fn painted(&self, _head: usize) -> Painted {
         self.composer.painted()
     }
 
@@ -129,7 +145,7 @@ impl Screen for Headless {
         self.composer.set_checking(on);
     }
 
-    fn check(&self) -> Check {
+    fn check(&self, _head: usize) -> Check {
         self.composer.check()
     }
 }

@@ -11,7 +11,7 @@
 //! come with the shell (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Rect, Size};
-use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
 use crate::desktop::{Desktop, Drawn};
 use crate::scene::{Content, Element};
@@ -25,28 +25,34 @@ pub const BACKGROUND: Colour = Colour {
     alpha: 1.0,
 };
 
-/// `desktop`'s elements on an output of `size`, bottom to top: its
+/// The elements of `area` of `desktop`'s logical space on an output of
+/// `size` -- whose top left corner `area`'s is -- bottom to top: its
 /// windows, a capture's flash over them where one shows, and the pointer.
 #[must_use]
-pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
-    let mut elements = windows(desktop, size);
-    if let Some((area, colour)) = desktop.flash() {
-        elements.push(fill(area, colour, Rect::of(size)));
+pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
+    let mut elements = windows(desktop, size, area);
+    if let Some((flashed, colour)) = desktop.flash() {
+        elements.push(fill(
+            shifted(flashed, area.location),
+            colour,
+            Rect::of(size),
+        ));
     }
-    elements.extend(cursor(desktop, size));
+    elements.extend(cursor(desktop, size, area));
     elements
 }
 
-/// The elements of every window's surfaces of `desktop` on an output of
-/// `size`, bottom to top, with the overview's colours and the place a
-/// dragged window would go: what a frame shows but the pointer and the
-/// compositor's own indicators, and what a capture takes
-/// ([`crate::capture`]).
+/// The elements of every window's surfaces of `desktop` on `area` of its
+/// logical space, an output of `size`, bottom to top, with the overview's
+/// colours and the place a dragged window would go: what a frame shows but
+/// the pointer and the compositor's own indicators, and what a capture
+/// takes ([`crate::capture`]).
 #[must_use]
-pub fn windows(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
+pub fn windows(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
     let whole = Rect::of(size);
+    let origin = area.location;
     desktop
-        .visible()
+        .visible(area)
         .map(|drawn| match drawn {
             Drawn::Texture {
                 texture,
@@ -55,29 +61,29 @@ pub fn windows(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
                 shown,
             } => Element {
                 content: Content::Texture { texture, source },
-                destination: rect(place),
-                clip: rect(shown),
+                destination: rect(place, origin),
+                clip: rect(shown, origin),
                 alpha: 1.0,
             },
             Drawn::Fill {
                 rect: place,
                 colour,
-            } => fill(rect(place), colour, whole),
+            } => fill(rect(place, origin), colour, whole),
         })
         .collect()
 }
 
 /// The element of the pointer's image of `desktop`, where it shows one, on
-/// an output of `size`.
+/// `area` of its logical space, an output of `size`.
 #[must_use]
-pub fn cursor(desktop: &Desktop, size: Size) -> Option<Element<'_>> {
+pub fn cursor(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Option<Element<'_>> {
     let (texture, place) = desktop.cursor()?;
     Some(Element {
         content: Content::Texture {
             texture,
             source: Rect::of(texture.size()),
         },
-        destination: rect(place),
+        destination: rect(place, area.location),
         clip: Rect::of(size),
         alpha: 1.0,
     })
@@ -93,11 +99,23 @@ const fn fill<'a>(destination: Rect, colour: Colour, clip: Rect) -> Element<'a> 
     }
 }
 
-/// A logical rectangle in the output's pixels, at scale 1.
-fn rect(place: Rectangle<Logical>) -> Rect {
+/// A rectangle of the logical space's pixels -- a capture's, whose
+/// picture's corner is the space's -- in the pixels of the output whose
+/// top left corner is `origin`.
+const fn shifted(rect: Rect, origin: Point<Logical>) -> Rect {
     Rect {
-        x: place.location.x,
-        y: place.location.y,
+        x: rect.x.saturating_sub(origin.x),
+        y: rect.y.saturating_sub(origin.y),
+        ..rect
+    }
+}
+
+/// A logical rectangle in the pixels of the output whose top left corner
+/// is `origin`, at scale 1.
+fn rect(place: Rectangle<Logical>, origin: Point<Logical>) -> Rect {
+    Rect {
+        x: place.location.x.saturating_sub(origin.x),
+        y: place.location.y.saturating_sub(origin.y),
         width: u32::try_from(place.size.width).unwrap_or_default(),
         height: u32::try_from(place.size.height).unwrap_or_default(),
     }
@@ -105,19 +123,47 @@ fn rect(place: Rectangle<Logical>) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use atomos_graphics::Rect;
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
-    use super::rect;
+    use super::{rect, shifted};
 
     #[test]
     fn a_place_becomes_the_same_rectangle_of_pixels() {
         let place = Rectangle::new(Point::new(-3, 4), Size::new(10, 20));
-        let drawn = rect(place);
+        let drawn = rect(place, Point::default());
         assert_eq!(
             (drawn.x, drawn.y, drawn.width, drawn.height),
             (-3, 4, 10, 20)
         );
-        let negative = rect(Rectangle::new(Point::new(0, 0), Size::new(-1, 5)));
+        let negative = rect(
+            Rectangle::new(Point::new(0, 0), Size::new(-1, 5)),
+            Point::default(),
+        );
         assert_eq!(negative.width, 0);
+    }
+
+    #[test]
+    fn a_place_on_a_second_output_is_drawn_from_that_output_s_corner() {
+        let place = Rectangle::new(Point::new(1930, 15), Size::new(10, 20));
+        let drawn = rect(place, Point::new(1920, 0));
+        assert_eq!((drawn.x, drawn.y), (10, 15));
+    }
+
+    #[test]
+    fn a_flash_of_the_space_is_drawn_from_each_output_s_corner() {
+        let flashed = Rect {
+            x: 1930,
+            y: 15,
+            width: 40,
+            height: 30,
+        };
+        let on_second = shifted(flashed, Point::new(1920, 0));
+        assert_eq!(
+            (on_second.x, on_second.y, on_second.width, on_second.height),
+            (10, 15, 40, 30)
+        );
+        let on_primary = shifted(flashed, Point::default());
+        assert_eq!((on_primary.x, on_primary.y), (1930, 15));
     }
 }

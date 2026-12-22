@@ -15,18 +15,22 @@
 //! held from the frame that shows it until a later buffer takes its place,
 //! as Mutter holds it.
 //!
-//! Window management follows Mutter's: a new window is told the output's
-//! size as its bounds, is placed when it maps -- over its parent, or
-//! centred and cascaded (`place`) -- on the workspace shown, stacked above
-//! the others, given the focus and told it is activated; one that covers
-//! most of the work area is maximised. A window is maximised, tiled to a
-//! half, made full screen, minimised and moved between GNOME's dynamic
-//! workspaces (`window`, `workspace`) by its client, by GNOME's keys and by
-//! a drag to an edge; the activities overview lays the windows out side by
-//! side (`overview`, `expose`), and the shell's components are told the
-//! windows, the focus and the workspaces (`shell`). The window clicked is
-//! focused and raised, and a window that goes hands the focus to its parent
-//! or to the window used before it on its workspace (`focus`). The pointer's focus is the surface under it, held by the
+//! The desktop spans every output, side by side, the primary first
+//! (`outputs`). Window management follows Mutter's: a new window is told
+//! the size of the output the pointer is on as its bounds, is placed when
+//! it maps on that output -- over its parent, or centred and cascaded
+//! (`place`) -- on the workspace shown, stacked above the others, given the
+//! focus and told it is activated; one that covers most of the work area
+//! is maximised. A window is maximised, tiled to a half and made full
+//! screen on the output it is on, minimised and moved between GNOME's
+//! dynamic workspaces (`window`, `workspace`) by its client, by GNOME's
+//! keys and by a drag to an edge; the shell's parts and the activities
+//! overview, which lays the windows out side by side (`overview`,
+//! `expose`), are on the primary output, and the shell's components are
+//! told the windows, the focus and the workspaces (`shell`). The window
+//! clicked is focused and raised, and a window that goes hands the focus
+//! to its parent or to the window used before it on its workspace
+//! (`focus`). The pointer's focus is the surface under it, held by the
 //! surface a button was pressed on until the last button is let go, and a
 //! window moves with the pointer while its client asks or Super is held
 //! (`pointer`). While the session is away from the front of its seat, no
@@ -52,6 +56,7 @@ mod focus;
 mod input_method;
 mod layers;
 mod lock;
+mod outputs;
 mod overview;
 pub mod place;
 mod pointer;
@@ -107,7 +112,7 @@ use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::backend::{ClientId, ObjectId};
+use wayland_server::backend::{ClientId, GlobalId, ObjectId};
 use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
@@ -115,6 +120,7 @@ use crate::time::callback_time;
 use overview::{between, miniature, scaled};
 use pointer::Pointer;
 
+pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP};
 pub use popup::Popup;
 pub use shell::{Classify, OutOfRange, ShellChange, ShellSurface, WindowNumber};
@@ -268,7 +274,11 @@ pub struct Desktop {
     /// frames wait.
     feedback: HashMap<ObjectId, (WlSurface, Vec<WpPresentationFeedback>)>,
     seat: SeatState,
-    output: Output,
+    /// The outputs, the primary first.
+    outputs: Vec<outputs::Shown>,
+    /// The globals of outputs gone, disabled, each with when it is
+    /// removed, in microseconds of `CLOCK_MONOTONIC`.
+    retired: Vec<(GlobalId, i64)>,
     windows: Vec<Window>,
     popups: Vec<Popup>,
     contents: HashMap<ObjectId, Content>,
@@ -367,20 +377,29 @@ pub enum Drawn<'a> {
 }
 
 impl Desktop {
-    /// The globals made on `display`, `output` shown to clients, and a seat
-    /// whose keyboard has `keymap`. The pointer shows `cursor`, the theme's
-    /// cursor as [`cursor::load`] read it: the caller reads it, once for
-    /// as many desktops as it makes; where it could not be had, that is
-    /// said, and the pointer shows only what clients set.
+    /// The globals made on `display`, `outputs` shown to clients, the
+    /// primary first, and a seat whose keyboard has `keymap`. The pointer
+    /// starts in the middle of the primary output and shows `cursor`, the
+    /// theme's cursor as [`cursor::load`] read it: the caller reads it,
+    /// once for as many desktops as it makes; where it could not be had,
+    /// that is said, and the pointer shows only what clients set.
     #[must_use]
     pub fn new(
         display: &DisplayHandle,
-        output: Output,
+        outputs: Vec<Output>,
         keymap: KeymapFile,
         cursor: Result<cursor::Image, cursor::Error>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
-        let _output = output.create_global::<Self>(display);
+        let primary = outputs.first().map_or_default(outputs::area_of);
+        let outputs = outputs
+            .into_iter()
+            .map(|output| outputs::Shown {
+                global: output.create_global::<Self>(display),
+                identity: output.identity(),
+                output,
+            })
+            .collect();
         let _compositor = CompositorState::new::<Self>(display).compositor_global();
         let _shm = ShmState::new::<Self>(display).global();
         // GTK 4 asks for a data device manager before it shows a window; a
@@ -404,7 +423,7 @@ impl Desktop {
                 ));
             })
             .ok();
-        let size = output.state().mode.size;
+        let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
         // The input method's globals are seen by the client served in the
         // input method's role alone (`access::ROLES`, desktop-quality SE-16,
@@ -430,14 +449,16 @@ impl Desktop {
             input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
             layer_shell: LayerShellState::new::<Self>(display, Arc::clone(&serials)),
-            layers: layers::Layers::over(Rectangle::from_size(Size::new(size.width, size.height))),
+            // The shell's parts are on the primary output.
+            layers: layers::Layers::over(primary),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
             security_context: SecurityContextState::new::<Self>(display),
             security_contexts: Vec::new(),
             feedback: HashMap::new(),
-            output,
+            outputs,
+            retired: Vec::new(),
             windows: Vec::new(),
             popups: Vec::new(),
             contents: HashMap::new(),
@@ -452,11 +473,7 @@ impl Desktop {
             preview: None,
             away: false,
             pressed: None,
-            pointer: Pointer::new(
-                f64::from(size.width) / 2.0,
-                f64::from(size.height) / 2.0,
-                image,
-            ),
+            pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             management: window::Management::default(),
             flash: None,
             dispatched_us: 0,
@@ -601,10 +618,11 @@ impl Desktop {
             .collect()
     }
 
-    /// The output the frames are shown on.
+    /// The primary output: the one whose frames answer the clients' frame
+    /// callbacks and presentation feedback, where there is one.
     #[must_use]
-    pub const fn output(&self) -> &Output {
-        &self.output
+    pub fn primary_output(&self) -> Option<&Output> {
+        self.outputs.first().map(|shown| &shown.output)
     }
 
     /// The sockets sandboxes made since the last call, taken: the session's
@@ -815,13 +833,14 @@ impl Desktop {
         }));
     }
 
-    /// Where a window dragged to an edge would go: the accent colour, half
-    /// seen through, with a border of it (`.tile-preview`).
+    /// Where a window dragged to an edge would go, on the output the
+    /// pointer is on: the accent colour, half seen through, with a border
+    /// of it (`.tile-preview`).
     fn place_snap(&self, placed: &mut Vec<Placed>) {
         let Some(snap) = self.management.snap else {
             return;
         };
-        let work = self.work_area();
+        let work = self.work_area_in(self.home());
         let half = work.size.width / 2;
         let rect = match snap {
             Snap::Maximise => work,
@@ -902,19 +921,20 @@ impl Desktop {
         }
     }
 
-    /// Every surface and colour to draw, bottom to top: a surface with its
-    /// texture, where it goes on the output in logical pixels, scaled to
-    /// it, and the part of the output it may show on: the output, what of
-    /// an overview's slot or thumbnail is on it, or, for a popup, what of
-    /// its configured geometry grown by [`SHADOW`] is on it. What a client
+    /// Every surface and colour to draw on `area` of the logical space --
+    /// an output's -- bottom to top: a surface with its texture, where it
+    /// goes in logical pixels, scaled to it, and the part of `area` it may
+    /// show on: all of it, what of an overview's slot or thumbnail is on
+    /// it, or, for a popup, what of its configured geometry grown by
+    /// [`SHADOW`] is on it. What a client
     /// draws around a popup's geometry -- its shadow, and the outside of its
     /// rounded corners -- is drawn with it, as Mutter draws it: cut to the
     /// geometry, a popover's shadow stopped at a hard edge, and each corner
     /// showed a square of it (the live demo, 2026-12-21). Bounded, so that
     /// no client's menu covers another window further than its shadow
     /// reaches (D-8).
-    pub fn visible(&self) -> impl Iterator<Item = Drawn<'_>> {
-        let output = self.output_rect();
+    pub fn visible(&self, area: Rectangle<Logical>) -> impl Iterator<Item = Drawn<'_>> {
+        let output = area;
         self.placed()
             .into_iter()
             .flat_map(move |placed| -> Vec<Drawn<'_>> {
@@ -1440,8 +1460,11 @@ impl CompositorHandler for Desktop {
     }
 
     fn new_surface(&mut self, surface: &WlSurface) {
-        // The one output's scale, in 120ths: a client that asks draws at it.
-        let scale = u32::try_from(self.output.state().scale).unwrap_or(1);
+        // The primary output's scale, in 120ths: a client that asks draws
+        // at it; every output is shown at scale 1 in this slice.
+        let scale = self
+            .primary_output()
+            .map_or(1, |output| u32::try_from(output.state().scale).unwrap_or(1));
         fractional_scale::set_preferred_scale(
             surface,
             scale.saturating_mul(fractional_scale::SCALE_ONE),
@@ -1728,7 +1751,7 @@ mod tests {
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
         // No cursor theme read: what is served does not depend on one.
         let cursor = Err(crate::cursor::Error::Missing);
-        let mut desktop = Desktop::new(&display.handle(), output, keymap, cursor);
+        let mut desktop = Desktop::new(&display.handle(), vec![output], keymap, cursor);
         let said = desktop.serve_dmabuf(
             &display.handle(),
             Err(atomos_graphics::Error::EglExtension {

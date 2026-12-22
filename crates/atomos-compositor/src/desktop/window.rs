@@ -151,17 +151,49 @@ pub enum Snap {
 }
 
 impl Desktop {
-    /// The output's rectangle.
+    /// The primary output's rectangle: where the shell's parts and the
+    /// overview are.
     pub(super) fn output_rect(&self) -> Rectangle<Logical> {
-        let state = self.output.state();
-        // At scale 1, the mode's pixels are logical pixels.
-        let size = state.mode.size;
-        Rectangle::new(state.location, Size::new(size.width, size.height))
+        self.areas().first().copied().unwrap_or_default()
     }
 
-    /// The work area: the output less the layer surfaces' exclusive zones,
-    /// as wlroots' `arrange_layers` leaves it, and less the top bar's
-    /// height where one is shown, from the output's top edge.
+    /// The work area of the output whose rectangle is `output`: the
+    /// primary's less the layer surfaces' exclusive zones and the top bar
+    /// ([`Desktop::work_area`]), any other's whole, as Mutter's work area of
+    /// a monitor without struts is.
+    pub(super) fn work_area_in(&self, output: Rectangle<Logical>) -> Rectangle<Logical> {
+        if output == self.output_rect() {
+            self.work_area()
+        } else {
+            output
+        }
+    }
+
+    /// The rectangle of the output the window at `index` is on: the one
+    /// its middle is on, or nearest, as Mutter finds a window's monitor;
+    /// the pointer's output for a window not placed yet.
+    pub(super) fn output_of(&self, index: usize) -> Rectangle<Logical> {
+        let window = &self.windows[index];
+        let size = self.geometry(window.toplevel.wl_surface()).size;
+        let rect = window
+            .location
+            .map(|at| Rectangle::new(at, size))
+            .or(window.floating);
+        rect.map_or_else(|| self.home(), |rect| self.output_under(rect))
+    }
+
+    /// The rectangle of the output the middle of `rect` is on, or nearest.
+    fn output_under(&self, rect: Rectangle<Logical>) -> Rectangle<Logical> {
+        self.area_at((
+            f64::from(rect.location.x) + f64::from(rect.size.width) / 2.0,
+            f64::from(rect.location.y) + f64::from(rect.size.height) / 2.0,
+        ))
+    }
+
+    /// The work area of the primary output: the output less the layer
+    /// surfaces' exclusive zones, as wlroots' `arrange_layers` leaves it,
+    /// and less the top bar's height where one is shown, from the output's
+    /// top edge.
     #[must_use]
     pub fn work_area(&self) -> Rectangle<Logical> {
         let output = self.output_rect();
@@ -207,16 +239,22 @@ impl Desktop {
             .and_then(|client| classify(&client))
     }
 
-    /// The first configure of a window: the output's size as its bounds, and
-    /// for a part of the shell the size its part gives it. It is told it is
-    /// activated once it is shown and focused, as Mutter tells a window
-    /// that has the focus, not one that will.
+    /// The first configure of a window: the size of the output it opens on
+    /// -- the pointer's, or the primary's for a part of the shell -- as its
+    /// bounds, and for a part of the shell the size its part gives it. It
+    /// is told it is activated once it is shown and focused, as Mutter
+    /// tells a window that has the focus, not one that will.
     pub(super) fn configure_first(&self, index: usize) {
         let output = self.output_rect().size;
         let part = self.windows[index].part;
+        let bounds = if part.is_some() {
+            output
+        } else {
+            self.home().size
+        };
         let toplevel = &self.windows[index].toplevel;
         toplevel.with_pending(|pending| {
-            pending.bounds = Some(output);
+            pending.bounds = Some(bounds);
             pending.size = match part {
                 Some(ShellSurface::Panel) => Some(Size::new(output.width, 0)),
                 Some(ShellSurface::Overview) => Some(output),
@@ -250,11 +288,15 @@ impl Desktop {
         }
         let workspace = self.management.workspaces.active();
         self.windows[index].workspace = workspace;
-        let work = self.work_area();
         let parent = self.windows[index].toplevel.parent().and_then(|parent| {
             let at = self.windows[self.index_of(&parent.id())?].location?;
             Some(Rectangle::new(at, self.geometry(&parent).size))
         });
+        // On its parent's output, and else on the one the pointer is on, as
+        // Mutter places a dialog over its parent and a new window on the
+        // current monitor.
+        let output = parent.map_or_else(|| self.home(), |parent| self.output_under(parent));
+        let work = self.work_area_in(output);
         let others: Vec<Rectangle<Logical>> = self
             .windows
             .iter()
@@ -348,7 +390,7 @@ impl Desktop {
             state.max_size
         })
         .unwrap_or_default();
-        let work = self.work_area().size;
+        let work = self.work_area_in(self.output_of(index)).size;
         (largest.width == 0 || largest.width >= work.width)
             && (largest.height == 0 || largest.height >= work.height)
     }
@@ -360,7 +402,8 @@ impl Desktop {
             state.min_size
         })
         .unwrap_or_default();
-        smallest.width <= self.work_area().size.width / 2 && self.can_maximise(index)
+        smallest.width <= self.work_area_in(self.output_of(index)).size.width / 2
+            && self.can_maximise(index)
     }
 
     /// The window of `window` laid out as `mode`, kept full screen if it
@@ -436,10 +479,11 @@ impl Desktop {
     /// floating.
     pub(super) fn laid_out_rect(&self, index: usize) -> Option<Rectangle<Logical>> {
         let window = &self.windows[index];
+        let output = self.output_of(index);
         if window.fullscreen {
-            return Some(self.output_rect());
+            return Some(output);
         }
-        let work = self.work_area();
+        let work = self.work_area_in(output);
         let half = work.size.width / 2;
         match window.mode {
             Mode::Floating => None,
@@ -462,8 +506,8 @@ impl Desktop {
             let window = &self.windows[index];
             let floating = window.floating?;
             // Back to floating: its old place and size, the size no larger
-            // than four fifths of the work area, held to it.
-            let work = self.work_area();
+            // than four fifths of its output's work area, held to it.
+            let work = self.work_area_in(self.output_of(index));
             let smallest = with_state(window.toplevel.wl_surface(), |state| state.min_size)
                 .unwrap_or_default();
             let size = place::floating_size(floating.size, work, smallest);

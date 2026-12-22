@@ -9,10 +9,11 @@
 //!   input: no window, no layer surface, no popup; every grab is ended.
 //!   Where a lock surface is missing, the background's solid colour shows.
 //! - **`locked` only once shown.** The lock is told `locked` only after a
-//!   frame drawn since it was accepted was presented -- a frame that shows
-//!   no window -- so that a lock client which releases a sleep inhibitor on
-//!   `locked` never lets the machine sleep with the session on screen
-//!   (SE-20; cosmic-comp's defect class, CVE-2016-1000002).
+//!   frame drawn since it was accepted was presented on every output -- a
+//!   frame that shows no window; the session counts the outputs -- so that
+//!   a lock client which releases a sleep inhibitor on `locked` never lets
+//!   the machine sleep with the session on screen (SE-20; cosmic-comp's
+//!   defect class, CVE-2016-1000002).
 //! - **Unlocking.** Only the lock that holds the session unlocks it, by
 //!   `unlock_and_destroy`, which the protocol module allows only after
 //!   `locked`. A lock whose client dies, or that is destroyed without
@@ -21,7 +22,6 @@
 //!   unlock it. Starting that client again, with its backoff, is the
 //!   shell's supervisor's.
 
-use atomos_wayland::geometry::Point;
 use atomos_wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
 };
@@ -62,8 +62,8 @@ impl Desktop {
         self.lock.awaiting.is_some()
     }
 
-    /// A frame drawn while a lock waited for one was presented: the lock is
-    /// told `locked`.
+    /// A frame drawn while a lock waited for one was presented on every
+    /// output: the lock is told `locked`.
     pub fn lock_frame_presented(&mut self) {
         if let Some(locker) = self.lock.awaiting.take() {
             // A lock no longer holding the session, or gone, is told
@@ -72,7 +72,7 @@ impl Desktop {
         }
     }
 
-    /// The lock surfaces shown, each over the whole output.
+    /// The lock surfaces shown, each over the whole of its output.
     pub(super) fn placed_lock(&self) -> Vec<Placed> {
         self.session_lock
             .lock_surfaces()
@@ -80,7 +80,7 @@ impl Desktop {
             .filter(LockSurface::is_mapped)
             .map(|surface| Placed::Surface {
                 root: surface.wl_surface().clone(),
-                at: Point::new(0, 0),
+                at: surface.output().state().location,
                 clip: None,
                 into: None,
             })
