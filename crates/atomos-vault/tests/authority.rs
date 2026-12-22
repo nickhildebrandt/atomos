@@ -8,14 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
+use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_vault::authority::{INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root};
-use openssl::asn1::Asn1Time;
-use openssl::ec::{EcGroup, EcKey};
-use openssl::hash::MessageDigest;
-use openssl::nid::Nid;
-use openssl::pkey::PKey;
-use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
-use openssl::x509::{X509, X509Builder, X509NameBuilder};
 
 const DOMAIN: &str = "office.example.com";
 
@@ -115,14 +110,9 @@ fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
 #[test]
 fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificates_do() {
     // What the keyring's watch counts down to is what a client reads.
-    let seconds = |time: &openssl::asn1::Asn1TimeRef| {
-        let epoch = Asn1Time::from_unix(0).expect("1970");
-        let since = epoch.diff(time).expect("a lifetime");
-        i64::from(since.days) * 86_400 + i64::from(since.secs)
-    };
-    let read = |pem: &str| X509::from_pem(pem.as_bytes()).expect("a certificate");
-    let ends = |pem: &str| seconds(read(pem).not_after());
-    let begins = |pem: &str| seconds(read(pem).not_before());
+    let read = |pem: &str| Certificate::read_pem(pem.as_bytes()).expect("a certificate");
+    let ends = |pem: &str| read(pem).not_after().expect("its end");
+    let begins = |pem: &str| read(pem).not_before().expect("its beginning");
     let root = made();
     let root_ends = root.ends().expect("its end");
     assert_eq!(
@@ -159,6 +149,11 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
     assert_eq!(
         atomos_vault::authority::written(2_118_132_000),
         "Feb 13 10:00:00 2037 GMT"
+    );
+    // And a moment no certificate can hold, in seconds.
+    assert_eq!(
+        atomos_vault::authority::written(i64::MAX),
+        format!("{} seconds after 1970", i64::MAX)
     );
 }
 
@@ -201,52 +196,38 @@ fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
     )
 }
 
-/// A server's leaf for `name`, signed by the intermediate `by`, as the keyring
-/// issues one: its name as the name it serves.
+/// A server's leaf for `name`, signed by the intermediate `by` -- as a
+/// keyring would issue one, but under no name the intermediate itself chose:
+/// its name as the name it serves.
 fn leaf(by: &Issued, name: &str) -> String {
-    let issuing = PKey::private_key_from_pem(by.key().expose_secret().as_bytes())
-        .expect("the intermediate's key");
-    let issuer = X509::from_pem(by.certificate().as_bytes()).expect("its certificate");
-    let key = PKey::from_ec_key(
-        EcKey::generate(&EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256"))
-            .expect("a key"),
+    let issuing =
+        PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
+    let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
+    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let now = i64::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
     )
-    .expect("a key");
-    let mut subject = X509NameBuilder::new().expect("a name");
-    subject
-        .append_entry_by_nid(Nid::COMMONNAME, name)
-        .expect("a name");
-    let subject = subject.build();
-    let mut builder = X509Builder::new().expect("a builder");
-    builder.set_version(2).expect("v3");
-    builder.set_subject_name(&subject).expect("named");
-    builder
-        .set_issuer_name(issuer.subject_name())
-        .expect("issued");
-    builder.set_pubkey(&key).expect("its key");
-    let (before, after) = (
-        Asn1Time::days_from_now(0).expect("now"),
-        Asn1Time::days_from_now(30).expect("later"),
-    );
-    builder.set_not_before(&before).expect("from");
-    builder.set_not_after(&after).expect("until");
-    let names = SubjectAlternativeName::new()
-        .dns(name)
-        .build(&builder.x509v3_context(Some(&issuer), None))
-        .expect("a name");
-    builder.append_extension(names).expect("named");
-    builder
-        .append_extension(
-            ExtendedKeyUsage::new()
-                .server_auth()
-                .build()
-                .expect("a purpose"),
-        )
-        .expect("for it");
-    builder
-        .sign(&issuing, MessageDigest::sha384())
-        .expect("signed");
-    String::from_utf8(builder.build().to_pem().expect("PEM")).expect("text")
+    .expect("in range");
+    let request = Request {
+        subject: name,
+        serial: Serial::Random,
+        from: now,
+        until: now + 30 * 86_400,
+        role: Role::Leaf,
+        purpose: Some(Purpose::Server),
+        names: &[name],
+        permitted: None,
+    };
+    certificate::issue(
+        &request,
+        &key.public().expect("its public half"),
+        Issuer::Authority(&issuer, &issuing),
+    )
+    .and_then(|issued| issued.pem())
+    .expect("issued")
 }
 
 #[test]

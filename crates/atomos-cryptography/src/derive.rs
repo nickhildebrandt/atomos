@@ -28,13 +28,11 @@ pub struct Underived {
 pub fn subkey(from: &[u8], label: &[u8], into: &mut [u8]) -> Result<(), Underived> {
     // RFC 5869's both steps, with no salt -- which is a hash's length of
     // zeros, as the key was derived from the first.
-    openssl::kdf::hkdf(
+    atomos_openssl::kdf::hkdf(
         crate::policy::KEY_DERIVATION.digest.md(),
         from,
         None,
         Some(label),
-        openssl::kdf::HkdfMode::ExtractAndExpand,
-        None,
         into,
     )
     .map_err(|why| Underived { why: why.into() })

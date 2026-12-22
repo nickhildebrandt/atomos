@@ -338,7 +338,6 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
-    use std::path::Path;
 
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
@@ -936,8 +935,11 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let (certificate, key) = self_signed(at);
-        let (port, server) = closing_after_the_handshake(&certificate, &key, ASKED);
+        let server = atomos_cryptography::tls::Server::self_certified("site.example")
+            .expect("a server for site.example");
+        let certificate = at.join("site.pem");
+        std::fs::write(&certificate, server.certificate()).expect("its certificate written");
+        let (port, closing) = closing_after_the_handshake(server, ASKED);
         let (connect, roots) = (
             format!("127.0.0.1:{port}"),
             certificate.display().to_string(),
@@ -951,7 +953,7 @@ mod tests {
                 }
             })
             .collect();
-        server.join().expect("the closing server ends");
+        closing.join().expect("the closing server ends");
         let failed: Vec<&Answer> = answers
             .iter()
             .filter(|answer| **answer != Answer::Ok)
@@ -959,27 +961,14 @@ mod tests {
         assert!(failed.is_empty(), "{} of {ASKED}: {failed:?}", failed.len());
     }
 
-    /// A TLS server that completes the handshake with each of `clients`,
-    /// with `certificate` and `key`, and drops the connection at once: no
-    /// ticket after it and no `close_notify`, as chrony's key exchange ends a
-    /// connection with a client that offers no `ntske/1`. Its port, and the
-    /// thread it ends in.
+    /// A TLS server that completes the handshake with each of `clients` as
+    /// `server`, the policy's, and drops the connection at once: no ticket
+    /// after it and no `close_notify`, as chrony's key exchange ends a
+    /// connection with a client that offers no `ntske/1`. Its port, and the thread it ends in.
     fn closing_after_the_handshake(
-        certificate: &Path,
-        key: &Path,
+        server: atomos_cryptography::tls::Server,
         clients: usize,
     ) -> (u16, std::thread::JoinHandle<()>) {
-        use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
-        let mut acceptor =
-            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("a TLS 1.3 server");
-        acceptor
-            .set_certificate_chain_file(certificate)
-            .expect("its certificate");
-        acceptor
-            .set_private_key_file(key, SslFiletype::PEM)
-            .expect("its key");
-        acceptor.set_num_tickets(0).expect("no tickets");
-        let acceptor = acceptor.build();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
@@ -987,7 +976,7 @@ mod tests {
                 let (stream, _) = listener.accept().expect("a client");
                 // Dropped as soon as the client's Finished is read: the
                 // stream is freed, never shut down.
-                drop(acceptor.accept(stream));
+                drop(server.accept(stream));
             }
         });
         (port, thread)

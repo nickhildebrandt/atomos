@@ -41,16 +41,15 @@ crates/atomos-engine/src/audit.rs	1
 crates/atomos-engine/src/build/mod.rs	2
 crates/atomos-engine/src/deliver.rs	5
 crates/atomos-engine/src/images.rs	30
-crates/atomos-engine/src/material.rs	20
+crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/openpgp/packet.rs	1
-crates/atomos-engine/src/openpgp/signature.rs	1
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	162
-crates/atomos-engine/src/secure_boot.rs	21
+crates/atomos-engine/src/secure_boot.rs	16
 crates/atomos-engine/src/watchdog.rs	3
-crates/atomos-engine/src/world.rs	11
+crates/atomos-engine/src/world.rs	6
 crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the injector makes of a uinput device the kernel made -- an event sent, the device's name in sysfs read -- which only root with /dev/uinput reaches: the guest's latency suites run them in QEMU; everything the injector decides and sends is covered through its recording emitter, and the laptop ran them (measurement 0184)
 crates/atomos-image/src/authenticode.rs	2
 crates/atomos-image/src/elf.rs	1
@@ -101,7 +100,6 @@ crates/atomos-testd/src/breaking.rs	31
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	21
-crates/atomos-testd/src/handshake.rs	3
 crates/atomos-testd/src/main.rs	80
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
@@ -120,13 +118,12 @@ crates/atomos-testd/src/probe/tunnels.rs	179
 crates/atomos-testd/src/probe/world.rs	206
 crates/atomos-testd/src/provider.rs	11
 crates/atomos-testd/src/radios.rs	139
-crates/atomos-testd/src/tls.rs	24
+crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	100
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
-crates/atomos-vault/src/authority.rs	13
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

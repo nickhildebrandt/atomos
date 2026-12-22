@@ -1599,3 +1599,15 @@ path = "targets/read_jsonpath.rs"
 [[bin]]
 name = "read_iregexp"
 path = "targets/read_iregexp.rs"
+
+[[bin]]
+name = "decode_certificate"
+path = "targets/decode_certificate.rs"
+
+[[bin]]
+name = "decode_encrypted_key"
+path = "targets/decode_encrypted_key.rs"
+
+[[bin]]
+name = "decode_key"
+path = "targets/decode_key.rs"

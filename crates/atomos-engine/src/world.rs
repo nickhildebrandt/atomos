@@ -33,6 +33,9 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
+use atomos_cryptography::Refused;
+use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
+use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_dns::name::Name;
 
 /// The name served with its signature broken.
@@ -58,6 +61,9 @@ const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 19, 0, 1);
 /// same at every run.
 const AUTHORITY_FROM: i64 = 1_767_225_600;
 const AUTHORITY_TO: i64 = 4_922_899_200;
+
+/// Who the world's authority is, by name.
+const AUTHORITY: &str = "atomos test world";
 
 /// How long an answer may be kept: an hour, as the world's would be.
 const TTL: u32 = 3600;
@@ -188,7 +194,8 @@ fn signed_with(
 ) -> Result<World, Error> {
     let key = key_of(seed)?;
     let public = key
-        .raw_public_key()
+        .public()
+        .and_then(|public| public.raw())
         .map_err(failed("reading the zone's key"))?;
     // The key that signs everything, and that the image under test trusts:
     // a zone key and a secure entry point (flags 257), the protocol 3 always
@@ -280,7 +287,7 @@ fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(Strin
 /// [`Error`] where OpenSSL could not make or read the certificate.
 pub fn authority_looked_up_as() -> Result<String, Error> {
     let pem = authority()?;
-    let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).map_err(|error| Error {
+    let certificate = Certificate::read_pem(pem.as_bytes()).map_err(|error| Error {
         what: "reading the authority's certificate",
         why: atomos_error::said(&error),
     })?;
@@ -296,36 +303,23 @@ pub fn authority_looked_up_as() -> Result<String, Error> {
 /// [`Error`] where OpenSSL could not make the key or the certificate.
 pub fn authority() -> Result<String, Error> {
     let key = clock_key()?;
-    let certificate = certified(&key, |builder| {
-        let name = issuer()?;
-        builder.set_subject_name(&name)?;
-        builder.set_issuer_name(&name)?;
-        builder.set_pubkey(&key)?;
-        let serial = openssl::bn::BigNum::from_u32(1)?.to_asn1_integer()?;
-        builder.set_serial_number(&serial)?;
-        let (from, to) = (
-            openssl::asn1::Asn1Time::from_unix(AUTHORITY_FROM)?,
-            openssl::asn1::Asn1Time::from_unix(AUTHORITY_TO)?,
-        );
-        builder.set_not_before(&from)?;
-        builder.set_not_after(&to)?;
-        builder.append_extension(
-            openssl::x509::extension::BasicConstraints::new()
-                .critical()
-                .ca()
-                .pathlen(0)
-                .build()?,
-        )?;
-        builder.append_extension(
-            openssl::x509::extension::KeyUsage::new()
-                .critical()
-                .key_cert_sign()
-                .build()?,
-        )?;
-        let identifier = openssl::x509::extension::SubjectKeyIdentifier::new()
-            .build(&builder.x509v3_context(None, None))?;
-        builder.append_extension(identifier)
-    })
+    let public = key
+        .public()
+        .map_err(failed("reading the world's authority's key"))?;
+    let certificate = certificate::issue(
+        &Request {
+            subject: AUTHORITY,
+            serial: Serial::Fixed(1),
+            from: AUTHORITY_FROM,
+            until: AUTHORITY_TO,
+            role: Role::Authority { path_length: 0 },
+            purpose: None,
+            names: &[],
+            permitted: None,
+        },
+        &public,
+        Issuer::Itself(&key),
+    )
     .map_err(failed("certifying the world's authority"))?;
     pem_of(&certificate)
 }
@@ -339,9 +333,9 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
         return Ok(String::new());
     }
     let signer = clock_key()?;
-    let issued_by = openssl::x509::X509::from_pem(authority()?.as_bytes())
+    let issued_by = Certificate::read_pem(authority()?.as_bytes())
         .map_err(failed("reading the world's authority"))?;
-    let key = openssl::pkey::PKey::generate_ed25519().map_err(failed("making the clock's key"))?;
+    let key = PrivateKey::generate(Kind::Ed25519).map_err(failed("making the clock's key"))?;
     let since = |moment: SystemTime| {
         i64::try_from(
             moment
@@ -350,98 +344,43 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
         )
         .unwrap_or(i64::MAX)
     };
-    let certificate = certified(&signer, |builder| {
-        let mut subject = openssl::x509::X509NameBuilder::new()?;
-        subject.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "atomos test world clock")?;
-        builder.set_subject_name(&subject.build())?;
-        builder.set_issuer_name(issued_by.subject_name())?;
-        builder.set_pubkey(&key)?;
-        let mut serial = openssl::bn::BigNum::new()?;
-        serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false)?;
-        let serial = serial.to_asn1_integer()?;
-        builder.set_serial_number(&serial)?;
-        let (from, to) = (
-            openssl::asn1::Asn1Time::from_unix(since(now - BEFORE))?,
-            openssl::asn1::Asn1Time::from_unix(since(now + AFTER))?,
-        );
-        builder.set_not_before(&from)?;
-        builder.set_not_after(&to)?;
-        builder.append_extension(
-            openssl::x509::extension::BasicConstraints::new()
-                .critical()
-                .build()?,
-        )?;
-        builder.append_extension(
-            openssl::x509::extension::KeyUsage::new()
-                .critical()
-                .digital_signature()
-                .build()?,
-        )?;
-        builder.append_extension(
-            openssl::x509::extension::ExtendedKeyUsage::new()
-                .server_auth()
-                .build()?,
-        )?;
-        let mut names = openssl::x509::extension::SubjectAlternativeName::new();
-        for clock in clocks {
-            if clock.parse::<Ipv4Addr>().is_ok() {
-                names.ip(clock);
-            } else {
-                names.dns(clock);
-            }
-        }
-        let names = names.build(&builder.x509v3_context(Some(&issued_by), None))?;
-        builder.append_extension(names)?;
-        let identifier = openssl::x509::extension::AuthorityKeyIdentifier::new()
-            .keyid(true)
-            .build(&builder.x509v3_context(Some(&issued_by), None))?;
-        builder.append_extension(identifier)
-    })
-    .map_err(failed("certifying the world's clock"))?;
-    let key = key
-        .private_key_to_pem_pkcs8()
-        .map_err(failed("writing the clock's key"))?;
-    Ok(pem_of(&certificate)? + &String::from_utf8_lossy(&key))
+    let names: Vec<&str> = clocks.iter().map(String::as_str).collect();
+    let certificate = key
+        .public()
+        .and_then(|public| {
+            certificate::issue(
+                &Request {
+                    subject: "atomos test world clock",
+                    serial: Serial::Random,
+                    from: since(now - BEFORE),
+                    until: since(now + AFTER),
+                    role: Role::Leaf,
+                    purpose: Some(Purpose::Server),
+                    names: &names,
+                    permitted: None,
+                },
+                &public,
+                Issuer::Authority(&issued_by, &signer),
+            )
+        })
+        .map_err(failed("certifying the world's clock"))?;
+    let key = key.pem().map_err(failed("writing the clock's key"))?;
+    Ok(pem_of(&certificate)? + key.expose_secret())
 }
 
 /// The key of the world's authority, from its seed.
-fn clock_key() -> Result<openssl::pkey::PKey<openssl::pkey::Private>, Error> {
-    openssl::pkey::PKey::private_key_from_raw_bytes(CLOCK_SEED, openssl::pkey::Id::ED25519)
-        .map_err(failed("making the world's authority's key"))
-}
-
-/// Who the world's authority is, by name.
-fn issuer() -> Result<openssl::x509::X509Name, openssl::error::ErrorStack> {
-    let mut name = openssl::x509::X509NameBuilder::new()?;
-    name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "atomos test world")?;
-    Ok(name.build())
-}
-
-/// A certificate version 3, as `fill` makes it, signed with `key`: Ed25519,
-/// which hashes nothing first.
-fn certified(
-    key: &openssl::pkey::PKey<openssl::pkey::Private>,
-    fill: impl FnOnce(&mut openssl::x509::X509Builder) -> Result<(), openssl::error::ErrorStack>,
-) -> Result<openssl::x509::X509, openssl::error::ErrorStack> {
-    let mut builder = openssl::x509::X509Builder::new()?;
-    builder.set_version(2)?;
-    fill(&mut builder)?;
-    builder.sign(key, openssl::hash::MessageDigest::null())?;
-    Ok(builder.build())
+fn clock_key() -> Result<PrivateKey, Error> {
+    PrivateKey::ed25519_from_seed(CLOCK_SEED).map_err(failed("making the world's authority's key"))
 }
 
 /// A certificate as PEM.
-fn pem_of(certificate: &openssl::x509::X509) -> Result<String, Error> {
-    certificate
-        .to_pem()
-        .map(|pem| String::from_utf8_lossy(&pem).into_owned())
-        .map_err(failed("writing a certificate"))
+fn pem_of(certificate: &Certificate) -> Result<String, Error> {
+    certificate.pem().map_err(failed("writing a certificate"))
 }
 
 /// The Ed25519 key `seed` is.
-fn key_of(seed: &[u8; 32]) -> Result<openssl::pkey::PKey<openssl::pkey::Private>, Error> {
-    openssl::pkey::PKey::private_key_from_raw_bytes(seed, openssl::pkey::Id::ED25519)
-        .map_err(failed("making the world's key"))
+fn key_of(seed: &[u8; 32]) -> Result<PrivateKey, Error> {
+    PrivateKey::ed25519_from_seed(seed).map_err(failed("making the world's key"))
 }
 
 /// A trust anchor for the root, as a fragment of Unbound's configuration
@@ -457,7 +396,7 @@ fn anchored(dnskey: &[u8]) -> String {
 }
 
 /// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(openssl::error::ErrorStack) -> Error {
+fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
     move |error| Error {
         what,
         why: error.to_string(),
@@ -574,7 +513,7 @@ fn chained(records: &mut Vec<Record>) {
 /// canonical form, signed as one.
 fn signatures(
     records: &mut Vec<Record>,
-    key: &openssl::pkey::PKey<openssl::pkey::Private>,
+    key: &PrivateKey,
     tag: u16,
     now: SystemTime,
 ) -> Result<(), Error> {
@@ -617,8 +556,8 @@ fn signatures(
             signed.extend_from_slice(&rdlength(&record.data).to_be_bytes());
             signed.extend_from_slice(&record.data);
         }
-        let signature = openssl::sign::Signer::new_without_digest(key)
-            .and_then(|mut signer| signer.sign_oneshot_to_vec(&signed))
+        let signature = key
+            .sign(&signed)
             .map_err(failed("signing a set of records"))?;
         records.push(Record {
             text: format!(
@@ -776,11 +715,13 @@ fn name_of(kind: u16) -> &'static str {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_cryptography::certificate::{self, Certificate};
+    use atomos_cryptography::key::PrivateKey;
     use atomos_dns::name::Name;
 
     use super::{
-        A, ANCHOR, BOGUS, NSEC, RRSIG, absolute, authority, bitmap, key_tag, name, placed,
-        provided, signed, signed_by, signed_naming,
+        A, ANCHOR, AUTHORITY_FROM, BOGUS, NSEC, RRSIG, absolute, authority, bitmap, clock_key,
+        key_tag, name, placed, provided, signed, signed_by, signed_naming,
     };
 
     #[test]
@@ -966,22 +907,25 @@ mod tests {
         // to be the same at every run, written down as its digest.
         let pem = authority().expect("certified");
         assert_eq!(authority().expect("again"), pem);
-        let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("a certificate");
-        let digest = hex::encode(
-            certificate
-                .digest(openssl::hash::MessageDigest::sha256())
-                .expect("its digest"),
-        );
+        let certificate = Certificate::read_pem(pem.as_bytes()).expect("a certificate");
+        let digest = hex::encode(certificate.fingerprint().expect("its digest"));
         assert_eq!(digest, AUTHORITY_DIGEST, "{pem}");
-        // Its own, and nobody else's: it signed itself.
-        let key = certificate.public_key().expect("its key");
-        assert!(certificate.verify(&key).expect("checked"));
+        // Its own, and nobody else's: it signed itself, and is an anchor
+        // that chains to itself.
+        assert!(certificate.certifies(&clock_key().expect("the authority's key")));
+        certificate::verify(
+            &certificate,
+            &[],
+            std::slice::from_ref(&certificate),
+            Some(AUTHORITY_FROM + 1),
+        )
+        .expect("verified");
     }
 
     /// The SHA-256 of the world's authority's certificate: what its seed and
     /// its fixed fields make, held to.
     const AUTHORITY_DIGEST: &str =
-        "32637e4e7f55f9867a07a1633b7556491e89140ee9329e92c0f72bcb4da86f9f";
+        "f6dc12224a7612e1391fae04418faf3ff243380712cbe8dc2eba0d4d1a5c8012";
 
     #[test]
     fn the_world_s_clock_is_certified_for_every_time_server_and_by_the_authority() {
@@ -996,53 +940,32 @@ mod tests {
             .find("-----BEGIN PRIVATE KEY-----")
             .expect("the key after the certificate");
         let certificate =
-            openssl::x509::X509::from_pem(&world.clock.as_bytes()[..at]).expect("a certificate");
-        let key = openssl::pkey::PKey::private_key_from_pem(&world.clock.as_bytes()[at..])
-            .expect("a key");
+            Certificate::read_pem(&world.clock.as_bytes()[..at]).expect("a certificate");
+        let key = PrivateKey::read_pem(&world.clock.as_bytes()[at..]).expect("a key");
+        assert!(certificate.certifies(&key), "the key is the certificate's");
+        // Every server by the name it is asked by, and the address by an
+        // address, as the `openssl` command reads them.
+        assert_eq!(certificate.dns_names(), clocks[..2]);
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock.pem");
+        std::fs::write(&path, &world.clock[..at]).expect("written");
+        let text = atomos_testkit::run::command("openssl")
+            .args(["x509", "-noout", "-ext", "subjectAltName", "-in"])
+            .arg(&path)
+            .output()
+            .expect("openssl runs");
+        assert!(text.status.success());
         assert!(
-            certificate.public_key().expect("its key").public_eq(&key),
-            "the key is the certificate's"
+            String::from_utf8_lossy(&text.stdout)
+                .contains("DNS:ptbtime1.ptb.de, DNS:clock.example.net, IP Address:10.0.0.123"),
+            "{}",
+            String::from_utf8_lossy(&text.stdout)
         );
-        // Every server by the name or the address it is asked by.
-        let names: Vec<String> = certificate
-            .subject_alt_names()
-            .expect("names")
-            .iter()
-            .map(|name| {
-                name.dnsname().map_or_else(
-                    || {
-                        let octets: [u8; 4] = name
-                            .ipaddress()
-                            .expect("an address")
-                            .try_into()
-                            .expect("IPv4");
-                        Ipv4Addr::from(octets).to_string()
-                    },
-                    str::to_owned,
-                )
-            })
-            .collect();
-        assert_eq!(names, clocks);
         // Signed by the authority a test image trusts, and valid now.
         let authority =
-            openssl::x509::X509::from_pem(authority().expect("certified").as_bytes()).expect("it");
-        let mut store = openssl::x509::store::X509StoreBuilder::new().expect("a store");
-        store.add_cert(authority).expect("trusted");
-        let store = store.build();
-        let mut context = openssl::x509::X509StoreContext::new().expect("a context");
-        let chain = openssl::stack::Stack::new().expect("a chain");
-        assert!(
-            context
-                .init(
-                    &store,
-                    &certificate,
-                    &chain,
-                    openssl::x509::X509StoreContextRef::verify_cert
-                )
-                .expect("checked"),
-            "{}",
-            world.clock
-        );
+            Certificate::read_pem(authority().expect("certified").as_bytes()).expect("it");
+        let verified = certificate::verify(&certificate, &[], &[authority], None);
+        assert!(verified.is_ok(), "{verified:?}: {}", world.clock);
         // The names in the zone, each where the world places it; the address
         // needs none.
         for (owner, address) in [
@@ -1085,14 +1008,11 @@ mod tests {
             ],
         )
         .expect("signed");
-        let certificate = openssl::x509::X509::from_pem(world.clock.as_bytes()).expect("one");
-        let names: Vec<String> = certificate
-            .subject_alt_names()
-            .expect("names")
-            .iter()
-            .filter_map(|name| name.dnsname().map(str::to_owned))
-            .collect();
-        assert_eq!(names, ["ptbtime1.ptb.de", "dns.quad9.net"]);
+        let certificate = Certificate::read_pem(world.clock.as_bytes()).expect("one");
+        assert_eq!(
+            certificate.dns_names(),
+            ["ptbtime1.ptb.de", "dns.quad9.net"]
+        );
         assert!(!world.master.contains("quad9"), "{}", world.master);
         // A world whose resolvers alone are over TLS is certified all the
         // same: the prober serves them with it.

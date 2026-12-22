@@ -2,12 +2,15 @@
 
 //! A version-4 signature: what it says about itself, and whether a key made it.
 //!
-//! The cryptography is OpenSSL's (decision 0040): RSA with PKCS #1 v1.5
-//! padding and Ed25519.
+//! The cryptography is atomos-cryptography's (decision 0074), OpenSSL's
+//! beneath it (decision 0040): RSA with PKCS #1 v1.5 padding over the digest
+//! the packet names, and Ed25519.
 //! What is ours is what the signature covers -- the hash of the data, then of
 //! the signature's own hashed fields, then a trailer -- and the fields it is
 //! read for. A field marked critical that this does not understand makes the
 //! signature one that is not understood, and so not good (RFC 9580, 5.2.3.7).
+
+use atomos_cryptography::digest::{Revoking, Sha2};
 
 use super::Error;
 use super::key::PublicKey;
@@ -89,12 +92,12 @@ impl Hash {
         }
     }
 
-    fn digest(self) -> openssl::hash::MessageDigest {
-        match self {
-            Self::Sha256 => openssl::hash::MessageDigest::sha256(),
-            Self::Sha384 => openssl::hash::MessageDigest::sha384(),
-            Self::Sha512 => openssl::hash::MessageDigest::sha512(),
-        }
+    fn digest(self) -> Over {
+        Over::Signing(match self {
+            Self::Sha256 => Sha2::Sha256,
+            Self::Sha384 => Sha2::Sha384,
+            Self::Sha512 => Sha2::Sha512,
+        })
     }
 }
 
@@ -120,10 +123,28 @@ impl Ending {
         }
     }
 
-    fn digest(self) -> openssl::hash::MessageDigest {
+    fn digest(self) -> Over {
+        Over::Revoking(match self {
+            Self::Sha1 => Revoking::Sha1,
+            Self::Sha224 => Revoking::Sha224,
+        })
+    }
+}
+
+/// The digest a signature is checked over: one any signature counts over,
+/// or one only a revocation does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Over {
+    Signing(Sha2),
+    Revoking(Revoking),
+}
+
+impl Over {
+    /// The digest of `bytes`.
+    fn of(self, bytes: &[u8]) -> Vec<u8> {
         match self {
-            Self::Sha1 => openssl::hash::MessageDigest::sha1(),
-            Self::Sha224 => openssl::hash::MessageDigest::sha224(),
+            Self::Signing(digest) => digest.of(bytes),
+            Self::Revoking(digest) => digest.of(bytes),
         }
     }
 }
@@ -351,12 +372,7 @@ impl Signature {
     }
 
     /// Whether `key` made this over `data` with `digest`.
-    fn made_with(
-        &self,
-        digest: openssl::hash::MessageDigest,
-        key: &PublicKey,
-        data: &[&[u8]],
-    ) -> bool {
+    fn made_with(&self, digest: Over, key: &PublicKey, data: &[&[u8]]) -> bool {
         if !self.understood {
             return false;
         }
@@ -370,9 +386,7 @@ impl Signature {
         message.extend_from_slice(&self.hashed);
         message.extend_from_slice(&self.trailer);
 
-        let Ok(hashed) = openssl::hash::hash(digest, &message) else {
-            return false;
-        };
+        let hashed = digest.of(&message);
         if hashed[..2] != self.left {
             return false;
         }
@@ -385,7 +399,7 @@ impl Signature {
                 }
                 let mut padded = vec![0; modulus.len() - signature.len()];
                 padded.extend_from_slice(signature);
-                rsa_verifies(digest, (modulus, exponent), &message, &padded).unwrap_or(false)
+                rsa_verifies(digest, (modulus, exponent), &message, &padded)
             }
             // EdDSA in a version-4 signature signs the digest, not the data.
             (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
@@ -395,7 +409,7 @@ impl Signature {
                 let mut value = [0u8; 64];
                 value[32 - r.len()..32].copy_from_slice(r);
                 value[64 - s.len()..].copy_from_slice(s);
-                ed25519_verifies(point, &hashed, &value).unwrap_or(false)
+                ed25519_verifies(point, &hashed, &value)
             }
             _ => false,
         }
@@ -430,10 +444,10 @@ impl Signature {
 /// security BSI TR-02102-1 asks of RSA -- every key atomos verifies with is
 /// RSA 4096 or Ed25519 -- and 8192 at the most, past which a key buys
 /// nothing anybody signs with and costs the verifier time.
-const RSA_BITS: std::ops::RangeInclusive<i32> = 3072..=8192;
+const RSA_BITS: std::ops::RangeInclusive<u32> = 3072..=8192;
 
 /// Whether an RSA key of `bits` is one whose signatures count.
-fn rsa_counts(bits: i32) -> bool {
+fn rsa_counts(bits: u32) -> bool {
     RSA_BITS.contains(&bits)
 }
 
@@ -441,33 +455,25 @@ fn rsa_counts(bits: i32) -> bool {
 /// `signature`, PKCS #1 v1.5 over `hash` -- and is of a size in
 /// [`RSA_BITS`], outside which a key's signature vouches for nothing.
 fn rsa_verifies(
-    digest: openssl::hash::MessageDigest,
+    digest: Over,
     (modulus, exponent): (&[u8], &[u8]),
     message: &[u8],
     signature: &[u8],
-) -> Result<bool, openssl::error::ErrorStack> {
-    use openssl::bn::BigNum;
-    let (modulus, exponent) = (BigNum::from_slice(modulus)?, BigNum::from_slice(exponent)?);
-    let key = openssl::rsa::Rsa::from_public_components(modulus, exponent)?;
-    if !rsa_counts(key.n().num_bits()) {
-        return Ok(false);
-    }
-    let key = openssl::pkey::PKey::from_rsa(key)?;
-    let mut verifier = openssl::sign::Verifier::new(digest, &key)?;
-    verifier.set_rsa_padding(openssl::rsa::Padding::PKCS1)?;
-    verifier.update(message)?;
-    verifier.verify(signature)
+) -> bool {
+    atomos_cryptography::key::PublicKey::rsa(modulus, exponent).is_ok_and(|key| {
+        rsa_counts(key.bits())
+            && match digest {
+                Over::Signing(digest) => key.verify_rsa_with(digest, message, signature),
+                Over::Revoking(digest) => key.verify_rsa_revocation(digest, message, signature),
+            }
+    })
 }
 
 /// Whether the ed25519 key `point` signed `digest` with `signature`: a
 /// version-4 signature's `EdDSA` signs the digest, not the data.
-fn ed25519_verifies(
-    point: &[u8],
-    digest: &[u8],
-    signature: &[u8],
-) -> Result<bool, openssl::error::ErrorStack> {
-    let key = openssl::pkey::PKey::public_key_from_raw_bytes(point, openssl::pkey::Id::ED25519)?;
-    openssl::sign::Verifier::new_without_digest(&key)?.verify_oneshot(signature, digest)
+fn ed25519_verifies(point: &[u8; 32], digest: &[u8], signature: &[u8]) -> bool {
+    atomos_cryptography::key::PublicKey::ed25519(point)
+        .is_ok_and(|key| key.verify(digest, signature))
 }
 
 /// One field of a signature's hashed or unhashed area.
@@ -502,6 +508,9 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use atomos_cryptography::digest::{Revoking, Sha2, md5_listed};
+    use atomos_cryptography::key::{Kind as KeyKind, PrivateKey, RsaBits};
+
     use super::{Error, Kind, PublicKey, Signature, Value, subpackets};
 
     /// A version-4 signature with these hashed fields and an RSA value.
@@ -664,26 +673,42 @@ pub(super) mod tests {
         Signature::read(&body).expect("readable")
     }
 
+    /// A digest of a message, as a signer computes it.
+    type Digest = fn(&[u8]) -> Vec<u8>;
+
     /// A signature of `kind` over `data` by the Ed25519 `key`, made over
     /// the digest OpenPGP numbers `number` -- computed as `digest` -- as a
     /// signer of that digest makes it.
     fn ed25519_made_as(
-        (kind, number, digest): (u8, u8, openssl::hash::MessageDigest),
-        key: &openssl::pkey::PKey<openssl::pkey::Private>,
+        (kind, number, digest): (u8, u8, Digest),
+        key: &PrivateKey,
         data: &[u8],
     ) -> Signature {
-        let mut body = vec![4, kind, 22, number];
+        made_as((kind, 22, number, digest), data, |_, hashed| {
+            let (r, s) = ed25519_signs(key, hashed);
+            [mpi(&r), mpi(&s)].concat()
+        })
+    }
+
+    /// A signature of `kind` over `data` by `algorithm`, made over the
+    /// digest OpenPGP numbers `number` -- computed as `digest` -- its value
+    /// what `sign` makes, encoded, of the message and that digest.
+    fn made_as(
+        (kind, algorithm, number, digest): (u8, u8, u8, Digest),
+        data: &[u8],
+        sign: impl FnOnce(&[u8], &[u8]) -> Vec<u8>,
+    ) -> Signature {
+        let mut body = vec![4, kind, algorithm, number];
         body.extend_from_slice(&u16::try_from(MADE.len()).expect("short").to_be_bytes());
         body.extend_from_slice(&MADE);
         let mut message = data.to_vec();
         message.extend_from_slice(&body);
         message.extend_from_slice(&[0x04, 0xff]);
         message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
-        let hashed = openssl::hash::hash(digest, &message).expect("a digest");
+        let hashed = digest(&message);
         body.extend_from_slice(&[0, 0]);
         body.extend_from_slice(&hashed[..2]);
-        let (r, s) = ed25519_signs(key, &hashed);
-        body.extend([mpi(&r), mpi(&s)].concat());
+        body.extend(sign(&message, &hashed));
         Signature::read(&body).expect("readable")
     }
 
@@ -693,11 +718,12 @@ pub(super) mod tests {
         // counts, as a revocation of a key or of a subkey, and as nothing
         // else; over MD5, PGP 2's, never; and over
         // SHA-256 as anything does.
-        use openssl::hash::MessageDigest;
         let data = b"the key's packet";
         let (key, private) = ed25519();
         let (other, _) = ed25519();
-        for (number, digest) in [(2, MessageDigest::sha1()), (11, MessageDigest::sha224())] {
+        let sha1: Digest = |bytes| Revoking::Sha1.of(bytes);
+        let sha224: Digest = |bytes| Revoking::Sha224.of(bytes);
+        for (number, digest) in [(2, sha1), (11, sha224)] {
             for kind in [0x20, 0x28] {
                 let revocation = ed25519_made_as((kind, number, digest), &private, data);
                 assert!(
@@ -721,47 +747,86 @@ pub(super) mod tests {
             );
             assert!(!text.made_by(&key, &[data]), "{number}: too weak to sign");
         }
-        let md5 = ed25519_made_as((0x20, 1, MessageDigest::md5()), &private, data);
+        // MD5 as the signer of PGP 2 computed it: the digest dpkg's lists
+        // name, the one MD5 atomos-cryptography computes.
+        let md5: Digest = |bytes| md5_listed(bytes).expect("MD5").to_vec();
+        let md5 = ed25519_made_as((0x20, 1, md5), &private, data);
         assert!(!md5.revocation_made_by(&key, &[data]), "MD5");
-        let strong = ed25519_made_as((0x20, 8, MessageDigest::sha256()), &private, data);
+        let sha256: Digest = |bytes| Sha2::Sha256.of(bytes);
+        let strong = ed25519_made_as((0x20, 8, sha256), &private, data);
         assert!(strong.revocation_made_by(&key, &[data]) && strong.made_by(&key, &[data]));
     }
 
-    fn rsa(bits: u32) -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let key = openssl::rsa::Rsa::generate(bits).expect("a key");
-        let public = PublicKey::Rsa {
-            modulus: key.n().to_vec(),
-            exponent: key.e().to_vec(),
-        };
-        (public, openssl::pkey::PKey::from_rsa(key).expect("a key"))
+    fn rsa(bits: RsaBits) -> (PublicKey, PrivateKey) {
+        let key = PrivateKey::generate(KeyKind::Rsa(bits)).expect("a key");
+        let (modulus, exponent) = key
+            .public()
+            .expect("its public half")
+            .rsa_components()
+            .expect("RSA");
+        (PublicKey::Rsa { modulus, exponent }, key)
     }
 
-    fn rsa_signs(key: &openssl::pkey::PKey<openssl::pkey::Private>, message: &[u8]) -> Vec<u8> {
-        let mut signer = openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), key)
-            .expect("a signer");
-        signer
-            .set_rsa_padding(openssl::rsa::Padding::PKCS1)
-            .expect("PKCS #1");
-        mpi(&signer.sign_oneshot_to_vec(message).expect("signed"))
+    /// PKCS #1 v1.5 over SHA-256, as an MPI.
+    fn rsa_signs(key: &PrivateKey, message: &[u8]) -> Vec<u8> {
+        mpi(&key.sign(message).expect("signed"))
     }
 
-    fn ed25519() -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
-        let point = key.raw_public_key().expect("its point");
+    fn ed25519() -> (PublicKey, PrivateKey) {
+        let key = PrivateKey::generate(KeyKind::Ed25519).expect("a key");
+        let point = key
+            .public()
+            .and_then(|public| public.raw())
+            .expect("its point");
         (PublicKey::Ed25519(point.try_into().expect("32 bytes")), key)
     }
 
     /// `r` and `s` of an Ed25519 signature over `digest`.
-    fn ed25519_signs(
-        key: &openssl::pkey::PKey<openssl::pkey::Private>,
-        digest: &[u8],
-    ) -> (Vec<u8>, Vec<u8>) {
-        let value = openssl::sign::Signer::new_without_digest(key)
-            .expect("a signer")
-            .sign_oneshot_to_vec(digest)
-            .expect("signed");
+    fn ed25519_signs(key: &PrivateKey, digest: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let value = key.sign(digest).expect("signed");
         let (r, s) = value.split_at(32);
         (r.to_vec(), s.to_vec())
+    }
+
+    #[test]
+    fn an_rsa_revocation_counts_over_sha1_as_the_openssl_command_makes_one() {
+        // The RSA key a project revokes itself with over SHA-1 (decision
+        // 0024, Later): a signature atomos makes with no digest but SHA-2,
+        // so the reference makes it.
+        let (key, private) = rsa(RsaBits::B3072);
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        std::fs::write(
+            path.join("key.pem"),
+            private.pem().expect("PEM").expose_secret(),
+        )
+        .expect("written");
+        let data: &[u8] = b"the key's packet";
+        let sha1: Digest = |bytes| Revoking::Sha1.of(bytes);
+        let revocation = made_as((0x20, 1, 2, sha1), data, |message, _| {
+            std::fs::write(path.join("message"), message).expect("written");
+            let done = atomos_testkit::run::command("openssl")
+                .args([
+                    "dgst",
+                    "-sha1",
+                    "-sign",
+                    "key.pem",
+                    "-out",
+                    "signature",
+                    "message",
+                ])
+                .current_dir(path)
+                .status()
+                .expect("openssl runs");
+            assert!(done.success());
+            mpi(&std::fs::read(path.join("signature")).expect("signed"))
+        });
+        assert!(revocation.revocation_made_by(&key, &[data]));
+        assert!(
+            !revocation.made_by(&key, &[data]),
+            "counts for nothing else"
+        );
+        assert!(!revocation.revocation_made_by(&key, &[b"other data"]));
     }
 
     #[test]
@@ -783,7 +848,7 @@ pub(super) mod tests {
     #[test]
     fn a_good_signature_holds_by_its_own_key_alone_and_over_its_own_data_alone() {
         let data: &[u8] = b"Origin: atomos\r\n";
-        let (rsa_key, rsa_private) = rsa(3072);
+        let (rsa_key, rsa_private) = rsa(RsaBits::B3072);
         let (ed_key, ed_private) = ed25519();
         let by_rsa = made_over((1, 8), &MADE, data, |message, _| {
             rsa_signs(&rsa_private, message)
@@ -806,13 +871,13 @@ pub(super) mod tests {
         let data: &[u8] = b"Origin: atomos\r\n";
         // An RSA key of 2048 bits, its signature good as arithmetic: below
         // the floor of 3072.
-        let (short_key, short_private) = rsa(2048);
+        let (short_key, short_private) = rsa(RsaBits::B2048);
         let by_short = made_over((1, 8), &MADE, data, |message, _| {
             rsa_signs(&short_private, message)
         });
         assert!(!by_short.made_by(&short_key, &[data]), "under 3072 bits");
         // A value longer than the key's modulus, which no key of it makes.
-        let (rsa_key, _) = rsa(3072);
+        let (rsa_key, _) = rsa(RsaBits::B3072);
         let too_long = made_over((1, 8), &MADE, data, |_, _| mpi(&[0xff; 385]));
         assert!(!too_long.made_by(&rsa_key, &[data]));
         // An Ed25519 half longer than 32 bytes, likewise.

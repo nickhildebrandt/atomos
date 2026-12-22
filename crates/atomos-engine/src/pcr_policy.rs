@@ -24,12 +24,12 @@
 //! - **The image names the key it was signed with** (`.pcrpkey`), and a
 //!   signature is made only over an image that names this key.
 
+use atomos_cryptography::Refused;
+use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_image::pcr;
 use atomos_image::uki::{self, Section};
-use openssl::hash::MessageDigest;
-use openssl::pkey::{PKey, Private};
-use openssl::rsa::Rsa;
-use openssl::sign::Signer;
+
+use crate::der;
 
 /// How large the key is, in bits.
 pub const KEY_BITS: u32 = 2048;
@@ -63,13 +63,7 @@ pub enum Error {
     /// words (decision 0074), never an object of its own that could say
     /// more.
     #[error("the PCR policy key could not be made, written or used")]
-    Unmade(#[source] atomos_cryptography::Refused),
-}
-
-impl From<openssl::error::ErrorStack> for Error {
-    fn from(stack: openssl::error::ErrorStack) -> Self {
-        Self::Unmade(stack.into())
-    }
+    Unmade(#[from] Refused),
 }
 
 impl From<uki::Error> for Error {
@@ -81,7 +75,9 @@ impl From<uki::Error> for Error {
 /// The key a machine's images sign their PCR policy with: RSA-2048, its
 /// exponent 65537.
 pub struct PolicyKey {
-    key: PKey<Private>,
+    key: PrivateKey,
+    /// What systemd names it by: [`PolicyKey::fingerprint`].
+    fingerprint: [u8; 32],
 }
 
 impl std::fmt::Debug for PolicyKey {
@@ -100,33 +96,46 @@ impl PolicyKey {
     /// kind, or an RSA key of another size or exponent: every TPM loads
     /// RSA-2048 with the exponent 65537.
     pub fn new(pem: &str) -> Result<Self, Error> {
-        let key = PKey::private_key_from_pem(pem.as_bytes()).map_err(|error| Error::Unusable {
+        let key = PrivateKey::read_pem(pem.as_bytes()).map_err(|error| Error::Unusable {
             why: format!(
                 "it is not a private key in PEM: {}",
                 atomos_error::said(&error)
             ),
         })?;
-        let Ok(rsa) = key.rsa() else {
+        Self::checked(key)
+    }
+
+    /// `key`, where it is RSA-2048 with the exponent 65537, with what
+    /// systemd names it by.
+    fn checked(key: PrivateKey) -> Result<Self, Error> {
+        let public = key.public()?;
+        let Some((modulus, exponent)) = public.rsa_components() else {
             return Err(Error::Unusable {
                 why: format!("it is not an RSA key; a TPM loads RSA-{KEY_BITS}"),
             });
         };
-        let bits = rsa.size() * 8;
+        let bits = public.bits();
         if bits != KEY_BITS {
             return Err(Error::Unusable {
                 why: format!("it is RSA-{bits}; a TPM loads RSA-{KEY_BITS}"),
             });
         }
-        if *rsa.e() != *openssl::bn::BigNum::from_u32(EXPONENT)? {
+        if exponent != EXPONENT.to_be_bytes()[1..] {
             return Err(Error::Unusable {
                 why: format!(
-                    "its exponent is {}; every TPM loads the exponent {EXPONENT}, and not every \
-                     TPM another",
-                    rsa.e()
+                    "its exponent is 0x{}; every TPM loads the exponent {EXPONENT}, and not \
+                     every TPM another",
+                    hex::encode(&exponent)
                 ),
             });
         }
-        Ok(Self { key })
+        // The public half as PKCS #1 writes it: a SEQUENCE of the modulus
+        // and the exponent, each an unsigned INTEGER.
+        let pkcs1 = der::sequence(&[&der::unsigned(&modulus), &der::unsigned(&exponent)]);
+        Ok(Self {
+            key,
+            fingerprint: atomos_cryptography::digest::sha256(&pkcs1),
+        })
     }
 
     /// A key nobody has seen: what a machine's first build makes.
@@ -135,8 +144,7 @@ impl PolicyKey {
     ///
     /// [`Error::Unmade`] where OpenSSL cannot make one.
     pub fn generate() -> Result<Self, Error> {
-        let key = PKey::from_rsa(Rsa::generate(KEY_BITS)?)?;
-        Ok(Self { key })
+        Self::checked(PrivateKey::generate(Kind::Rsa(RsaBits::B2048))?)
     }
 
     /// The key as PKCS #8 in PEM: what is kept, and [`Self::new`] reads.
@@ -145,11 +153,7 @@ impl PolicyKey {
     ///
     /// [`Error::Unmade`] where OpenSSL cannot write it.
     pub fn private_pem(&self) -> Result<atomos_secret::SecretString, Error> {
-        let pem = atomos_secret::Bytes::from(self.key.private_key_to_pem_pkcs8()?);
-        // PEM is ASCII: read in place, never copied but into the box.
-        Ok(atomos_secret::SecretString::from(
-            String::from_utf8_lossy(pem.expose_secret()).as_ref(),
-        ))
+        Ok(self.key.pem()?)
     }
 
     /// The public half, as `SubjectPublicKeyInfo` in PEM: what `.pcrpkey`
@@ -159,7 +163,7 @@ impl PolicyKey {
     ///
     /// [`Error::Unmade`] where OpenSSL cannot write it.
     pub fn public_pem(&self) -> Result<Vec<u8>, Error> {
-        Ok(self.key.public_key_to_pem()?)
+        Ok(self.key.public()?.pem()?.into_bytes())
     }
 
     /// What systemd names the key by: SHA-256 of its public half as PKCS #1
@@ -167,10 +171,9 @@ impl PolicyKey {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmade`] where OpenSSL cannot write it.
+    /// None: the digest is taken when the key is read or made.
     pub fn fingerprint(&self) -> Result<[u8; 32], Error> {
-        let public = self.key.rsa()?.public_key_to_der_pkcs1()?;
-        Ok(atomos_cryptography::digest::sha256(&public))
+        Ok(self.fingerprint)
     }
 
     /// What `.pcrsig` carries for `image`, a whole UKI whose `.pcrpkey` is
@@ -190,18 +193,17 @@ impl PolicyKey {
             return Err(Error::Mismatched);
         }
         let policy = pcr::policy_of(image)?;
-        let mut signing = Signer::new(MessageDigest::sha256(), &self.key)?;
-        signing.update(&policy)?;
-        let signed = pcr::Signed {
-            policy,
-            signature: signing.sign_to_vec()?,
-        };
+        // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
+        let signature = self.key.sign(&policy)?;
+        let signed = pcr::Signed { policy, signature };
         Ok(pcr::written(&self.fingerprint()?, &signed))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
+
     use super::{EXPONENT, Error, KEY_BITS, PolicyKey};
 
     /// Decision 0074: an OpenSSL refusal leaves the error as OpenSSL's
@@ -209,9 +211,9 @@ mod tests {
     /// (the oracle is OpenSSL's own words for the refusal).
     #[test]
     fn an_openssl_refusal_is_said_as_its_words_beneath_the_failure() {
-        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
-        let words = stack.to_string();
-        let error = Error::from(stack);
+        let refused = PrivateKey::read_pem(b"not a key").expect_err("refused");
+        let words = atomos_error::said(&refused);
+        let error = Error::from(refused);
         assert!(matches!(error, Error::Unmade(_)));
         assert_eq!(
             atomos_error::said(&error),
@@ -233,12 +235,11 @@ mod tests {
         let public = key.public_pem().expect("public");
         assert_eq!(read.public_pem().expect("public"), public);
         assert!(public.starts_with(b"-----BEGIN PUBLIC KEY-----"));
-        let rsa = openssl::rsa::Rsa::public_key_from_pem(&public).expect("RSA");
-        assert_eq!(rsa.size() * 8, KEY_BITS);
-        assert_eq!(
-            rsa.e().to_dec_str().expect("decimal").to_string(),
-            EXPONENT.to_string()
-        );
+        let public = PublicKey::read_pem(&public).expect("SPKI");
+        assert_eq!(public.bits(), KEY_BITS);
+        assert_eq!(public.kind(), Some(Kind::Rsa(RsaBits::B2048)));
+        let (_, exponent) = public.rsa_components().expect("RSA");
+        assert_eq!(exponent, EXPONENT.to_be_bytes()[1..]);
         // Printed, nothing of the key.
         assert_eq!(format!("{key:?}"), "PolicyKey { .. }");
         // Two keys made are two.
@@ -253,16 +254,41 @@ mod tests {
 
     #[test]
     fn the_fingerprint_is_the_sha_256_of_the_public_half_as_pkcs_1_writes_it() {
-        // systemd's `pkfp`, which names the key a signature is by.
+        // systemd's `pkfp`, which names the key a signature is by: held to
+        // the `openssl` command's PKCS #1 of the same key.
         let key = PolicyKey::generate().expect("a key");
-        let public = openssl::rsa::Rsa::public_key_from_pem(&key.public_pem().expect("public"))
-            .expect("RSA")
-            .public_key_to_der_pkcs1()
-            .expect("DER");
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("public.pem");
+        std::fs::write(&path, key.public_pem().expect("public")).expect("written");
+        let written = atomos_testkit::run::command("openssl")
+            .args([
+                "rsa",
+                "-pubin",
+                "-RSAPublicKey_out",
+                "-outform",
+                "DER",
+                "-in",
+            ])
+            .arg(&path)
+            .output()
+            .expect("openssl runs");
+        assert!(written.status.success());
         assert_eq!(
             key.fingerprint().expect("a print"),
-            atomos_cryptography::digest::sha256(&public)
+            atomos_cryptography::digest::sha256(&written.stdout)
         );
+    }
+
+    /// A key the `openssl` command makes with `options` to `genpkey`, as
+    /// PKCS #8 in PEM: a key atomos-cryptography makes none of.
+    fn made_by_openssl(options: &[&str]) -> Vec<u8> {
+        let made = atomos_testkit::run::command("openssl")
+            .arg("genpkey")
+            .args(options)
+            .output()
+            .expect("openssl runs");
+        assert!(made.status.success());
+        made.stdout
     }
 
     #[test]
@@ -272,30 +298,25 @@ mod tests {
             other => panic!("taken: {other:?}"),
         };
         assert!(refused(b"not a key").contains("not a private key"));
-        let rsa = openssl::rsa::Rsa::generate(3072).expect("a key");
-        let pem = openssl::pkey::PKey::from_rsa(rsa)
+        let pem = PrivateKey::generate(Kind::Rsa(RsaBits::B3072))
             .expect("a key")
-            .private_key_to_pem_pkcs8()
+            .pem()
             .expect("written");
-        assert!(refused(&pem).contains("RSA-3072"));
-        let group = openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::X9_62_PRIME256V1)
-            .expect("P-256");
-        let ec = openssl::ec::EcKey::generate(&group).expect("a key");
-        let pem = openssl::pkey::PKey::from_ec_key(ec)
-            .expect("a key")
-            .private_key_to_pem_pkcs8()
-            .expect("written");
+        assert!(refused(pem.expose_secret().as_bytes()).contains("RSA-3072"));
+        let pem = made_by_openssl(&["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"]);
         assert!(refused(&pem).contains("not an RSA key"));
         // RSA-2048 with the exponent 3, which a TPM may refuse to load.
-        let three = openssl::bn::BigNum::from_u32(3).expect("three");
-        let rsa = openssl::rsa::Rsa::generate_with_e(KEY_BITS, &three).expect("a key");
-        let pem = openssl::pkey::PKey::from_rsa(rsa)
-            .expect("a key")
-            .private_key_to_pem_pkcs8()
-            .expect("written");
+        let pem = made_by_openssl(&[
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+            "-pkeyopt",
+            "rsa_keygen_pubexp:3",
+        ]);
         let why = refused(&pem);
         assert!(
-            why.contains("its exponent is 3") && why.contains("65537"),
+            why.contains("its exponent is 0x03") && why.contains("65537"),
             "{why}"
         );
     }

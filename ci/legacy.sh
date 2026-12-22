@@ -1906,10 +1906,15 @@ check_dependency_direction() {
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
         # nothing of this project but atomos-error, the leaf whose one form
-        # it says an OpenSSL error in (§5d rule 39) -- atomos-init stays free
-        # of OpenSSL -- and atomos-secret, whose box every secret it makes,
-        # takes or hands back is held in.
-        "atomos-cryptography: atomos-error atomos-secret"
+        # it says an OpenSSL error in (§5d rule 39), atomos-secret, whose box
+        # every secret it makes, takes or hands back is held in, and
+        # atomos-openssl, the binding -- atomos-init stays free of OpenSSL.
+        # The binding is rust-openssl adopted, the unsafe exception crate
+        # whose module is every call into OpenSSL (§3, decision 0261): a
+        # leaf, which atomos-cryptography alone depends on (the contract
+        # stage's cryptography audit holds that no other member does).
+        "atomos-cryptography: atomos-error atomos-openssl atomos-secret"
+        "atomos-openssl:"
         # A secret in memory, the one way (decision 0156, amended
         # 2026-12-22): the box every crate holds its secrets in, and the one
         # reader of a credential systemd hands a service. A leaf, on nothing

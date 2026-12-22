@@ -13,7 +13,7 @@ pub struct Malformed;
 /// `bytes` in standard base64, padded, on one line.
 #[must_use]
 pub fn encode(bytes: &[u8]) -> String {
-    openssl::base64::encode_block(bytes)
+    atomos_openssl::base64::encode_block(bytes)
 }
 
 /// The bytes `text` writes in standard base64, padded. OpenSSL's reader
@@ -24,7 +24,7 @@ pub fn encode(bytes: &[u8]) -> String {
 ///
 /// [`Malformed`], where OpenSSL reads no base64 in it.
 pub fn decode(text: &str) -> Result<Vec<u8>, Malformed> {
-    openssl::base64::decode_block(text).map_err(|_| Malformed)
+    atomos_openssl::base64::decode_block(text).map_err(|_| Malformed)
 }
 
 /// [`decode`], for a secret: the bytes in [`atomos_secret::Bytes`], and the copy

@@ -35,10 +35,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod age;
 pub mod base64;
+pub mod certificate;
 pub mod chap;
 pub mod derive;
 pub mod digest;
+pub mod kem;
+pub mod key;
 pub mod mac;
 pub mod password;
 pub mod policy;
@@ -49,16 +53,44 @@ pub mod secret_service;
 pub mod ssh;
 pub mod tls;
 
-/// What OpenSSL said when it refused, as its words: the one form an error
-/// of the library's leaves this crate in, so that no crate holds an
-/// OpenSSL object it could call.
+/// What OpenSSL said when it refused, as its words -- or what this crate
+/// refused before asking it, as the policy's: the one form an error of the
+/// library's leaves this crate in, so that no crate holds an OpenSSL object
+/// it could call.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub struct Refused(openssl::error::ErrorStack);
+pub struct Refused(Said);
 
-impl From<openssl::error::ErrorStack> for Refused {
-    fn from(stack: openssl::error::ErrorStack) -> Self {
-        Self(stack)
+/// Who refused, and in whose words.
+#[derive(Debug)]
+enum Said {
+    /// OpenSSL, its error queue as it said it.
+    Library(atomos_openssl::error::ErrorStack),
+    /// This crate, by the policy, before any call: a key of a kind it does
+    /// not name, a key of another kind than an operation takes.
+    Policy(&'static str),
+}
+
+impl std::fmt::Display for Said {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Library(stack) => stack.fmt(formatter),
+            Self::Policy(words) => formatter.write_str(words),
+        }
+    }
+}
+
+impl Refused {
+    /// A refusal of this crate's own, in `words`: what the policy does not
+    /// allow, said before OpenSSL is asked.
+    pub(crate) fn policy(words: &'static str) -> Self {
+        Self(Said::Policy(words))
+    }
+}
+
+impl From<atomos_openssl::error::ErrorStack> for Refused {
+    fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
+        Self(Said::Library(stack))
     }
 }
 
@@ -68,11 +100,22 @@ mod tests {
 
     #[test]
     fn a_library_error_says_what_openssl_said_and_nothing_else() {
-        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
+        let stack =
+            atomos_openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
         let words = stack.to_string();
         assert_ne!(words, "");
         let error = Refused::from(stack);
         assert_eq!(error.to_string(), words);
+        assert!(std::error::Error::source(&error).is_none());
+    }
+
+    #[test]
+    fn a_refusal_of_the_policy_says_its_own_words_and_nothing_else() {
+        let error = Refused::policy("a key of a kind the policy does not name");
+        assert_eq!(
+            error.to_string(),
+            "a key of a kind the policy does not name"
+        );
         assert!(std::error::Error::source(&error).is_none());
     }
 }

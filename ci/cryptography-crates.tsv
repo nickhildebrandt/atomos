@@ -9,10 +9,7 @@
 # unlisted one, whatever its name, and a row that names no package.
 #
 # crate	kind	why
-openssl	policy	Debian's OpenSSL, the one implementation of atomos's cryptography (Q-204, decision 0040)
-openssl-sys	policy	the binding's C declarations, linking libssl3t64
-openssl-macros	policy	the binding's own macros
-foreign-types	policy	the binding's ownership of OpenSSL's objects
+atomos-openssl	policy	OpenSSL 3.5 through rust-openssl adopted, the one implementation of atomos's cryptography (Q-204, decisions 0040 and 0261): atomos-cryptography alone depends on it
 zeroize	memory	memory wiped when a secret goes: what atomos-secret's SecretBox is built on (decision 0156)
 getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases
 fastrand	non-security	tempfile's names
