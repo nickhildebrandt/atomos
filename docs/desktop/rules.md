@@ -368,7 +368,7 @@ Model-View-ViewModel.)*
   another crate's, so only the macros `ci/gtk-macros.tsv` names are
   written, each by its path (`glib::clone!`, never an imported `clone!`).
   A new one is a decision: a line there with its reason. The `unsafe`
-  stage holds every source to the list (`ci/gtk-macros.py`); the
+  stage holds every source to the list (`atomos-conformance`'s rule R6.5); the
   expansions' `unsafe` is counted again at each gtk-rs upgrade.
 
 ## 7. Actions and keys

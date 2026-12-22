@@ -13,10 +13,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "§8";
+const PARAGRAPH: &str = "\u{a7}8 index ids";
 
 /// An index: its path, the heading its ids are read up to, and what an id
 /// of it looks like.
@@ -139,6 +139,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "every id of an index names one row",
+    // Positive (decision 0279): each id of an index names one row.
+    class: Class::Positive,
+    set: Set::Lint,
     places: PLACES,
     check,
     breakers: &[

@@ -67,11 +67,17 @@ nothing, the same on every run with the same request on the same machine.
 A stage not yet written in Rust is one job, `bash ci/legacy.sh <stage>`,
 the shell script's stage as it always ran; the stages move into Rust slice
 by slice (roadmap M0.79 to M0.89), each shown to find what the script found
-before the script's part is deleted. Beside them run the driver's own jobs:
-the lint stage's rules, read from the index in the driver's process; the
-docbuild stage's doc tests, `cargo test --locked --doc --workspace`, a cargo
-the driver starts itself; and the replay stage's one job, which builds the
-fuzz targets and replays their corpora (below).
+before the script's part is deleted. Beside them run the driver's own jobs.
+Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
+the commit messages and the languages a change drops
+(`atomos_conformance::commits`, read with git), `format/rustfmt` is
+`cargo fmt --all -- --check`, `lint/rules`, `unsafe/rules` and `docs/rules`
+hold the index to the repository's rules, each stage its own set of them,
+`secrets/scan` reads the scope's files and every version its commits wrote,
+and `docs/style` runs Vale over the manual. The docbuild stage's doc tests,
+`cargo test --locked --doc --workspace`, are a cargo the driver starts
+itself; and the replay stage's one job builds the fuzz targets and replays
+their corpora (below).
 
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
@@ -109,8 +115,9 @@ test that asks the machine's systemd or polkit as an unprivileged user is
 refused at once rather than putting polkit's password prompt on the
 desktop. It is set in one place, the job environment the driver builds,
 which every program a job starts for its work is started with -- a stage
-of `ci/legacy.sh`, cargo, the fuzz targets the replay runs; the Git a job
-of the driver's own process reads the index with is the driver's. A test of the driver stands
+of `ci/legacy.sh`, cargo (rustfmt among it), the fuzz targets the replay
+runs; the Git, Vale and sha256sum a job of the driver's own process starts
+are the driver's, and ask no bus. A test of the driver stands
 in a listening system bus and holds that a job never reaches it. contract, clippy,
 docbuild, affected, mechanism, flakes, effect and package build in cargo's
 target directory; coverage, replay (`fuzz/target`), fuzz (`fuzz/target-afl`)

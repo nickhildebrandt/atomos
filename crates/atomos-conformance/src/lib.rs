@@ -4,7 +4,8 @@
 //! (decision 0200).
 //!
 //! A rule is a value ([`Rule`]): the paragraph of CONTRIBUTING.md it holds,
-//! the places it reads, the function that reads them, and its cases -- the
+//! its class (decision 0279) and its stage's set, the places it reads, the
+//! function that reads them, and its cases -- the
 //! breakers, trees that break the rule and that the rule must find, and the
 //! passers, trees that keep it and that it must pass. [`RULES`] is every
 //! rule; a test of this crate fails a rule without a breaker, a breaker it
@@ -21,6 +22,20 @@
 //!
 //! The rules so far:
 //!
+//! - **§3**, `unsafe` only in the five exceptions' `raw` modules (§15.1):
+//!   each use under a `// SAFETY:` comment, the lint lifted exactly once on
+//!   each module, every other crate root forbidding it and the exceptions'
+//!   denying it (Q-004) ([`unsafety`](self)).
+//! - **§5d rule 24**, a derive's order: std's traits in std's order, then
+//!   serde's, then any other crate's by name, then the error derive
+//!   ([`order::DERIVES`]).
+//! - **§5d rule 25**, a scope's imports: one run of four groups -- std;
+//!   external and workspace crates; crate, super and what the file
+//!   declares; re-exports -- a blank line between two groups and none
+//!   within one ([`order::IMPORTS`]); [`order::fixed`] mends both.
+//! - **R6.5** of the desktop's rulebook, the gtk-rs macros an allow-list:
+//!   only those `ci/gtk-macros.tsv` names are written, each by its path
+//!   ([`gtk`](self)).
 //! - **§5d.48**, no secret printed: outside the tests, no type that derives
 //!   `Debug` has a field named as a secret that holds it as plain text or
 //!   bytes ([`secrets`](self));
@@ -29,7 +44,7 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
-//! - **§8**, an index's id names one row: no two rows of the questions,
+//! - **§8 index ids**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
@@ -38,18 +53,47 @@
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
-//!   one but `atomos_ci::process`, the exception's one module
-//!   ([`programs`](self)).
+//!   one but `atomos_ci::process`, the exception's one module; and their
+//!   tests make a program's command only through `atomos_testkit::run`
+//!   (§7, as Clippy holds the workspace) ([`programs`](self)).
+//! - **§8**, every internal link, anchor, reference and reference definition
+//!   of every page resolves ([`documents`]).
+//! - **§6a**, every entry of the warnings' catalogue has its page, listed in
+//!   the index, and is raised; every page is an entry's.
+//! - **Q-355**, the API Standard's table of rules has its form; **§12g**, the
+//!   database standards' tables have theirs.
+//! - **§8 module pages**, every module has its page, with the nine sections,
+//!   linked from the index.
+//! - **§12e**, every module page in scope says how it is cut to atomos: its
+//!   sources, its measurement and the day it was checked; the days since are
+//!   the driver's to count ([`documents::due_again`]).
+//!
+//! Beside the rules, two checks the driver calls itself, being no rule over
+//! one tree:
+//!
+//! - [`commits`], the `commit` stage's judgement of a commit, which reads
+//!   no tree but what git says of the commit (§9, and the desktop's
+//!   rulebook, R9.5): its message a Conventional Commit that credits no
+//!   model and mentions no AI authorship, and the languages its change takes
+//!   out of an app's `po/LINGUAS` named in its trailers;
+//! - [`secret_scan`], the `secrets` stage's scan, which reads every version
+//!   of a file the history since the base wrote, as well as the tree.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod commits;
+pub mod documents;
+mod gtk;
 mod ids;
 mod markers;
 mod motion;
+pub mod order;
 mod programs;
+pub mod secret_scan;
 mod secrets;
 pub mod syntax;
+mod unsafety;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -76,6 +120,12 @@ impl Tree {
         self.files.insert(path.into(), bytes.into());
     }
 
+    /// The bytes of the file at `path`, where the tree holds one there.
+    #[must_use]
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
     /// A symbolic link at `path` put in the tree.
     pub fn insert_link(&mut self, path: impl Into<String>) {
         self.links.insert(path.into());
@@ -91,7 +141,8 @@ impl Tree {
     }
 
     /// Every file under one of `places` -- a path from the root ending in
-    /// `/` for a directory, or a file's own -- in the order of their paths.
+    /// `/` for a directory, or a file's own; the empty place is every file
+    /// -- in the order of their paths.
     pub fn under<'a>(&'a self, places: &'a [&'a str]) -> impl Iterator<Item = (&'a str, &'a [u8])> {
         self.files
             .iter()
@@ -164,13 +215,51 @@ impl Case {
     }
 }
 
+/// What kind of check a rule is (decision 0279's classes, measurement
+/// 0182's classification): the five a check may be. A scan for a
+/// forbidden text, or a guard against one incident's symptom, is no class
+/// a rule can declare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Class {
+    /// It states what the thing is, against an oracle: a table matched to
+    /// the tree, a property over every input.
+    Positive,
+    /// It tests the construction that makes the wrong state impossible.
+    Construction,
+    /// It is a property over the inventory of the tests.
+    TestRegistry,
+    /// It holds a measured quantity to a bound.
+    Budget,
+    /// It holds an absence that is the security property itself.
+    Security,
+}
+
+impl Class {
+    /// The class's letter, as decision 0279 writes it.
+    #[must_use]
+    pub fn letter(self) -> char {
+        match self {
+            Self::Positive => 'P',
+            Self::Construction => 'C',
+            Self::TestRegistry => 'T',
+            Self::Budget => 'B',
+            Self::Security => 'S',
+        }
+    }
+}
+
 /// A rule of the repository.
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
-    /// The paragraph of CONTRIBUTING.md it holds, which names it: `§15.15`.
+    /// The paragraph of CONTRIBUTING.md it holds, or the rulebook's rule,
+    /// which names it: `§15.15`, `R6.5`.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
+    /// What kind of check it is.
+    pub class: Class,
+    /// The stage whose set it is of: the stage runs it, and no other.
+    pub set: Set,
     /// The places it reads, as [`Tree::under`] takes them: the driver
     /// reads these from the index, and no more. The empty place is every
     /// file of the tree.
@@ -183,14 +272,50 @@ pub struct Rule {
     pub passers: &'static [Case],
 }
 
-/// Every rule, in the order of their paragraphs.
+/// A stage's set of the rules: each rule names its set, so that one list,
+/// [`RULES`], is both what the registry tests and what the stages run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Set {
+    /// The `lint` stage's: the order rules, the one place that starts a
+    /// program, no secret printed, the desktop's one motion, no
+    /// conflict's marker and an index's id naming one row.
+    Lint,
+    /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
+    /// macros the desktop's rulebook allows.
+    Unsafe,
+    /// The `docs` stage's: the documentation's structure.
+    Docs,
+}
+
+/// Every rule, each of one stage's set: the one list, whose sets [`of`]
+/// takes.
 pub const RULES: &[Rule] = &[
+    order::DERIVES,
+    order::IMPORTS,
+    programs::RULE,
     secrets::PRINTED,
     motion::RULE,
-    ids::RULE,
     markers::RULE,
-    programs::RULE,
+    ids::RULE,
+    unsafety::RULE,
+    gtk::RULE,
+    documents::LINKS,
+    documents::CATALOGUE,
+    documents::API_STANDARD,
+    documents::DATABASE_STANDARDS,
+    documents::MODULE_PAGES,
+    documents::CUT_TO_ATOMOS,
 ];
+
+/// The rules of `set`, in the order of [`RULES`].
+#[must_use]
+pub fn of(set: Set) -> Vec<Rule> {
+    RULES
+        .iter()
+        .filter(|rule| rule.set == set)
+        .copied()
+        .collect()
+}
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose
@@ -246,7 +371,53 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Case, Finding, RULES, Rule, Tree};
+    use super::{Case, Class, Finding, RULES, Rule, Set, Tree};
+
+    /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
+    /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
+    /// the stages names them.
+    #[test]
+    fn each_stage_s_set_is_the_rules_that_name_it() {
+        // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
+        // table of the stages names them.
+        let paragraphs = |set| {
+            super::of(set)
+                .iter()
+                .map(|rule| rule.paragraph)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            paragraphs(Set::Lint),
+            [
+                "\u{a7}5d rule 24",
+                "\u{a7}5d rule 25",
+                "\u{a7}15.15",
+                "\u{a7}5d.48",
+                "\u{a7}5d.49",
+                "\u{a7}9",
+                "\u{a7}8 index ids"
+            ]
+        );
+        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
+        assert_eq!(
+            paragraphs(Set::Docs),
+            [
+                "\u{a7}8",
+                "\u{a7}6a",
+                "Q-355",
+                "\u{a7}12g",
+                "\u{a7}8 module pages",
+                "\u{a7}12e"
+            ]
+        );
+        // Every rule the registry holds is run by one stage: the sets
+        // together are the list, each rule once.
+        let run: usize = [Set::Lint, Set::Unsafe, Set::Docs]
+            .into_iter()
+            .map(|set| super::of(set).len())
+            .sum();
+        assert_eq!(run, RULES.len());
+    }
 
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
@@ -302,15 +473,17 @@ mod tests {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: "§0",
+                rule: "\u{a7}0",
                 message: "a file".to_owned(),
             })
             .collect()
     }
 
     const EVERY_FILE: Rule = Rule {
-        paragraph: "§0",
+        paragraph: "\u{a7}0",
         holds: "no file under ours/",
+        class: Class::Positive,
+        set: Set::Lint,
         places: &["ours/", "also/"],
         check: every_file,
         breakers: &[Case {
@@ -342,7 +515,13 @@ mod tests {
         );
         let found = super::check(&[EVERY_FILE, EVERY_FILE], &tree);
         let said: Vec<String> = found.iter().map(ToString::to_string).collect();
-        assert_eq!(said, ["ours/a:0:0: a file (§0)", "ours/b:0:0: a file (§0)"]);
+        assert_eq!(
+            said,
+            [
+                "ours/a:0:0: a file (\u{a7}0)",
+                "ours/b:0:0: a file (\u{a7}0)"
+            ]
+        );
         assert_eq!(super::places(&[EVERY_FILE, EVERY_FILE]), ["also/", "ours/"]);
         assert_eq!(EVERY_FILE.holds, "no file under ours/");
         assert_eq!(
@@ -358,8 +537,10 @@ mod tests {
 
     /// A rule that cannot hold: it panics.
     const PANICKING: Rule = Rule {
-        paragraph: "§0",
+        paragraph: "\u{a7}0",
         holds: "nothing",
+        class: Class::Security,
+        set: Set::Docs,
         places: &["ours/"],
         check: |_| panic!("the rule's own"),
         breakers: &[],
@@ -371,6 +552,23 @@ mod tests {
         let panicked = std::panic::catch_unwind(|| super::check(&[PANICKING], &Tree::new()));
         let panic = panicked.expect_err("it panicked");
         assert_eq!(panic.downcast_ref::<&str>(), Some(&"the rule's own"));
+    }
+
+    /// Verifies: REQ-CI-24. Technique: exhaustive. Oracle: specification.
+    /// Decision 0279's form: a rule's class said by one letter of its own, its
+    /// initial.
+    #[test]
+    fn each_class_has_its_own_letter() {
+        let letters: Vec<char> = [
+            Class::Positive,
+            Class::Construction,
+            Class::TestRegistry,
+            Class::Budget,
+            Class::Security,
+        ]
+        .map(Class::letter)
+        .to_vec();
+        assert_eq!(letters, ['P', 'C', 'T', 'B', 'S']);
     }
 
     #[test]
@@ -392,8 +590,18 @@ mod tests {
             let mut tree = Tree::new();
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes);
+            tree.insert("docs/modules/any.md", text.as_bytes());
+            // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+            tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // A finding is in a file read, or names a place of the docs
+            // rules this tree does not hold (D8).
             for finding in super::check(RULES, &tree) {
-                prop_assert!(finding.path.starts_with("crates/atomos-ci/src/"));
+                prop_assert!(
+                    finding.path.starts_with("crates/")
+                        || finding.path.starts_with("docs/"),
+                    "{}",
+                    finding
+                );
             }
         }
     }

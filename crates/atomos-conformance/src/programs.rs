@@ -26,6 +26,16 @@
 //! crates the rule reads, of a path a macro makes, or of a module's path
 //! under an inline module.
 //!
+//! The tests of the four crates are held to the testkit's one way (§7, the
+//! rule Clippy holds the whole workspace to by `disallowed-methods`, read
+//! here in stage 1 as well): a test makes a program's command through
+//! `atomos_testkit::run::command` or `run::cleared`, which give it no bus
+//! of the machine's, never by `std::process::Command::new`, which passes the
+//! test's environment on -- in a file of `tests/`, `benches/` or
+//! `examples/`, in a test module or test function of a file under `src/`,
+//! and in the one module's tests. Everything else a test may do with a
+//! command the testkit made -- `CommandExt` among it -- is its own.
+//!
 //! What it cannot see, said: a program started by a function of another
 //! crate that does it for the caller -- the crates' dependencies are held
 //! by the `deps` stage and review, not by a reading of their names.
@@ -35,10 +45,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "§15.15";
+const PARAGRAPH: &str = "\u{a7}15.15";
 
 /// The crates the exception is about.
 const PLACES: &[&str] = &[
@@ -99,10 +109,27 @@ fn starts(full: &[String]) -> bool {
             && full.last().is_some_and(|last| is_starter(last)))
 }
 
+/// Whether the path `full` makes a command of the standard library's:
+/// `Command::new` after a `process`.
+fn makes(full: &[String]) -> bool {
+    full.windows(3)
+        .any(|three| three[0] == "process" && three[1] == "Command" && three[2] == "new")
+}
+
+/// What a finding says of a path `named` in a test that makes a command
+/// with the test's environment.
+fn making(named: &str) -> String {
+    format!(
+        "names {named} in a test, which passes the test's environment on, the machine's buses \
+         among it; a test makes a program's command through atomos_testkit::run::command \
+         (\u{a7}7): ask it"
+    )
+}
+
 /// What a finding says of a path `named` that starts a program.
 fn starting(named: &str) -> String {
     format!(
-        "names {named}, which starts a program; only atomos_ci::process starts one (§3, §15.15): \
+        "names {named}, which starts a program; only atomos_ci::process starts one (\u{a7}3, \u{a7}15.15): \
          ask it"
     )
 }
@@ -110,7 +137,12 @@ fn starting(named: &str) -> String {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
-    holds: "in the workspace's own tasks, only atomos_ci::process starts a program",
+    holds: "in the workspace's own tasks, only atomos_ci::process starts a program, and a \
+            test makes a program's command only through atomos_testkit::run",
+    // A security invariant (measurement 0182): no unaudited way to start a
+    // program, the property of §3 itself.
+    class: Class::Security,
+    set: Set::Lint,
     places: PLACES,
     check,
     breakers: &[
@@ -415,6 +447,39 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "a test of the crate's tests making std's command",
+            files: &[(
+                "crates/atomos-ci/tests/run.rs",
+                "use std::process::Command;\nfn f() { Command::new(\"git\"); }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test module making std's command",
+            files: &[(
+                "crates/atomos-ci/src/plan.rs",
+                "#[cfg(test)]\nmod tests { #[test] fn f() { std::process::Command::new(\"git\"); } }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test function outside a test module making std's command",
+            files: &[(
+                "crates/atomos-ci/src/plan.rs",
+                "#[test]\nfn f() { std::process::Command::new(\"git\"); }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test of the one module making std's command in a macro's tokens",
+            files: &[(
+                THE_MODULE,
+                "#[cfg(test)]\nmod tests {\n    use std::process::*;\n    \
+                 #[test] fn f() { run!(Command::new(\"git\")); }\n}",
+            )],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -426,25 +491,21 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a test of the crate",
+            name: "a test of the crate through the testkit",
             files: &[
                 (
                     "crates/atomos-ci/src/plan.rs",
-                    "#[cfg(test)]\nmod tests { #[test] fn f() { std::process::Command::new(\"git\"); } }",
+                    "#[cfg(test)]\nmod tests {\n    use std::process::Command;\n    \
+                     use std::os::unix::process::CommandExt as _;\n    \
+                     #[test] fn f() { let mut c: Command = atomos_testkit::run::command(\"git\"); \
+                     c.process_group(0); }\n}",
                 ),
                 (
                     "crates/atomos-ci/tests/run.rs",
-                    "use std::process::Command;\nfn f() { Command::new(\"git\"); }",
+                    "use atomos_testkit::run;\nfn f() { run::cleared(\"git\"); \
+                     atomos_ci::process::Program::new(\"git\"); }",
                 ),
             ],
-            links: &[],
-        },
-        Case {
-            name: "a test function outside a test module",
-            files: &[(
-                "crates/atomos-ci/src/plan.rs",
-                "#[test]\nfn f() { std::process::Command::new(\"git\"); }",
-            )],
             links: &[],
         },
         Case {
@@ -540,39 +601,71 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .filter(|path| *path != THE_MODULE && is_production(path))
         .collect();
     for (path, bytes) in tree.under(PLACES) {
-        if path == THE_MODULE || !is_production(path) {
+        let product = is_production(path);
+        let tested = !product && is_test_file(path);
+        if !product && !tested {
             continue;
         }
         match syntax::read(path, bytes, PARAGRAPH) {
             Err(finding) => findings.push(finding),
             Ok(file) => {
-                let mut reader = Reader {
-                    file: path,
-                    readable: &readable,
-                    inline: 0,
-                    aliases: BTreeMap::new(),
-                    glob: false,
-                    foreign_glob: false,
-                    places: Vec::new(),
-                };
-                reader.imports(&file.items);
-                reader.visit_file(&file);
-                findings.extend(
-                    reader
-                        .places
-                        .into_iter()
-                        .map(|(line, column, message)| Finding {
+                let mut readings = vec![Reading::Tests { whole: tested }];
+                if product && path != THE_MODULE {
+                    readings.insert(0, Reading::Product);
+                }
+                for reading in readings {
+                    let mut reader = Reader {
+                        file: path,
+                        readable: &readable,
+                        reading,
+                        within: 0,
+                        inline: 0,
+                        aliases: BTreeMap::new(),
+                        glob: false,
+                        foreign_glob: false,
+                        places: Vec::new(),
+                    };
+                    reader.imports(&file.items);
+                    reader.visit_file(&file);
+                    findings.extend(reader.places.into_iter().map(|(line, column, message)| {
+                        Finding {
                             path: path.to_owned(),
                             line,
                             column,
                             rule: PARAGRAPH,
                             message,
-                        }),
-                );
+                        }
+                    }));
+                }
             }
         }
     }
     findings
+}
+
+/// Whether `path` is Rust of a crate's tests: a file of its `tests/`,
+/// `benches/` or `examples/`.
+fn is_test_file(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "rs")
+        && ["tests/", "benches/", "examples/"]
+            .iter()
+            .any(|tests| within_crate(path).starts_with(tests))
+}
+
+/// What a file is read for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// The crates' own code, outside the tests: every way to start a
+    /// program (§15.15).
+    Product,
+    /// The tests' code -- the whole file where `whole`, its test items
+    /// otherwise: a command made other than by the testkit (§7).
+    Tests {
+        /// Whether the whole file is a test's.
+        whole: bool,
+    },
 }
 
 /// Where `target`, a path written in the file at `file`, leads from its
@@ -603,6 +696,10 @@ struct Reader<'a> {
     /// The files the rule reads, which a module or an `include!` may be
     /// taken from.
     readable: &'a BTreeSet<&'a str>,
+    /// What the file is read for.
+    reading: Reading,
+    /// How many test items the visit is in.
+    within: usize,
     /// How many inline modules the visit is in.
     inline: usize,
     /// Each name an import binds, and the path it stands for.
@@ -617,21 +714,21 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    /// The imports of `items` and of the modules among them, outside the
-    /// tests.
+    /// The imports of `items` and of the modules among them: outside the
+    /// tests for the product's reading, all of them for the tests'.
     fn imports(&mut self, items: &[syn::Item]) {
         for item in items {
             match item {
-                syn::Item::Use(import) if !is_test(&import.attrs) => {
+                syn::Item::Use(import) if self.reads(&import.attrs) => {
                     self.import(&import.tree, &mut Vec::new());
                 }
-                syn::Item::ExternCrate(external) if !is_test(&external.attrs) => {
+                syn::Item::ExternCrate(external) if self.reads(&external.attrs) => {
                     if let Some((_, alias)) = &external.rename {
                         self.aliases
                             .insert(alias.to_string(), vec![external.ident.to_string()]);
                     }
                 }
-                syn::Item::Mod(module) if !is_test(&module.attrs) => {
+                syn::Item::Mod(module) if self.reads(&module.attrs) => {
                     if let Some((_, items)) = &module.content {
                         self.imports(items);
                     }
@@ -676,6 +773,12 @@ impl Reader<'_> {
         }
     }
 
+    /// Whether an item of `attributes` is read: every one for the tests'
+    /// reading, the product's own for the product's.
+    fn reads(&self, attributes: &[syn::Attribute]) -> bool {
+        self.reading != Reading::Product || !is_test(attributes)
+    }
+
     /// `segments` with its first resolved through the imports, as far as
     /// they go.
     fn resolved(&self, segments: &[String]) -> Vec<String> {
@@ -706,10 +809,23 @@ impl Reader<'_> {
         self.places.push((line, column, message));
     }
 
-    /// A path at `span` naming `segments`, noted where it starts a program.
+    /// A path at `span` naming `segments`, noted where it starts a program
+    /// -- in a test, where it makes std's command.
     fn note(&mut self, segments: &[String], span: proc_macro2::Span) {
-        if let Some(named) = self.starter(segments) {
-            self.found(span, starting(&named));
+        match self.reading {
+            Reading::Product => {
+                if let Some(named) = self.starter(segments) {
+                    self.found(span, starting(&named));
+                }
+            }
+            Reading::Tests { whole } => {
+                let full = self.resolved(segments);
+                let globbed =
+                    self.glob && full.starts_with(&["Command".to_owned(), "new".to_owned()]);
+                if (whole || self.within > 0) && (makes(&full) || globbed) {
+                    self.found(span, making(&full.join("::")));
+                }
+            }
         }
     }
 
@@ -717,6 +833,9 @@ impl Reader<'_> {
     /// with `how`, noted unless it is a file the rule reads itself: `None`
     /// for a path the rule cannot follow.
     fn follow(&mut self, how: &str, target: Option<String>, span: proc_macro2::Span) {
+        if self.reading != Reading::Product {
+            return;
+        }
         let message = match target {
             Some(target)
                 if joined(self.file, &target)
@@ -745,11 +864,13 @@ impl Reader<'_> {
         let ended = std::mem::take(run);
         if !variable {
             self.note(&ended, span);
-        } else if ended.iter().skip(1).any(|segment| {
-            segment == "Command"
-                || segment == "CommandExt"
-                || (segment != "clone" && is_starter(segment))
-        }) {
+        } else if self.reading == Reading::Product
+            && ended.iter().skip(1).any(|segment| {
+                segment == "Command"
+                    || segment == "CommandExt"
+                    || (segment != "clone" && is_starter(segment))
+            })
+        {
             self.found(span, starting(&format!("${}", ended.join("::"))));
         }
     }
@@ -759,6 +880,9 @@ impl Reader<'_> {
     /// process module's: what it names is assembled where the macro is
     /// used, and the rule cannot read it.
     fn assembled(&mut self, run: &[String], span: proc_macro2::Span) {
+        if self.reading != Reading::Product {
+            return;
+        }
         let full = self.resolved(run);
         let rooted = full
             .first()
@@ -827,6 +951,20 @@ impl Reader<'_> {
     }
 }
 
+impl Reader<'_> {
+    /// An item of `attributes` visited by `visit` where it is read, a test
+    /// item counted as one while it is.
+    fn entered(&mut self, attributes: &[syn::Attribute], visit: impl FnOnce(&mut Self)) {
+        let test = is_test(attributes);
+        if self.reading == Reading::Product && test {
+            return;
+        }
+        self.within += usize::from(test);
+        visit(self);
+        self.within -= usize::from(test);
+    }
+}
+
 /// The text of a string literal `expression` is, if it is one.
 fn literal(expression: &syn::Expr) -> Option<String> {
     match expression {
@@ -853,18 +991,19 @@ impl<'ast> Visit<'ast> for Reader<'_> {
             syn::Item::Macro(item) => &item.attrs,
             _ => return syn::visit::visit_item(self, item),
         };
-        if !is_test(attributes) {
-            syn::visit::visit_item(self, item);
-        }
+        self.entered(attributes, |reader| syn::visit::visit_item(reader, item));
     }
 
     fn visit_impl_item_fn(&mut self, function: &'ast syn::ImplItemFn) {
-        if !is_test(&function.attrs) {
-            syn::visit::visit_impl_item_fn(self, function);
-        }
+        self.entered(&function.attrs, |reader| {
+            syn::visit::visit_impl_item_fn(reader, function);
+        });
     }
 
     fn visit_item_use(&mut self, import: &'ast syn::ItemUse) {
+        if self.reading != Reading::Product {
+            return;
+        }
         let mut paths = Vec::new();
         flattened(&import.tree, &mut Vec::new(), &mut paths);
         for path in paths {
@@ -985,9 +1124,9 @@ mod tests {
             said,
             [
                 "crates/atomos-xtask/src/main.rs:1:5: names std::process::Command, which starts a \
-                 program; only atomos_ci::process starts one (§3, §15.15): ask it (§15.15)",
+                 program; only atomos_ci::process starts one (\u{a7}3, \u{a7}15.15): ask it (\u{a7}15.15)",
                 "crates/atomos-xtask/src/main.rs:2:10: names std::process::Command::new, which \
-                 starts a program; only atomos_ci::process starts one (§3, §15.15): ask it (§15.15)",
+                 starts a program; only atomos_ci::process starts one (\u{a7}3, \u{a7}15.15): ask it (\u{a7}15.15)",
             ]
         );
     }
@@ -1012,9 +1151,10 @@ mod tests {
             .iter()
             .map(|finding| (finding.line, finding.column))
             .collect();
-        // `use libc::fork` where `libc` starts, and the path from its
-        // leading colons: neither test function nor test impl.
-        assert_eq!(found, [(13, 18), (14, 10)]);
+        // The product's: `use libc::fork` where `libc` starts, and the
+        // path from its leading colons. Then the tests': the test function's
+        // command and the test impl's, each where its path starts.
+        assert_eq!(found, [(13, 18), (14, 10), (11, 60), (12, 32)]);
     }
 
     #[test]
@@ -1125,6 +1265,22 @@ mod tests {
             "names $p::Command::new,",
         ),
         ("exec after a macro's variable", "names $c::process::execv,"),
+        (
+            "a test of the crate's tests making std's command",
+            "names std::process::Command::new in a test,",
+        ),
+        (
+            "a test module making std's command",
+            "names std::process::Command::new in a test,",
+        ),
+        (
+            "a test function outside a test module making std's command",
+            "names std::process::Command::new in a test,",
+        ),
+        (
+            "a test of the one module making std's command in a macro's tokens",
+            "names Command::new in a test,",
+        ),
     ];
 
     #[test]

@@ -95,6 +95,32 @@ pub fn index(root: &Path, places: &[&str]) -> Result<Tree, Error> {
     })
 }
 
+/// The files of `places` in the tree `revision` names, read as [`index`]
+/// reads the index's: the tree that commit holds. The empty place is every
+/// file.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn committed(root: &Path, revision: &str, places: &[&str]) -> Result<Tree, Error> {
+    let mut arguments = vec![
+        "ls-tree",
+        "-r",
+        "-z",
+        "--full-tree",
+        "--format=%(objectmode) %(objectname) 0%x09%(path)",
+        revision,
+        "--",
+    ];
+    if !places.contains(&"") {
+        arguments.extend(places);
+    }
+    let listed = asked(root, &arguments, None)?;
+    tree_of(&listed, &|objects| {
+        asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
+    })
+}
+
 /// The regular files of the tree `revision` names, or of the index where
 /// it names none: each file's object and path, in the order of their paths.
 ///
@@ -154,7 +180,7 @@ pub fn objects(root: &Path, objects: &[String]) -> Result<Vec<Vec<u8>>, Error> {
 /// # Errors
 ///
 /// An answer out of its form, or of another number of objects.
-fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error> {
+pub(crate) fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error> {
     let malformed = |source| Error::Malformed {
         asked: "git cat-file --batch".to_owned(),
         source,
@@ -259,6 +285,14 @@ pub fn linked(listed: &[u8]) -> Result<Vec<String>, Malformed> {
         .collect())
 }
 
+/// The paths of Git's answer `said`, each ended by a NUL (`-z`).
+pub(crate) fn names(said: &[u8]) -> Vec<String> {
+    said.split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect()
+}
+
 /// Every merged entry of `git ls-files --stage -z`: its mode, object and
 /// path; an entry of a conflict's stages is none of the index's tree.
 fn entries(listed: &[u8]) -> Result<Vec<(String, String, String)>, Malformed> {
@@ -314,6 +348,36 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
         rest = &body[size + 1..];
     }
     Ok(objects)
+}
+
+/// The variable that names where a block's scope begins.
+pub const BASE: &str = "ATOMOS_AFFECTED_BASE";
+
+/// Where the change a run of the commit or feature tier judges begins
+/// (CONTRIBUTING §10), in the repository at `root`: `named` where it is
+/// given (`ATOMOS_AFFECTED_BASE`); on a branch ahead of develop, the commit
+/// the two parted at, so that a block's commits are judged as a whole; on
+/// develop itself, `HEAD` where the tree has changes, and otherwise `HEAD~1`,
+/// the last commit's change.
+///
+/// # Errors
+///
+/// Git could not say whether the tree has changes.
+pub fn base(root: &Path, named: Option<&str>) -> Result<String, Error> {
+    if let Some(named) = named.filter(|named| !named.is_empty()) {
+        return Ok(named.to_owned());
+    }
+    let line = |said: Vec<u8>| String::from_utf8_lossy(&said).trim().to_owned();
+    // No develop, or no HEAD: no branch to have parted from.
+    if let (Ok(parted), Ok(head)) = (
+        asked(root, &["merge-base", "HEAD", "develop"], None).map(line),
+        asked(root, &["rev-parse", "HEAD"], None).map(line),
+    ) && parted != head
+    {
+        return Ok(parted);
+    }
+    let changed = asked(root, &["status", "--porcelain"], None)?;
+    Ok(if changed.is_empty() { "HEAD~1" } else { "HEAD" }.to_owned())
 }
 
 #[cfg(test)]
@@ -507,6 +571,52 @@ mod tests {
             said.starts_with("git rev-parse --show-toplevel failed: "),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-CI-29. Technique: partition. Oracle: specification.
+    /// A commit's tree is read as that commit holds it -- never as the index
+    /// or the work tree holds it since -- every file for the empty place,
+    /// and only those under a place named otherwise.
+    #[test]
+    fn a_commit_s_tree_is_what_it_holds_under_the_places_named() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let git = |arguments: &[&str]| {
+            let said = atomos_testkit::run::Run::new("git")
+                .args([
+                    "-c",
+                    "user.name=the test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(arguments)
+                .current_dir(root)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_INDEX_FILE")
+                .output()
+                .expect("asked");
+            assert!(said.status.success(), "git {arguments:?}: {said:?}");
+        };
+        git(&["init", "-q"]);
+        std::fs::create_dir_all(root.join("crates/x/src")).expect("made");
+        std::fs::write(root.join("crates/x/src/lib.rs"), "committed").expect("written");
+        std::fs::write(root.join("other.rs"), "elsewhere").expect("written");
+        git(&["add", "."]);
+        git(&["commit", "-q", "--no-verify", "-m", "chore: the stack"]);
+        std::fs::write(root.join("crates/x/src/lib.rs"), "staged after").expect("written");
+        git(&["add", "."]);
+        let named = super::committed(root, "HEAD", &["crates/"]).expect("read");
+        assert_eq!(
+            named.under(&["crates/", "other.rs"]).collect::<Vec<_>>(),
+            [("crates/x/src/lib.rs", &b"committed"[..])]
+        );
+        assert_eq!(
+            super::committed(root, "HEAD", &[""]).expect("read").len(),
+            2
+        );
+        assert!(super::committed(root, "no-such-revision", &[""]).is_err());
     }
 
     proptest! {

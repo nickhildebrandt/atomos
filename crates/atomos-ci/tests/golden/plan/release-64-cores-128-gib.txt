@@ -2,22 +2,22 @@ a whole run of the release tier, its times kept under release
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
 21 jobs, started in this order as they fit:
-   1  commit/legacy        1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh commit
-   2  format/legacy        1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh format
-   3  lint/legacy          1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh lint
-   4  lint/rules           1 core, 0.50 GiB; the release tier runs it
+   1  commit/messages      1 core, 0.50 GiB; the release tier runs it
+                           the block's commit messages, read with git, in the driver
+   2  format/rustfmt       1 core, 0.50 GiB; the release tier runs it
+                           cargo fmt --all -- --check
+   3  lint/rules           1 core, 0.50 GiB; the release tier runs it
                            the repository's rules over the index, in the driver
-   5  unsafe/legacy        1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh unsafe
-   6  deps/legacy          1 core, 1 GiB; the release tier runs it
+   4  unsafe/rules         1 core, 0.50 GiB; the release tier runs it
+                           the repository's rules over the index, in the driver
+   5  deps/legacy          1 core, 1 GiB; the release tier runs it
                            bash ci/legacy.sh deps
-   7  secrets/legacy       1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh secrets
-   8  docs/legacy          1 core, 0.25 GiB; the release tier runs it
-                           bash ci/legacy.sh docs
+   6  secrets/scan         1 core, 0.50 GiB; the release tier runs it
+                           the scope's files and every version its commits wrote, read with git, in the driver
+   7  docs/rules           1 core, 0.50 GiB; the release tier runs it
+                           the repository's rules over the index, in the driver
+   8  docs/style           1 core, 0.50 GiB; the release tier runs it
+                           vale over manual/src, in manual/
    9  contract/legacy      16 cores, 4 GiB, builds in target; the release tier runs it
                            bash ci/legacy.sh contract
   10  clippy/legacy        1 core, 8 GiB, builds in target; the release tier runs it

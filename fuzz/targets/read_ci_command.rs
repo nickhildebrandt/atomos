@@ -3,17 +3,18 @@
 //! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`,
 //! `bless` and `hardware`, as the CI's driver reads them (decisions 0200,
 //! 0225, 0252 and 0263): the words a person, a hook, a script or a QEMU
-//! suite hands it, a line each. Whatever they are, `ci`'s is a run, a plan
-//! or the list, its arguments the commit stage's alone, or a usage error;
-//! `setup`'s is whether to look and the stages to set up for, never none,
-//! or a usage error; a scope of `--for` names stages or is refused;
-//! `frametrace`'s is a command of the harness whose judges are given a
-//! trace at least and whose trigger has a name a mark can carry, or a usage
-//! error; `fold`'s merges some path or checks a commit onto a stack;
-//! `bless`'s names a package and a test, no option among them, or a list;
-//! and `hardware`'s asks a claim the harness knows of a machine SSH cannot
-//! take for an option, or reboots one for a reason that is not blank and
-//! restores runtime files under `/run/` alone, or is a usage error.
+//! suite hands it, a line each. Whatever they are, `ci`'s is a run, a plan,
+//! the list or the fix -- asked by `--fix` with the lint stage at most --
+//! its arguments the commit stage's alone, or a usage error; `setup`'s is
+//! whether to look and the stages to set up for, never none, or a usage
+//! error; a scope of `--for` names stages or is refused; `frametrace`'s is
+//! a command of the harness whose judges are given a trace at least and
+//! whose trigger has a name a mark can carry, or a usage error; `fold`'s
+//! merges some path or checks a commit onto a stack; `bless`'s names a
+//! package and a test, no option among them, or a list; and `hardware`'s
+//! asks a claim the harness knows of a machine SSH cannot take for an
+//! option, or reboots one for a reason that is not blank and restores
+//! runtime files under `/run/` alone, or is a usage error.
 
 use atomos_ci::bless;
 use atomos_ci::fold;
@@ -33,6 +34,15 @@ fn exercise(data: &[u8]) {
             assert!(
                 asked.arguments.is_empty() || asked.stages == [Stage::Commit],
                 "only the commit stage takes arguments: {asked:?}"
+            );
+        }
+        Ok(Command::Fix) => {
+            let others: Vec<&String> = words.iter().filter(|word| *word != "--fix").collect();
+            assert!(
+                others.len() < words.len()
+                    && others.iter().all(|word| *word == "lint")
+                    && others.len() <= 1,
+                "a fix is asked by --fix and names no stage but lint, once: {words:?}"
             );
         }
         Ok(Command::List) | Err(_) => {}

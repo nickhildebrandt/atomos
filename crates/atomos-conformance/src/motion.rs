@@ -30,7 +30,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§5d.49";
@@ -251,6 +251,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "the desktop moves by one duration and two curves, atomos-motion's alone",
+    // A construction (decision 0279): the desktop's one motion is
+    // atomos-motion's and the kit's, and no other code bypasses it.
+    class: Class::Construction,
+    set: Set::Lint,
     places: PLACES,
     check,
     breakers: &[

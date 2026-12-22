@@ -1,9 +1,9 @@
 # The gtk-rs macros atomos code may use (docs/desktop/rules.md R6.5, desktop-quality
 # US-16): their expansions carry unsafe blocks that #![forbid(unsafe_code)] lets through
 # because they come from another crate. A new macro is a decision: a line here, its name
-# as written after the crate's path, a tab, and what it is for. ci/gtk-macros.py holds
-# every Rust source to the list; the unsafe in the expansions is counted again at each
-# gtk-rs upgrade.
+# as written after the crate's path, a tab, and what it is for. The unsafe stage holds
+# every Rust source to the list (atomos-conformance's rule R6.5); the unsafe in the
+# expansions is counted again at each gtk-rs upgrade.
 wrapper	glib::wrapper!: the public type of a GObject subclass (R3.5)
 object_subclass	#[glib::object_subclass]: registers a subclass's type (R6.2)
 Properties	#[derive(glib::Properties)]: a ViewModel's properties (R4.2, R6.2)

@@ -96,7 +96,8 @@ test, `fold.py`, `lockmerge.py`, `nummerge.py` and `stackcheck.sh`. On
    - **no line both sides added stands twice**: a line of more than
      twelve characters each side added once to a file whose base lacked
      it. Rust is left to the compiler, which refuses an item defined twice.
-   - **the repository's rules** over the index, conflict markers among them;
+   - **the repository's rules** over the index, conflict markers among them,
+     each finding the stack before the pick did not have (amended below);
    - **both locks current**, the fuzz targets' by `cargo metadata
      --locked`;
    - **the whole workspace compiles**: `cargo check --workspace
@@ -180,3 +181,17 @@ links it through a crate between). The build scripts keep taking it as a
 build dependency, which links it into the script alone. `atomos-revision`
 stays held to `[build-dependencies]` (decision 0068). This goes to the
 owner in the block's report.
+
+## Amended 2026-12-22: the rules judge what the pick brought
+
+The fold check ran every rule of `atomos-conformance` over the index and
+failed on any finding. Since stage 1 became the CI's driver's own (CI-3,
+roadmap M0.82), the rules that read named files say when one is missing --
+the warnings catalogue, the API standard, the gtk-rs macros' list -- as the
+shell's checks they replaced did (a check with nothing to read holds
+nothing). Over a tree that never held those files, as a fold's own test
+repository, every pick then failed for what the stack lacked, not for what
+the pick did. The check now runs the rules over the stack before the pick
+as well, and fails on each finding the stack did not have: a pick that
+takes a catalogue out, or leaves a conflict's marker, is still found; a
+rule the stack already broke is the stack's, which its own gate judges.

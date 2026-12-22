@@ -3,7 +3,6 @@ the update from the last release, with its fallback: not built yet (M9)	stage 3'
 reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)	stage 3's outstanding, as above
 the TLS audit beyond the claims a serving machine answers: not built yet	stage 3's outstanding, as above
 toolchain currency: the current stable release could not be learned *	the release server is another's, and a run without the network cannot ask it; the toolchain's pin is checked all the same, its currency the next run with the network (CI research of 2026-12-20, D11, moves this out of stage 1)
-docs/modules/*.md is not cut to atomos yet (§12e)	a page of NOT_YET_CUT in ci/run-all.sh, written before §12e's rule; the list only shrinks
 docs/modules/*.md was last checked against its sources on *, and is due again (§12e)	§12e's own rule: a page checked more than half a year ago is reported as skipped until it is checked again
 registry tests: registry-1.docker.io is not reachable from here	stage 3: the public registry is another's service; the tests against it run where it answers
 *: the registry is rate-limiting anonymous callers right now	stage 3: the public registry's limit on anonymous pulls, another's service

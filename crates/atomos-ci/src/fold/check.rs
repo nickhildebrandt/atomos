@@ -28,7 +28,11 @@
 //!   compiler, which refuses an item defined twice; a statement written
 //!   twice in two functions is no fault.
 //! - **The repository's rules** over the index, conflict markers among
-//!   them (`atomos-conformance`).
+//!   them (`atomos-conformance`): each finding the stack before the pick
+//!   did not have. A rule the stack already broke is the stack's, which
+//!   its own gate judges, and a rule that finds a file it reads missing
+//!   says so of a tree that never held it as well as of one a pick took it
+//!   out of -- only the second is the pick's.
 //! - **Both locks are current**: the fuzz targets' resolved with
 //!   `--locked`, the workspace's by the compile.
 //! - **The whole workspace compiles** (`cargo check --workspace
@@ -45,6 +49,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_conformance::Tree;
 use atomos_output::{Outcome, Output};
 
 use super::Error;
@@ -577,12 +582,21 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             .collect(),
     );
     let rules = atomos_conformance::RULES;
-    let tree = repository::index(root, &atomos_conformance::places(rules))?;
-    said(
-        "the repository's rules hold over the index",
-        atomos_conformance::check(rules, &tree)
+    let places = atomos_conformance::places(rules);
+    let found = |tree: &Tree| {
+        atomos_conformance::check(rules, tree)
             .iter()
             .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    };
+    let held: BTreeSet<String> = found(&repository::committed(root, &revisions.ours, &places)?)
+        .into_iter()
+        .collect();
+    said(
+        "the repository's rules hold over the index where the stack held them",
+        found(&repository::index(root, &places)?)
+            .into_iter()
+            .filter(|finding| !held.contains(finding))
             .collect(),
     );
     if root.join("fuzz/Cargo.toml").is_file() {

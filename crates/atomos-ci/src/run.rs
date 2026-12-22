@@ -278,7 +278,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
                     break;
                 };
                 let deadline = (setting.deadline)(job);
-                let running = start(job, slot, setting)?;
+                let running = start(job, slot, setting, plan)?;
                 ledger.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
@@ -339,9 +339,18 @@ fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-/// A job started.
-fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Running> {
+/// `lines` written to `log`, the log of a job of the driver's own; a log
+/// that cannot be written leaves the outcome to say what the job found.
+pub(crate) fn written(mut log: File, lines: &[String]) {
+    for line in lines {
+        let _ = writeln!(log, "{line}");
+    }
+}
+
+/// A job of `plan` started.
+fn start(job: &Job, slot: &Slot, setting: &Setting<'_>, plan: &Plan) -> std::io::Result<Running> {
     let log = File::create(&slot.log)?;
+    let root = setting.root.to_owned();
     let started = |program: Program| {
         setting
             .environment
@@ -352,6 +361,9 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
             .map_err(std::io::Error::other)
     };
     let stop = Arc::new(AtomicBool::new(false));
+    let thread = |work: Box<dyn FnOnce() -> Outcome + Send>, stop: Arc<AtomicBool>| {
+        Ok(Running::Thread(std::thread::spawn(work), stop))
+    };
     match &job.work {
         Work::Legacy { arguments } => started(
             Program::new("bash")
@@ -367,13 +379,43 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
         Work::Cargo { arguments } => {
             started(Program::cargo().args(arguments).current_dir(setting.root))
         }
-        Work::Rules => {
-            let root = setting.root.to_owned();
-            Ok(Running::Thread(
-                std::thread::spawn(move || crate::rules::run(&root, log)),
+        Work::Rules(set) => {
+            let (set, strict) = (*set, plan.strict);
+            thread(
+                Box::new(move || crate::rules::run(&root, log, set, strict)),
                 stop,
-            ))
+            )
         }
+        Work::Commits { arguments } => {
+            let arguments = arguments.clone();
+            thread(
+                Box::new(move || crate::commits::run(&root, log, &arguments)),
+                stop,
+            )
+        }
+        Work::Secrets => {
+            let tier = plan.tier;
+            // The findings' texts, for the one sha256sum over them, in the
+            // run's own directory.
+            let digests = setting.directory.join("secrets-digests");
+            thread(
+                Box::new(move || crate::secrets::run(&root, &digests, log, tier)),
+                stop,
+            )
+        }
+        // Vale, a program of the job's own, ended once the job is asked to
+        // end.
+        Work::Style => {
+            let asked = Arc::clone(&stop);
+            thread(Box::new(move || crate::style::run(&root, log, asked)), stop)
+        }
+        // rustfmt, as cargo runs it over the workspace: a program of the
+        // run's, supervised as the legacy stages are.
+        Work::Format => started(
+            Program::cargo()
+                .args(["fmt", "--all", "--", "--check"])
+                .current_dir(setting.root),
+        ),
         Work::Replay => {
             let replay = crate::replay::Setting {
                 root: setting.root.to_owned(),
@@ -381,10 +423,10 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
                 jobserver: setting.jobserver.clone(),
                 stop: Arc::clone(&stop),
             };
-            Ok(Running::Thread(
-                std::thread::spawn(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
+            thread(
+                Box::new(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
                 stop,
-            ))
+            )
         }
     }
 }
@@ -661,6 +703,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_conformance::Set;
     use atomos_output::Output;
     use atomos_testkit::timeout::Timeout;
 
@@ -791,7 +834,7 @@ mod tests {
             Timeout::Start.duration(),
         );
         assert_eq!(
-            ended(&Work::Rules, &mut slot).expect("looked"),
+            ended(&Work::Rules(Set::Lint), &mut slot).expect("looked"),
             None,
             "within its deadline"
         );
@@ -803,7 +846,7 @@ mod tests {
             panic!("still running");
         };
         *began -= Timeout::Start.duration();
-        let done = ended(&Work::Rules, &mut slot)
+        let done = ended(&Work::Rules(Set::Lint), &mut slot)
             .expect("looked")
             .expect("given up on");
         assert!(slot.running.is_none());
@@ -837,7 +880,7 @@ mod tests {
             Instant::now(),
             Duration::ZERO,
         );
-        let done = ended(&Work::Rules, &mut slot)
+        let done = ended(&Work::Rules(Set::Lint), &mut slot)
             .expect("looked")
             .expect("ended");
         assert_eq!(done.outcome, Outcome::Passed);

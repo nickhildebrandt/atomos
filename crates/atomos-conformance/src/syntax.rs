@@ -3,7 +3,7 @@
 //! A Rust file read as the compiler reads it, and what every rule that
 //! reads Rust asks of it: where a place is, and whether code is a test's.
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream, TokenTree};
 
 use crate::Finding;
 
@@ -26,6 +26,50 @@ pub const LONGEST: usize = 512;
 /// times [`LONGEST`], and this holds that bound in an unoptimised build;
 /// only the pages used are the machine's.
 pub const STACK: usize = 512 << 20;
+
+/// The file at `path`, read as its tokens -- its comments and the insides
+/// of its literals gone, the bodies of its macros kept -- with its text; or
+/// the finding that it is no Rust a rule can read, which the compiler
+/// refuses too, so that a rule fails closed rather than pass what it could
+/// not read. A byte-order mark is the lexer's to pass over, as the
+/// compiler's does, so that every token's byte offset is one in the text.
+pub(crate) fn lexed<'a>(
+    path: &str,
+    bytes: &'a [u8],
+    rule: &'static str,
+) -> Result<(&'a str, TokenStream), Finding> {
+    let unread = |why: String| Finding {
+        path: path.to_owned(),
+        line: 0,
+        column: 0,
+        rule,
+        message: format!("is no Rust the rule can read ({why}; the compiler refuses it too)"),
+    };
+    let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
+    let tokens = text.parse().map_err(|why: proc_macro2::LexError| {
+        let (line, column) = place(why.span());
+        unread(format!("line {line}, column {column}: {why}"))
+    })?;
+    Ok((text, tokens))
+}
+
+/// Whether the file at `path` has the extension `extension`, as written:
+/// the index's paths are matched as Git's pathspecs match them, by case.
+pub(crate) fn has_extension(path: &str, extension: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|found| found == extension)
+}
+
+/// Whether `path` is a Rust file's: its extension is `rs`.
+pub(crate) fn is_rust(path: &str) -> bool {
+    has_extension(path, "rs")
+}
+
+/// Whether `token` is the punctuation `character`.
+pub(crate) fn is_punct(token: Option<&TokenTree>, character: char) -> bool {
+    matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == character)
+}
 
 /// The file at `path`, read: its syntax tree, or the finding that it is no
 /// Rust a rule can read -- which the compiler refuses too, or which nests
@@ -237,7 +281,7 @@ pub(crate) fn within_crate(path: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::{DEEPEST, LONGEST, is_production, is_test, read};
-    use crate::{RULES, Tree, check};
+    use crate::{Set, Tree, check, of};
 
     fn attributes(source: &str) -> Vec<syn::Attribute> {
         syn::parse_str::<syn::ItemFn>(&format!("{source} fn f() {{}}"))
@@ -301,8 +345,16 @@ mod tests {
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
-        assert_eq!(check(RULES, &tree), [], "read, and nothing found in it");
-        let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "§0")
+        // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+        tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        // The rules that read Rust: the docs rules would find their own
+        // places absent.
+        assert_eq!(
+            check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree),
+            [],
+            "read, and nothing found in it"
+        );
+        let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "\u{a7}0")
             .err()
             .expect("too deep");
         assert!(
@@ -312,7 +364,7 @@ mod tests {
             "{}",
             finding.message
         );
-        let finding = read("b.rs", nested(1, LONGEST + 1).as_bytes(), "§0")
+        let finding = read("b.rs", nested(1, LONGEST + 1).as_bytes(), "\u{a7}0")
             .err()
             .expect("too long");
         assert!(
@@ -324,8 +376,8 @@ mod tests {
         );
         // A separator starts a run anew.
         let separated = format!("const A: [u8; 2] = [{}];\n", "1, ".repeat(LONGEST * 2));
-        assert!(read("c.rs", separated.as_bytes(), "§0").is_ok());
-        let finding = read("d.rs", b"fn f() { \"open }", "§0")
+        assert!(read("c.rs", separated.as_bytes(), "\u{a7}0").is_ok());
+        let finding = read("d.rs", b"fn f() { \"open }", "\u{a7}0")
             .err()
             .expect("no tokens");
         assert!(
@@ -334,7 +386,7 @@ mod tests {
             finding.message
         );
         assert!(
-            read("e.rs", "\u{feff}fn f() {}".as_bytes(), "§0").is_ok(),
+            read("e.rs", "\u{feff}fn f() {}".as_bytes(), "\u{a7}0").is_ok(),
             "a byte order mark"
         );
     }
@@ -399,7 +451,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_rust_is_a_finding_at_its_place() {
-        let finding = read("a.rs", b"fn (", "§0").err().expect("no Rust");
+        let finding = read("a.rs", b"fn (", "\u{a7}0").err().expect("no Rust");
         assert_eq!((finding.line, finding.column), (0, 0));
         assert!(
             finding
@@ -409,7 +461,9 @@ mod tests {
             finding.message
         );
         // Tokens the lexer reads, which are no Rust syntax: syn's answer.
-        let finding = read("c.rs", b"fn f() -> {}", "§0").err().expect("no item");
+        let finding = read("c.rs", b"fn f() -> {}", "\u{a7}0")
+            .err()
+            .expect("no item");
         assert!(
             finding
                 .message
@@ -418,12 +472,14 @@ mod tests {
             "{}",
             finding.message
         );
-        let finding = read("b.rs", &[0xff, 0xfe], "§0").err().expect("no text");
+        let finding = read("b.rs", &[0xff, 0xfe], "\u{a7}0")
+            .err()
+            .expect("no text");
         assert!(
             finding.message.contains("invalid utf-8"),
             "{}",
             finding.message
         );
-        assert!(read("c.rs", b"fn f() {}", "§0").is_ok());
+        assert!(read("c.rs", b"fn f() {}", "\u{a7}0").is_ok());
     }
 }

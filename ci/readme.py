@@ -16,7 +16,7 @@ where one is wrong. What it holds:
   absolute path, no option and no placeholder, names a file or a directory
   of the repository, and it is there. One beneath `target/` is what a build
   writes, and none of the repository's. A link is the `docs` stage's
-  (check_links), which holds every Markdown file's.
+  (the rule §8 of atomos-conformance), which holds every Markdown file's.
 - *The steps a new machine runs are there, in order.* A block the stage-3
   runner executes is a `sh` block directly under the line
   `<!-- debian-13: <step> -->`, and the README has exactly the steps of

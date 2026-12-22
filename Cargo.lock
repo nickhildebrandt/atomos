@@ -543,7 +543,10 @@ version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "proptest",
+ "pulldown-cmark",
+ "regex",
  "syn 3.0.10",
+ "unicode-normalization",
 ]
 
 [[package]]

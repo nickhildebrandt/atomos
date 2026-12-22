@@ -26,8 +26,11 @@
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside
-//! them -- the repository's rules ([`rules`]), the doc tests, and the fuzz
-//! targets' corpora replayed ([`replay`]). A stage moves into Rust whole, its
+//! them -- the commit messages ([`commits`]), rustfmt, the repository's
+//! rules, a stage's set each, their skips judged by the list
+//! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
+//! style by Vale ([`style`]), the doc tests, and the fuzz targets' corpora
+//! replayed ([`replay`]). A stage moves into Rust whole, its
 //! findings shown identical to the script's, and leaves the script in the
 //! same commit (decision 0200's slices). The library is linked by
 //! `atomos-xtask` alone, the workspace's tasks' one program, and links no
@@ -52,6 +55,7 @@
 #![warn(missing_docs)]
 
 pub mod bless;
+pub mod commits;
 pub mod control_groups;
 pub mod deadline;
 pub mod fold;
@@ -72,5 +76,8 @@ pub mod replay;
 pub mod repository;
 pub mod rules;
 pub mod run;
+pub mod secrets;
+pub mod skips;
+pub mod style;
 pub mod task;
 pub mod tools;

@@ -130,6 +130,8 @@ fn usage() -> String {
          tasks:\n\
          \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
+         \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
+         \x20                    working tree, then cargo fmt\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
          \x20                    a run's times judged against a machine's history\n\
          \x20 gating [--ignored] <ignored>\n\
@@ -193,6 +195,9 @@ pub enum Command {
     Plan(Asked),
     /// The stages and their tiers.
     List,
+    /// The lint stage's order rules mended in the working tree, then
+    /// rustfmt run over it: `--fix`, alone or with the lint stage.
+    Fix,
 }
 
 /// Why a run could not start, or not go on.
@@ -220,6 +225,15 @@ pub enum Error {
     /// A directory or file of the run could not be made.
     #[error("{} could not be made", path.display())]
     Unmade {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A file of the repository could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
         /// It.
         path: PathBuf,
         /// Why.
@@ -294,6 +308,11 @@ pub enum Misused {
     /// A word `setup` does not take, or takes once.
     #[error("setup takes [--check] [--for <stage>[,...]], not {0}")]
     Setup(String),
+    /// `--fix` with what it does not take.
+    #[error(
+        "--fix mends the lint stage's order in the working tree, and takes no other stage, tier, --plan or --strict"
+    )]
+    Fix,
 }
 
 /// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
@@ -304,6 +323,19 @@ pub enum Misused {
 ///
 /// A usage error, named.
 pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
+    // `--fix` stands before the stage or after it: `--fix`, `--fix lint`,
+    // `lint --fix`.
+    if arguments.iter().any(|word| word == "--fix") {
+        let others: Vec<&str> = arguments
+            .iter()
+            .map(String::as_str)
+            .filter(|word| *word != "--fix")
+            .collect();
+        return match others.as_slice() {
+            [] | ["lint"] => Ok(Command::Fix),
+            _ => Err(Misused::Fix),
+        };
+    }
     let mut asked = Asked::default();
     let mut planned = false;
     let mut words = arguments.iter().peekable();
@@ -362,6 +394,13 @@ fn ci(arguments: &[String]) -> ExitCode {
             atomos_output::answer(&plan::listed());
             ExitCode::SUCCESS
         }
+        Command::Fix => match std::env::current_dir()
+            .map_err(Error::Unplaced)
+            .and_then(|here| Ok(crate::repository::root(&here)?))
+        {
+            Ok(root) => fix(&root, &output),
+            Err(error) => failed(&output, &atomos_error::said(&error)),
+        },
         Command::Plan(asked) => match planned(&asked) {
             Ok((plan, _)) => {
                 atomos_output::answer(&plan.said());
@@ -391,6 +430,96 @@ fn ci(arguments: &[String]) -> ExitCode {
             }
         }
     }
+}
+
+/// `--fix`: every Rust file of the working tree Git lists put in the order
+/// of §5d rules 24 and 25 (`atomos_conformance::order`), each file written
+/// again said, then `cargo fmt --all`, which sorts within the groups; a
+/// departure the fix cannot mend is said, and fails.
+fn fix(root: &Path, output: &Output) -> ExitCode {
+    match fixed(root) {
+        Ok((written, unmended)) => {
+            for path in &written {
+                output.relayed(&format!("fixed {path}\n"));
+            }
+            for finding in &unmended {
+                output.error(&format!("{finding}: move it by hand"));
+            }
+            let formatted = Program::new("cargo")
+                .args(["fmt", "--all"])
+                .current_dir(root)
+                .output(Duration::from_mins(10));
+            match formatted {
+                Ok(said) if said.exit.success() && unmended.is_empty() => {
+                    output.relayed(&format!(
+                        "{} file(s) put in order, then cargo fmt\n",
+                        written.len()
+                    ));
+                    ExitCode::SUCCESS
+                }
+                Ok(said) if said.exit.success() => ExitCode::FAILURE,
+                Ok(said) => failed(
+                    output,
+                    &format!(
+                        "cargo fmt failed: {}",
+                        String::from_utf8_lossy(&said.errors).trim()
+                    ),
+                ),
+                Err(error) => failed(output, &atomos_error::said(&error)),
+            }
+        }
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
+}
+
+/// The working tree's Rust files of the repository at `root` put in order:
+/// the paths written again, and the departures no fix mends.
+///
+/// # Errors
+///
+/// Git could not list the files, or a file could not be read or written.
+pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
+    let listed = crate::repository::asked(
+        root,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "*.rs",
+        ],
+        None,
+    )?;
+    // In the order of their paths, as Git lists the tracked apart from the
+    // rest.
+    let paths: std::collections::BTreeSet<String> =
+        crate::repository::names(&listed).into_iter().collect();
+    let mut written = Vec::new();
+    let mut unmended = Vec::new();
+    for path in paths {
+        let place = root.join(&path);
+        let text = match std::fs::read_to_string(&place) {
+            Ok(text) => text,
+            // A file deleted and not yet staged is listed, and has nothing
+            // to mend.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(source) => {
+                return Err(Error::Unread {
+                    path: place,
+                    source,
+                });
+            }
+        };
+        let mended = atomos_conformance::order::fixed(&path, &text);
+        unmended.extend(mended.unmended);
+        if let Some(text) = mended.text {
+            std::fs::write(&place, text).map_err(unmade(&place))?;
+            written.push(path);
+        }
+    }
+    Ok((written, unmended))
 }
 
 /// The run's ending signals noted rather than ending the driver, so that
@@ -1085,7 +1214,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        COMMIT_TARGET, Command, Misused, NO_BUS, kept, read_command, read_setup, summarised,
+        COMMIT_TARGET, Command, Error, Misused, NO_BUS, fixed, kept, read_command, read_setup,
+        summarised,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::machine::Machine;
@@ -1182,7 +1312,9 @@ mod tests {
         ended[0] = done(Outcome::Failed("it ended with status 1".to_owned()));
         kept(&whole, &ended, directory.path(), "abc1234", COMMIT_TARGET).expect("kept");
         let rows = read();
-        assert_eq!(rows.len(), whole.jobs.len() - 2, "{rows:?}");
+        let mut stages: Vec<Stage> = whole.jobs.iter().map(|job| job.stage).collect();
+        stages.dedup();
+        assert_eq!(rows.len(), stages.len() - 1, "{rows:?}");
         assert_eq!(
             (
                 rows[0][1].as_str(),
@@ -1248,13 +1380,13 @@ mod tests {
                 basis: Basis::Floor,
             },
             ran: COMMIT_TARGET,
-            log: directory.path().join("lint-legacy.log"),
+            log: directory.path().join("docs-style.log"),
             given_up: false,
         });
         let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
-        // The lint stage's two jobs: one overran, one failed otherwise.
+        // The docs stage's two jobs: one overran, one failed otherwise.
         for (index, job) in whole.jobs.iter().enumerate() {
-            if job.stage == Stage::Lint {
+            if job.stage == Stage::Docs {
                 ended[index] = done(if job.name == "rules" {
                     Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
                 } else {
@@ -1278,20 +1410,20 @@ mod tests {
         );
         kept(&whole, &ended, directory.path(), "abc1234", COMMIT_TARGET).expect("kept");
         let rows = crate::history::read_file(&directory.path().join("stages.tsv")).expect("read");
-        let lint = rows
+        let docs = rows
             .iter()
-            .find(|row| row.name == "lint")
-            .expect("the lint stage kept");
-        assert_eq!(lint.result, "hung");
+            .find(|row| row.name == "docs")
+            .expect("the docs stage kept");
+        assert_eq!(docs.result, "hung");
         assert!(
             rows.iter()
-                .all(|row| row.name == "lint" || row.result == "ok")
+                .all(|row| row.name == "docs" || row.result == "ok")
         );
         assert!(!rows.iter().any(|row| row.name == "the commit tier"));
         // The next run's deadline counts it: three times what it took.
         assert_eq!(
             crate::deadline::of_job(
-                Stage::Lint,
+                Stage::Docs,
                 "commit",
                 &rows,
                 &crate::deadline::Work::default()
@@ -1404,5 +1536,97 @@ mod tests {
             Err("unknown stage: dcos".to_owned())
         );
         assert_eq!(said(&["lnt"]), Err("unknown stage: lnt".to_owned()));
+        for words in [
+            &["--fix", "docs"][..],
+            &["--fix", "--strict"],
+            &["lint", "--fix", "lint"],
+        ] {
+            assert_eq!(
+                said(words),
+                Err(
+                    "--fix mends the lint stage's order in the working tree, and takes no other \
+                     stage, tier, --plan or --strict"
+                        .to_owned()
+                ),
+                "{words:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+    /// §5d: `ci --fix` mends the order rules' departures wherever it is written
+    /// on the command line, as CONTRIBUTING's usage gives it.
+    #[test]
+    fn fix_stands_before_the_lint_stage_or_after_it() {
+        for words in [&["--fix"][..], &["--fix", "lint"], &["lint", "--fix"]] {
+            assert_eq!(read(words), Ok(Command::Fix), "{words:?}");
+        }
+    }
+
+    /// Git asked in `root`.
+    fn git(root: &std::path::Path, arguments: &[&str]) {
+        let said = atomos_testkit::run::Run::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(
+            said.status.success(),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+    }
+
+    /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+    /// §5d rules 24 and 25: the fix writes again exactly the files out of
+    /// order, tracked or not yet, leaves an ordered one and one deleted alone,
+    /// says what it cannot mend, and fails on a file it cannot read.
+    #[test]
+    fn the_fix_writes_again_only_what_is_out_of_order() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        let write = |path: &str, text: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        write("src/ordered.rs", b"#[derive(Debug, Clone)]\nstruct A;\n");
+        write("src/tracked.rs", b"#[derive(Clone, Debug)]\nstruct B;\n");
+        write("src/gone.rs", b"struct C;\n");
+        git(root, &["add", "."]);
+        std::fs::remove_file(root.join("src/gone.rs")).expect("removed");
+        write(
+            "src/untracked.rs",
+            b"#[derive(PartialEq, Debug)]\nstruct D;\n",
+        );
+        write("src/broken.rs", b"fn (\n");
+        write("notes.txt", b"#[derive(Clone, Debug)]\n");
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(written, ["src/tracked.rs", "src/untracked.rs"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join("src/tracked.rs")).expect("read"),
+            "#[derive(Debug, Clone)]\nstruct B;\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("src/untracked.rs")).expect("read"),
+            "#[derive(Debug, PartialEq)]\nstruct D;\n"
+        );
+        assert!(
+            !unmended.is_empty()
+                && unmended
+                    .iter()
+                    .all(|finding| finding.path == "src/broken.rs"),
+            "{unmended:?}"
+        );
+        // Fixed once, nothing is left to write.
+        std::fs::remove_file(root.join("src/broken.rs")).expect("removed");
+        assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+        write("src/latin1.rs", b"// caf\xe9\n");
+        assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+        assert!(fixed(&root.join("nowhere")).is_err());
     }
 }

@@ -2172,11 +2172,12 @@ start of a string, an `eprint!` of a program that writes the journal on its
 standard error outside its `say` (rule 27), bytes written as hexadecimal by
 hand -- a format of one byte as two digits and nothing else, a table of the
 sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
-28). In `format`, `check_derive_order` fails a derive list
-out of rule 24's order and `check_import_groups` an import out of rule 25's
-groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
---fix` mend what they find: rustfmt leaves a derive list as written, and its
-`group_imports` is unstable, which §2 rules out.
+28). In `lint`, `atomos-conformance`'s rules §5d rule 24 and §5d rule 25
+fail a derive list out of rule 24's order and an import out of rule 25's
+groups, read from the syntax tree of every Rust file the index holds, and
+`cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
+leaves a derive list as written, and its `group_imports` is unstable, which
+§2 rules out.
 
 ### Tests
 
@@ -2958,8 +2959,10 @@ The owner's rule (2026-10-18):
 [0042](docs/decisions/0042-the-warnings-catalogue.md) and
 [0154](docs/decisions/0154-one-taxonomy-of-findings.md)); the `docs` stage fails on
 an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
-without its entry, an entry nothing raises, and a warning logged with `warn!`
-rather than raised. Errors have no identifiers yet; they come with [round 14's
+without its entry, and an entry nothing raises. A warning logged with `warn!`
+rather than raised is refused by clippy's `disallowed-macros` (`clippy.toml`),
+in tests too: the `clippy` stage, of the feature and release tiers, fails on it,
+and the commit tier does not see it. Errors have no identifiers yet; they come with [round 14's
 W11](docs/planning/round-14.md#w11--the-command-line).
 
 ## §6b The command line speaks one way
@@ -4054,7 +4057,7 @@ the brain; §8a binds the manual.
 
 **Enforcement:** `cargo doc` with warnings as errors.
 The `docs` stage verifies module-page coverage and link integrity, the
-README's links among them; the `lint` stage's rule of §8
+README's links among them; the `lint` stage's rule of §8 index ids
 (`atomos-conformance`) an index's ids; the
 `contract` stage, that every schema field appears in `docs/schema/`, and
 the README (`check_readme`): its paths, its steps, its clone, the programs
@@ -4506,14 +4509,15 @@ their commit silent about it.
 fails a conflict's marker in any file of the index. The `commit` stage
 validates the Conventional Commits format,
 fails on any AI-authorship trailer or mention, and fails a commit that
-drops languages its message does not name (`check_dropped_languages`, with
-its breakers). A trailer that names no crate fails, and so does a change
-git cannot read: the check never passes what it did not see. In every
-tier the stage judges the block's own commits, those since the base
-`affected` compares with (§10), in `check_block_commits`. On a branch,
-those are the commits since it parted from `develop`: a branch's run never
-judges a commit `develop` already has, which was judged when it landed. A
-clean checkout of `develop` judges its last commit, the one the run gates.
+drops languages its message does not name (the driver's `commit/messages`
+job over `atomos_conformance::commits`, the shell's breakers its tests). A
+trailer that names no crate fails, and so does a change git cannot read:
+the check never passes what it did not see. In every tier the stage judges
+the block's own commits, those since the base `affected` compares with
+(§10). On a branch, those are the commits since it parted from `develop`:
+a branch's run never judges a commit `develop` already has, which was
+judged when it landed. A clean checkout of `develop` judges its last
+commit, the one the run gates.
 A block not yet committed, its change staged, has no message: the stage
 judges the staged change against `HEAD` with an empty message, so a staged
 drop fails, and the failure names the exact trailer its commit is to
@@ -4537,7 +4541,7 @@ The pipeline runs at least:
 | Tool | Requirement |
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
-| `ci/source-order.py` | Derive order and import groups (§5d rules 24, 25), which stable rustfmt does not hold; any deviation is an error |
+| The order rules | Derive order and import groups (§5d rules 24, 25), which stable rustfmt does not hold; any deviation is an error, `cargo xtask ci --fix` mends it |
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |
@@ -4586,7 +4590,16 @@ them side by side as the machine has room, and says one outcome:
 `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
 until the hook and the gates call it themselves (decision 0200's slice
 CI-8). The stages not yet written in Rust run as jobs of the driver, each
-`ci/legacy.sh <stage>`, which refuses to run but under the driver.
+`ci/legacy.sh <stage>`, which refuses to run but under the driver. Stage
+1's are the driver's own since CI-3 (M0.82): the commit messages, rustfmt,
+the secrets scan, the manual's style and the rules of the lint, unsafe and
+docs stages, `atomos-conformance`'s, read from the index.
+
+**New checks are written only in Rust** (decision 0200, from slice CI-2
+on): a rule of `atomos-conformance` over the tree the index holds, or a job
+of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
+script of `ci/`. A check of the script is changed there only to mend it,
+until its slice ports it.
 
 **How a run goes.** The driver reads the stages a run asks, in order, and
 expands each into jobs; a job names what it needs of the machine -- cores,
@@ -4618,11 +4631,11 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups -- and `atomos-conformance`'s rules, read from the syntax tree of the files the index holds; nothing compiled | commit, feature, release |
-| `unsafe` | `unsafe` only where §3 allows it | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | licences, advisories -- against the local advisory snapshot, never fetched -- unused and banned dependencies | commit, feature, release |
-| `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links and heading jumps, unique numbers, every module's page, the warnings catalogue | commit, feature, release |
+| `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
 | `clippy` | clippy, all features, every warning an error | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |

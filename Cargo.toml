@@ -290,6 +290,11 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # XML, read by atomos-wayland-scanner (roadmap M22.74).
 quick-xml = "0.41.0"
 quote = "1.0.47"
+# The patterns of the repository's rules that read text, not Rust: the
+# shapes of a secret's token, a commit message's form (atomos-conformance,
+# decision 0200), in place of Python's and grep's expressions, the same
+# expressions under the same engine's guarantee of linear time.
+regex = "1.13.2"
 roff = "1.1.1"
 # rustix is no member's dependency (decision 0125): Wayland and tempfile
 # pull it in. Its floor, 1.1.6, whose fix of an unsound
