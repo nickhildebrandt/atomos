@@ -703,20 +703,23 @@ fn reboot_unit() -> (String, String) {
 /// Its first command reads the clocks and never fails: a TPM that does not
 /// answer leaves the boot's identifier alone, which the writer reads as a
 /// clock of one boot. Its second, which may fail without failing the unit,
-/// reads the anchor where the TPM holds one -- defining nothing -- asks the
-/// program what the ledger wants of it (`atomos-update brake anchor`) and
-/// does that: `begin`, define and count it once; a count, raise it to that
-/// count, one above the last, and read it again; `none`, nothing. No TPM
-/// device leaves the refusal recorded at once, rather than tried for.
+/// reads the anchor where the TPM holds one, and the record of the count it
+/// was begun at beside it -- defining nothing -- asks the program what the
+/// ledger wants of it (`atomos-update brake anchor`) and does that: `begin`,
+/// the record reset, the counter defined and counted once, and the record
+/// filled with its count; a count, the record filled where it is not yet,
+/// and the counter raised to that count, one above the last, and read again;
+/// `none`, nothing ([`atomos_image::floor::first`]). No TPM device leaves the
+/// refusal recorded at once, rather than tried for.
 fn brake_clock_unit(directory: &str) -> (String, String) {
     use atomos_image::floor::{
-        ANCHOR_PATIENCE, COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counter_peek_commands,
-        counter_raise_commands, counter_read_commands,
+        ANCHOR_PATIENCE, COUNT, FAILED, PUBLIC, UNDEFINED, anchor_peek_commands,
+        anchor_raise_commands, anchor_read_commands,
     };
     let sense = in_unit(&atomos_brake::clock::sense_commands(directory, "%b"));
     let anchor = atomos_brake::clock::ANCHOR;
-    let read = counter_read_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE);
-    let raise = counter_raise_commands(LEDGER_ANCHOR, anchor, "echo \"$what\"", ANCHOR_PATIENCE);
+    let read = anchor_read_commands(anchor, ANCHOR_PATIENCE);
+    let raise = anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE);
     let anchored = in_unit(&format!(
         "mkdir -p {anchor}; \
          if [ ! -e /dev/tpmrm0 ]; then \
@@ -729,7 +732,7 @@ fn brake_clock_unit(directory: &str) -> (String, String) {
          begin) {read} ;; \
          *) {read}; {raise} ;; \
          esac",
-        counter_peek_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE)
+        anchor_peek_commands(anchor, ANCHOR_PATIENCE)
     ));
     let runtime = directory.trim_start_matches("/run/");
     (
@@ -746,8 +749,10 @@ fn brake_clock_unit(directory: &str) -> (String, String) {
              # refuses fails this command alone, and the writer says the anchor\n\
              # is not known.\n\
              ExecStart=-/bin/sh -c '{anchored}'\n\
-             # Three steps of ten seconds' tries, and what reads them.\n\
-             TimeoutStartSec=2min\n\
+             # Up to seven steps of ten seconds' tries -- the counter and the\n\
+             # record peeked; read, the record read, written and read again;\n\
+             # raised -- each sleeping 15 s at most, and what reads them.\n\
+             TimeoutStartSec=3min\n\
              Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n\
              RuntimeDirectory={runtime}\n\
              RuntimeDirectoryPreserve=yes\n\

@@ -182,6 +182,10 @@ counter is refused.
   accepts, so an older version is refused even when its signature holds, as
   [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
+- A second counter anchors the ledger of the
+  [velocity brake](../../concepts/the-velocity-brake.md), and an ordinary
+  index beside it records the count it was begun at, so that a ledger put
+  back to an older copy is caught.
 - A PIN in the TPM's policy, for a machine that stands where anyone can
   reach it, is decided and planned.
 - `atomos test` gives every machine it starts a virtual TPM, `swtpm`.

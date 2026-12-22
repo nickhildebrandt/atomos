@@ -109,12 +109,17 @@ window, for example while the machine was switched off; it never counts one
 for less.
 
 The ledger's length is **anchored in the TPM**, in an NV counter that
-nothing lowers: after each pass that added to the ledger, the counter is
-raised by one, and the ledger records the count it asked for. The counter
-is begun only when a ledger asks, and the run that begins it says so: only
-the pass right after accepts the ledger that asked. A ledger taken away,
-emptied or put back to an earlier copy -- even one from before the counter
-was begun -- is behind its anchor, and begins an epoch. A machine without a TPM relies on its history alone:
+nothing lowers. The ledger writes first: a pass that added to it records
+the count it asks for, one more than the counter's, and only then is the
+counter raised to it -- so a power cut at any moment leaves the two at
+most one count apart, which the brake accepts. The counter is begun only
+when a ledger asks, at a count nobody knows before, so the TPM keeps that
+count too, in a second index beside the counter, written once the counter
+is counted and kept across every restart; the counter is raised only once
+that record is read back. The next pass that adds to the ledger anchors it
+to the count, however late it comes. A ledger taken away, emptied or put
+back to an earlier copy -- even one from before the counter was begun --
+is behind its anchor, and begins an epoch. A machine without a TPM relies on its history alone:
 a ledger that lacks the update the machine runs begins one.
 
 ## How a block is released

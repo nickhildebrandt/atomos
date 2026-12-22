@@ -48,6 +48,7 @@
 
 use atomos_cryptography::digest::sha256;
 
+pub mod first;
 pub mod proven;
 
 /// The counter's handle: in the owner's range of NV indices, `0x01800000`
@@ -79,7 +80,8 @@ pub const MINIMUM: Counter = Counter {
 /// ledger on the ESP has come, which nothing lowers -- a ledger taken
 /// away, cut or put back to an earlier copy is behind it. Beside the
 /// minimum's counter, `0x01A70002` left to the record of the last version
-/// proven (the state model).
+/// proven (the state model), and before the record of the count it was
+/// begun at ([`first::INDEX`]).
 pub const LEDGER_ANCHOR: Counter = Counter {
     index: 0x01A7_0003,
     what: "the velocity brake's ledger anchor",
@@ -671,22 +673,28 @@ pub fn read_commands(directory: &str, patience: u32) -> String {
     reading(MINIMUM, directory, patience, true)
 }
 
-/// The commands that read `counter` into `directory`, as
-/// [`read_commands`] reads the minimum's -- defined where the TPM has none,
-/// counted once where never written, read where it was -- with no record
-/// beside it: the velocity brake's ledger anchor, begun when its ledger
-/// asks.
+/// The commands that read the velocity brake's ledger anchor
+/// ([`LEDGER_ANCHOR`]) into `directory`, as [`read_commands`] reads the
+/// minimum's -- defined where the TPM has none, counted once where never
+/// written, read where it was -- and the record of the count it was begun
+/// at beside it ([`first`]): reset unwritten before the counter is counted
+/// for the first time, filled with the count read where it is unwritten,
+/// and read -- what the TPM holds there left in `directory`, a refusal in
+/// [`first::FAILED`]. Run where the ledger asks for the begin, and before
+/// every raise ([`anchor_raise_commands`]).
 #[must_use]
-pub fn counter_read_commands(counter: Counter, directory: &str, patience: u32) -> String {
-    reading(counter, directory, patience, false)
+pub fn anchor_read_commands(directory: &str, patience: u32) -> String {
+    reading(LEDGER_ANCHOR, directory, patience, false)
 }
 
-/// The commands of [`read_commands`] for `counter`, and where `proving`
-/// says so, the record of the last version proven read beside it once it
-/// was read ([`proven::functions`]); one loop for every counter of
-/// atomos's, so that what the oracle holds of one it holds of each.
+/// The commands of [`read_commands`] for `counter`, and beside it once it
+/// was read, where `proving` says so, the record of the last version proven
+/// ([`proven::functions`]) -- the minimum's -- and otherwise the record of
+/// the count it was begun at ([`first::functions`]) -- the anchor's; one
+/// loop for every counter of atomos's, so that what the oracle holds of one
+/// it holds of each.
 fn reading(counter: Counter, directory: &str, patience: u32, proving: bool) -> String {
-    let (functions, removed, read, incremented, failed) = if proving {
+    let (functions, removed, read, marked, failed, filled) = if proving {
         (
             proven::functions(),
             format!(
@@ -697,19 +705,28 @@ fn reading(counter: Counter, directory: &str, patience: u32, proving: bool) -> S
                 proven::FAILED
             ),
             "step=proven; prove && break; ",
-            "continue; ".to_owned(),
+            String::new(),
             format!(
                 "if [ \"$step\" = proven ]; then f=\"$d/{}\"; else f=\"$d/{FAILED}\"; fi; ",
                 proven::FAILED
             ),
+            String::new(),
         )
     } else {
         (
-            String::new(),
-            format!("\"$d/{UNDEFINED}\" \"$d/{COUNTED_FIRST}\""),
+            first::functions(),
+            format!(
+                "\"$d/{UNDEFINED}\" \"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/{}\"",
+                first::PUBLIC,
+                first::VALUE,
+                first::UNWRITTEN,
+                first::ABSENT,
+                first::FAILED
+            ),
             "break; ",
-            format!("{{ : >\"$d/{COUNTED_FIRST}\"; continue; }}; "),
+            "step=first; first_reset && step=counted && ".to_owned(),
             format!("f=\"$d/{FAILED}\"; "),
+            format!("[ ! -s \"$d/{COUNT}\" ] || {{ first_known && first_written; }}; "),
         )
     };
     format!(
@@ -731,7 +748,7 @@ fn reading(counter: Counter, directory: &str, patience: u32, proving: bool) -> S
          fi; \
          else \
          step=counted; \
-         /usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" 2>\"$d/said\" && {incremented}\
+         {marked}/usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" 2>\"$d/said\" && continue; \
          fi; \
          fi; \
          fi; \
@@ -740,41 +757,33 @@ fn reading(counter: Counter, directory: &str, patience: u32, proving: bool) -> S
          {{ echo \"$step\"; cat \"$d/said\"; }} >\"$f\"; \
          break; \
          done; \
-         rm -f \"$d/said\" \"$d/listed\"",
+         {filled}rm -f \"$d/said\" \"$d/listed\"",
         tries(counter.index, directory, patience),
     )
 }
 
-/// The mark the commands of [`counter_peek_commands`] leave where the TPM
+/// The mark the commands of [`anchor_peek_commands`] leave where the TPM
 /// holds no count of the counter: none defined at its handle, or one never
 /// counted -- what a counter is before anything asked it to be begun.
 pub const UNDEFINED: &str = "undefined";
 
-/// The mark the commands of [`counter_read_commands`] leave where they
-/// counted the counter for the first time: begun by this run, its count
-/// the first the TPM gave it. Where a ledger asked for its counter to be
-/// begun, only this mark tells the first pass after the begin from a
-/// ledger put back to a copy made before it, whose counter has counted on
-/// since (the security review, finding 3). [`counter_peek_commands`] and
-/// [`counter_read_commands`] each take it away first, so that it is never
-/// an earlier run's.
-pub const COUNTED_FIRST: &str = "counted-first";
-
-/// The commands that read `counter` into `directory` where it was begun,
-/// and define and count nothing: its public area and count where the TPM
-/// holds one counted, the mark [`UNDEFINED`] where it holds none, and --
-/// where the TPM does not answer for `patience` seconds -- the step and
-/// what `tpm2-tools` said in [`FAILED`], as [`counter_read_commands`]
-/// leaves it. They end well either way. A counter whose absence says
-/// something -- the velocity brake's ledger anchor, which a machine begins
-/// only once its ledger holds something -- is read by these, and begun by
-/// [`counter_read_commands`] only when asked.
+/// The commands that read the velocity brake's ledger anchor
+/// ([`LEDGER_ANCHOR`]) into `directory` where it was begun, and define,
+/// count and write nothing: its public area and count where the TPM holds
+/// one counted -- and then the record of the count it was begun at
+/// ([`first`]) -- the mark [`UNDEFINED`] where it holds none, and -- where
+/// the TPM does not answer for `patience` seconds -- the step and what
+/// `tpm2-tools` said in [`FAILED`] or [`first::FAILED`], as
+/// [`anchor_read_commands`] leaves them. They end well either way. A
+/// counter whose absence says something -- the anchor, which a machine
+/// begins only once its ledger holds something -- is read by these, and
+/// begun by [`anchor_read_commands`] only when asked.
 #[must_use]
-pub fn counter_peek_commands(counter: Counter, directory: &str, patience: u32) -> String {
+pub fn anchor_peek_commands(directory: &str, patience: u32) -> String {
     format!(
-        "{}\
+        "{}{}\
          rm -f \"$d/{PUBLIC}\" \"$d/{COUNT}\" \"$d/{FAILED}\" \"$d/{UNDEFINED}\" \
-         \"$d/{COUNTED_FIRST}\" \"$d/said\" \"$d/listed\"; \
+         \"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/said\" \"$d/listed\"; \
          while :; do \
          step=reached; \
          if /usr/bin/tpm2_nvreadpublic >\"$d/listed\" 2>\"$d/said\"; then \
@@ -792,8 +801,15 @@ pub fn counter_peek_commands(counter: Counter, directory: &str, patience: u32) -
          {{ echo \"$step\"; cat \"$d/said\"; }} >\"$d/{FAILED}\"; \
          break; \
          done; \
+         [ ! -s \"$d/{COUNT}\" ] || first_known; \
          rm -f \"$d/said\" \"$d/listed\"",
-        tries(counter.index, directory, patience)
+        tries(LEDGER_ANCHOR.index, directory, patience),
+        first::functions(),
+        first::PUBLIC,
+        first::VALUE,
+        first::UNWRITTEN,
+        first::ABSENT,
+        first::FAILED,
     )
 }
 
@@ -838,7 +854,7 @@ pub fn raise_commands(directory: &str, target: &str, patience: u32) -> String {
 /// The commands that raise `counter` in `directory` to what `target` says,
 /// as [`raise_commands`] raises the minimum.
 #[must_use]
-pub fn counter_raise_commands(
+fn counter_raise_commands(
     counter: Counter,
     directory: &str,
     target: &str,
@@ -872,6 +888,31 @@ pub fn counter_raise_commands(
          rm -f \"$d/said\"; \
          /usr/bin/tpm2_nvreadpublic \"$i\" >\"$d/{PUBLIC}\"",
         tries(counter.index, directory, patience)
+    )
+}
+
+/// The commands that raise the velocity brake's ledger anchor
+/// ([`LEDGER_ANCHOR`]) in `directory` to what `target` says, as
+/// [`raise_commands`] raises the minimum -- once
+/// [`anchor_read_commands`] read it there, and only where they read the
+/// record of the count it was begun at ([`first`]) written, or found none: a
+/// counter raised past its first count under a record unwritten -- or
+/// unread, which may be unwritten -- would read as begun at a count it
+/// never was. Refused so, they fail, said; the next run fills the record
+/// and raises.
+#[must_use]
+pub fn anchor_raise_commands(directory: &str, target: &str, patience: u32) -> String {
+    let what = LEDGER_ANCHOR.what;
+    format!(
+        "if [ -e {directory}/{FAILED} ]; then \
+         echo \"<4>atomos-update: {what} is not raised: the TPM did not read it\" >&2; exit 1; fi; \
+         if [ -e {directory}/{} ] || {{ [ ! -s {directory}/{} ] && [ ! -e {directory}/{} ]; }}; then \
+         echo \"<4>atomos-update: {what} is not raised: the record of the count it was begun \
+         at is not read written\" >&2; exit 1; fi; {}",
+        first::FAILED,
+        first::VALUE,
+        first::ABSENT,
+        counter_raise_commands(LEDGER_ANCHOR, directory, target, patience)
     )
 }
 

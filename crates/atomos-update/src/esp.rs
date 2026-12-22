@@ -856,6 +856,30 @@ impl Esp {
         }
     }
 
+    /// The brake's ledger held for one writer's pass alone, until what this
+    /// returns is dropped: an exclusive lock (`flock(2)`) on the directory
+    /// the ledger is in, made where it is not there yet. Every pass that may
+    /// keep the ledger reads it and keeps it under the lock, so that no two
+    /// passes -- a push's, the fetcher's, a claim's -- each keep what they
+    /// read before the other kept, and an entry of one is lost (decision
+    /// 0097). A reader that changes nothing reads it without, as a ledger is
+    /// renamed into place whole -- the brake's clock unit among them, which
+    /// counts the TPM and writes no ledger. The lock is held for a pass's
+    /// judgement, an approval asked of its source included: a second pass
+    /// waits at most that source's patience -- on a machine today, where
+    /// only the free slot's push writes, a second pass is rare.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the directory cannot be made, opened or locked.
+    pub fn locked(&self) -> Result<atomos_syscall::fs::Locked, Error> {
+        let directory = self.at.join(REFUSED_IN);
+        std::fs::create_dir_all(&directory)
+            .and_then(|()| std::fs::File::open(&directory))
+            .and_then(atomos_syscall::fs::Locked::exclusive)
+            .map_err(io("locking the brake's ledger in", &directory))
+    }
+
     /// `ledger` kept on the ESP: written whole beside the one kept
     /// ([`LEDGER_STAGED`]), synced, renamed over it, and the directory
     /// synced -- so that a power cut leaves the one before or this one, and

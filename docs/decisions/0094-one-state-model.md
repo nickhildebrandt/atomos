@@ -14,6 +14,8 @@ kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
 **Amended 2026-12-21 ([decision 0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)), in "Named gaps":** systemd-pstore's crash records are no gap any more. They were moved out of the firmware's store at a start into `/var/lib/systemd/pstore`, in memory, and so lost at the next -- the evidence of a machine that crashes in a loop. systemd-pstore now writes each into the journal (`Storage=journal`) and keeps no copy, so its directory is listed as kept nowhere (`state::REBUILT`), and the record is where the journal is: on the pool every installed machine has (decision 0054), and shipped where the journal is shipped.
 
+**Amended 2026-12-22 ([decision 0097](0097-the-velocity-brake.md), amended the same day), in the diagram:** the TPM's NV indices in the owner's `0x01A7` range are listed whole: beside the minimum's two, the velocity brake's ledger anchor, the counter `0x01A70003`, and the record of the count it was begun at, the ordinary index `0x01A70004` (`TPMA_NV_AUTHWRITE | TPMA_NV_AUTHREAD | TPMA_NV_NO_DA`, `0x02040004`; not `TPMA_NV_ORDERLY`, so that it outlives a power cut). Both are anchored state, as the minimum's are: what a machine keeps in its TPM because nothing on its disks can hold it against a copy put back.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
@@ -72,8 +74,14 @@ and holds each kept place's unit to the owner and mode the model writes.**
   │ /var/lib/atomos-feeds                  │   │   the last version       │
   │                     <pool>/atomos-feeds│   │   proven, written under  │
   │ /var/lib/postgresql <pool>/atomos-       │   │   PCR 7 alone            │
-  │                               postgresql │   └──────────────────────────┘
-  └──────────────────────────────────────────┘
+  │                               postgresql │   │  0x01A70003  counter:    │
+  └──────────────────────────────────────────┘   │   the velocity brake's   │
+                                                 │   ledger anchor (0097)   │
+                                                 │  0x01A70004  record:     │
+                                                 │   the count it was begun │
+                                                 │   at; own empty auth,    │
+                                                 │   no DA, not orderly     │
+                                                 └──────────────────────────┘
   without a pool: the kept places in the writable layer, lost at every start,
   and the build refuses until that is acknowledged (state-in-memory)
 ```

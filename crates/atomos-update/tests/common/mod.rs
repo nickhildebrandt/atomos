@@ -838,14 +838,18 @@ impl Machine {
 
     /// What the brake's clock unit read of the ledger's anchor in the TPM:
     /// a counter atomos defines at its handle, of `count`, as
-    /// `tpm2_nvreadpublic` and `tpm2_nvread` leave it.
+    /// `tpm2_nvreadpublic` and `tpm2_nvread` leave it -- beside whatever it
+    /// read of the record of the count it was begun at, which a raise
+    /// leaves as it was: none found where it read none yet.
     pub(crate) fn anchor(&self, count: u64) {
-        use atomos_image::floor::{
-            COUNT, COUNTED_FIRST, LEDGER_ANCHOR, PUBLIC, UNDEFINED, name_of,
-        };
+        use atomos_image::floor::{COUNT, LEDGER_ANCHOR, PUBLIC, UNDEFINED, first, name_of};
         let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
-        for mark in [UNDEFINED, COUNTED_FIRST] {
-            let _ = std::fs::remove_file(self.path(&format!("{directory}/{mark}")));
+        let _ = std::fs::remove_file(self.path(&format!("{directory}/{UNDEFINED}")));
+        if !self
+            .path(&format!("{directory}/{}", first::PUBLIC))
+            .is_file()
+        {
+            self.write(&format!("{directory}/{}", first::ABSENT), "");
         }
         let index = LEDGER_ANCHOR.index;
         self.write(
@@ -858,32 +862,53 @@ impl Machine {
         self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
     }
 
-    /// The same, begun by the unit's run before the pass: counted for the
-    /// first time, to `count`, and marked so.
+    /// The same, begun: counted for the first time, to `count`, and the
+    /// record beside it written with it.
     pub(crate) fn begun(&self, count: u64) {
         self.anchor(count);
+        self.recorded(Some(count));
+    }
+
+    /// What the unit read of the record of the count the anchor was begun
+    /// at ([`atomos_image::floor::first`]): written with `first`, or -- none
+    /// -- defined and not yet written.
+    pub(crate) fn recorded(&self, first: Option<u64>) {
+        use atomos_image::floor::first::{ABSENT, INDEX, PUBLIC, UNWRITTEN, VALUE, name};
         let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
+        let _ = std::fs::remove_file(self.path(&format!("{directory}/{ABSENT}")));
         self.write(
-            &format!("{directory}/{}", atomos_image::floor::COUNTED_FIRST),
-            "",
+            &format!("{directory}/{PUBLIC}"),
+            format!(
+                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x2040004\n  size: 8\n",
+                hex::encode(name(first.is_some()))
+            ),
         );
+        for file in [VALUE, UNWRITTEN] {
+            let _ = std::fs::remove_file(self.path(&format!("{directory}/{file}")));
+        }
+        match first {
+            Some(first) => self.write(&format!("{directory}/{VALUE}"), first.to_be_bytes()),
+            None => self.write(&format!("{directory}/{UNWRITTEN}"), ""),
+        }
     }
 
     /// What the brake's clock unit read of the ledger's anchor where the
-    /// TPM holds none: the mark the commands leave.
+    /// TPM holds none: the mark the commands leave, and nothing of the
+    /// record.
     pub(crate) fn unanchored(&self) {
+        use atomos_image::floor::{COUNT, PUBLIC, UNDEFINED, first};
         let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
         for file in [
-            atomos_image::floor::PUBLIC,
-            atomos_image::floor::COUNT,
-            atomos_image::floor::COUNTED_FIRST,
+            PUBLIC,
+            COUNT,
+            first::PUBLIC,
+            first::VALUE,
+            first::UNWRITTEN,
+            first::ABSENT,
         ] {
             let _ = std::fs::remove_file(self.path(&format!("{directory}/{file}")));
         }
-        self.write(
-            &format!("{directory}/{}", atomos_image::floor::UNDEFINED),
-            "",
-        );
+        self.write(&format!("{directory}/{UNDEFINED}"), "");
     }
 
     /// What the brake's clock unit read for the writer
