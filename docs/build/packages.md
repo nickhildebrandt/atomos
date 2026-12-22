@@ -461,10 +461,12 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
    snakeoil pair at all ([apt](../modules/apt.md), the cryptography standard
    of 2026-12-13).
 
-The record and the bill of materials still name every package dpkg
-installed, the tooling among them: the record is the build's lock list, and
-`--from-record` lays the same root from it; its `tooling` names what was
-taken out and what stayed. On `examples/ci` the step takes
+The record still names every package dpkg installed, the tooling among
+them: it is the build's lock list, and `--from-record` lays the same root
+from it; its `tooling` names what was taken out and what stayed. The bill of
+materials describes the finished image: the tooling taken out is no
+component of it, but what formed it, its `formulation` ([the
+manifest](manifest.md#the-bill-of-materials), roadmap M4.102). On `examples/ci` the step takes
 out eight packages and keeps Perl; what it saves is in
 [measurement 0093](../measurements/0093-the-package-free-image.md).
 

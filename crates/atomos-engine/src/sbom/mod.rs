@@ -4,19 +4,26 @@
 //! Q-084, §12).
 //!
 //! Made from the build's record and nothing else, so that the two cannot say
-//! different things: the image, every file a build wrote it into, every
-//! package `dpkg` says the image holds and the initramfs carries -- each with
-//! its version, a package URL, and, where it
-//! is known, its SHA-256 and where it came from. CycloneDX because it is the
-//! one format atomos writes a bill of materials in, for images, for itself
-//! and for a scan's findings alike (ECMA-424).
+//! different things, and of the finished image, as decision 0162's one
+//! advisory step reads it (roadmap M4.102): the image, every file a build
+//! wrote it into, every package the image holds and the initramfs carries
+//! -- each with its version, a package URL, and, where it is known, its
+//! SHA-256 and where it came from -- and what atomos laid itself, each
+//! program with the crates it is built from ([`crates`]). The package
+//! tooling the build installed to lay the image and took out before it was
+//! packed (decision 0064) is no component of the image: it is named as what
+//! the image was formed with, CycloneDX's `formulation`. CycloneDX because
+//! it is the one format atomos writes a bill of materials in, for images,
+//! for itself and for a scan's findings alike (ECMA-424).
 //!
 //! The same image gives the same document: the serial number is made from
 //! the image's own hash, and nothing in it is read from a clock.
 
+pub mod crates;
+
 use serde::Serialize;
 
-use crate::manifest::Manifest;
+use crate::manifest::{Kind, Laid, Manifest};
 
 /// The version of the specification the document is written to, and the
 /// schema the tests hold it to.
@@ -33,6 +40,18 @@ struct Document {
     metadata: Metadata,
     components: Vec<Component>,
     dependencies: Vec<Dependency>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    formulation: Vec<Formula>,
+}
+
+/// How the image was formed, beside what it holds: the package tooling the
+/// build installed and took out again.
+#[derive(Serialize)]
+struct Formula {
+    #[serde(rename = "bom-ref")]
+    reference: &'static str,
+    components: Vec<Component>,
+    properties: Vec<Property>,
 }
 
 #[derive(Serialize)]
@@ -64,6 +83,8 @@ struct Component {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scope: Option<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hashes: Vec<Hash>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +95,8 @@ struct Component {
     pedigree: Option<Pedigree>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     properties: Vec<Property>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    components: Vec<Component>,
 }
 
 /// What a component was made from: a package's source packages, as
@@ -118,6 +141,34 @@ struct Dependency {
 /// The `bom-ref` of the image, which the document describes.
 const IMAGE: &str = "image";
 
+/// The property naming the commit atomos was built from (decision 0068):
+/// of the `atomos` that built the image, and of each of its programs the
+/// image holds. CycloneDX has no field of its own for a revision.
+const COMMIT: &str = "atomos:commit";
+
+/// The property naming the part of the image a component is in, where that
+/// is not the system: `initramfs`.
+pub const PART: &str = "atomos:part";
+
+/// The property naming where in its part a file atomos laid is.
+const PATH: &str = "atomos:path";
+
+/// The property a program atomos laid has where the crates it is built
+/// from are not known -- it was handed with no list of them ([`crates`])
+/// -- with the value [`UNKNOWN`]: it names none, and its code is not said
+/// to be its version's and commit's alone.
+pub const CRATES: &str = "atomos:crates";
+
+/// The value of [`CRATES`].
+pub const UNKNOWN: &str = "unknown";
+
+/// The property naming what a formula of the image's is: `package-tooling`.
+const FORMULA: &str = "atomos:formula";
+
+/// The formula of the package tooling, by its `bom-ref` and its
+/// [`FORMULA`].
+const TOOLING: &str = "package-tooling";
+
 /// The SBOM of the build a record describes, as JSON.
 #[must_use]
 pub fn cyclonedx(record: &Manifest) -> String {
@@ -145,8 +196,13 @@ pub fn cyclonedx(record: &Manifest) -> String {
         });
     }
     // What the root filesystem has installed, and what the initramfs carries
-    // beside it: both are in the image, and which one says where.
+    // beside it: both are in the image, and which one says where. The
+    // tooling taken out of the root is not: it is what the image was formed
+    // with.
+    let removed: std::collections::BTreeSet<&str> =
+        record.tooling.removed.iter().map(String::as_str).collect();
     let mut contained = Vec::new();
+    let mut tooling = Vec::new();
     let parts = record.packages.iter().map(|package| (package, None)).chain(
         record
             .initramfs
@@ -155,8 +211,19 @@ pub fn cyclonedx(record: &Manifest) -> String {
     );
     for (number, (package, part)) in parts.enumerate() {
         let reference = format!("package-{number}-{}", identifier(&package.name));
-        components.push(installed(&reference, package, &record.release, part));
-        contained.push(reference);
+        let component = installed(&reference, package, &record.release, part);
+        if part.is_none() && removed.contains(package.name.as_str()) {
+            tooling.push(component);
+        } else {
+            components.push(component);
+            contained.push(reference);
+        }
+    }
+    // And what atomos laid itself.
+    for laid in &record.laid {
+        let component = own(laid, record);
+        contained.push(component.reference.clone());
+        components.push(component);
     }
     dependencies.insert(
         0,
@@ -165,6 +232,18 @@ pub fn cyclonedx(record: &Manifest) -> String {
             depends_on: contained,
         },
     );
+    let formulation = if tooling.is_empty() {
+        Vec::new()
+    } else {
+        vec![Formula {
+            reference: TOOLING,
+            components: tooling,
+            properties: vec![Property {
+                name: FORMULA,
+                value: TOOLING.to_owned(),
+            }],
+        }]
+    };
     let bom = Document {
         bom_format: "CycloneDX",
         spec_version: SPEC_VERSION,
@@ -179,16 +258,8 @@ pub fn cyclonedx(record: &Manifest) -> String {
                     name: "atomos".to_owned(),
                     version: Some(record.atomos.to_owned()),
                     // The commit it was built from, where it knew it
-                    // (decision 0068): CycloneDX has no field of its own
-                    // for a tool's revision.
-                    properties: record
-                        .commit
-                        .iter()
-                        .map(|commit| Property {
-                            name: "atomos:commit",
-                            value: commit.clone(),
-                        })
-                        .collect(),
+                    // (decision 0068).
+                    properties: committed(record),
                     ..Component::default()
                 }],
             },
@@ -202,11 +273,100 @@ pub fn cyclonedx(record: &Manifest) -> String {
         },
         components,
         dependencies,
+        formulation,
     };
     // Strings, numbers and lists of them: nothing here can fail to serialise.
     let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
     text.push('\n');
     text
+}
+
+/// The commit the atomos that built the image was built from, as a
+/// property, where it knew it: none where it did not.
+fn committed(record: &Manifest) -> Vec<Property> {
+    record
+        .commit
+        .iter()
+        .map(|commit| Property {
+            name: COMMIT,
+            value: commit.clone(),
+        })
+        .collect()
+}
+
+/// What atomos laid itself, as a component supplied by atomos at its
+/// version and commit -- the atomos that built the image laid what it was
+/// released with: a program, as an application of its file's SHA-256 and
+/// place, with the crates the list handed with it names within it
+/// ([`crates`]), or [`CRATES`] where none was; the
+/// object a step compiled from atomos's own source the same, of no crate;
+/// a tree, as data with each of its files within it. None has a package
+/// URL: atomos publishes them in no ecosystem a feed knows, and what a
+/// feed knows of them is the crates they are built from.
+fn own(laid: &Laid, record: &Manifest) -> Component {
+    let crates = laid.crates.iter().flatten().map(|linked| Component {
+        kind: "library",
+        name: linked.name.clone(),
+        version: Some(linked.version.clone()),
+        scope: Some(linked.scope.word()),
+        hashes: sha256(&linked.sha256),
+        purl: Some(format!(
+            "pkg:cargo/{}@{}",
+            encoded(&linked.name),
+            encoded(&linked.version)
+        )),
+        ..Component::default()
+    });
+    // A program whose crates are not known says so.
+    let unknown = (laid.kind == Kind::Program && laid.crates.is_none()).then_some(Property {
+        name: CRATES,
+        value: UNKNOWN.to_owned(),
+    });
+    // A program's or an object's one file is the component; a tree's are
+    // within it.
+    let (kind, hashes, placed, files) = if laid.kind == Kind::Tree {
+        let files = laid.files.iter().map(|file| Component {
+            kind: "file",
+            name: file.path.clone(),
+            hashes: sha256(&file.sha256),
+            ..Component::default()
+        });
+        ("data", Vec::new(), Vec::new(), files.collect())
+    } else {
+        let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
+        let placed = laid.files.iter().map(|file| Property {
+            name: PATH,
+            value: file.path.clone(),
+        });
+        (
+            "application",
+            hashes.collect(),
+            placed.collect(),
+            Vec::new(),
+        )
+    };
+    let part = laid.part.map(|part| Property {
+        name: PART,
+        value: part.to_owned(),
+    });
+    Component {
+        kind,
+        // By its kind too: the XDP object `atomos_ingress` and the program
+        // `atomos-ingress` that loads it are one identifier apart.
+        reference: format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name)),
+        supplier: Some(Supplier { name: "atomos" }),
+        name: laid.name.clone(),
+        version: Some(record.atomos.to_owned()),
+        hashes,
+        properties: committed(record)
+            .into_iter()
+            .chain(placed)
+            .chain(part)
+            .chain(unknown)
+            .collect(),
+        components: crates.chain(files).collect(),
+        ..Component::default()
+    }
 }
 
 /// A SHA-256 as CycloneDX lists hashes. Where none is known, the caller
@@ -218,7 +378,7 @@ fn sha256(hex: &str) -> Vec<Hash> {
     }]
 }
 
-/// What a property `atomos:relation` names: which of a package's ancestors
+/// The property naming which of a package's ancestors
 /// it was built from (`source`), and which it carries the code of --
 /// built in (`built-using`, Debian's `Built-Using`) or linked statically
 /// (`static-built-using`, Debian's `Static-Built-Using`).
@@ -267,11 +427,12 @@ fn installed(
         pedigree: ancestors(package, release),
         properties: part
             .map(|value| Property {
-                name: "atomos:part",
+                name: PART,
                 value: value.to_owned(),
             })
             .into_iter()
             .collect(),
+        ..Component::default()
     }
 }
 

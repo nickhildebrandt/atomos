@@ -12,7 +12,9 @@
 # /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22); and
 # the atomos Desktop, its programs with their entries, catalogues, icons
 # and schemas, gathered by the same atomos-manual-build (release_desktop) and
-# installed at /usr/lib/atomos/desktop, beside the programs (M12.1).
+# installed at /usr/lib/atomos/desktop, beside the programs (M12.1); and
+# the list of the crates each program is built from (release_crates),
+# installed at /usr/lib/atomos/crates, beside them (M4.102).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
 #
@@ -212,6 +214,14 @@ release_manual "$REPO_ROOT" "$target" || {
 # desktop session takes it.
 release_desktop "$target" || {
     echo "release-package: the desktop could not be gathered" >&2
+    exit 1
+}
+
+# What each program is built from, beside the programs, where `atomos`
+# reads it for the bill of materials of every image it lays them into
+# (roadmap M4.102).
+release_crates "$REPO_ROOT" "$target" || {
+    echo "release-package: the lists of the programs' crates could not be written" >&2
     exit 1
 }
 

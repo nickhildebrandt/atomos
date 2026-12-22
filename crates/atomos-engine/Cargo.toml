@@ -48,7 +48,8 @@ atomos-error = { workspace = true }
 atomos-hardware = { workspace = true }
 atomos-image = { workspace = true }
 # Where `atomos-ingress` is on the machine, which loads and attaches the
-# XDP program the ingress module compiles (decision 0086).
+# XDP program the ingress module compiles (decision 0086), and where that
+# program's object lies, which the record names as laid (roadmap M4.102).
 atomos-ingress = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }

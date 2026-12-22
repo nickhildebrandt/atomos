@@ -130,7 +130,7 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
     let unfed = named(Reason::NoFeed);
     if !unfed.is_empty() {
         said.push(format!(
-            "{name}: {} of an ecosystem a scan has no feed for yet (roadmap M4.4): {}",
+            "{name}: {} of an ecosystem a scan has no feed for yet (roadmap M4.82): {}",
             counted(unfed.len(), "component").0,
             unfed.join(", ")
         ));
@@ -141,6 +141,14 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
             "{name}: {} atomos built from a release of no upstream a scan knows: {}",
             counted(unknown.len(), "package").0,
             unknown.join(", ")
+        ));
+    }
+    let unlisted = named(Reason::UnknownCrates);
+    if !unlisted.is_empty() {
+        said.push(format!(
+            "{name}: {} atomos laid, whose crates no list names: {}",
+            counted(unlisted.len(), "program").0,
+            unlisted.join(", ")
         ));
     }
     if image.assessed == 0 && said.is_empty() {
@@ -407,6 +415,34 @@ mod tests {
     }
 
     #[test]
+    fn programs_atomos_laid_whose_crates_are_not_known_are_said_and_leave_no_verdict() {
+        // Requirement: a program whose crates no list names is reported
+        // as not assessed, and the scan holds no verdict (decisions 0075
+        // and 0162, roadmap M4.102). Technique: one and two such programs.
+        // Oracle: the warning's words, written by hand.
+        let now = SystemTime::now();
+        let fresh = [taken("cisa-kev", Some(now))];
+        for (programs, words) in [
+            (
+                &["atomos-keyring"][..],
+                "1 program atomos laid, whose crates no list names: atomos-keyring",
+            ),
+            (
+                &["atomos-keyring", "atomos-pools"][..],
+                "2 programs atomos laid, whose crates no list names: atomos-keyring, atomos-pools",
+            ),
+        ] {
+            let unassessed: Vec<(&str, Reason)> = programs
+                .iter()
+                .map(|program| (*program, Reason::UnknownCrates))
+                .collect();
+            let judged = judged(&report(vec![image(2, &unassessed, &[])]), &fresh, now);
+            assert_eq!(judged.verdict, Verdict::Incomplete);
+            assert_eq!(said(&judged), [format!("not-assessed gw: {words}")]);
+        }
+    }
+
+    #[test]
     fn any_package_not_assessed_or_nothing_assessed_leaves_no_verdict() {
         let now = SystemTime::now();
         let fresh = [taken("cisa-kev", Some(now))];
@@ -454,7 +490,7 @@ mod tests {
             said(&others),
             [
                 "not-assessed gw: 2 components of an ecosystem a scan has no feed for yet \
-                 (roadmap M4.4): a, b",
+                 (roadmap M4.82): a, b",
                 "not-assessed gw: 1 package atomos built from a release of no upstream a scan \
                  knows: atomos-other"
             ]
@@ -483,7 +519,7 @@ mod tests {
                 "not-assessed gw: 2 Debian packages name a source package with no version, \
                  which no feed can be held to",
                 "not-assessed gw: 1 component of an ecosystem a scan has no feed for yet \
-                 (roadmap M4.4): a",
+                 (roadmap M4.82): a",
                 "not-assessed gw: 2 packages atomos built from a release of no upstream a scan \
                  knows: atomos-a, atomos-b"
             ]

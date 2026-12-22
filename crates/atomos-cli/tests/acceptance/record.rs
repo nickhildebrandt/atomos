@@ -3,6 +3,7 @@
 //! The build's record held to what the build wrote: every file the record
 //! names, the SBOM, what the build said it built, and the rescue shell.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
@@ -103,20 +104,30 @@ pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
     );
 }
 
-/// The bill of materials says what the record says (Q-084): the image by its
-/// digest, and every package, each with the checksum the record has for it.
-pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str) {
+/// The bill of materials says what the finished image holds (Q-084,
+/// decision 0162, roadmap M4.102), and is CycloneDX as its schema has it
+/// (decision 0119): the image by its digest, and every other file the build
+/// wrote; every package the record names but those of the tooling taken
+/// out, each with the checksum the record has for it -- exactly those the
+/// image's own list of its packages names, and none whose program the
+/// image lacks; the tooling as what formed the image; and every program and
+/// tree atomos laid ([`what_atomos_laid_is_in_the_bill_as_the_image_holds_it`]).
+pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     let sbom: serde_json::Value = serde_json::from_str(sbom).expect("the SBOM is JSON");
     let record: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
     assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
-    let packages = sbom["components"].as_array().expect("components");
-    let recorded: Vec<&serde_json::Value> = record["packages"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .chain(record["initramfs"].as_array().expect("the initramfs's"))
-        .collect();
+    let schema = atomos_cyclonedx::published()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let violations = schema
+        .violations(&sbom)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(violations.is_empty(), "{violations:#?}");
+    assert_eq!(
+        sbom["metadata"]["component"]["hashes"][0]["content"],
+        record["image"]["sha256"]
+    );
+    let components = sbom["components"].as_array().expect("components");
     let beside = record["outputs"]
         .as_array()
         .expect("a list of files")
@@ -124,26 +135,319 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str) {
         .filter(|output| output["format"] != "uki")
         .count();
     assert_eq!(
-        packages.len(),
-        recorded.len() + beside,
-        "every file that goes with the image, and every package"
+        components
+            .iter()
+            .filter(|component| component["type"] == "file")
+            .count(),
+        beside,
+        "every file that goes with the image"
     );
+    let system = output(at, "root.raw");
+    the_bill_s_packages_are_the_image_s(components, &sbom, &record, &system);
+    what_atomos_laid_is_in_the_bill_as_the_image_holds_it(components, &record, (at, &system));
+}
+
+/// The bill's packages are those the finished image holds: every package
+/// the record names but those of the tooling taken out, each with the
+/// checksum the record has for it -- exactly those the image's own list of
+/// its packages names, and none whose program `system` lacks -- and the
+/// tooling taken out is what formed the image.
+fn the_bill_s_packages_are_the_image_s(
+    components: &[serde_json::Value],
+    sbom: &serde_json::Value,
+    record: &serde_json::Value,
+    system: &Path,
+) {
+    let packages_of = |listed: &[serde_json::Value]| -> Vec<serde_json::Value> {
+        listed
+            .iter()
+            .filter(|listed| {
+                listed["purl"]
+                    .as_str()
+                    .is_some_and(|purl| purl.starts_with("pkg:deb/"))
+            })
+            .cloned()
+            .collect()
+    };
+    let named = |listed: &[serde_json::Value]| -> BTreeSet<String> {
+        listed
+            .iter()
+            .map(|listed| listed["name"].as_str().expect("a name").to_owned())
+            .collect()
+    };
+    let removed: BTreeSet<String> = record["tooling"]["removed"]
+        .as_array()
+        .expect("the tooling taken out")
+        .iter()
+        .map(|name| name.as_str().expect("a name").to_owned())
+        .collect();
+    let held: Vec<&serde_json::Value> = record["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .filter(|package| !removed.contains(package["name"].as_str().expect("a name")))
+        .chain(record["initramfs"].as_array().expect("the initramfs's"))
+        .collect();
+    let packaged = packages_of(components);
     assert_eq!(
-        sbom["metadata"]["component"]["hashes"][0]["content"],
-        record["image"]["sha256"]
+        packaged.len(),
+        held.len(),
+        "every package the image holds, and none it does not"
     );
-    for package in recorded {
-        let listed = packages
+    for package in held {
+        let listed = packaged
             .iter()
             .find(|listed| {
                 listed["name"] == package["name"] && listed["version"] == package["version"]
             })
-            .unwrap_or_else(|| panic!("{} is in the record and not the SBOM", package["name"]));
+            .unwrap_or_else(|| panic!("{} is in the image and not the SBOM", package["name"]));
         assert_eq!(
             listed["hashes"][0]["content"], package["sha256"],
             "{}",
             package["name"]
         );
+    }
+    let formed = sbom["formulation"][0]["components"]
+        .as_array()
+        .map_or_else(BTreeSet::new, |formed| named(&packages_of(formed)));
+    assert_eq!(formed, removed, "the tooling taken out formed the image");
+    // The image's own list of its packages, which every claim that asked
+    // dpkg asks (decision 0064): the system's packages of the bill.
+    let list = Command::new("/usr/bin/unsquashfs")
+        .args(["-cat"])
+        .arg(system)
+        .arg(atomos_config::expectations::PACKAGE_LIST.trim_start_matches('/'))
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        list.status.success(),
+        "{}",
+        String::from_utf8_lossy(&list.stderr)
+    );
+    let listed: BTreeSet<String> = String::from_utf8_lossy(&list.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("Package: "))
+        .map(str::to_owned)
+        .collect();
+    let in_the_system: Vec<serde_json::Value> = packaged
+        .into_iter()
+        .filter(|listed| listed["properties"][0]["value"] != "initramfs")
+        .collect();
+    assert_eq!(
+        named(&in_the_system),
+        listed,
+        "the bill's packages are the image's"
+    );
+    // And not by the list alone, which the record writes too: the program
+    // of each tool taken out is not in the system.
+    let programs = Command::new("/usr/bin/unsquashfs")
+        .args(["-lc"])
+        .arg(system)
+        .arg("usr/bin")
+        .output()
+        .expect("unsquashfs runs");
+    let programs = String::from_utf8_lossy(&programs.stdout);
+    for (package, program) in [("apt", "usr/bin/apt"), ("dpkg", "usr/bin/dpkg")] {
+        assert_eq!(
+            programs
+                .lines()
+                .any(|line| line.ends_with(&format!("/{program}"))),
+            !removed.contains(package),
+            "{program}: in the system exactly while {package} is in the bill"
+        );
+    }
+}
+
+/// Where the programs atomos lays in the system are, which no package's
+/// are.
+const PROGRAMS: &str = "usr/lib/atomos";
+
+/// Every program and tree the record says atomos laid is a component of
+/// `components` with the SHA-256 the record names, and that is the SHA-256
+/// of what the image holds there: read out of `system` by squashfs-tools,
+/// or for the initramfs's program, the one the release ships. And no
+/// program lies in [`PROGRAMS`] that the record does not say atomos laid.
+/// That the program `name`'s `component` of the bill names within it the
+/// crates of the list the effect stage wrote beside the programs it handed
+/// the build, as a release writes it (ci/release-flags.sh's
+/// `release_crates`), each a crate of crates.io at its version, with its
+/// SHA-256 and scope -- and says nothing of crates not known.
+fn built_from_the_list_beside_it(component: &serde_json::Value, name: &str) {
+    let list = atomos_engine::sbom::crates::list(&atomos_testkit::measured::programs(), name);
+    let text = std::fs::read_to_string(&list).unwrap_or_else(|error| {
+        panic!(
+            "{}: {}. The effect stage writes it; running this test by hand needs\n  \
+             . ci/release-flags.sh && release_crates \"$PWD\" target",
+            list.display(),
+            atomos_error::said(&error)
+        )
+    });
+    let listed = atomos_engine::sbom::crates::read(&text)
+        .unwrap_or_else(|error| panic!("{}: {}", list.display(), atomos_error::said(&error)));
+    let within: Vec<[String; 5]> = component["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|linked| {
+            [
+                &linked["name"],
+                &linked["version"],
+                &linked["hashes"][0]["content"],
+                &linked["scope"],
+                &linked["purl"],
+            ]
+            .map(|field| field.as_str().expect("a string").to_owned())
+        })
+        .collect();
+    let expected: Vec<[String; 5]> = listed
+        .iter()
+        .map(|linked| {
+            [
+                linked.name.clone(),
+                linked.version.clone(),
+                linked.sha256.clone(),
+                linked.scope.word().to_owned(),
+                format!(
+                    "pkg:cargo/{}@{}",
+                    linked.name,
+                    linked.version.replace('+', "%2B")
+                ),
+            ]
+        })
+        .collect();
+    assert_eq!(within, expected, "{name}: the crates of its list");
+    assert!(
+        !component["properties"]
+            .as_array()
+            .expect("its properties")
+            .iter()
+            .any(|property| property["name"] == atomos_engine::sbom::CRATES),
+        "{name}: its crates are known"
+    );
+}
+
+fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
+    components: &[serde_json::Value],
+    record: &serde_json::Value,
+    (at, system): (&Path, &Path),
+) {
+    let laid = record["laid"].as_array().expect("what atomos laid");
+    assert!(
+        laid.iter().any(|laid| laid["name"] == "atomos-init"),
+        "every image starts atomos-init"
+    );
+    let mut hashes: Vec<(String, String)> = Vec::new();
+    for laid in laid {
+        let name = laid["name"].as_str().expect("a name");
+        let component = components
+            .iter()
+            .find(|component| {
+                component["name"] == name
+                    && component["bom-ref"]
+                        .as_str()
+                        .is_some_and(|reference| reference.starts_with("laid-"))
+            })
+            .unwrap_or_else(|| panic!("{name} is laid and not in the SBOM"));
+        let files = laid["files"].as_array().expect("its files");
+        let recorded: Vec<(String, String)> = files
+            .iter()
+            .map(|file| {
+                ["path", "sha256"].map(|field| file[field].as_str().expect("a string").to_owned())
+            })
+            .map(|[path, sha256]| (path, sha256))
+            .collect();
+        if laid["kind"] == "tree" {
+            let within: Vec<(String, String)> = component["components"]
+                .as_array()
+                .expect("its files")
+                .iter()
+                .map(|file| {
+                    (
+                        file["name"].as_str().expect("a path").to_owned(),
+                        file["hashes"][0]["content"]
+                            .as_str()
+                            .expect("a hash")
+                            .to_owned(),
+                    )
+                })
+                .collect();
+            assert_eq!(within, recorded, "{name}");
+        } else {
+            assert_eq!(component["hashes"][0]["content"], recorded[0].1, "{name}");
+        }
+        if laid["kind"] == "program" {
+            built_from_the_list_beside_it(component, name);
+        }
+        if laid["part"] == "initramfs" {
+            assert_eq!(
+                recorded[0].1,
+                sha256_of(&super::building::shipped(name)),
+                "{name}: the program the release ships"
+            );
+        } else {
+            hashes.extend(recorded);
+        }
+    }
+    // Out of the system in one reading: the directory of atomos's programs
+    // whole, and every other file laid.
+    let scratch = tempfile::Builder::new()
+        .prefix("laid-")
+        .tempdir_in(at)
+        .expect("a directory of the test's own");
+    let unpacked = scratch.path().join("root");
+    let elsewhere = hashes
+        .iter()
+        .map(|(path, _)| path.trim_start_matches('/'))
+        .filter(|path| !path.starts_with(&format!("{PROGRAMS}/")));
+    let out = Command::new("/usr/bin/unsquashfs")
+        .args(["-no-xattrs", "-quiet", "-match", "-d"])
+        .arg(&unpacked)
+        .arg(system)
+        .arg(PROGRAMS)
+        .args(elsewhere)
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for (path, sha256) in &hashes {
+        assert_eq!(
+            &sha256_of(&unpacked.join(path.trim_start_matches('/'))),
+            sha256,
+            "{path}: what the image holds is what the bill names"
+        );
+    }
+    no_program_is_there_unlaid(&unpacked, &hashes);
+}
+
+/// No program lies in [`PROGRAMS`] of the system unpacked at `unpacked`
+/// that is not among `hashes`, what the record says atomos laid there.
+fn no_program_is_there_unlaid(unpacked: &Path, hashes: &[(String, String)]) {
+    let laid_there: BTreeSet<&str> = hashes.iter().map(|(path, _)| path.as_str()).collect();
+    let mut directories = vec![unpacked.join(PROGRAMS)];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory unpacked") {
+            let entry = entry.expect("an entry");
+            let (path, kind) = (entry.path(), entry.file_type().expect("its type"));
+            if kind.is_dir() {
+                directories.push(path);
+                continue;
+            }
+            let program = kind.is_file()
+                && std::fs::read(&path)
+                    .expect("a file unpacked")
+                    .starts_with(b"\x7fELF");
+            let place = format!(
+                "/{}",
+                path.strip_prefix(unpacked).expect("beneath").display()
+            );
+            assert!(
+                !program || laid_there.contains(place.as_str()),
+                "{place}: a program atomos's directory holds that the record does not say it laid"
+            );
+        }
     }
 }
 
