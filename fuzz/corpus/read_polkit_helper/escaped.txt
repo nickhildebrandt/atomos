@@ -1,0 +1,2 @@
+PAM_PROMPT_ECHO_ON Code: \303\274\n\"x\"
+FAILURE

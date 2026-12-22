@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME Shell's polkit authentication dialog (js/ui/components/polkitAgent.js, main): -->
+<!-- the title and the action's message, the identity's avatar and name, the password -->
+<!-- entry with its error and information below it, and Cancel and Authenticate in a -->
+<!-- row. The list of identities is the port's, where more than one is offered. Its -->
+<!-- texts are the code's, which sets each from the model's messages. -->
+<interface domain="atomos-polkit-agent">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosPolkitAgentDialog" parent="AdwDialog">
+    <property name="content-width">400</property>
+    <property name="focus-widget">entry</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">24</property>
+        <property name="margin-top">32</property>
+        <property name="margin-bottom">24</property>
+        <property name="margin-start">24</property>
+        <property name="margin-end">24</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel" id="heading">
+                <property name="wrap">true</property>
+                <property name="justify">center</property>
+                <style>
+                  <class name="title-2"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="description">
+                <property name="wrap">true</property>
+                <property name="justify">center</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+            <child>
+              <object class="AdwAvatar" id="avatar">
+                <property name="size">96</property>
+                <property name="show-initials">true</property>
+                <property name="halign">center</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="person">
+                <property name="ellipsize">end</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkDropDown" id="identities">
+                <property name="visible">false</property>
+                <property name="halign">center</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkPasswordEntry" id="entry">
+                <property name="visible">false</property>
+                <property name="show-peek-icon">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="error">
+                <property name="visible">false</property>
+                <property name="wrap">true</property>
+                <property name="justify">center</property>
+                <style>
+                  <class name="error"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="info">
+                <property name="visible">false</property>
+                <property name="wrap">true</property>
+                <property name="justify">center</property>
+                <style>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">12</property>
+            <property name="homogeneous">true</property>
+            <child>
+              <object class="GtkButton" id="cancel">
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="pill"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="authenticate">
+                <property name="hexpand">true</property>
+                <property name="sensitive">false</property>
+                <style>
+                  <class name="pill"/>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

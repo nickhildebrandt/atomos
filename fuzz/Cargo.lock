@@ -436,6 +436,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pgwire",
  "atomos-png",
+ "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools",
  "atomos-portal",
@@ -775,6 +776,14 @@ name = "atomos-png"
 version = "0.1.0"
 dependencies = [
  "atomos-crc",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-polkit-agent-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
  "thiserror",
 ]
 

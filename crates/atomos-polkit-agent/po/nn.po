@@ -1,0 +1,44 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-shell master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2026-09-11 18:59+0000\n"
+"PO-Revision-Date: 2026-09-12 21:27+0200\n"
+"Last-Translator: Roy-Magne Mo <rmo@sunnmore.net>\n"
+"Language-Team: Norwegian Nynorsk <nn@li.org>\n"
+"Language: nn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Poedit-Language: Norwegian Nynorsk\n"
+"X-Poedit-Country: NORWAY\n"
+"X-Generator: Gtranslator 50.0\n"
+
+msgid "Authentication Required"
+msgstr "Autentisering krevst"
+
+msgid "Administrator"
+msgstr "Administrator"
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Authenticate"
+msgstr "Autentiser"
+
+msgid "Password"
+msgstr "Passord"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Beklagar, det fungerte ikkje. Prøv på nytt."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "Identitet"

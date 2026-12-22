@@ -1,0 +1,24 @@
+[package]
+name = "atomos-polkit-agent-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named, a process placed in its session and GNOME Shell's authentication conversation"
+
+[dependencies]
+# The desktop's one message type, which the agent's messages are named by
+# (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
+# GTK.
+atomos-gettext = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
