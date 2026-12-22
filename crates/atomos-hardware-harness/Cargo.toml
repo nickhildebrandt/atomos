@@ -34,7 +34,7 @@ atomos-syscall-process = { workspace = true }
 # (decision 0068).
 atomos-version = { workspace = true }
 # A record, one JSON object a line (decision 0263).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

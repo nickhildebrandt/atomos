@@ -29,7 +29,7 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The oracle's sockets: a datagram socket bound to the client's card, and a
 # packet socket that hears what Kea answers before the card has an address.
-socket2 = { workspace = true, features = ["all"] }
+socket2 = { features = ["all"], workspace = true }
 
 [lints]
 workspace = true

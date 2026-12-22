@@ -12,8 +12,8 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 # pictures and videos taken from a test source, on a headless display: GTK
 # on one thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

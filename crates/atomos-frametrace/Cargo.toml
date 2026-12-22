@@ -13,7 +13,7 @@ description = "The fluidity harness of the atomos Desktop: the kernel's frame tr
 atomos-output = { workspace = true }
 # The compositor's frame records: a JSON object each, as its debug Varlink
 # interface serves them (desktop-quality FL-15, decision 0225).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

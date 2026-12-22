@@ -28,7 +28,7 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
-atomos-wayland-protocols = { workspace = true, features = ["server"] }
+atomos-wayland-protocols = { features = ["server"], workspace = true }
 # An activation token written and read as hexadecimal digits, through the
 # one place bytes become hexadecimal (decision 0053).
 hex = { workspace = true }
@@ -42,7 +42,7 @@ atomos-testkit = { workspace = true }
 # The client sides of xdg-shell, atomos_shell_v1, text-input-v3, the input
 # method, the virtual keyboard and the protocols the compositor serves
 # beyond them, for the tests' clients.
-atomos-wayland-protocols = { workspace = true, features = ["client"] }
+atomos-wayland-protocols = { features = ["client"], workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 # The client side of the tests: a client speaking to the server over a

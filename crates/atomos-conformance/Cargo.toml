@@ -26,7 +26,7 @@ regex = { workspace = true }
 # A Rust file read as the compiler reads it, once, and visited by every rule
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.
-syn = { workspace = true, features = ["full", "parsing", "visit"] }
+syn = { features = ["full", "parsing", "visit"], workspace = true }
 # What is wrong with a list of `ci/` as the lists' rules read it, each
 # condition a variant of its own (§5d rule 22).
 thiserror = { workspace = true }

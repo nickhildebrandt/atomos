@@ -10,14 +10,14 @@ description = "The atomos Desktop's test harness: a headless display a GTK test 
 
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]
-name = "display"
 harness = false
+name = "display"
 
 # The rulebook's checks (§23) on their own display, each shown to pass a
 # window that keeps the rule and to say what breaks one that does not.
 [[test]]
-name = "conformance"
 harness = false
+name = "conformance"
 
 [dependencies]
 adw = { workspace = true }

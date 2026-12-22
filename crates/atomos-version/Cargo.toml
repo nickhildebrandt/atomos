@@ -3,13 +3,13 @@ name = "atomos-version"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-error and atomos-revision (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-error", "atomos-revision"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program"
-# cargo-machete reads a crate's targets but not its build script, the one
-# user of atomos-error and atomos-revision (§4: an ignore says why).
-metadata.cargo-machete.ignored = ["atomos-error", "atomos-revision"]
 
 [build-dependencies]
 # A failure the build script stops on, said with every cause under it

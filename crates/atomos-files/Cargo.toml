@@ -9,8 +9,8 @@ rust-version.workspace = true
 description = "Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita"
 
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

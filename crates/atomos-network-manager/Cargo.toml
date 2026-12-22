@@ -46,7 +46,7 @@ netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

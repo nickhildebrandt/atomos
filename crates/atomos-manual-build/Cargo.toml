@@ -59,7 +59,7 @@ atomos-yaml = { workspace = true }
 # The website's Brotli copy of each text file, beside its gzip one
 # (decision 0237).
 brotli = { workspace = true }
-clap = { workspace = true, features = ["derive"] }
+clap = { features = ["derive"], workspace = true }
 # The website's preview card and icon, written as PNG: zlib's stream and its
 # CRC, as the format asks them.
 flate2 = { workspace = true }
@@ -80,7 +80,7 @@ liblzma = { workspace = true }
 mdbook-driver = { workspace = true }
 mdbook-markdown = { workspace = true }
 mdbook-preprocessor = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }

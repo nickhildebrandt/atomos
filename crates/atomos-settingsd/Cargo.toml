@@ -27,7 +27,7 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # The compositor's count of the person's absence: ext-idle-notify-v1's
 # client side, generated and checked in (roadmap M22.74).
-atomos-wayland-protocols = { workspace = true, features = ["client"] }
+atomos-wayland-protocols = { features = ["client"], workspace = true }
 # The power service's state as the Varlink reply carries it.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -43,7 +43,7 @@ atomos-power = { workspace = true }
 atomos-testkit = { workspace = true }
 # The compositor a test plays, serving ext-idle-notify-v1's generated
 # server side.
-atomos-wayland-protocols = { workspace = true, features = ["server"] }
+atomos-wayland-protocols = { features = ["server"], workspace = true }
 # The policy's delays, the backlight's steps and the power's levels held
 # to any input (§7).
 proptest = { workspace = true }

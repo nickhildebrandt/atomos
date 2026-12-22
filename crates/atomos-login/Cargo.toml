@@ -40,7 +40,7 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version` (decision 0068).
 atomos-version = { workspace = true }
 # The interface's types as its parameters, JSON (the Varlink specification).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

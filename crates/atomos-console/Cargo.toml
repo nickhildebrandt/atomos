@@ -11,8 +11,8 @@ description = "The Console of the atomos Desktop: GNOME Console ported to Rust o
 # The window, its tabs and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

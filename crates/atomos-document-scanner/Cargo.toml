@@ -12,8 +12,8 @@ description = "The Document Scanner of the atomos Desktop: GNOME Document Scanne
 # scan service of the tests' own: GTK on one thread, the harness's
 # (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

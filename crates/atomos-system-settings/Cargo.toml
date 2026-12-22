@@ -12,8 +12,8 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 # page's service played in the tests' process: GTK on one thread, the
 # harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }
