@@ -90,9 +90,9 @@ pub struct Lock {
 /// What is not a lock as Cargo writes one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A line the lock's reader cannot place (`atomos_epoch::lock`).
+    /// A line the lock's reader cannot place (`atomos_cargo::lock`).
     #[error("it is not read as a lock")]
-    Unread(#[source] atomos_epoch::lock::Error),
+    Unread(#[source] atomos_cargo::lock::Error),
     /// A line before the first package that is no comment and no
     /// version of the format.
     #[error(
@@ -127,7 +127,7 @@ pub enum Error {
 }
 
 /// The lock `text` holds: read as the build scripts read one
-/// (`atomos_epoch::lock`, the workspace's one reader of a lock), each
+/// (`atomos_cargo::lock`, the workspace's one reader of a lock), each
 /// dependency resolved to the package it names.
 ///
 /// # Errors
@@ -135,7 +135,7 @@ pub enum Error {
 /// A line the reader cannot place, a package written twice, and a
 /// dependency that names no one package of the lock.
 pub fn read(text: &str) -> Result<Lock, Error> {
-    let read = atomos_epoch::lock::read(text).map_err(Error::Unread)?;
+    let read = atomos_cargo::lock::read(text).map_err(Error::Unread)?;
     let head = text
         .match_indices("[[package]]")
         .find(|(at, _)| *at == 0 || text[..*at].ends_with('\n'))
@@ -154,7 +154,7 @@ pub fn read(text: &str) -> Result<Lock, Error> {
             });
         }
     }
-    let id = |package: &atomos_epoch::lock::Package| Id {
+    let id = |package: &atomos_cargo::lock::Package| Id {
         name: package.name.clone(),
         version: package.version.clone(),
         source: package.source.clone(),

@@ -112,11 +112,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cargo"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo",
  "atomos-conformance",
- "atomos-epoch",
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
@@ -359,6 +366,7 @@ dependencies = [
 name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo",
  "atomos-error",
  "atomos-graph",
  "thiserror",
@@ -471,6 +479,7 @@ dependencies = [
  "atomos-cache",
  "atomos-calculator-model",
  "atomos-camera-model",
+ "atomos-cargo",
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-composition",

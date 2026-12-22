@@ -1667,10 +1667,12 @@ check_dependency_direction() {
         # calls beneath atomos-syscall. Beside the pipeline, the desktop's
         # fluidity harness, whose commands its `frametrace` task gives their
         # grammar, as every tool of the project lives in the CI folder
-        # (decision 0225). No crate of the product: the commit-msg hook
-        # builds it from a tree whose product may not build (decision
-        # 0059). Nothing depends on it but cargo xtask.
-        "atomos-ci: atomos-conformance atomos-epoch atomos-error atomos-output atomos-syscall-process atomos-frametrace"
+        # (decision 0225). A fold's locks and the resolved features read
+        # and written with atomos-cargo, a leaf (R9-4). No crate of the
+        # product: the commit-msg hook builds it from a tree whose product
+        # may not build (decision 0059). Nothing depends on it but cargo
+        # xtask.
+        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -1833,8 +1835,13 @@ check_dependency_direction() {
         "atomos-hardware:"
         # What the build scripts share (§5d rule 8): only ever a build
         # dependency, of atomos-engine, atomos-modules and atomos-scan; its
-        # closures on the one dependency model's engine (decision 0159).
-        "atomos-epoch: atomos-graph atomos-error"
+        # closures on the one dependency model's engine (decision 0159),
+        # over the workspace as atomos-cargo reads it.
+        "atomos-epoch: atomos-cargo atomos-graph atomos-error"
+        # Cargo's files read -- a manifest, the lock, the resolved features
+        # -- the resolved features written, and FNV-1a (R9-4): a leaf, which
+        # the cache epochs' crate and the CI's driver both read with.
+        "atomos-cargo:"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a

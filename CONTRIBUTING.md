@@ -863,6 +863,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -1433,15 +1434,22 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
-- `atomos-epoch` depends on `atomos-graph`, the one engine its closures
-  are made by (decision 0159), and on `atomos-error`, the form it says why
-  it stops a build in (§5d rule 39), and is never linked into anything
-  shipped: it is what the build scripts of `atomos-engine`,
-  `atomos-modules` and `atomos-scan` share to work out their cache epochs
-  (§5d rule 8), which take it as a build dependency, and the workspace's
-  one reader of a `Cargo.lock` (§5d rule 28), which the CI's driver,
-  shipping nothing, reads a fold's locks with (`cargo xtask fold locks`,
-  [decision 0252](docs/decisions/0252-folding-a-batch-three-way.md)).
+- `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
+  for it, on `atomos-graph`, the one engine its closures are made by
+  (decision 0159), and on `atomos-error`, the form it says why it stops a
+  build in (§5d rule 39), and is never linked into anything shipped: it is
+  what the build scripts of `atomos-engine`, `atomos-modules` and
+  `atomos-scan` share to work out their cache epochs (§5d rule 8), which
+  take it as a build dependency.
+- `atomos-cargo` depends on nothing of this project: the workspace's one
+  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
+  the resolved features, and FNV-1a (§5d rule 28) -- what the cache epochs
+  read the workspace with, and what the CI's driver, shipping nothing,
+  reads a fold's locks with (`cargo xtask fold locks`, [decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
+  resolved features with (`cargo xtask features`). A leaf, so that the
+  driver reaches no crate of the product through it (the architecture
+  review's R9-4).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the revision the
@@ -1462,12 +1470,13 @@ inherited from the workspace, each by the crate it is:
   and says its last word, on `atomos-syscall-process`, whose signals
   it notes and sends and whose children it reaps, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
-  gives their grammar (decision 0225), and on `atomos-epoch`, whose reader
-  of a lock a fold's merge of one reads each side with; its `hardware`
+  gives their grammar (decision 0225), and on `atomos-cargo`, whose reader
+  of a lock a fold's merge of one reads each side with and whose writer of
+  the resolved features `cargo xtask features` writes with; its `hardware`
   task starts the hardware harness's program on a machine under test over
   SSH and reads its records by its own copy of their format, linking
   nothing of the harness (decision 0263);
-  `atomos-conformance` is a leaf. None of them links the product, so that
+  `atomos-conformance` and `atomos-cargo` are leaves. None of them links the product, so that
   the driver compiles in seconds after a change of it and builds while a
   product crate does not, as the commit-msg hook needs (decisions 0059 and
   0200), and nothing depends on them. The program runs in the repository,
