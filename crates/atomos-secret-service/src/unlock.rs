@@ -183,7 +183,7 @@ fn made(directory: &Path, path: PathBuf) -> Result<Key, Error> {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{FILE, WRITING, kept};
+    use super::{FILE, WRITING, kept, made};
 
     #[test]
     fn the_key_is_made_once_the_person_s_alone_and_read_ever_after() {
@@ -237,6 +237,31 @@ mod tests {
         assert_eq!(file.len(), 32);
         assert!(keys.iter().all(|key| *key == file), "{keys:?}");
         assert_eq!(names(dir.path()), [FILE.to_owned(), left]);
+    }
+
+    /// State transition of a start that lost the race, oracle `link(2)`'s
+    /// EEXIST and the key file's bytes: it found no key, and
+    /// another start linked a whole one before its own link -- here linked
+    /// before the start makes its own, so that the order is the test's, not
+    /// the scheduler's. Its link refuses, the other start's key is taken,
+    /// and its own file is gone.
+    #[test]
+    fn a_start_that_links_second_takes_the_first_start_s_key() {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let dir = tempfile::tempdir().expect("a directory");
+        let file = dir.path().join(FILE);
+        let first = [7_u8; 32];
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&file)
+            .and_then(|mut written| std::io::Write::write_all(&mut written, &first))
+            .expect("the first start's key");
+        let taken = made(dir.path(), file.clone()).expect("the first start's key taken");
+        assert_eq!(taken.expose_secret(), &first);
+        assert_eq!(std::fs::read(&file).expect("read"), first);
+        assert_eq!(names(dir.path()), [FILE.to_owned()]);
     }
 
     #[test]
