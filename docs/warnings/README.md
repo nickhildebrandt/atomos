@@ -186,6 +186,8 @@ rather than left to answer nothing:
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no other administrator has confirmed it | operational | -- |
+| [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
+| [`ssh-host-names-shared`](ssh-host-names-shared.md) | security | Two projects this computer trusts name a machine alike | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service and its port, `web tcp/6379` |

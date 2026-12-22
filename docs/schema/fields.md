@@ -323,6 +323,9 @@ row of each.
 | `dns.threat_protection` | removed | none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100) |
 | `domain` | fact | none |
 | `firewall` | removed | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
+| `host_keys` | list | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |
+| `host_keys.key` | fact | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268) |
+| `host_keys.machine` | fact | Refused: the single machine, or the pair's member, whose key it is |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
@@ -385,6 +388,7 @@ row of each.
 | `recovery.used.fingerprint` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |

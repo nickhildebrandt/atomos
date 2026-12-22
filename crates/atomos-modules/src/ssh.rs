@@ -120,9 +120,10 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
-    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KEX, SSH_MACS, authorised_keys,
+    SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_CLIENT_CONFIGURATION, SSH_DIAGNOSTICS_PROGRAM,
+    SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET,
+    SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
+    SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_REVOKED_HOSTS, authorised_keys,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -397,6 +398,7 @@ impl Module for Ssh {
             .map(|granted| granted.user.value.as_str())
             .collect();
 
+        let certificate = config.ssh_hosts.certificate.as_deref();
         let diagnosing = config.principal(Principal::Diagnostics);
         let principals = if diagnosing.is_empty() {
             ""
@@ -425,8 +427,18 @@ impl Module for Ssh {
             .writes(Place::path(CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
             .with("principals", principals)
+            .with(CERTIFICATE, certificate.unwrap_or_default())
             .declared("ssh.users", Some(at(&ssh.users))),
         ];
+        if certificate.is_some() {
+            let last = steps.len() - 1;
+            steps[last] = steps[last]
+                .clone()
+                .writes(Place::path(SSH_HOST_CERTIFICATE));
+        }
+        if let Some(authority) = &config.ssh_hosts.authority {
+            steps.push(trusting(config, authority, &ssh.users));
+        }
         if let Some(first) = diagnosing.first() {
             let names: Vec<&str> = diagnosing
                 .iter()
@@ -463,6 +475,9 @@ impl Module for Ssh {
         // makes its account; the other installs the server.
         if let Some(keys) = step.inputs.get(DIAGNOSTICS) {
             return diagnosing(build, keys);
+        }
+        if let Some(authority) = step.inputs.get(AUTHORITY) {
+            return trust(build, step, authority);
         }
         let Some(allowed) = step.inputs.get("users") else {
             let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
@@ -508,6 +523,27 @@ impl Module for Ssh {
              # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
              {SSH_HOST_KEY_AGENT_SOCKET}"
         );
+        let certificate = step
+            .inputs
+            .get(CERTIFICATE)
+            .map(String::as_str)
+            .filter(|certificate| !certificate.is_empty());
+        if let Some(certificate) = certificate {
+            let _ = writeln!(
+                contents,
+                "\n# The project's SSH host authority's certificate of that key, for this\n\
+                 # machine's names (decision 0268): what a client trusts in place of the key.\n\
+                 HostCertificate {SSH_HOST_CERTIFICATE}"
+            );
+            build
+                .image
+                .write(
+                    SSH_HOST_CERTIFICATE,
+                    format!("{certificate}\n").as_bytes(),
+                    0o644,
+                )
+                .map_err(|error| Error::tree(ID, "the host certificate", error))?;
+        }
         if !principals.is_empty() {
             let _ = writeln!(
                 contents,
@@ -530,6 +566,114 @@ impl Module for Ssh {
             },
         )
     }
+}
+
+/// The input the login step carries the machine's host certificate in,
+/// empty where it has none (decision 0268).
+const CERTIFICATE: &str = "certificate";
+
+/// The input the trust step carries the authority's public half in.
+const AUTHORITY: &str = "authority";
+
+/// The input the trust step carries the public half of the authority a
+/// rotation replaced in, while its transition lasts; empty where none.
+const PREVIOUS: &str = "previous";
+
+/// The step that has the machine trust the project's SSH host authority
+/// (decision 0268): for the project's names -- and the authority a rotation
+/// replaced beside it while the rotation's transition lasts -- every key
+/// revoked refused.
+fn trusting(
+    config: &Config,
+    authority: &atomos_vault::administrator::PublicKey,
+    users: &atomos_yaml::Spanned<Vec<atomos_config::schema::SshUser>>,
+) -> Step {
+    let hosts = &config.ssh_hosts;
+    let revoked: Vec<String> = hosts.revoked.iter().map(ToString::to_string).collect();
+    Step::new(
+        ID,
+        format!("Trust the SSH host authority {}", authority.fingerprint()),
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .writes(Place::path(SSH_KNOWN_HOSTS))
+    .writes(Place::path(SSH_REVOKED_HOSTS))
+    .writes(Place::path(SSH_CLIENT_CONFIGURATION))
+    .with(AUTHORITY, authority.to_string())
+    .with(
+        PREVIOUS,
+        hosts
+            .previous_authority
+            .as_ref()
+            .map_or_else(String::new, ToString::to_string),
+    )
+    .with("patterns", hosts.patterns.join(","))
+    .with("revoked", revoked.join("\n"))
+    .declared("ssh.users", Some(at(users)))
+}
+
+/// The machine's SSH client told to trust the project's authority `key` for
+/// the names `step` carries, and to refuse every key it carries as revoked:
+/// OpenSSH's global `known_hosts`, the key revocation list, and the client
+/// settings that name it.
+fn trust(build: &mut Build<'_>, step: &Step, key: &str) -> Result<(), Error> {
+    let patterns = step.inputs.get("patterns").map_or("", String::as_str);
+    let revoked: Vec<atomos_vault::administrator::PublicKey> = step
+        .inputs
+        .get("revoked")
+        .map_or("", String::as_str)
+        .lines()
+        .filter_map(|line| atomos_vault::ssh::host_key(line).ok())
+        .collect();
+    build
+        .image
+        .write(
+            SSH_REVOKED_HOSTS,
+            &atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked"),
+            0o644,
+        )
+        .map_err(|error| Error::tree(ID, "the revocation list", error))?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SSH_KNOWN_HOSTS.to_owned(),
+            contents: trusted(patterns, key, step.inputs.get(PREVIOUS)),
+            because: "the project's SSH host authority (decision 0268)".to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SSH_CLIENT_CONFIGURATION.to_owned(),
+            contents: client_configuration(patterns),
+            because: "the project's SSH host keys revoked, and its machines never taken on \
+                      trust (decision 0268)"
+                .to_owned(),
+        },
+    )
+}
+
+/// `ssh_known_hosts`' lines: the authority `key` trusted for `patterns`,
+/// and the one a rotation replaced, `previous`, where its transition lasts.
+fn trusted(patterns: &str, key: &str, previous: Option<&String>) -> String {
+    let trusting = format!("@cert-authority {patterns} {key}\n");
+    match previous.filter(|previous| !previous.is_empty()) {
+        Some(previous) => format!("{trusting}@cert-authority {patterns} {previous}\n"),
+        None => trusting,
+    }
+}
+
+/// What the machine's own SSH client is told of the project's machines,
+/// `known_hosts`' comma-separated `patterns`: every host key held to the
+/// revocation list; and a machine of the project taken by its certificate
+/// alone -- a key the authority did not certify is refused, never offered
+/// to be trusted, as OpenSSH's default `ask` would. The `Host` block last:
+/// `ssh_config` reads this file at its start, before its own `Host *`.
+fn client_configuration(patterns: &str) -> String {
+    format!(
+        "RevokedHostKeys {SSH_REVOKED_HOSTS}\n\nHost {}\n    StrictHostKeyChecking yes\n",
+        patterns.replace(',', " ")
+    )
 }
 
 /// The account every image has, which logs in only where `ssh.users` names

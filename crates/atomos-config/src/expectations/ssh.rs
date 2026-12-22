@@ -112,6 +112,27 @@ pub const SSH_HOST_KEY_SEAL: &str = "atomos-ssh-host-key-seal";
 /// the machine's state and changes nothing.
 pub const SSH_DIAGNOSTICS_PROGRAM: &str = "/usr/lib/atomos/diagnose";
 
+/// Where a machine's host certificate lies (decision 0268): the project's
+/// SSH host authority's signature over its host key, for its names, which
+/// `sshd` shows a client in place of the bare key (`HostCertificate`).
+/// Outside `/etc/ssh`, whose `ssh_host_*` the package facility takes out of
+/// every image as made for one machine, and outside `/etc/atomos/ssh`, whose
+/// every file is an account's keys.
+pub const SSH_HOST_CERTIFICATE: &str = "/etc/atomos/ssh-host-certificate.pub";
+
+/// The host keys the project revoked, as OpenSSH's key revocation list
+/// (decision 0268): what the machine's SSH client holds every host key to
+/// (`RevokedHostKeys`).
+pub const SSH_REVOKED_HOSTS: &str = "/etc/atomos/ssh-revoked-hosts.krl";
+
+/// The machine's own `known_hosts` for every account, OpenSSH's global one:
+/// the project's authority, trusted for the project's names.
+pub const SSH_KNOWN_HOSTS: &str = "/etc/ssh/ssh_known_hosts";
+
+/// The SSH client's settings atomos writes: in the directory Debian's
+/// `ssh_config` includes first, so what it says wins.
+pub const SSH_CLIENT_CONFIGURATION: &str = "/etc/ssh/ssh_config.d/10-atomos.conf";
+
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 const SSH_PORT: u16 = 22;
@@ -142,9 +163,157 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(access(config, ssh));
     out.push(root(ssh));
     out.extend(host_key(config));
+    out.extend(certified(config));
     out.push(algorithms());
     out.extend(principals(config));
     out
+}
+
+/// What the image claims of the project's SSH host authority (decision
+/// 0268), where it trusts one: the machine taken by its certificate, or --
+/// its key not certified yet -- refused; and every key the project revoked
+/// refused.
+fn certified(config: &Config) -> Vec<Expectation> {
+    let hosts = &config.ssh_hosts;
+    let mut out = Vec::new();
+    if hosts.authority.is_none() {
+        return out;
+    }
+    if let Some(name) = hosts.principals.last() {
+        out.push(if hosts.certificate.is_some() {
+            taken(name, hosts.recorded_at)
+        } else {
+            refused_uncertified(name)
+        });
+    }
+    if !hosts.revoked.is_empty() {
+        out.push(revoked(config));
+    }
+    out
+}
+
+/// The machine's own SSH client, trusting nothing but the project's
+/// authority -- `ssh_known_hosts` -- and holding the revocation list, asked
+/// to take the machine as `name` on its loopback address, `ssh -v`'s words
+/// in `$said`: the login after is refused, and does not matter. One refusal
+/// is below the penalty `sshd` holds an address to (`PerSourcePenalties`:
+/// none before 15 seconds of them, measured).
+fn asked_as(name: &str) -> String {
+    format!(
+        "said=$(ssh -v -F none -o BatchMode=yes -o StrictHostKeyChecking=yes \
+         -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile={SSH_KNOWN_HOSTS} \
+         -o RevokedHostKeys={SSH_REVOKED_HOSTS} -o HostKeyAlias={name} \
+         -o IdentityAgent=none -o IdentityFile=/dev/null \
+         -o ConnectTimeout=10 -l atomos-claim 127.0.0.1 true 2>&1)"
+    )
+}
+
+/// What `ssh -v` says once it took a host by its certificate.
+const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
+
+/// Where the image carries the machine's host certificate: `sshd` shows
+/// it, and the machine's own client takes the machine by it, for its last
+/// name, without being asked. Broken by setting the certificate aside and
+/// restarting `sshd`, which then shows the bare key, which the client
+/// refuses.
+fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mv {SSH_HOST_CERTIFICATE} {SSH_HOST_CERTIFICATE}.aside && systemctl restart \
+                 ssh.service"
+            ),
+            mends: format!(
+                "mv {SSH_HOST_CERTIFICATE}.aside {SSH_HOST_CERTIFICATE} && systemctl restart \
+                 ssh.service"
+            ),
+        },
+        id: "ssh:host_certified".to_owned(),
+        level: Level::Three,
+        origin: Origin::in_the_project("host_keys.key", recorded_at),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
+                     echo \"the machine's own client did not take it by its certificate \
+                     for {name}: $said\" >&2; exit 1",
+                    asked_as(name)
+                ),
+            ],
+        },
+    }
+}
+
+/// Where the project recorded no key of the machine's, so that its image
+/// carries no certificate: the machine's own client, trusting the
+/// authority alone, refuses it -- as every client of the project's does,
+/// never asking whether to trust the key. Broken by trusting the machine's
+/// bare key by its name, as a client asked would, and mended by taking the
+/// line out again.
+fn refused_uncertified(name: &str) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "ssh-keyscan -t ed25519 127.0.0.1 2>/dev/null | sed 's/^127.0.0.1 /{name} /' \
+                 >> {SSH_KNOWN_HOSTS}"
+            ),
+            mends: format!("sed -i '/^{name} ssh-ed25519 /d' {SSH_KNOWN_HOSTS}"),
+        },
+        id: "ssh:host_uncertified_refused".to_owned(),
+        level: Level::Three,
+        origin: Origin::in_the_project("host_keys.machine", None),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{}; case $said in *'{TAKEN}'*|*'matches the ED25519 host key'*) ;; \
+                     *'Host key verification failed'*) exit 0 ;; esac; \
+                     echo \"the machine's own client did not refuse its uncertified key \
+                     for {name}: $said\" >&2; exit 1",
+                    asked_as(name)
+                ),
+            ],
+        },
+    }
+}
+
+/// Every key the project revoked, refused by the revocation list the
+/// machine's client reads -- certificate and all, OpenSSH's `ssh-keygen
+/// -Q` says. Broken by setting the list aside, which leaves nothing to say
+/// any key is revoked.
+fn revoked(config: &Config) -> Expectation {
+    let keys = config
+        .ssh_hosts
+        .revoked
+        .iter()
+        .map(|key| format!("'{key}'"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mv {SSH_REVOKED_HOSTS} {SSH_REVOKED_HOSTS}.aside"),
+            mends: format!("mv {SSH_REVOKED_HOSTS}.aside {SSH_REVOKED_HOSTS}"),
+        },
+        id: "ssh:hosts_revoked".to_owned(),
+        level: Level::Two,
+        origin: Origin::in_the_project("revoked_host_keys", config.ssh_hosts.revoked_at),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "for key in {keys}; do \
+                     said=$(printf '%s\\n' \"$key\" | ssh-keygen -Q -f {SSH_REVOKED_HOSTS} \
+                     /dev/stdin 2>&1); case $said in *': REVOKED') ;; \
+                     *) echo \"not refused as revoked: $key: $said\" >&2; exit 1 ;; esac; \
+                     done"
+                ),
+            ],
+        },
+    }
 }
 
 /// The diagnostics principal (decision 0096), where an administrator holds

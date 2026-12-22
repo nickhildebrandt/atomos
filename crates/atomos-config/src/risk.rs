@@ -12,6 +12,7 @@
 use crate::openings::{Of, openings};
 use crate::schema::Config;
 use crate::schema::networks::Role;
+use crate::warnings::Warning;
 
 /// How much a machine risks, in four steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -277,9 +278,94 @@ pub fn backup(config: &Config) -> Option<String> {
     (data.weight > 0 && !sent(config) && !holds_backups(config)).then_some(data.why)
 }
 
+/// The machines of the project whose SSH host certificates lag (Q-485:
+/// "the risk analysis when devices lag"; decision 0268): of `certificates`
+/// -- each machine with the moment its certificate ends, in seconds since
+/// 1970 -- every one that ends within
+/// [`atomos_vault::ssh::RENEWED_DAYS`] of `now`, or ended, a finding each,
+/// saying the day and how long it holds. A build an owner's key opens the
+/// vault for issues it again; until one does, the day it ends every client
+/// that trusts the project's authority refuses the machine.
+#[must_use]
+pub fn lagging_host_certificates(certificates: &[(String, u64)], now: u64) -> Vec<Warning> {
+    const DAY: u64 = 24 * 60 * 60;
+    certificates
+        .iter()
+        .filter(|(_, ends)| ends.saturating_sub(now) <= atomos_vault::ssh::RENEWED_DAYS * DAY)
+        .map(|(machine, ends)| {
+            let day = atomos_vault::administrator::Day::of(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(*ends),
+            );
+            let said = if *ends <= now {
+                format!(
+                    "{machine}'s SSH host certificate ended on {day}: every client that trusts \
+                     the project's SSH host authority refuses it -- an owner builds it, whose \
+                     key opens the vault and issues the certificate again"
+                )
+            } else {
+                let when = match (ends - now) / DAY {
+                    0 => "within a day".to_owned(),
+                    1 => "in a day".to_owned(),
+                    days => format!("in {days} days"),
+                };
+                format!(
+                    "{machine}'s SSH host certificate ends on {day} -- {when}: an owner builds \
+                     it, whose key opens the vault and issues it again; an update built without \
+                     the vault ships the certificate it has, and on that day every client that \
+                     trusts the project's SSH host authority refuses the machine"
+                )
+            };
+            Warning::new(&crate::warnings::SSH_HOST_CERTIFICATE_ENDING, said)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Level, assess};
+    use super::{Level, assess, lagging_host_certificates};
+
+    #[test]
+    fn a_certificate_within_two_months_of_its_end_lags_and_one_further_off_does_not() {
+        const DAY: u64 = 86_400;
+        // 2026-12-22, noon.
+        let now = 1_797_940_800;
+        let lagging = lagging_host_certificates(
+            &[
+                ("gw".to_owned(), now + 61 * DAY),
+                ("files".to_owned(), now + 60 * DAY),
+                ("edge-a".to_owned(), now + DAY + 1),
+                ("edge-b".to_owned(), now + 1),
+                ("desk".to_owned(), now),
+            ],
+            now,
+        );
+        let said: Vec<String> = lagging
+            .iter()
+            .map(|warning| format!("{}: {}", warning.id(), warning.text))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "ssh-host-certificate-ending: files's SSH host certificate ends on 2027-02-20 -- \
+                 in 60 days: an owner builds it, whose key opens the vault and issues it again; \
+                 an update built without the vault ships the certificate it has, and on that day \
+                 every client that trusts the project's SSH host authority refuses the machine",
+                "ssh-host-certificate-ending: edge-a's SSH host certificate ends on 2026-12-23 \
+                 -- in a day: an owner builds it, whose key opens the vault and issues it again; \
+                 an update built without the vault ships the certificate it has, and on that day \
+                 every client that trusts the project's SSH host authority refuses the machine",
+                "ssh-host-certificate-ending: edge-b's SSH host certificate ends on 2026-12-22 \
+                 -- within a day: an owner builds it, whose key opens the vault and issues it \
+                 again; an update built without the vault ships the certificate it has, and on \
+                 that day every client that trusts the project's SSH host authority refuses the \
+                 machine",
+                "ssh-host-certificate-ending: desk's SSH host certificate ended on 2026-12-22: \
+                 every client that trusts the project's SSH host authority refuses it -- an \
+                 owner builds it, whose key opens the vault and issues the certificate again",
+            ],
+            "one finding for each machine that lags, by its day; none two months off"
+        );
+    }
 
     /// A machine on a network the internet reaches into, `uplink`, with
     /// `more` after its attachment to it, in a project whose blocks have

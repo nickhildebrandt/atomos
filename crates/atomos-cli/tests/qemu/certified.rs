@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's SSH host certificates on booted machines (decision 0268):
+//! a client that trusts the project's authority alone takes a machine by
+//! the certificate its image carries, without being asked; a machine
+//! re-keyed and certified again by the same one line; a machine answering
+//! with a key the authority did not certify refused; and a revoked key
+//! refused -- each as the machine's own claims say it too.
+
+use std::path::Path;
+use std::process::Command;
+
+use atomos_testkit::qemu::workspace;
+
+use crate::common::fixtures::bounded_updated_by_stick;
+use crate::{
+    Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
+    card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
+    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
+    with_ssh_forwarded,
+};
+
+/// What `ssh -v` says once it took a host by its certificate.
+const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
+
+#[test]
+fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
+    let at = workspace("built-certified");
+    let configuration =
+        changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
+            bounded_updated_by_stick(&fixture)
+        });
+    // A project of its own name, with the tests' administrator and its
+    // vault, which the build makes the authority in.
+    let project = at.join(atomos_config::project::FILE);
+    let renamed = std::fs::read_to_string(&project)
+        .expect("the project")
+        .replacen("name: bounded\n", "name: certified\n", 1);
+    std::fs::write(&project, renamed).expect("renamed");
+    admitted(at.as_os_str());
+    signing_keys(&at.join("keys"));
+    let build = || {
+        built_answering(
+            &at,
+            &configuration.display().to_string(),
+            (true, None),
+            &[PASSPHRASE],
+        );
+    };
+    let (kept, other) = (at.join("kept"), at.join("other"));
+
+    // The first image: the authority made, no key recorded yet, nothing
+    // certified. The machine makes its key and seals it to its TPM.
+    build();
+    let authority = std::fs::read_to_string(at.join("atomos.project.keys/ssh-host-authority.pub"))
+        .expect("the authority's public half, beside the project's keys");
+    let directory = at.join("ssh");
+    std::fs::create_dir(&directory).expect("the client's directory");
+    let known = directory.join("known_hosts");
+    std::fs::write(
+        &known,
+        format!("@cert-authority bounded {}\n", authority.trim_end()),
+    )
+    .expect("the authority trusted, and nothing else");
+    let (first, key, bare) = started_and_asked(&at, "first", &kept, &known);
+    assert!(
+        bare.contains("Host key verification failed") && !bare.contains(TAKEN),
+        "a key nobody certified, refused by a client that trusts the authority alone:\n{bare}"
+    );
+    assert!(!first.contains("ssh:host_certified"), "{}", tail(&first));
+    assert!(
+        claim_held(&first, "ssh:host_uncertified_refused"),
+        "the machine's own client refuses its uncertified key:\n{}",
+        tail(&first)
+    );
+
+    // Recorded, as the console said it, and certified by the next image --
+    // which the machine is updated to, its ESP and so its sealed key kept.
+    vouched_for(&at, &key);
+    rebuilt_keeping_the_esp(&at, &build);
+    let (second, again, taken) = started_and_asked(&at, "certified", &kept, &known);
+    assert_eq!(again, key, "the machine kept its key across the update");
+    assert!(taken.contains(TAKEN), "{taken}");
+    assert!(
+        claim_held(&second, "ssh:host_certified"),
+        "{}",
+        tail(&second)
+    );
+
+    // Another TPM: a new key, which the image's certificate is not of --
+    // refused, as a machine answering with a planted or foreign key is.
+    let (elsewhere, rekeyed, foreign) = started_and_asked(&at, "elsewhere", &other, &known);
+    assert_ne!(rekeyed, key, "another TPM opened the key");
+    assert!(
+        foreign.contains("Host key verification failed") && !foreign.contains(TAKEN),
+        "{foreign}"
+    );
+    assert!(
+        !claim_held(&elsewhere, "ssh:host_certified"),
+        "a certificate of another key is not the machine's:\n{}",
+        tail(&elsewhere)
+    );
+
+    // Re-keyed: the new key admitted and certified, taken by the same line;
+    // the key it replaced revoked by the admission.
+    vouched_for(&at, &rekeyed);
+    rebuilt_keeping_the_esp(&at, &build);
+    let (third, still, retaken) = started_and_asked(&at, "re-keyed", &other, &known);
+    assert_eq!(still, rekeyed);
+    assert!(retaken.contains(TAKEN), "{retaken}");
+    assert!(
+        claim_held(&third, "ssh:host_certified") && claim_held(&third, "ssh:hosts_revoked"),
+        "taken by its certificate, and the key it replaced refused by the image's list:\n{}",
+        tail(&third)
+    );
+
+    // Revoked: the client `atomos ssh trust` writes refuses it, certificate
+    // and all.
+    let said = atomos_typed(
+        &[
+            "ssh".as_ref(),
+            "revoke".as_ref(),
+            at.as_os_str(),
+            "bounded".as_ref(),
+        ],
+        &[],
+    );
+    assert!(said.contains("SSH host key revoked"), "{said}");
+    let said = atomos_typed(
+        &[
+            "ssh".as_ref(),
+            "trust".as_ref(),
+            at.as_os_str(),
+            "--ssh-directory".as_ref(),
+            directory.as_os_str(),
+        ],
+        &[],
+    );
+    assert!(said.contains("SSH host authority trusted"), "{said}");
+    let (_, _, revoked) = started_and_asked(&at, "revoked", &other, &known);
+    assert!(
+        revoked.contains("was revoked") && revoked.contains("Host key verification failed"),
+        "{revoked}"
+    );
+}
+
+/// `atomos ssh admit` of the machine's key `key`, by its own fingerprint:
+/// what the console of the machine said, which `ssh-keyscan` stands in for.
+fn vouched_for(at: &Path, key: &str) {
+    let fingerprint = atomos_vault::ssh::host_key(key)
+        .expect("an Ed25519 key")
+        .fingerprint();
+    let said = atomos_typed(
+        &[
+            "ssh".as_ref(),
+            "admit".as_ref(),
+            at.as_os_str(),
+            "bounded".as_ref(),
+            "--key".as_ref(),
+            key.as_ref(),
+            "--fingerprint".as_ref(),
+            fingerprint.as_ref(),
+        ],
+        &[],
+    );
+    assert!(said.contains("SSH host key admitted"), "{said}");
+}
+
+/// The machine built anew, as an update reaches it: the host key it sealed
+/// to its TPM, on its ESP, kept from the disk it started from before and
+/// put on the disk the build writes -- what an update leaves in place.
+fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
+    let sealed = at.join("host.tpm");
+    let _ = std::fs::remove_file(&sealed);
+    on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                format!("::/{}", atomos_init::sealed_key::SEALED),
+                sealed.display().to_string(),
+            ],
+        )],
+    );
+    // A build from nothing but its downloads, as every build of a test is:
+    // the steps the build before kept taken out, the shared downloads not.
+    let steps = at.join("cache/steps");
+    if steps.exists() {
+        std::fs::remove_dir_all(&steps).expect("the steps of the build before taken out");
+    }
+    build();
+    on_the_esp(
+        &started_from(at),
+        &[
+            (
+                "/usr/bin/mmd",
+                vec![
+                    "-D".to_owned(),
+                    "s".to_owned(),
+                    "::/EFI/atomos".to_owned(),
+                    "::/EFI/atomos/ssh".to_owned(),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    "-o".to_owned(),
+                    sealed.display().to_string(),
+                    format!("::/{}", atomos_init::sealed_key::SEALED),
+                ],
+            ),
+        ],
+    );
+}
+
+/// The machine built in `at` started as `name` on the TPM whose directory is
+/// `tpm`: what it said on its console, the Ed25519 host key it showed a
+/// client, and what `ssh -v` said connecting as `bounded` with `known` as
+/// its one `known_hosts`, `StrictHostKeyChecking yes`.
+fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String, String, String) {
+    let workspace = tpm.join(name);
+    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+    let (mut machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            &workspace,
+            &machine::Machine {
+                memory: machine::mebibytes(1024),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
+                tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
+                directory: tpm.to_path_buf(),
+                ..described(&workspace)
+            },
+        )
+    });
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    let connected = Command::new("ssh")
+        .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
+        .args([
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "IdentityAgent=none",
+        ])
+        .args([
+            "-o",
+            "IdentityFile=/dev/null",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+        ])
+        .args(["-o", "ConnectTimeout=20", "-o", "HostKeyAlias=bounded"])
+        .arg("-o")
+        .arg(format!("UserKnownHostsFile={}", known.display()))
+        .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
+        .output()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(keys.len(), 1, "one Ed25519 host key on {name}: {keys:?}");
+    let client = String::from_utf8_lossy(&connected.stderr).into_owned();
+    eprintln!("{name}: {}", keys[0]);
+    for line in client
+        .lines()
+        .filter(|line| line.contains("host") || line.contains("Host"))
+    {
+        eprintln!("{name}:   {line}");
+    }
+    (said, keys[0].clone(), client)
+}

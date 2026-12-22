@@ -238,6 +238,32 @@ pub(crate) fn a_static_program() -> Vec<u8> {
     header
 }
 
+/// `atomos build` of the machine `machine` in `at`, the project's passphrase
+/// typed: a build that stops before anything is fetched -- at a network
+/// bound to no socket, or at its init, which is not there -- after what the
+/// vault lacks is made.
+pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let (ok, said) = run(
+        at,
+        &[
+            "--yes",
+            "build",
+            machine,
+            "--init",
+            "not-there",
+            "--keyring",
+            "program",
+            "--cache",
+            "cache",
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok, "{said}");
+    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
+    said
+}
+
 /// The directory `from` copied into `to`, every file of it, each keeping
 /// its mode, and every directory made the builder's alone.
 pub(crate) fn copied(from: &Path, to: &Path) {

@@ -562,6 +562,15 @@ pub enum Command {
         what: Administrators,
     },
 
+    /// The project's SSH host certificates (decision 0268): each machine's
+    /// host key recorded once, certified by the project's authority at every
+    /// build, and trusted by every client with one `@cert-authority` line.
+    Ssh {
+        /// What to do.
+        #[command(subcommand)]
+        what: SshHosts,
+    },
+
     /// Print what a shell needs to complete atomos's commands and options.
     ///
     /// For bash, `atomos completions bash > ~/.local/share/bash-completion/completions/atomos`;
@@ -694,6 +703,66 @@ pub enum Machine {
     Check {
         /// The settings file.
         settings: PathBuf,
+    },
+}
+
+/// The things that can be done with the project's SSH host keys.
+#[derive(Debug, Subcommand)]
+pub enum SshHosts {
+    /// Record a machine's host key, which the project's authority certifies
+    /// at every build of it from then on, in place of one recorded before,
+    /// which it revokes: vouched for by its fingerprint, read on the
+    /// machine's own console.
+    #[command(override_usage = "atomos ssh admit [OPTIONS] [CONFIG] <MACHINE>")]
+    Admit {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and the machine.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "MACHINE"], hide = true)]
+        words: Vec<String>,
+        /// Its public key, `ssh-ed25519 <base64>`, or a file holding it: as
+        /// the machine's `/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`
+        /// says it -- the two words after the host on the line
+        /// `ssh-keyscan -t ed25519` prints.
+        #[arg(long)]
+        key: String,
+        /// The key's fingerprint, `SHA256:...`, as the machine's console says
+        /// it (`ssh-keygen -lf
+        /// /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`): what
+        /// vouches for the key.
+        #[arg(long)]
+        fingerprint: String,
+    },
+    /// Revoke a machine's recorded host key: every machine built after and
+    /// every client `atomos ssh trust` wrote refuses it, certified or not.
+    #[command(override_usage = "atomos ssh revoke [CONFIG] <MACHINE>")]
+    Revoke {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and the machine.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "MACHINE"], hide = true)]
+        words: Vec<String>,
+    },
+    /// Trust the project's machines from this computer, by their
+    /// certificates alone: its `known_hosts` given the project's
+    /// `@cert-authority` lines and a `@revoked` line for each key revoked,
+    /// and its `config` a file of the project's, included first, that
+    /// refuses an uncertified key of the project's names rather than asking
+    /// -- each in place of what was written before.
+    Trust {
+        /// The project -- by its file, its directory or one of its
+        /// machines' -- the one in the working directory where none is named.
+        config: Option<PathBuf>,
+        /// The OpenSSH client's directory to write in: `~/.ssh` unless named.
+        #[arg(long)]
+        ssh_directory: Option<PathBuf>,
+    },
+    /// End the transition the last rotation of the project's SSH host
+    /// authority began: the authority it replaced trusted no longer, by the
+    /// next build of each machine and by `atomos ssh trust` -- once no
+    /// machine carries a certificate of it.
+    Retire {
+        /// The project -- by its file, its directory or one of its
+        /// machines' -- the one in the working directory where none is named.
+        config: Option<PathBuf>,
     },
 }
 
@@ -954,6 +1023,12 @@ pub enum Secrets {
         /// reached by `WireGuard`, or a link, or the entry of its key.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
+        /// For the SSH host authority: trust the one it replaces no longer,
+        /// from the next build and `atomos ssh trust` on -- where its key
+        /// left with somebody -- rather than through a transition until
+        /// `atomos ssh retire`.
+        #[arg(long)]
+        at_once: bool,
     },
 }
 

@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_cli::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName,
+    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName, SshHosts,
     TestArguments,
 };
 use atomos_modulekit::sources::Sources;
@@ -47,6 +47,7 @@ mod reading;
 mod restore;
 mod scan;
 mod slot;
+mod ssh_hosts;
 mod testing;
 mod validate;
 mod vault;
@@ -135,6 +136,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Manual { directory } => manual(directory),
         Command::Vault { what } => secrets(what, yes, output),
         Command::Admin { what } => administrators(what, yes, output),
+        Command::Ssh { what } => ssh_hosts(what, output),
         Command::Init(arguments) => founded(arguments, yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
@@ -168,6 +170,36 @@ fn named_only_where_a_device_is_written(cli: &Cli) -> Result<()> {
              --yes alone says nobody is there"
         ),
         _ => Ok(()),
+    }
+}
+
+/// `atomos ssh <verb>`: each verb, with the project it names or the one in
+/// the working directory.
+fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<()> {
+    match what {
+        SshHosts::Admit {
+            words,
+            key,
+            fingerprint,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            ssh_hosts::admit(&config, &words[0], (key, fingerprint), output)
+        }
+        SshHosts::Revoke { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            ssh_hosts::revoke(&config, &words[0], output)
+        }
+        SshHosts::Trust {
+            config,
+            ssh_directory,
+        } => ssh_hosts::trust(
+            &reading::found(config.as_deref())?,
+            ssh_directory.as_deref(),
+            output,
+        ),
+        SshHosts::Retire { config } => {
+            ssh_hosts::retire(&reading::found(config.as_deref())?, output)
+        }
     }
 }
 
@@ -307,9 +339,9 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             vault::remove(&config, &words[0], &asking, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
-        Secrets::Rotate { words } => {
+        Secrets::Rotate { words, at_once } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::rotate(&config, &words[0], &asking, output)
+            vault::rotate(&config, (&words[0], *at_once), &asking, output)
         }
     }
 }
