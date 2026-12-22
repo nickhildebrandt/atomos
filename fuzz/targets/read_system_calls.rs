@@ -6,7 +6,9 @@
 //! reason after a `#` for the margin. A list that reads names no call of
 //! the project-wide refused set, is written back as the same list, and its filter holds one test and one answer per call
 //! between its fixed head -- the checks of the architecture and
-//! `restart_syscall` let run -- and the final end.
+//! `restart_syscall` let run -- and the final end, but for `clone`, whose
+//! place is a block of ten: `clone3` answered unsupported, and `clone`
+//! let run only with a thread's flags (decision 0247).
 
 use atomos_confinement::system_calls::{AllowList, REFUSED};
 
@@ -26,7 +28,13 @@ fn exercise(data: &[u8]) {
     );
     let written = list.to_string();
     assert_eq!(AllowList::read(&written).as_ref(), Ok(&list), "{written}");
-    assert_eq!(list.filter().len(), 9 + 2 * list.entries().len());
+    // `clone`'s block of ten stands in the place of its test and answer.
+    let threads = list
+        .entries()
+        .iter()
+        .any(|entry| entry.call.word() == "clone");
+    let block = if threads { 8 } else { 0 };
+    assert_eq!(list.filter().len(), 9 + 2 * list.entries().len() + block);
     assert!(
         list.entries()
             .windows(2)

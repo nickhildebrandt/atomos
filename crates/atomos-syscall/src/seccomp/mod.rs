@@ -100,6 +100,12 @@ pub enum Action {
     /// filter lets it run ([`seccomp_notify_continue`]); with no listener,
     /// it fails with `ENOSYS`.
     Notify,
+    /// `SECCOMP_RET_ERRNO` with `ENOSYS`: the call fails, unmade, as one
+    /// the kernel does not have -- what a C library falls back from to an
+    /// older call (glibc's `clone3` to `clone`). Never another number, and
+    /// never nought: no answer of a filter's makes a call seem to have
+    /// succeeded that never ran (SC-12).
+    Unsupported,
 }
 
 impl Action {
@@ -109,6 +115,7 @@ impl Action {
             Self::Allow => libc::SECCOMP_RET_ALLOW,
             Self::KillProcess => libc::SECCOMP_RET_KILL_PROCESS,
             Self::Notify => libc::SECCOMP_RET_USER_NOTIF,
+            Self::Unsupported => libc::SECCOMP_RET_ERRNO | libc::ENOSYS.cast_unsigned(),
         }
     }
 }
@@ -121,13 +128,20 @@ const JUMP_IF_EQUAL: u16 = 0x15;
 const JUMP_IF_AT_LEAST: u16 = 0x35;
 /// `BPF_RET | BPF_K`: a constant returned.
 const RETURN: u16 = 0x06;
+/// `BPF_ALU | BPF_AND | BPF_K`: the word loaded masked by a constant.
+const AND: u16 = 0x54;
 /// `offsetof(struct seccomp_data, nr)`.
 const SYSTEM_CALL_OFFSET: u32 = 0;
 /// `offsetof(struct seccomp_data, arch)`.
 const ARCHITECTURE_OFFSET: u32 = 4;
+/// `offsetof(struct seccomp_data, args)`: the first argument, its low word
+/// first on a little-endian processor.
+const FIRST_ARGUMENT_OFFSET: u32 = 16;
 
 /// One instruction of a filter, `struct sock_filter`: only the kinds a
-/// filter of atomos's is made of (SC-12).
+/// filter of atomos's is made of (SC-12) -- loads of the call's number, its
+/// architecture and its first argument, a mask of what was loaded, jumps
+/// on constants, and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Instruction {
     code: u16,
@@ -147,6 +161,24 @@ impl Instruction {
     #[must_use]
     pub const fn load_system_call() -> Self {
         Self::of(LOAD_WORD, SYSTEM_CALL_OFFSET, 0, 0)
+    }
+
+    /// The low 32 bits of the call's first argument, loaded.
+    #[must_use]
+    pub const fn load_first_argument_low() -> Self {
+        Self::of(LOAD_WORD, FIRST_ARGUMENT_OFFSET, 0, 0)
+    }
+
+    /// The high 32 bits of the call's first argument, loaded.
+    #[must_use]
+    pub const fn load_first_argument_high() -> Self {
+        Self::of(LOAD_WORD, FIRST_ARGUMENT_OFFSET + 4, 0, 0)
+    }
+
+    /// What was loaded, its bits outside `mask` cleared.
+    #[must_use]
+    pub const fn and(mask: u32) -> Self {
+        Self::of(AND, mask, 0, 0)
     }
 
     /// On past `if_true` instructions where what was loaded is `value`,
@@ -364,6 +396,23 @@ mod tests {
             code(Instruction::give(Action::Allow)),
             kernel::BPF_RET | kernel::BPF_K
         );
+        assert_eq!(
+            code(Instruction::and(0xff)),
+            kernel::BPF_ALU | kernel::BPF_AND | kernel::BPF_K
+        );
+        assert_eq!(Instruction::and(0xff).raw().k, 0xff);
+        let arguments =
+            u32::try_from(std::mem::offset_of!(kernel::seccomp_data, args)).expect("small");
+        for (load, offset) in [
+            (Instruction::load_first_argument_low(), arguments),
+            (Instruction::load_first_argument_high(), arguments + 4),
+        ] {
+            assert_eq!(
+                u32::from(load.raw().code),
+                kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
+            );
+            assert_eq!(load.raw().k, offset);
+        }
         let jump = Instruction::jump_if_equal(7, 2, 3).raw();
         assert_eq!((jump.k, jump.jt, jump.jf), (7, 2, 3));
         assert_eq!(
@@ -379,6 +428,8 @@ mod tests {
             (Action::Allow, kernel::SECCOMP_RET_ALLOW),
             (Action::KillProcess, kernel::SECCOMP_RET_KILL_PROCESS),
             (Action::Notify, kernel::SECCOMP_RET_USER_NOTIF),
+            // ENOSYS is 38, 0x26 (asm-generic/errno.h).
+            (Action::Unsupported, kernel::SECCOMP_RET_ERRNO | 0x26),
         ] {
             assert_eq!(Instruction::give(action).raw().k, value, "{action:?}");
         }
@@ -416,6 +467,36 @@ mod tests {
         .join()
         .expect("the thread ended");
         assert_eq!(allowed, Ok(std::os::unix::process::parent_id()));
+    }
+
+    #[test]
+    fn a_call_is_told_by_its_first_argument_and_one_answered_unsupported_is_unmade() {
+        // `fcntl` -- which `io::dup` copies a descriptor by -- of the
+        // standard error alone runs; of any other descriptor -- the
+        // standard input among them, or a number whose high word is set --
+        // it fails as a call the kernel does not have.
+        let fcntl: SystemCall = "fcntl".parse().expect("known");
+        let filter = [
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(fcntl.number(), 0, 6),
+            Instruction::load_first_argument_high(),
+            Instruction::jump_if_equal(0, 0, 3),
+            Instruction::load_first_argument_low(),
+            Instruction::and(0xffff),
+            Instruction::jump_if_equal(2, 1, 0),
+            Instruction::give(Action::Unsupported),
+            Instruction::give(Action::Allow),
+        ];
+        let answers = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            seccomp_set_mode_filter(&filter).expect("installed");
+            let error = crate::io::dup(std::io::stderr()).map(drop);
+            let input = crate::io::dup(std::io::stdin()).map(drop);
+            (error, input)
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(answers, (Ok(()), Err(Errno::NOSYS)));
     }
 
     #[test]

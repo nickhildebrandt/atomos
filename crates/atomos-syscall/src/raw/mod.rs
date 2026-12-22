@@ -87,12 +87,15 @@
 //!   both take under: a second taking finds the flag and is refused.
 //! - **SC-12** A seccomp filter is made of the instructions
 //!   `seccomp::Instruction` makes, and of no other: loads of the call's
-//!   number and architecture, jumps on constants, and returns of the
-//!   actions `seccomp::Action` names. No program returns a value it
-//!   computed, nor an error of nought, which would make a call seem to
-//!   succeed that never ran -- a `mmap` answered with address nought; a
-//!   call the filter lets through runs, or ends the process. A notified
-//!   call is answered by letting it run, never with a value of ours.
+//!   number, its architecture and either half of its first argument, an
+//!   `and` with a constant, jumps on constants, and returns of the actions
+//!   `seccomp::Action` names. No program returns a value it computed, nor
+//!   an error of nought, which would make a call seem to succeed that
+//!   never ran -- a `mmap` answered with address nought; a call the filter
+//!   lets through runs, ends the process, or fails with `ENOSYS`, a fixed
+//!   error that no caller takes for success (decision 0247 amends 0139 so,
+//!   for `clone3`). A notified call is answered by letting it run, never
+//!   with a value of ours.
 //! - **SC-13** An object of the C library's that an `_init` function
 //!   initialises (`posix_spawn_file_actions_t`, `posix_spawnattr_t`) is
 //!   owned by one value from that call on, used only while it lives, and

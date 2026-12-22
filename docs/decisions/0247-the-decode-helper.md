@@ -1,0 +1,281 @@
+# 0247 -- The decode helper: a picture decoded, sized and colour-managed in a confined process of its own
+
+**Date:** 2026-12-21 · **Status:** proposed (roadmap M22.112, the image
+editor research's E1; libjpeg-turbo stays out under decision 0235, ruled
+2026-12-22) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
+[0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
+helper), [0233](0233-one-metadata-reader.md) (one metadata reader, run in
+the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
+(no C decoder reads an untrusted image) · **Amends:**
+[0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
+thread; SC-12's kinds, §9)
+
+## Context
+
+The Image Viewer, and the editor it is extended to (`research/image-editor.md`),
+opens photos from anyone: a web page, a message or a USB stick may hand a
+person a picture made to break the decoder that reads it. R22.16 and
+decision 0139 have such a picture decoded in a helper that confines itself
+before it reads a byte; decision 0233 puts the one metadata reader into the
+same helper; the research's §7.1 to §7.4 split glycin's design into a
+client and its loaders, ask for the first frame at the size of the screen,
+and set a colour policy: sRGB and Display P3 kept, any other profile
+converted into a wide space, never clipped to sRGB.
+
+Row M22.112 named libjpeg-turbo for the JPEG decoder, for its reduced
+inverse DCT: a 24-megapixel photo shown on a screen of 2560 by 1600 needs
+only a quarter or a half of its pixels decoded. It also named glycin's
+loaders, adopted and started through the confinement helper.
+
+## Decision
+
+1. **Two crates, as the research's §7.1 splits glycin.**
+   `atomos-picture` is the program's side: the protocol and the client,
+   no decoder. `atomos-picture-loader` is the helper, a library its tests
+   and fuzz targets reach and a program installed as
+   `/usr/libexec/atomos/atomos-picture-loader`.
+   **Nothing of glycin is adopted**, against the row: glycin is its
+   design -- a client, loaders in processes of their own -- around glue
+   that atomos already has in its own form. Its peer-to-peer D-Bus
+   between client and loader is replaced by the fixed messages of §2 (the
+   archive reader's kind, M12.26); its bubblewrap sandbox by decision
+   0139's confinement, which the helper lays on itself; its loaders'
+   dispatch through `image-rs` by the two decoders it would call,
+   `zune-jpeg` and `png`, called directly; its colour conversion in the
+   client by `moxcms`, its own ICC engine, run in the helper (§7). What
+   is left of glycin's code is that glue, which atomos would carry
+   only to replace.
+2. **The transport is a datagram socket pair of fixed binary messages**,
+   each one datagram of at most 64 KiB (the archive reader's kind, M12.26),
+   every number little-endian: a 16-byte request (a box in the orientation
+   the picture is shown in, or the whole picture; the colour space
+   wanted), answered by a refusal, or by the metadata and then the frame's
+   header. The readers are total and pure, fuzzed
+   (`read_picture_message`) and held by property tests.
+3. **The pixels travel in a memory file the helper writes and seals with
+   all four seals** (`F_SEAL_WRITE`, `GROW`, `SHRINK`, `SEAL`), handed over
+   as the one descriptor beside the header. The client takes it only with
+   the write, grow and shrink seals set and a size of exactly the header's
+   stride times its height. With the write seal checked, no process -- the
+   helper included -- can change a byte of it, and no mapping that could
+   is left, for the kernel refuses the seal while one is: so the program
+   may map it read-only and hand it to GDK as it is, or read it
+   (`Frame::pixels`). A memory file's writes count
+   against `RLIMIT_FSIZE`, so the helper's file-size limit is the largest
+   frame, not nought (the research's §7.2 said nought).
+4. **The client holds every answer to the protocol before a pixel is
+   read**: the metadata before the frame and once; the frame's size
+   exactly `protocol::fitted` of its stored size into the box, turned
+   where the record's orientation transposes; the space the one asked for;
+   one descriptor with a frame and none with anything else. A request is
+   never waited to be sent: a helper that leaves its requests unread
+   breaches the protocol. A breach, a malformed message, a missed deadline
+   or an ended helper ends the helper, and the channel is emptied of what
+   it left there; a refusal leaves it running for the next request.
+5. **The metadata is the one reader's record** (decision 0233), read in
+   the helper and handed over as a fresh EXIF block written by the
+   reader's own writer; the client reads that block again with the same
+   reader's EXIF part alone, never its readers of JPEG and PNG. The pixels are never turned by the orientation: the program
+   applies it as it shows them.
+6. **JPEG is decoded by `zune-jpeg` at the smallest scale of its reduced
+   inverse DCT that still holds the frame** -- an eighth, a quarter or a
+   half of each side (`JpegScale`, `decode_scaled_into`), or whole where
+   none does -- and resized from there to the frame (§8); not by
+   libjpeg-turbo. libjpeg-turbo reads an untrusted image in C, which
+   decision 0235 rules out for Files and which this decision rules out
+   here; binding it would take a sixth crate allowed `unsafe` (§3), which
+   only the owner grants. A 24-megapixel photo for a screen of 2560 by
+   1600 decodes at a half, a quarter of the samples to take into linear
+   light and filter. zune-jpeg's decode at a half takes more processor
+   time than its whole one (66 to 74 ms against 50 to 57, measurement
+   0173): its reduced output leaves the decoder's fast loop over a row's
+   blocks. The resize after it takes 9 to 11 ms against 24 to 28 from the
+   whole picture, so the frame takes the same time either way, about 91
+   ms, and the half about 150 ms of processor time in all against 230 to
+   270.
+   The reduced transform keeps each 8-by-8 block's lowest frequencies of
+   its stored samples: a low-pass of the code values, an averaging in
+   gamma space over the scale's two, four or eight pixels, which the
+   linear-light resize after it cannot undo. The scale is the smallest
+   that holds the frame, so that resize still reduces by up to two, in
+   linear light, and the error stays where gamma-space averaging is
+   largest: a pattern finer than the scale. Against a whole decode
+   resized in linear light, a photo's frame differs by a mean CIEDE2000
+   of 0.35 and at most 3.9, under one just-noticeable difference on
+   average; columns of black and white one pixel wide, gamma averaging's
+   worst case, by a mean of 18.7 (measurement 0173, its second
+   addendum). PNG is decoded by `png`, whole, its sixteen-bit samples
+   handed over little-endian.
+7. **Colours are managed in the helper, by `moxcms`.** A profile is judged
+   by a lattice of probe colours (216 colours, or 256 greys) within one
+   step of eight bits: one that maps them as sRGB does is sRGB, as Display
+   P3 does is Display P3, and the pixels are kept; any other profile is
+   converted, in stripes of 256 rows, into BT.2020's primaries with sRGB's
+   transfer at sixteen bits. A PNG's `cICP` comes before its `iCCP`. A
+   profile that does not read, or describes other pixels than the
+   picture's, is no description: the picture is taken as sRGB. A request
+   for a space converts into it.
+8. **The resize is the helper's own Lanczos3, in premultiplied linear
+   light** (the research's §7.4; `resize.rs`). A resize of the stored
+   samples averages their code values, not their light: a pattern of
+   black and white one pixel wide comes out at 128 of 255 where its light
+   is 188, and the frame is the proxy the editor's edits and histogram
+   read, so the error would spread. Each row of the picture is read once,
+   taken into linear light by a table of its samples' values as it is
+   read, filtered along into a window of as many rows as the filter is
+   tall, and summed down the window into the frame's rows, which a table
+   puts back into the transfer -- 2^16 steps of linear light for
+   eight-bit samples, 2^20 for sixteen, each step under a sample's value
+   by black, where the transfer is steepest. No linear copy of the picture
+   is made, and the resize takes the frame's room, not the picture's.
+   Alpha is multiplied into the linear samples and divided out, so that a
+   transparent pixel lends its neighbours no colour. The frame's rows are
+   filtered in eight bands, the first on the helper's thread and each other
+   on one of its own -- a laptop's hardware threads at the least, a
+   number and not the machine's count, which the standard library reads
+   from the cgroup's files that the helper's confinement refuses -- while
+   the decode before is one thread's. The metadata is read on a thread
+   beside the decode (§5), which takes the scale that holds the frame
+   either way round and so does not wait for the orientation. The sums are 32-bit floats; each layout of
+   samples has a filter of its own, its channels known to the compiler.
+   Every frame's samples carry sRGB's transfer -- each of the three
+   spaces has it -- so one pair of tables serves all. A picture in sRGB
+   or Display P3 is resized first and its colours managed after (§7), at
+   the frame's size; any other is converted into BT.2020 with sRGB's
+   transfer first, and resized after. `fast_image_resize`, which this
+   decision first took, mapped the whole picture into sixteen-bit linear
+   samples before its filter: 37 ms of the 6000-by-4000 photo alone, and
+   a copy the size of the picture.
+9. **The confinement is decision 0139's**: an explicit map of
+   descriptors (0 the picture, 1 the channel, 2 the program's standard
+   error), an environment of nothing but a coverage profile's path, its
+   limits (an address space of two of the largest frame -- a whole
+   picture and its colours converted beside it -- and 1 GiB, a file size of
+   the largest frame, eight descriptors, thirty seconds of processor
+   time), `no_new_privs`, Landlock without a path and a seccomp allow-list
+   that is the trace of its reference work. **The list holds `clone`, for
+   the resize's threads (§8), and this decision amends 0139 for it:**
+   0139 refused `clone` on every list, a helper then working on one
+   thread. A filter whose list holds it lets `clone` run only with the
+   flags of a thread as the C library makes one -- `CLONE_VM`, `FS`,
+   `FILES`, `SIGHAND`, `THREAD` and `SYSVSEM`, with or without `SETTLS`,
+   `PARENT_SETTID` and `CHILD_CLEARTID`, nothing in the high word -- and
+   ends the helper at any other: a process, a `vfork`, a namespace of its
+   own. `clone3` stays refused, its flags in memory no filter reads; it is
+   answered `ENOSYS`, on which the C library makes its thread by `clone`.
+   For that, SC-12 (decision 0139) gains three kinds of instruction: a
+   load of either half of the first argument, an `and` with a constant,
+   and the return `Unsupported` -- `ENOSYS` and no other number. Its
+   reason holds: a fixed, nonzero error is a call failing as one the
+   kernel lacks, which no caller takes for success. A thread shares the
+   helper's memory, descriptors, limits, filter and Landlock domain, so
+   it adds no reach; it lets a helper taken over by its picture run on
+   more cores at once, within the same thirty seconds of processor time,
+   which every thread counts against. The threads are made by the
+   standard library's scoped threads, and end before the frame is handed
+   over. Tested: a probe under a list with `clone` makes a thread and is
+   ended at a process; under one without, it makes the process.
+10. **One new direct dependency**: `moxcms` 0.9.3 (BSD-3-Clause OR
+    Apache-2.0; with it `pxfm`), the ICC engine glycin uses, in pure Rust,
+    optimised in the development profile with the decoders, so that the
+    first-frame budget is a gate in every test run. `fast_image_resize`,
+    taken first, left with the helper's own resampler (§8).
+
+## Consequences
+
+- A program shows a photo through `atomos_picture::client::Loader`; no
+  decoder runs in its process.
+- The first frame's processor time is a test with a budget
+  (`tests/confined.rs`): a 24-megapixel JPEG fitted to 2560 by 1600, the
+  median of nine runs of the helper's processor time within 100 ms as an
+  image ships it, and within 140 ms in a test build, whose metadata
+  reader is unoptimised and whose decoders have no link-time optimisation;
+  judged where the machine is quiet, and a run on a busy one says that it
+  was not. Resizing the stored samples, the helper took 82 ms; resizing
+  in linear light by `fast_image_resize`, about 185. **Decoded at a half
+  (§6), resized by its own resampler on eight threads (§8) and its
+  metadata read beside the decode, it takes 88 to 93 ms as shipped and
+  100 to 111 in a test build, on two VMs at a load of 0.25 to 0.29 per
+  processor:
+  within the budget** (measurement 0173, its second addendum). The time
+  the test reads is the helper's first thread's, which decodes and
+  filters the first of the even bands while the others run: the time
+  from the request to the frame on an idle machine. All its threads
+  together take 140 to 150 ms.
+- **The editor's proxy keeps this budget.** Its frame is this frame -- the
+  screen's size, asked by the same request of the same helper -- and the
+  edits run on it after it is shown; a budget of its own would be needed
+  only for a proxy larger than the screen, which the research does not
+  ask for.
+- A pattern at the reduced decode's own frequency comes out darker than
+  its light: columns of black and white one pixel wide, decoded at a
+  half, by a mean CIEDE2000 of 18.7 from the whole decode resized in
+  linear light (§6). A photo differs by 0.35 at the mean.
+- The client and Files's thumbnailer hand their helper its file the same
+  way, by one code path in the helpers' launcher (decision 0139):
+  `launch::opened` (read-only, no terminal taken, no wait on a pipe, a
+  regular file of at most the helper's bound), `launch::environment` and
+  `launch::Ending`, so that a hardening of it reaches both.
+- Files's thumbnailer still decodes on its own path with its own reading
+  of the orientation, against decision 0233; it moves onto this helper in
+  a later row.
+- The metadata reader lives in `atomos-image-viewer-model`, so this crate
+  depends on an app's model; a leaf crate for it is a later row.
+- A JPEG in CMYK is converted by the decoder's own formula, not by its
+  profile. WebP, GIF, TIFF, AVIF, JPEG XL, SVG, HEIC and raw files, the
+  early scans of a progressive JPEG and the Image Viewer's use of the
+  helper are later rows.
+
+## Alternatives
+
+- **libjpeg-turbo, as the row said.** Its decode at half the size is
+  faster -- the research measured 50 ms to the frame against zune-jpeg's
+  60 to 67 -- and a third of the memory, but it is C reading an untrusted
+  image (against decision 0235), a sixth `unsafe` exception, and a C
+  library in the helper's trace; ruled out under decision 0235 on
+  2026-12-22.
+- **The whole decode, resized on the threads.** As fast to the frame as
+  the half (measured alternately at about 91 ms each, measurement 0173),
+  and exact in light where the half averages its stored samples (§6);
+  but it takes 230 to 270 ms of processor time against about 150, the
+  whole picture's samples taken into linear light and filtered, and the
+  coordinator's ruling of 2026-12-22 asks for the reduced decode first.
+- **glycin itself, or its loaders adopted** (the row's wording). Peer
+  D-Bus, bubblewrap and its loaders as separate programs, colours
+  converted to sRGB in the client (wide gamut clipped): against decision
+  0139's confinement and the research's colour policy. Its loaders alone,
+  adopted, would bring their D-Bus server and `image-rs` glue, each
+  replaced here (§1).
+- **Colour management in the program.** The program would parse an
+  untrusted profile; it is parsed in the helper instead.
+- **The helper writing the pixels through a shared mapping.** `mmap` is
+  on its list already, for its allocator; but `atomos-syscall` wraps no
+  `mmap(2)`, and neither crate may map without it, having no `unsafe` of
+  its own (§3). Written with `write(2)`, the frame costs one copy of a
+  screen's pixels.
+
+## Open
+
+- **`zune-jpeg`'s reduced decode on its fast loop.** The decode is now
+  most of the frame -- 66 to 74 of its 90 ms, on one thread -- and the
+  decoder's reduced output takes its general loop over a row's blocks,
+  so it is slower than its whole decode. A reduced decode as fast as the
+  whole one would take about 20 ms off the frame and widen the budget's
+  margin of 7 to 10 ms; it is the decoder's, for its authors or a later
+  row.
+
+- **A compromised helper's memory files.** A memory file's pages count
+  against no address space, so a helper taken over by its picture could
+  make memory files of up to the largest frame each -- as many as its
+  descriptors and the kernel's bound on descriptors in flight let it,
+  some sixteen -- and charge them to the program's cgroup. Only a helper
+  already taken over can, and its end frees them. The cure is the
+  program making the frame's memory itself, at the size of the header it
+  has checked, sealed against growing, the helper writing into it and the
+  program sealing it against writes: `memfd_create` leaves the helper's
+  list. A later row.
+- **The person's file in the helper.** Descriptor 0 is the picture's own
+  file, so a helper taken over could take a lease or a lock on it
+  (`fcntl` is on its list for the seals). The program handing over a
+  sealed copy in a memory file instead takes the file out of the helper.
+  A later row, with the one above.

@@ -1,0 +1,3 @@
+clone  # a thread of its own
+futex
+read

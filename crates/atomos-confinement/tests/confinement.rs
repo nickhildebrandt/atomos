@@ -70,6 +70,95 @@ const REQUEST: usize = 4096;
 /// where the machine has room.
 const BUDGET_NANOSECONDS: u128 = 3_000_000;
 
+/// A trial: its function, which fails with why.
+type Check = fn() -> Result<(), Failed>;
+
+/// The trials, each named for the function it runs.
+const CHECKS: [(&str, Check); 22] = [
+    (
+        "a_confined_helper_does_its_work_with_the_calls_its_list_allows",
+        a_confined_helper_does_its_work_with_the_calls_its_list_allows,
+    ),
+    ("the_list_is_the_trace_of_the_work", the_list_is_the_trace_of_the_work),
+    (
+        "landlock_refuses_a_path_and_without_it_the_path_opens",
+        landlock_refuses_a_path_and_without_it_the_path_opens,
+    ),
+    (
+        "landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens",
+        landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens,
+    ),
+    (
+        "landlock_refuses_a_tcp_connection_and_without_it_it_is_made",
+        landlock_refuses_a_tcp_connection_and_without_it_it_is_made,
+    ),
+    (
+        "landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects",
+        landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects,
+    ),
+    (
+        "landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes",
+        landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes,
+    ),
+    (
+        "landlock_refuses_to_execute_and_without_it_the_program_runs",
+        landlock_refuses_to_execute_and_without_it_the_program_runs,
+    ),
+    (
+        "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
+        the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
+    ),
+    (
+        "the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without_it_the_process_runs",
+        the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without_it_the_process_runs,
+    ),
+    (
+        "the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed",
+        the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed,
+    ),
+    (
+        "the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own",
+        the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own,
+    ),
+    (
+        "an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open_without_it",
+        an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open_without_it,
+    ),
+    (
+        "a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_without_the_signal_lives_on",
+        a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_without_the_signal_lives_on,
+    ),
+    (
+        "a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_on",
+        a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_on,
+    ),
+    (
+        "a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined",
+        a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined,
+    ),
+    (
+        "a_confined_helper_has_no_new_privileges_and_no_dump",
+        a_confined_helper_has_no_new_privileges_and_no_dump,
+    ),
+    (
+        "a_helper_holds_the_descriptors_it_is_given_and_no_other",
+        a_helper_holds_the_descriptors_it_is_given_and_no_other,
+    ),
+    ("a_tracer_that_cannot_trace_says_why", a_tracer_that_cannot_trace_says_why),
+    (
+        "a_trace_a_process_outlives_its_helper_in_is_refused",
+        a_trace_a_process_outlives_its_helper_in_is_refused,
+    ),
+    (
+        "the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits",
+        the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits,
+    ),
+    (
+        "the_layers_take_within_the_start_budget_of_processor_time",
+        the_layers_take_within_the_start_budget_of_processor_time,
+    ),
+];
+
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
@@ -78,91 +167,11 @@ fn main() {
     if arguments.get(1).map(String::as_str) == Some(PARENT) {
         parent(&arguments[2..]);
     }
-    let tests = vec![
-        Trial::test(
-            "a_confined_helper_does_its_work_with_the_calls_its_list_allows",
-            a_confined_helper_does_its_work_with_the_calls_its_list_allows,
-        ),
-        Trial::test(
-            "the_list_is_the_trace_of_the_work",
-            the_list_is_the_trace_of_the_work,
-        ),
-        Trial::test(
-            "landlock_refuses_a_path_and_without_it_the_path_opens",
-            landlock_refuses_a_path_and_without_it_the_path_opens,
-        ),
-        Trial::test(
-            "landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens",
-            landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens,
-        ),
-        Trial::test(
-            "landlock_refuses_a_tcp_connection_and_without_it_it_is_made",
-            landlock_refuses_a_tcp_connection_and_without_it_it_is_made,
-        ),
-        Trial::test(
-            "landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects",
-            landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects,
-        ),
-        Trial::test(
-            "landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes",
-            landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes,
-        ),
-        Trial::test(
-            "landlock_refuses_to_execute_and_without_it_the_program_runs",
-            landlock_refuses_to_execute_and_without_it_the_program_runs,
-        ),
-        Trial::test(
-            "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
-            the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
-        ),
-        Trial::test(
-            "the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed",
-            the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed,
-        ),
-        Trial::test(
-            "the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own",
-            the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own,
-        ),
-        Trial::test(
-            "an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open_without_it",
-            an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open_without_it,
-        ),
-        Trial::test(
-            "a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_without_the_signal_lives_on",
-            a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_without_the_signal_lives_on,
-        ),
-        Trial::test(
-            "a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_on",
-            a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_on,
-        ),
-        Trial::test(
-            "a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined",
-            a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined,
-        ),
-        Trial::test(
-            "a_confined_helper_has_no_new_privileges_and_no_dump",
-            a_confined_helper_has_no_new_privileges_and_no_dump,
-        ),
-        Trial::test(
-            "a_helper_holds_the_descriptors_it_is_given_and_no_other",
-            a_helper_holds_the_descriptors_it_is_given_and_no_other,
-        ),
-        Trial::test(
-            "a_tracer_that_cannot_trace_says_why",
-            a_tracer_that_cannot_trace_says_why,
-        ),
-        Trial::test(
-            "a_trace_a_process_outlives_its_helper_in_is_refused",
-            a_trace_a_process_outlives_its_helper_in_is_refused,
-        ),
-        Trial::test(
-            "the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits",
-            the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits,
-        ),
-        Trial::test(
-            "the_layers_take_within_the_start_budget_of_processor_time",
-            the_layers_take_within_the_start_budget_of_processor_time,
-        ),
+    let mut tests: Vec<Trial> = CHECKS
+        .into_iter()
+        .map(|(name, check)| Trial::test(name, check))
+        .collect();
+    tests.push(
         // A measurement, run by hand: "a measurement: run it with
         // --ignored when the layers or the kernel change" (measurement 0128).
         Trial::test("the_start_budget_measured", || {
@@ -170,7 +179,7 @@ fn main() {
             Ok(())
         })
         .with_ignored_flag(true),
-    ];
+    );
     libtest_mimic::run(&Arguments::from_args(), tests).exit();
 }
 
@@ -356,6 +365,9 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 let list = AllowList::read(LIST).unwrap_or_else(|_| AllowList::of([]));
                 restrict_system_calls(&list)?;
             }
+            if named.contains(&"threads") {
+                restrict_system_calls(&threading())?;
+            }
             // Laid by the call under the layer: a list that holds `execve`
             // is one `restrict_system_calls` refuses.
             if named.contains(&"executing") {
@@ -377,6 +389,40 @@ fn executing() -> AllowList {
         .into_iter()
         .filter_map(|name| name.parse().ok())
         .map(|call| Entry { call, reason: None });
+    AllowList::of(list.entries().iter().cloned().chain(more))
+}
+
+/// The probe's list, and what a thread of the standard library's needs:
+/// `clone`, which the filter lets run as a thread alone, the thread's
+/// stack and its guard, its signal mask and stack for signals, the C
+/// library's bookkeeping of it, the wait to join it and its end.
+fn threading() -> AllowList {
+    let list = AllowList::read(LIST).unwrap_or_else(|_| AllowList::of([]));
+    // The calls the trace of a thread made by the standard library shows
+    // (the decode helper's list, decision 0247): its stack mapped and
+    // guarded, its signals' stack and mask, its affinity and ID read, its
+    // robust futex list and restartable sequences registered, and its end.
+    let more = [
+        "clone",
+        "exit",
+        "futex",
+        "gettid",
+        "madvise",
+        "mmap",
+        "mprotect",
+        "munmap",
+        "rseq",
+        "rt_sigaction",
+        "rt_sigprocmask",
+        "sched_getaffinity",
+        "set_robust_list",
+        "sigaltstack",
+    ]
+    .into_iter()
+    .map(|name| Entry {
+        call: name.parse().expect("a call Linux names"),
+        reason: None,
+    });
     AllowList::of(list.entries().iter().cloned().chain(more))
 }
 
@@ -440,6 +486,23 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
                 .map(|()| String::new()),
         ),
         "execute" => outcome(Err(std::process::Command::new("/bin/true").exec())),
+        // A thread of the probe's, which says a word back to it.
+        "thread" => outcome(
+            std::thread::Builder::new()
+                .spawn(|| String::from("7"))
+                .and_then(|thread| {
+                    thread
+                        .join()
+                        .map_err(|_| std::io::Error::other("the thread panicked"))
+                }),
+        ),
+        // A process of the probe's: the C library's `posix_spawn`, a clone
+        // of the process that shares its memory until it executes.
+        "process" => outcome(
+            std::process::Command::new("/bin/true")
+                .spawn()
+                .map(|_| String::new()),
+        ),
         // A program of the test's, executed in the probe's place.
         "run" => outcome(Err(std::process::Command::new(argument(1)).exec())),
         // Processor time used until `argument(1)` seconds of it are, on
@@ -847,6 +910,28 @@ fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_run
     }
     let (said, ended) = run(&["limits,privileges,access", "open"], &[]);
     if said != Some(refused(EACCES)) || ended != ChildStatus::Killed(Signal::KILL) {
+        return Err(format!("the control: said {said:?}, ended {ended:?}").into());
+    }
+    Ok(())
+}
+
+fn the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without_it_the_process_runs()
+-> Result<(), Failed> {
+    // A list that holds `clone`: a thread is made -- its `clone3` answered
+    // as unsupported, the C library's fallback to `clone` let run with a
+    // thread's flags -- and a process, `clone` with a process's flags,
+    // ends the helper.
+    let (said, ended) = run(&["privileges,threads", "thread"], &[]);
+    if said.as_deref() != Some("ok7") || ended != ChildStatus::Killed(Signal::KILL) {
+        return Err(format!("the thread: said {said:?}, ended {ended:?}").into());
+    }
+    let (said, ended) = run(&["privileges,threads", "process"], &[]);
+    if said.is_some() || ended != ChildStatus::Killed(Signal::SYS) {
+        return Err(format!("the process: said {said:?}, ended {ended:?}").into());
+    }
+    // The control: without the filter the process is made.
+    let (said, ended) = run(&["privileges", "process"], &[]);
+    if said.as_deref() != Some("ok") || ended != ChildStatus::Killed(Signal::KILL) {
         return Err(format!("the control: said {said:?}, ended {ended:?}").into());
     }
     Ok(())
