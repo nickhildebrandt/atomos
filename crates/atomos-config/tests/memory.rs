@@ -240,7 +240,7 @@ fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
     // twentieths in swap, three tenths kept, laid on every unit in it.
     let check = script(&asked, "memory:desktop/ada");
     for said in [
-        format!("user.slice/user-{uid}.slice/memory.max"),
+        format!("systemctl show --value -p MemoryMax user-{uid}.slice"),
         "-ge 59 ] && [ \\\"$share\\\" -le 60 ]".to_owned(),
         "-ge 14 ] && [ \\\"$share\\\" -le 15 ]".to_owned(),
         "-ge 29 ] && [ \\\"$share\\\" -le 30 ]".to_owned(),
@@ -248,7 +248,7 @@ fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
     ] {
         assert!(check.contains(&said), "{said}: {check}");
     }
-    // Broken to what any other account holds, mended to what she does.
+    // Broken to what any other account holds, mended to what the person does.
     let breaker = format!("{:?}", person.breaker);
     for said in [
         format!("user-{uid}.slice MemoryMax=25%"),
@@ -256,6 +256,118 @@ fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
     ] {
         assert!(breaker.contains(&said), "{said}: {breaker}");
     }
+}
+
+/// The machine's memory in bytes, as the kernel says it.
+fn memory_total() -> u64 {
+    std::fs::read_to_string("/proc/meminfo")
+        .expect("the kernel's account")
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))
+        .and_then(|kilobytes| kilobytes.trim().trim_end_matches(" kB").parse::<u64>().ok())
+        .expect("MemTotal")
+        * 1024
+}
+
+/// What the person's claim answers on a machine whose systemd says the
+/// slice holds `said` -- `MemoryMax`, `MemorySwapMax`, `MemoryLow` as
+/// shares of this machine's memory, as systemd writes them, to the page --
+/// whose control groups are mounted `recursive` or not, and whose kernel
+/// has the slice, with `kernel`'s values, only while they are signed in.
+/// Run as `atomos-testd` runs it, `sh` with `systemctl` a stand-in and the
+/// two kernel paths in a directory of the test's own.
+fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>) -> bool {
+    let asked = claims(DESKTOP);
+    let config = alone(DESKTOP).expect("a desktop session parses");
+    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let atomos_config::expectations::Check::CommandSucceeds { argv } =
+        &claim(&asked, "memory:desktop/ada").check
+    else {
+        panic!("the person's claim is a command");
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-person-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let total = memory_total();
+    let bytes = |share: u8| (as_systemd_writes(total, share)).to_string();
+    let names = ["MemoryMax", "MemorySwapMax", "MemoryLow"];
+    std::fs::create_dir_all(at.join("said")).expect("made");
+    for (name, share) in names.iter().zip(said) {
+        std::fs::write(at.join("said").join(name), bytes(share)).expect("written");
+    }
+    std::fs::write(
+        at.join("systemctl"),
+        format!(
+            "#!/bin/sh\n[ \"$1 $2 $3 $5\" = \"show --value -p user-{uid}.slice\" ] || exit 9\ncat \"{}/said/$4\"\n",
+            at.display()
+        ),
+    )
+    .expect("written");
+    std::process::Command::new("chmod")
+        .args(["0755", &at.join("systemctl").display().to_string()])
+        .status()
+        .expect("chmod runs");
+    std::fs::write(
+        at.join("mountinfo"),
+        if recursive {
+            "35 24 0:30 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw,nsdelegate,memory_recursiveprot\n"
+        } else {
+            "35 24 0:30 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw,nsdelegate\n"
+        },
+    )
+    .expect("written");
+    if let Some(values) = kernel {
+        let slice = at.join(format!("cgroup/user.slice/user-{uid}.slice"));
+        std::fs::create_dir_all(&slice).expect("made");
+        for (file, share) in ["memory.max", "memory.swap.max", "memory.low"]
+            .iter()
+            .zip(values)
+        {
+            std::fs::write(slice.join(file), format!("{}\n", bytes(share))).expect("written");
+        }
+    }
+    let script = argv[2]
+        .replace("/sys/fs/cgroup", &at.join("cgroup").display().to_string())
+        .replace("/proc/self", &at.display().to_string());
+    std::process::Command::new(&argv[0])
+        .args([&argv[1], &script])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
+#[test]
+fn the_person_s_claim_holds_whether_or_not_they_are_signed_in() {
+    // QA, 2026-12-22: a desktop machine nobody has signed in to yet has no
+    // control group for the person's slice; what it is to hold is
+    // systemd's, read from its drop-ins either way.
+    let hers = [60, 15, 30];
+    assert!(person_s_claim_holds(hers, true, None), "nobody signed in");
+    assert!(person_s_claim_holds(hers, true, Some(hers)), "signed in");
+    // Broken as its breaker breaks it -- an account's quarter -- signed in
+    // or not; the kernel holding other than systemd says; and what is kept
+    // not reaching the units in the slice.
+    assert!(
+        !person_s_claim_holds([25, 15, 30], true, None),
+        "a quarter, nobody signed in"
+    );
+    assert!(
+        !person_s_claim_holds([25, 15, 30], true, Some([25, 15, 30])),
+        "a quarter"
+    );
+    assert!(
+        !person_s_claim_holds(hers, true, Some([25, 15, 30])),
+        "the kernel's another"
+    );
+    assert!(
+        !person_s_claim_holds(hers, true, Some([60, 15, 0])),
+        "nothing kept by the kernel"
+    );
+    assert!(!person_s_claim_holds([60, 0, 30], true, None), "no swap");
+    assert!(!person_s_claim_holds(hers, false, None), "not recursive");
 }
 
 #[test]

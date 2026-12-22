@@ -101,10 +101,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// What the desktop session's people's accounts hold, each asked of the
-/// kernel by the id the plan gives the account (Q-125): what every login
-/// together may, in memory and in swap, and as much protected -- not an
-/// account's own quarter.
+/// What the desktop session's people's accounts hold, each by the id the
+/// plan gives the account (Q-125): what every login together may, in memory
+/// and in swap, and as much protected -- not an account's own quarter.
+/// Asked of systemd, which reads the slice's drop-ins whether or not the
+/// person is signed in -- the kernel has the slice only while they are --
+/// and, where the kernel has it, the kernel's own values the same.
 fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
         return Vec::new();
@@ -116,7 +118,8 @@ fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
         .iter()
         .filter_map(|person| {
             let uid = planned.get(&person.value)?;
-            let slice = format!("{SLICE}/user-{uid}.slice");
+            let unit = format!("user-{uid}.slice");
+            let slice = format!("{SLICE}/{unit}");
             Some(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
@@ -133,9 +136,13 @@ fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
                 origin: Origin::placed("desktop.users", person),
                 check: Check::CommandSucceeds {
                     argv: shell(&format!(
-                        "max=$(cat {slice}/memory.max) && [ \"$max\" != max ] && {} && {} && \
-                         swap=$(cat {slice}/memory.swap.max) && [ \"$swap\" != max ] && {} && {} \
-                         && low=$(cat {slice}/memory.low) && {} && {} && {RECURSIVE}",
+                        "max=$(systemctl show --value -p MemoryMax {unit}) && [ \"$max\" != \
+                         infinity ] && {} && {} && swap=$(systemctl show --value -p \
+                         MemorySwapMax {unit}) && [ \"$swap\" != infinity ] && {} && {} && \
+                         low=$(systemctl show --value -p MemoryLow {unit}) && {} && {} && \
+                         {RECURSIVE} && {{ [ ! -d {slice} ] || {{ [ \"$(cat {slice}/memory.max)\" \
+                         = \"$max\" ] && [ \"$(cat {slice}/memory.swap.max)\" = \"$swap\" ] && [ \
+                         \"$(cat {slice}/memory.low)\" = \"$low\" ]; }}; }}",
                         share("$max"),
                         is_share(shares.logins),
                         share("$swap"),
