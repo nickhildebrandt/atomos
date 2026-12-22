@@ -5,9 +5,10 @@ The porting specification of `atomos-camera` and `atomos-camera-model`
 the map of its files to Rust modules, its window, settings and
 translations, what is dropped or waits, and the list of upstream's bugs and
 weaknesses the port fixes (**F**) or leaves to a product decision (**D**).
-It is the plan of the Camera's **first slice** (roadmap M22.30); where the
-port departs from it, the crates' documentation is right and this page is
-the record of what was planned.
+It is the plan of the Camera's **first slice** (roadmap M22.30) and its
+**second** (M22.91, [decision 0266](../../decisions/0266-the-camera-s-second-slice.md));
+where the port departs from it, the crates' documentation is right and
+this page is the record of what was planned.
 
 ## 1. Which upstream
 
@@ -42,7 +43,7 @@ QR-code branch and its own encoding profiles.
 | Upstream file | What it holds | Rust target (first slice) |
 |---|---|---|
 | `src/main.rs`, `src/application.rs` | the application, its keys, the forced dark style | app `main.rs`, `application.rs`, `keys.rs` |
-| `src/widgets/window.rs` | the window, the portal through `ashpd`, the toasts, the about dialog | app `window/`, `portal.rs`, `messages.rs` |
+| `src/widgets/window.rs` | the window, the portal through `ashpd`, the toasts, the about dialog | app `window/` (its `suspension.rs` stops the stream while the window is suspended, as upstream's does), `portal.rs`, `messages.rs` |
 | `src/widgets/camera.rs`, `camera_controls.rs`, `shutter_button.rs`, `flash_bin.rs` | the camera page, its breakpoints and controls, the shutter, the flash | app `window/`, `data/ui/window.ui`, `data/style.css`; model `capture` |
 | `src/utils.rs` | file names, folders, debug text | model `naming`; app `places.rs` |
 | `src/enums.rs` | capture mode, picture format, shutter mode | model `capture::Mode` |
@@ -50,10 +51,14 @@ QR-code branch and its own encoding profiles.
 | `aperture/src/utils.rs`, `lib.rs` | the choice of a camera's mode, the bit rate, infrared caps | model `mode`; app `modes.rs` (caps to offers and back) |
 | `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline.rs`, `window/`; model `orientation`, `profile` |
 | `aperture/src/enums.rs` | viewfinder state, camera location, video format | model `capture::State`, `camera::Location` |
-| `src/widgets/gallery*.rs`, `video_player.rs`, `sliding_view.rs`, `gallery_button.rs` | the gallery | second slice, M22.91 |
-| `src/widgets/qr_*.rs`, `aperture/src/code_detector.rs` | code detection | second slice, M22.91 |
-| `src/widgets/preferences_window.rs`, `guidelines_bin.rs`, `camera_row.rs` | preferences, guidelines, the camera menu | second slice, M22.91 |
-| `data/*.gschema.xml.in` | eleven keys | app `data/de.ts13.atomos.Camera.gschema.xml` (two keys and the kit's three) |
+| `src/widgets/gallery_button.rs` | the gallery's button, its thumbnail | app `gallery.rs`, `window/capture.rs` |
+| `src/widgets/gallery*.rs`, `video_player.rs`, `sliding_view.rs` | the gallery's own viewer | not ported: the Image Viewer and the Video Player open a capture (§9) |
+| `src/widgets/qr_bottom_sheet.rs`, `qr_screen_bin.rs`, `aperture/src/code_detector.rs` | code detection, the code's sheet | app `pipeline.rs` (the branch), `window/codes.rs`; model `code`; `atomos-qr` (rqrr, decision 0265) |
+| `src/widgets/preferences_window.rs`, `camera_row.rs` | preferences, the camera menu | app `preferences/`, `window/view.rs`; model `mode` (sizes, rates, the wanted mode); the microphones by `atomos-microphones`, the Sound Recorder's and the Camera's one reader |
+| `src/widgets/guidelines_bin.rs` | the composition guidelines | app `window/view.rs` |
+| `src/widgets/camera_controls.rs` (countdown) | the countdown button and its time | app `window/capture.rs`; model `countdown`, `capture::State::Counting` |
+| `data/sounds/camera-shutter.wav` | the shutter's sound | app `sound.rs`, the same file |
+| `data/*.gschema.xml.in` | eleven keys | app `data/de.ts13.atomos.Camera.gschema.xml` (§5) |
 | `data/*.desktop.in.in`, `*.metainfo.xml.in.in`, `data/icons/` | entry, AppStream, icons | app `data/` |
 | `po/` (64 catalogues) | translations | app `po/` |
 
@@ -70,11 +75,14 @@ portal: AccessCamera (handle_token) -> Request.Response -> OpenPipeWireRemote (f
 PipeWire remote (fd) -> pipewiredeviceprovider -> Video/Source devices -> model: camera, mode
 camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
     tee. ! queue leaky ! atomoscameradmadrm ! converter ! gtk4paintablesink
-                                       -> GtkGraphicsOffload > GtkPicture, turned by GTK
-    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux ! filesink
+                                       -> GtkGraphicsOffload > GtkPicture, turned and mirrored by GTK
+    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! vp9enc|svtav1enc ! webmmux ! filesink
                                                                     (while recording)
-    pulsesrc ! audioconvert ! audioresample ! opusenc ! webmmux.
-picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc ! filesink
+    pulsesrc device=<chosen> ! audioconvert ! audioresample ! opusenc ! webmmux.   (if sound)
+    tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
+           valve open in the QR mode alone; handoff -> atomos_qr::read -> bus: atomos-camera-code
+picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
+shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audioresample ! pulsesink
 ```
 
 - **The best way to the screen, by negotiation, for every camera**
@@ -131,10 +139,11 @@ picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videofli
     GTK takes from system memory (libcamera's software ISP's `BGRx`) gets no
     converter's work and is uploaded by GTK unconverted.
   - *Turned and mirrored by GTK*: the sensor's mounting and a front
-    camera's mirror are the paintable's `orientation`, a dihedral
-    transform of GTK's drawing, which GTK 4.18 hands the compositor as the
-    buffer's own transform (`gsk/gskoffload.c`: every dihedral transform
-    offloads). Pictures and videos are turned by `videoflip` in their own
+    camera's mirror, where the person's Mirror Viewfinder has it (D2), are
+    the paintable's `orientation`, a dihedral transform of GTK's drawing,
+    turned again as the setting changes, which GTK 4.18 hands the
+    compositor as the buffer's own transform (`gsk/gskoffload.c`: every
+    dihedral transform offloads). Pictures and videos are turned by `videoflip` in their own
     branches, whose encoders need system memory anyway.
   - *The camera's caps are not renegotiated* once it plays: the request
     a recording's branch makes as it is linked to the tee stops at the
@@ -215,28 +224,41 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the main menu, `primary`, F10), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the recording's time, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`), the shutter and the camera's switch | `win.shutter` T, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone, Video Format, as `GStreamer` offers it) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/camera` | F1 |
 
 Upstream's four breakpoint layouts (`AdwMultiLayoutView`: single or dual
 controls, portrait or landscape) are one bottom bar here, which fits every
-width down to 360 pixels; the landscape layout with the controls at the
-side waits for M22.91, with the gallery button it places.
+width down to 360 pixels, the gallery's button at its start as in
+upstream's portrait layout. A PC's window is wider than tall; the
+landscape layout with the controls at the side is a phone's, and waits
+for a phone image.
 
 ## 5. Settings
 
-`de.ts13.atomos.Camera`, path `/de/ts13/atomos/Camera/`: `capture-mode`
-(enum `picture`, `video`; default `picture`) and `last-camera-id` (a
-camera's PipeWire `node.name`, which survives PipeWire's restart, where
-upstream kept the node's serial, which does not); and the kit's
-`window-width`, `window-height` and `window-maximized`. Upstream's
-`play-shutter-sound`, `show-composition-guidelines`,
-`enable-audio-recording`, `enable-hardware-encoding`, `countdown`,
-`picture-format` and its `qr-detection` mode wait for the preferences of
-M22.91: until then a video always records sound, as upstream's default
-does.
+`de.ts13.atomos.Camera`, path `/de/ts13/atomos/Camera/`:
+
+| Key | Type, default | Whose |
+|---|---|---|
+| `capture-mode` | enum `picture`, `video`, `qr-detection`; `picture` | upstream's |
+| `last-camera-id` | a camera's PipeWire `node.name`, which survives PipeWire's restart, where upstream kept the node's serial, which does not | upstream's, by another value |
+| `countdown` | enum `off`, `three-seconds`, `ten-seconds`; `off` | upstream's key, an enumeration where upstream took any integer |
+| `play-shutter-sound` | `true` | upstream's |
+| `show-composition-guidelines` | `false` | upstream's |
+| `mirror-viewfinder` | `true` | the port's (D2) |
+| `enable-audio-recording` | `true` | upstream's |
+| `microphone` | `(ss)`: a source's name, empty for the sound server's default, and its description, shown while it is not connected | the port's, as the Sound Recorder's |
+| `picture-format` | enum `jpeg`, `png`; `jpeg` | upstream's |
+| `video-format` | enum `vp9-webm`, `av1-webm`; `vp9-webm` | the port's (§9: no H.264) |
+| `camera-modes` | `a{s(uuuu)}`: a camera's `node.name` to the width, height and rate (numerator, denominator) chosen | the port's |
+
+and the kit's `window-width`, `window-height` and `window-maximized`.
+Upstream's `enable-hardware-encoding` is not taken: the encoders are the
+platform's software ones until the camera path's block (06-camerapath)
+measures a hardware path.
 
 ## 6. Command line
 
@@ -299,6 +321,32 @@ window's first frame, and GStreamer started then on a worker thread
   API wraps no descriptor as one -- so its negotiation is held by the
   element's caps functions, and the real camera's by the test laptop
   (M22.33).
+  accessibility trees of each page. The second slice's
+  (`tests/window/features.rs`): the countdown counted and cancelled, a PNG
+  read back, a video without sound, the AV1 format where `svtav1enc` is
+  present and VP9 where it is not, the shutter's sound played or not, the
+  guidelines drawn at the thirds of the picture as it is fitted in, and
+  the mirror, the gallery's thumbnail, the gallery at the start, a link
+  and a text read from a test camera that shows a QR code
+  (`tests/fixtures/codes`), the picture and the link handed to fake apps
+  reached by D-Bus activation (the testkit's `activation::App`, asked by
+  `Open` with the URI) and said where none answers, code messages without
+  a text and frames the codes' sink cannot read passed over, the screen
+  and the session held and let go through the harness's session manager,
+  the camera menu for three cameras, a chosen size and rate held per
+  camera, selected again as the preferences reopen, and dropped where no
+  longer offered, a mode chosen during a recording kept back until the
+  camera next opens, a camera that refuses to play, a speaker that cannot
+  be made, the shutter's keys by focus and held down, a start queued
+  after a stop, the microphones listed and followed -- a monitor and an
+  output left out -- a video recording from the chosen microphone by its
+  name and from the default once it is unplugged, said in a toast. In
+  `tests/window/rest.rs`: the window's main loop turning while a camera's
+  source waits in its start, and the camera at rest while the window is
+  suspended -- stopped, its countdown cancelled, a recording kept until it
+  ends -- and opened again on its return.
+- **`atomos-qr`**: its own tests and the fuzz target `read_qr_code`
+  (decision 0265); the model's `code` decides what a code read may open.
 - **PipeWire itself, on the host**: one window test starts a PipeWire
   daemon of its own on a private runtime directory -- no session daemon
   behind it -- with a camera node of `media.class` `Video/Source` and
@@ -344,10 +392,11 @@ own new ones, listed in `po/untranslated.tsv` with why.
 - **`ashpd`**: the portal is spoken through GDBus (decision 0150).
 - **The forced dark style's** reason stays: a viewfinder reads best on
   black, as upstream forces it.
-- **Waiting for the second slice (M22.91)**: upstream 51's idle inhibitor
-  while the viewfinder runs (`src/widgets/camera.rs:585`), whose test needs
-  a session manager the window tests do not serve yet; until then the
-  screen may blank during a long recording, which goes on.
+- **The in-app gallery** (`gallery*.rs`, `video_player.rs`,
+  `sliding_view.rs`, glycin): the Image Viewer (M22.27) and the Video
+  Player (M22.28) open a capture by D-Bus activation (decision 0238), so
+  that no image is decoded in the Camera.
+- **`enable-hardware-encoding`**: §5.
 
 ## 10. Improvement list
 
@@ -400,14 +449,41 @@ left as upstream has it until it is decided. Issues are
 9. **F** A recording whose sound or encoder fails stalls the viewfinder
    through the tee: the recording's branch drops frames rather than block,
    its failure is said, and the camera shows on.
+10. **F** "Open Link" is offered for any URI the system has a handler
+    for, whatever its scheme (`src/widgets/qr_bottom_sheet.rs`,
+    `gtk::UriLauncher::can_launch`): only `http` and `https` in
+    printable ASCII with an authority; any other code, an
+    internationalised name included, is text to copy, shown with its
+    control and bidirectional characters replaced, so that a code cannot
+    make its text read as another (model `code`).
+11. **F** The countdown cannot be cancelled once started, and the camera
+    can be switched under it: the shutter cancels it, and while it counts
+    nothing else changes what will be captured (model `capture`).
+12. **F** The gallery reads every capture back from disk and decodes it
+    (glycin) to draw its thumbnail: the frame shown as the capture began
+    is kept in memory.
+13. **F** The pipeline is set playing on the main thread, so a camera
+    slow to answer holds the window (decision 0223): `GStreamer`'s own
+    thread starts and stops it.
+14. **F** A camera's resolution and rate are the program's choice alone:
+    the person may choose any the camera offers, kept per camera, and a
+    choice the camera no longer offers falls back to the automatic one.
+15. **F** A closed code sheet opens again five times a second while the
+    same code is in view: it opens again only for another code.
+16. **F** T, an application key, is taken before the focused widget;
+    Space, added (D3), is the window's own key, handed on to a control the
+    person moved to by the keyboard and to a dialog.
+17. **F** T held down repeats the shutter with the key's repetition: a
+    countdown just started is cancelled, a recording just started
+    stopped. A shutter key held down is one press until it is released.
 
 ### 10.2 Decisions for the owner
 
 | | Upstream's behaviour, kept | Recommendation |
 |---|---|---|
 | D1 | A picture's name carries the microseconds, `Photo from 2026-12-21 09-05-59.123456.jpeg` | the seconds alone, a taken name numbered as the port already does (`places::reserved`) |
-| D2 | The viewfinder of every camera but a back one is mirrored, with no way to turn it off (#261, #72) | a View Options toggle, mirrored by default for front and external cameras |
-| D3 | The shutter is T; Space does nothing | Space as well, as every camera app takes it |
+| D2 | The viewfinder of every camera but a back one is mirrored, with no way to turn it off (#261, #72) | decided 2026-12-22 (the coordinator's brief): Mirror Viewfinder in the preferences, on by default; nothing written is mirrored |
+| D3 | The shutter is T; Space does nothing | decided 2026-12-22: Space as well |
 | D4 | The mode toggles and the switch have no keys of their own beyond P and R | keep |
 
 ## 11. Interaction review
@@ -415,9 +491,12 @@ left as upstream has it until it is decided. Issues are
 | Pattern | Upstream | The port now | Departure, and why |
 |---|---|---|---|
 | Header bar (R23.1) | none over the camera: window controls in the controls' frame, a main menu button over the viewfinder | a flat header bar over the viewfinder with the main menu, the controls in a bottom bar | the rulebook's header bar, the viewfinder still full height under it |
-| Primary menu (R23.2) | Preferences, Keyboard Shortcuts, About Camera | the kit's standard group: _Keyboard Shortcuts, _Help, _About Camera | no preferences in the first slice |
-| Keys (R7.3) | T, P, R, Ctrl+G, C, Ctrl+, | T, P, R and the common keys; the gallery's and guidelines' with M22.91 | |
-| Breakpoints (R23.7) | four layouts by aspect ratio | one bar, 360 by 294 held by a test | the landscape layout with M22.91 |
+| Primary menu (R23.2) | Preferences, Keyboard Shortcuts, About Camera | the kit's standard group: _Preferences, _Keyboard Shortcuts, _Help, _About Camera | |
+| Keys (R7.3) | T, P, R, Ctrl+G, C, Ctrl+, | T and Space, P, R, Ctrl+G, C, Ctrl+, and the common keys | Space (D3) |
+| Breakpoints (R23.7) | four layouts by aspect ratio | one bar, 360 by 294 held by a test | the landscape layout with a phone image |
+| Preferences (R23.10) | an `AdwPreferencesDialog`: Shutter Sound, Composition Guidelines, Record Audio, hardware encoding | an `AdwPreferencesDialog` (§4) | the camera's resolution and rate, the formats, the microphone and the mirror added; hardware encoding not taken (§5) |
+| Countdown | a menu button among the controls: None, 3 s, 5 s, 10 s | a menu button at the header bar's start: None, 3 s, 10 s | the owner's three choices (2026-12-22); the bottom bar keeps its width for 360 pixels |
+| Bottom sheet | QR code's sheet with Copy and Open | the same, Open only for a web link | §10.1, 10 |
 | Help (R23.11) | none | F1 opens `desktop/camera` | new |
 | About (R23.12) | from the metainfo, with release notes | the kit's dialog | |
 | Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | the kit's keys | |

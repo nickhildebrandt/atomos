@@ -1,15 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! Which microphone a recording captures from, and with how many channels
-//! (new in the port: upstream recorded from the session's default alone,
-//! its D6, which the owner overruled on 2026-12-20).
+//! -- the Sound Recorder's and the Camera's alike (new in the Sound
+//! Recorder's port: upstream recorded from the session's default alone,
+//! its D6, which the owner overruled on 2026-12-20; the Camera's
+//! microphone, the owner, 2026-12-22).
 //!
 //! The person chooses in the preferences: the system's default, which
 //! the recording follows wherever the session moves it, or one of the
 //! sound server's sources by its name. The program reads the sources the
 //! sound server has -- each one's name, its description, its channels,
 //! whether it is the default and whether it is a monitor of an output --
-//! and asks this module two things:
+//! and asks this module three things:
 //!
 //! - which of them the person may choose ([`offered`]): every source but
 //!   a monitor, which records what the machine plays, not a microphone, in
@@ -19,16 +21,16 @@
 //!   is connected, else the default -- a recording is never lost to a
 //!   microphone unplugged since it was chosen, and the program says that
 //!   it fell back -- and the channels the source has, which the recording
-//!   keeps where the channels follow the microphone
-//!   ([`crate::profile::Channels::of_device`]). A monitor is never
+//!   keeps where the channels follow the microphone (the Sound
+//!   Recorder's `Channels::of_device`). A monitor is never
 //!   captured for a microphone, though a person may have named one; and
 //!   before the sound server's sources are read, nothing says the chosen
 //!   one is not connected, so it is asked for by its name;
 //! - whether a recording can be made at all ([`unavailable`]): not where
 //!   the sources are read and none is a microphone, nor where they cannot
-//!   be read, since no sound server answers -- upstream recorded an empty
-//!   file then (#33), and the port's Record is disabled, with the reason
-//!   said. Before the sources are read, nothing says there is none, and
+//!   be read, since no sound server answers -- the Sound Recorder's
+//!   upstream recorded an empty file then (#33), and its port's Record is
+//!   disabled, with the reason said. Before the sources are read, nothing says there is none, and
 //!   a recording may start, as upstream's always could.
 
 /// A source of the sound server, as the program read it.

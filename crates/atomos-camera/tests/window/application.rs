@@ -225,8 +225,8 @@ fn labels(model: &gio::MenuModel) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The primary menu is the kit's standard group alone: the Camera has no
-/// preferences in its first slice.
+/// The primary menu is the kit's standard group, with the Camera's
+/// preferences.
 fn menu() {
     let root = scratch("menu-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -236,7 +236,12 @@ fn menu() {
         .unwrap_or_else(|| panic!("no primary menu"));
     assert_eq!(
         labels(&model),
-        [["_Keyboard Shortcuts", "_Help", "_About Camera"]]
+        [[
+            "_Preferences",
+            "_Keyboard Shortcuts",
+            "_Help",
+            "_About Camera"
+        ]]
     );
     closed(&window);
 }

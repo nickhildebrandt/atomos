@@ -18,10 +18,12 @@
 //! - how a frame reaches the screen: the [`path`] -- a DMA-BUF handed to
 //!   GTK as it is wherever the camera, its decoder and GTK allow -- and
 //!   the line the journal is told of it;
-//! - what a capture is: its [`naming`] and its [`profile`], the encoders,
-//!   containers and settings of a picture and a video;
+//! - what a capture is: its [`naming`] and its [`profile`], the formats a
+//!   person chooses among, their encoders, containers and settings;
 //! - what may happen next: the [`capture`]'s states and the commands each
-//!   allows;
+//!   allows, and the [`countdown`] before the shutter's command;
+//! - what a QR code the viewfinder read says, and whether it may be opened:
+//!   its [`code`];
 //! - what a person reads: the [`text`] of every message, untranslated.
 //!
 //! The crate translates nothing: every message is upstream's untranslated
@@ -32,6 +34,8 @@
 
 pub mod camera;
 pub mod capture;
+pub mod code;
+pub mod countdown;
 pub mod mode;
 pub mod naming;
 pub mod orientation;

@@ -259,12 +259,15 @@ dependencies = [
 name = "atomos-camera"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-camera-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-microphones",
+ "atomos-qr",
  "atomos-testkit",
  "atomos-version",
  "gdk4-wayland",
@@ -1263,6 +1266,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-microphones"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-kit",
+ "atomos-error",
+ "atomos-journal",
+ "gio",
+ "glib",
+ "gstreamer",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -1711,6 +1728,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-qr"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
@@ -1971,6 +1997,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-microphones",
  "atomos-sound-recorder-model",
  "atomos-testkit",
  "atomos-version",

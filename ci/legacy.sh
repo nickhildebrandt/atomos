@@ -1518,8 +1518,9 @@ GPL_CRATES+=(atomos-shell-interface)
 # the Console's host service, a synchronous D-Bus service on atomos-dbus
 # (decision 0150), and the settings daemon, which waits in poll(2) without
 # GLib (decision 0215), and so are not exempt -- so that an app added to
-# GPL_CRATES is one here as well.
-DESKTOP_CRATES=(atomos-activation atomos-desktop-kit atomos-desktop-testkit)
+# GPL_CRATES is one here as well. The apps' microphones (decision 0266),
+# Apache-2.0 as the kit is, follow a device provider on the apps' loop.
+DESKTOP_CRATES=(atomos-activation atomos-desktop-kit atomos-desktop-testkit atomos-microphones)
 for crate in "${GPL_CRATES[@]}"; do
     case "$crate" in
         atomos-compositor | atomos-multiprecision | atomos-giac | atomos-console-host | atomos-settingsd) ;;
@@ -1596,10 +1597,12 @@ check_anyhow() {
 # that no app picks the checks it passes and no new app is left out. The
 # session's components on the kit, which are no apps, are named here, each
 # with why: the polkit agent has no window of an app's, no menu, no entry
-# and no help (decision 0244).
+# and no help (decision 0244); the apps' microphones are a library of the
+# Sound Recorder's and the Camera's, with no window, whose own conformance
+# calls hold the windows that show them (decision 0266).
 check_desktop_conformance() {
     local manifest crate apps=0
-    local -a components=(crates/atomos-polkit-agent)
+    local -a components=(crates/atomos-polkit-agent crates/atomos-microphones)
     while IFS= read -r manifest; do
         crate="$(dirname "$(rel "$manifest")")"
         [ "$crate" = crates/atomos-desktop-testkit ] && continue
@@ -2394,7 +2397,7 @@ check_dependency_direction() {
         # The Sound Recorder: its search by the desktop's one matching
         # (decision 0205).
         "atomos-sound-recorder-model: atomos-gettext atomos-matching"
-        "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version atomos-error"
+        "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-microphones atomos-sound-recorder-model atomos-version atomos-error"
         # The Image Viewer's model (M22.27 extended by the editor research):
         # GTK-free, as every model is; a PNG's chunks walked by the one
         # reader of its framing.
@@ -2532,9 +2535,19 @@ check_dependency_direction() {
         "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
         "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
-        # program GPL as it ports GNOME Camera, on the desktop kit.
+        # program GPL as it ports GNOME Camera, on the desktop kit; its
+        # gallery opens a capture by the one launcher (decision 0239).
         "atomos-camera-model: atomos-gettext"
-        "atomos-camera: atomos-camera-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-version"
+        "atomos-camera: atomos-activation atomos-camera-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-microphones atomos-qr atomos-version"
+        # QR codes read from a greyscale image (decision 0265): rqrr
+        # adopted, a leaf, Apache-2.0, which the Camera reads its
+        # viewfinder's frames with.
+        "atomos-qr:"
+        # The microphones of the apps that record sound (decision 0266):
+        # one reader of the sound server's sources and one choice, on the
+        # desktop kit's journal; Apache-2.0, as it ports nothing of GNOME's:
+        # the Sound Recorder's port wrote it new.
+        "atomos-microphones: atomos-desktop-kit atomos-journal"
         # The polkit agent (decision 0244): the model on the desktop's
         # message type alone; the program GPL as it ports GNOME Shell's
         # agent, on the desktop kit, the peer's session (decision 0216), the

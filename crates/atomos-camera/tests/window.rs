@@ -41,10 +41,14 @@ mod capture;
 mod common;
 #[path = "window/devices.rs"]
 mod devices;
+#[path = "window/features.rs"]
+mod features;
 #[path = "window/path.rs"]
 mod path;
 #[path = "window/pipewire.rs"]
 mod pipewire;
+#[path = "window/rest.rs"]
+mod rest;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -52,7 +56,9 @@ fn main() -> ExitCode {
     tests.extend(capture::capture_tests());
     tests.extend(devices::devices_tests());
     tests.extend(path::path_tests());
+    tests.extend(features::features_tests());
     tests.extend(pipewire::pipewire_tests());
+    tests.extend(rest::rest_tests());
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
@@ -88,8 +94,11 @@ thread_local! {
     static APPLICATION: adw::Application = application::application();
 }
 
-/// The Camera, registered: its startup has run.
+/// The Camera, registered: its startup has run. The session's fakes are
+/// started first, which GTK looks for as the application starts up.
 pub(crate) fn registered() -> adw::Application {
+    let _ = atomos_desktop_testkit::session::Services::get()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     provider::registered();
     let application = APPLICATION.with(Clone::clone);
     application
@@ -123,21 +132,25 @@ pub(crate) fn places(root: &Path) -> Places {
     Places::new(root.join("Pictures"), root.join("Videos"))
 }
 
-/// The tests' devices: their provider, a live test tone for the
-/// microphone, and no converter of the graphics processor's -- the machines
-/// that run the tests have none, and whether `GStreamer`'s GL reaches one
-/// there is the machine's: the processor's way, the same on every one. The
-/// graphics processor's converters are the tests of their own
-/// (`window/path.rs`).
+/// The tests' devices: their providers, a live test tone for the
+/// microphone, a sink that counts what the shutter sounds, and no converter
+/// of the graphics processor's -- the machines that run the tests have
+/// none, and whether `GStreamer`'s GL reaches one there is the machine's:
+/// the processor's way, the same on every one. The graphics processor's
+/// converters are the tests of their own (`window/path.rs`).
 pub(crate) const TESTED: Devices = Devices {
     provider: provider::NAME,
     microphone: tone,
+    microphones: provider::MICROPHONES,
+    speaker: provider::speaker,
     jpeg_decoders: &JPEG_DECODERS,
     converters: &[],
 };
 
-/// A live test tone, for the microphone.
-pub(crate) fn tone() -> Result<gstreamer::Element, glib::BoolError> {
+/// A live test tone, for the microphone of any name: the name asked for
+/// kept for the test to read ([`provider::asked`]).
+pub(crate) fn tone(name: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    provider::ask(name);
     gstreamer::ElementFactory::make("audiotestsrc")
         .property("is-live", true)
         .property("volume", 0.1)

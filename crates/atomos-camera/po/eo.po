@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1)\n"
 
+msgid "General"
+msgstr "Ĝenerala"
+
+msgid "_Shutter Sound"
+msgstr "_Fermila sono"
+
+msgid "_Composition Guidelines"
+msgstr "_Gvidlinioj pri komponado"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Videa registrado"
+
+msgid "_Record Audio"
+msgstr "_Registri sonon"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamerao"
+
+msgid "Countdown"
+msgstr "Retrokalkulo"
 
 msgid "Main Menu"
 msgstr "Ĉefa menuo"
@@ -34,17 +82,54 @@ msgstr "Ne povis ludi la kameran fluon"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Kodo detektita"
+
+msgid "Contents"
+msgstr "Enhavo"
+
+msgid "Copy to Clipboard"
+msgstr "Kopii al tondujo"
+
+msgid "Open Link"
+msgstr "Malfermi ligilon"
+
 msgid "Picture Mode"
 msgstr "Bilda reĝimo"
 
 msgid "Recording Mode"
 msgstr "Registrada reĝimo"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR-koda skanreĝimo"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Fari bildon"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Ŝanĝi kameraon"
+
 msgid "Select Camera"
 msgstr "Elekti kameraon"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Neniu"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -175,6 +260,42 @@ msgstr "Komenci registron"
 msgid "Stop Recording"
 msgstr "Ĉesi registron"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Kopiita en tondujo"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Ne povis preni bildon"
 
@@ -198,6 +319,10 @@ msgstr "Montri klavkombinojn"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Ĉefa menuo"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Malfermi agordojn"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -227,6 +352,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Fari bildon aŭ ekregistri"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Montri/Kaŝi gvidliniojn pri komponado"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galerio"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "bildo;fotoj;kamerao;retkamerao;momentfoto;"
@@ -245,6 +382,60 @@ msgstr "Identigilo de laste uzita kamerao"
 
 msgid "An ID representing the last used camera"
 msgstr "Identigilo reprezentanta la laste uzitan kameraon"
+
+msgid "Countdown timer"
+msgstr "Retrokalkula tempigilo"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "La daŭro de la retrokalkulo por preni fotojn, en sekundoj"
+
+msgid "Play shutter sound"
+msgstr "Ludi fermilan sonon"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Ĉu ludi fermilan sonon dum preni bildojn"
+
+msgid "Show composition guidelines"
+msgstr "Montri komponajn gvidliniojn"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Ĉu montri komponajn gvidliniojn dum uzi la kameraon"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Ebligi sonregistradon"
+
+msgid "Whether to record audio when recording video"
+msgstr "Ĉu registri sonon dum registri videon"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Bilda formato"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Ĉu konservi bildojn kiel png aŭ jpeg"
+
+msgid "Video format"
+msgstr "Videa formato"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

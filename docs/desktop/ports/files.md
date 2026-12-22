@@ -74,7 +74,7 @@ planned.
 | nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
-| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `ask`, written from the specifications), which the shell launches by too; program `launcher.rs` (`activatable`, `open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
+| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `for_content_type`, `ask`, written from the specifications), which the shell launches by too; program `launcher.rs` (`open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
 | nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
@@ -327,8 +327,9 @@ window; on files, each in its type's app by D-Bus activation (decision
 - the app is the type's default (`gio::AppInfo::default_for_type`, the GIO
   resolution upstream uses, over `mimeapps.list`) where its desktop entry
   says `DBusActivatable=true`, else the first of the type's apps that does
-  (`launcher::activatable`); an app reached by its command alone is not
-  started, and Files says it could not open the file;
+  (`activation::for_content_type`, the one launcher's since decision
+  0266); an app reached by its command alone is not started, and Files
+  says it could not open the file;
 - the app is reached at the well-known name its desktop file ID makes,
   without `.desktop` (`activation::bus_name`, refusing an ID that is no
   such name), at the object path made of it (`activation::object_path`),

@@ -518,6 +518,7 @@ dependencies = [
  "atomos-pppoe",
  "atomos-pulseaudio",
  "atomos-qemu",
+ "atomos-qr",
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
@@ -1074,6 +1075,13 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-qr"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

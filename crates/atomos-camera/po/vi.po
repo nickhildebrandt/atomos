@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0\n"
 
+msgid "General"
+msgstr "Chung"
+
+msgid "_Shutter Sound"
+msgstr "_Phát tiếng màn chập"
+
+msgid "_Composition Guidelines"
+msgstr "Đường _hướng dẫn bố cục"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr ""
+
+msgid "_Record Audio"
+msgstr ""
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Máy ảnh"
+
+msgid "Countdown"
+msgstr "Đếm ngược"
 
 msgid "Main Menu"
 msgstr "Trình đơn chính"
@@ -34,17 +82,54 @@ msgstr "Không thể phát luồng máy ảnh"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
+
 msgid "Picture Mode"
 msgstr "Chế độ ảnh"
 
 msgid "Recording Mode"
 msgstr "Chế độ ghi"
 
+msgid "QR Code Scanning Mode"
+msgstr ""
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Chụp ảnh"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Đổi máy ảnh"
+
 msgid "Select Camera"
 msgstr "Chọn máy ảnh"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Không"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3gy"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10gy"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -171,6 +256,42 @@ msgstr "Bắt đầu quay phim"
 msgid "Stop Recording"
 msgstr "Dừng quay phim"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Chép vào clipboard"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Không thể chụp ảnh"
 
@@ -194,6 +315,10 @@ msgstr "Hiện phím tắt"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Trình đơn chính"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Mở tùy thích"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -223,6 +348,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Chụp hình hoặc bắt đầu quay"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Hiện/ẩn đường hướng dẫn bố cục"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Bộ sưu tập"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr ""
@@ -240,6 +377,60 @@ msgid "Last Camera Used ID"
 msgstr ""
 
 msgid "An ID representing the last used camera"
+msgstr ""
+
+msgid "Countdown timer"
+msgstr "Đồng hồ đếm ngược"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Thời gian đếm ngược để chụp ảnh, tính bằng giây"
+
+msgid "Play shutter sound"
+msgstr "Phát tiếng màn chập"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Có phát âm thanh màn trập khi chụp ảnh không"
+
+msgid "Show composition guidelines"
+msgstr "Hiển thị các đường hướng dẫn bố cục"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Có hiển thị hướng dẫn bố cục khi sử dụng máy ảnh hay không"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr ""
+
+msgid "Whether to record audio when recording video"
+msgstr ""
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Định dạng ảnh"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Nên lưu ảnh dưới dạng png hay jpeg hay không"
+
+msgid "Video format"
+msgstr "Định dạng phim"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
 msgstr ""
 
 msgid "Window width"

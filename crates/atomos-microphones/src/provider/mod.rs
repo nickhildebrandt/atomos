@@ -1,144 +1,39 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-//! The sound server's sources, as the window and the preferences see them:
-//! the view model of the preferences' microphone row, which a recording
-//! asks what it captures from (new in the port; the owner, 2026-12-20,
-//! overruling the port's D6).
+//! The sound server's sources, followed: the view model a window and its
+//! preferences share, which a recording asks what it captures from.
 //!
 //! The sources come from a `GStreamer` device provider -- the `PulseAudio`
-//! protocol's, whose names `pulsesrc` records from ([`crate::devices`]) --
-//! started on a worker thread after the window's first frame, since it
-//! connects to the sound server (the rulebook, R12.4), and followed by its
-//! bus: a microphone plugged in or out, or a new default, changes the list
-//! and is said by the `changed` signal. A provider that is not there, or
-//! cannot reach a sound server, leaves the list empty, says why in the
-//! journal, and makes the microphones unlistable, said by the same
-//! signal: no recording can be made then ([`Microphones::unavailable`]),
-//! where upstream recorded an empty file (#33). A provider that refused
-//! to start -- the sound server late, or starting again -- is asked again
-//! every [`RETRY`], until it starts or the microphones stop: once the
-//! sound server answers, the microphones are listed and a recording can
-//! be made, as it can in upstream once the server is up.
+//! protocol's, whose names `pulsesrc` records from -- started on a worker
+//! thread, since it connects to the sound server (the rulebook, R12.4),
+//! and followed by its bus: a microphone plugged in or out, or a new
+//! default, changes the list and is said by the `changed` signal. A
+//! provider that is not there, or cannot reach a sound server, leaves the
+//! list empty, says why in the journal, and makes the microphones
+//! unlistable, said by the same signal ([`Microphones::unavailable`]). A
+//! provider that refused to start -- the sound server late, or starting
+//! again -- is asked again every [`RETRY`], until it starts or the
+//! microphones stop.
 //!
-//! Which of the sources a person may choose, and what a recording captures
-//! from, are the model's ([`atomos_sound_recorder_model::microphone`]);
-//! this module reads what each source is from the device's own words:
-//! its name from the `internal-name` property the protocol's devices have,
-//! its description from its display name, and from its properties whether
-//! it is the default (`is-default`), a monitor (`device.class` `monitor`),
-//! and how many channels it has (`audio.channels`, or else its caps).
+//! Which of the sources a person may choose, and what a recording
+//! captures from, are [`crate::choice`]'s; what each source is,
+//! [`Found::of`]'s.
 
 mod imp;
 
 use std::time::Duration;
 
-use atomos_sound_recorder_model::microphone::{self, Capture, Listing, Unavailable};
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
+
+use crate::choice::{self, Capture, Listing, Unavailable};
+use crate::found::{Captured, Found};
 
 /// How long the microphones wait before they ask a provider that refused
 /// to start again: as long as the session waits before it starts one of
 /// its apps again, so that a sound server the session starts late or
 /// again is found within moments of answering.
 pub const RETRY: Duration = Duration::from_secs(2);
-
-/// A source of the sound server, as read from its device.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Found {
-    /// The name the sound server knows it by.
-    pub name: String,
-    /// Its description.
-    pub description: String,
-    /// Its channels, where its device says them.
-    pub channels: Option<u32>,
-    /// Whether it is the default source.
-    pub default: bool,
-    /// Whether it is a monitor of an output.
-    pub monitor: bool,
-}
-
-impl Found {
-    /// The source `device` is, where it is a source of sound with a name.
-    #[must_use]
-    pub fn of(device: &gstreamer::Device) -> Option<Self> {
-        if !device.has_classes("Audio/Source") {
-            return None;
-        }
-        // The protocol's devices have it; one without cannot be asked for.
-        let name = device
-            .find_property("internal-name")
-            .and_then(|_| device.property_value("internal-name").get::<String>().ok())
-            .filter(|name| !name.is_empty())?;
-        let properties = device.properties();
-        let field = |key: &str| {
-            properties
-                .as_ref()
-                .and_then(|properties| properties.value(key).ok().cloned())
-        };
-        let default = field("is-default").and_then(|value| value.get::<bool>().ok()) == Some(true);
-        let monitor = field("device.class")
-            .and_then(|value| value.get::<String>().ok())
-            .as_deref()
-            == Some("monitor");
-        let channels = field("audio.channels")
-            .and_then(|value| {
-                value
-                    .get::<String>()
-                    .ok()
-                    .and_then(|count| count.parse().ok())
-                    .or_else(|| {
-                        value
-                            .get::<i32>()
-                            .ok()
-                            .and_then(|count| count.try_into().ok())
-                    })
-            })
-            .or_else(|| fixed_channels(device.caps().as_ref()));
-        Some(Self {
-            name,
-            description: device.display_name().to_string(),
-            channels,
-            default,
-            monitor,
-        })
-    }
-
-    /// The model's view of it.
-    #[must_use]
-    pub fn source(&self) -> microphone::Source<'_> {
-        microphone::Source {
-            name: &self.name,
-            description: &self.description,
-            channels: self.channels,
-            default: self.default,
-            monitor: self.monitor,
-        }
-    }
-}
-
-/// What a recording captures from.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Captured {
-    /// The source by its name; none for the session's default.
-    pub device: Option<String>,
-    /// Its channels, where they are known.
-    pub channels: Option<u32>,
-    /// Whether the chosen source is not connected, and the default is
-    /// captured from instead.
-    pub missing: bool,
-}
-
-/// The channels `caps` fix, where every structure of them says one count.
-fn fixed_channels(caps: Option<&gstreamer::Caps>) -> Option<u32> {
-    let mut counts = caps?
-        .iter()
-        .map(|structure| structure.get::<i32>("channels").ok());
-    let first = counts.next()??;
-    counts
-        .all(|count| count == Some(first))
-        .then_some(first)
-        .and_then(|count| count.try_into().ok())
-}
 
 glib::wrapper! {
     /// The sound server's sources.
@@ -178,9 +73,8 @@ impl Microphones {
     pub fn unavailable(&self) -> Option<Unavailable> {
         let imp = self.imp();
         let found = imp.found.borrow();
-        let sources: Vec<microphone::Source<'_>> =
-            found.iter().flatten().map(Found::source).collect();
-        microphone::unavailable(match (imp.unlistable.get(), found.is_some()) {
+        let sources: Vec<choice::Source<'_>> = found.iter().flatten().map(Found::source).collect();
+        choice::unavailable(match (imp.unlistable.get(), found.is_some()) {
             (true, _) => Listing::Unlistable,
             (false, true) => Listing::Listed(&sources),
             (false, false) => Listing::Pending,
@@ -191,8 +85,8 @@ impl Microphones {
     #[must_use]
     pub fn offered(&self) -> Vec<Found> {
         let found = self.found();
-        let sources: Vec<microphone::Source<'_>> = found.iter().map(Found::source).collect();
-        microphone::offered(&sources)
+        let sources: Vec<choice::Source<'_>> = found.iter().map(Found::source).collect();
+        choice::offered(&sources)
             .into_iter()
             .filter_map(|offered| found.iter().find(|one| one.name == offered.name).cloned())
             .collect()
@@ -203,12 +97,12 @@ impl Microphones {
     #[must_use]
     pub fn capture(&self, chosen: &str) -> Captured {
         let found = self.found();
-        let sources: Vec<microphone::Source<'_>> = found.iter().map(Found::source).collect();
+        let sources: Vec<choice::Source<'_>> = found.iter().map(Found::source).collect();
         let Capture {
             device,
             channels,
             missing,
-        } = microphone::capture(chosen, self.listed().then_some(&sources));
+        } = choice::capture(chosen, self.listed().then_some(&sources));
         Captured {
             device: device.map(str::to_owned),
             channels,

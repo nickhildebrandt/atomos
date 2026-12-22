@@ -11,6 +11,12 @@
 //! A device provider is one object per process, as `GStreamer` makes it,
 //! and the tests of a target run in one process: [`plug`] replaces what
 //! is plugged in for the next test.
+//!
+//! Beside it, the microphones' provider, in the `PulseAudio` protocol's
+//! place: each microphone [`connect`]ed a device of the class
+//! `Audio/Source` with the `internal-name` that protocol's devices have,
+//! a monitor of an output among them where a test says so; and the
+//! speaker, a sink that counts the buffers the shutter's sound sends it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
@@ -19,6 +25,121 @@ use gstreamer::prelude::*;
 
 /// The provider's factory.
 pub(crate) const NAME: &str = "atomostestcameras";
+
+/// The microphones' provider's factory.
+pub(crate) const MICROPHONES: &str = "atomostestmicrophones";
+
+/// A microphone a test connects: its name to the sound server, its
+/// description, and whether it is a monitor of an output.
+pub(crate) type Connected = (&'static str, &'static str, bool);
+
+/// The microphones connected.
+static CONNECTED: Mutex<Vec<Connected>> = Mutex::new(Vec::new());
+
+/// The buffers the speaker was sent.
+static SOUNDED: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether the cameras' sources wait in their start, and whether one waits
+/// now.
+static HELD: (Mutex<(bool, bool)>, std::sync::Condvar) =
+    (Mutex::new((false, false)), std::sync::Condvar::new());
+
+/// The longest a source waits in its start: shorter than a test's wait for
+/// anything, so that a window whose main thread were held by the start
+/// would see the wait over before it could look.
+pub(crate) const HOLD: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Makes the cameras' sources wait in their start, or lets them go.
+pub(crate) fn hold_starts(holding: bool) {
+    let (state, changed) = &HELD;
+    state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .0 = holding;
+    changed.notify_all();
+}
+
+/// Whether a camera's source waits in its start now.
+pub(crate) fn start_waits() -> bool {
+    HELD.0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .1
+}
+
+/// Waits, on the thread that starts a source, while the starts are held,
+/// at most [`HOLD`].
+fn waited() {
+    let (state, changed) = &HELD;
+    let mut held = state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    held.1 = held.0;
+    let (mut held, _) = changed
+        .wait_timeout_while(held, HOLD, |held| held.0)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    held.1 = false;
+}
+
+/// The microphones a video's sound was asked of, in order, each by its
+/// name; `None` for the default.
+static ASKED: Mutex<Vec<Option<String>>> = Mutex::new(Vec::new());
+
+/// Keeps `name` as a microphone asked for.
+pub(crate) fn ask(name: Option<&str>) {
+    ASKED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(name.map(str::to_owned));
+}
+
+/// The microphones asked for since this was asked last.
+pub(crate) fn asked() -> Vec<Option<String>> {
+    std::mem::take(
+        &mut *ASKED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
+/// Connects `microphones` in place of those that were: said on the
+/// provider's bus where it is started, as the sound server's provider says
+/// a microphone plugged in or out.
+pub(crate) fn connect(microphones: &[Connected]) {
+    registered();
+    *CONNECTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = microphones.to_vec();
+    let provider = gstreamer::DeviceProviderFactory::by_name(MICROPHONES)
+        .unwrap_or_else(|| panic!("the tests' microphones are registered"));
+    if provider.is_started() {
+        for device in provider.devices() {
+            provider.device_remove(&device);
+        }
+        for device in microphone_devices() {
+            provider.device_add(&device);
+        }
+    }
+}
+
+/// The speaker: a sink that counts every buffer it is sent, as fast as
+/// they come.
+pub(crate) fn speaker() -> Result<gstreamer::Element, glib::BoolError> {
+    let sink = gstreamer::ElementFactory::make("fakesink")
+        .property("signal-handoffs", true)
+        .property("sync", false)
+        .build()?;
+    sink.connect("handoff", false, |_| {
+        SOUNDED.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    Ok(sink)
+}
+
+/// The buffers the speaker was sent so far.
+pub(crate) fn sounded() -> usize {
+    SOUNDED.load(Ordering::SeqCst)
+}
 
 /// What a camera's source sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +168,12 @@ pub(crate) enum Sends {
     /// Raw pictures from a source that is not `pipewiresrc`: it takes no
     /// `client-name`.
     Foreign,
+    /// Raw pictures of a QR code of a link (`tests/fixtures/codes/`).
+    Link,
+    /// Raw pictures of a QR code of a Wi-Fi network's text.
+    Text,
+    /// A source that refuses to play: the file it reads is not there.
+    Refusing,
 }
 
 /// A camera a test plugs in.
@@ -175,6 +302,21 @@ pub(crate) fn made() -> usize {
     MADE.load(Ordering::SeqCst)
 }
 
+/// The state of the camera's source made last: its pad's element's.
+pub(crate) fn source_state() -> gstreamer::State {
+    made_source().current_state()
+}
+
+/// The camera's source made last.
+pub(crate) fn made_source() -> gstreamer::Element {
+    SOURCE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .and_then(gstreamer::Pad::parent_element)
+        .unwrap_or_else(|| panic!("a camera's source is made"))
+}
+
 /// The `client-name` the window gave a camera's source last.
 pub(crate) fn client() -> String {
     CLIENT
@@ -222,6 +364,47 @@ pub(crate) fn registered() {
         )
         .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_error::said(&error)));
     }
+    if gstreamer::DeviceProviderFactory::find(MICROPHONES).is_none() {
+        gstreamer::DeviceProvider::register(
+            None,
+            MICROPHONES,
+            gstreamer::Rank::NONE,
+            Microphones::static_type(),
+        )
+        .unwrap_or_else(|error| panic!("the tests' microphones: {}", atomos_error::said(&error)));
+    }
+}
+
+/// The devices of the microphones connected, as the `PulseAudio`
+/// protocol's provider makes them, with the output it lists beside them:
+/// a sink, no microphone.
+fn microphone_devices() -> Vec<gstreamer::Device> {
+    let connected = CONNECTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let output = glib::Object::builder::<Microphone>()
+        .property("display-name", "Speakers")
+        .property("device-class", "Audio/Sink")
+        .property("internal-name", "speakers")
+        .build()
+        .upcast();
+    connected
+        .into_iter()
+        .map(|(name, description, monitor)| {
+            let properties = gstreamer::Structure::builder("pulse-proplist")
+                .field("device.class", if monitor { "monitor" } else { "sound" })
+                .build();
+            glib::Object::builder::<Microphone>()
+                .property("display-name", description)
+                .property("device-class", "Audio/Source")
+                .property("properties", properties)
+                .property("internal-name", name)
+                .build()
+                .upcast()
+        })
+        .chain(std::iter::once(output))
+        .collect()
 }
 
 /// Plugs in `cameras` in place of what was: said on the provider's bus
@@ -299,13 +482,27 @@ fn device(plugged: &Plugged) -> gstreamer::Device {
                 .field("framerate", gstreamer::Fraction::new(30, 1))
                 .build()
         }
-        Sends::Raw | Sends::Failure | Sends::Ending | Sends::Foreign => {
+        Sends::Raw
+        | Sends::Failure
+        | Sends::Ending
+        | Sends::Foreign
+        | Sends::Link
+        | Sends::Text
+        | Sends::Refusing => {
             let mut caps = gstreamer::Caps::builder("video/x-raw")
                 .field("format", "I420")
                 .field("width", 640)
                 .field("height", 480)
                 .field("framerate", gstreamer::Fraction::new(30, 1))
                 .build();
+            caps.merge(
+                gstreamer::Caps::builder("video/x-raw")
+                    .field("format", "I420")
+                    .field("width", 640)
+                    .field("height", 480)
+                    .field("framerate", gstreamer::Fraction::new(15, 1))
+                    .build(),
+            );
             caps.merge(
                 gstreamer::Caps::builder("video/x-raw")
                     .field("format", "I420")
@@ -334,6 +531,9 @@ fn device(plugged: &Plugged) -> gstreamer::Device {
                 Sends::Failure => "failure",
                 Sends::Ending => "ending",
                 Sends::Foreign => "foreign",
+                Sends::Link => "link",
+                Sends::Text => "text",
+                Sends::Refusing => "refusing",
             },
         )
         .build()
@@ -346,7 +546,17 @@ fn source(sends: &str) -> Result<gstreamer::Element, glib::BoolError> {
     if sends == "foreign" {
         return super::bin("videotestsrc is-live=true pattern=colors");
     }
+    let code;
     let description = match sends {
+        "link" | "text" => {
+            code = format!(
+                "filesrc location={}/tests/fixtures/codes/{sends}.png ! pngdec ! videoconvert \
+                 ! videoscale add-borders=true ! video/x-raw,format=I420,width=640,height=480 \
+                 ! imagefreeze is-live=true ! capsfilter caps=video/x-raw,framerate=30/1",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            code.as_str()
+        }
         "jpeg" => "videotestsrc is-live=true pattern=colors ! jpegenc",
         "jpeg-unstartable" => "filesrc location=/atomos-tests-no-such-camera",
         "jpeg-failure" => {
@@ -354,6 +564,7 @@ fn source(sends: &str) -> Result<gstreamer::Element, glib::BoolError> {
         }
         "failure" => "videotestsrc is-live=true pattern=colors ! identity error-after=5",
         "ending" => "videotestsrc is-live=true pattern=colors num-buffers=15",
+        "refusing" => "filesrc location=/nonexistent/atomos-camera-test",
         _ => "videotestsrc is-live=true pattern=colors",
     };
     let inner = super::bin(description)?;
@@ -398,6 +609,19 @@ glib::wrapper! {
 glib::wrapper! {
     /// One of its cameras.
     pub(crate) struct Camera(ObjectSubclass<imp::Camera>)
+        @extends gstreamer::Device, gstreamer::Object;
+}
+
+glib::wrapper! {
+    /// The microphones' provider.
+    pub(crate) struct Microphones(ObjectSubclass<imp::Microphones>)
+        @extends gstreamer::DeviceProvider, gstreamer::Object;
+}
+
+glib::wrapper! {
+    /// One of its microphones, with the `internal-name` the `PulseAudio`
+    /// protocol's devices have.
+    pub(crate) struct Microphone(ObjectSubclass<imp::Microphone>)
         @extends gstreamer::Device, gstreamer::Object;
 }
 
@@ -513,7 +737,20 @@ mod imp {
 
     impl GstObjectImpl for Source {}
 
-    impl ElementImpl for Source {}
+    impl ElementImpl for Source {
+        /// Waits in its change from ready to paused while the tests hold
+        /// the cameras' starts, as `pipewiresrc` waits there for the
+        /// session manager to link it: at most [`super::HOLD`].
+        fn change_state(
+            &self,
+            transition: gstreamer::StateChange,
+        ) -> Result<gstreamer::StateChangeSuccess, gstreamer::StateChangeError> {
+            if transition == gstreamer::StateChange::ReadyToPaused {
+                super::waited();
+            }
+            self.parent_change_state(transition)
+        }
+    }
 
     impl BinImpl for Source {}
 
@@ -583,4 +820,97 @@ mod imp {
             Ok(element)
         }
     }
+
+    /// The microphones' provider's subclass: it probes what is connected.
+    #[derive(Debug, Default)]
+    pub(crate) struct Microphones;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Microphones {
+        const NAME: &'static str = "AtomosTestMicrophones";
+        type Type = super::Microphones;
+        type ParentType = gstreamer::DeviceProvider;
+    }
+
+    impl ObjectImpl for Microphones {}
+
+    impl GstObjectImpl for Microphones {}
+
+    impl DeviceProviderImpl for Microphones {
+        fn metadata() -> Option<&'static gstreamer::subclass::DeviceProviderMetadata> {
+            static METADATA: LazyLock<gstreamer::subclass::DeviceProviderMetadata> =
+                LazyLock::new(|| {
+                    gstreamer::subclass::DeviceProviderMetadata::new(
+                        "atomos test microphones",
+                        "Source/Audio",
+                        "The microphones a test connects",
+                        "atomos",
+                    )
+                });
+            Some(&METADATA)
+        }
+
+        fn probe(&self) -> Vec<gstreamer::Device> {
+            super::microphone_devices()
+        }
+
+        /// Lists what is connected, as the sound server's provider lists
+        /// the session's sources as it starts. `GStreamer` forgets them as
+        /// it stops the provider.
+        fn start(&self) -> Result<(), gstreamer::LoggableError> {
+            for device in super::microphone_devices() {
+                self.obj().device_add(&device);
+            }
+            Ok(())
+        }
+    }
+
+    /// The microphone's subclass: its name to the sound server.
+    #[derive(Debug, Default)]
+    pub(crate) struct Microphone {
+        /// Its `internal-name`.
+        name: Mutex<String>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Microphone {
+        const NAME: &'static str = "AtomosTestMicrophone";
+        type Type = super::Microphone;
+        type ParentType = gstreamer::Device;
+    }
+
+    impl ObjectImpl for Microphone {
+        fn properties() -> &'static [glib::ParamSpec] {
+            static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> = LazyLock::new(|| {
+                vec![
+                    glib::ParamSpecString::builder("internal-name")
+                        .construct_only()
+                        .build(),
+                ]
+            });
+            PROPERTIES.as_ref()
+        }
+
+        fn set_property(&self, _id: usize, value: &glib::Value, _spec: &glib::ParamSpec) {
+            *self
+                .name
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = value
+                .get::<Option<String>>()
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+        }
+
+        fn property(&self, _id: usize, _spec: &glib::ParamSpec) -> glib::Value {
+            self.name
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .to_value()
+        }
+    }
+
+    impl GstObjectImpl for Microphone {}
+
+    impl DeviceImpl for Microphone {}
 }

@@ -159,3 +159,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`) |
 | atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | yes |
 | atomos-notifications | yes | yes | yes | yes |
+| atomos-qr | yes | yes | yes | yes |
+| atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window: the viewfinder, the mode toggles, the shutter and the
-//! camera's switch, and the pages where there is no camera to show
-//! (upstream's `Window` and `Camera`, `src/widgets/window.rs` and
-//! `src/widgets/camera.rs`).
+//! The window: the viewfinder, the mode toggles, the gallery, the shutter
+//! and the camera's switch, the countdown and the main menu, and the pages
+//! where there is no camera to show (upstream's `Window` and `Camera`,
+//! `src/widgets/window.rs` and `src/widgets/camera.rs`).
 //!
 //! The window asks the [`crate::portal`] for the camera after its first
 //! frame, starts the device provider on the remote the portal opened on a
@@ -14,37 +14,45 @@
 //! page, the shutter's look and which actions are enabled -- follows from
 //! the state alone.
 //!
+//! The window is split by concern: this module follows the cameras and
+//! shows the state; `capture` takes pictures and videos, after a
+//! countdown where one is set, with the shutter's sound and the gallery;
+//! `codes` reads QR codes in the code mode; `view` draws what lies over
+//! the viewfinder and lists the cameras to choose from; `suspension`
+//! stops the camera while the window is suspended.
+//!
 //! What upstream did not: a camera's mounting rotation is applied (#364);
 //! a recording in progress when the window closes is finished before it
 //! closes, within a bound (#314); a picture or a video never writes over a
 //! file; and every failure reaches the journal whole and the person as a
 //! toast or a page.
 
+mod capture;
+mod codes;
 mod imp;
+mod suspension;
+mod view;
 
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_camera_model::camera;
-use atomos_camera_model::capture::{self, Command, Event, Mode, State};
-use atomos_camera_model::mode;
-use atomos_camera_model::naming::{self, Kind, Moment};
-use atomos_camera_model::orientation;
+use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::path::{self, Drawing, Path, Unit};
-use atomos_camera_model::profile;
+use atomos_camera_model::{camera, mode, orientation};
+use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_microphones::Microphones;
 use gstreamer::prelude::DeviceExt as _;
 use gstreamer::prelude::*;
 
 use crate::devices::{self, Devices, Listed};
 use crate::messages::{self, translated};
 use crate::modes;
-use crate::pipeline::{self, Happened, Pipeline};
-use crate::places::{self, Places};
+use crate::pipeline::{self, Pipeline};
+use crate::places::Places;
 use crate::portal;
 use crate::settings::{SCHEMA, keys};
 
@@ -77,15 +85,35 @@ impl Window {
         settings
             .bind(keys::CAPTURE_MODE, &*imp.mode_toggles, "active-name")
             .build();
-        settings.connect_changed(
-            Some(keys::CAPTURE_MODE),
-            glib::clone!(
-                #[weak]
-                window,
-                move |_, _| window.shown()
-            ),
-        );
-        name_toggle(&imp.menu_button);
+        settings
+            .bind(keys::GUIDELINES, &*imp.guidelines, "visible")
+            .get()
+            .build();
+        // The countdown's menu and the guidelines' key change the settings
+        // themselves.
+        window.add_action(&window.setting_action(keys::COUNTDOWN));
+        window.add_action(&window.setting_action(keys::GUIDELINES));
+        window.add_action(&window.camera_action());
+        let changed = |key: &str, then: fn(&Self)| {
+            settings.connect_changed(
+                Some(key),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    move |_, _| then(&window)
+                ),
+            );
+        };
+        changed(keys::CAPTURE_MODE, Self::mode_changed);
+        changed(keys::MIRROR, Self::mirrored);
+        changed(keys::CAMERA_MODES, Self::modes_changed);
+        window.connect_suspended_notify(|window| {
+            window.suspension_changed(window.is_suspended());
+        });
+        window.add_controller(Self::shutter_keys());
+        window.add_controller(window.shutter_releases());
+        window.prepare_view();
+        window.found_gallery();
         window.shown();
         window
     }
@@ -99,10 +127,7 @@ impl Window {
     /// The mode the settings choose.
     #[must_use]
     pub fn mode(&self) -> Mode {
-        match self.settings().string(keys::CAPTURE_MODE).as_str() {
-            "video" => Mode::Video,
-            _ => Mode::Picture,
-        }
+        Mode::of(&self.settings().string(keys::CAPTURE_MODE))
     }
 
     /// The page shown: `asking`, `refused`, `absent`, `failed` or `camera`.
@@ -129,6 +154,12 @@ impl Window {
     #[must_use]
     pub fn current(&self) -> Option<String> {
         self.imp().current.borrow().clone()
+    }
+
+    /// The camera shown, with the device that makes its source.
+    #[must_use]
+    pub fn current_listed(&self) -> Option<Listed> {
+        self.current().and_then(|key| self.listed(&key))
     }
 
     /// The pipeline of the camera shown.
@@ -164,7 +195,29 @@ impl Window {
     }
 
     /// Asks the portal for the camera, after the window's first frame.
+    /// The devices the window takes its cameras and microphones from.
+    #[must_use]
+    pub fn devices(&self) -> Devices {
+        self.imp().devices.get()
+    }
+
+    /// Whether the screen is held on, as it is while the viewfinder shows
+    /// a camera in a window that is not suspended.
+    #[must_use]
+    pub fn holds_the_screen(&self) -> bool {
+        self.imp().viewing.borrow().is_some()
+    }
+
+    /// The sound server's microphones the window follows.
+    #[must_use]
+    pub fn microphones(&self) -> Microphones {
+        self.imp().microphones.clone()
+    }
+
+    /// Asks the portal for the camera, and starts following the
+    /// microphones, after the window's first frame.
     pub fn open(&self) {
+        self.imp().microphones.start(self.devices().microphones);
         let Some(connection) = self
             .application()
             .and_then(|application| application.dbus_connection())
@@ -277,6 +330,7 @@ impl Window {
         imp.remote.replace(Some(remote));
         imp.cameras.replace(devices::cameras(&provider));
         imp.provider.replace(Some(provider));
+        self.cameras_listed();
         let cameras = imp.cameras.borrow().len();
         self.happen(Event::Granted { cameras });
         self.show_chosen();
@@ -301,6 +355,7 @@ impl Window {
         }
         let cameras = listed.len();
         imp.cameras.replace(listed);
+        self.cameras_listed();
         let lost = self
             .current()
             .is_some_and(|key| self.listed(&key).is_none());
@@ -342,6 +397,7 @@ impl Window {
         let imp = self.imp();
         self.close_camera();
         imp.current.replace(Some(listed.camera.key.clone()));
+        self.camera_chosen();
         if let Err(error) = self.play(listed) {
             // Only the decoder's own failure is left to another decoder: a
             // camera that fails otherwise fails with any.
@@ -355,7 +411,8 @@ impl Window {
         }
     }
 
-    /// Plays `listed` in the viewfinder.
+    /// Plays `listed` in the viewfinder, in the mode the person chose for
+    /// it where it still offers it.
     fn play(&self, listed: &Listed) -> Result<(), crate::pipeline::Error> {
         let imp = self.imp();
         // Who decodes is known once the pipeline is built: a failure before
@@ -365,7 +422,9 @@ impl Window {
             .device
             .caps()
             .map_or_default(|caps| modes::offers(&caps));
-        let choice = mode::chosen(&offers).ok_or(crate::pipeline::Error::NoMode)?;
+        let wanted = modes::wanted(&self.settings(), &listed.camera.key);
+        let choice =
+            mode::preferred(&offers, wanted.as_ref()).ok_or(crate::pipeline::Error::NoMode)?;
         let decoder = pipeline::decoder(&choice, &self.decoders(&listed.camera.key));
         let source = listed.device.create_element(None)?;
         // PipeWire's source names its client by the app; a source of
@@ -398,9 +457,39 @@ impl Window {
         ));
         imp.first_frame.replace(Some((paintable.clone(), handler)));
         imp.viewfinder.set_paintable(Some(&paintable));
-        pipeline::orient(&paintable, orientation::viewfinder(&listed.camera))?;
+        let mirror = self.settings().boolean(keys::MIRROR);
+        pipeline::orient(&paintable, orientation::viewfinder(&listed.camera, mirror))?;
         imp.pipeline.replace(Some(pipeline.clone()));
-        pipeline.play()
+        pipeline.play();
+        Ok(())
+    }
+
+    /// Turns the viewfinder of the camera shown as its mounting, and the
+    /// person's mirror setting now, say: a transform of the paintable's
+    /// drawing ([`pipeline::orient`]), so that the frames still reach the
+    /// screen untouched.
+    fn mirrored(&self) {
+        let mirror = self.settings().boolean(keys::MIRROR);
+        let shown = self.pipeline().zip(self.current_listed());
+        if let Some((pipeline, listed)) = shown {
+            let turned = orientation::viewfinder(&listed.camera, mirror);
+            // The paintable is the one [`Self::play`] turned before the
+            // camera played, which a refusal would have failed: it has the
+            // orientation, and every turn of it.
+            let _ = pipeline::orient(&pipeline.paintable(), turned);
+        }
+    }
+
+    /// The person chose another mode for a camera: the camera shown opens
+    /// again in it where it could be switched -- nothing is being
+    /// captured, and one still opening opens again in the new mode; else
+    /// it keeps its mode until it next opens.
+    fn modes_changed(&self) {
+        let allowed = states::allows(self.state(), self.mode(), Command::SwitchCamera);
+        if let Some(listed) = self.current_listed().filter(|_| allowed) {
+            self.happen(Event::Command(Command::SwitchCamera));
+            self.show_camera(&listed);
+        }
     }
 
     /// The decoders of JPEG the camera of `key` may use: the devices', the
@@ -468,6 +557,7 @@ impl Window {
         imp.failed.replace(None);
         let _ = self.settings().set_string(keys::LAST_CAMERA, key);
         self.happen(Event::Streaming);
+        self.read_codes();
     }
 
     /// Stops waiting for the first frame, where the window waits.
@@ -483,6 +573,7 @@ impl Window {
     fn stop_camera(&self) {
         let imp = self.imp();
         self.forget_first_frame();
+        self.stop_counting();
         if let Some(pipeline) = imp.pipeline.take() {
             pipeline.retire();
         }
@@ -492,173 +583,21 @@ impl Window {
         imp.viewfinder.set_paintable(gtk::gdk::Paintable::NONE);
     }
 
-    /// The shutter: a picture, or a video started or stopped, by the mode.
-    pub fn shutter(&self) {
-        let command = match (self.mode(), self.state()) {
-            (_, State::Recording) => Command::StopRecording,
-            (Mode::Picture, _) => Command::TakePicture,
-            (Mode::Video, _) => Command::StartRecording,
-        };
-        let pipeline = self
-            .pipeline()
-            .filter(|_| capture::allows(self.state(), self.mode(), command));
-        if let Some(pipeline) = pipeline {
-            match command {
-                Command::TakePicture => self.photograph(&pipeline),
-                Command::StartRecording => self.record(&pipeline),
-                _ => {
-                    pipeline.stop_recording();
-                    self.happen(Event::Command(Command::StopRecording));
-                }
-            }
-        }
-    }
-
-    /// Takes a picture.
-    fn photograph(&self, pipeline: &Rc<Pipeline>) {
-        let taken = self.captured(Kind::Picture, messages::PICTURE_FAILED, |path| {
-            pipeline.photograph(path)
-        });
-        if taken {
-            self.happen(Event::Command(Command::TakePicture));
-            // The flash: white, faded out by the kit (R20.6's fade out).
-            let imp = self.imp();
-            imp.flashing
-                .get_or_init(|| atomos_desktop_kit::motion::FadeOut::new(&*imp.flash))
-                .play();
-        }
-    }
-
-    /// Starts a capture of `kind` with `start` on a file reserved for it:
-    /// whether it started. Where it did not, `message` is said, and the
-    /// file given back.
-    fn captured(
-        &self,
-        kind: Kind,
-        message: atomos_gettext::Message,
-        start: impl FnOnce(&std::path::Path) -> Result<(), crate::pipeline::Error>,
-    ) -> bool {
-        let path = match self.reserved(kind) {
-            Ok(path) => path,
-            Err(error) => {
-                self.capture_failed(message, &atomos_error::said(&error));
-                return false;
-            }
-        };
-        match start(&path) {
-            Ok(()) => true,
-            Err(error) => {
-                places::released(&path);
-                self.capture_failed(message, &atomos_error::said(&error));
-                false
-            }
-        }
-    }
-
-    /// Starts a video.
-    fn record(&self, pipeline: &Rc<Pipeline>) {
-        let imp = self.imp();
-        let processors = std::thread::available_parallelism().map_or(1, |processors| {
-            u32::try_from(processors.get()).unwrap_or(u32::MAX)
-        });
-        let video = profile::video(pipeline.choice(), processors);
-        let microphone = imp.devices.get().microphone;
-        let started = self.captured(Kind::Video, messages::VIDEO_FAILED, |path| {
-            pipeline.record(path, microphone()?, &video)
-        });
-        if started {
-            self.happen(Event::Command(Command::StartRecording));
-            let tick = glib::timeout_add_seconds_local(
-                1,
-                glib::clone!(
-                    #[weak(rename_to = window)]
-                    self,
-                    #[upgrade_or]
-                    glib::ControlFlow::Break,
-                    move || {
-                        window.tick();
-                        glib::ControlFlow::Continue
-                    }
-                ),
-            );
-            imp.ticking.replace(Some(tick));
-            self.tick();
-        }
-    }
-
-    /// The recording's time, as upstream writes it: minutes and seconds
-    /// apart by U+2236 RATIO.
-    fn tick(&self) {
-        let seconds = self
-            .pipeline()
-            .and_then(|pipeline| pipeline.recorded())
-            .map_or(0, gstreamer::ClockTime::seconds);
-        self.imp().recording_label.set_label(&format!(
-            "{}\u{2236}{:02}",
-            seconds / 60,
-            seconds % 60
-        ));
-    }
-
-    /// A new file of `kind` in its directory, named by the time now.
-    fn reserved(&self, kind: Kind) -> Result<PathBuf, Unreserved> {
-        let template = translated(kind.message());
-        let stamp = naming::stamp(&now().map_err(Unreserved::Clock)?);
-        self.imp()
-            .places
-            .borrow()
-            .reserved(kind, &template, &stamp)
-            .map_err(Unreserved::Places)
-    }
-
-    /// A capture that failed: said to the journal and to the person.
-    fn capture_failed(&self, message: atomos_gettext::Message, why: &str) {
-        journal::say(Priority::Error, &format!("{}: {why}", message.identifier));
-        self.imp()
-            .toasts
-            .add_toast(adw::Toast::new(&translated(message)));
-    }
-
-    /// What the pipeline says.
-    fn pipeline_happened(&self, happened: Happened) {
-        match happened {
-            Happened::Photographed(_) | Happened::Recorded(_) => self.happen(Event::Written),
-            Happened::Unphotographed(path, error) => {
-                places::discarded(&path);
-                self.capture_failed(messages::PICTURE_FAILED, &atomos_error::said(&error));
-                self.happen(Event::Written);
-            }
-            Happened::Unrecorded(path, error) => {
-                places::released(&path);
-                self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
-                self.happen(Event::Written);
-            }
-            Happened::Undecoded(error) if self.decoded_again(&error) => return,
-            Happened::Failed(error) | Happened::Undecoded(error) => {
-                journal::failed(Priority::Error, "the camera's stream failed", &error);
-                self.imp().failed_page.set_description(None);
-                self.imp().failed.replace(self.current());
-                self.stop_camera();
-                self.happen(Event::Failure);
-            }
-        }
-        if self.imp().closing.get()
-            && self
-                .pipeline()
-                .is_none_or(|pipeline| !pipeline.is_recording())
-        {
-            self.close();
-        }
-    }
-
     /// Shows the next camera.
     pub fn switch_camera(&self) {
-        let allowed = capture::allows(self.state(), self.mode(), Command::SwitchCamera);
         let current = self.current().unwrap_or_default();
-        let next = camera::following(&self.cameras(), &current)
-            .filter(|_| allowed)
-            .and_then(|camera| self.listed(&camera.key));
-        if let Some(listed) = next {
+        let next = camera::following(&self.cameras(), &current).map(|camera| camera.key.clone());
+        if let Some(key) = next {
+            self.choose_camera(&key);
+        }
+    }
+
+    /// Shows the camera of `key`, where the state allows a switch and it
+    /// is listed.
+    pub fn choose_camera(&self, key: &str) {
+        let allowed = states::allows(self.state(), self.mode(), Command::SwitchCamera);
+        let chosen = self.listed(key).filter(|_| allowed);
+        if let Some(listed) = chosen {
             self.happen(Event::Command(Command::SwitchCamera));
             self.show_camera(&listed);
         }
@@ -671,15 +610,24 @@ impl Window {
         let _ = self.settings().set_string(keys::CAPTURE_MODE, mode);
     }
 
-    /// Applies `event` to the state, and shows the state.
-    fn happen(&self, event: Event) {
-        let imp = self.imp();
-        let state = capture::after(self.state(), self.mode(), event);
-        imp.state.set(state);
+    /// The mode changed: codes are read in the code mode alone, and the
+    /// controls follow.
+    fn mode_changed(&self) {
+        self.read_codes();
         self.shown();
     }
 
-    /// Shows the state: the page, the shutter, the controls.
+    /// Applies `event` to the state, and shows the state.
+    fn happen(&self, event: Event) {
+        let imp = self.imp();
+        let state = states::after(self.state(), self.mode(), event);
+        imp.state.set(state);
+        self.rested();
+        self.shown();
+    }
+
+    /// Shows the state: the page, the shutter, the controls, and what the
+    /// session is held off from.
     fn shown(&self) {
         let imp = self.imp();
         let (state, mode) = (self.state(), self.mode());
@@ -691,17 +639,42 @@ impl Window {
             _ => "camera",
         };
         imp.stack.set_visible_child_name(page);
+        self.shown_shutter(state, mode);
+        imp.recording_revealer
+            .set_reveal_child(state == State::Recording);
+        imp.countdown_label.set_visible(state == State::Counting);
+        let switchable = states::allows(state, mode, Command::SwitchCamera);
+        let cameras = imp.cameras.borrow().len();
+        self.action_set_enabled("win.switch-camera", cameras > 1 && switchable);
+        self.action_set_enabled("win.camera", switchable);
+        imp.switch_button.set_visible(cameras == 2);
+        imp.camera_button.set_visible(cameras > 2);
+        let changeable = states::allows(state, mode, Command::ChangeMode);
+        self.action_set_enabled("win.mode", changeable);
+        imp.mode_toggles.set_sensitive(changeable);
+        imp.countdown_button.set_visible(mode != Mode::Code);
+        self.action_set_enabled("win.gallery", imp.gallery.borrow().is_some());
+        self.held(state);
+    }
+
+    /// The shutter's look and whether it takes a command, by the state.
+    fn shown_shutter(&self, state: State, mode: Mode) {
+        let imp = self.imp();
         let recording = matches!(state, State::Recording | State::Finishing);
-        let (icon, message) = match (mode, recording) {
-            (_, true) => ("media-playback-stop-symbolic", messages::STOP_RECORDING),
-            (Mode::Picture, false) => ("camera-photo-symbolic", messages::TAKE_PICTURE),
-            (Mode::Video, false) => ("media-record-symbolic", messages::START_RECORDING),
+        let (icon, message) = match (state, mode, recording) {
+            (State::Counting, _, _) => ("process-stop-symbolic", messages::CANCEL_COUNTDOWN),
+            (_, _, true) => ("media-playback-stop-symbolic", messages::STOP_RECORDING),
+            (_, Mode::Video, false) => ("media-record-symbolic", messages::START_RECORDING),
+            (_, Mode::Picture | Mode::Code, false) => {
+                ("camera-photo-symbolic", messages::TAKE_PICTURE)
+            }
         };
         let shutter = &*imp.shutter;
         shutter.set_icon_name(icon);
         let words = translated(message);
         shutter.set_tooltip_text(Some(&words));
         shutter.update_property(&[gtk::accessible::Property::Label(&words)]);
+        shutter.set_visible(mode != Mode::Code);
         if recording {
             shutter.add_css_class("recording");
         } else {
@@ -710,24 +683,55 @@ impl Window {
                 ticking.remove();
             }
         }
-        imp.recording_revealer
-            .set_reveal_child(state == State::Recording);
-        let command = if state == State::Recording {
-            Command::StopRecording
-        } else if mode == Mode::Picture {
-            Command::TakePicture
-        } else {
-            Command::StartRecording
+        let command = match (state, mode) {
+            (State::Counting, _) => Command::Cancel,
+            (State::Recording, _) => Command::StopRecording,
+            (_, Mode::Video) => Command::StartRecording,
+            (_, Mode::Picture | Mode::Code) => Command::TakePicture,
         };
-        self.action_set_enabled("win.shutter", capture::allows(state, mode, command));
-        let switchable =
-            imp.cameras.borrow().len() > 1 && capture::allows(state, mode, Command::SwitchCamera);
-        self.action_set_enabled("win.switch-camera", switchable);
-        imp.switch_button
-            .set_visible(imp.cameras.borrow().len() > 1);
-        let changeable = capture::allows(state, mode, Command::ChangeMode);
-        self.action_set_enabled("win.mode", changeable);
-        imp.mode_toggles.set_sensitive(changeable);
+        self.action_set_enabled("win.shutter", states::allows(state, mode, command));
+    }
+
+    /// Holds the screen on while the viewfinder shows a camera in a window
+    /// that is not suspended (upstream 51, `src/widgets/camera.rs:585`),
+    /// and the session's end and sleep off while a video is recorded,
+    /// through the kit's one way ([`atomos_desktop_kit::inhibit`]); lets
+    /// each go as its reason ends.
+    fn held(&self, state: State) {
+        let imp = self.imp();
+        let showing = matches!(
+            state,
+            State::Viewing
+                | State::Counting
+                | State::Photographing
+                | State::Recording
+                | State::Finishing
+        ) && !imp.suspended.get();
+        let recording = matches!(state, State::Recording | State::Finishing);
+        let hold = |held: &std::cell::RefCell<Option<Inhibitor>>,
+                    wanted: bool,
+                    reason,
+                    why: atomos_gettext::Message| {
+            if !wanted {
+                held.take();
+            } else if held.borrow().is_none()
+                && let Some(application) = self.application()
+            {
+                held.replace(Some(Inhibitor::hold(
+                    &application,
+                    Some(self),
+                    reason,
+                    &translated(why),
+                )));
+            }
+        };
+        hold(&imp.viewing, showing, Reason::Playing, messages::SHOWING);
+        hold(
+            &imp.recording,
+            recording,
+            Reason::Writing,
+            messages::RECORDING,
+        );
     }
 
     /// Whether the window may close now: not while a recording is
@@ -740,6 +744,10 @@ impl Window {
             .is_some_and(|pipeline| pipeline.is_recording());
         if !recording {
             self.close_camera();
+            imp.viewing.take();
+            imp.recording.take();
+            imp.sound.take();
+            imp.microphones.stop();
             // The provider, its watch and the remote go with the window.
             imp.provider_watch.take();
             if let Some(provider) = imp.provider.take() {
@@ -753,46 +761,4 @@ impl Window {
         }
         glib::Propagation::Stop
     }
-}
-
-/// Names `button`'s inner toggle button by `button` itself, which the
-/// template labels: GTK 4.18 makes the toggle an accessible of its own, the
-/// one the focus is on, and names only the menu button around it (as the
-/// Sound Recorder, the Calculator and the Clocks name theirs; the kit is
-/// to do it once for every app, roadmap M22.91's note).
-fn name_toggle(button: &gtk::MenuButton) {
-    let mut child = button.first_child();
-    while let Some(widget) = child {
-        if widget.is::<gtk::ToggleButton>() {
-            widget.update_relation(&[gtk::accessible::Relation::LabelledBy(&[button
-                .upcast_ref::<gtk::Accessible>(
-            )])]);
-        }
-        child = widget.next_sibling();
-    }
-}
-
-/// Why no file could be reserved for a capture.
-#[derive(Debug, thiserror::Error)]
-enum Unreserved {
-    /// The local time could not be read, which names the file.
-    #[error("the local time could not be read")]
-    Clock(#[source] glib::BoolError),
-    /// The file or its directory could not be made.
-    #[error("the capture's file could not be made")]
-    Places(#[source] places::Error),
-}
-
-/// The local time now, as the model names files by it.
-fn now() -> Result<Moment, glib::BoolError> {
-    let now = glib::DateTime::now_local()?;
-    Ok(Moment {
-        year: now.year(),
-        month: u8::try_from(now.month()).unwrap_or(1),
-        day: u8::try_from(now.day_of_month()).unwrap_or(1),
-        hour: u8::try_from(now.hour()).unwrap_or(0),
-        minute: u8::try_from(now.minute()).unwrap_or(0),
-        second: u8::try_from(now.second()).unwrap_or(0),
-        microsecond: u32::try_from(now.microsecond()).unwrap_or(0),
-    })
 }

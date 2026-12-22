@@ -13,10 +13,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_microphones::choice::Unavailable;
+use atomos_microphones::{Captured, Microphones, RETRY};
 use atomos_sound_recorder::devices::Devices;
-use atomos_sound_recorder::microphones::{Captured, Microphones, RETRY};
 use atomos_sound_recorder::recorder::{Encoding, Error, Recorder, Status};
-use atomos_sound_recorder_model::microphone::Unavailable;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
 use atomos_testkit::timeout::Timeout;

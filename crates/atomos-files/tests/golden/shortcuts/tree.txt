@@ -73,6 +73,7 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Return" [named]
+                                      Label GtkLabel "Ctrl+O" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -80,6 +81,7 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+F10" [named]
+                                      Label GtkLabel "Menu" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox

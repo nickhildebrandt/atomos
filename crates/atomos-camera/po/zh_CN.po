@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "General"
+msgstr "常规"
+
+msgid "_Shutter Sound"
+msgstr "快门声音(_S)"
+
+msgid "_Composition Guidelines"
+msgstr "构图参考线(_C)"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "视频录制"
+
+msgid "_Record Audio"
+msgstr "录制音频(_R)"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "相机"
+
+msgid "Countdown"
+msgstr "倒计时"
 
 msgid "Main Menu"
 msgstr "主菜单"
@@ -34,17 +82,54 @@ msgstr "无法播放摄像头视频流"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "检测到代码"
+
+msgid "Contents"
+msgstr "内容"
+
+msgid "Copy to Clipboard"
+msgstr "复制到剪贴板"
+
+msgid "Open Link"
+msgstr "打开链接"
+
 msgid "Picture Mode"
 msgstr "照片模式"
 
 msgid "Recording Mode"
 msgstr "录制模式"
 
+msgid "QR Code Scanning Mode"
+msgstr "二维码扫描模式"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "拍摄照片"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "切换摄像头"
+
 msgid "Select Camera"
 msgstr "选择摄像头"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "无"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3秒"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10秒"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -174,6 +259,42 @@ msgstr "开始录制"
 msgid "Stop Recording"
 msgstr "停止录制"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "已复制到剪贴板"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "无法拍摄照片"
 
@@ -197,6 +318,10 @@ msgstr "显示快捷键"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "主菜单"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "打开首选项"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -226,6 +351,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "拍摄照片或开始录制"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "显示/隐藏构图参考线"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "相册"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;photos;camera;webcam;snapshot;图片;照片;相机;照相机;快照;摄像头;拍照;录制;录像;录音;"
@@ -244,6 +381,60 @@ msgstr "上次使用的相机 ID"
 
 msgid "An ID representing the last used camera"
 msgstr "一个代表上次使用的相机 ID"
+
+msgid "Countdown timer"
+msgstr "倒数计时器"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "拍照前倒数计时的时间（秒）"
+
+msgid "Play shutter sound"
+msgstr "播放快门声音"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "是否在拍摄照片时播放快门声音"
+
+msgid "Show composition guidelines"
+msgstr "显示构图参考线"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "使用相机时是否显示构图参考线"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "启用音频录制"
+
+msgid "Whether to record audio when recording video"
+msgstr "录制视频时是否录制音频"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "照片格式"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "将照片保存为 png 还是 jpeg"
+
+msgid "Video format"
+msgstr "视频格式"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

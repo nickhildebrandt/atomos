@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "General"
+msgstr "Generelt"
+
+msgid "_Shutter Sound"
+msgstr "_Lukkerlyd"
+
+msgid "_Composition Guidelines"
+msgstr "_Hjelpelinjer"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Videoopptak"
+
+msgid "_Record Audio"
+msgstr "_Ta opp lyd"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamera"
+
+msgid "Countdown"
+msgstr "Nedtelling"
 
 msgid "Main Menu"
 msgstr "Hovedmeny"
@@ -34,17 +82,54 @@ msgstr "Kunne ikke spille kamerasending"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Kode oppdaget"
+
+msgid "Contents"
+msgstr "Innhold"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiert til utklippstavlen"
+
+msgid "Open Link"
+msgstr "Åpne lenke"
+
 msgid "Picture Mode"
 msgstr "Bildemodus"
 
 msgid "Recording Mode"
 msgstr "Videomodus"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR-modus"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Ta bilde"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Bytt kamera"
+
 msgid "Select Camera"
 msgstr "Velg kamera"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Ingen"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -175,6 +260,42 @@ msgstr "Start opptak"
 msgid "Stop Recording"
 msgstr "Stopp opptak"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Kopierte til utklippstavle"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Kunne ikke ta bilde"
 
@@ -198,6 +319,10 @@ msgstr "Vis snarveier"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Hovedmeny"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Åpne innstillinger"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -227,6 +352,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Ta bilde eller start opptak"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Vis eller skjul hjelpelinjer"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galleri"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "bilde;fotografi;fotografering;kamera;webkamera;snapshot;ta bilder;videoer;videoklipp;ta opp;videokamera;"
@@ -245,6 +382,60 @@ msgstr "Sist brukte kamera"
 
 msgid "An ID representing the last used camera"
 msgstr "En unik ID som representerer det sist brukte kameraet"
+
+msgid "Countdown timer"
+msgstr "Nedtelling"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Varigheten til nedtellingen for å ta bilder, i sekunder"
+
+msgid "Play shutter sound"
+msgstr "Spill av lukkerlyd"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Om en lukkerlyd skal spilles når bilder blir tatt"
+
+msgid "Show composition guidelines"
+msgstr "Vis hjelpelinjer"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Om hjelpelinjer for komposisjon skal vises når kameraet blir brukt"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Slå på lydopptak"
+
+msgid "Whether to record audio when recording video"
+msgstr "Om det skal tas opp lyd under videoinnspilling"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Bildeformat"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Om bilder skal bli lagret som png eller jpeg"
+
+msgid "Video format"
+msgstr ""
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

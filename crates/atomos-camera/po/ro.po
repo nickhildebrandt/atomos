@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
 
+msgid "General"
+msgstr "Generale"
+
+msgid "_Shutter Sound"
+msgstr "_Sunet obturator"
+
+msgid "_Composition Guidelines"
+msgstr "_Grilă"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Filmare"
+
+msgid "_Record Audio"
+msgstr "În_registrează sunetul"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Camera"
+
+msgid "Countdown"
+msgstr "Numărătoare inversă"
 
 msgid "Main Menu"
 msgstr "Opțiuni"
@@ -34,17 +82,54 @@ msgstr "Nu s-a putut reda fluxul camerei"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Cod detectat"
+
+msgid "Contents"
+msgstr "Conținut"
+
+msgid "Copy to Clipboard"
+msgstr "Copiat"
+
+msgid "Open Link"
+msgstr "Deschide legătura"
+
 msgid "Picture Mode"
 msgstr "Fotografie"
 
 msgid "Recording Mode"
 msgstr "Video"
 
+msgid "QR Code Scanning Mode"
+msgstr "Scanare cod QR"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Fotografiază"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Schimbă camera"
+
 msgid "Select Camera"
 msgstr "Alege camera"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Nimic"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -181,6 +266,42 @@ msgstr "Filmează"
 msgid "Stop Recording"
 msgstr "Oprește filmarea"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Copiat"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Nu s-a putut fotografia"
 
@@ -204,6 +325,10 @@ msgstr "Arată scurtăturile"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Opțiuni"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Deschide preferințele"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -233,6 +358,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Fotografiază sau Filmează"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Arată/Ascunde grila"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galeria"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;photos;camera;webcam;snapshot;poză;fotografii;cameră web;instantaneu;filmează;"
@@ -251,6 +388,60 @@ msgstr "ID-ul ultimei camere utilizate"
 
 msgid "An ID representing the last used camera"
 msgstr "Un ID reprezentând ultima cameră utilizată"
+
+msgid "Countdown timer"
+msgstr "Numărătoare inversă"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Durata în secunde a numărătorii inverse pentru fotografiere"
+
+msgid "Play shutter sound"
+msgstr "Redă sunet obturator"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Dacă să se audă un sunet de obturator când se fac poze"
+
+msgid "Show composition guidelines"
+msgstr "Afișează o grilă"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Dacă să se arate linii sub formă de grilă când se utilizează camera"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Activează înregistrarea sunetului"
+
+msgid "Whether to record audio when recording video"
+msgstr "Dacă să se înregistreze sunetul când se filmează"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Formatul pozei"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Dacă să se salveze pozele ca png sau jpeg"
+
+msgid "Video format"
+msgstr ""
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

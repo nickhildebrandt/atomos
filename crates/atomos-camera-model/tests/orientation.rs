@@ -88,25 +88,33 @@ fn a_capture_is_turned_and_never_mirrored() {
 
 #[test]
 fn the_viewfinder_mirrors_every_camera_but_one_facing_away() {
-    let mirrored: Vec<bool> = Location::ALL
-        .into_iter()
-        .map(|location| orientation::viewfinder_mirrored(&mounted(location, Rotation::Upright)))
-        .collect();
-    assert_eq!(mirrored, [true, false, true, true]);
+    let mirrored = |mirror| -> Vec<bool> {
+        Location::ALL
+            .into_iter()
+            .map(|location| {
+                orientation::viewfinder_mirrored(&mounted(location, Rotation::Upright), mirror)
+            })
+            .collect()
+    };
+    assert_eq!(mirrored(true), [true, false, true, true]);
+    // The person's mirror turned off shows every camera as it sees.
+    assert_eq!(mirrored(false), [false; 4]);
 }
 
 #[test]
-fn the_viewfinder_turns_every_camera_as_its_pictures_and_mirrors_all_but_a_back_one() {
+fn the_viewfinder_turns_every_camera_as_its_pictures_and_mirrors_as_the_setting_says() {
     for location in Location::ALL {
         for rotation in Rotation::ALL {
             let camera = mounted(location, rotation);
-            assert_eq!(
-                orientation::viewfinder(&camera),
-                Orientation {
-                    rotation,
-                    mirrored: orientation::viewfinder_mirrored(&camera)
-                }
-            );
+            for mirror in [true, false] {
+                assert_eq!(
+                    orientation::viewfinder(&camera, mirror),
+                    Orientation {
+                        rotation,
+                        mirrored: mirror && location != Location::Back,
+                    }
+                );
+            }
         }
     }
 }

@@ -957,6 +957,8 @@ can test.
 | `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
 | `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation |
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
+| `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
+| `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one

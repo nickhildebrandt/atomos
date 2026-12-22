@@ -8,6 +8,7 @@
 
 use atomos_camera::devices::{Devices, SESSION};
 use atomos_desktop_testkit::harness::Test;
+use gstreamer::prelude::{Cast as _, ElementExtManual as _, GstObjectExt as _};
 
 use super::capture::{Image, discovered, distance, photographed, sent, started};
 use super::common::pipewire::{DESCRIPTION, Daemon};
@@ -28,6 +29,7 @@ pub(crate) fn pipewire_tests() -> Vec<Test> {
 /// and a test tone for the sound.
 const PIPEWIRE: Devices = Devices {
     microphone: TESTED.microphone,
+    speaker: TESTED.speaker,
     ..SESSION
 };
 
@@ -82,5 +84,21 @@ fn through_pipewire() {
     assert_eq!(container, "video/webm");
     assert_eq!(codecs, ["audio/x-opus", "video/x-vp9"]);
     assert!(length >= 1000, "{length} ms");
+    let camera = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
     closed(&window);
+    // The camera stops on `GStreamer`'s thread (decision 0266), its source
+    // still leaving the daemon after the window closed: the daemon goes
+    // only once it left, as `pipewiresrc` does not outlive a daemon that
+    // vanishes under its disconnection.
+    let graph = camera
+        .viewfinder()
+        .parent()
+        .and_then(|parent| parent.downcast::<gstreamer::Element>().ok())
+        .unwrap_or_else(|| panic!("the viewfinder is in the camera's pipeline"));
+    until("the camera's source left the daemon", || {
+        graph.current_state() == gstreamer::State::Null
+            && graph.pending_state() == gstreamer::State::VoidPending
+    });
 }

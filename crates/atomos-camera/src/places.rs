@@ -95,23 +95,36 @@ impl Places {
         }
     }
 
-    /// A new file for a capture of `kind`, named by the translated
-    /// `template` and `stamp`: the directory made first, and the file made
-    /// empty, never over another, so that no other capture takes its name.
-    /// A name taken is numbered, up to [`ATTEMPTS`] names.
+    /// Both directories: the pictures' and the videos'.
+    #[must_use]
+    pub fn folders(&self) -> [&Path; 2] {
+        [&self.pictures, &self.videos]
+    }
+
+    /// A new file for a capture of `kind` in a format of `extension`, named
+    /// by the translated `template` and `stamp`: the directory made first,
+    /// and the file made empty, never over another, so that no other
+    /// capture takes its name. A name taken is numbered, up to
+    /// [`ATTEMPTS`] names.
     ///
     /// # Errors
     ///
     /// Where the directory or the file cannot be made, or every name is
     /// taken.
-    pub fn reserved(&self, kind: Kind, template: &str, stamp: &str) -> Result<PathBuf, Error> {
+    pub fn reserved(
+        &self,
+        kind: Kind,
+        extension: &str,
+        template: &str,
+        stamp: &str,
+    ) -> Result<PathBuf, Error> {
         let directory = self.of(kind);
         std::fs::create_dir_all(directory).map_err(|source| Error::Directory {
             path: directory.to_owned(),
             source,
         })?;
         for attempt in 1..=ATTEMPTS {
-            let path = directory.join(naming::file_name(kind, template, stamp, attempt));
+            let path = directory.join(naming::file_name(kind, template, stamp, attempt, extension));
             match std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -169,6 +182,7 @@ mod tests {
         let path = places
             .reserved(
                 Kind::Video,
+                "webm",
                 "Recording from {date}",
                 "2026-12-21 09-00-00.000001",
             )
@@ -188,12 +202,12 @@ mod tests {
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         let first = places
-            .reserved(Kind::Picture, "Photo from {date}", stamp)
+            .reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(&first, b"kept")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let second = places
-            .reserved(Kind::Picture, "Photo from {date}", stamp)
+            .reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             second.file_name().and_then(|name| name.to_str()),
@@ -209,12 +223,13 @@ mod tests {
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         for attempt in 1..=ATTEMPTS {
-            let name = naming::file_name(Kind::Picture, "Photo from {date}", stamp, attempt);
+            let name =
+                naming::file_name(Kind::Picture, "Photo from {date}", stamp, attempt, "jpeg");
             std::fs::create_dir_all(root.path().join("Pictures"))
                 .and_then(|()| std::fs::write(root.path().join("Pictures").join(name), b""))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
-        let refused = places.reserved(Kind::Picture, "Photo from {date}", stamp);
+        let refused = places.reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp);
         assert!(matches!(refused, Err(Error::Taken { .. })), "{refused:?}");
     }
 
@@ -224,7 +239,8 @@ mod tests {
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(root.path().join("Pictures"), b"a file")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let refused = places(root.path()).reserved(Kind::Picture, "Photo from {date}", "stamp");
+        let refused =
+            places(root.path()).reserved(Kind::Picture, "jpeg", "Photo from {date}", "stamp");
         assert!(
             matches!(refused, Err(Error::Directory { .. })),
             "{refused:?}"
@@ -238,7 +254,7 @@ mod tests {
         let places = Places::new(root.path().join("Pictures"), root.path().join("Videos"));
         // A name longer than a file system takes is refused, not taken.
         let long = "x".repeat(300);
-        let refused = places.reserved(Kind::Picture, &format!("{long} {{date}}"), "stamp");
+        let refused = places.reserved(Kind::Picture, "jpeg", &format!("{long} {{date}}"), "stamp");
         assert!(matches!(refused, Err(Error::File { .. })), "{refused:?}");
     }
 

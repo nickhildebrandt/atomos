@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
+msgid "General"
+msgstr "ਆਮ"
+
+msgid "_Shutter Sound"
+msgstr "ਸ਼ੱਟਰ ਆਵਾਜ਼(_S)"
+
+msgid "_Composition Guidelines"
+msgstr "ਰਚਨਾ ਸੇਧਾਂ(_C)"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "ਵੀਡੀਓ ਰਿਕਾਰਡਿੰਗ"
+
+msgid "_Record Audio"
+msgstr "ਆਡੀਓ ਰਿਕਾਰਡ(_R)"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "ਕੈਮਰਾ"
+
+msgid "Countdown"
+msgstr "ਉਲਟੀ ਗਿਣਤੀ"
 
 msgid "Main Menu"
 msgstr "ਮੁੱਖ ਮੇਨੂ"
@@ -34,17 +82,54 @@ msgstr "ਕੈਮਰਾ ਸਟਰੀਮ ਚਲਾਈ ਨਹੀਂ ਜਾ ਸਕ�
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "ਖੋਜਿਆ ਗਿਆ ਕੋਡ"
+
+msgid "Contents"
+msgstr "ਸਮੱਗਰੀ"
+
+msgid "Copy to Clipboard"
+msgstr "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਕਰੋ"
+
+msgid "Open Link"
+msgstr "ਲਿੰਕ ਨੂੰ ਖੋਲ੍ਹੋ"
+
 msgid "Picture Mode"
 msgstr "ਤਸਵੀਰ ਢੰਗ"
 
 msgid "Recording Mode"
 msgstr "ਰਿਕਾਰਡ ਕਰਨ ਦਾ ਢੰਗ"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR ਕੋਡ ਸਕੈਨ ਕਰਨ ਮੋਡ"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "ਤਸਵੀਰ ਲਵੋ"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "ਕੈਮਰਾ ਬਦਲੋ"
+
 msgid "Select Camera"
 msgstr "ਕੈਮਰਾ ਚੁਣੋ"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "ਕੋਈ ਨਹੀਂ"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -177,6 +262,42 @@ msgstr "ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਕਰੋ"
 msgid "Stop Recording"
 msgstr "ਰਿਕਾਰਡਿੰਗ ਨੂੰ ਰੋਕੋ"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਕੀਤਾ"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "ਤਸਵੀਰ ਲਈ ਨਹੀਂ ਜਾ ਸਕੀ"
 
@@ -200,6 +321,10 @@ msgstr "ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "ਪਸੰਦਾਂ ਖੋਲ੍ਹੋ"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -229,6 +354,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "ਤਸਵੀਰ ਖਿੱਚੋ ਜਾਂ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਕਰੋ"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "ਰਚਨਾ ਸੇਧਾਂ ਵੇਖਾਓ/ਲੁਕਾਓ"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "ਗੈਲਰੀ"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "ਤਸਵੀਰ;ਫ਼ੋਟੋ,ਕੈਮਰਾ;ਵੈਬਕੈਮ;ਸਨੈਪਸ਼ਾਟ;ਪਿਕਚਰ;"
@@ -247,6 +384,60 @@ msgstr "ਆਖਰੀ ਕੈਮਰਾ ਵਰਤਿਆ ID"
 
 msgid "An ID representing the last used camera"
 msgstr "ਆਖਰੀ ਵਰਤੇ ਕੈਮਰੇ ਨੂੰ ਦਰਸਾਉਣ ਵਾਲਾ ID"
+
+msgid "Countdown timer"
+msgstr "ਉਲਟੀ ਗਿਣਤੀ ਦਾ ਸਮਾਂ"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "ਤਸਵੀਰਾਂ ਖਿੱਚਣ ਦੌਰਾਨ ਉਲਟੀ ਗਿਣਤੀ ਕਰਨ ਲਈ ਸਕਿੰਟ"
+
+msgid "Play shutter sound"
+msgstr "ਸ਼ੱਟਰ ਸਾਊਂਡ ਚਲਾਓ"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "ਕੀ ਤਸਵੀਰਾਂ ਲੈਣ ਦੌਰਾਨ ਸ਼ੱਟਰ ਦੀ ਆਵਾਜ਼ਾਂ ਚਲਾਉਣੀ ਹੈ"
+
+msgid "Show composition guidelines"
+msgstr "ਰਚਨਾ ਸੇਧਾਂ ਵੇਖਾਓ"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "ਕੈਮਰਾ ਵਰਤਣ ਦੌਰਾਨ ਕੀ ਰਚਨਾ ਸੇਧਾਂ ਨੂੰ ਵੇਖਾਉਣਾ ਹੈ"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "ਆਡੀਓ ਰਿਕਾਰਡਿੰਗ ਨੂੰ ਸਮਰੱਥ ਕਰੋ"
+
+msgid "Whether to record audio when recording video"
+msgstr "ਕੀ ਵੀਡੀਓ ਰਿਕਾਰਡ ਕਰਨ ਦੌਰਾਨ ਆਡੀਓ ਵੀ ਰਿਕਾਰਡ ਕਰਨੀ ਹੈ"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "ਤਸਵੀਰ ਦਾ ਫ਼ਾਰਮੈਟ"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "ਕੀ ਤਸਵੀਰਾਂ ਨੂੰ png ਜਾਂ jpeg ਵਜੋਂ ਸੰਭਾਲਣਾ ਹੈ"
+
+msgid "Video format"
+msgstr "ਵੀਡੀਓ ਫਾਰਮੈਟ"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

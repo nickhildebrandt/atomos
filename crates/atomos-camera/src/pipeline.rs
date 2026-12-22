@@ -14,7 +14,8 @@
 //! camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
 //!     tee. ! queue ! atomoscameradmadrm ! converter ! gtk4paintablesink      the viewfinder
 //!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   a video
-//!     microphone ! audioconvert ! opusenc ! webmmux                              its sound
+//!     microphone ! audioconvert ! opusenc ! webmmux                              its sound, where it records any
+//!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink   QR codes
 //! ```
 //!
 //! - **The mode** the camera is held to is the model's choice
@@ -41,18 +42,27 @@
 //!   `videoflip` in their own branches, never mirrored, as their encoders
 //!   need their frames in system memory anyway. Upstream ignored the
 //!   rotation (#364).
+//! - **The start** is off the main thread (decision 0223's consequence,
+//!   roadmap M22.91): `pipewiresrc` waits for its stream's link within its
+//!   change to playing, at most its 30 seconds where no session manager
+//!   links it, so the change runs on `GStreamer`'s own thread
+//!   (`gst_element_call_async`), and a refusal reaches the window on the
+//!   bus like any other failure -- the decoder's own as
+//!   [`Happened::Undecoded`], which another decoder may not have.
 //! - **A picture** is the last frame the camera sent the viewfinder, kept
 //!   as it passes the tee, encoded by a pipeline of its own, `appsrc !
-//!   [vapostproc] ! videoconvert ! videoflip ! jpegenc ! filesink`, so that
-//!   the camera's stream never waits for the encoder.
+//!   [vapostproc] ! videoconvert ! videoflip ! jpegenc ! filesink` (or
+//!   `pngenc`, the person's choice), so that the camera's stream never
+//!   waits for the encoder.
 //! - **A capture's frames** are brought to system memory by the cheapest
 //!   step that can ([`downloader`]): none for frames under system memory's
 //!   caps -- a camera's DMA-BUF among them, which the processor reads where
 //!   it lies -- and VA-API's post-processor for frames under a DMA-BUF's
 //!   or VA's own caps, the graphics processor's decoder's.
 //! - **A video** is a branch added to the tee while it records, with the
-//!   microphone's sound, in the model's profile: VP9 and Opus in `WebM`,
-//!   royalty-free (the rulebook, R22.20; upstream's default was VP8). The
+//!   microphone's sound where the person records sound, in the model's
+//!   profile: VP9 or AV1 and Opus in `WebM`, royalty-free (the rulebook,
+//!   R22.20; upstream's default was VP8). The
 //!   muxer offsets its streams to begin at zero and carries the file's
 //!   name as its title (upstream's videos were titled "Audio", #150). It
 //!   ends by an end of stream through the branch, which the muxer finishes
@@ -67,6 +77,17 @@
 //!   camera given up
 //!   while it records -- another one chosen, unplugged, failed, the window
 //!   closed -- finishes the video first ([`Pipeline::retire`]).
+//! - **QR codes** are read, in the code mode alone, by a branch of their
+//!   own, whose valve lets no frame in otherwise, so that nothing is
+//!   brought to system memory for it while codes are not read: behind the
+//!   valve, the frames' luminance, the one plane a QR code is read from
+//!   (upstream's `code_detector.rs` reads the Y plane alike), handed to
+//!   `atomos-qr` on the branch's own thread behind a queue that keeps one
+//!   frame and drops the rest, so that reading never holds the viewfinder;
+//!   at most [`READINGS`] frames a second are read -- the others dropped by
+//!   `videorate` before any work is done on them, their download from the
+//!   graphics processor among it ([`downloader`]) --, as a person holds a
+//!   code up for seconds. Each code read is said as [`Happened::Code`].
 //!
 //! What happens on the streaming threads -- a recording's end, a failure --
 //! reaches the window through the pipeline's bus, which GLib's main
@@ -75,22 +96,37 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_camera_model::mode::{Choice, Encoding};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{self as way, Drawing, Shown, Unit};
-use atomos_camera_model::profile::{self, Video};
+use atomos_camera_model::profile::{self, Picture, Video, VideoFormat};
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
 
 use crate::dmadrm::{self, DmaDrm};
+use crate::gallery::Capture;
 
 /// The name of the message the recording's file sink posts when the end of
 /// stream has reached it: the file is finished.
 const RECORDED: &str = "atomos-camera-recorded";
+
+/// The name of the message the codes' branch posts for each code it read,
+/// its payload in the field [`PAYLOAD`].
+pub const CODE: &str = "atomos-camera-code";
+
+/// The field of a [`CODE`] message that holds the code's bytes.
+pub const PAYLOAD: &str = "payload";
+
+/// The name of the codes' branch's sink.
+pub const CODES: &str = "codes";
+
+/// The most frames a second the codes' branch reads.
+pub const READINGS: i32 = 5;
 
 /// The caps feature of a texture of the graphics processor's, as
 /// `GStreamer`'s GL hands one over.
@@ -184,14 +220,16 @@ impl From<gstreamer::StateChangeError> for Error {
 /// What the pipeline says to its window.
 #[derive(Debug)]
 pub enum Happened {
-    /// A picture is written, at its path.
-    Photographed(PathBuf),
+    /// A picture is written.
+    Photographed(Capture),
     /// A picture could not be written, at its path.
     Unphotographed(PathBuf, glib::Error),
-    /// A video is finished, at its path.
-    Recorded(PathBuf),
+    /// A video is finished.
+    Recorded(Capture),
     /// A video failed, at its path; what was written of it is kept.
     Unrecorded(PathBuf, glib::Error),
+    /// A QR code was read: its payload.
+    Code(Vec<u8>),
     /// The camera's stream failed.
     Failed(glib::Error),
     /// The camera's stream failed in the decoder of its JPEG frames.
@@ -240,10 +278,12 @@ struct Recording {
     pad: gstreamer::Pad,
     /// The branch's pad the tee feeds.
     entry: gstreamer::GhostPad,
-    /// The microphone's source.
-    microphone: gstreamer::Element,
+    /// The microphone's source, where the video records sound.
+    microphone: Option<gstreamer::Element>,
     /// Its file.
     path: PathBuf,
+    /// The media type its file is written as.
+    media_type: &'static str,
     /// The pipeline's running time as it began.
     began: gstreamer::ClockTime,
     /// Whether its end of stream is on its way.
@@ -271,6 +311,9 @@ pub struct Pipeline {
     latest: Arc<Mutex<Kept>>,
     /// The video being recorded.
     recording: RefCell<Option<Recording>>,
+    /// The valve of the branch that reads QR codes: open while they are
+    /// read.
+    valve: gstreamer::Element,
     /// The pictures being written.
     stills: RefCell<Vec<Still>>,
     /// What the pipeline says is said to.
@@ -280,6 +323,13 @@ pub struct Pipeline {
     /// Whether the camera is given up, and stops once its video is
     /// finished: what its stream does then is no one's concern.
     retired: Cell<bool>,
+    /// Whether the camera is stopped: a start not yet begun on
+    /// `GStreamer`'s thread is not begun then.
+    halted: Arc<AtomicBool>,
+    /// Held by each change of the pipeline's state on `GStreamer`'s
+    /// thread, so that a stop waits for a start under way and never runs
+    /// before it.
+    turn: Arc<Mutex<()>>,
 }
 
 impl std::fmt::Debug for Pipeline {
@@ -289,6 +339,14 @@ impl std::fmt::Debug for Pipeline {
             .field("graph", &self.graph)
             .field("recording", &self.recording)
             .finish_non_exhaustive()
+    }
+}
+
+/// A pipeline let go stops: an element dropped while it plays would leave
+/// its streaming threads running on what is freed.
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        self.halt();
     }
 }
 
@@ -334,7 +392,15 @@ impl Pipeline {
             .chain(std::iter::once(&tee));
         gstreamer::Element::link_many(front).map_err(|error| linked(&decoding, error))?;
         refusing(&decoding);
-        let viewfinder = Viewfinder::built(&pipeline, &tee, &fed(choice, &decoding), converters)?;
+        let fed = fed(choice, &decoding);
+        let viewfinder = Viewfinder::built(&pipeline, &tee, &fed, converters)?;
+        let codes = codes_branch(&fed)?;
+        pipeline.add_many(&codes)?;
+        gstreamer::Element::link_many(std::iter::once(&tee).chain(&codes))?;
+        let valve = codes
+            .first()
+            .ok_or(Error::Malformed("codes' branch"))?
+            .clone();
         // The camera's caps are the model's, fixed by the capsfilter: no
         // renegotiation can change them. PipeWire's source answers one -- a
         // recording's branch linked to the tee asks for one -- by
@@ -383,10 +449,13 @@ impl Pipeline {
             orientation,
             latest,
             recording: RefCell::new(None),
+            valve,
             stills: RefCell::new(Vec::new()),
             said: Box::new(said),
             watch: RefCell::new(None),
             retired: Cell::new(false),
+            halted: Arc::new(AtomicBool::new(false)),
+            turn: Arc::new(Mutex::new(())),
         });
         let bus = built.graph.bus().ok_or(Error::Malformed("pipeline"))?;
         // The watch is the pipeline's, and goes with it.
@@ -452,35 +521,30 @@ impl Pipeline {
         self.viewfinder.sink.property("paintable")
     }
 
-    /// Plays the camera.
-    ///
-    /// # Errors
-    ///
-    /// Where the pipeline refuses to play.
-    pub fn play(&self) -> Result<(), Error> {
-        self.graph
-            .set_state(gstreamer::State::Playing)
-            .map_err(|error| self.unstarted(error))?;
-        Ok(())
-    }
-
-    /// Why the pipeline did not start, `error` its refusal: the decoder's
-    /// own failure where the decoder said one as it failed -- a VA driver
-    /// that does not open -- the refusal otherwise.
-    fn unstarted(&self, error: gstreamer::StateChangeError) -> Error {
-        let failed = self
-            .graph
-            .bus()
-            .and_then(|bus| bus.pop_filtered(&[gstreamer::MessageType::Error]));
-        match failed
-            .as_ref()
-            .map(|message| (message.view(), self.decodes(message)))
-        {
-            Some((gstreamer::MessageView::Error(failure), true)) => {
-                Error::decoding(failure.error())
+    /// Plays the camera, on `GStreamer`'s own thread: the camera's source
+    /// may wait for its link within the change. A pipeline that refuses to
+    /// play says so on its bus -- its decoder's refusal as the decoder's,
+    /// [`Happened::Undecoded`], said first, and the refusal as
+    /// [`Happened::Failed`] --; one stopped before its start began does not
+    /// start.
+    pub fn play(&self) {
+        let (halted, turn) = (Arc::clone(&self.halted), Arc::clone(&self.turn));
+        self.graph.call_async(move |graph| {
+            let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+            if halted.load(Ordering::SeqCst) {
+                return;
             }
-            _ => Error::State(error),
-        }
+            if graph.set_state(gstreamer::State::Playing).is_err() {
+                let _ = graph.post_message(
+                    gstreamer::message::Error::builder(
+                        gstreamer::CoreError::StateChange,
+                        "the camera's pipeline refused to play",
+                    )
+                    .src(graph)
+                    .build(),
+                );
+            }
+        });
     }
 
     /// Whether `message` is one of the decoder's elements'.
@@ -522,18 +586,30 @@ impl Pipeline {
             );
             (self.said)(Happened::Unphotographed(still.path, cut));
         }
-        let _ = self.graph.set_state(gstreamer::State::Null);
+        self.halt();
         self.watch.take();
     }
 
+    /// Stops the camera on `GStreamer`'s thread, after a start under way:
+    /// a source still waiting for its link within its start holds the
+    /// pipeline's state, and the window does not wait for it.
+    fn halt(&self) {
+        self.halted.store(true, Ordering::SeqCst);
+        let turn = Arc::clone(&self.turn);
+        self.graph.call_async(move |graph| {
+            let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = graph.set_state(gstreamer::State::Null);
+        });
+    }
+
     /// Writes the last frame the camera sent the viewfinder to `path`, a
-    /// JPEG file that exists and is empty; [`Happened::Photographed`] says
-    /// when it is written.
+    /// file that exists and is empty, encoded as `picture` says;
+    /// [`Happened::Photographed`] says when it is written.
     ///
     /// # Errors
     ///
     /// Where no frame was sent yet, or the encoder cannot be built.
-    pub fn photograph(self: &Rc<Self>, path: &Path) -> Result<(), Error> {
+    pub fn photograph(self: &Rc<Self>, path: &Path, picture: Picture) -> Result<(), Error> {
         let buffer = self
             .latest
             .lock()
@@ -555,13 +631,7 @@ impl Pipeline {
             .property("caps", &caps)
             .property_from_str("format", "time")
             .build()?;
-        let encoder = gstreamer::ElementFactory::make(profile::PICTURE.encoder)
-            .property(
-                "quality",
-                i32::try_from(profile::PICTURE.quality).unwrap_or(100),
-            )
-            .property_from_str("idct-method", profile::PICTURE.transform)
-            .build()?;
+        let encoder = picture_encoder(picture)?;
         let file = gstreamer::ElementFactory::make("filesink")
             .property("location", path)
             .build()?;
@@ -570,7 +640,10 @@ impl Pipeline {
         chain.extend([encoder, file]);
         still.add_many(&chain)?;
         gstreamer::Element::link_many(&chain)?;
-        let written = path.to_owned();
+        let written = Capture {
+            path: path.to_owned(),
+            media_type: picture.media_type,
+        };
         let watched = still.clone();
         let bus = still.bus().ok_or(Error::Malformed("picture's pipeline"))?;
         // The watch is kept with the picture's pipeline among the camera
@@ -597,9 +670,9 @@ impl Pipeline {
     }
 
     /// Records a video to `path`, a `WebM` file that exists and is empty,
-    /// with the sound of `microphone`, in `video`'s profile;
-    /// [`Self::stop_recording`] ends it and [`Happened::Recorded`] says when
-    /// it is finished.
+    /// with the sound of `microphone` where there is one, in `video`'s
+    /// profile; [`Self::stop_recording`] ends it and [`Happened::Recorded`]
+    /// says when it is finished.
     ///
     /// # Errors
     ///
@@ -608,7 +681,7 @@ impl Pipeline {
     pub fn record(
         &self,
         path: &Path,
-        microphone: gstreamer::Element,
+        microphone: Option<gstreamer::Element>,
         video: &Video,
     ) -> Result<(), Error> {
         if self.recording.borrow().is_some() {
@@ -619,7 +692,12 @@ impl Pipeline {
             .static_pad("sink")
             .and_then(|pad| pad.current_caps())
             .ok_or(Error::NoFrame)?;
-        let (bin, ghost) = branch(path, &microphone, video, captured(&caps, self.orientation)?)?;
+        let (bin, ghost) = branch(
+            path,
+            microphone.as_ref(),
+            video,
+            captured(&caps, self.orientation)?,
+        )?;
         let pad = self
             .tee
             .request_pad_simple("src_%u")
@@ -630,7 +708,10 @@ impl Pipeline {
         // readied first, so that a sound server that does not answer is
         // said as that, not as the file.
         let fed = microphone
-            .set_state(gstreamer::State::Ready)
+            .as_ref()
+            .map_or(Ok(gstreamer::StateChangeSuccess::Success), |microphone| {
+                microphone.set_state(gstreamer::State::Ready)
+            })
             .map_err(Error::Microphone)
             .and_then(|_| {
                 bin.set_state(gstreamer::State::Ready)
@@ -652,6 +733,7 @@ impl Pipeline {
             entry: ghost,
             microphone,
             path: path.to_owned(),
+            media_type: video.format.media_type(),
             began,
             ending: false,
         }));
@@ -695,9 +777,9 @@ impl Pipeline {
                 .is_some();
             if begun {
                 recording.entry.send_event(gstreamer::event::Eos::new());
-                recording
-                    .microphone
-                    .send_event(gstreamer::event::Eos::new());
+                if let Some(microphone) = &recording.microphone {
+                    microphone.send_event(gstreamer::event::Eos::new());
+                }
             }
             (recording.path.clone(), begun)
         };
@@ -748,6 +830,19 @@ impl Pipeline {
         }
     }
 
+    /// Reads QR codes from the camera's frames while `on` -- the codes'
+    /// branch's valve opened -- and stops where it is not; each code read
+    /// is said as [`Happened::Code`].
+    pub fn read_codes(&self, on: bool) {
+        self.valve.set_property("drop", !on);
+    }
+
+    /// Whether QR codes are read.
+    #[must_use]
+    pub fn is_reading_codes(&self) -> bool {
+        !self.valve.property::<bool>("drop")
+    }
+
     /// What the pipeline's bus says.
     fn handle(&self, message: &gstreamer::Message) {
         let within = |bin: &gstreamer::Bin| {
@@ -760,18 +855,39 @@ impl Pipeline {
             .borrow()
             .as_ref()
             .filter(|recording| within(&recording.bin))
-            .map(|recording| recording.path.clone());
+            .map(|recording| Capture {
+                path: recording.path.clone(),
+                media_type: recording.media_type,
+            });
+        let named = |name: &str| {
+            message
+                .structure()
+                .is_some_and(|structure| structure.name() == name)
+        };
         match (message.view(), recording) {
-            (gstreamer::MessageView::Application(application), Some(path))
+            (gstreamer::MessageView::Application(_), None)
+                if named(CODE) && !self.retired.get() =>
+            {
+                let payload = message
+                    .structure()
+                    .and_then(|structure| structure.get::<glib::Bytes>(PAYLOAD).ok());
+                if let Some(payload) = payload {
+                    (self.said)(Happened::Code(payload.to_vec()));
+                }
+            }
+            (gstreamer::MessageView::Application(application), Some(written))
                 if application
                     .structure()
                     .is_some_and(|structure| structure.name() == RECORDED) =>
             {
-                self.finish(&path.clone(), Happened::Recorded(path));
+                self.finish(&written.path.clone(), Happened::Recorded(written));
             }
             // An error of the recording's branch ends the recording.
-            (gstreamer::MessageView::Error(error), Some(path)) => {
-                self.finish(&path.clone(), Happened::Unrecorded(path, error.error()));
+            (gstreamer::MessageView::Error(error), Some(written)) => {
+                self.finish(
+                    &written.path.clone(),
+                    Happened::Unrecorded(written.path, error.error()),
+                );
             }
             // One of the camera's ends the stream, and so does the camera's
             // end of stream: its node is gone. A branch taken away still
@@ -799,12 +915,12 @@ impl Pipeline {
 }
 
 /// The branch that records a video to `path` with the sound of
-/// `microphone` in `video`'s profile, its frames brought to the encoder by
-/// `captured` ([`captured`]), and the pad the tee feeds it on:
-/// built, not yet in the pipeline.
+/// `microphone`, where there is one, in `video`'s profile, its frames
+/// brought to the encoder by `captured` ([`captured`]), and the pad the
+/// tee feeds it on: built, not yet in the pipeline.
 fn branch(
     path: &Path,
-    microphone: &gstreamer::Element,
+    microphone: Option<&gstreamer::Element>,
     video: &Video,
     captured: Vec<gstreamer::Element>,
 ) -> Result<(gstreamer::Bin, gstreamer::GhostPad), Error> {
@@ -815,20 +931,7 @@ fn branch(
     let queue = gstreamer::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
         .build()?;
-    let encoder = gstreamer::ElementFactory::make(video.encoder)
-        .property("deadline", 1_i64)
-        .property("cpu-used", 8_i32)
-        .property("row-mt", true)
-        .property("threads", i32::try_from(video.threads).unwrap_or(1))
-        .property(
-            "target-bitrate",
-            i32::try_from(video.bitrate).unwrap_or(i32::MAX),
-        )
-        .property(
-            "keyframe-max-dist",
-            i32::try_from(video.keyframe_distance).unwrap_or(i32::MAX),
-        )
-        .build()?;
+    let encoder = video_encoder(video)?;
     let buffered = gstreamer::ElementFactory::make("queue").build()?;
     let title = path
         .file_stem()
@@ -846,17 +949,19 @@ fn branch(
     let file = gstreamer::ElementFactory::make("filesink")
         .property("location", path)
         .build()?;
-    let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
-    let resample = gstreamer::ElementFactory::make("audioresample").build()?;
-    let opus = gstreamer::ElementFactory::make(video.audio_encoder).build()?;
-    let sounded = gstreamer::ElementFactory::make("queue").build()?;
     let mut frames = vec![queue.clone()];
     frames.extend(captured);
     frames.extend([encoder, buffered, muxer.clone(), file.clone()]);
     bin.add_many(&frames)?;
-    bin.add_many([microphone, &sound, &resample, &opus, &sounded])?;
     gstreamer::Element::link_many(&frames)?;
-    gstreamer::Element::link_many([microphone, &sound, &resample, &opus, &sounded, &muxer])?;
+    if let Some(microphone) = microphone {
+        let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
+        let resample = gstreamer::ElementFactory::make("audioresample").build()?;
+        let opus = gstreamer::ElementFactory::make(video.audio_encoder).build()?;
+        let sounded = gstreamer::ElementFactory::make("queue").build()?;
+        bin.add_many([microphone, &sound, &resample, &opus, &sounded])?;
+        gstreamer::Element::link_many([microphone, &sound, &resample, &opus, &sounded, &muxer])?;
+    }
     let entry = queue
         .static_pad("sink")
         .ok_or(Error::Malformed("recording's queue"))?;
@@ -882,6 +987,154 @@ fn branch(
             gstreamer::PadProbeReturn::Ok
         });
     Ok((bin, ghost))
+}
+
+/// The branch that reads QR codes from frames under `fed` ([`fed`]), in
+/// the order it is linked from the tee: a valve, closed but while codes are
+/// read -- closed, it still hands on the stream's sticky events, its end
+/// among them, without which the pipeline, waiting for every sink's end,
+/// would never say the camera's stream ended; a queue that keeps one frame
+/// and drops the rest; at most [`READINGS`] frames a second; the
+/// [`downloader`] where the frames lie in another memory than the
+/// system's, behind the valve and the rate, so that no frame is brought to
+/// system memory but one read; the frame's luminance; and a sink,
+/// [`CODES`], that hands each frame to [`read_frame`] on the queue's
+/// thread. The camera is never asked to negotiate again by it: the caps
+/// filter drops every such request ([`Pipeline::new`]).
+fn codes_branch(fed: &gstreamer::CapsRef) -> Result<Vec<gstreamer::Element>, Error> {
+    let valve = gstreamer::ElementFactory::make("valve")
+        .property("drop", true)
+        .property_from_str("drop-mode", "forward-sticky-events")
+        .build()?;
+    let queue = gstreamer::ElementFactory::make("queue")
+        .property_from_str("leaky", "downstream")
+        .property("max-size-buffers", 1_u32)
+        .property("max-size-bytes", 0_u32)
+        .property("max-size-time", 0_u64)
+        .build()?;
+    let rate = gstreamer::ElementFactory::make("videorate")
+        .property("drop-only", true)
+        .property("max-rate", READINGS)
+        .build()?;
+    let mut branch = vec![valve, queue, rate];
+    if let Some(name) = downloader(fed) {
+        branch.push(gstreamer::ElementFactory::make(name).build()?);
+    }
+    let convert = gstreamer::ElementFactory::make("videoconvert").build()?;
+    let luminance = gstreamer::ElementFactory::make("capsfilter")
+        .property(
+            "caps",
+            gstreamer::Caps::builder("video/x-raw")
+                .field("format", "GRAY8")
+                .build(),
+        )
+        .build()?;
+    let sink = gstreamer::ElementFactory::make("fakesink")
+        .name(CODES)
+        .property("signal-handoffs", true)
+        .property("sync", false)
+        .property("async", false)
+        .build()?;
+    sink.connect("handoff", false, |values| {
+        handed(values);
+        None
+    });
+    branch.extend([convert, luminance, sink]);
+    Ok(branch)
+}
+
+/// What the codes' sink hands over with each frame, its `handoff`: the
+/// sink, the frame and the pad it arrived at, each read where it is
+/// there.
+pub fn handed(values: &[glib::Value]) {
+    let sink = values
+        .first()
+        .and_then(|value| value.get::<gstreamer::Element>().ok());
+    let buffer = values
+        .get(1)
+        .and_then(|value| value.get::<gstreamer::Buffer>().ok());
+    let pad = values
+        .get(2)
+        .and_then(|value| value.get::<gstreamer::Pad>().ok());
+    if let (Some(sink), Some(buffer), Some(pad)) = (sink, buffer, pad) {
+        read_frame(&sink, &buffer, &pad);
+    }
+}
+
+/// Reads the QR codes in `buffer`, a frame of luminance alone arriving at
+/// `sink`'s `pad`, and posts each one read on `sink`'s bus. A frame that
+/// cannot be read as the pad's caps say is passed over.
+fn read_frame(sink: &gstreamer::Element, buffer: &gstreamer::BufferRef, pad: &gstreamer::Pad) {
+    let size = pad.current_caps().and_then(|caps| {
+        let structure = caps.structure(0)?;
+        let width = usize::try_from(structure.get::<i32>("width").ok()?).ok()?;
+        let height = usize::try_from(structure.get::<i32>("height").ok()?).ok()?;
+        Some((width, height))
+    });
+    let (Some((width, height)), Ok(map)) = (size, buffer.map_readable()) else {
+        return;
+    };
+    // GStreamer's rows of GRAY8 start at multiples of four bytes. The
+    // frame is always `videoconvert`'s own, in system memory: the tee
+    // carries the camera's or its decoder's format, which is never GRAY8,
+    // so no frame with rows of another stride passes through it.
+    let stride = width.next_multiple_of(4);
+    let Ok(image) = atomos_qr::Grey::new(width, height, stride, map.as_slice()) else {
+        return;
+    };
+    for code in atomos_qr::read(&image).into_iter().flatten() {
+        let found = gstreamer::Structure::builder(CODE)
+            .field(PAYLOAD, glib::Bytes::from_owned(code.payload))
+            .build();
+        let _ = sink.post_message(
+            gstreamer::message::Application::builder(found)
+                .src(sink)
+                .build(),
+        );
+    }
+}
+
+/// The encoder of a picture as `picture` says: a JPEG's quality and
+/// transform where it has them.
+fn picture_encoder(picture: Picture) -> Result<gstreamer::Element, glib::BoolError> {
+    let builder = gstreamer::ElementFactory::make(picture.encoder);
+    if picture.transform.is_empty() {
+        return builder.build();
+    }
+    builder
+        .property("quality", i32::try_from(picture.quality).unwrap_or(100))
+        .property_from_str("idct-method", picture.transform)
+        .build()
+}
+
+/// The encoder of a video's picture as `video` says: VP9 in its real-time
+/// mode (measurement 0164) on the profile's threads, or SVT-AV1 at the
+/// fastest preset its version runs (measurement 0185), at the profile's
+/// bit rate and distance of key frames.
+fn video_encoder(video: &Video) -> Result<gstreamer::Element, glib::BoolError> {
+    let threads = i32::try_from(video.threads).unwrap_or(1);
+    let distance = i32::try_from(video.keyframe_distance).unwrap_or(i32::MAX);
+    let builder = gstreamer::ElementFactory::make(video.format.encoder());
+    match video.format {
+        VideoFormat::Vp9 => builder
+            .property("deadline", 1_i64)
+            .property("cpu-used", 8_i32)
+            .property("row-mt", true)
+            .property("threads", threads)
+            .property(
+                "target-bitrate",
+                i32::try_from(video.bitrate).unwrap_or(i32::MAX),
+            )
+            .property("keyframe-max-dist", distance)
+            .build(),
+        VideoFormat::Av1 => builder
+            .property("preset", profile::AV1_PRESET)
+            // In kilobits, at most the encoder's 100 megabits; its
+            // threads are its own (its `logical-processors` is deprecated).
+            .property("target-bitrate", video.bitrate.div_ceil(1000).min(100_000))
+            .property("intra-period-length", distance)
+            .build(),
+    }
 }
 
 /// The element that downloads frames under `caps` to system memory, where
@@ -1270,13 +1523,13 @@ pub fn orient(paintable: &gtk::gdk::Paintable, orientation: Orientation) -> Resu
 fn still_message(
     pipeline: &Pipeline,
     still: &gstreamer::Pipeline,
-    path: &Path,
+    written: &Capture,
     message: &gstreamer::Message,
 ) {
     let happened = match message.view() {
-        gstreamer::MessageView::Eos(_) => Happened::Photographed(path.to_owned()),
+        gstreamer::MessageView::Eos(_) => Happened::Photographed(written.clone()),
         gstreamer::MessageView::Error(error) => {
-            Happened::Unphotographed(path.to_owned(), error.error())
+            Happened::Unphotographed(written.path.clone(), error.error())
         }
         _ => return,
     };
@@ -1303,8 +1556,8 @@ mod tests {
     use gstreamer::prelude::*;
 
     use super::{
-        Error, Kept, captured, conversion, decoder, downloader, drawn, linked, made, needs_parser,
-        orient, priority, shown,
+        Error, Kept, captured, codes_branch, conversion, decoder, downloader, drawn, linked, made,
+        needs_parser, orient, priority, shown,
     };
 
     /// The caps `written` in `GStreamer`'s own notation.
@@ -1435,6 +1688,56 @@ mod tests {
                 assert_eq!(
                     names(&elements),
                     ["vapostproc", "videoconvert", "videoflip"]
+                );
+            }
+            (Err(Error::Built(_)), None) => {}
+            (result, factory) => panic!("{result:?} with vapostproc {factory:?}"),
+        }
+    }
+
+    /// The codes' branch reads frames in system memory as they come, and
+    /// brings the graphics processor's to it behind its valve and its
+    /// rate alone, by VA's post-processor, which only a machine with a VA
+    /// driver has.
+    #[test]
+    fn the_codes_branch_downloads_behind_its_valve_and_only_another_memory() {
+        let names = |elements: &[gstreamer::Element]| -> Vec<String> {
+            elements
+                .iter()
+                .filter_map(|element| element.factory().map(|factory| factory.name().to_string()))
+                .collect()
+        };
+        let plain = codes_branch(&caps("video/x-raw, format=(string)YUY2"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            names(&plain),
+            [
+                "valve",
+                "queue",
+                "videorate",
+                "videoconvert",
+                "capsfilter",
+                "fakesink"
+            ]
+        );
+        assert!(plain[0].property::<bool>("drop"));
+        let decoded = caps("video/x-raw(memory:VAMemory), format=(string)NV12");
+        match (
+            codes_branch(&decoded),
+            gstreamer::ElementFactory::find("vapostproc"),
+        ) {
+            (Ok(elements), Some(_)) => {
+                assert_eq!(
+                    names(&elements),
+                    [
+                        "valve",
+                        "queue",
+                        "videorate",
+                        "vapostproc",
+                        "videoconvert",
+                        "capsfilter",
+                        "fakesink"
+                    ]
                 );
             }
             (Err(Error::Built(_)), None) => {}

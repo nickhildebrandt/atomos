@@ -255,9 +255,13 @@ fn early() {
 }
 
 /// The camera's stream fails once it runs, and a camera's stream that
-/// ends -- its node gone -- fails alike.
+/// ends -- its node gone -- fails alike, as does one that refuses to play.
 fn stream_failed() {
-    for (sends, topic) in [(Sends::Failure, Some("failed")), (Sends::Ending, None)] {
+    for (sends, topic) in [
+        (Sends::Failure, Some("failed")),
+        (Sends::Ending, None),
+        (Sends::Refusing, None),
+    ] {
         let root = scratch("stream-");
         let broken = Plugged {
             sends,
@@ -270,7 +274,9 @@ fn stream_failed() {
             TESTED,
             &fresh_settings(),
         );
-        until("the stream fails", || window.state() == State::Failed);
+        until(&format!("the stream of {sends:?} fails"), || {
+            window.state() == State::Failed
+        });
         assert_eq!(window.page(), "failed");
         assert!(window.pipeline().is_none());
         if let Some(topic) = topic {

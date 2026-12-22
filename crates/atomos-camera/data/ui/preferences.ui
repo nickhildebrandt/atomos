@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Camera's data/resources/ui/preferences_window.ui (Snapshot, main at
+     6a81ba8): the shutter sound, the composition guidelines and the sound of a video,
+     in upstream's words. New in the port (roadmap M22.91, decision 0266; the owner's
+     2026-12-22 "format and resolution settings, by capability negotiation"): the
+     viewfinder's mirror, the picture format, the microphone, the video format among the
+     royalty-free ones the machine encodes, and the resolution and frame rate of the
+     camera shown. Upstream's experimental hardware encoding waits for the media stack
+     (M22.21). The dialog's title is libadwaita's own "Preferences"; the lists of
+     microphones, formats, resolutions and rates are made in code. -->
+<interface domain="atomos-camera">
+  <template class="AtomosCameraPreferences" parent="AdwPreferencesDialog">
+    <property name="content-width">420</property>
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">General</property>
+            <child>
+              <object class="AdwSwitchRow" id="shutter_sound">
+                <property name="title" translatable="yes">_Shutter Sound</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="guidelines">
+                <property name="title" translatable="yes">_Composition Guidelines</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="mirror">
+                <property name="title" translatable="yes">_Mirror Viewfinder</property>
+                <property name="subtitle" translatable="yes">Pictures and videos are saved as the camera sees</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup" id="camera_group">
+            <child>
+              <object class="AdwComboRow" id="resolution">
+                <property name="title" translatable="yes">_Resolution</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="resolutions"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="rate">
+                <property name="title" translatable="yes">_Frame Rate</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="rates"/>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Pictures</property>
+            <child>
+              <object class="AdwComboRow" id="picture_format">
+                <property name="title" translatable="yes">_Picture Format</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">JPEG</item>
+                      <item translatable="yes">PNG</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Video Recording</property>
+            <child>
+              <object class="AdwSwitchRow" id="record_sound">
+                <property name="title" translatable="yes">_Record Audio</property>
+                <property name="use-underline">True</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="microphone">
+                <property name="title" translatable="yes">_Microphone</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="microphones"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="video_format">
+                <property name="title" translatable="yes">_Video Format</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="video_formats"/>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

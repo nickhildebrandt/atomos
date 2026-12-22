@@ -7,13 +7,13 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_microphones::Microphones;
+use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::devices::Devices;
-use atomos_sound_recorder::microphones::Microphones;
 use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::preferences::Preferences;
 use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
-use atomos_sound_recorder_model::microphone::Unavailable;
 
 use super::recording::{finished, started};
 use super::{

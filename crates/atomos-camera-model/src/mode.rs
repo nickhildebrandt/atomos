@@ -40,6 +40,14 @@
 //! - upstream's bit rate is in kibibits (`/ 1024.0`, `utils.rs:172`) for an
 //!   encoder property in kilobits; here it is bits a second, which the
 //!   encoder the port uses takes.
+//!
+//! The person may choose a camera's size and rate in the preferences
+//! (roadmap M22.91, the owner's 2026-12-22 "resolution and frame rate, by
+//! capability negotiation"): [`sizes`] and [`rates`] list what the camera
+//! offers, and [`preferred`] holds the camera to the person's [`Wanted`]
+//! where the camera still offers it -- in the format that needs the least
+//! conversion -- and to the automatic choice where it does not, so that a
+//! choice made for a camera that changed its modes never leaves it dark.
 
 use std::cmp::{Ordering, Reverse};
 use std::fmt;
@@ -360,4 +368,79 @@ pub fn bitrate(choice: &Choice) -> u32 {
             u32::try_from(rounded).unwrap_or(u32::MAX)
         }
     }
+}
+
+/// A size and rate a person chose for a camera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Wanted {
+    /// The width in pixels.
+    pub width: u32,
+    /// The height in pixels.
+    pub height: u32,
+    /// The rate.
+    pub rate: Rate,
+}
+
+/// The rates of `offer` a camera streams at: every one that is no zero.
+fn valid_rates(offer: &Offer) -> impl Iterator<Item = Rate> + '_ {
+    offer
+        .rates
+        .iter()
+        .copied()
+        .filter(|rate| rate.numerator != 0 && rate.denominator != 0)
+}
+
+/// The sizes `offers` offer at any rate, each once: the largest first, a
+/// tie by the wider.
+#[must_use]
+pub fn sizes(offers: &[Offer]) -> Vec<(u32, u32)> {
+    let mut found: Vec<(u32, u32)> = offers
+        .iter()
+        .filter(|offer| valid_rates(offer).next().is_some())
+        .map(|offer| (offer.width, offer.height))
+        .collect();
+    found.sort_by_key(|&(width, height)| {
+        Reverse((u64::from(width) * u64::from(height), width, height))
+    });
+    found.dedup();
+    found
+}
+
+/// The rates `offers` offer at `width` by `height`, each once: the fastest
+/// first.
+#[must_use]
+pub fn rates(offers: &[Offer], width: u32, height: u32) -> Vec<Rate> {
+    let mut found: Vec<Rate> = offers
+        .iter()
+        .filter(|offer| (offer.width, offer.height) == (width, height))
+        .flat_map(valid_rates)
+        .collect();
+    found.sort_by_key(|rate| Reverse(*rate));
+    found.dedup();
+    found
+}
+
+/// The mode the viewfinder and every capture use where the person wants
+/// `wanted`: among the offers of its size at its rate, the format taken
+/// first (raw before JPEG, a preferred raw format before another); the
+/// automatic choice ([`chosen`]) where nothing is wanted or the camera no
+/// longer offers it.
+#[must_use]
+pub fn preferred(offers: &[Offer], wanted: Option<&Wanted>) -> Option<Choice> {
+    let Some(wanted) = wanted else {
+        return chosen(offers);
+    };
+    offers
+        .iter()
+        .filter(|offer| (offer.width, offer.height) == (wanted.width, wanted.height))
+        .filter(|offer| valid_rates(offer).any(|rate| rate == wanted.rate))
+        .min_by_key(|offer| format_rank(offer.encoding, offer.format.as_deref()))
+        .map(|offer| Choice {
+            encoding: offer.encoding,
+            format: offer.format.clone(),
+            width: offer.width,
+            height: offer.height,
+            rate: wanted.rate,
+        })
+        .or_else(|| chosen(offers))
 }

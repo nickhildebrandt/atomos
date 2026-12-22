@@ -34,6 +34,42 @@ pub const TAKE_PICTURE: Message = Message::new("Take Picture");
 pub const START_RECORDING: Message = Message::new("Start Recording");
 /// The shutter while a video is recorded.
 pub const STOP_RECORDING: Message = Message::new("Stop Recording");
+/// The shutter while a countdown runs (new in the port: upstream's shutter
+/// cancelled its countdown unsaid).
+pub const CANCEL_COUNTDOWN: Message = Message::new("Cancel Countdown");
+
+/// The toast where the last capture could not be opened (new in the port:
+/// upstream showed it in a gallery of its own).
+pub const GALLERY_FAILED: Message = Message::new("Could not open the last capture");
+/// The toast where a code's text was copied
+/// (`src/widgets/qr_bottom_sheet.rs:107`).
+pub const COPIED: Message = Message::new("Copied to clipboard");
+/// The toast where a link read could not be opened (new in the port).
+pub const LINK_FAILED: Message = Message::new("Could not open the link");
+
+/// Why the screen is held on: what the session lists the app with (new in
+/// the port: upstream's reason was untranslated).
+pub const SHOWING: Message = Message::new("The camera is shown");
+/// Why the session's end and sleep are held off (new in the port).
+pub const RECORDING: Message = Message::new("A video is being recorded");
+
+/// The preferences' choice of the automatic mode of a camera, and of the
+/// automatic rate (new in the port: upstream chose alone).
+pub const AUTOMATIC: Message = Message::new("Automatic");
+/// The preferences' choice of the session's default microphone (new in the
+/// port).
+pub const DEFAULT_MICROPHONE: Message = Message::new("Default Microphone");
+/// A frame rate in the preferences, `%s` the frames a second (new in the
+/// port).
+pub const FRAMES_PER_SECOND: Message = Message::new("%s fps");
+/// A microphone chosen and not connected, `%s` its description, in the
+/// preferences (new in the port; the Sound Recorder's words).
+pub const NOT_CONNECTED: Message = Message::new("%s (not connected)");
+/// The toast where the microphone the preferences choose is not connected
+/// as a video starts, `%s` its description (new in the port; the Sound
+/// Recorder's words).
+pub const MICROPHONE_MISSING: Message =
+    Message::new("\"%s\" is not connected: recording from the default microphone");
 
 /// The toast where a picture could not be taken.
 pub const PICTURE_FAILED: Message = Message::new("Could not take picture");
@@ -68,6 +104,17 @@ pub const SHORTCUT_RECORDING_MODE: Message = Message::in_context(SHORTCUTS, "Rec
 /// `win.shutter`.
 pub const SHORTCUT_SHUTTER: Message =
     Message::in_context(SHORTCUTS, "Take Picture or Start Recording");
+/// `app.preferences`, as upstream's shortcuts window names it.
+pub const SHORTCUT_PREFERENCES: Message =
+    Message::in_context("Shortcut window description", "Open Preferences");
+/// `win.guidelines`.
+pub const SHORTCUT_GUIDELINES: Message =
+    Message::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
+/// The shortcuts dialog's section of the gallery.
+pub const SECTION_GALLERY: Message = Message::in_context(SHORTCUTS, "Gallery");
+/// `win.gallery` (new in the port: upstream's key opened and closed a
+/// gallery of its own).
+pub const SHORTCUT_GALLERY: Message = Message::in_context(SHORTCUTS, "Open Last Capture");
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -80,6 +127,17 @@ pub fn all() -> Vec<Message> {
         TAKE_PICTURE,
         START_RECORDING,
         STOP_RECORDING,
+        CANCEL_COUNTDOWN,
+        GALLERY_FAILED,
+        COPIED,
+        LINK_FAILED,
+        SHOWING,
+        RECORDING,
+        AUTOMATIC,
+        DEFAULT_MICROPHONE,
+        FRAMES_PER_SECOND,
+        NOT_CONNECTED,
+        MICROPHONE_MISSING,
         PICTURE_FAILED,
         VIDEO_FAILED,
         PORTAL_MISSING,
@@ -87,6 +145,7 @@ pub fn all() -> Vec<Message> {
         SECTION_GENERAL,
         SHORTCUT_SHORTCUTS,
         SHORTCUT_MENU,
+        SHORTCUT_PREFERENCES,
         SHORTCUT_HELP,
         SHORTCUT_CLOSE_WINDOW,
         SHORTCUT_QUIT,
@@ -94,6 +153,9 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_PICTURE_MODE,
         SHORTCUT_RECORDING_MODE,
         SHORTCUT_SHUTTER,
+        SHORTCUT_GUIDELINES,
+        SECTION_GALLERY,
+        SHORTCUT_GALLERY,
     ]
 }
 
@@ -108,6 +170,10 @@ pub fn note(message: Message) -> Option<&'static str> {
         text::RECORDING_FROM => Some(
             "TRANSLATORS Do NOT translate {date}. This will appear as, e.g. \"Recording from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
         ),
+        FRAMES_PER_SECOND => Some("TRANSLATORS %s is a frame rate, such as 30 or 29.97"),
+        MICROPHONE_MISSING | NOT_CONNECTED => {
+            Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
+        }
         _ => None,
     }
 }
@@ -116,4 +182,11 @@ pub fn note(message: Message) -> Option<&'static str> {
 #[must_use]
 pub fn translated(message: Message) -> String {
     translation::message(DOMAIN, &message)
+}
+
+/// `message`, translated, its placeholders filled with `values` by the
+/// desktop's one filler.
+#[must_use]
+pub fn filled(message: Message, values: &[&str]) -> String {
+    atomos_gettext::filled(&translated(message), values)
 }

@@ -4,7 +4,9 @@
 //! last group of every app's primary menu -- Preferences where the app has
 //! any, Keyboard Shortcuts, Help, About `<App>` -- added by the kit to every
 //! window the app opens, so that its order and wording cannot drift. An
-//! app's template holds the groups before it.
+//! app's template holds the groups before it. The kit names the primary
+//! menu button's inner toggle for a screen reader there too
+//! ([`crate::accessible::name_toggle`]), so that no app has to.
 
 use adw::prelude::*;
 
@@ -77,12 +79,14 @@ pub fn in_tab_overview(button: &gtk::MenuButton) -> bool {
 
 /// Adds the standard group to the menu of `window`'s primary menu button,
 /// once: a menu that already ends with it is left as it is, and a window
-/// without a primary menu has nothing to add to.
+/// without a primary menu has nothing to add to. The button's inner toggle
+/// is named by the button, which a screen reader reaches first.
 pub fn complete(window: &impl IsA<gtk::Widget>, program: &Program) {
-    let Some(menu) = primary(window)
-        .and_then(|button| model(&button))
-        .and_downcast::<gio::Menu>()
-    else {
+    let Some(button) = primary(window) else {
+        return;
+    };
+    crate::accessible::name_toggle(&button);
+    let Some(menu) = model(&button).and_downcast::<gio::Menu>() else {
         return;
     };
     if !ends_with_about(&menu) {

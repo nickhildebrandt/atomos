@@ -10,17 +10,28 @@
 //! shows and which of its commands it takes, and [`after`] is the one
 //! function that moves it.
 //!
-//! | State | picture | start | stop | switch | mode |
-//! |---|---|---|---|---|---|
-//! | asking | | | | | |
-//! | refused | | | | | |
-//! | absent | | | | | yes |
-//! | opening | | | | yes | yes |
-//! | viewing | in picture mode | in video mode | | yes | yes |
-//! | photographing | | | | | |
-//! | recording | | | yes | | |
-//! | finishing | | | | | |
-//! | failed | | | | yes | yes |
+//! | State | picture | start | stop | switch | mode | count | cancel |
+//! |---|---|---|---|---|---|---|---|
+//! | asking | | | | | | | |
+//! | refused | | | | | | | |
+//! | absent | | | | | yes | | |
+//! | opening | | | | yes | yes | | |
+//! | viewing | in picture mode | in video mode | | yes | yes | in picture and video mode | |
+//! | counting | | | | | | | yes |
+//! | photographing | | | | | | | |
+//! | recording | | | yes | | | | |
+//! | finishing | | | | | | | |
+//! | failed | | | | yes | yes | | |
+//!
+//! The countdown (upstream's `countdown` setting, `src/widgets/window.rs`)
+//! defers the shutter's command: [`Command::Count`] starts it from the
+//! viewfinder, [`Command::Cancel`] -- the shutter pressed again -- ends it,
+//! and [`Event::Elapsed`] returns to the viewfinder, where the window
+//! gives the command it deferred. While it counts, nothing else is taken:
+//! a camera switched or a mode changed under a countdown would take a
+//! picture the person did not frame. In the code mode
+//! ([`Mode::Code`]) the shutter takes nothing: codes are read from the
+//! viewfinder as it shows.
 //!
 //! **F** (upstream issue #314): a recording whose window closes is ended
 //! -- its end of stream sent and the file finished -- rather than left
@@ -30,8 +41,8 @@
 //! doing, the portal's and the provider's failures before any camera
 //! showed among them.
 
-/// What a capture takes: a picture or a video (the schema's
-/// `capture-mode`; upstream's third, code detection, is not ported).
+/// What a capture takes: a picture or a video, or nothing while codes are
+/// read (the schema's `capture-mode`, upstream's three).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Mode {
     /// A picture, the default.
@@ -39,19 +50,33 @@ pub enum Mode {
     Picture,
     /// A video.
     Video,
+    /// No capture: the QR codes the viewfinder shows are read.
+    Code,
 }
 
 impl Mode {
-    /// Both modes.
-    pub const ALL: [Self; 2] = [Self::Picture, Self::Video];
+    /// Every mode.
+    pub const ALL: [Self; 3] = [Self::Picture, Self::Video, Self::Code];
 
-    /// Its nick in the settings' schema.
+    /// Its nick in the settings' schema (upstream's `qr-detection` for
+    /// the code mode).
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Picture => "picture",
             Self::Video => "video",
+            Self::Code => "qr-detection",
         }
+    }
+
+    /// The mode the settings' nick `word` names; the picture mode, the
+    /// schema's default, for any other.
+    #[must_use]
+    pub fn of(word: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|mode| mode.word() == word)
+            .unwrap_or_default()
     }
 }
 
@@ -70,6 +95,8 @@ pub enum State {
     Opening,
     /// The viewfinder shows the camera.
     Viewing,
+    /// A countdown runs, after which the shutter's command is given.
+    Counting,
     /// A picture is being taken and written.
     Photographing,
     /// A video is being recorded.
@@ -82,12 +109,13 @@ pub enum State {
 
 impl State {
     /// Every state, in the order of the table above.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Asking,
         Self::Refused,
         Self::Absent,
         Self::Opening,
         Self::Viewing,
+        Self::Counting,
         Self::Photographing,
         Self::Recording,
         Self::Finishing,
@@ -106,18 +134,24 @@ pub enum Command {
     StopRecording,
     /// Opens the next camera.
     SwitchCamera,
-    /// Changes between pictures and videos.
+    /// Changes between pictures, videos and codes.
     ChangeMode,
+    /// Starts a countdown, after which the shutter's command is given.
+    Count,
+    /// Ends a countdown before it elapsed: nothing is taken.
+    Cancel,
 }
 
 impl Command {
     /// Every command.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::TakePicture,
         Self::StartRecording,
         Self::StopRecording,
         Self::SwitchCamera,
         Self::ChangeMode,
+        Self::Count,
+        Self::Cancel,
     ];
 }
 
@@ -147,6 +181,8 @@ pub enum Event {
     Written,
     /// The camera's pipeline failed.
     Failure,
+    /// The countdown elapsed: the deferred command is given next.
+    Elapsed,
 }
 
 /// The state `event` leads to from `state` in `mode`: `state` itself where
@@ -157,6 +193,7 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
         (
             State::Opening
             | State::Viewing
+            | State::Counting
             | State::Photographing
             | State::Recording
             | State::Finishing
@@ -164,14 +201,16 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
             Event::Lost { cameras: 0 },
         )
         | (State::Asking, Event::Granted { cameras: 0 })
-        | (State::Opening | State::Viewing | State::Failed | State::Absent, Event::Cameras(0)) => {
-            State::Absent
-        }
+        | (
+            State::Opening | State::Viewing | State::Counting | State::Failed | State::Absent,
+            Event::Cameras(0),
+        ) => State::Absent,
         (State::Asking, Event::Granted { .. })
         | (State::Absent | State::Failed, Event::Cameras(_))
         | (
             State::Opening
             | State::Viewing
+            | State::Counting
             | State::Photographing
             | State::Recording
             | State::Finishing
@@ -184,8 +223,12 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
         ) => State::Opening,
         (State::Asking, Event::Denied) => State::Refused,
         (State::Opening, Event::Streaming)
-        | (State::Photographing | State::Recording | State::Finishing, Event::Written) => {
-            State::Viewing
+        | (State::Photographing | State::Recording | State::Finishing, Event::Written)
+        | (State::Counting, Event::Command(Command::Cancel) | Event::Elapsed) => State::Viewing,
+        (State::Viewing, Event::Command(Command::Count))
+            if matches!(mode, Mode::Picture | Mode::Video) =>
+        {
+            State::Counting
         }
         (State::Viewing, Event::Command(Command::TakePicture)) if matches!(mode, Mode::Picture) => {
             State::Photographing
@@ -200,6 +243,7 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
             State::Asking
             | State::Opening
             | State::Viewing
+            | State::Counting
             | State::Photographing
             | State::Recording
             | State::Finishing,

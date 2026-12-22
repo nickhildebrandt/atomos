@@ -39,16 +39,6 @@ impl Kind {
     /// Both kinds.
     pub const ALL: [Self; 2] = [Self::Picture, Self::Video];
 
-    /// Its file's extension: upstream's `jpeg` for a picture
-    /// (`PictureFormat::Jpeg`) and `webm` for a video.
-    #[must_use]
-    pub const fn extension(self) -> &'static str {
-        match self {
-            Self::Picture => "jpeg",
-            Self::Video => "webm",
-        }
-    }
-
     /// The message its file is named by, untranslated.
     #[must_use]
     pub const fn message(self) -> atomos_gettext::Message {
@@ -107,11 +97,11 @@ fn names_a_file(template: &str) -> bool {
 
 /// The name of the `attempt`th file of a capture of `kind` at `stamp`,
 /// named by `template`, its message translated: `{date}` filled with the
-/// stamp, " (`attempt`)" from the second attempt on, and the kind's
-/// extension. A template that cannot name a file gives way to the English
-/// message.
+/// stamp, " (`attempt`)" from the second attempt on, and `extension`, its
+/// format's ([`crate::profile`]). A template that cannot name a file gives
+/// way to the English message.
 #[must_use]
-pub fn file_name(kind: Kind, template: &str, stamp: &str, attempt: u32) -> String {
+pub fn file_name(kind: Kind, template: &str, stamp: &str, attempt: u32, extension: &str) -> String {
     let template = if names_a_file(template) {
         template
     } else {
@@ -119,8 +109,8 @@ pub fn file_name(kind: Kind, template: &str, stamp: &str, attempt: u32) -> Strin
     };
     let named = template.replace(DATE, stamp);
     if attempt <= 1 {
-        format!("{named}.{}", kind.extension())
+        format!("{named}.{extension}")
     } else {
-        format!("{named} ({attempt}).{}", kind.extension())
+        format!("{named} ({attempt}).{extension}")
     }
 }

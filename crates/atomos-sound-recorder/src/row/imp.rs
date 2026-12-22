@@ -177,7 +177,7 @@ impl ObjectImpl for Row {
             .parent()
             .iter()
             .for_each(|clocks| clocks.set_direction(gtk::TextDirection::Ltr));
-        crate::accessible::name_toggle(&self.options_button);
+        atomos_desktop_kit::accessible::name_toggle(&self.options_button);
         self.entry.connect_activate(glib::clone!(
             #[weak]
             row,

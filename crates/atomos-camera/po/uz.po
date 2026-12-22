@@ -9,8 +9,56 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "General"
+msgstr "Umumiy"
+
+msgid "_Shutter Sound"
+msgstr "_ Deklanşör ovozi"
+
+msgid "_Composition Guidelines"
+msgstr "_Kompozitsiya bo'yicha ko'rsatmalar"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Video yozib olish"
+
+msgid "_Record Audio"
+msgstr "_Ovozni yozib olish"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamera"
+
+msgid "Countdown"
+msgstr "Ortga hisoblash"
 
 msgid "Main Menu"
 msgstr "Asosiy menyu"
@@ -33,17 +81,54 @@ msgstr "Kamera oqimini o‘ynatib bo‘lmadi"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Kod aniqlandi"
+
+msgid "Contents"
+msgstr "Kontentlar"
+
+msgid "Copy to Clipboard"
+msgstr "Clipboardga ko'chirish"
+
+msgid "Open Link"
+msgstr "Havolani oching"
+
 msgid "Picture Mode"
 msgstr "Rasm rejimi"
 
 msgid "Recording Mode"
 msgstr "Yozib olish rejimi"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR kodini skanerlash rejimi"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Rasmga olish"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Kamerani almashtirish"
+
 msgid "Select Camera"
 msgstr "Kamera-ni tanlang"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Hech biri"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -174,6 +259,42 @@ msgstr "Yozishni boshlang"
 msgid "Stop Recording"
 msgstr "Yozishni to‘xtating"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Buferga nusxalandi"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Rasmga tushirib boʻlmadi"
 
@@ -197,6 +318,10 @@ msgstr "Yorliqlarni ko’rsatish"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Asosiy menyu"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Parametrlarni oching"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -226,6 +351,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Rasmga oling yoki yozishni boshlang"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Kompozitsiya bo'yicha ko'rsatmalarni ko'rsatish/yashirish"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galereya"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "rasm;fotosuratlar;kamera;veb-kamera;snapshot;"
@@ -244,6 +381,60 @@ msgstr "So‘nggi foydalanilgan kamera identifikatori"
 
 msgid "An ID representing the last used camera"
 msgstr "Oxirgi foydalanilgan kamerani ifodalovchi identifikator"
+
+msgid "Countdown timer"
+msgstr "Ortga hisoblash taymer"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Suratga olish uchun ortga hisoblash davomiyligi, soniyalarda"
+
+msgid "Play shutter sound"
+msgstr "Deklanşör ovozini ijro eting"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Rasmga tushirishda deklanşör ovozi o'ynaladimi"
+
+msgid "Show composition guidelines"
+msgstr "Kompozitsiya qoidalarini ko'rsating"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Kameradan foydalanganda kompozitsiya qoidalarini ko'rsatish kerakmi"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Ovoz yozishni yoqing"
+
+msgid "Whether to record audio when recording video"
+msgstr "Video yozishda ovoz yozish kerakmi"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Rasm formati"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Rasmlarni png yoki jpeg sifatida saqlash kerakmi"
+
+msgid "Video format"
+msgstr "Video formati"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

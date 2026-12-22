@@ -85,9 +85,10 @@ well-known name, the token under both keys. There is one launcher for
 both, `atomos-desktop-kit::launch` -- the bus name and object path an ID
 makes, whether an entry is activatable, `Activate` and `Open` over one
 call -- and Files's model `launch` moved into it; Files keeps the window's
-part (`launcher::activatable` for a type, `launcher::open_in`). The kit's
-copy is written from the Desktop Entry and D-Bus Specifications, as the
-model's was, and is Apache-2.0 as the kit is (decision 0103). The shell's
+part (`launcher::activatable` for a type, `launcher::open_in`; since
+decision 0239 and its amendment `atomos-activation`'s `for_content_type`
+and `ask`). The kit's copy is written from the Desktop Entry and D-Bus
+Specifications, as the model's was, and is Apache-2.0 as the kit is (decision 0103). The shell's
 earlier transient-unit launch, its `Exec` expansion and its unit names are
 gone; an entry that is not activatable is shown neither in the dock nor in
 the search, and a launch of one is refused before the bus is asked. §3's

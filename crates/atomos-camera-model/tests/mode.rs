@@ -2,14 +2,15 @@
 
 //! The mode a camera is read in: upstream's choice of a size and its bit
 //! rate (`aperture/src/utils.rs`'s tests, ported as rows with their
-//! lines), the port's order of rates and formats, and the choice held to
-//! the set of offers whatever their order.
+//! lines), the port's order of rates and formats, the choice held to
+//! the set of offers whatever their order, and the sizes and rates a
+//! person chooses among.
 
 use std::collections::HashSet;
 
 use atomos_camera_model::mode::{
-    self, Choice, Encoding, FLUENT_RATE, MAXIMUM_RATE, Offer, PREFERRED_FORMATS, Rate, bitrate,
-    chosen,
+    self, Choice, Encoding, FLUENT_RATE, MAXIMUM_RATE, Offer, PREFERRED_FORMATS, Rate, Wanted,
+    bitrate, chosen, preferred, rates, sizes,
 };
 use proptest::prelude::*;
 
@@ -305,6 +306,94 @@ fn a_rate_counts_the_frames_of_some_seconds_rounded_up() {
     assert_eq!(nowhere.frames_in(2), None);
 }
 
+#[test]
+fn a_person_chooses_among_the_sizes_and_rates_offered() {
+    let offers = [
+        offer(
+            Encoding::Jpeg,
+            None,
+            1920,
+            1080,
+            &[per_second(30), per_second(60)],
+        ),
+        offer(Encoding::Raw, Some("YUY2"), 1920, 1080, &[per_second(5)]),
+        offer(
+            Encoding::Raw,
+            Some("YUY2"),
+            640,
+            480,
+            &[per_second(30), per_second(15)],
+        ),
+        offer(Encoding::Raw, Some("YUY2"), 1280, 720, &[]),
+        offer(
+            Encoding::Raw,
+            Some("NV12"),
+            480,
+            640,
+            &[Rate {
+                numerator: 0,
+                denominator: 1,
+            }],
+        ),
+    ];
+    // Largest first; a size with no rate is no size.
+    assert_eq!(sizes(&offers), [(1920, 1080), (640, 480)]);
+    assert_eq!(
+        rates(&offers, 1920, 1080),
+        [per_second(60), per_second(30), per_second(5)]
+    );
+    assert_eq!(rates(&offers, 1280, 720), []);
+    let tie = [raw(720, 1280), raw(1280, 720)];
+    assert_eq!(sizes(&tie), [(1280, 720), (720, 1280)], "the wider first");
+}
+
+#[test]
+fn a_wanted_mode_is_held_where_offered_in_the_format_needing_least_conversion() {
+    let offers = [
+        offer(
+            Encoding::Jpeg,
+            None,
+            1920,
+            1080,
+            &[per_second(30), per_second(60)],
+        ),
+        offer(Encoding::Raw, Some("YUY2"), 1920, 1080, &[per_second(5)]),
+        offer(Encoding::Raw, Some("YUY2"), 640, 480, &[per_second(30)]),
+        offer(Encoding::Raw, Some("I420"), 640, 480, &[per_second(30)]),
+    ];
+    let wanted = |width, height, rate| Wanted {
+        width,
+        height,
+        rate: per_second(rate),
+    };
+    // Sixty frames, above the automatic choice's thirty: the person's.
+    assert_eq!(
+        preferred(&offers, Some(&wanted(1920, 1080, 60))),
+        Some(Choice {
+            encoding: Encoding::Jpeg,
+            format: None,
+            width: 1920,
+            height: 1080,
+            rate: per_second(60),
+        })
+    );
+    assert_eq!(
+        preferred(&offers, Some(&wanted(640, 480, 30))).and_then(|choice| choice.format),
+        Some("I420".to_owned()),
+        "a preferred raw format before another"
+    );
+    // A mode the camera no longer offers, or none wanted: the automatic.
+    assert_eq!(
+        preferred(&offers, Some(&wanted(1280, 720, 30))),
+        chosen(&offers)
+    );
+    assert_eq!(
+        preferred(&offers, Some(&wanted(1920, 1080, 25))),
+        chosen(&offers)
+    );
+    assert_eq!(preferred(&offers, None), chosen(&offers));
+}
+
 /// Any offer: a size of a camera, some rates, an encoding and a format.
 fn any_offer() -> impl Strategy<Value = Offer> {
     let format = prop::option::of(prop::sample::select(vec![
@@ -353,6 +442,25 @@ proptest! {
                     && offer.height == choice.height
                     && offer.rates.contains(&choice.rate)));
             }
+        }
+    }
+
+    #[test]
+    fn a_wanted_mode_is_offered_or_the_automatic_choice_in_every_order(
+        (offers, shuffled) in prop::collection::vec(any_offer(), 0..8)
+            .prop_flat_map(|offers| (Just(offers.clone()), Just(offers).prop_shuffle())),
+        pick in 0_usize..8,
+    ) {
+        // A size and rate the offers list, where they list any.
+        let size = sizes(&offers).get(pick % 8).copied();
+        let wanted = size.and_then(|(width, height)| {
+            rates(&offers, width, height).first().map(|rate| Wanted { width, height, rate: *rate })
+        });
+        let held = preferred(&offers, wanted.as_ref());
+        prop_assert_eq!(&held, &preferred(&shuffled, wanted.as_ref()));
+        prop_assert_eq!(sizes(&offers), sizes(&shuffled));
+        if let (Some(wanted), Some(held)) = (wanted, held) {
+            prop_assert_eq!((held.width, held.height, held.rate), (wanted.width, wanted.height, wanted.rate));
         }
     }
 }

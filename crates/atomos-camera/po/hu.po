@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "General"
+msgstr "Általános"
+
+msgid "_Shutter Sound"
+msgstr "_Zárhang"
+
+msgid "_Composition Guidelines"
+msgstr "_Kompozíciós segédvonalak"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Videofelvétel"
+
+msgid "_Record Audio"
+msgstr "Hang _felvétele"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamera"
+
+msgid "Countdown"
+msgstr "Visszaszámlálás"
 
 msgid "Main Menu"
 msgstr "Főmenü"
@@ -34,17 +82,54 @@ msgstr "Nem sikerült lejátszani a kamera adatfolyamát"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Kód felismerve"
+
+msgid "Contents"
+msgstr "Tartalom"
+
+msgid "Copy to Clipboard"
+msgstr "Másolás a vágólapra"
+
+msgid "Open Link"
+msgstr "Hivatkozás megnyitása"
+
 msgid "Picture Mode"
 msgstr "Képkészítési mód"
 
 msgid "Recording Mode"
 msgstr "Videófelvételi mód"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR-kód beolvasó mód"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Kép készítése"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Kamera váltása"
+
 msgid "Select Camera"
 msgstr "Kamera kiválasztása"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Nincs"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 mp"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 mp"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -177,6 +262,42 @@ msgstr "Felvétel indítása"
 msgid "Stop Recording"
 msgstr "Felvétel leállítása"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Vágólapra másolva"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Nem sikerült elkészíteni a képet"
 
@@ -200,6 +321,10 @@ msgstr "Gyorsbillentyűk megjelenítése"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Főmenü"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Beállítások megnyitása"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -229,6 +354,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Kép készítése vagy felvétel indítása"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Kompozíciós segédvonalak megjelenítése vagy elrejtése"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galéria"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "fénykép;kép;fotó;kamera;webkamera;képernyőkép;"
@@ -247,6 +384,60 @@ msgstr "Utoljára használt kamera azonosítója"
 
 msgid "An ID representing the last used camera"
 msgstr "Az utoljára használt kamerát jelölő azonosító"
+
+msgid "Countdown timer"
+msgstr "Visszaszámláló"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "A visszaszámlálás hossza a fényképek készítésénél, másodpercben"
+
+msgid "Play shutter sound"
+msgstr "Zárhang lejátszása"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Játsszon-e le zárhangot a képek készítésekor"
+
+msgid "Show composition guidelines"
+msgstr "Kompozíciós segédvonalak megjelenítése"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Megjelenítse-e a kompozíciós segédvonalakat a kamera használatakor"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Hangfelvétel engedélyezése"
+
+msgid "Whether to record audio when recording video"
+msgstr "Vegyen-e fel hangot videofelvétel közben"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Képformátum"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "A képek PNG vagy JPEG formátumban legyenek-e mentve"
+
+msgid "Video format"
+msgstr ""
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

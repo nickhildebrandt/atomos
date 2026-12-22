@@ -14,7 +14,7 @@ use atomos_camera::messages::{self, translated};
 use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::profile;
+use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
@@ -23,6 +23,9 @@ use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
     opened_with, part, places, provider, running, said, scratch, streaming, toasted, turn, until,
 };
+
+/// A picture as upstream encodes it.
+const JPEG: profile::Picture = PictureFormat::Jpeg.profile();
 
 /// The tests of this module.
 pub(crate) fn capture_tests() -> Vec<Test> {
@@ -46,6 +49,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_recording_branch_that_fails_is_said_and_the_camera_shows_on",
             failing_branch,
+        ),
+        Test::new(
+            "a_recording_branch_that_cannot_be_built_records_nothing",
+            unbuilt_branch,
         ),
         Test::new("the_shutter_follows_the_mode_and_the_state", shutter),
         Test::new(
@@ -383,7 +390,7 @@ fn unplugged_recording() {
 }
 
 /// A microphone `GStreamer` cannot make.
-fn missing() -> Result<gstreamer::Element, glib::BoolError> {
+fn missing(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     gstreamer::ElementFactory::make("atomosnosuchsource").build()
 }
 
@@ -416,7 +423,7 @@ fn no_microphone() {
 
 /// A microphone whose sound server does not answer, as `pulsesrc` is in a
 /// session without one: it refuses its first state.
-fn unanswered() -> Result<gstreamer::Element, glib::BoolError> {
+fn unanswered(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     gstreamer::ElementFactory::make("pulsesrc")
         .property("server", "unix:/nonexistent/atomos-test-sound-server")
         .build()
@@ -441,15 +448,15 @@ fn unanswered_microphone() {
     let pipeline = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
-    let video = profile::video(pipeline.choice(), 1);
-    let microphone = unanswered().unwrap_or_else(|error| {
+    let video = profile::video(VideoFormat::Vp9, pipeline.choice(), 1);
+    let microphone = unanswered(None).unwrap_or_else(|error| {
         panic!(
             "pulsesrc, which ci/host-setup.sh installs: {}",
             said(&error)
         )
     });
     let path = root.path().join("unanswered.webm");
-    let refused = pipeline.record(&path, microphone, &video);
+    let refused = pipeline.record(&path, Some(microphone), &video);
     assert!(
         matches!(refused, Err(atomos_camera::pipeline::Error::Microphone(_))),
         "{refused:?}"
@@ -496,10 +503,11 @@ fn refusals() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     assert!(format!("{pipeline:?}").starts_with("Pipeline"));
-    let video = profile::video(pipeline.choice(), 1);
-    let microphone = || (TESTED.microphone)().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let video = profile::video(VideoFormat::Vp9, pipeline.choice(), 1);
+    let microphone =
+        || Some((TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error))));
     // A picture whose file cannot be opened is refused at once.
-    let unwritten = pipeline.photograph(root.path());
+    let unwritten = pipeline.photograph(root.path(), JPEG);
     assert!(
         matches!(unwritten, Err(atomos_camera::pipeline::Error::State(_))),
         "{unwritten:?}"
@@ -535,7 +543,7 @@ fn refusals() {
     until("the video is finished", || window.state() == State::Viewing);
     assert_eq!(files(&root.path().join("Videos")).len(), 1);
     pipeline
-        .photograph(Path::new("/dev/full"))
+        .photograph(Path::new("/dev/full"), JPEG)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     toasted(&window, &translated(messages::PICTURE_FAILED));
     assert!(Path::new("/dev/full").exists());
@@ -543,13 +551,13 @@ fn refusals() {
     // camera.
     let cut = root.path().join("cut.jpeg");
     pipeline
-        .photograph(&cut)
+        .photograph(&cut, JPEG)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     closed(&window);
 }
 
 /// A microphone whose sound never ends.
-fn endless() -> Result<gstreamer::Element, glib::BoolError> {
+fn endless(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     super::common::bin("audiotestsrc is-live=true ! valve drop=true drop-mode=drop-all")
 }
 
@@ -612,7 +620,7 @@ fn unwritable_video() {
 }
 
 /// A microphone that fails once it records: three buffers, then an error.
-fn broken() -> Result<gstreamer::Element, glib::BoolError> {
+fn broken(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     super::common::bin("audiotestsrc is-live=true ! identity error-after=3")
 }
 
@@ -632,7 +640,11 @@ fn failing_branch() {
         &fresh_settings(),
     );
     streaming(&window);
-    started(&window);
+    // The branch fails after its microphone's third buffer: whether the
+    // window still records as the shutter's action returns is the race of
+    // the two, not this test's subject.
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     until("the camera shows on", || window.state() == State::Viewing);
     assert!(
@@ -640,6 +652,33 @@ fn failing_branch() {
             .pipeline()
             .is_some_and(|pipeline| !pipeline.is_recording())
     );
+    closed(&window);
+}
+
+/// A recording's branch whose element `GStreamer` has not -- a muxer of no
+/// installed plugin -- is refused as built: nothing records, and the camera
+/// shows on.
+fn unbuilt_branch() {
+    let root = scratch("unbuilt-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let camera = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    let video = profile::Video {
+        format: VideoFormat::Vp9,
+        audio_encoder: "opusenc",
+        muxer: "atomosnosuchmuxer",
+        bitrate: 1_000_000,
+        threads: 1,
+        keyframe_distance: 60,
+    };
+    let refused = camera.record(&root.path().join("unbuilt.webm"), None, &video);
+    assert!(
+        matches!(refused, Err(atomos_camera::pipeline::Error::Built(_))),
+        "{refused:?}"
+    );
+    assert!(!camera.is_recording());
+    assert_eq!(window.state(), State::Viewing);
     closed(&window);
 }
 

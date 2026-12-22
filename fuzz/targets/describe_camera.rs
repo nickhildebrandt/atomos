@@ -87,7 +87,8 @@ fn exercise(data: &[u8]) {
         );
         let _ = camera::following(&list, &chosen.key);
         let _ = orientation::saved(chosen);
-        let _ = orientation::viewfinder_mirrored(chosen);
+        let _ = orientation::viewfinder_mirrored(chosen, true);
+        assert!(!orientation::viewfinder_mirrored(chosen, false), "the mirror turned off mirrors nothing");
     }
     for (_, modes) in &cameras {
         let Some(choice) = mode::chosen(modes) else {
@@ -106,7 +107,23 @@ fn exercise(data: &[u8]) {
                 && offer.rates.contains(&choice.rate)),
             "the choice is one offered"
         );
-        let video = profile::video(&choice, u32::try_from(data.len()).unwrap_or(u32::MAX));
+        // The person's choice of a size and rate the camera offers is held.
+        for (width, height) in mode::sizes(modes) {
+            for rate in mode::rates(modes, width, height) {
+                let wanted = mode::Wanted { width, height, rate };
+                let held = mode::preferred(modes, Some(&wanted));
+                assert_eq!(
+                    held.map(|held| (held.width, held.height, held.rate)),
+                    Some((width, height, rate)),
+                    "a wanted mode that is offered is held"
+                );
+            }
+        }
+        let video = profile::video(
+            profile::VideoFormat::default(),
+            &choice,
+            u32::try_from(data.len()).unwrap_or(u32::MAX),
+        );
         assert!((1..=profile::MAXIMUM_THREADS).contains(&video.threads));
         assert!(video.keyframe_distance >= 1);
         assert_eq!(video.bitrate, mode::bitrate(&choice));

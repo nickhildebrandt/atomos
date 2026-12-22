@@ -8,6 +8,7 @@ use atomos_camera::devices;
 use atomos_camera::settings::keys;
 use atomos_camera_model::capture::State;
 use atomos_desktop_testkit::harness::Test;
+use atomos_microphones::choice::Unavailable;
 
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, closed, fresh_settings, opened,
@@ -24,6 +25,8 @@ pub(crate) fn devices_tests() -> Vec<Test> {
             "the_session_s_microphone_names_itself_a_production",
             microphone,
         ),
+        Test::new("the_session_s_speaker_names_itself_an_event_sound", speaker),
+        Test::new("a_missing_provider_lists_no_microphone", unlisted),
         Test::new(
             "a_camera_whose_source_takes_no_client_name_streams",
             foreign,
@@ -124,10 +127,18 @@ fn last() {
 }
 
 /// The session's microphone is `pulsesrc`, named to the sound server as a
-/// production with the app's icon.
+/// production with the app's icon, recording from the source of the name
+/// asked for, or the default's where none is.
 fn microphone() {
     use gstreamer::prelude::*;
-    let source = devices::microphone().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let named = devices::microphone(Some("alsa_input.usb-headset.mono-fallback"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        named.property::<Option<String>>("device").as_deref(),
+        Some("alsa_input.usb-headset.mono-fallback")
+    );
+    let source = devices::microphone(None).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(source.property::<Option<String>>("device"), None);
     assert_eq!(
         source.factory().map(|factory| factory.name().to_string()),
         Some("pulsesrc".to_owned())
@@ -144,4 +155,39 @@ fn microphone() {
             .as_deref(),
         Some(atomos_camera::settings::SCHEMA)
     );
+}
+
+/// The session's speaker is `pulsesink`, named to the sound server as an
+/// event sound with the app's icon.
+fn speaker() {
+    use gstreamer::prelude::*;
+    let sink = devices::speaker().unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        sink.factory().map(|factory| factory.name().to_string()),
+        Some("pulsesink".to_owned())
+    );
+    let properties = sink.property::<gstreamer::Structure>("stream-properties");
+    assert_eq!(
+        properties.get::<String>("media.role").ok().as_deref(),
+        Some("event")
+    );
+    assert_eq!(
+        properties
+            .get::<String>("application.icon_name")
+            .ok()
+            .as_deref(),
+        Some(atomos_camera::settings::SCHEMA)
+    );
+}
+
+/// Where the sound server's provider is missing, no microphone is listed
+/// -- the preferences offer the default alone -- and none can be found.
+fn unlisted() {
+    let microphones = atomos_microphones::Microphones::new();
+    microphones.start("atomos-no-such-provider");
+    until("the microphones are found unlistable", || {
+        microphones.unavailable() == Some(Unavailable::NoSoundServer)
+    });
+    assert_eq!(microphones.offered(), []);
+    microphones.stop();
 }

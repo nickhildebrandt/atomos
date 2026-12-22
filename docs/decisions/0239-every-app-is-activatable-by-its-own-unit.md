@@ -198,3 +198,19 @@ GIO finds by its ID, is this lane's own.
 - **An app's `NON_UNIQUE` kept, with a second, activatable process for
   the bus.** Two processes of one app would race for its files and
   settings; upstream's apps are unique for the same reason.
+
+## Amendment (2026-12-23, block camerafeatures): the app for a type
+
+The crate also names the app that opens a content type,
+`for_content_type`: the type's default where it is `activatable`, else
+the first of the type's other applications that is, none where none is.
+Files opens a file by it, its search provider a result, and the Camera
+its gallery's last capture (decision 0266); Files's own `activatable` for
+a type is gone into it, so that the choice of app is made once. Its
+provenance is the crate's: four lines composing GIO's public
+`g_app_info_get_default_for_type` and `g_app_info_get_all_for_type` as
+GIO's reference documents them, over the crate's `activatable`, written
+in the crate by the camerafeatures lane from those references, not from
+Files's code or any GNOME source; its test installs entries and a
+`mimeapps.list` under `XDG_DATA_HOME` as the crate's other test of
+installed entries does.

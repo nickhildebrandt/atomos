@@ -6,11 +6,11 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
+use atomos_microphones::Microphones;
 use gtk::prelude::*;
 
 use crate::devices::Devices;
 use crate::meter::Meter;
-use crate::microphones::Microphones;
 
 /// A microphone the row offers: its name, empty for the default, and its
 /// description, as the setting holds them.

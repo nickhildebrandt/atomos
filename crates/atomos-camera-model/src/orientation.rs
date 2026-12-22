@@ -23,9 +23,11 @@
 //!
 //! The viewfinder mirrors every camera but one facing away from the person
 //! (`aperture/src/viewfinder.rs:1245, 452-458`: a widget's drawing,
-//! scaled by -1), so that a person sees themselves as in a mirror
-//! ([`viewfinder`]); a picture or a video is written as the scene is,
-//! never mirrored ([`saved`], upstream issue #360).
+//! scaled by -1), so that a person sees themselves as in a mirror, unless
+//! the person turned the mirror off (`mirror-viewfinder`, new in the port:
+//! upstream #261 and #72 ask for it) ([`viewfinder`]); a picture or a
+//! video is written as the scene is, never mirrored ([`saved`], upstream
+//! issue #360).
 
 use std::str::FromStr;
 
@@ -127,19 +129,22 @@ pub const fn saved(camera: &Camera) -> Orientation {
     }
 }
 
-/// Whether the viewfinder shows `camera` mirrored: every camera but one
-/// facing away from the person.
+/// Whether the viewfinder shows `camera` mirrored where the person's
+/// `mirror` setting is on: every camera but one facing away from the
+/// person; none where it is off (the port's D2, the coordinator's
+/// 2026-12-22 "a mirror toggle for the preview, on by default").
 #[must_use]
-pub const fn viewfinder_mirrored(camera: &Camera) -> bool {
-    !matches!(camera.location, Location::Back)
+pub const fn viewfinder_mirrored(camera: &Camera, mirror: bool) -> bool {
+    mirror && !matches!(camera.location, Location::Back)
 }
 
-/// How the viewfinder shows `camera`: its rotation corrected, and mirrored
-/// where [`viewfinder_mirrored`] says.
+/// How the viewfinder shows `camera` where the person's `mirror` setting
+/// is as given: its rotation corrected, and mirrored where
+/// [`viewfinder_mirrored`] says.
 #[must_use]
-pub const fn viewfinder(camera: &Camera) -> Orientation {
+pub const fn viewfinder(camera: &Camera, mirror: bool) -> Orientation {
     Orientation {
         rotation: camera.rotation,
-        mirrored: viewfinder_mirrored(camera),
+        mirrored: viewfinder_mirrored(camera, mirror),
     }
 }

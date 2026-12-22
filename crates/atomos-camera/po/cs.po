@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
 
+msgid "General"
+msgstr "Obecné"
+
+msgid "_Shutter Sound"
+msgstr "_Zvuk závěrky"
+
+msgid "_Composition Guidelines"
+msgstr "Vodítka pro _kompozici"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Nahrávání videa"
+
+msgid "_Record Audio"
+msgstr "Nah_rávat zvuk"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Fotoaparát"
+
+msgid "Countdown"
+msgstr "Odpočet"
 
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
@@ -34,17 +82,54 @@ msgstr "Nepodařilo se přehrát stream z fotoaparátu"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Zjištěn kód"
+
+msgid "Contents"
+msgstr "Obsah"
+
+msgid "Copy to Clipboard"
+msgstr "Kopírovat do schránky"
+
+msgid "Open Link"
+msgstr "Otevřít odkaz"
+
 msgid "Picture Mode"
 msgstr "Režim obrázků"
 
 msgid "Recording Mode"
 msgstr "Režim natáčení"
 
+msgid "QR Code Scanning Mode"
+msgstr "Režim skenování QR kódu"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Pořídit obrázek"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Přepnout fotoaparát"
+
 msgid "Select Camera"
 msgstr "Vybrat fotoaparát"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Vypnutý"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -179,6 +264,42 @@ msgstr "Spustit zaznamenávání"
 msgid "Stop Recording"
 msgstr "Zastavit zaznamenávání"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Zkopírováno do schránky"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Nepodařilo se pořídit obrázek"
 
@@ -202,6 +323,10 @@ msgstr "Zobrazit zkratky"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Otevřít předvolby"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -231,6 +356,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Pořídit obrázek nebo spustit zaznamenávání"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Zobrazit/skrýt vodítka pro kompozici"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galerie"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "obrázek;fotky;kamera;fotoaparát;foťák;webkamera;snapshot;"
@@ -249,6 +386,60 @@ msgstr "ID posledního použitého fotoaparátu"
 
 msgid "An ID representing the last used camera"
 msgstr "ID představující naposledy použitý fotoaparát"
+
+msgid "Countdown timer"
+msgstr "Časovač odpočtu"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Délka odpočtu před pořízením fotky, v sekundách"
+
+msgid "Play shutter sound"
+msgstr "Přehrát zvuk závěrky"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Jestli při pořizování obrázků přehrát zvuk závěrky"
+
+msgid "Show composition guidelines"
+msgstr "Zobrazit vodítka pro kompozici"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Jestli se mají při používání fotoaparátu zobrazovat vodítka pro kompozici"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Povolit nahrávání zvuku"
+
+msgid "Whether to record audio when recording video"
+msgstr "Jestli nahrávat zvuk při nahrávání videa"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Formát obrázku"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Jestli ukládat obrázky jako png nebo jpeg"
+
+msgid "Video format"
+msgstr "Formát videa"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "General"
+msgstr "全般"
+
+msgid "_Shutter Sound"
+msgstr "シャッター音(_S)"
+
+msgid "_Composition Guidelines"
+msgstr "構図ガイド(_C)"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "録画"
+
+msgid "_Record Audio"
+msgstr "音声も録音(_R)"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "カメラ"
+
+msgid "Countdown"
+msgstr "カウントダウン"
 
 msgid "Main Menu"
 msgstr "メインメニュー"
@@ -34,17 +82,54 @@ msgstr "カメラのストリームを再生できませんでした"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "コードが検出されました"
+
+msgid "Contents"
+msgstr "内容"
+
+msgid "Copy to Clipboard"
+msgstr "クリップボードにコピー"
+
+msgid "Open Link"
+msgstr "リンクを開く"
+
 msgid "Picture Mode"
 msgstr "写真モード"
 
 msgid "Recording Mode"
 msgstr "録画モード"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR コードスキャンモード"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "写真を撮る"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "カメラを切り替え"
+
 msgid "Select Camera"
 msgstr "カメラを選択"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "なし"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3秒"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10秒"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -174,6 +259,42 @@ msgstr "録画を開始"
 msgid "Stop Recording"
 msgstr "録画を停止"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "クリップボードにコピーしました"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "写真を撮影できませんでした"
 
@@ -197,6 +318,10 @@ msgstr "ショートカットを表示"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "メインメニュー"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "設定を開く"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -226,6 +351,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "写真を撮る または 録画を開始"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "構図ガイドを表示/非表示"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "ギャラリー"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;photos;camera;webcam;snapshot;写真;カメラ;ウェブカメラ;スナップショット;"
@@ -244,6 +381,60 @@ msgstr "最後に使用したカメラの ID"
 
 msgid "An ID representing the last used camera"
 msgstr "最後に使用したカメラを表す ID"
+
+msgid "Countdown timer"
+msgstr "カウントダウンタイマー"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "写真撮影のカウントダウンの時間 (秒)"
+
+msgid "Play shutter sound"
+msgstr "シャッター音を鳴らす"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "写真を撮る時にシャッター音を再生するかどうか"
+
+msgid "Show composition guidelines"
+msgstr "構図ガイドを表示"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "カメラ使用時に構図ガイドを表示するかどうか"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "録音を有効にする"
+
+msgid "Whether to record audio when recording video"
+msgstr "録画時に音声を録音するかどうか"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "写真フォーマット"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "写真を png または jpeg で保存するかどうか"
+
+msgid "Video format"
+msgstr "動画フォーマット"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

@@ -10,12 +10,12 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::recorder::Command;
 
 use crate::devices::Devices;
 use crate::keys;
-use crate::microphones::Microphones;
 use crate::player::Player;
 use crate::recorder::Recorder;
 use crate::recorder_page::RecorderPage;
@@ -165,7 +165,6 @@ impl ObjectImpl for Window {
         self.parent_constructed();
         let window = self.obj();
         atomos_desktop_kit::motion::content(&self.main_stack);
-        crate::accessible::name_toggle(&self.menu_button);
         self.search_bar.connect_entry(&*self.search_entry);
         window.add_controller(keyed());
         self.list.connect_row_activated(glib::clone!(

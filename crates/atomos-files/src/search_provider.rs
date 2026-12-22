@@ -43,7 +43,6 @@ use atomos_journal::Priority;
 use gio::prelude::{DBusMethodCall, IconExt};
 
 use crate::browser;
-use crate::launcher;
 
 /// The interface.
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
@@ -460,7 +459,7 @@ async fn activated(application: &adw::Application, home: PathBuf, identifier: &s
     );
     match folder {
         Ok(Some((true, _))) => application.open(&[gio::File::for_path(&path)], ""),
-        Ok(Some((false, content_type))) => match launcher::activatable(&content_type) {
+        Ok(Some((false, content_type))) => match activation::for_content_type(&content_type) {
             Some((_, bus_name)) => {
                 let uris = [identifier.to_owned()];
                 if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {

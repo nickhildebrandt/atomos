@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "General"
+msgstr "Xeral"
+
+msgid "_Shutter Sound"
+msgstr "_Son de obturador"
+
+msgid "_Composition Guidelines"
+msgstr "_Guías de composición"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr "PNG"
+
+msgid "Video Recording"
+msgstr "Gravación de vídeo"
+
+msgid "_Record Audio"
+msgstr "_Gravar audio"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Cámara"
+
+msgid "Countdown"
+msgstr "Conta atrás"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -34,17 +82,54 @@ msgstr "Non foi posíbel reproducir o fluxo da cámara"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Código detectado"
+
+msgid "Contents"
+msgstr "Contidos"
+
+msgid "Copy to Clipboard"
+msgstr "Copiar ao portapapeis"
+
+msgid "Open Link"
+msgstr "Abrir ligazón"
+
 msgid "Picture Mode"
 msgstr "Modo de imaxe"
 
 msgid "Recording Mode"
 msgstr "Modo de gravación"
 
+msgid "QR Code Scanning Mode"
+msgstr "Modo de análise de código QA"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Sacar foto"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Trocar a cámara"
+
 msgid "Select Camera"
 msgstr "Seleccionar cámara"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Ningunha"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -175,6 +260,42 @@ msgstr "Comezar gravación"
 msgid "Stop Recording"
 msgstr "Deter gravación"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Copiado ao portapapeis"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Non foi posíbel sacar unha foto"
 
@@ -198,6 +319,10 @@ msgstr "Mostrar atallos"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Menú principal"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Abrir as Preferencias"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -227,6 +352,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Sacar unha foto ou Comezar gravación"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Mostrar/Ocultar as guías de composición"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galería"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "imaxe;fotos;cámara;cámara web;captura;"
@@ -245,6 +382,60 @@ msgstr "ID da última cámara usada"
 
 msgid "An ID representing the last used camera"
 msgstr "Un ID que representa a última cámara usada"
+
+msgid "Countdown timer"
+msgstr "Temporizador de conta atrás"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "A duración da conta atrás ao sacar as fotos, en segundos"
+
+msgid "Play shutter sound"
+msgstr "Reproducir son de obturador"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Indica se reproducir un son de obturador ao sacar as fotos"
+
+msgid "Show composition guidelines"
+msgstr "Mostrar as liñas de guía de composición"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Indica se mostrar as liñas de guía de composición ao usar a cámara"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Activar a gravación de audio"
+
+msgid "Whether to record audio when recording video"
+msgstr "Indica se gravar audio ao gravar vídeos"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Formato da imaxe"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Indica se gardar as imaxes como png ou jpeg"
+
+msgid "Video format"
+msgstr "Formato do vídeo"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

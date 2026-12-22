@@ -18,11 +18,17 @@
 //! and the session manager's to decide; the program sees a node either
 //! way, and reads its rotation and location where libcamera gives them.
 //!
-//! The sound of a video is the session's default microphone, reached by
-//! the `PulseAudio` protocol `PipeWire` serves, as the Sound Recorder
-//! reaches it (decision 0111): the microphone has no portal, and its
-//! source names itself to the sound server with the app's icon. A test
-//! hands the window a provider of its own and a test tone instead.
+//! The sound of a video is the microphone the preferences chose, or the
+//! session's default, reached by the `PulseAudio` protocol `PipeWire`
+//! serves, as the Sound Recorder reaches it (decision 0111): the
+//! microphone has no portal, and its source names itself to the sound
+//! server with the app's icon. The microphones a person chooses among are
+//! that protocol's sources, listed and followed by its device provider
+//! through `atomos-microphones`, the Sound Recorder's and the Camera's one
+//! reader, monitors of an output left out. The
+//! shutter's sound plays on the session's default output, as an event
+//! sound. A test hands the window providers of its own, a test tone and a
+//! sink that plays nothing instead.
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -34,18 +40,26 @@ use gstreamer::prelude::*;
 use crate::modes;
 use crate::settings::SCHEMA;
 
-/// Makes the microphone's source.
-pub type Maker = fn() -> Result<gstreamer::Element, glib::BoolError>;
+/// Makes the source of the microphone of a name, or of the session's
+/// default where it is given none.
+pub type MicrophoneMaker = fn(Option<&str>) -> Result<gstreamer::Element, glib::BoolError>;
 
-/// The provider of the cameras and the microphone a window records from,
-/// the decoders of a camera's JPEG frames, and the converters of a format
-/// GTK does not take.
+/// Makes the sink a sound plays on.
+pub type SpeakerMaker = fn() -> Result<gstreamer::Element, glib::BoolError>;
+
+/// The providers of the cameras and the microphones a window records from,
+/// where its sounds play, the decoders of a camera's JPEG frames, and the
+/// converters of a format GTK does not take.
 #[derive(Debug, Clone, Copy)]
 pub struct Devices {
     /// The factory of the device provider that lists the cameras.
     pub provider: &'static str,
     /// Makes the source of a video's sound.
-    pub microphone: Maker,
+    pub microphone: MicrophoneMaker,
+    /// The factory of the device provider that lists the microphones.
+    pub microphones: &'static str,
+    /// Makes the sink the shutter's sound plays on.
+    pub speaker: SpeakerMaker,
     /// The decoders of a JPEG camera's frames by their factories, the
     /// first `GStreamer` has taken first.
     pub jpeg_decoders: &'static [(&'static str, Unit)],
@@ -55,12 +69,14 @@ pub struct Devices {
     pub converters: &'static [(&'static [&'static str], Unit)],
 }
 
-/// The session's own: `PipeWire`'s cameras, the default microphone, and
-/// the graphics processor's decoder of JPEG and converters before the
-/// processor's.
+/// The session's own: `PipeWire`'s cameras, the sound server's
+/// microphones and its default output, and the graphics processor's
+/// decoder of JPEG and converters before the processor's.
 pub const SESSION: Devices = Devices {
     provider: "pipewiredeviceprovider",
     microphone,
+    microphones: "pulsedeviceprovider",
+    speaker,
     jpeg_decoders: &JPEG_DECODERS,
     converters: &CONVERTERS,
 };
@@ -180,20 +196,39 @@ fn properties(device: &gstreamer::Device) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The session's default microphone, named to the sound server as a
-/// production with the app's icon.
+/// The microphone the sound server names `device`, or the session's
+/// default where none is named, named to the sound server as a production
+/// with the app's icon.
 ///
 /// # Errors
 ///
 /// Where `GStreamer` has no `pulsesrc`: its plugin for the `PulseAudio`
 /// protocol is missing.
-pub fn microphone() -> Result<gstreamer::Element, glib::BoolError> {
+pub fn microphone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     let properties = gstreamer::Structure::builder("properties")
         .field("media.role", "production")
         .field("application.icon_name", SCHEMA)
         .build();
     gstreamer::ElementFactory::make("pulsesrc")
         .name("microphone")
+        .property("stream-properties", properties)
+        .property("device", device)
+        .build()
+}
+
+/// The session's default output, named to the sound server as an event
+/// sound with the app's icon: what the shutter sounds on.
+///
+/// # Errors
+///
+/// Where `GStreamer` has no `pulsesink`.
+pub fn speaker() -> Result<gstreamer::Element, glib::BoolError> {
+    let properties = gstreamer::Structure::builder("properties")
+        .field("media.role", "event")
+        .field("application.icon_name", SCHEMA)
+        .build();
+    gstreamer::ElementFactory::make("pulsesink")
+        .name("speaker")
         .property("stream-properties", properties)
         .build()
 }

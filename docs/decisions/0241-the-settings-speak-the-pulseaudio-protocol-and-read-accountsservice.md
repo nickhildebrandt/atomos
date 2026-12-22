@@ -122,6 +122,10 @@ lane lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   opened `O_NONBLOCK` through atomos-syscall and asked what was opened
   (`fstat`): a pipe swapped in between asking and opening can no longer
   hold a read.
+- **The recording apps' sources.** The Sound Recorder and the Camera list
+  microphones through `atomos-microphones`, `GStreamer`'s
+  `pulsedeviceprovider` beside the `pulsesrc` they record with, not through
+  `atomos-pulseaudio`: decision 0266 says why.
 
 ## Open
 

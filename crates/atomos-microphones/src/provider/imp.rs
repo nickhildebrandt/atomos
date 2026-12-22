@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The microphones' subclass: the sources read, the provider followed and
 //! its signal.
@@ -10,7 +10,7 @@ use glib::subclass::Signal;
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
 
-use super::Found;
+use crate::found::Found;
 
 /// The microphones' subclass.
 #[derive(Debug, Default)]
@@ -34,7 +34,7 @@ pub struct Microphones {
 
 #[glib::object_subclass]
 impl ObjectSubclass for Microphones {
-    const NAME: &'static str = "AtomosSoundRecorderMicrophones";
+    const NAME: &'static str = "AtomosMicrophones";
     type Type = super::Microphones;
 }
 

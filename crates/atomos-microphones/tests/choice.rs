@@ -1,10 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The microphone a recording captures from: the sources offered, in one
 //! order whatever order the sound server lists them in, and the chosen one
 //! captured where it is connected, the default where it is not.
 
-use atomos_sound_recorder_model::microphone::{
+use atomos_microphones::choice::{
     Capture, Listing, Source, Unavailable, capture, offered, unavailable,
 };
 use proptest::prelude::*;

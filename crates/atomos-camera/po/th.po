@@ -9,8 +9,56 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "General"
+msgstr "ทั่วไป"
+
+msgid "_Shutter Sound"
+msgstr "เ_สียงชัตเตอร์"
+
+msgid "_Composition Guidelines"
+msgstr "เส้_นช่วยจัดองค์ประกอบ"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr ""
+
+msgid "_Record Audio"
+msgstr ""
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "กล้อง"
+
+msgid "Countdown"
+msgstr "นับถอยหลัง"
 
 msgid "Main Menu"
 msgstr "เมนูหลัก"
@@ -33,17 +81,54 @@ msgstr "ไม่สามารถเล่นสตรีมจากกล้
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
+
 msgid "Picture Mode"
 msgstr "โหมดถ่ายภาพ"
 
 msgid "Recording Mode"
 msgstr "โหมดบันทึกภาพ"
 
+msgid "QR Code Scanning Mode"
+msgstr ""
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "ถ่ายภาพ"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "สลับกล้อง"
+
 msgid "Select Camera"
 msgstr "เลือกกล้อง"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "ไม่นับ"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 วินาที"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 วินาที"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -174,6 +259,42 @@ msgstr "เริ่มบันทึก"
 msgid "Stop Recording"
 msgstr "หยุดบันทึก"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "คัดลอกลงในคลิปบอร์ดแล้ว"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "ไม่สามารถถ่ายภาพได้"
 
@@ -197,6 +318,10 @@ msgstr "แสดงแป้นลัด"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "เมนูหลัก"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "เปิดหน้าปรับแต่ง"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -226,6 +351,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "ถ่ายภาพหรือเริ่มบันทึกภาพ"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "แสดง/ซ่อนเส้นช่วยจัดองค์ประกอบ"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "คลังภาพ"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "รูปภาพ;ภาพถ่าย;กล้อง;เว็บแคม;สแนปช็อต;"
@@ -244,6 +381,60 @@ msgstr "ID ของกล้องที่ใช้ล่าสุด"
 
 msgid "An ID representing the last used camera"
 msgstr "ID ที่สื่อถึงกล้องที่ใช้ล่าสุด"
+
+msgid "Countdown timer"
+msgstr "เวลานับถอยหลัง"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "ระยะเวลาของการนับถอยหลังในการถ่ายภาพ ในหน่วยวินาที"
+
+msgid "Play shutter sound"
+msgstr "เล่นเสียงชัตเตอร์"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "กำหนดว่าจะเล่นเสียงชัตเตอร์เมื่อถ่ายภาพหรือไม่"
+
+msgid "Show composition guidelines"
+msgstr "แสดงเส้นช่วยจัดองค์ประกอบ"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "กำหนดว่าจะแสดงเส้นช่วยจัดองค์ประกอบเมื่อใช้กล้องหรือไม่"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr ""
+
+msgid "Whether to record audio when recording video"
+msgstr ""
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "รูปแบบรูปภาพ"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "กำหนดว่าจะบันทึกรูปภาพเป็นรูปแบบ png หรือ jpeg"
+
+msgid "Video format"
+msgstr "รูปแบบวิดีโอ"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

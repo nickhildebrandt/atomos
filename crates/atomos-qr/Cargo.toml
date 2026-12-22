@@ -1,0 +1,21 @@
+[package]
+name = "atomos-qr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr)"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The field's axioms and the readers held to any input (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

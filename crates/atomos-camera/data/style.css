@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* From GNOME Camera's data/resources/style.css (Snapshot, main at 6a81ba8):
-   the shutter's size and the controls' dimmed frame over the viewfinder;
-   upstream draws the shutter's ring in its own snapshot, here a circular
-   button's border does it. */
+   the shutter's size, the gallery's round thumbnail and the controls'
+   dimmed frame over the viewfinder; upstream draws the shutter's ring and
+   its countdown in its own snapshot, here a circular button's border draws
+   the ring and a label over the viewfinder the countdown. */
 
 .shutterbutton {
   min-height: 64px;
@@ -32,4 +33,25 @@
    motion::FadeOut. */
 .flash {
   background-color: white;
+}
+
+/* The gallery's button: the last capture's frame, round, as upstream's
+   gallery_button.rs draws it. */
+.gallerybutton {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.gallerybutton picture {
+  border-radius: 999px;
+}
+
+/* The countdown's seconds over the viewfinder. */
+.countdown-label {
+  font-size: 64px;
+  font-weight: 800;
+  padding: 12px 36px;
+  border-radius: 999px;
 }

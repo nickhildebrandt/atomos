@@ -15,8 +15,8 @@
 //!
 //! So Files offers only an app whose desktop entry says
 //! `DBusActivatable=true`: the type's default where it is, else the first
-//! of the type's other apps that is ([`activatable`]). An app reached by
-//! no other way is not started.
+//! of the type's other apps that is ([`activation::for_content_type`]).
+//! An app reached by no other way is not started.
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
@@ -28,7 +28,7 @@ use crate::window::Window;
 /// Opens `item` in its type's app, or says why it could not.
 pub fn open(window: &Window, item: &Item) {
     let content_type = item.content_type();
-    let Some((app, bus_name)) = activatable(&content_type) else {
+    let Some((app, bus_name)) = activation::for_content_type(&content_type) else {
         let message = if gio::AppInfo::default_for_type(&content_type, false).is_some() {
             filled(messages::COULD_NOT_OPEN, &[&item.name()])
         } else {
@@ -58,15 +58,4 @@ pub fn open(window: &Window, item: &Item) {
             }
         }
     ));
-}
-
-/// The app that opens files of `content_type` by D-Bus activation, with
-/// its bus name: the type's default where its entry says
-/// [`activation::ACTIVATABLE`], else the first of the type's apps that does.
-#[must_use]
-pub fn activatable(content_type: &str) -> Option<(gio::AppInfo, String)> {
-    gio::AppInfo::default_for_type(content_type, false)
-        .into_iter()
-        .chain(gio::AppInfo::all_for_type(content_type))
-        .find_map(|app| activation::activatable(&app).map(|name| (app, name)))
 }

@@ -24,11 +24,14 @@
 pub mod application;
 pub mod devices;
 pub mod dmadrm;
+pub mod gallery;
 pub mod keys;
 pub mod messages;
 pub mod modes;
 pub mod pipeline;
 pub mod places;
 pub mod portal;
+pub mod preferences;
 pub mod settings;
+pub mod sound;
 pub mod window;

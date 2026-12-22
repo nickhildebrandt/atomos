@@ -1,0 +1,529 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Pictures and videos: the shutter, the countdown before it, the files a
+//! capture writes, the shutter's sound and the gallery the last capture
+//! opens in (upstream's `src/widgets/window.rs`, `camera.rs` and
+//! `shutter_button.rs`).
+//!
+//! The countdown defers the shutter's command (the model's
+//! [`Command::Count`]): the seconds still to go are shown over the
+//! viewfinder, the shutter pressed again cancels it, and once it elapsed
+//! the command the mode gives is given. A picture is taken in the format
+//! the person chose, a video in the video format the machine can write
+//! among the person's choice, with the chosen microphone's sound where the
+//! person records sound.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
+use atomos_camera_model::countdown::{self, Countdown};
+use atomos_camera_model::naming::{self, Kind, Moment};
+use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+
+use super::Window;
+use crate::gallery::{self, Capture};
+use crate::messages::{self, filled, translated};
+use crate::pipeline::{Happened, Pipeline};
+use crate::places;
+use crate::settings::{self, keys};
+use crate::sound::Sound;
+
+/// How often a countdown's seconds are looked at: often enough that each
+/// shows within a tenth of a second of its time.
+const COUNTDOWN_TICK: Duration = Duration::from_millis(100);
+
+impl Window {
+    /// The shutter: a countdown started or cancelled, a picture, or a
+    /// video started or stopped, by the mode, the state and the countdown
+    /// set.
+    pub fn shutter(&self) {
+        let (state, mode) = (self.state(), self.mode());
+        if state == State::Counting {
+            self.stop_counting();
+            self.happen(Event::Command(Command::Cancel));
+            return;
+        }
+        let countdown = self.countdown();
+        let counts = countdown != Countdown::Off && states::allows(state, mode, Command::Count);
+        if counts {
+            self.count(countdown);
+        } else {
+            self.give();
+        }
+    }
+
+    /// The shutter's keys, [`keys::SHUTTER`], each its own shortcut, taken
+    /// by the window before any widget sees them, as an application's keys
+    /// are, and passed on where [`Self::shutter_pressed`] does not take
+    /// them.
+    ///
+    /// [`keys::SHUTTER`]: crate::keys::SHUTTER
+    pub(super) fn shutter_keys() -> gtk::ShortcutController {
+        let controller = gtk::ShortcutController::new();
+        controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+        for &key in crate::keys::SHUTTER.keys {
+            let action = gtk::CallbackAction::new(move |widget, _| {
+                glib::Propagation::from(
+                    widget
+                        .downcast_ref::<Self>()
+                        .is_some_and(|window| window.shutter_pressed(key)),
+                )
+            });
+            controller.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(key),
+                Some(action),
+            ));
+        }
+        controller
+    }
+
+    /// The shutter's `key` pressed, one of [`keys::SHUTTER`]'s: the
+    /// shutter, where it takes a command now; whether it did, so that a key
+    /// it does not take goes on to the focused widget. A dialog's keys are
+    /// the dialog's, and a control the person moved to by the keyboard
+    /// takes Space, the key that presses it.
+    ///
+    /// [`keys::SHUTTER`]: crate::keys::SHUTTER
+    ///
+    /// A key held down repeats its press: each repetition is taken, or
+    /// passed on, as its first press was, and gives the shutter nothing
+    /// more -- a countdown just started is not cancelled, nor a recording
+    /// just started stopped -- until the key is released
+    /// ([`Self::shutter_released`]).
+    #[must_use]
+    pub fn shutter_pressed(&self, key: &'static str) -> bool {
+        let held = self.imp().held_keys.borrow().get(key).copied();
+        if let Some(taken) = held {
+            return taken;
+        }
+        let taken = self.shutter_taken(key);
+        self.imp().held_keys.borrow_mut().insert(key, taken);
+        taken
+    }
+
+    /// The shutter's key `keyval` released, or every key where the window
+    /// is no longer active, which hears no release: the next press is a
+    /// new one.
+    pub fn shutter_released(&self, keyval: Option<gtk::gdk::Key>) {
+        let mut held = self.imp().held_keys.borrow_mut();
+        match keyval.and_then(|keyval| keyval.to_lower().name()) {
+            Some(name) => held.retain(|key, _| *key != name.as_str()),
+            None => held.clear(),
+        }
+    }
+
+    /// The releases of the shutter's keys, and the window's activity, that
+    /// end a key held down: a controller named `shutter-releases`, beside
+    /// the ones GTK gives a window.
+    pub(super) fn shutter_releases(&self) -> gtk::EventControllerKey {
+        let releases = gtk::EventControllerKey::builder()
+            .name("shutter-releases")
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        releases.connect_key_released(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, keyval, _, _| window.shutter_released(Some(keyval))
+        ));
+        self.connect_is_active_notify(|window| window.shutter_released(None));
+        releases
+    }
+
+    /// The first press of the shutter's `key`: whether the shutter took it.
+    fn shutter_taken(&self, key: &str) -> bool {
+        let shutter = &*self.imp().shutter;
+        let presses = key == "space";
+        let elsewhere = gtk::prelude::GtkWindowExt::focus(self).is_some_and(|focus| {
+            focus.ancestor(adw::Dialog::static_type()).is_some()
+                || (presses
+                    && self.gets_focus_visible()
+                    && &focus != shutter.upcast_ref::<gtk::Widget>())
+        });
+        if elsewhere || !shutter.get_visible() || !shutter.is_sensitive() {
+            return false;
+        }
+        self.shutter();
+        true
+    }
+
+    /// The countdown the settings set.
+    #[must_use]
+    pub fn countdown(&self) -> Countdown {
+        Countdown::of(&self.settings().string(keys::COUNTDOWN))
+    }
+
+    /// Gives the shutter's command: a picture, or a video started or
+    /// stopped.
+    fn give(&self) {
+        let command = match (self.mode(), self.state()) {
+            (_, State::Recording) => Command::StopRecording,
+            (Mode::Video, _) => Command::StartRecording,
+            (Mode::Picture | Mode::Code, _) => Command::TakePicture,
+        };
+        let pipeline = self
+            .pipeline()
+            .filter(|_| states::allows(self.state(), self.mode(), command));
+        if let Some(pipeline) = pipeline {
+            match command {
+                Command::TakePicture => self.photograph(&pipeline),
+                Command::StartRecording => self.record(&pipeline),
+                _ => {
+                    pipeline.stop_recording();
+                    self.happen(Event::Command(Command::StopRecording));
+                }
+            }
+        }
+    }
+
+    /// Starts `countdown`: its seconds shown over the viewfinder, and the
+    /// command given once it elapsed.
+    fn count(&self, countdown: Countdown) {
+        self.happen(Event::Command(Command::Count));
+        let began = Instant::now();
+        self.counted(countdown, began);
+        let tick = glib::timeout_add_local(
+            COUNTDOWN_TICK,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || window.counted(countdown, began)
+            ),
+        );
+        self.imp().counting.replace(Some(tick));
+    }
+
+    /// Shows the seconds `countdown` begun at `began` has still to go, and
+    /// gives the shutter's command once none are left.
+    fn counted(&self, countdown: Countdown, began: Instant) -> glib::ControlFlow {
+        let left = countdown::remaining(countdown, began.elapsed());
+        self.imp().countdown_label.set_label(&left.to_string());
+        if left > 0 {
+            return glib::ControlFlow::Continue;
+        }
+        // The source ends by its own answer: it is forgotten, not removed.
+        self.imp().counting.take();
+        self.happen(Event::Elapsed);
+        self.give();
+        glib::ControlFlow::Break
+    }
+
+    /// Stops a countdown that runs, without its command.
+    pub(super) fn stop_counting(&self) {
+        if let Some(tick) = self.imp().counting.take() {
+            tick.remove();
+        }
+    }
+
+    /// Takes a picture.
+    fn photograph(&self, pipeline: &Rc<Pipeline>) {
+        let format = PictureFormat::of(&self.settings().string(keys::PICTURE_FORMAT));
+        let taken = self.captured(
+            Kind::Picture,
+            format.extension(),
+            messages::PICTURE_FAILED,
+            |path| pipeline.photograph(path, format.profile()),
+        );
+        if taken {
+            self.happen(Event::Command(Command::TakePicture));
+            self.sound_the_shutter();
+            // The flash: white, faded out by the kit (R20.6's fade out).
+            let imp = self.imp();
+            imp.flashing
+                .get_or_init(|| atomos_desktop_kit::motion::FadeOut::new(&*imp.flash))
+                .play();
+        }
+    }
+
+    /// Plays the shutter's sound, where the person keeps it on; a sound
+    /// that cannot be played is said in the journal alone.
+    fn sound_the_shutter(&self) {
+        if !self.settings().boolean(keys::SHUTTER_SOUND) {
+            return;
+        }
+        match Sound::shutter(self.devices().speaker) {
+            Ok(sound) => {
+                self.imp().sound.replace(Some(sound));
+            }
+            Err(error) => {
+                journal::failed(
+                    Priority::Warning,
+                    "the shutter's sound could not be played",
+                    &error,
+                );
+            }
+        }
+    }
+
+    /// The shutter's sound, while it plays.
+    #[must_use]
+    pub fn sounds(&self) -> bool {
+        self.imp()
+            .sound
+            .borrow()
+            .as_ref()
+            .is_some_and(Sound::is_playing)
+    }
+
+    /// Starts a capture of `kind` in a format of `extension` with `start`
+    /// on a file reserved for it: whether it started. Where it did not,
+    /// `message` is said, and the file given back. The viewfinder's frame
+    /// as it starts is kept for the gallery.
+    fn captured(
+        &self,
+        kind: Kind,
+        extension: &str,
+        message: atomos_gettext::Message,
+        start: impl FnOnce(&Path) -> Result<(), crate::pipeline::Error>,
+    ) -> bool {
+        let path = match self.reserved(kind, extension) {
+            Ok(path) => path,
+            Err(error) => {
+                self.capture_failed(message, &atomos_error::said(&error));
+                return false;
+            }
+        };
+        match start(&path) {
+            Ok(()) => {
+                let frame = self
+                    .imp()
+                    .viewfinder
+                    .paintable()
+                    .map(|paintable| paintable.current_image());
+                self.imp().thumbnail.replace(frame);
+                true
+            }
+            Err(error) => {
+                places::released(&path);
+                self.capture_failed(message, &atomos_error::said(&error));
+                false
+            }
+        }
+    }
+
+    /// Starts a video.
+    fn record(&self, pipeline: &Rc<Pipeline>) {
+        let imp = self.imp();
+        let processors = std::thread::available_parallelism().map_or(1, |processors| {
+            u32::try_from(processors.get()).unwrap_or(u32::MAX)
+        });
+        let format = VideoFormat::of(&self.settings().string(keys::VIDEO_FORMAT))
+            .usable(|encoder| gstreamer::ElementFactory::find(encoder).is_some());
+        let video = profile::video(format, pipeline.choice(), processors);
+        let devices = self.devices();
+        let sound = self.settings().boolean(keys::RECORD_SOUND);
+        // The chosen microphone where it is connected, else the default,
+        // said in a toast: a video is never lost to a microphone unplugged
+        // since it was chosen.
+        let (chosen, description) = settings::microphone(&self.settings());
+        let captured = imp.microphones.capture(&chosen);
+        if sound && captured.missing {
+            self.toast(&filled(messages::MICROPHONE_MISSING, &[&description]));
+        }
+        let device = captured.device.as_deref();
+        let started = self.captured(
+            Kind::Video,
+            format.extension(),
+            messages::VIDEO_FAILED,
+            |path| {
+                let microphone = if sound {
+                    Some((devices.microphone)(device)?)
+                } else {
+                    None
+                };
+                pipeline.record(path, microphone, &video)
+            },
+        );
+        if started {
+            self.happen(Event::Command(Command::StartRecording));
+            let tick = glib::timeout_add_seconds_local(
+                1,
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    #[upgrade_or]
+                    glib::ControlFlow::Break,
+                    move || {
+                        window.tick();
+                        glib::ControlFlow::Continue
+                    }
+                ),
+            );
+            imp.ticking.replace(Some(tick));
+            self.tick();
+        }
+    }
+
+    /// The recording's time, as upstream writes it: minutes and seconds
+    /// apart by U+2236 RATIO.
+    fn tick(&self) {
+        let seconds = self
+            .pipeline()
+            .and_then(|pipeline| pipeline.recorded())
+            .map_or(0, gstreamer::ClockTime::seconds);
+        self.imp().recording_label.set_label(&format!(
+            "{}\u{2236}{:02}",
+            seconds / 60,
+            seconds % 60
+        ));
+    }
+
+    /// A new file of `kind` in a format of `extension` in its directory,
+    /// named by the time now.
+    fn reserved(&self, kind: Kind, extension: &str) -> Result<PathBuf, Unreserved> {
+        let template = translated(kind.message());
+        let stamp = naming::stamp(&now().map_err(Unreserved::Clock)?);
+        self.imp()
+            .places
+            .borrow()
+            .reserved(kind, extension, &template, &stamp)
+            .map_err(Unreserved::Places)
+    }
+
+    /// A capture that failed: said to the journal and to the person.
+    pub(super) fn capture_failed(&self, message: atomos_gettext::Message, why: &str) {
+        journal::say(Priority::Error, &format!("{}: {why}", message.identifier));
+        self.toast(&translated(message));
+    }
+
+    /// Says `words` to the person, in a toast.
+    pub(super) fn toast(&self, words: &str) {
+        // Plain text: a microphone's description is not markup.
+        let toast = adw::Toast::builder().title(words).use_markup(false).build();
+        self.imp().toasts.add_toast(toast);
+    }
+
+    /// What the pipeline says.
+    pub(super) fn pipeline_happened(&self, happened: Happened) {
+        match happened {
+            Happened::Photographed(capture) | Happened::Recorded(capture) => {
+                self.written(capture);
+                self.happen(Event::Written);
+            }
+            Happened::Unphotographed(path, error) => {
+                places::discarded(&path);
+                self.capture_failed(messages::PICTURE_FAILED, &atomos_error::said(&error));
+                self.happen(Event::Written);
+            }
+            Happened::Unrecorded(path, error) => {
+                places::released(&path);
+                self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
+                self.happen(Event::Written);
+            }
+            Happened::Code(payload) => self.code_read(&payload),
+            Happened::Undecoded(error) if self.decoded_again(&error) => return,
+            Happened::Failed(error) | Happened::Undecoded(error) => {
+                journal::failed(Priority::Error, "the camera's stream failed", &error);
+                self.imp().failed_page.set_description(None);
+                self.imp().failed.replace(self.current());
+                self.stop_camera();
+                self.happen(Event::Failure);
+            }
+        }
+        if self.imp().closing.get()
+            && self
+                .pipeline()
+                .is_none_or(|pipeline| !pipeline.is_recording())
+        {
+            self.close();
+        }
+    }
+
+    /// `capture` is written: the gallery's from now on, shown by the frame
+    /// it began with.
+    fn written(&self, capture: Capture) {
+        let frame = self.imp().thumbnail.take();
+        self.show_gallery(capture, frame);
+    }
+
+    /// The gallery at the window's start: the newest capture of the
+    /// person's folders, shown by its kind's icon.
+    pub(super) fn found_gallery(&self) {
+        let newest = gallery::newest(&self.imp().places.borrow());
+        if let Some(capture) = newest {
+            self.show_gallery(capture, None);
+        }
+    }
+
+    /// Makes `capture` the gallery's, shown by `frame`, or by its kind's
+    /// icon where there is none.
+    fn show_gallery(&self, capture: Capture, frame: Option<gtk::gdk::Paintable>) {
+        let imp = self.imp();
+        let shown = frame.or_else(|| {
+            let display = gtk::prelude::WidgetExt::display(self);
+            let icon = gtk::IconTheme::for_display(&display).lookup_icon(
+                capture.icon(),
+                &[],
+                48,
+                self.scale_factor(),
+                gtk::TextDirection::None,
+                gtk::IconLookupFlags::empty(),
+            );
+            Some(icon.upcast())
+        });
+        imp.gallery_picture.set_paintable(shown.as_ref());
+        imp.gallery_button.set_visible(true);
+        imp.gallery.replace(Some(capture));
+        self.shown();
+    }
+
+    /// The capture the gallery opens.
+    #[must_use]
+    pub fn gallery(&self) -> Option<Capture> {
+        self.imp().gallery.borrow().clone()
+    }
+
+    /// Opens the gallery's capture in its type's app, or says why it could
+    /// not.
+    pub(super) fn open_gallery(&self) {
+        let Some(capture) = self.gallery() else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                if let Err(error) = gallery::open(&window, &capture).await {
+                    journal::failed(
+                        Priority::Error,
+                        "the last capture could not be opened",
+                        &error,
+                    );
+                    window.toast(&translated(messages::GALLERY_FAILED));
+                }
+            }
+        ));
+    }
+}
+
+/// Why no file could be reserved for a capture.
+#[derive(Debug, thiserror::Error)]
+enum Unreserved {
+    /// The local time could not be read, which names the file.
+    #[error("the local time could not be read")]
+    Clock(#[source] glib::BoolError),
+    /// The file or its directory could not be made.
+    #[error("the capture's file could not be made")]
+    Places(#[source] places::Error),
+}
+
+/// The local time now, as the model names files by it.
+fn now() -> Result<Moment, glib::BoolError> {
+    let now = glib::DateTime::now_local()?;
+    Ok(Moment {
+        year: now.year(),
+        month: u8::try_from(now.month()).unwrap_or(1),
+        day: u8::try_from(now.day_of_month()).unwrap_or(1),
+        hour: u8::try_from(now.hour()).unwrap_or(0),
+        minute: u8::try_from(now.minute()).unwrap_or(0),
+        second: u8::try_from(now.second()).unwrap_or(0),
+        microsecond: u32::try_from(now.microsecond()).unwrap_or(0),
+    })
+}

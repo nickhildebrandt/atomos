@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3);\n"
 
+msgid "General"
+msgstr "כללי"
+
+msgid "_Shutter Sound"
+msgstr "צליל _צמצם"
+
+msgid "_Composition Guidelines"
+msgstr "הנחיות _קומפוזיציה"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "צילום סרט"
+
+msgid "_Record Audio"
+msgstr "_הקלטה שמע"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "מצלמה"
+
+msgid "Countdown"
+msgstr "ספירה לאחור"
 
 msgid "Main Menu"
 msgstr "תפריט ראשי"
@@ -34,17 +82,54 @@ msgstr "לא ניתן לקבל תזרים תמונות מהמצלמה"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "קוד זוהה"
+
+msgid "Contents"
+msgstr "תוכן"
+
+msgid "Copy to Clipboard"
+msgstr "העתקה ללוח הגזירים"
+
+msgid "Open Link"
+msgstr "פתיחת הקישור"
+
 msgid "Picture Mode"
 msgstr "מצב תמונה"
 
 msgid "Recording Mode"
 msgstr "מצב הקלטה"
 
+msgid "QR Code Scanning Mode"
+msgstr "מצב סריקת קוד QR"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "צילום תמונה"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "החלפת מצלמה"
+
 msgid "Select Camera"
 msgstr "בחירת מצלמה"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "ללא"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 שנ׳"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 שנ׳"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -185,6 +270,42 @@ msgstr "התחלת הקלטה"
 msgid "Stop Recording"
 msgstr "עצירת הקלטה"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "הועתקה ללוח הגזירים"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "לא ניתן לצלם תמונה"
 
@@ -208,6 +329,10 @@ msgstr "הצגת צירופי מקשים"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "תפריט ראשי"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "פתיחת העדפות"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -237,6 +362,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "צילום תמונה והתחלת הקלטה"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "הצגת/הסתרת הנחיות קומפוזיציה"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "גלריה"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "תמונה;תמונות;תצלום;צילום;מצלמה;מצלמות;מצלמת רשת;מצלמת אינטרנט;לכידה;"
@@ -255,6 +392,60 @@ msgstr "מזהה המצלמה האחרונה בשימוש"
 
 msgid "An ID representing the last used camera"
 msgstr "מזהה שמייצג את המצלמה האחרונה שנעשה בה שימוש"
+
+msgid "Countdown timer"
+msgstr "סופר זמן לאחור"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "משך הספירה לאחור לצילום תמונות בשניות"
+
+msgid "Play shutter sound"
+msgstr "השמעת צליל צמצם"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "האם להשמיע צליל צמצם בעת צילום תמונות"
+
+msgid "Show composition guidelines"
+msgstr "הצגת הנחיות קומפוזיציה"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "האם להציג הנחיות קומפוזיציה בעת שימוש במצלמה"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "לאפשר הקלטה שמע"
+
+msgid "Whether to record audio when recording video"
+msgstr "האם להקליט שמע בזמן צילום סרטונים"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "תצורת תמונות"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "האם לשמור תמונות כ־png או jpeg"
+
+msgid "Video format"
+msgstr "תצורת סרטונים"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

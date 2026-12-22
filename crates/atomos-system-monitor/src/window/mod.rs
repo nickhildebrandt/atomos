@@ -164,7 +164,6 @@ impl Window {
     /// actions' enabled state, both following the page and the selection.
     fn build(&self) {
         let imp = self.imp();
-        atomos_desktop_kit::accessible::name_toggle(&imp.menu_button);
         imp.stack.connect_visible_child_name_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,

@@ -1,0 +1,27 @@
+[package]
+name = "atomos-microphones"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default"
+
+[dependencies]
+# The journal a provider that cannot start is said in, as every app of the
+# desktop says its failures.
+atomos-desktop-kit = { workspace = true }
+atomos-journal = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gstreamer = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -20,8 +20,9 @@ Files under another licence than the crate's:
 - `data/de.ts13.atomos.Camera.metainfo.xml.in`: CC0-1.0, as upstream's
   `<metadata_license>` declares (`LICENSES/CC0-1.0.txt`).
 
-The two app icons carry no licence of their own in upstream's tree and are
-therefore taken under upstream's GPL-3.0-or-later, as the rest.
+The two app icons, the three action icons and the shutter's sound carry no
+licence of their own in upstream's tree and are therefore taken under
+upstream's GPL-3.0-or-later, as the rest.
 
 ## Authors
 
@@ -38,18 +39,29 @@ carry a notice say.
   `src/widgets/camera_controls.rs`, `src/widgets/shutter_button.rs`),
   Aperture's device provider and viewfinder (`aperture/src/device_provider.rs`,
   `aperture/src/viewfinder.rs`, `aperture/src/camera.rs`) and the portal's
-  use (`src/widgets/window.rs`, through `ashpd`), ported to Rust in `src/`
+  use (`src/widgets/window.rs`, through `ashpd`), the countdown, the
+  gallery's button, the composition guidelines, the code's sheet, the
+  camera menu and the preferences (`src/widgets/camera_controls.rs`,
+  `gallery_button.rs`, `guidelines_bin.rs`, `qr_bottom_sheet.rs`,
+  `camera_row.rs`, `preferences_window.rs`) and Aperture's code detector
+  (`aperture/src/code_detector.rs`), ported to Rust in `src/`
   on a pipeline of the port's own in place of `camerabin`; what decides
   without `GStreamer`, GIO or GTK in the sibling crate `atomos-camera-model`,
   which carries its own `ATTRIBUTION.md`.
-- **Interface definitions**: `data/resources/ui/window.ui`, `camera.ui` and
-  `camera_controls.ui`, rewritten as `data/ui/window.ui`, in their words;
+- **Interface definitions**: `data/resources/ui/window.ui`, `camera.ui`,
+  `camera_controls.ui` and `qr_bottom_sheet.ui`, rewritten as
+  `data/ui/window.ui`, and `preferences_window.ui` as
+  `data/ui/preferences.ui`, in their words;
   the shortcuts window's titles, as the kit's shortcuts dialog shows them.
 - **Assets**: the stylesheet's rules the port's widgets use,
   `data/style.css`; the app icons `org.gnome.Snapshot.svg` and
-  `org.gnome.Snapshot-symbolic.svg`, renamed for the port's application ID,
-  under `data/icons/`.
-- **Data**: the settings schema (its capture mode and last camera; the
+  `org.gnome.Snapshot-symbolic.svg` and the action icons
+  `camera-timer-symbolic.svg`, `qr-code-symbolic.svg` and
+  `external-link-symbolic.svg`, renamed for the
+  port's application ID, under `data/icons/`; the shutter's sound
+  `data/sounds/camera-shutter.wav`, unchanged.
+- **Data**: the settings schema (its capture mode, last camera, countdown,
+  shutter sound, guidelines, audio recording and picture format; the
   window's size and maximised state are the kit's keys), the desktop entry
   and the AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po`, whose messages this crate's `po/`
@@ -57,9 +69,11 @@ carry a notice say.
 
 ## What was left out, and what waits
 
-- The gallery, the countdown, the shutter sound, the composition
-  guidelines, the code detection and the preferences, with their widgets,
-  icons and keys: the Camera's second slice (roadmap M22.91).
+- The gallery's own viewer (`gallery*.rs`, `video_player.rs`,
+  `sliding_view.rs`) and glycin: the Image Viewer and the Video Player of
+  the atomos Desktop open a capture (decision 0266).
+- `rqrr` through upstream's code detector: the port reads codes with
+  `atomos-qr`, adopted from `rqrr` (decision 0265).
 - The development profile, its icon (`org.gnome.Snapshot.Devel.svg`) and
   its style class.
 - H.264 in MP4 and hardware encoding: a project that takes nothing

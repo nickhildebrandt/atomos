@@ -10,6 +10,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::messages::{self, translated};
@@ -17,7 +18,6 @@ use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::recorder_page::RecorderPage;
 use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
-use atomos_sound_recorder_model::microphone::Unavailable;
 
 use super::{
     MICROPHONE, Plugged, act, asked, drawn_and_named, fresh_settings, golden, names, no_source,

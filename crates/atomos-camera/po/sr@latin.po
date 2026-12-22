@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=n==1? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
 
+msgid "General"
+msgstr "Opšte"
+
+msgid "_Shutter Sound"
+msgstr "Zvuk š_kljocanja"
+
+msgid "_Composition Guidelines"
+msgstr "Vođice sla_ganja"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Snimanje videa"
+
+msgid "_Record Audio"
+msgstr "S_nimi zvuk"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamera"
+
+msgid "Countdown"
+msgstr "Odbrojavanje"
 
 msgid "Main Menu"
 msgstr "Glavni meni"
@@ -34,17 +82,54 @@ msgstr "Ne mogu pustiti tok sa kamere"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Kod je otkriven"
+
+msgid "Contents"
+msgstr "Sadržaj"
+
+msgid "Copy to Clipboard"
+msgstr "Kopirano u klipbord"
+
+msgid "Open Link"
+msgstr "Otvori link"
+
 msgid "Picture Mode"
 msgstr "Režim slike"
 
 msgid "Recording Mode"
 msgstr "Režim snimanja"
 
+msgid "QR Code Scanning Mode"
+msgstr "Režim skeniranja kju-ar koda"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Uhvati sliku"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Promeni kameru"
+
 msgid "Select Camera"
 msgstr "Izaberi kameru"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Ništa"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -186,6 +271,42 @@ msgstr "Započni snimanje"
 msgid "Stop Recording"
 msgstr "Zaustavi snimanje"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Kopirano u ostavu"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Nisam mogao napraviti sliku"
 
@@ -209,6 +330,10 @@ msgstr "Prikaz prečica"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni meni"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Otvori postavke"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -238,6 +363,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Napravi sliku ili započni snimanje"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Promeni stanje prikaza vođica slaganja"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galerija"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;photos;camera;webcam;snapshot;slika;fotografije;kamera;vebkam;snepšot;slika;fotografije;kamera;vebkam;snepsot;"
@@ -256,6 +393,60 @@ msgstr "IB poslednje korišćene kamere"
 
 msgid "An ID representing the last used camera"
 msgstr "IB koji predstavlja poslednje korišćenu kameru"
+
+msgid "Countdown timer"
+msgstr "Tajmer"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Trajanje tajmera za fotografisanje, u sekundama"
+
+msgid "Play shutter sound"
+msgstr "Pusti zvuk škljocanja"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Da li treba pustiti zvuk škljocanja tokom fotografisanja"
+
+msgid "Show composition guidelines"
+msgstr "Prikaži vođice slaganja"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Da li treba prikazati vođice slaganja prilikom korišćenja kamere"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Omogući snimanje zvuka"
+
+msgid "Whether to record audio when recording video"
+msgstr "Da li treba snimati zvuk tokom snimanja videa"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Vrsta slike"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Da li treba čuvati slike kao png ili jpeg"
+
+msgid "Video format"
+msgstr "Vrsta videa"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

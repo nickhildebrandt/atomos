@@ -39,9 +39,16 @@ ports carry no copyright line of their own.
   settings, the video profiles) -> `orientation` and `profile`.
 - `src/utils.rs` (`picture_file_name`, `video_file_name`, `DATE_FORMAT`) ->
   `naming`, and its two messages -> `text`.
-- `src/enums.rs` (`CaptureMode`) -> `capture::Mode`.
+- `src/enums.rs` (`CaptureMode`, `PictureFormat`) -> `capture::Mode`
+  (with the code mode) and `profile::PictureFormat`.
+- `src/widgets/camera_controls.rs` and `shutter_button.rs` (the countdown)
+  -> `countdown` and `capture::State::Counting`.
+- `src/widgets/qr_bottom_sheet.rs` (whether a code is a link) -> `code`.
 
 New in the port, with no upstream counterpart: the correction of a
 sensor's mounting by libcamera's rotation (`orientation`; upstream issue
 #364), the states of capture and the commands each allows (`capture`), and
-VP9 as the video's codec (`profile`; the rulebook, R22.20).
+VP9 as the video's codec and AV1 as its alternative (`profile`; the
+rulebook, R22.20; measurement 0185), the camera's sizes and rates offered
+for a choice and a choice held where still offered (`mode`), and the
+viewfinder's mirror as a setting (`orientation`).

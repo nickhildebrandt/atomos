@@ -50,7 +50,7 @@ the recording, the playback, the durations and the waveforms.
 | Upstream file (lines) | What it holds | Rust target |
 |---|---|---|
 | `src/main.ts` (34) | `main()` | app `main.rs` |
-| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `microphones/` (the session's sources), `meter.rs` (a microphone's level), `preferences/`; model `microphone.rs`, `location.rs` |
+| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs`; the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
 | `src/window.ts` (254) | the window: empty, list or recorder page; the delete toasts and their undo; closing | app `window/`; model `deletions.rs` |
 | `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline), model `profile.rs`, `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
 | `src/recorderWidget.ts` (211) | the recorder page: time, waveform, the `recorder.*` actions, the delete question | app `recorder_page/`, `window/` (the question) |
@@ -58,7 +58,7 @@ the recording, the playback, the durations and the waveforms.
 | `src/recordingList.ts` (117) | the `Gio.ListStore` of recordings: enumeration, directory monitor, sorted insert | app `recording_list.rs`; model `listing.rs` |
 | `src/recordingListWidget.ts` (182) | the list box, the player's state into the rows, expanding a row, seeking | app `window/` (the list box), `player/` (`playbin3`); model `playback.rs` |
 | `src/row.ts` (340) | one row: name, date, duration, waveform, the `recording.*` actions, rename and export | app `row/`; model `naming.rs` (a name's check) |
-| `src/waveform.ts` (237) | a `GtkDrawingArea` drawing peaks with Cairo; dragging to seek | app `waveform/`, `accessible.rs`; model `waveform.rs` (geometry) |
+| `src/waveform.ts` (237) | a `GtkDrawingArea` drawing peaks with Cairo; dragging to seek | app `waveform/` (the menu buttons' toggles named by the kit's `accessible`); model `waveform.rs` (geometry) |
 | `src/utils.ts` (73) | `formatTime`, `displayDateTime` | model `clock.rs`, `age.rs` |
 | `data/ui/*.ui` (4) | the window, the recorder page, the row, the help overlay | app `data/ui/window.ui`, `recorder_page.ui`, `row.ui`; the help overlay becomes the kit's shortcuts dialog, `keys.rs` its table |
 | `data/style.css` (29) | the time label, the paused blink, large buttons | app `data/style.css` |
@@ -269,11 +269,11 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    connected"; "No sound service is running, so no microphone can be
    found"); a microphone plugged in enables it at once, and a sound
    service that refused is asked again every two seconds
-   (`microphones::RETRY`, the session's `RestartSec`), so one that starts
+   (`atomos_microphones::RETRY`, the session's `RestartSec`), so one that starts
    late -- after the app, or restarted -- enables Record as soon as it
    answers; a provider that is not installed is not asked again. Before the
    provider has listed, Record stays enabled, as nothing says there is no
-   microphone (`microphone::unavailable`). A visible change, made on the
+   microphone (`atomos_microphones::choice::unavailable`). A visible change, made on the
    coordinator's brief of 2026-12-21 (the live demonstration's defect 6).
 4. **F** The directories are made once at start-up, and the error
    `EXISTS` is ignored, so a recordings directory that is a dangling link

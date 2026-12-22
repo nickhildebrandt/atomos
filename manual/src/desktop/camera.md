@@ -21,36 +21,102 @@ soon as you plug one in.
 
 ## Take a picture
 
-The window shows what the camera sees. A camera facing you is shown as a
-mirror shows you; the picture taken is not mirrored, as others see you.
-Choose the picture mode with the camera button at the bottom left, or
-press P, and take a picture with the round button in the middle, or T.
-The window flashes, and the picture is saved in the folder **Camera** of
-your pictures folder, usually `~/Pictures/Camera`, as a JPEG file named
-after the moment it was taken, such as `Photo from 2026-12-21
-09-05-59.123456.jpeg`. A picture never replaces another file.
+The window shows what the camera sees. Choose the picture mode with the
+camera button at the bottom, or press P, and take a picture with the round
+button in the middle, T or Space. The window flashes, the shutter sounds,
+and the picture is saved in the folder **Camera** of your pictures folder,
+usually `~/Pictures/Camera`, as a file named after the moment it was taken,
+such as `Photo from 2026-12-21 09-05-59.123456.jpeg`. A picture never
+replaces another file.
+
+Pictures are JPEG files, small and read everywhere; PNG, which loses
+nothing of the picture but takes several times the space, can be chosen in
+the preferences.
+
+## Countdown
+
+The timer button at the top left sets a countdown of 3 or 10 seconds
+before a picture is taken or a video starts, time to step into the
+picture. The seconds left show over the picture; press the round button
+again to cancel. While it counts, the camera and the mode stay as they
+are, so that what is taken is what you framed.
 
 ## Record a video
 
-Choose the video mode with the second button at the bottom left, or press
-R, and start the recording with the round button, or T. The time recorded
-shows over the picture, and the round button becomes a stop button; press
-it, or T, to stop. The video is saved in the folder **Camera** of your
-videos folder, usually `~/Videos/Camera`, with the sound of the system's
-default microphone. Videos are WebM files of VP9 video and Opus sound,
-formats free of patent fees that every common player plays; the file's
+Choose the video mode with the second button at the bottom, or press R,
+and start the recording with the round button, T or Space. The time
+recorded shows over the picture, and the round button becomes a stop
+button; press it again to stop. The video is saved in the folder
+**Camera** of your videos folder, usually `~/Videos/Camera`. The file's
 name is also the video's title.
 
+Videos are WebM files of VP9 video and Opus sound, formats free of patent
+fees that every common player plays. Where the system has an AV1 encoder,
+AV1 can be chosen in the preferences; it is newer, but on a computer's
+processor it costs two to two and a half times the work of VP9 for no
+smaller file, so VP9 is the default. H.264 is not offered: it is subject
+to patent fees.
+
+The sound comes from the system's default microphone, or the one chosen in
+the preferences; turn **Record Audio** off there for videos without sound.
+Where the chosen microphone is not connected when a video starts, the video
+records from the default microphone instead, and a note at the bottom of
+the window says so.
+
 Closing the window while a video records ends the recording first and keeps
-the video.
+the video. While a video records, the computer does not go to sleep and
+the session does not end; while the camera shows, the screen stays on.
+
+While the window is minimised or hidden, the camera is turned off, its
+light goes out and no code is read; it is turned on again when the window
+returns. A countdown is cancelled then; a video being recorded goes on
+until you stop it. Holding T or Space down presses the shutter once.
 
 ## Switch cameras
 
-Where more than one camera is connected, the button at the bottom right
-shows the next one. Camera opens the camera you used last the next time it
-starts; the first time, it opens the camera facing you. A camera that is
-mounted turned, as some convertible devices' are, is shown and recorded
-upright.
+Where two cameras are connected, the button at the bottom right shows the
+other one; where there are more, a menu beside it names them all. Camera
+opens the camera you used last the next time it starts; the first time, it
+opens the camera facing you. A camera that is mounted turned, as some
+convertible devices' are, is shown and recorded upright.
+
+## Scan a QR code
+
+Choose the third mode at the bottom, the QR code. Hold a code in front of
+the camera: once it is read, a panel shows what it says. The copy button
+beside it copies it as it is, such as the details of a Wi-Fi network. The
+button that opens a link is offered only for a web address (`http` or
+`https`), and opens it in your browser only when you press it: nothing a code says is
+ever opened by itself, since anyone can print a code. A web address with
+letters outside plain English is offered to copy only, since such letters
+can imitate another site's name; characters that would hide or reorder the
+text are shown as a replacement mark.
+
+## The last capture
+
+The small picture at the bottom left is the last picture or video taken.
+Pressing it, or Ctrl+G, hands it to the app the system opens its kind of
+file with. The atomos Desktop's Image Viewer and Video Player are not
+there yet, and no other app opens a file this way yet, so for now the
+window says that the capture could not be opened; your pictures and videos
+are in the **Camera** folders of your pictures and videos folders.
+
+## Preferences
+
+Open the preferences from the main menu, or with Ctrl+,.
+
+- **Shutter Sound**: the sound of a picture taken.
+- **Composition Guidelines**, or C: lines that divide the picture into
+  thirds, to place what matters where the lines cross.
+- **Mirror Viewfinder**: a camera facing you is shown as a mirror shows
+  you, which makes moving in front of it natural. Pictures and videos are
+  always saved as the camera sees, as others see you.
+- **Resolution** and **Frame Rate**: what the camera offers, remembered for
+  each camera. **Automatic** chooses the largest picture the camera
+  delivers smoothly. A choice the camera no longer offers falls back to
+  Automatic.
+- **Picture Format**, **Record Audio**, **Microphone** and **Video
+  Format**: as described in the preceding sections.
 
 ## How the picture reaches the screen
 
@@ -102,9 +168,12 @@ so; then no program can use the camera.
 
 | Key | Does |
 |---|---|
-| T | Take a picture, or start or stop a video |
+| T or Space | Take a picture, or start or stop a video; after you moved to a button with Tab, Space presses that button |
 | P | The picture mode |
 | R | The video mode |
+| C | Show or hide the composition guidelines |
+| Ctrl+G | Open the last capture |
+| Ctrl+, | The preferences |
 | F10 | The main menu |
 | Ctrl+? | The keyboard shortcuts |
 | F1 | This page |
@@ -113,10 +182,8 @@ so; then no program can use the camera.
 
 ## What is not there yet
 
-The gallery of the pictures and videos taken, the countdown, the shutter
-sound, the composition guidelines, scanning codes and the preferences come
-in a later version. Until then, open the pictures and videos with Files.
-
 The top bar does not yet show that a camera is in use. That is the
 system's to show, not the program's, from the cameras' streams
-themselves, so that no program can use a camera unnoticed.
+themselves, so that no program can use a camera unnoticed. Camera asks
+for the camera through the system's portal; asking for the microphone the
+same way comes with the system's common permissions.

@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "General"
+msgstr "Общие"
+
+msgid "_Shutter Sound"
+msgstr "Звук _затвора"
+
+msgid "_Composition Guidelines"
+msgstr "Рекомендации по _композиции"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr "PNG"
+
+msgid "Video Recording"
+msgstr "Запись видео"
+
+msgid "_Record Audio"
+msgstr "З_аписывать звук"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Камера"
+
+msgid "Countdown"
+msgstr "Обратный отсчет"
 
 msgid "Main Menu"
 msgstr "Главное меню"
@@ -34,17 +82,54 @@ msgstr "Не удалось воспроизвести потоковые дан
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Обнаружен код"
+
+msgid "Contents"
+msgstr "Содержимое"
+
+msgid "Copy to Clipboard"
+msgstr "Копировать в буфер обмена"
+
+msgid "Open Link"
+msgstr "Открыть ссылку"
+
 msgid "Picture Mode"
 msgstr "Режим фотосъемки"
 
 msgid "Recording Mode"
 msgstr "Режим видеозаписи"
 
+msgid "QR Code Scanning Mode"
+msgstr "Режим сканирования QR-кода"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Сделать снимок"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Переключить камеру"
+
 msgid "Select Camera"
 msgstr "Выбрать камеру"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Нет"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3с"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10с"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -179,6 +264,42 @@ msgstr "Начать запись"
 msgid "Stop Recording"
 msgstr "Остановить запись"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Скопировано в буфер обмена"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Не удалось сделать снимок"
 
@@ -202,6 +323,10 @@ msgstr "Показать комбинации клавиш"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Главное меню"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Открыть параметры"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -231,6 +356,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Сделать снимок или начать запись"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Показать/Скрыть рекомендации по композиции"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Галерея"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "изображение;фото;камера;веб-камера;picture;photos;camera;webcam;snapshot;"
@@ -249,6 +386,60 @@ msgstr "Идентификатор последней использованно
 
 msgid "An ID representing the last used camera"
 msgstr "Идентификатор, представляющий последнюю использованную камеру"
+
+msgid "Countdown timer"
+msgstr "Таймер обратного отсчета"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Продолжительность обратного отсчета для съемки фото, в секундах"
+
+msgid "Play shutter sound"
+msgstr "Воспроизводить звук затвора"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Должен ли воспроизводиться звук затвора при съемке фото"
+
+msgid "Show composition guidelines"
+msgstr "Показывать рекомендации по композиции"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Показывать ли рекомендации по композиции при использовании камеры"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Включить запись звука"
+
+msgid "Whether to record audio when recording video"
+msgstr "Записывать ли звук при записи видео"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Формат изображения"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Сохранять ли изображения в формате png или jpeg"
+
+msgid "Video format"
+msgstr "Формат видео"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

@@ -162,7 +162,6 @@ impl Window {
     /// the keys.
     fn made(&self) {
         let imp = self.imp();
-        name_toggle(&imp.primary_menu);
         self.fill_picker();
         self.follow_tabs();
         actions::add(self);
@@ -923,18 +922,5 @@ fn titled(tab_view: &adw::TabView, page: &adw::TabPage) {
 fn written(result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
         journal::failed(Priority::Warning, "a setting could not be written", &error);
-    }
-}
-
-/// Names a menu button's inner toggle button, the one the focus reaches,
-/// by the menu button's tooltip: GTK names the menu button alone, and an
-/// icon names nothing.
-fn name_toggle(button: &gtk::MenuButton) {
-    let name = button.tooltip_text().unwrap_or_default();
-    // The menu button's one child is its toggle button.
-    let mut child = button.first_child();
-    while let Some(toggle) = child {
-        toggle.update_property(&[gtk::accessible::Property::Label(&name)]);
-        child = toggle.next_sibling();
     }
 }

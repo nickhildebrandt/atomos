@@ -9,8 +9,56 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "General"
+msgstr "Pangkalahatan"
+
+msgid "_Shutter Sound"
+msgstr "Tunog ng _Shutter"
+
+msgid "_Composition Guidelines"
+msgstr "_Guideline sa Komposisyon"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr ""
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Pagrekord ng Video"
+
+msgid "_Record Audio"
+msgstr ""
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Kamera"
+
+msgid "Countdown"
+msgstr "Countdown"
 
 msgid "Main Menu"
 msgstr "Pangunahing Menu"
@@ -33,17 +81,54 @@ msgstr ""
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
+
 msgid "Picture Mode"
 msgstr "Mode Panlarawan"
 
 msgid "Recording Mode"
 msgstr "Mode Pangrekord"
 
+msgid "QR Code Scanning Mode"
+msgstr "Mode Pang-scan ng QR Code"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Kumuha ng Larawan"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Lumipat ng Kamera"
+
 msgid "Select Camera"
 msgstr "Pumili ng Kamera"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Wala"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -174,6 +259,42 @@ msgstr ""
 msgid "Stop Recording"
 msgstr ""
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr ""
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr ""
 
@@ -196,6 +317,10 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Main Menu"
+msgstr ""
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -226,6 +351,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;photos;camera;webcam;snapshot;larawan;litrato;kamera;"
@@ -244,6 +381,60 @@ msgstr "ID ng Huling Ginamit na Kamera"
 
 msgid "An ID representing the last used camera"
 msgstr "ID na tumutukoy sa huling ginamit na kamera"
+
+msgid "Countdown timer"
+msgstr "Timer pang-countdown"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Tagal ng countdown sa pagkuha ng mga larawan, sa segundo"
+
+msgid "Play shutter sound"
+msgstr "Magpatunog ng shutter"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Kung magpe-play ba ng tunog ng shutter kapag kumukuha ng larawan"
+
+msgid "Show composition guidelines"
+msgstr "Magpakita ng guidline sa komposisyon"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Kung magpapakita ba ng guideline sa komposisyon habang gumagamit ng kamera"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Magrekord ng tunog"
+
+msgid "Whether to record audio when recording video"
+msgstr "Kung magrerekord ba ng tunog habang nagvi-video"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Format ng larawan"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Kung ise-save ba bilang png o jpeg ang mga larawan"
+
+msgid "Video format"
+msgstr "Format ng video"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

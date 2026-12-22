@@ -28,13 +28,13 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::profile::Profile;
 use atomos_sound_recorder_model::text::Text;
 
 use crate::devices::Devices;
 use crate::messages::{self, translated};
 use crate::meter::{self, Meter};
-use crate::microphones::Microphones;
 use crate::settings::{self, keys};
 use crate::window::Window;
 

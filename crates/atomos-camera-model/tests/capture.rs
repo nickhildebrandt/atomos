@@ -1,34 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The capture's states: the table of commands each allows, the moves
-//! each event makes, and what holds over any sequence of events.
+//! each event makes, the countdown and the code mode, and what holds over
+//! any sequence of events.
 
 use atomos_camera_model::capture::{Command, Event, Mode, State, after, allows};
 use proptest::prelude::*;
 
 #[test]
 fn every_state_allows_the_commands_of_its_row() {
-    // The module's table: picture, start, stop, switch, mode.
-    let rows: [(State, [bool; 5]); 9] = [
-        (State::Asking, [false, false, false, false, false]),
-        (State::Refused, [false, false, false, false, false]),
-        (State::Absent, [false, false, false, false, true]),
-        (State::Opening, [false, false, false, true, true]),
-        (State::Viewing, [true, true, false, true, true]),
-        (State::Photographing, [false, false, false, false, false]),
-        (State::Recording, [false, false, true, false, false]),
-        (State::Finishing, [false, false, false, false, false]),
-        (State::Failed, [false, false, false, true, true]),
+    // The module's table: picture, start, stop, switch, mode, count,
+    // cancel.
+    let rows: [(State, [bool; 7]); 10] = [
+        (State::Asking, [false; 7]),
+        (State::Refused, [false; 7]),
+        (
+            State::Absent,
+            [false, false, false, false, true, false, false],
+        ),
+        (
+            State::Opening,
+            [false, false, false, true, true, false, false],
+        ),
+        (State::Viewing, [true, true, false, true, true, true, false]),
+        (
+            State::Counting,
+            [false, false, false, false, false, false, true],
+        ),
+        (State::Photographing, [false; 7]),
+        (
+            State::Recording,
+            [false, false, true, false, false, false, false],
+        ),
+        (State::Finishing, [false; 7]),
+        (
+            State::Failed,
+            [false, false, false, true, true, false, false],
+        ),
     ];
     assert_eq!(rows.map(|(state, _)| state), State::ALL);
     for (state, allowed) in rows {
         for (command, expected) in Command::ALL.into_iter().zip(allowed) {
-            // A picture only in picture mode, a video only in video mode.
+            // A picture only in picture mode, a video only in video mode,
+            // a countdown in either and never in the code mode.
             let in_mode = |mode| allows(state, mode, command);
             let wanted = match command {
-                Command::TakePicture => [expected, false],
-                Command::StartRecording => [false, expected],
-                _ => [expected, expected],
+                Command::TakePicture => [expected, false, false],
+                Command::StartRecording => [false, expected, false],
+                Command::Count => [expected, expected, false],
+                _ => [expected, expected, expected],
             };
             assert_eq!(Mode::ALL.map(in_mode), wanted, "{state:?} {command:?}");
         }
@@ -101,7 +121,124 @@ fn every_event_moves_the_state_as_the_module_says() {
     }
     assert_eq!(State::default(), State::Asking);
     assert_eq!(Mode::default(), Mode::Picture);
-    assert_eq!(Mode::ALL.map(Mode::word), ["picture", "video"]);
+    assert_eq!(
+        Mode::ALL.map(Mode::word),
+        ["picture", "video", "qr-detection"]
+    );
+}
+
+#[test]
+fn a_mode_is_read_from_its_nick_and_any_other_is_the_picture_mode() {
+    for mode in Mode::ALL {
+        assert_eq!(Mode::of(mode.word()), mode);
+    }
+    assert_eq!(Mode::of("panorama"), Mode::Picture);
+    assert_eq!(Mode::of(""), Mode::Picture);
+}
+
+#[test]
+fn a_countdown_defers_the_shutter_s_command_and_takes_nothing_else() {
+    use Command::{Cancel, ChangeMode, Count, StartRecording, SwitchCamera, TakePicture};
+    use Mode::{Code, Picture, Video};
+    let rows = [
+        (
+            State::Viewing,
+            Picture,
+            Event::Command(Count),
+            State::Counting,
+        ),
+        (
+            State::Viewing,
+            Video,
+            Event::Command(Count),
+            State::Counting,
+        ),
+        (State::Viewing, Code, Event::Command(Count), State::Viewing),
+        (State::Counting, Picture, Event::Elapsed, State::Viewing),
+        (
+            State::Counting,
+            Video,
+            Event::Command(Cancel),
+            State::Viewing,
+        ),
+        (State::Viewing, Picture, Event::Elapsed, State::Viewing),
+        (
+            State::Viewing,
+            Picture,
+            Event::Command(Cancel),
+            State::Viewing,
+        ),
+        (
+            State::Counting,
+            Picture,
+            Event::Command(TakePicture),
+            State::Counting,
+        ),
+        (
+            State::Counting,
+            Video,
+            Event::Command(StartRecording),
+            State::Counting,
+        ),
+        (
+            State::Counting,
+            Picture,
+            Event::Command(SwitchCamera),
+            State::Counting,
+        ),
+        (
+            State::Counting,
+            Picture,
+            Event::Command(ChangeMode),
+            State::Counting,
+        ),
+        (
+            State::Counting,
+            Picture,
+            Event::Command(Count),
+            State::Counting,
+        ),
+        (State::Counting, Picture, Event::Failure, State::Failed),
+        (
+            State::Counting,
+            Picture,
+            Event::Lost { cameras: 0 },
+            State::Absent,
+        ),
+        (
+            State::Counting,
+            Video,
+            Event::Lost { cameras: 1 },
+            State::Opening,
+        ),
+        (State::Counting, Picture, Event::Cameras(0), State::Absent),
+        (State::Counting, Picture, Event::Cameras(2), State::Counting),
+        (State::Counting, Picture, Event::Streaming, State::Counting),
+        (State::Recording, Video, Event::Elapsed, State::Recording),
+    ];
+    for (state, mode, event, expected) in rows {
+        assert_eq!(
+            after(state, mode, event),
+            expected,
+            "{state:?} {mode:?} {event:?}"
+        );
+    }
+}
+
+#[test]
+fn the_code_mode_takes_no_capture_and_keeps_the_camera_s_moves() {
+    use Command::{SwitchCamera, TakePicture};
+    use Mode::Code;
+    assert_eq!(
+        after(State::Viewing, Code, Event::Command(TakePicture)),
+        State::Viewing
+    );
+    assert_eq!(
+        after(State::Viewing, Code, Event::Command(SwitchCamera)),
+        State::Opening
+    );
+    assert!(allows(State::Viewing, Code, Command::ChangeMode));
+    assert!(!allows(State::Viewing, Code, Command::StartRecording));
 }
 
 #[test]
@@ -205,6 +342,7 @@ fn any_event() -> impl Strategy<Value = Event> {
         prop::sample::select(Command::ALL.to_vec()).prop_map(Event::Command),
         Just(Event::Written),
         Just(Event::Failure),
+        Just(Event::Elapsed),
         (0_usize..3).prop_map(|cameras| Event::Lost { cameras }),
     ]
 }
@@ -228,6 +366,16 @@ proptest! {
             }
             if next == State::Photographing && state != State::Photographing {
                 prop_assert_eq!((state, mode, event), (State::Viewing, Mode::Picture, Event::Command(Command::TakePicture)));
+            }
+            // A countdown starts only from the viewfinder, never in the
+            // code mode, and ends only in the viewfinder or as the camera
+            // goes.
+            if next == State::Counting && state != State::Counting {
+                prop_assert_eq!((state, event), (State::Viewing, Event::Command(Command::Count)));
+                prop_assert!(mode != Mode::Code);
+            }
+            if state == State::Counting && next != State::Counting {
+                prop_assert!(matches!(next, State::Viewing | State::Failed | State::Absent | State::Opening));
             }
             // A video's end, once written, returns to the viewfinder.
             if state == State::Finishing && event == Event::Written {

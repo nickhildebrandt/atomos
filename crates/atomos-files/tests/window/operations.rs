@@ -21,7 +21,6 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
 use atomos_files::item::Item;
-use atomos_files::launcher;
 use atomos_files::name_dialog::NameDialog;
 use atomos_files::settings::keys as setting;
 use atomos_files::thumbnails;
@@ -1217,7 +1216,7 @@ fn opened() {
     toasted(&window, "There is no app installed for");
     // An app reached by its command alone is not started.
     assert_eq!(
-        launcher::activatable("audio/mpeg").map(|(_, name)| name),
+        activation::for_content_type("audio/mpeg").map(|(_, name)| name),
         None
     );
     // The breaker: the player serves on the bus, and Files asks it
@@ -1231,7 +1230,7 @@ fn opened() {
     drop(player);
     // The app not on the bus, which can start nothing of the test's.
     assert_eq!(
-        launcher::activatable("text/plain").map(|(_, name)| name),
+        activation::for_content_type("text/plain").map(|(_, name)| name),
         Some(VIEWER.to_owned())
     );
     chosen(&window, &["Zebra.txt"]);

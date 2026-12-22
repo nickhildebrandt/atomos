@@ -8,7 +8,7 @@ use std::path::Path;
 
 use atomos_activation::{
     ACTIVATABLE, ACTIVATE, ACTIVATE_ACTION, ACTIVATION_TOKEN, INTERFACE, LONGEST_NAME, OPEN,
-    Request, STARTUP_ID, activatable, ask, bus_name, object_path, platform_data,
+    Request, STARTUP_ID, activatable, ask, bus_name, for_content_type, object_path, platform_data,
 };
 use atomos_testkit::timeout::Timeout;
 use gio::prelude::AppInfoExt;
@@ -255,21 +255,33 @@ fn an_installed_activatable_entry_has_the_bus_name_its_id_makes() {
         assert_eq!(activatable(&installed("example.desktop")), None);
         return;
     }
+    let entry =
+        format!("[{GROUP}]\nType=Application\nName=Example\nExec=true\n{ACTIVATABLE}=true\n");
+    run_with_installed(
+        INSTALLED,
+        &[
+            ("org.example.Activatable.desktop", entry.as_str()),
+            ("example.desktop", entry.as_str()),
+        ],
+    );
+}
+
+/// Runs the test named `test` again in a process of its own, whose
+/// `XDG_DATA_HOME` holds `files` -- each a path under it and its text --,
+/// and asserts that the run ends within its bound and passes.
+fn run_with_installed(test: &str, files: &[(&str, &str)]) {
     let data = tempfile::Builder::new()
         .prefix("activation-")
-        .tempdir_in(scratch)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let applications = data.path().join("applications");
     std::fs::create_dir(&applications)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    for id in ["org.example.Activatable.desktop", "example.desktop"] {
-        std::fs::write(
-            applications.join(id),
-            format!("[{GROUP}]\nType=Application\nName=Example\nExec=true\n{ACTIVATABLE}=true\n"),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, text) in files {
+        std::fs::write(applications.join(name), text)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
-    let mut child = atomos_testkit::run::test_started(INSTALLED, "XDG_DATA_HOME", data.path())
+    let mut child = atomos_testkit::run::test_started(test, "XDG_DATA_HOME", data.path())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         atomos_testkit::run::ended(&child, Timeout::Answer)
@@ -282,6 +294,64 @@ fn an_installed_activatable_entry_has_the_bus_name_its_id_makes() {
     assert!(
         status.success(),
         "the run with the entries failed: {status:?}"
+    );
+}
+
+/// The test that reads a content type's applications, by its name: run
+/// again with installed entries, their `mimeinfo.cache` and a
+/// `mimeapps.list` naming each type's default, as GIO resolves a type's
+/// applications.
+const BY_TYPE: &str = "a_type_s_app_is_its_default_where_activatable_else_the_first_that_is";
+
+#[test]
+fn a_type_s_app_is_its_default_where_activatable_else_the_first_that_is() {
+    // Equivalence classes of a type's applications, each named default by
+    // `mimeapps.list`: an activatable default; a default that is not
+    // activatable, with an activatable other; none activatable.
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    if std::env::var_os("XDG_DATA_HOME").is_some_and(|data| Path::new(&data).starts_with(scratch)) {
+        let named = |content_type: &str| for_content_type(content_type).map(|(_, name)| name);
+        assert_eq!(
+            named("text/x-atomos-direct").as_deref(),
+            Some("org.example.Activatable")
+        );
+        assert_eq!(
+            named("text/x-atomos-past-default").as_deref(),
+            Some("org.example.Activatable")
+        );
+        let (app, _) = for_content_type("text/x-atomos-past-default")
+            .unwrap_or_else(|| panic!("no app opens the type past its default"));
+        assert_eq!(app.id().as_deref(), Some("org.example.Activatable.desktop"));
+        assert_eq!(named("text/x-atomos-plain"), None);
+        return;
+    }
+    let activatable = format!(
+        "[{GROUP}]\nType=Application\nName=Activatable\nExec=true\n{ACTIVATABLE}=true\n\
+         MimeType=text/x-atomos-direct;text/x-atomos-past-default;\n"
+    );
+    let plain = format!(
+        "[{GROUP}]\nType=Application\nName=Plain\nExec=true\n\
+         MimeType=text/x-atomos-past-default;text/x-atomos-plain;\n"
+    );
+    let defaults = "[Default Applications]\n\
+         text/x-atomos-direct=org.example.Activatable.desktop\n\
+         text/x-atomos-past-default=org.example.Plain.desktop\n\
+         text/x-atomos-plain=org.example.Plain.desktop\n";
+    // GIO registers a type's applications from the cache that
+    // `update-desktop-database` writes, as the image's engine writes it
+    // (decision 0239), not from the entries' `MimeType` keys.
+    let registered = "[MIME Cache]\n\
+         text/x-atomos-direct=org.example.Activatable.desktop;\n\
+         text/x-atomos-past-default=org.example.Plain.desktop;org.example.Activatable.desktop;\n\
+         text/x-atomos-plain=org.example.Plain.desktop;\n";
+    run_with_installed(
+        BY_TYPE,
+        &[
+            ("org.example.Activatable.desktop", activatable.as_str()),
+            ("org.example.Plain.desktop", plain.as_str()),
+            ("mimeapps.list", defaults),
+            ("mimeinfo.cache", registered),
+        ],
     );
 }
 

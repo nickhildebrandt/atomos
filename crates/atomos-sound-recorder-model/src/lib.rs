@@ -14,8 +14,8 @@
 //!   name the person typed can be a file's, and the file's extension --
 //!   and its [`profile`], the container, codec, quality and channels it is
 //!   recorded in;
-//! - where it comes from and goes: the [`microphone`] it captures from,
-//!   and the [`location`] it is kept in;
+//! - where it goes: the [`location`] it is kept in (the microphone it
+//!   captures from is `atomos-microphones`', shared with the Camera);
 //! - its waveform: the [`peaks`] a level measured and the cache file they
 //!   are kept in, and the [`waveform`]'s geometry, which bar is drawn where;
 //! - what may happen next: the [`recorder`]'s states and the commands each
@@ -33,7 +33,6 @@ pub mod clock;
 pub mod deletions;
 pub mod listing;
 pub mod location;
-pub mod microphone;
 pub mod naming;
 pub mod peaks;
 pub mod playback;

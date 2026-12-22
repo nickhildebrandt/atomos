@@ -10,8 +10,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "General"
+msgstr "일반"
+
+msgid "_Shutter Sound"
+msgstr "셔터 소리(_S)"
+
+msgid "_Composition Guidelines"
+msgstr "합성 안내선(_C)"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "동영상 녹화"
+
+msgid "_Record Audio"
+msgstr "오디오 녹음(_R)"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "카메라"
+
+msgid "Countdown"
+msgstr "카운트다운"
 
 msgid "Main Menu"
 msgstr "주 메뉴"
@@ -34,17 +82,54 @@ msgstr "카메라 스트림을 재생할 수 없습니다"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "코드 감지함"
+
+msgid "Contents"
+msgstr "콘텐츠"
+
+msgid "Copy to Clipboard"
+msgstr "클립보드로 복사"
+
+msgid "Open Link"
+msgstr "링크 열기"
+
 msgid "Picture Mode"
 msgstr "사진 모드"
 
 msgid "Recording Mode"
 msgstr "녹화 모드"
 
+msgid "QR Code Scanning Mode"
+msgstr "QR 코드 스캔 모드"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "사진 촬영"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "카메라 전환"
+
 msgid "Select Camera"
 msgstr "카메라 선택"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "없음"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3초"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10초"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -171,6 +256,42 @@ msgstr "녹화 시작"
 msgid "Stop Recording"
 msgstr "녹화 정지"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "클립보드로 복사했습니다"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "영상을 촬영할 수 없습니다"
 
@@ -194,6 +315,10 @@ msgstr "바로 가기 키 표시"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "주 메뉴"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "기본 설정 열기"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -223,6 +348,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "사진 촬영 또는 녹화 시작"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "합성 안내선 표시/숨기기"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "갤러리"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "picture;그림;photos;사진;camera;카메라;webcam;웹캠;snapshot;스냅샷;"
@@ -241,6 +378,60 @@ msgstr "최근 카메라 사용 ID"
 
 msgid "An ID representing the last used camera"
 msgstr "최근 사용한 카메라를 나타내는 ID입니다"
+
+msgid "Countdown timer"
+msgstr "카운트다운 타이머"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "사진 촬영시 카운트 다운 초 단위 시간"
+
+msgid "Play shutter sound"
+msgstr "셔터 소리 재생"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "사진을 촬영할 때 셔터 소리 재생 여부"
+
+msgid "Show composition guidelines"
+msgstr "합성 안내선 표시"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "카메라를 사용할 때 합성 안내선을 표시할 지 여부"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "오디오 녹음 활성"
+
+msgid "Whether to record audio when recording video"
+msgstr "동영상 녹화시 오디오 녹음 여부"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "사진 형식"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "사진을 png 또는 jpeg로 저장할 지 여부"
+
+msgid "Video format"
+msgstr "영상 형식"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

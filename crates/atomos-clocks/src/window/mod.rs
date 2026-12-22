@@ -173,7 +173,6 @@ impl Window {
             ));
         }
         self.wire_keys();
-        name_toggle(&imp.menu_button);
         let style = adw::StyleManager::for_display(&gtk::prelude::WidgetExt::display(self));
         style.connect_high_contrast_notify(glib::clone!(
             #[weak(rename_to = window)]
@@ -669,17 +668,5 @@ impl Window {
         } else {
             "main"
         }
-    }
-}
-
-/// Names a menu button's inner toggle button, the one the focus reaches,
-/// by the menu button's tooltip: GTK names the menu button alone.
-pub(crate) fn name_toggle(button: &gtk::MenuButton) {
-    let name = button.tooltip_text().unwrap_or_default();
-    // The menu button's one child is its toggle button.
-    let mut child = button.first_child();
-    while let Some(toggle) = child {
-        toggle.update_property(&[gtk::accessible::Property::Label(&name)]);
-        child = toggle.next_sibling();
     }
 }

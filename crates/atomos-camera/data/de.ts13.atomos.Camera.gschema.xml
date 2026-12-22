@@ -1,17 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Camera's settings schema (data/org.gnome.Snapshot.gschema.xml.in,
-     main at 6a81ba8): the capture mode, without the code detection the first slice does
-     not port (roadmap M22.91), and the last camera, now a camera's PipeWire node name,
-     which a restart of PipeWire keeps, where upstream kept a serial it renumbers. The
-     window's size and maximised state are the keys every app of the atomos Desktop keeps
-     them in (atomos_desktop_kit::window_state; the rulebook, R23.13). The shutter sound,
-     the composition guidelines, the countdown, the audio and hardware encoding switches
-     and the picture format wait for the preferences of M22.91. -->
+     main at 6a81ba8): the capture mode with upstream's code detection, the countdown
+     (the owner's off, three and ten seconds, 2026-12-22, where upstream's integer took
+     any), the shutter sound, the composition guidelines, the sound of a video and the
+     picture format, under upstream's names; and the last camera, now a camera's PipeWire
+     node name, which a restart of PipeWire keeps, where upstream kept a serial it
+     renumbers. New in the port (roadmap M22.91, decision 0266): the viewfinder's mirror
+     (upstream #261, #72), the microphone a video records, the video format among the
+     royalty-free ones the machine encodes, and each camera's mode. Upstream's hardware
+     encoding switch waits for the media stack (M22.21). The window's size and maximised
+     state are the keys every app of the atomos Desktop keeps them in
+     (atomos_desktop_kit::window_state; the rulebook, R23.13). -->
 <schemalist>
   <enum id="de.ts13.atomos.Camera.CaptureMode">
     <value nick="picture" value="0"/>
     <value nick="video" value="1"/>
+    <value nick="qr-detection" value="2"/>
+  </enum>
+  <enum id="de.ts13.atomos.Camera.Countdown">
+    <value nick="off" value="0"/>
+    <value nick="three-seconds" value="3"/>
+    <value nick="ten-seconds" value="10"/>
+  </enum>
+  <enum id="de.ts13.atomos.Camera.PictureFormat">
+    <value nick="jpeg" value="0"/>
+    <value nick="png" value="1"/>
+  </enum>
+  <enum id="de.ts13.atomos.Camera.VideoFormat">
+    <value nick="vp9-webm" value="0"/>
+    <value nick="av1-webm" value="1"/>
   </enum>
   <schema id="de.ts13.atomos.Camera" path="/de/ts13/atomos/Camera/" gettext-domain="atomos-camera">
     <key name="capture-mode" enum="de.ts13.atomos.Camera.CaptureMode">
@@ -23,6 +41,51 @@
       <default>''</default>
       <summary>Last Camera Used ID</summary>
       <description>An ID representing the last used camera</description>
+    </key>
+    <key name="countdown" enum="de.ts13.atomos.Camera.Countdown">
+      <default>'off'</default>
+      <summary>Countdown timer</summary>
+      <description>The duration of the countdown for taking photos, in seconds</description>
+    </key>
+    <key name="play-shutter-sound" type="b">
+      <default>true</default>
+      <summary>Play shutter sound</summary>
+      <description>Whether to play a shutter sound when taking pictures</description>
+    </key>
+    <key name="show-composition-guidelines" type="b">
+      <default>false</default>
+      <summary>Show composition guidelines</summary>
+      <description>Whether to show composition guidelines when using the camera</description>
+    </key>
+    <key name="mirror-viewfinder" type="b">
+      <default>true</default>
+      <summary>Mirror the viewfinder</summary>
+      <description>Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees.</description>
+    </key>
+    <key name="enable-audio-recording" type="b">
+      <default>true</default>
+      <summary>Enable audio recording</summary>
+      <description>Whether to record audio when recording video</description>
+    </key>
+    <key name="microphone" type="(ss)">
+      <default>('', '')</default>
+      <summary>Microphone</summary>
+      <description>The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.</description>
+    </key>
+    <key name="picture-format" enum="de.ts13.atomos.Camera.PictureFormat">
+      <default>'jpeg'</default>
+      <summary>Picture format</summary>
+      <description>Whether to save pictures as png or jpeg</description>
+    </key>
+    <key name="video-format" enum="de.ts13.atomos.Camera.VideoFormat">
+      <default>'vp9-webm'</default>
+      <summary>Video format</summary>
+      <description>How videos are encoded: VP9 or AV1, each with Opus sound in WebM.</description>
+    </key>
+    <key name="camera-modes" type="a{s(uuuu)}">
+      <default>{}</default>
+      <summary>Camera modes</summary>
+      <description>The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode.</description>
     </key>
     <key name="window-width" type="i">
       <default>-1</default>

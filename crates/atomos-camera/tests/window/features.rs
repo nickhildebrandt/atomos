@@ -1,0 +1,1299 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The second slice (roadmap M22.91), each requirement a test: the
+//! countdown before the shutter's command and its cancel; the picture
+//! format; a video without sound and the video format the machine offers;
+//! the shutter's sound; the composition guidelines and the viewfinder's
+//! mirror; the gallery of the last capture; QR codes read in the code mode,
+//! a link offered to open and a text only to copy; the screen held on while
+//! the camera shows and the session held while a video records; the menu
+//! of three cameras; and the preferences' resolution, frame rate,
+//! microphone and formats, as the camera and the machine offer them.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_camera::devices::Devices;
+use atomos_camera::gallery::Capture;
+use atomos_camera::messages::{self, filled, translated};
+use atomos_camera::preferences::{Preferences, rate_text};
+use atomos_camera::settings::{self, keys};
+use atomos_camera::window::Window;
+use atomos_camera::{application, modes, pipeline};
+use atomos_camera_model::capture::{Mode, State};
+use atomos_camera_model::code::Content;
+use atomos_camera_model::countdown::Countdown;
+use atomos_camera_model::mode::{Rate, Wanted};
+use atomos_camera_model::orientation::{Orientation, Rotation};
+use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::session::{self, Services};
+
+use super::capture::{Image, discovered};
+use super::{
+    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, files,
+    fresh_settings, opened, opened_with, part, places, provider, running, said, scratch, settled,
+    streaming, toasted, turn, until,
+};
+
+/// The tests of this module.
+pub(crate) fn features_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_countdown_shows_its_seconds_and_then_takes_the_picture",
+            countdown,
+        ),
+        Test::new(
+            "the_shutter_pressed_during_a_countdown_cancels_it_and_takes_nothing",
+            cancelled,
+        ),
+        Test::new("a_picture_is_written_in_the_format_chosen", png),
+        Test::new(
+            "a_video_records_no_sound_where_the_person_turned_it_off",
+            silent_video,
+        ),
+        Test::new(
+            "a_video_is_written_in_the_format_the_machine_offers_of_the_one_chosen",
+            video_format,
+        ),
+        Test::new(
+            "the_shutter_sounds_where_the_setting_is_on_and_not_where_it_is_off",
+            shutter_sound,
+        ),
+        Test::new(
+            "the_guidelines_and_the_mirror_follow_their_settings",
+            guidelines_and_mirror,
+        ),
+        Test::new(
+            "the_gallery_shows_the_last_capture_and_says_where_it_cannot_open_it",
+            gallery,
+        ),
+        Test::new(
+            "the_gallery_at_the_start_is_the_newest_capture_of_the_folders",
+            gallery_at_start,
+        ),
+        Test::new(
+            "a_qr_code_of_a_link_is_offered_to_open_and_copied_as_it_is",
+            link_code,
+        ),
+        Test::new(
+            "a_qr_code_of_text_is_offered_only_to_copy_and_the_code_mode_takes_nothing",
+            text_code,
+        ),
+        Test::new(
+            "the_screen_is_held_on_while_the_camera_shows_and_the_session_while_it_records",
+            inhibited,
+        ),
+        Test::new("three_cameras_are_chosen_by_name_from_a_menu", camera_menu),
+        Test::new(
+            "the_preferences_hold_a_camera_to_the_size_and_rate_chosen",
+            preferred_mode,
+        ),
+        Test::new(
+            "the_preferences_list_the_microphones_and_the_formats_offered",
+            preferred_devices,
+        ),
+        Test::new(
+            "the_shutter_s_keys_are_the_shutter_s_unless_a_control_or_a_dialog_has_the_focus",
+            shutter_keys,
+        ),
+        Test::new(
+            "a_camera_stopped_off_the_main_thread_does_not_start_again",
+            stopped_before_started,
+        ),
+        Test::new(
+            "the_last_capture_and_a_link_open_in_their_apps_by_activation",
+            opened_in_apps,
+        ),
+        Test::new(
+            "a_code_message_without_a_text_shows_nothing_and_a_frame_unread_is_passed_over",
+            unread_codes,
+        ),
+        Test::new(
+            "the_menu_presents_the_preferences_and_a_window_without_a_camera_has_no_camera_rows",
+            preferences_presented,
+        ),
+        Test::new(
+            "a_mode_chosen_while_a_video_records_waits_for_the_camera_s_next_opening",
+            mode_while_recording,
+        ),
+        Test::new(
+            "a_video_records_from_the_microphone_chosen_and_from_the_default_once_it_is_unplugged",
+            microphone_fallback,
+        ),
+        Test::new(
+            "a_shutter_key_held_down_is_one_press_until_it_is_released",
+            held_keys,
+        ),
+    ]
+}
+
+/// A window with `cameras` and `settings`, its camera shown.
+fn shown_with(root: &Path, cameras: &[Plugged], settings: &gio::Settings) -> Window {
+    let window = opened_with(places(root), cameras, Answers::Granted, TESTED, settings);
+    streaming(&window);
+    window
+}
+
+/// Writes `value` to the settings' `key`.
+fn set(settings: &gio::Settings, key: &str, value: &str) {
+    settings
+        .set_string(key, value)
+        .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
+    settled();
+}
+
+/// Writes `value` to the settings' boolean `key`.
+fn set_boolean(settings: &gio::Settings, key: &str, value: bool) {
+    settings
+        .set_boolean(key, value)
+        .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
+    settled();
+}
+
+/// Three seconds of countdown: its seconds shown over the viewfinder, the
+/// shutter a cancel, the mode and the switch held; then the picture.
+fn countdown() {
+    let root = scratch("countdown-");
+    let settings = fresh_settings();
+    set(&settings, keys::COUNTDOWN, "three-seconds");
+    let window = shown_with(root.path(), &[FRONT, BACK], &settings);
+    let began = Instant::now();
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Counting);
+    let label: gtk::Label = part(&window, "countdown_label");
+    assert!(label.is_visible());
+    assert_eq!(label.label(), "3");
+    let shutter: gtk::Button = part(&window, "shutter");
+    assert_eq!(
+        shutter.tooltip_text().as_deref(),
+        Some(translated(messages::CANCEL_COUNTDOWN).as_str())
+    );
+    assert!(!part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());
+    // A camera switched under a countdown would take a picture not
+    // framed: the switch is refused.
+    let _ = WidgetExt::activate_action(&window, "win.switch-camera", None);
+    settled();
+    assert_eq!(window.state(), State::Counting);
+    assert_eq!(window.current().as_deref(), Some(FRONT.name));
+    assert_eq!(
+        files(&root.path().join("Pictures")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    until("the countdown shows two", || label.label() == "2");
+    until("the picture is written", || {
+        files(&root.path().join("Pictures")).len() == 1 && window.state() == State::Viewing
+    });
+    assert!(
+        began.elapsed() >= Countdown::Three.duration(),
+        "{:?}",
+        began.elapsed()
+    );
+    assert!(!label.is_visible());
+    closed(&window);
+}
+
+/// The shutter pressed again during a countdown cancels it: back to the
+/// viewfinder, and nothing taken after the time.
+fn cancelled() {
+    let root = scratch("cancelled-");
+    let settings = fresh_settings();
+    set(&settings, keys::COUNTDOWN, "three-seconds");
+    set(&settings, keys::CAPTURE_MODE, "video");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Counting);
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Viewing);
+    running(4);
+    assert_eq!(window.state(), State::Viewing);
+    assert_eq!(
+        files(&root.path().join("Videos")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    closed(&window);
+}
+
+/// A picture in PNG: a new `.png` of the camera's mode, the frame as sent.
+fn png() {
+    let root = scratch("png-");
+    let settings = fresh_settings();
+    set(&settings, keys::PICTURE_FORMAT, "png");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let path = super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert_eq!(
+        path.extension().and_then(|extension| extension.to_str()),
+        Some("png")
+    );
+    let taken = Image::read(&path);
+    assert_eq!((taken.width, taken.height), (640, 480));
+    closed(&window);
+}
+
+/// Records a video of about two seconds with `window`: its file.
+fn recorded(window: &Window, directory: &Path) -> std::path::PathBuf {
+    act(window, "win.mode", Some(&"video".to_variant()));
+    act(window, "win.shutter", None);
+    assert_eq!(window.state(), State::Recording);
+    running(2);
+    act(window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    let written = files(directory);
+    assert_eq!(written.len(), 1, "{written:?}");
+    written[0].clone()
+}
+
+/// The sound turned off: a video of its picture alone.
+fn silent_video() {
+    let root = scratch("silent-");
+    let settings = fresh_settings();
+    set_boolean(&settings, keys::RECORD_SOUND, false);
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let (container, codecs, _, length) =
+        discovered(&recorded(&window, &root.path().join("Videos")));
+    assert_eq!(container, "video/webm");
+    assert_eq!(codecs, ["video/x-vp9"]);
+    assert!(length >= 1000, "{length} ms");
+    closed(&window);
+}
+
+/// AV1 chosen: AV1 where the machine has SVT-AV1's encoder, else VP9 --
+/// never no video.
+fn video_format() {
+    let root = scratch("format-");
+    let settings = fresh_settings();
+    set(&settings, keys::VIDEO_FORMAT, "av1-webm");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let (container, codecs, _, _) = discovered(&recorded(&window, &root.path().join("Videos")));
+    assert_eq!(container, "video/webm");
+    let picture = if gstreamer::ElementFactory::find("svtav1enc").is_some() {
+        "video/x-av1"
+    } else {
+        "video/x-vp9"
+    };
+    assert_eq!(codecs, ["audio/x-opus", picture]);
+    closed(&window);
+}
+
+/// The shutter's sound reaches the speaker where the setting is on, and
+/// nothing does where it is off.
+fn shutter_sound() {
+    let root = scratch("sound-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let before = provider::sounded();
+    super::capture::photographed(&window, &root.path().join("Pictures"));
+    until("the shutter sounds", || provider::sounded() > before);
+    until("the sound ends", || !window.sounds());
+    std::fs::remove_dir_all(root.path().join("Pictures"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    set_boolean(&settings, keys::SHUTTER_SOUND, false);
+    let quiet = provider::sounded();
+    super::capture::photographed(&window, &root.path().join("Pictures"));
+    running(1);
+    assert_eq!(provider::sounded(), quiet);
+    closed(&window);
+    // A speaker that cannot be made: the picture is taken all the same,
+    // in silence.
+    let root = scratch("speechless-");
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        Devices {
+            speaker: speechless,
+            ..TESTED
+        },
+        &fresh_settings(),
+    );
+    streaming(&window);
+    super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert!(!window.sounds());
+    assert_eq!(provider::sounded(), quiet);
+    closed(&window);
+}
+
+/// A speaker that cannot be made: no element of its factory is there.
+fn speechless() -> Result<gstreamer::Element, glib::BoolError> {
+    gstreamer::ElementFactory::make("atomos-no-such-speaker").build()
+}
+
+/// The guidelines' key shows and hides them, as the setting does; the
+/// mirror turned off shows a front camera as it sees, at once and for a
+/// camera plugged in after it was turned off while none showed.
+fn guidelines_and_mirror() {
+    let root = scratch("view-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let guidelines: gtk::DrawingArea = part(&window, "guidelines");
+    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    assert!(!guidelines.is_visible());
+    act(&window, "win.show-composition-guidelines", None);
+    assert!(settings.boolean(keys::GUIDELINES));
+    assert!(guidelines.is_visible());
+    thirds_drawn(&window, &guidelines, &viewfinder);
+    let front = |mirrored| {
+        asked_turn(Orientation {
+            rotation: Rotation::Upright,
+            mirrored,
+        })
+    };
+    assert_eq!(turn(&viewfinder), front(true));
+    set_boolean(&settings, keys::MIRROR, false);
+    assert_eq!(turn(&viewfinder), front(false));
+    set_boolean(&settings, keys::MIRROR, true);
+    assert_eq!(turn(&viewfinder), front(true));
+    act(&window, "win.show-composition-guidelines", None);
+    assert!(!guidelines.is_visible());
+    closed(&window);
+    // Turned off while no camera shows, the mirror is off for the camera
+    // plugged in after.
+    let window = opened_with(
+        places(root.path()),
+        &[],
+        Answers::Granted,
+        TESTED,
+        &settings,
+    );
+    until("no camera is shown", || window.state() == State::Absent);
+    set_boolean(&settings, keys::MIRROR, false);
+    provider::plug(&[FRONT]);
+    streaming(&window);
+    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    assert_eq!(turn(&viewfinder), front(false));
+    closed(&window);
+}
+
+/// The guidelines drawn part the picture the viewfinder shows into thirds:
+/// across the middle of the area, the lines down cross at a third and two
+/// thirds of the picture as it is fitted in -- and nowhere else.
+fn thirds_drawn(window: &Window, guidelines: &gtk::DrawingArea, viewfinder: &gtk::Picture) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(guidelines).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (width, height) = (
+        usize::try_from(drawn.width()).unwrap_or_default(),
+        usize::try_from(drawn.height()).unwrap_or_default(),
+    );
+    let mut pixels = vec![0_u8; width * height * 4];
+    drawn.download(&mut pixels, width * 4);
+    // Each pixel's alpha, its fourth byte, across the middle row.
+    let row = height / 2;
+    let marked: Vec<usize> = (0..width)
+        .filter(|column| pixels[(row * width + column) * 4 + 3] > 0)
+        .collect();
+    let ratio = viewfinder
+        .paintable()
+        .map_or(0.0, |paintable| paintable.intrinsic_aspect_ratio());
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a widget's size is far below the 2^52 an f64 holds exactly"
+    )]
+    let (area_width, area_height) = (width as f64, height as f64);
+    let shown_width = (area_height * ratio).min(area_width);
+    let left = (area_width - shown_width) / 2.0;
+    let lines = [left + shown_width / 3.0, left + shown_width * 2.0 / 3.0];
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a column is far below the 2^52 an f64 holds exactly"
+    )]
+    let near = |column: usize, line: f64| (column as f64 + 0.5 - line).abs() <= 1.5;
+    assert!(ratio > 0.0, "the viewfinder shows a picture");
+    assert!(
+        marked
+            .iter()
+            .all(|column| lines.iter().any(|line| near(*column, *line))),
+        "{marked:?} against {lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|line| marked.iter().any(|column| near(*column, *line))),
+        "{marked:?} against {lines:?}"
+    );
+}
+
+/// A picture taken is the gallery's, its button named for the Image
+/// Viewer; a video's for the Video Player; where no app opens it, the
+/// person is told.
+fn gallery() {
+    let root = scratch("gallery-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let button: gtk::Button = part(&window, "gallery_button");
+    assert!(!button.is_visible());
+    // Nothing to open yet: the action, turned on as a stale one would be,
+    // opens nothing.
+    window.action_set_enabled("win.gallery", true);
+    act(&window, "win.gallery", None);
+    assert_eq!(window.gallery(), None);
+    let picture = super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert!(button.is_visible());
+    assert_eq!(window.gallery().map(|capture| capture.path), Some(picture));
+    assert!(
+        part::<gtk::Picture>(&window, "gallery_picture")
+            .paintable()
+            .is_some()
+    );
+    let video = recorded(&window, &root.path().join("Videos"));
+    assert_eq!(
+        window
+            .gallery()
+            .map(|capture| (capture.path, capture.media_type)),
+        Some((video, "video/webm"))
+    );
+    // The tests' session has no app that opens a video by activation.
+    act(&window, "win.gallery", None);
+    toasted(&window, &translated(messages::GALLERY_FAILED));
+    closed(&window);
+}
+
+/// The newest capture of the person's folders, by its time, is the
+/// gallery's from the window's start, shown by its kind's icon; a file of
+/// another kind is none.
+fn gallery_at_start() {
+    let root = scratch("newest-");
+    let write = |path: &Path, seconds: u64| {
+        std::fs::create_dir_all(path.parent().unwrap_or(path))
+            .and_then(|()| std::fs::write(path, b"capture"))
+            .and_then(|()| {
+                std::fs::File::options()
+                    .write(true)
+                    .open(path)?
+                    .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds))
+            })
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
+    };
+    let older = root.path().join("Pictures/Photo from 2026.jpeg");
+    let newer = root.path().join("Videos/Recording from 2026.webm");
+    let other = root.path().join("Videos/notes.txt");
+    write(&older, 1_000);
+    write(&newer, 2_000);
+    write(&other, 3_000);
+    let window = Window::new(
+        &super::registered(),
+        &fresh_settings(),
+        places(root.path()),
+        TESTED,
+    );
+    assert_eq!(window.gallery().map(|capture| capture.path), Some(newer));
+    assert!(part::<gtk::Button>(&window, "gallery_button").get_visible());
+    // Each kind's icon.
+    assert_eq!(
+        window.gallery().map(|capture| capture.icon()),
+        Some("video-x-generic-symbolic")
+    );
+    assert_eq!(
+        Capture::of(&older).map(|capture| capture.icon()),
+        Some("image-x-generic-symbolic")
+    );
+    window.destroy();
+    settled();
+}
+
+/// The camera shows a QR code of a link: in the code mode it is read, its
+/// sheet opened with Open Link, and Copy puts the link on the clipboard.
+fn link_code() {
+    let root = scratch("link-");
+    let settings = fresh_settings();
+    let camera = Plugged {
+        sends: Sends::Link,
+        ..USB
+    };
+    let window = shown_with(root.path(), &[camera], &settings);
+    act(&window, "win.mode", Some(&"qr-detection".to_variant()));
+    assert_eq!(window.mode(), Mode::Code);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    assert!(pipeline.is_reading_codes());
+    until("the code is read", || window.code().is_some());
+    assert_eq!(
+        window.code(),
+        Some(Content::Link("https://example.org/atomos".to_owned()))
+    );
+    assert!(part::<adw::BottomSheet>(&window, "code_sheet").is_open());
+    assert!(part::<gtk::Button>(&window, "open_code_button").is_visible());
+    assert_eq!(
+        part::<adw::ActionRow>(&window, "code_row")
+            .subtitle()
+            .as_deref(),
+        Some("https://example.org/atomos")
+    );
+    // Closed by the person, the sheet stays closed while the same code is
+    // read again.
+    let sheet: adw::BottomSheet = part(&window, "code_sheet");
+    sheet.set_open(false);
+    running(1);
+    assert!(!sheet.is_open());
+    act(&window, "win.copy-code", None);
+    toasted(&window, &translated(messages::COPIED));
+    let clipboard = gtk::prelude::WidgetExt::clipboard(&window);
+    let copied = glib::MainContext::default()
+        .block_on(clipboard.read_text_future())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(copied.as_deref(), Some("https://example.org/atomos"));
+    // Back to pictures: no code is read, and the sheet closes.
+    act(&window, "win.mode", Some(&"picture".to_variant()));
+    assert!(!pipeline.is_reading_codes());
+    assert!(!part::<adw::BottomSheet>(&window, "code_sheet").is_open());
+    closed(&window);
+}
+
+/// The camera shows a QR code of text: offered to copy, never to open; and
+/// the shutter takes nothing in the code mode.
+fn text_code() {
+    let root = scratch("text-");
+    let settings = fresh_settings();
+    set(&settings, keys::CAPTURE_MODE, "qr-detection");
+    let camera = Plugged {
+        sends: Sends::Text,
+        ..USB
+    };
+    let window = shown_with(root.path(), &[camera], &settings);
+    until("the code is read", || window.code().is_some());
+    assert_eq!(
+        window.code(),
+        Some(Content::Text("WIFI:T:WPA;S:atomos;P:camera;;".to_owned()))
+    );
+    assert!(!part::<gtk::Button>(&window, "open_code_button").is_visible());
+    assert!(!part::<gtk::Button>(&window, "shutter").is_visible());
+    assert!(!part::<gtk::MenuButton>(&window, "countdown_button").is_visible());
+    act(&window, "win.shutter", None);
+    act(&window, "win.open-code", None);
+    assert_eq!(window.state(), State::Viewing);
+    assert_eq!(
+        files(&root.path().join("Pictures")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    closed(&window);
+}
+
+/// The session holds the screen on for the Camera while it shows a camera
+/// -- the viewfinder's inhibition -- and also its end and sleep off while
+/// a video records; each is let go as its reason ends.
+fn inhibited() {
+    let root = scratch("inhibited-");
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
+    services.forget();
+    let inhibition = |reason: Reason, why| session::Inhibition {
+        application: application::PROGRAM.identifier.to_owned(),
+        why: translated(why),
+        flags: reason.flags().bits(),
+    };
+    let showing = inhibition(Reason::Playing, messages::SHOWING);
+    let recording = inhibition(Reason::Writing, messages::RECORDING);
+    let window = opened(places(root.path()), &[FRONT]);
+    assert!(window.holds_the_screen());
+    until("the session holds the screen", || {
+        services.held() == [showing.clone()]
+    });
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    act(&window, "win.shutter", None);
+    until("the session holds the recording", || {
+        services.held() == [showing.clone(), recording.clone()]
+    });
+    running(1);
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    until("the recording's inhibition goes", || {
+        services.held() == [showing.clone()]
+    });
+    closed(&window);
+    until("the screen is let go", || services.held().is_empty());
+}
+
+/// Three cameras: the menu lists them by name, and one chosen from it is
+/// shown; two cameras have the switch instead.
+fn camera_menu() {
+    let root = scratch("menu-");
+    let window = opened(places(root.path()), &[FRONT, BACK, USB]);
+    assert!(part::<gtk::MenuButton>(&window, "camera_button").is_visible());
+    assert!(!part::<gtk::Button>(&window, "switch_button").is_visible());
+    let menu = part::<gtk::MenuButton>(&window, "camera_button")
+        .menu_model()
+        .unwrap_or_else(|| panic!("the cameras' menu"));
+    let names: Vec<String> = (0..menu.n_items())
+        .filter_map(|item| {
+            menu.item_attribute_value(item, gio::MENU_ATTRIBUTE_LABEL, None)
+                .and_then(|label| label.get::<String>())
+        })
+        .collect();
+    assert_eq!(names, ["Front Camera", "Back Camera", "USB Camera"]);
+    act(&window, "win.camera", Some(&BACK.name.to_variant()));
+    streaming(&window);
+    assert_eq!(window.current().as_deref(), Some(BACK.name));
+    // A camera not listed is not chosen.
+    act(
+        &window,
+        "win.camera",
+        Some(&"v4l2_input.unplugged".to_variant()),
+    );
+    assert_eq!(window.current().as_deref(), Some(BACK.name));
+    assert_eq!(window.state(), State::Viewing);
+    assert_eq!(
+        window
+            .action_state("camera")
+            .and_then(|state| state.get::<String>())
+            .as_deref(),
+        Some(BACK.name)
+    );
+    closed(&window);
+}
+
+/// The preferences list the camera's sizes; one chosen holds the camera
+/// to it at its fastest rate, the camera opening again; "Automatic" lets
+/// it go.
+fn preferred_mode() {
+    let root = scratch("mode-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    let resolution: adw::ComboRow = part(&preferences, "resolution");
+    let rate: adw::ComboRow = part(&preferences, "rate");
+    let items = |row: &adw::ComboRow| -> Vec<String> {
+        let model = row.model().and_downcast::<gtk::StringList>();
+        (0..model.as_ref().map_or(0, gtk::StringList::n_items))
+            .filter_map(|item| model.as_ref().and_then(|model| model.string(item)))
+            .map(String::from)
+            .collect()
+    };
+    let automatic = translated(messages::AUTOMATIC);
+    assert_eq!(
+        items(&resolution),
+        [
+            automatic.clone(),
+            "640 \u{00d7} 480".to_owned(),
+            "320 \u{00d7} 240".to_owned()
+        ]
+    );
+    assert_eq!(items(&rate), std::slice::from_ref(&automatic));
+    assert!(!rate.is_sensitive());
+    resolution.set_selected(2);
+    settled();
+    assert_eq!(items(&rate), ["30 fps"]);
+    let thirty = Rate::new(30, 1).unwrap_or_else(|| panic!("a rate"));
+    assert_eq!(
+        modes::wanted(&settings, FRONT.name),
+        Some(Wanted {
+            width: 320,
+            height: 240,
+            rate: thirty,
+        })
+    );
+    until("the camera opens again in its new mode", || {
+        window.state() == State::Viewing
+            && window
+                .pipeline()
+                .is_some_and(|pipeline| pipeline.choice().width == 320)
+    });
+    // The larger size offers two rates, the fastest first; the slower one
+    // chosen holds the camera to it.
+    resolution.set_selected(1);
+    settled();
+    assert_eq!(items(&rate), ["30 fps", "15 fps"]);
+    assert!(rate.is_sensitive());
+    let fifteen = Rate::new(15, 1).unwrap_or_else(|| panic!("a rate"));
+    rate.set_selected(1);
+    settled();
+    let slow = Wanted {
+        width: 640,
+        height: 480,
+        rate: fifteen,
+    };
+    assert_eq!(modes::wanted(&settings, FRONT.name), Some(slow));
+    until("the camera opens again at the slower rate", || {
+        window.state() == State::Viewing
+            && window
+                .pipeline()
+                .is_some_and(|pipeline| pipeline.choice().rate == fifteen)
+    });
+    preferences.close();
+    settled();
+    // Opened again, the preferences select the size and rate chosen.
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    let resolution: adw::ComboRow = part(&preferences, "resolution");
+    let rate: adw::ComboRow = part(&preferences, "rate");
+    assert_eq!((resolution.selected(), rate.selected()), (1, 1));
+    resolution.set_selected(0);
+    settled();
+    assert_eq!(modes::wanted(&settings, FRONT.name), None);
+    until("the camera opens again in its automatic mode", || {
+        window.state() == State::Viewing
+            && window.pipeline().is_some_and(|pipeline| {
+                (pipeline.choice().width, pipeline.choice().rate) == (640, thirty)
+            })
+    });
+    assert_eq!(
+        rate_text(Rate::new(30_000, 1001).unwrap_or(thirty)),
+        "29.97"
+    );
+    assert_eq!(rate_text(Rate::new(15, 2).unwrap_or(thirty)), "7.50");
+    preferences.close();
+    closed(&window);
+}
+
+/// The preferences list the default microphone and those connected -- no
+/// monitor of an output -- and keep the one chosen by its name; the video
+/// formats are the machine's; the picture format is kept by its nick.
+fn preferred_devices() {
+    let root = scratch("devices-");
+    provider::connect(&[
+        ("mic.usb", "USB Microphone", false),
+        ("speakers.monitor", "Monitor of Speakers", true),
+        ("mic.internal", "Internal Microphone", false),
+    ]);
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    let microphone: adw::ComboRow = part(&preferences, "microphone");
+    let count = |row: &adw::ComboRow| row.model().map_or(0, |model| model.n_items());
+    until("the microphones are listed", || count(&microphone) == 3);
+    let words = |row: &adw::ComboRow, item| {
+        row.model()
+            .and_downcast::<gtk::StringList>()
+            .and_then(|model| model.string(item))
+            .map(String::from)
+    };
+    assert_eq!(
+        (0..3)
+            .map(|item| words(&microphone, item))
+            .collect::<Vec<_>>(),
+        [
+            Some(translated(messages::DEFAULT_MICROPHONE)),
+            Some("Internal Microphone".to_owned()),
+            Some("USB Microphone".to_owned()),
+        ]
+    );
+    microphone.set_selected(2);
+    settled();
+    assert_eq!(
+        settings::microphone(&settings),
+        ("mic.usb".to_owned(), "USB Microphone".to_owned())
+    );
+    // One plugged in while the preferences are open is listed.
+    provider::connect(&[
+        ("mic.usb", "USB Microphone", false),
+        ("speakers.monitor", "Monitor of Speakers", true),
+        ("mic.internal", "Internal Microphone", false),
+        ("mic.headset", "Headset Microphone", false),
+    ]);
+    until("the microphone plugged in is listed", || {
+        count(&microphone) == 4
+    });
+    assert_eq!(words(&microphone, 1).as_deref(), Some("Headset Microphone"));
+    assert_eq!(microphone.selected(), 3);
+    microphone.set_selected(0);
+    settled();
+    assert_eq!(
+        settings::microphone(&settings),
+        (String::new(), String::new())
+    );
+    // Sound turned off: no microphone to choose.
+    part::<adw::SwitchRow>(&preferences, "record_sound").set_active(false);
+    assert!(!settings.boolean(keys::RECORD_SOUND));
+    assert!(!microphone.is_sensitive());
+    let video_format: adw::ComboRow = part(&preferences, "video_format");
+    let offered = if gstreamer::ElementFactory::find("svtav1enc").is_some() {
+        2
+    } else {
+        1
+    };
+    assert_eq!(count(&video_format), offered);
+    assert_eq!(words(&video_format, 0).as_deref(), Some("VP9"));
+    let picture_format: adw::ComboRow = part(&preferences, "picture_format");
+    picture_format.set_selected(1);
+    settled();
+    assert_eq!(settings.string(keys::PICTURE_FORMAT), "png");
+    preferences.close();
+    closed(&window);
+    // A chosen microphone no longer connected is listed by the
+    // description it was chosen by, and said not connected.
+    provider::connect(&[]);
+    settings
+        .set(keys::MICROPHONE, ("mic.gone", "Gone Microphone"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    let microphone: adw::ComboRow = part(&preferences, "microphone");
+    until("the microphones are listed", || count(&microphone) == 2);
+    assert_eq!(
+        words(&microphone, 1),
+        Some(filled(messages::NOT_CONNECTED, &["Gone Microphone"]))
+    );
+    assert_eq!(microphone.selected(), 1);
+    preferences.close();
+    closed(&window);
+}
+
+/// Carries out the window's own shortcut for `key` as GTK does when the
+/// key is pressed: whether the window took it, rather than passing it on
+/// to the focused widget.
+fn pressed(window: &Window, key: &str) -> bool {
+    let shortcuts: Vec<gtk::Shortcut> = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(|controller| controller.ok()?.downcast::<gtk::ShortcutController>().ok())
+        .filter(|controller| controller.propagation_phase() == gtk::PropagationPhase::Capture)
+        .flat_map(|controller| {
+            controller
+                .iter::<glib::Object>()
+                .filter_map(|shortcut| shortcut.ok()?.downcast::<gtk::Shortcut>().ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|shortcut| {
+            shortcut
+                .trigger()
+                .is_some_and(|trigger| trigger.to_str() == key)
+        })
+        .collect();
+    let [shortcut] = shortcuts.as_slice() else {
+        panic!("the window's own keys take {key} {} times", shortcuts.len());
+    };
+    let action = shortcut
+        .action()
+        .unwrap_or_else(|| panic!("{key} does nothing"));
+    let taken = action.activate(gtk::ShortcutActionFlags::EXCLUSIVE, window, None);
+    settled();
+    taken
+}
+
+/// Presses `key` and lets it go, as a person strikes it: whether the
+/// window took the press.
+fn struck(window: &Window, key: &str) -> bool {
+    let taken = pressed(window, key);
+    let keyval = gtk::gdk::Key::from_name(key).unwrap_or_else(|| panic!("{key} is no key"));
+    released(window, keyval);
+    taken
+}
+
+/// T and Space take a picture; Space goes on to a control the person moved
+/// to by the keyboard, and to a dialog; neither is taken where the shutter
+/// takes nothing, as in the code mode.
+fn shutter_keys() {
+    let root = scratch("keys-");
+    let pictures = root.path().join("Pictures");
+    let window = opened(places(root.path()), &[FRONT]);
+    assert!(struck(&window, "space"));
+    until("the picture is written", || {
+        window.state() == State::Viewing && files(&pictures).len() == 1
+    });
+    // The person moved to the gallery's button by the keyboard: Space is
+    // the button's.
+    let gallery: gtk::Button = part(&window, "gallery_button");
+    assert!(gallery.grab_focus());
+    window.set_focus_visible(true);
+    assert!(!struck(&window, "space"));
+    // T presses no button: still the shutter's where the focus is shown.
+    assert!(struck(&window, "t"));
+    until("the second picture is written", || {
+        window.state() == State::Viewing && files(&pictures).len() == 2
+    });
+    window.set_focus_visible(false);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    part::<adw::SwitchRow>(&preferences, "shutter_sound").grab_focus();
+    assert!(!struck(&window, "space"));
+    preferences.close();
+    settled();
+    act(&window, "win.mode", Some(&"qr-detection".to_variant()));
+    assert!(!struck(&window, "space"));
+    assert_eq!(files(&pictures).len(), 2);
+    closed(&window);
+}
+
+/// The camera starts and stops on `GStreamer`'s thread: a closed window's
+/// camera stops there, and a start asked of it after its stop -- as one
+/// queued before the stop and run after it would be -- leaves it stopped.
+fn stopped_before_started() {
+    let root = scratch("stopped-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    assert_eq!(provider::source_state(), gstreamer::State::Playing);
+    closed(&window);
+    until("the camera stops", || {
+        provider::source_state() == gstreamer::State::Null
+    });
+    pipeline.play();
+    running(1);
+    assert_eq!(provider::source_state(), gstreamer::State::Null);
+}
+
+/// Installs an app reached by D-Bus activation for each `(name, media
+/// type)` of `apps`, the default for its type, and waits until GIO knows
+/// them.
+fn install(apps: &[(&str, &str)]) {
+    let data = glib::user_data_dir().join("applications");
+    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut defaults = vec!["[Default Applications]".to_owned()];
+    for (name, media_type) in apps {
+        std::fs::write(
+            data.join(format!("{name}.desktop")),
+            format!(
+                "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
+                 MimeType={media_type};\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        defaults.push(format!("{media_type}={name}.desktop"));
+    }
+    defaults.push(String::new());
+    let config = glib::user_config_dir();
+    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(config.join("mimeapps.list"), defaults.join("\n"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("GIO knows the apps", || {
+        apps.iter().all(|(name, media_type)| {
+            default_app(media_type).is_some_and(|id| id == format!("{name}.desktop"))
+        })
+    });
+}
+
+/// Removes the apps `install` installed, and waits until GIO forgets them.
+fn uninstall(apps: &[(&str, &str)]) {
+    let data = glib::user_data_dir().join("applications");
+    for (name, _) in apps {
+        std::fs::remove_file(data.join(format!("{name}.desktop")))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    std::fs::remove_file(glib::user_config_dir().join("mimeapps.list"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("GIO forgets the apps", || {
+        apps.iter()
+            .all(|(_, media_type)| default_app(media_type).is_none())
+    });
+}
+
+/// The desktop identifier of the default app of `media_type`.
+fn default_app(media_type: &str) -> Option<String> {
+    gio::AppInfo::default_for_type(media_type, false)
+        .and_then(|app| app.id())
+        .map(String::from)
+}
+
+/// The picture taken opens in the Image Viewer by activation -- asked by
+/// `Open` with the file's URI -- and is said where its app does not
+/// answer; a link read opens in the browser the same way, and is said
+/// where no app opens links.
+fn opened_in_apps() {
+    const VIEWER: &str = "de.ts13.atomos.Viewer";
+    const BROWSER: &str = "de.ts13.atomos.Browser";
+    let apps = [(VIEWER, "image/jpeg"), (BROWSER, "x-scheme-handler/https")];
+    let root = scratch("apps-");
+    let settings = fresh_settings();
+    let camera = Plugged {
+        sends: Sends::Link,
+        ..USB
+    };
+    let window = shown_with(root.path(), &[camera], &settings);
+    // No app opens links yet.
+    act(&window, "win.mode", Some(&"qr-detection".to_variant()));
+    until("the code is read", || window.code().is_some());
+    act(&window, "win.open-code", None);
+    toasted(&window, &translated(messages::LINK_FAILED));
+    install(&apps);
+    let browser = App::served(BROWSER).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.open-code", None);
+    until("the browser is asked to open", || {
+        !browser.opened().is_empty()
+    });
+    assert_eq!(
+        browser.opened().remove(0).0,
+        ["https://example.org/atomos".to_owned()]
+    );
+    act(&window, "win.mode", Some(&"picture".to_variant()));
+    let picture = super::capture::photographed(&window, &root.path().join("Pictures"));
+    // The viewer installed, but not on the bus: it does not answer.
+    act(&window, "win.gallery", None);
+    toasted(&window, &translated(messages::GALLERY_FAILED));
+    let viewer = App::served(VIEWER).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.gallery", None);
+    until("the viewer is asked to open", || {
+        !viewer.opened().is_empty()
+    });
+    assert_eq!(
+        viewer.opened().remove(0).0,
+        [gio::File::for_path(&picture).uri().to_string()]
+    );
+    drop((viewer, browser));
+    closed(&window);
+    uninstall(&apps);
+}
+
+/// A code's message without its bytes shows nothing, nor does a code that
+/// is not text; a frame the codes' sink hands without its parts, without
+/// caps, or smaller than its caps say, is passed over; Copy without a code
+/// copies nothing; a code read as another mode is chosen is not shown; and
+/// the code mode chosen without a camera reads no code.
+fn unread_codes() {
+    use gstreamer::prelude::{ElementExt as _, GstBinExt as _, GstObjectExt, PadExt as _};
+    let root = scratch("unread-");
+    let settings = fresh_settings();
+    set(&settings, keys::CAPTURE_MODE, "qr-detection");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let source = provider::made_source();
+    let post = |structure: gstreamer::Structure| {
+        let _ = source.post_message(
+            gstreamer::message::Application::builder(structure)
+                .src(&source)
+                .build(),
+        );
+        running(1);
+    };
+    post(gstreamer::Structure::new_empty(pipeline::CODE));
+    assert_eq!(window.code(), None);
+    post(
+        gstreamer::Structure::builder(pipeline::CODE)
+            .field(pipeline::PAYLOAD, glib::Bytes::from_static(&[0xff, 0xfe]))
+            .build(),
+    );
+    assert_eq!(window.code(), None);
+    assert!(!part::<adw::BottomSheet>(&window, "code_sheet").is_open());
+    // Frames passed over, by the sink of the codes' branch.
+    let sink = GstObjectExt::parent(&source)
+        .and_downcast::<gstreamer::Bin>()
+        .and_then(|bin| bin.by_name(pipeline::CODES))
+        .unwrap_or_else(|| panic!("the codes' sink"));
+    let pad = sink
+        .static_pad("sink")
+        .unwrap_or_else(|| panic!("the codes' sink's pad"));
+    until("the codes' sink has caps", || pad.current_caps().is_some());
+    let tiny = gstreamer::Buffer::from_slice([0_u8; 4]);
+    let unlinked = gstreamer::Pad::builder(gstreamer::PadDirection::Sink).build();
+    pipeline::handed(&[]);
+    pipeline::handed(&[sink.to_value(), tiny.to_value(), unlinked.to_value()]);
+    pipeline::handed(&[sink.to_value(), tiny.to_value(), pad.to_value()]);
+    running(1);
+    assert_eq!(window.code(), None);
+    let clipboard = gtk::prelude::WidgetExt::clipboard(&window);
+    clipboard.set_text("kept");
+    act(&window, "win.copy-code", None);
+    let copied = glib::MainContext::default()
+        .block_on(clipboard.read_text_future())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(copied.as_deref(), Some("kept"));
+    // A code read as the mode changes, its message on the bus as the
+    // picture mode is chosen, is not shown: codes are the code mode's.
+    act(&window, "win.mode", Some(&"picture".to_variant()));
+    let source = provider::made_source();
+    let _ = source.post_message(
+        gstreamer::message::Application::builder(
+            gstreamer::Structure::builder(pipeline::CODE)
+                .field(pipeline::PAYLOAD, glib::Bytes::from_static(b"late"))
+                .build(),
+        )
+        .src(&source)
+        .build(),
+    );
+    running(1);
+    assert_eq!(window.code(), None);
+    assert!(!part::<adw::BottomSheet>(&window, "code_sheet").is_open());
+    closed(&window);
+    // Without a camera, nothing to read codes from.
+    let window = opened(places(root.path()), &[]);
+    act(&window, "win.mode", Some(&"qr-detection".to_variant()));
+    assert_eq!(window.mode(), Mode::Code);
+    assert!(window.pipeline().is_none());
+    closed(&window);
+}
+
+/// The primary menu's Preferences present the dialog over the Camera's
+/// window, and over no other; a window without a camera has no camera's
+/// rows; a format row with nothing selected writes nothing.
+fn preferences_presented() {
+    let root = scratch("presented-");
+    let settings = fresh_settings();
+    let window = opened_with(
+        places(root.path()),
+        &[],
+        Answers::Granted,
+        TESTED,
+        &settings,
+    );
+    act(&window, "app.preferences", None);
+    let preferences = window
+        .visible_dialog()
+        .and_downcast::<Preferences>()
+        .unwrap_or_else(|| panic!("the preferences are presented"));
+    assert!(!part::<adw::PreferencesGroup>(&preferences, "camera_group").is_visible());
+    for row in ["picture_format", "video_format"] {
+        part::<adw::ComboRow>(&preferences, row).set_selected(gtk::INVALID_LIST_POSITION);
+    }
+    settled();
+    assert_eq!(settings.string(keys::PICTURE_FORMAT), "jpeg");
+    assert_eq!(settings.string(keys::VIDEO_FORMAT), "vp9-webm");
+    preferences.close();
+    settled();
+    // Over a window not the Camera's: nothing.
+    let other = gtk::Window::new();
+    let before = gtk::Window::list_toplevels().len();
+    atomos_camera::preferences::present(&other);
+    settled();
+    assert_eq!(gtk::Window::list_toplevels().len(), before);
+    other.destroy();
+    closed(&window);
+}
+
+/// A mode chosen while a video records leaves the camera in its mode until
+/// it next opens: the recording is not cut.
+fn mode_while_recording() {
+    let root = scratch("recording-mode-");
+    let settings = fresh_settings();
+    set(&settings, keys::CAPTURE_MODE, "video");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Recording);
+    let small = Wanted {
+        width: 320,
+        height: 240,
+        rate: Rate::new(30, 1).unwrap_or_else(|| panic!("a rate")),
+    };
+    modes::want(&settings, FRONT.name, Some(&small))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    running(1);
+    assert_eq!(window.state(), State::Recording);
+    assert!(
+        window
+            .pipeline()
+            .is_some_and(|pipeline| pipeline.choice().width == 640)
+    );
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    assert!(
+        window
+            .pipeline()
+            .is_some_and(|pipeline| pipeline.choice().width == 640)
+    );
+    assert_eq!(files(&root.path().join("Videos")).len(), 1);
+    closed(&window);
+}
+
+/// A video records from the microphone chosen, by its name, while it is
+/// connected; unplugged, the next video records from the default and says
+/// so in a toast, by the description it was chosen by -- not a failed
+/// video.
+fn microphone_fallback() {
+    let root = scratch("fallback-");
+    provider::connect(&[("mic.usb", "USB Microphone", false)]);
+    let settings = fresh_settings();
+    settings
+        .set(keys::MICROPHONE, ("mic.usb", "USB Microphone"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let microphones = window.microphones();
+    until("the microphones are listed", || {
+        microphones.offered().len() == 1
+    });
+    let videos = root.path().join("Videos");
+    let _ = provider::asked();
+    recorded(&window, &videos);
+    assert_eq!(provider::asked(), [Some("mic.usb".to_owned())]);
+    provider::connect(&[]);
+    until("the microphone is unplugged", || {
+        microphones.offered().is_empty()
+    });
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Recording);
+    toasted(
+        &window,
+        &filled(messages::MICROPHONE_MISSING, &["USB Microphone"]),
+    );
+    assert_eq!(provider::asked(), [None]);
+    running(2);
+    act(&window, "win.shutter", None);
+    until("the second video is finished", || {
+        window.state() == State::Viewing && files(&videos).len() == 2
+    });
+    for video in files(&videos) {
+        let (_, codecs, _, _) = discovered(&video);
+        assert_eq!(
+            codecs,
+            ["audio/x-opus", "video/x-vp9"],
+            "{}",
+            video.display()
+        );
+    }
+    closed(&window);
+}
+
+/// Hands `window` the release of `key`, as GTK does when it is let go.
+fn released(window: &Window, key: gtk::gdk::Key) {
+    let releases: Vec<gtk::EventControllerKey> = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(|controller| controller.ok()?.downcast::<gtk::EventControllerKey>().ok())
+        .filter(|controller| controller.name().as_deref() == Some("shutter-releases"))
+        .collect();
+    let [releases] = releases.as_slice() else {
+        panic!(
+            "the window follows its keys' releases {} times",
+            releases.len()
+        );
+    };
+    releases.emit_by_name::<()>(
+        "key-released",
+        &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
+    );
+    settled();
+}
+
+/// Space held down repeats its press: a countdown it started is not
+/// cancelled by the repetitions, nor a recording it started stopped; let
+/// go and pressed again, it cancels and stops. A window no longer active
+/// hears no release: its keys held are forgotten.
+fn held_keys() {
+    let root = scratch("held-");
+    let settings = fresh_settings();
+    set(&settings, keys::COUNTDOWN, "three-seconds");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    assert!(pressed(&window, "space"));
+    assert_eq!(window.state(), State::Counting);
+    for _ in 0..5 {
+        assert!(pressed(&window, "space"));
+    }
+    assert_eq!(window.state(), State::Counting);
+    released(&window, gtk::gdk::Key::space);
+    assert!(pressed(&window, "space"));
+    assert_eq!(window.state(), State::Viewing);
+    released(&window, gtk::gdk::Key::space);
+    // Recording, by T held down.
+    set(&settings, keys::COUNTDOWN, "off");
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    assert!(pressed(&window, "t"));
+    assert_eq!(window.state(), State::Recording);
+    assert!(pressed(&window, "t"));
+    assert_eq!(window.state(), State::Recording);
+    // Another key's release ends nothing held.
+    released(&window, gtk::gdk::Key::space);
+    assert!(pressed(&window, "t"));
+    assert_eq!(window.state(), State::Recording);
+    // The window's activity changed: T pressed again is a new press.
+    running(2);
+    window.notify("is-active");
+    assert!(pressed(&window, "t"));
+    until("the video is finished", || window.state() == State::Viewing);
+    assert_eq!(files(&root.path().join("Videos")).len(), 1);
+    released(&window, gtk::gdk::Key::t);
+    // A key not taken repeats as not taken: Space on a control the person
+    // moved to by the keyboard.
+    let gallery: gtk::Button = part(&window, "gallery_button");
+    assert!(gallery.grab_focus());
+    window.set_focus_visible(true);
+    assert!(!pressed(&window, "space"));
+    assert!(!pressed(&window, "space"));
+    released(&window, gtk::gdk::Key::space);
+    window.set_focus_visible(false);
+    closed(&window);
+}

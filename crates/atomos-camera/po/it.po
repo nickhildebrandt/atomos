@@ -6,12 +6,60 @@ msgstr ""
 "Language-Team: Italian\n"
 "Language: it\n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=utf-8\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "General"
+msgstr "Generali"
+
+msgid "_Shutter Sound"
+msgstr "_Suono otturatore"
+
+msgid "_Composition Guidelines"
+msgstr "_Griglia"
+
+msgid "_Mirror Viewfinder"
+msgstr ""
+
+msgid "Pictures and videos are saved as the camera sees"
+msgstr ""
+
+msgid "_Resolution"
+msgstr ""
+
+msgid "_Frame Rate"
+msgstr ""
+
+msgid "Pictures"
+msgstr ""
+
+msgid "_Picture Format"
+msgstr ""
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "PNG"
+msgstr ""
+
+msgid "Video Recording"
+msgstr "Registrazione video"
+
+msgid "_Record Audio"
+msgstr "_Registra l'audio"
+
+msgid "_Microphone"
+msgstr ""
+
+msgid "_Video Format"
+msgstr ""
+
 msgid "Camera"
 msgstr "Fotocamera"
+
+msgid "Countdown"
+msgstr "Conto alla rovescia"
 
 msgid "Main Menu"
 msgstr "Menù principale"
@@ -34,17 +82,54 @@ msgstr "Errore nella riproduzione del flusso della fotocamera"
 msgid "Viewfinder"
 msgstr ""
 
+msgid "Code Detected"
+msgstr "Codice rilevato"
+
+msgid "Contents"
+msgstr "Contenuti"
+
+msgid "Copy to Clipboard"
+msgstr "Copiato negli appunti"
+
+msgid "Open Link"
+msgstr "Apri collegamento"
+
 msgid "Picture Mode"
 msgstr "Modalità fotografia"
 
 msgid "Recording Mode"
 msgstr "Modalità registrazione"
 
+msgid "QR Code Scanning Mode"
+msgstr "Modalità registrazione codice QR"
+
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr ""
+
 msgid "Take Picture"
 msgstr "Scatta foto"
 
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Cambia fotocamera"
+
 msgid "Select Camera"
 msgstr "Seleziona fotocamera"
+
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Nessuno"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 s"
+
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 s"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"
@@ -177,6 +262,42 @@ msgstr "Avvia la registrazione"
 msgid "Stop Recording"
 msgstr "Ferma la registrazione"
 
+msgid "Cancel Countdown"
+msgstr ""
+
+msgid "Could not open the last capture"
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr "Copiata negli appunti"
+
+msgid "Could not open the link"
+msgstr ""
+
+msgid "The camera is shown"
+msgstr ""
+
+msgid "A video is being recorded"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Default Microphone"
+msgstr ""
+
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
+
 msgid "Could not take picture"
 msgstr "Scatto della fotografia non riuscito"
 
@@ -200,6 +321,10 @@ msgstr "Mostra scorciatoie"
 msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Menù principale"
+
+msgctxt "Shortcut window description"
+msgid "Open Preferences"
+msgstr "Apre le preferenze"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -229,6 +354,18 @@ msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"
 msgstr "Scatta una foto o avvia una registrazione"
 
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Mostra/Nasconde la griglia"
+
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galleria"
+
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
 msgstr "immagine;fotografia;foto;fotocamera;camera;webcam;schermata;"
@@ -247,6 +384,60 @@ msgstr "ID dell'ultima fotocamera utilizzata"
 
 msgid "An ID representing the last used camera"
 msgstr "Un ID che rappresenta l'ultima fotocamera utilizzata"
+
+msgid "Countdown timer"
+msgstr "Conto alla rovescia"
+
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "La durata del conto alla rovescia per scattare foto, in secondi"
+
+msgid "Play shutter sound"
+msgstr "Riproduci suono otturatore"
+
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Se riprodurre il suono di un otturatore quando si scatta una fotografia"
+
+msgid "Show composition guidelines"
+msgstr "Mostra griglia"
+
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Se mostrare una griglia durante l'uso della fotocamera"
+
+msgid "Mirror the viewfinder"
+msgstr ""
+
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr ""
+
+msgid "Enable audio recording"
+msgstr "Abilita la registrazione dell'audio"
+
+msgid "Whether to record audio when recording video"
+msgstr "Se registrare l'audio durante la registrazione video"
+
+msgid "Microphone"
+msgstr ""
+
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Picture format"
+msgstr "Formato foto"
+
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Se salvare le fotografie come png o jpeg"
+
+msgid "Video format"
+msgstr "Formato video"
+
+msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
+msgstr ""
+
+msgid "Camera modes"
+msgstr ""
+
+msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

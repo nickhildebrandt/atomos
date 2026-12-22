@@ -2,9 +2,9 @@
 
 //! The application: what the Camera is, its command line and its window
 //! (upstream's `Application`, `src/application.rs`). Its actions are the
-//! kit's: `app.quit`, `app.about`, `app.shortcuts` and `app.help`, with
-//! their keys and the primary menu's standard group (the rulebook, R7.1
-//! and R23.2).
+//! kit's: `app.quit`, `app.about`, `app.shortcuts`, `app.help` and
+//! `app.preferences`, with their keys and the primary menu's standard group
+//! (the rulebook, R7.1 and R23.2).
 //!
 //! The Camera is unique, as upstream: a second launch shows the window of
 //! the first. The settings are opened before anything else, so that a
@@ -62,7 +62,7 @@ pub static PROGRAM: Program = Program {
     ],
     sources: &[],
     manual: "desktop/camera",
-    preferences: None,
+    preferences: Some(crate::preferences::present),
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,

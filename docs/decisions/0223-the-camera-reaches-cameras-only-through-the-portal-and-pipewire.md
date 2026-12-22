@@ -52,11 +52,15 @@ driver, which every atomos image blocks and does not ship (Q-064,
    upstream's VP8 at the same speed setting (measurement 0164). The muxer
    offsets its streams to zero and carries the file's name as its title;
    the video's sound is the session's default microphone by `pulsesrc`, as
-   the Sound Recorder's (decision 0111).
+   the Sound Recorder's (decision 0111). *Amended by 0266:* the
+   microphone is the one chosen, or none; AV1 by SVT-AV1 may be chosen
+   where present (measurement 0185).
 5. **Orientation before the tee**: `videoflip` corrects libcamera's
    rotation, counter-clockwise as libcamera defines it, for the viewfinder,
    a picture and a video alike; the mirror of a front camera is the
-   viewfinder widget's alone, and nothing written is mirrored.
+   viewfinder widget's alone, and nothing written is mirrored. *Amended by
+   0266:* whether the viewfinder mirrors is the person's setting, on by
+   default.
 6. **A recording ends by an end of stream** through its branch, and the
    branch is taken away when the file sink has it; the tee lets the branch
    go before the end enters it, since an ended branch answers further
@@ -114,9 +118,10 @@ driver, which every atomos image blocks and does not ship (Q-064,
   rotation and mirror applied by GTK.
 - `pipewiresrc` waits for its stream's link within its state change, on
   the thread that plays it -- the Camera's main thread: milliseconds where
-  the session manager links it, at most its 30 s where none does. Moving
-  the start off the main thread is roadmap M22.91's.
-- Hardware encoders and AV1 wait for the same measurements (ME-4).
+  the session manager links it, at most its 30 s where none does. *Amended
+  by 0266:* the change to playing runs on `GStreamer`'s own thread.
+- Hardware encoders wait for the same measurements (ME-4); AV1 in software
+  was measured (measurement 0185) and is the person's choice (0266).
 
 ## Amendment (2026-12-22, block camerapath): the best way for every camera
 
@@ -168,8 +173,9 @@ laptop's camera confirms it (M22.33).
    order, `vajpegdec` (VA-API, where the machine's VA driver decodes JPEG)
    then `jpegdec`. The graphics decoder's own failure before the first
    frame leaves that camera to the processor's, said at `notice`: not
-   made or not linked (`Error::Decoding`), not opened (its error read off
-   the bus as the pipeline fails to start), the camera's caps refused (its
+   made or not linked (`Error::Decoding`), not opened (its error on the
+   bus as the pipeline fails to start, on `GStreamer`'s thread since
+   decision 0266), the camera's caps refused (its
    answer to the caps filter's accept-caps query, said as the decoder's
    error rather than the stream's `not-negotiated`), or an error of its
    own in the stream. A camera that fails elsewhere -- its source not
@@ -189,7 +195,9 @@ laptop's camera confirms it (M22.33).
 3. **Point 5 amended: the viewfinder is turned and mirrored by GTK**, the
    paintable's `orientation`, a transform of the graphics processor's
    drawing that GTK hands the compositor as the buffer's transform; the
-   CSS mirror is gone. A picture (the tee's last frame) and a video are
+   CSS mirror is gone. Whether it mirrors is the person's setting (decision
+   0266, on by default), the same transform turned again as the setting
+   changes. A picture (the tee's last frame) and a video are
    turned by `videoflip` in their own branches, never mirrored: their
    encoders are the processor's. A capture's frames from the graphics
    processor's decoder are brought to system memory by `vapostproc`.

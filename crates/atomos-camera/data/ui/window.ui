@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Camera's data/resources/ui/window.ui, camera.ui and
-     camera_controls.ui (Snapshot, main at 6a81ba8): the viewfinder with the mode toggles,
-     the shutter and the camera's switch beneath it, the recording's time over it, and a
-     status page where there is no camera, no permission or a failure. Upstream's four
-     breakpoint layouts of an AdwMultiLayoutView are one bar of controls here, which fits
-     every width down to the HIG's smallest (the rulebook, R23.7); the main menu is GTK's
-     primary menu in a header bar (R23.1, R23.2). The gallery, the countdown, the code
-     detection and the guidelines wait for the second slice (roadmap M22.91). -->
+<!-- Ported from GNOME Camera's data/resources/ui/window.ui, camera.ui, camera_controls.ui
+     and qr_bottom_sheet.ui (Snapshot, main at 6a81ba8): the viewfinder with the mode
+     toggles above the gallery, the shutter and the camera's switch, the countdown's menu
+     and the main menu in the header bar, the recording's time, the countdown and the
+     composition guidelines over the viewfinder, the sheet of a code read, and a status
+     page where there is no camera, no permission or a failure. Upstream's four
+     breakpoint layouts of an AdwMultiLayoutView are one column of controls here, which
+     fits every width down to the HIG's smallest (the rulebook, R23.7); the main menu is
+     GTK's primary menu in a header bar (R23.1, R23.2). -->
 <interface domain="atomos-camera">
   <template class="AtomosCameraWindow" parent="AdwApplicationWindow">
     <property name="width-request">360</property>
@@ -24,6 +25,17 @@
             <child type="top">
               <object class="AdwHeaderBar">
                 <property name="show-title">False</property>
+                <child type="start">
+                  <object class="GtkMenuButton" id="countdown_button">
+                    <property name="icon-name">de.ts13.atomos.Camera.camera-timer-symbolic</property>
+                    <property name="receives-default">False</property>
+                    <property name="menu-model">countdown_menu</property>
+                    <property name="tooltip-text" translatable="yes">Countdown</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Countdown</property>
+                    </accessibility>
+                  </object>
+                </child>
                 <child type="end">
                   <object class="GtkMenuButton" id="menu_button">
                     <property name="icon-name">open-menu-symbolic</property>
@@ -95,53 +107,133 @@
                   <object class="AdwViewStackPage">
                     <property name="name">camera</property>
                     <property name="child">
-                      <object class="GtkOverlay">
-                        <property name="child">
-                          <object class="GtkGraphicsOffload">
-                            <property name="black-background">True</property>
+                      <object class="AdwBottomSheet" id="code_sheet">
+                        <property name="show-drag-handle">True</property>
+                        <property name="content">
+                          <object class="GtkOverlay">
                             <property name="child">
-                              <object class="GtkPicture" id="viewfinder">
-                                <property name="content-fit">contain</property>
-                                <property name="hexpand">True</property>
-                                <property name="vexpand">True</property>
-                                <accessibility>
-                                  <property name="label" translatable="yes">Viewfinder</property>
-                                </accessibility>
-                                <style>
-                                  <class name="viewfinder"/>
-                                </style>
+                              <object class="GtkGraphicsOffload">
+                                <property name="black-background">True</property>
+                                <property name="child">
+                                  <object class="GtkPicture" id="viewfinder">
+                                    <property name="content-fit">contain</property>
+                                    <property name="hexpand">True</property>
+                                    <property name="vexpand">True</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Viewfinder</property>
+                                    </accessibility>
+                                    <style>
+                                      <class name="viewfinder"/>
+                                    </style>
+                                  </object>
+                                </property>
                               </object>
                             </property>
-                          </object>
-                        </property>
-                        <child type="overlay">
-                          <object class="GtkRevealer" id="recording_revealer">
-                            <property name="halign">center</property>
-                            <property name="valign">end</property>
-                            <property name="transition-type">crossfade</property>
-                            <property name="can-target">False</property>
-                            <property name="child">
-                              <object class="GtkLabel" id="recording_label">
-                                <property name="label">0∶00</property>
+                            <child type="overlay">
+                              <!-- The rule of thirds over the picture the viewfinder shows,
+                                   drawn in code (upstream's guidelines_bin.rs). -->
+                              <object class="GtkDrawingArea" id="guidelines">
+                                <property name="can-target">False</property>
+                                <property name="visible">False</property>
+                              </object>
+                            </child>
+                            <child type="overlay">
+                              <object class="GtkRevealer" id="recording_revealer">
+                                <property name="halign">center</property>
+                                <property name="valign">end</property>
+                                <property name="transition-type">crossfade</property>
+                                <property name="can-target">False</property>
+                                <property name="child">
+                                  <object class="GtkLabel" id="recording_label">
+                                    <property name="label">0∶00</property>
+                                    <style>
+                                      <class name="recording-label"/>
+                                      <class name="heading"/>
+                                      <class name="numeric"/>
+                                      <class name="osd"/>
+                                    </style>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child type="overlay">
+                              <!-- The seconds a countdown has still to go, over the
+                                   viewfinder's middle (upstream's shutter_button.rs draws
+                                   them in the shutter). -->
+                              <object class="GtkLabel" id="countdown_label">
+                                <property name="halign">center</property>
+                                <property name="valign">center</property>
+                                <property name="can-target">False</property>
+                                <property name="visible">False</property>
                                 <style>
-                                  <class name="recording-label"/>
-                                  <class name="heading"/>
+                                  <class name="countdown-label"/>
                                   <class name="numeric"/>
                                   <class name="osd"/>
                                 </style>
                               </object>
-                            </property>
+                            </child>
+                            <child type="overlay">
+                              <object class="GtkBox" id="flash">
+                                <property name="opacity">0</property>
+                                <property name="can-target">False</property>
+                                <style>
+                                  <class name="flash"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
-                        </child>
-                        <child type="overlay">
-                          <object class="GtkBox" id="flash">
-                            <property name="opacity">0</property>
-                            <property name="can-target">False</property>
-                            <style>
-                              <class name="flash"/>
-                            </style>
+                        </property>
+                        <property name="sheet">
+                          <!-- Upstream's qr_bottom_sheet.ui: the code's text as a
+                               row's subtitle, never as markup, with Copy and, for
+                               a web link alone, Open. -->
+                          <object class="AdwPreferencesGroup">
+                            <property name="margin-start">12</property>
+                            <property name="margin-end">12</property>
+                            <property name="margin-top">36</property>
+                            <property name="margin-bottom">36</property>
+                            <property name="title" translatable="yes">Code Detected</property>
+                            <child>
+                              <object class="AdwActionRow" id="code_row">
+                                <property name="title" translatable="yes">Contents</property>
+                                <property name="use-markup">False</property>
+                                <property name="subtitle-selectable">True</property>
+                                <style>
+                                  <class name="property"/>
+                                </style>
+                                <child type="suffix">
+                                  <object class="GtkButton">
+                                    <property name="valign">center</property>
+                                    <property name="action-name">win.copy-code</property>
+                                    <property name="tooltip-text" translatable="yes">Copy to Clipboard</property>
+                                    <property name="icon-name">edit-copy-symbolic</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Copy to Clipboard</property>
+                                    </accessibility>
+                                    <style>
+                                      <class name="flat"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child type="suffix">
+                                  <object class="GtkButton" id="open_code_button">
+                                    <property name="valign">center</property>
+                                    <property name="visible">False</property>
+                                    <property name="action-name">win.open-code</property>
+                                    <property name="tooltip-text" translatable="yes">Open Link</property>
+                                    <property name="icon-name">de.ts13.atomos.Camera.external-link-symbolic</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Open Link</property>
+                                    </accessibility>
+                                    <style>
+                                      <class name="flat"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
                           </object>
-                        </child>
+                        </property>
                       </object>
                     </property>
                   </object>
@@ -149,13 +241,15 @@
               </object>
             </property>
             <child type="bottom">
-              <object class="GtkCenterBox">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">12</property>
                 <style>
                   <class name="controlsframe"/>
                 </style>
-                <property name="start-widget">
+                <child>
                   <object class="AdwToggleGroup" id="mode_toggles">
-                    <property name="valign">center</property>
+                    <property name="halign">center</property>
                     <style>
                       <class name="round"/>
                     </style>
@@ -173,36 +267,92 @@
                         <property name="tooltip" translatable="yes">Recording Mode</property>
                       </object>
                     </child>
+                    <child>
+                      <object class="AdwToggle">
+                        <property name="name">qr-detection</property>
+                        <property name="icon-name">de.ts13.atomos.Camera.qr-code-symbolic</property>
+                        <property name="tooltip" translatable="yes">QR Code Scanning Mode</property>
+                      </object>
+                    </child>
                   </object>
-                </property>
-                <property name="center-widget">
-                  <object class="GtkButton" id="shutter">
-                    <property name="action-name">win.shutter</property>
-                    <property name="icon-name">camera-photo-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Take Picture</property>
-                    <accessibility>
-                      <property name="label" translatable="yes">Take Picture</property>
-                    </accessibility>
-                    <style>
-                      <class name="shutterbutton"/>
-                      <class name="circular"/>
-                    </style>
+                </child>
+                <child>
+                  <object class="GtkCenterBox">
+                    <property name="start-widget">
+                      <object class="GtkButton" id="gallery_button">
+                        <property name="valign">center</property>
+                        <property name="visible">False</property>
+                        <property name="action-name">win.gallery</property>
+                        <!-- One name for a picture and a video: upstream's "Open in
+                             Image Viewer" and "Open in Video Player" name the app,
+                             and eight of upstream's languages lack the second. -->
+                        <property name="tooltip-text" translatable="yes">Open Last Capture</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Open Last Capture</property>
+                        </accessibility>
+                        <property name="child">
+                          <object class="GtkPicture" id="gallery_picture">
+                            <property name="content-fit">cover</property>
+                            <property name="can-shrink">True</property>
+                          </object>
+                        </property>
+                        <style>
+                          <class name="gallerybutton"/>
+                          <class name="circular"/>
+                        </style>
+                      </object>
+                    </property>
+                    <property name="center-widget">
+                      <object class="GtkButton" id="shutter">
+                        <property name="action-name">win.shutter</property>
+                        <property name="icon-name">camera-photo-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Take Picture</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Take Picture</property>
+                        </accessibility>
+                        <style>
+                          <class name="shutterbutton"/>
+                          <class name="circular"/>
+                        </style>
+                      </object>
+                    </property>
+                    <property name="end-widget">
+                      <object class="GtkBox">
+                        <child>
+                          <object class="GtkButton" id="switch_button">
+                            <property name="valign">center</property>
+                            <property name="visible">False</property>
+                            <property name="action-name">win.switch-camera</property>
+                            <property name="icon-name">camera-switch-symbolic</property>
+                            <property name="tooltip-text" translatable="yes" context="Switch between front and back camera button">Switch Camera</property>
+                            <accessibility>
+                              <property name="label" translatable="yes" context="Switch between front and back camera button">Switch Camera</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- The cameras, three or more, by their names: made in code. -->
+                          <object class="GtkMenuButton" id="camera_button">
+                            <property name="valign">center</property>
+                            <property name="visible">False</property>
+                            <property name="icon-name">camera-switch-symbolic</property>
+                            <property name="menu-model">camera_menu</property>
+                            <property name="tooltip-text" translatable="yes">Select Camera</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Select Camera</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
                   </object>
-                </property>
-                <property name="end-widget">
-                  <object class="GtkButton" id="switch_button">
-                    <property name="valign">center</property>
-                    <property name="action-name">win.switch-camera</property>
-                    <property name="icon-name">camera-switch-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Select Camera</property>
-                    <accessibility>
-                      <property name="label" translatable="yes">Select Camera</property>
-                    </accessibility>
-                    <style>
-                      <class name="circular"/>
-                    </style>
-                  </object>
-                </property>
+                </child>
               </object>
             </child>
           </object>
@@ -210,6 +360,28 @@
       </object>
     </property>
   </template>
+  <menu id="countdown_menu">
+    <section>
+      <attribute name="label" translatable="yes">Countdown</attribute>
+      <item>
+        <attribute name="action">win.countdown</attribute>
+        <attribute name="label" translatable="yes" comments="TRANSLATORS this indicates the countdown is disabled">None</attribute>
+        <attribute name="target">off</attribute>
+      </item>
+      <item>
+        <attribute name="action">win.countdown</attribute>
+        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">3s</attribute>
+        <attribute name="target">three-seconds</attribute>
+      </item>
+      <item>
+        <attribute name="action">win.countdown</attribute>
+        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">10s</attribute>
+        <attribute name="target">ten-seconds</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- The cameras, filled in code. -->
+  <menu id="camera_menu"/>
   <!-- The standard group the kit adds when the window is realized is the whole menu. -->
   <menu id="primary_menu"/>
 </interface>

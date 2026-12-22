@@ -46,8 +46,10 @@ pub fn failed_if<T, E: std::error::Error>(result: Result<T, E>, priority: Priori
     }
 }
 
-/// What [`failed`] says: `what`, and the error with every cause under it.
-fn failure(what: &str, error: &dyn std::error::Error) -> String {
+/// What [`failed`] says: `what`, and the error with every cause under it
+/// -- for a caller to hold what it says to the journal in a test.
+#[must_use]
+pub fn failure(what: &str, error: &dyn std::error::Error) -> String {
     format!("{what}: {}", atomos_error::said(error))
 }
 

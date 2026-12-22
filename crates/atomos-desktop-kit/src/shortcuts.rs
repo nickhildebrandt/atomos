@@ -26,8 +26,8 @@ pub struct Shortcut {
     /// `win.undo`, `win.mode::basic`. None for a key the display or a
     /// widget handles itself (`Escape`), which the dialog shows written out.
     pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax; the first is the one the
-    /// dialog shows for a key without an action.
+    /// The keys, in GTK's accelerator syntax, each shown by the dialog --
+    /// for a key without an action as they are written here.
     pub keys: &'static [&'static str],
     /// The section of the shortcuts dialog, a message of the app's domain.
     pub section: Message,
@@ -47,14 +47,14 @@ pub fn set(application: &impl IsA<gtk::Application>, table: &[Shortcut]) {
 
 /// The shortcuts dialog's sections of `table`, in the user's language from
 /// `domain`: a section for each run of rows of one section, an item for
-/// each row. A row names its action, or else its first key.
+/// each row. A row names its action, or else its keys.
 #[must_use]
 pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
     let mut sections: Vec<(Message, Section)> = Vec::new();
     for row in table {
         let keys = match row.action {
             Some(action) => Keys::Action(action.to_owned()),
-            None => Keys::Written(row.keys.first().copied().unwrap_or_default().to_owned()),
+            None => Keys::Written(row.keys.iter().map(|&key| key.to_owned()).collect()),
         };
         let item = Item {
             title: translation::message(domain, &row.title),
@@ -82,7 +82,7 @@ pub enum Keys {
     /// The detailed name of an action: `app.quit`, `win.undo`.
     Action(String),
     /// Keys in GTK's accelerator syntax: `<Control>z`.
-    Written(String),
+    Written(Vec<String>),
 }
 
 /// One shortcut: what it does, translated, and its keys.
@@ -114,7 +114,7 @@ pub fn labels(item: &Item, application: &gtk::Application) -> Vec<String> {
             .iter()
             .map(ToString::to_string)
             .collect(),
-        Keys::Written(keys) => vec![keys.clone()],
+        Keys::Written(keys) => keys.clone(),
     };
     written
         .iter()

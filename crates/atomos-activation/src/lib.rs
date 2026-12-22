@@ -93,6 +93,21 @@ pub fn activatable(app: &gio::AppInfo) -> Option<String> {
     bus_name(&id).map(str::to_owned)
 }
 
+/// The application that opens files of `content_type` by D-Bus activation,
+/// with its well-known name: the type's default where it is
+/// [`activatable`], else the first of the type's other applications that
+/// is; `None` where no application of the type is. GIO resolves the type's
+/// applications over `mimeapps.list` and the installed entries' `MimeType`
+/// keys. Files opens a file by it, and the Camera its last capture
+/// (decision 0266).
+#[must_use]
+pub fn for_content_type(content_type: &str) -> Option<(gio::AppInfo, String)> {
+    gio::AppInfo::default_for_type(content_type, false)
+        .into_iter()
+        .chain(gio::AppInfo::all_for_type(content_type))
+        .find_map(|app| activatable(&app).map(|name| (app, name)))
+}
+
 /// The object path made of a well-known name, as the Desktop Entry
 /// Specification says: a '/' followed by the name with every '.' replaced by
 /// '/' and every '-' replaced by '_'.

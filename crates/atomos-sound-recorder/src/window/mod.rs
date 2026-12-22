@@ -48,14 +48,14 @@ use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_sound_recorder_model::microphone::Unavailable;
+use atomos_microphones::Microphones;
+use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder_model::recorder::Command;
 use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{listing, naming};
 
 use crate::devices::Devices;
 use crate::messages::{self, translated};
-use crate::microphones::Microphones;
 use crate::places::Places;
 use crate::player::Player;
 use crate::recorder::{Encoding, Recorder, Status};

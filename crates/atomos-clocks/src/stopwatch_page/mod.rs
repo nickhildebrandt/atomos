@@ -50,7 +50,7 @@ impl StopwatchPage {
         // A mirror, not a binding: a style class has no property to bind
         // (R4.5).
         self.connect_compact_notify(|page| style(page, "compact", page.compact()));
-        crate::window::name_toggle(&self.imp().menu_button);
+        atomos_desktop_kit::accessible::name_toggle(&self.imp().menu_button);
         self.show();
     }
 

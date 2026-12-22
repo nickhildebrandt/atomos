@@ -26,6 +26,11 @@ Window AtomosCameraWindow [named]
                     Generic GtkWindowHandle
                       Generic GtkCenterBox
                         Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkMenuButton [named]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBox
+                                  Presentation GtkImage
                         Generic AdwGizmo
                           Generic GtkBox
                             Button GtkMenuButton [named]
@@ -42,12 +47,17 @@ Window AtomosCameraWindow [named]
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox
-                  Generic GtkCenterBox
+                  Generic GtkBox
                     RadioGroup AdwToggleGroup
                       Radio GtkToggleButton [named]
                         Presentation GtkImage
                       Separator GtkSeparator
                       Radio GtkToggleButton [named]
                         Presentation GtkImage
-                    Button GtkButton [named]
-                      Presentation GtkImage
+                      Separator GtkSeparator
+                      Radio GtkToggleButton [named]
+                        Presentation GtkImage
+                    Generic GtkCenterBox
+                      Button GtkButton [named]
+                        Presentation GtkImage
+                      Generic GtkBox
