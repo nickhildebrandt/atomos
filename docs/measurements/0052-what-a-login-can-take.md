@@ -134,3 +134,13 @@ login's three empty, and every claim of the machine holding again.
 - What stays is a login's home on the overlay: counted against its login and
   then `user.slice`, and kept until the next boot. A login that fills its home holds the other
   logins to what is left of the quarter; the services are untouched.
+
+**Amended 2026-12-22** ([measurement
+0193](0193-the-memory-of-a-desktop-session.md)): on a machine with a desktop
+session, whose person's session runs in `user.slice` as logins do, the
+quarter starved the session; there every login together holds three fifths
+and three twentieths more in swap, the services guaranteed 8 % of the
+quarter left. Each login keeps its fifth, each account -- its logins and its
+service manager -- a quarter, above the login's fifth for the reason found
+here, but the desktop session's person's; and a machine without a desktop
+session the quarter.

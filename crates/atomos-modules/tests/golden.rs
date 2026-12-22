@@ -52,6 +52,13 @@ fn time_writes_its_goldens() {
 #[test]
 fn memory_writes_its_goldens() {
     built("").golden("memory", "memory/every-image");
+    // A desktop session's machine: its logins hold all but the services'
+    // floor, and the services are guaranteed their share of it.
+    built(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    )
+    .golden("memory", "memory/a-desktop-session");
 }
 
 #[test]

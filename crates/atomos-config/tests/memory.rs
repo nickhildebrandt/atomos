@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a machine's logins may hold of its memory (Q-229; measurements 0052
+//! and 0193): the shares a configuration leads to, and what has to hold of
+//! them on a machine of any size, as systemd and the kernel round them.
+
+mod common;
+
+use atomos_config::memory::{SURVIVORS, Shares};
+use proptest::prelude::*;
+
+use common::claims::{claim, claims};
+use common::projects::alone;
+
+/// The person of a desktop session, and the session.
+const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                       users: [ada]\n";
+
+/// Both sets of shares, by what they are for.
+const BOTH: [(&str, Shares); Shares::ALL.len()] = [
+    ("without a desktop session", Shares::WITHOUT_DESKTOP_SESSION),
+    ("with a desktop session", Shares::WITH_DESKTOP_SESSION),
+];
+
+/// A page, which systemd rounds a share of the memory down to and the
+/// kernel sizes a tmpfs in.
+const PAGE: u64 = 4096;
+
+/// `share` percent of `total` bytes as systemd writes it into a control
+/// group's file: rounded down to a page (`physical_memory_scale`).
+fn as_systemd_writes(total: u64, share: u8) -> u64 {
+    total * u64::from(share) / 100 / PAGE * PAGE
+}
+
+#[test]
+fn a_desktop_session_decides_the_shares_and_nothing_else_does() {
+    // Q-465: what a machine is for follows from what its configuration
+    // holds -- a desktop from its desktop session.
+    let desktop = alone(DESKTOP).expect("a desktop session parses");
+    assert_eq!(Shares::of(&desktop), Shares::WITH_DESKTOP_SESSION);
+    for without in [
+        "",
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
+    ] {
+        let config = alone(without).expect("it parses");
+        assert_eq!(
+            Shares::of(&config),
+            Shares::WITHOUT_DESKTOP_SESSION,
+            "{without:?}"
+        );
+    }
+}
+
+#[test]
+fn without_a_desktop_session_the_logins_hold_what_measurement_0052_found_safe() {
+    // A quarter together and a fifth each, none in swap, and nothing kept
+    // for anybody: the services' three quarters are theirs by the bound.
+    let shares = Shares::WITHOUT_DESKTOP_SESSION;
+    assert_eq!(
+        (
+            shares.directory,
+            shares.login,
+            shares.account,
+            shares.logins
+        ),
+        (10, 20, 25, 25)
+    );
+    assert_eq!(shares.logins_swapped, 0);
+    assert_eq!(
+        (shares.logins_protected, shares.services_guaranteed),
+        (0, 0)
+    );
+    assert_eq!(shares.floor(), 75);
+}
+
+#[test]
+fn with_a_desktop_session_the_logins_hold_all_but_the_services_floor() {
+    // Measurement 0193: three fifths in memory, three twentieths more in
+    // swap, a quarter for the kernel and the services -- of which they are
+    // guaranteed what they run in -- and each login a fifth as before.
+    let shares = Shares::WITH_DESKTOP_SESSION;
+    assert_eq!(
+        (
+            shares.directory,
+            shares.login,
+            shares.account,
+            shares.logins
+        ),
+        (10, 20, 25, 60)
+    );
+    assert_eq!(shares.logins_swapped, 15);
+    assert_eq!(
+        (shares.logins_protected, shares.services_guaranteed),
+        (30, 8)
+    );
+    assert_eq!(shares.floor(), 25);
+}
+
+#[test]
+fn every_share_is_one_a_bound_can_be_and_all_there_are_are_named() {
+    assert_eq!(BOTH.map(|(_, shares)| shares), Shares::ALL);
+    for (what, shares) in BOTH {
+        for share in [
+            shares.directory,
+            shares.login,
+            shares.account,
+            shares.logins,
+        ] {
+            assert!((1..=100).contains(&share), "{what}: {share}");
+        }
+        // A login below its account, so that the kernel kills among the
+        // login's processes and not its account's manager (measurement
+        // 0052); an account no more than every login together.
+        assert!(shares.login < shares.account, "{what}");
+        assert!(shares.account <= shares.logins, "{what}");
+        // What the logins hold in memory and in swap is no more than the
+        // memory, so that the floor is one; and what is kept of it no more
+        // than they may hold.
+        assert!(
+            u16::from(shares.logins) + u16::from(shares.logins_swapped) <= 100,
+            "{what}"
+        );
+        assert!(shares.logins_protected <= shares.logins, "{what}");
+        assert!(shares.services_guaranteed < shares.floor(), "{what}");
+    }
+}
+
+#[test]
+fn the_shares_print_each_by_its_name_as_a_build_s_step_carries_them() {
+    assert_eq!(
+        Shares::WITH_DESKTOP_SESSION.to_string(),
+        "directory 10%, login 20%, account 25%, logins 60%, swapped 15%, protected 30%, \
+         guaranteed 8%"
+    );
+    assert_ne!(
+        Shares::WITHOUT_DESKTOP_SESSION.to_string(),
+        Shares::WITH_DESKTOP_SESSION.to_string()
+    );
+    // And read back from it, each set as itself, and text none prints as
+    // as none.
+    for shares in Shares::ALL {
+        assert_eq!(Shares::said(&shares.to_string()), Some(shares));
+    }
+    assert_eq!(Shares::said("directory 10%"), None);
+}
+
+/// The check a claim runs, as one string.
+fn script(claims: &[atomos_config::expectations::Expectation], id: &str) -> String {
+    format!("{:?}", claim(claims, id).check)
+}
+
+#[test]
+fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_session() {
+    let asked = claims(DESKTOP);
+    // Three fifths, three twentieths of it in swap, three tenths kept, the
+    // services 8 %: each a share of MemTotal or the percent below, and what
+    // is kept only where the kernel lays it on every unit in the slice.
+    for (id, share) in [
+        (
+            "memory:logins/bounded",
+            "-ge 59 ] && [ \\\"$share\\\" -le 60 ]",
+        ),
+        (
+            "memory:logins/swap",
+            "-ge 14 ] && [ \\\"$share\\\" -le 15 ]",
+        ),
+        (
+            "memory:logins/protected",
+            "-ge 29 ] && [ \\\"$share\\\" -le 30 ]",
+        ),
+        (
+            "memory:services/guaranteed",
+            "-ge 7 ] && [ \\\"$share\\\" -le 8 ]",
+        ),
+        (
+            "memory:logins/each",
+            "-ge 19 ] && [ \\\"$share\\\" -le 20 ]",
+        ),
+        (
+            "memory:logins/account",
+            "-ge 24 ] && [ \\\"$share\\\" -le 25 ]",
+        ),
+    ] {
+        let check = script(&asked, id);
+        assert!(check.contains(share), "{id}: {check}");
+    }
+    for id in ["memory:logins/protected", "memory:services/guaranteed"] {
+        assert!(script(&asked, id).contains("memory_recursiveprot"), "{id}");
+    }
+    // Followed from the desktop session, and said so; a login's own bound
+    // is every machine's.
+    for id in [
+        "memory:logins/bounded",
+        "memory:logins/swap",
+        "memory:logins/protected",
+        "memory:services/guaranteed",
+    ] {
+        let origin = &claim(&asked, id).origin;
+        assert_eq!(
+            (origin.field.as_str(), origin.line),
+            ("desktop", Some(6)),
+            "{id}"
+        );
+    }
+    for id in ["memory:logins/each", "memory:logins/account"] {
+        assert_eq!(claim(&asked, id).origin.line, None, "{id}");
+    }
+    // Each mended to what the machine was built with.
+    for (id, mends) in [
+        ("memory:logins/bounded", "user.slice MemoryMax=60%"),
+        ("memory:logins/swap", "user.slice MemorySwapMax=15%"),
+        ("memory:logins/protected", "user.slice MemoryLow=30%"),
+        ("memory:services/guaranteed", "system.slice MemoryMin=8%"),
+        (
+            "memory:logins/account",
+            "user-$(id -u nobody).slice MemoryMax=25%",
+        ),
+        (
+            "memory:services/survivors",
+            "systemd-logind.service MemoryMin=4M",
+        ),
+    ] {
+        let breaker = format!("{:?}", claim(&asked, id).breaker);
+        assert!(breaker.contains(mends), "{id}: {breaker}");
+    }
+}
+
+#[test]
+fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
+    let asked = claims(DESKTOP);
+    let config = alone(DESKTOP).expect("a desktop session parses");
+    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let person = claim(&asked, "memory:desktop/ada");
+    // Said from the person's place in the session, line 6.
+    assert_eq!(
+        (person.origin.field.as_str(), person.origin.line),
+        ("desktop.users", Some(6))
+    );
+    // Her account's slice, by the id the plan gives it: three fifths, three
+    // twentieths in swap, three tenths kept, laid on every unit in it.
+    let check = script(&asked, "memory:desktop/ada");
+    for said in [
+        format!("user.slice/user-{uid}.slice/memory.max"),
+        "-ge 59 ] && [ \\\"$share\\\" -le 60 ]".to_owned(),
+        "-ge 14 ] && [ \\\"$share\\\" -le 15 ]".to_owned(),
+        "-ge 29 ] && [ \\\"$share\\\" -le 30 ]".to_owned(),
+        "memory_recursiveprot".to_owned(),
+    ] {
+        assert!(check.contains(&said), "{said}: {check}");
+    }
+    // Broken to what any other account holds, mended to what she does.
+    let breaker = format!("{:?}", person.breaker);
+    for said in [
+        format!("user-{uid}.slice MemoryMax=25%"),
+        format!("user-{uid}.slice MemoryMax=60%"),
+    ] {
+        assert!(breaker.contains(&said), "{said}: {breaker}");
+    }
+}
+
+#[test]
+fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() {
+    let asked = claims(DESKTOP);
+    let check = script(&asked, "memory:services/survivors");
+    // Each unit, and each running instance of a template's, by the bytes
+    // the kernel keeps for it.
+    for survivor in SURVIVORS {
+        let asked_for = format!("'{}'", survivor.unit.replace("@.", "@*."));
+        assert!(check.contains(&asked_for), "{asked_for}: {check}");
+        let bytes = format!("= {} ]", u64::from(survivor.mebibytes) << 20);
+        assert!(check.contains(&bytes), "{bytes}: {check}");
+        // And a template's slice, as much for each instance at once -- its
+        // backslash, `\x2d`, doubled as the check prints.
+        if let Some(slice) = survivor.slice {
+            let slice = slice.replace('\\', "\\\\");
+            let kept = format!(
+                "/sys/fs/cgroup/system.slice/{slice}/memory.min')\\\" = {} ]",
+                (u64::from(survivor.mebibytes) << 20) * u64::from(survivor.instances)
+            );
+            assert!(check.contains(&kept), "{kept}: {check}");
+        }
+    }
+    assert_eq!(
+        claim(&asked, "memory:services/survivors").origin.line,
+        Some(6)
+    );
+}
+
+#[test]
+fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare() {
+    // Measurement 0193, run 5: what each held at most, `memory.peak` in MiB
+    // -- the console's getty as the serial console's, the same program --
+    // rounded up to a power of two with at least a quarter to spare.
+    let peaks = [2.6, 11.2, 11.1, 4.0, 2.1, 2.1];
+    for (survivor, peak) in SURVIVORS.iter().zip(peaks) {
+        let kept = f64::from(survivor.mebibytes);
+        assert!(survivor.mebibytes.is_power_of_two(), "{survivor:?}");
+        assert!(
+            kept >= peak * 1.25,
+            "{survivor:?} keeps less than {peak} MiB and a quarter"
+        );
+        assert!(
+            kept / 2.0 < peak * 1.25,
+            "{survivor:?} keeps twice what it needs"
+        );
+    }
+    // Together, every instance at once, a part of the services' guarantee
+    // on the smallest machine a desktop runs on, 2 GiB.
+    let together: u32 = SURVIVORS
+        .iter()
+        .map(|survivor| survivor.mebibytes * survivor.instances)
+        .sum();
+    assert!(
+        u64::from(together) * 100
+            < 2048 * u64::from(Shares::WITH_DESKTOP_SESSION.services_guaranteed),
+        "{together} MiB"
+    );
+}
+
+#[test]
+fn without_a_desktop_session_nothing_is_kept_and_nothing_swapped() {
+    let asked = claims("");
+    let ids: Vec<&str> = asked.iter().map(|claim| claim.id.as_str()).collect();
+    assert!(
+        !ids.iter().any(|id| id.starts_with("memory:desktop/")),
+        "{ids:?}"
+    );
+    assert!(
+        script(&asked, "memory:logins/account").contains("-ge 24 ] && [ \\\"$share\\\" -le 25 ]")
+    );
+    for absent in [
+        "memory:logins/protected",
+        "memory:services/guaranteed",
+        "memory:services/survivors",
+    ] {
+        assert!(!ids.contains(&absent), "{absent} in {ids:?}");
+    }
+    assert!(
+        script(&asked, "memory:logins/bounded").contains("-ge 24 ] && [ \\\"$share\\\" -le 25 ]")
+    );
+    assert!(script(&asked, "memory:logins/swap").contains("memory.swap.max)\\\" = 0 ]"));
+    let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);
+    assert!(breaker.contains("MemorySwapMax=0\""), "{breaker}");
+    assert_eq!(claim(&asked, "memory:logins/bounded").origin.line, None);
+}
+
+proptest! {
+    /// On a machine of any size, as systemd and the kernel round each share
+    /// to a page: one directory filled is refused before its login is
+    /// killed; all three filled meet the login's own bound, never only the
+    /// one every login shares; and a login's bound is below its account's,
+    /// and that no more than what every login together holds, so that the
+    /// kernel kills among the login's processes alone (measurement 0052).
+    #[test]
+    fn a_login_meets_its_own_bound_before_the_one_every_login_shares(
+        pages in (128u64 * 1024 / 4)..(1024u64 * 1024 * 1024 / 4),
+    ) {
+        let total = pages * PAGE;
+        for (what, shares) in BOTH {
+            let directory = as_systemd_writes(total, shares.directory);
+            let login = as_systemd_writes(total, shares.login);
+            let account = as_systemd_writes(total, shares.account);
+            let logins = as_systemd_writes(total, shares.logins);
+            prop_assert!(directory < login, "{}: {} !< {}", what, directory, login);
+            prop_assert!(3 * directory > login, "{}: {} !> {}", what, 3 * directory, login);
+            prop_assert!(login < account, "{}: {} !< {}", what, login, account);
+            prop_assert!(account <= logins, "{}: {} !<= {}", what, account, logins);
+            prop_assert!(login < logins, "{}: {} !< {}", what, login, logins);
+        }
+    }
+
+    /// On a machine of any size, as systemd rounds each share to a page:
+    /// what every login together holds, in memory and in swap -- in the
+    /// worst case, of what does not compress, swap in memory costs all it
+    /// holds -- leaves more than the services are guaranteed.
+    #[test]
+    fn the_logins_leave_the_services_their_guarantee_whatever_they_write(
+        pages in (128u64 * 1024 / 4)..(1024u64 * 1024 * 1024 / 4),
+    ) {
+        let total = pages * PAGE;
+        for (what, shares) in BOTH {
+            let held = as_systemd_writes(total, shares.logins)
+                + as_systemd_writes(total, shares.logins_swapped);
+            prop_assert!(
+                as_systemd_writes(total, shares.services_guaranteed) < total - held,
+                "{}: the services' guarantee is not left them", what
+            );
+        }
+    }
+}

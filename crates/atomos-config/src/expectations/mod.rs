@@ -1544,7 +1544,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(manuals::derive());
     out.extend(health::derive());
     out.extend(bus::derive());
-    out.extend(memory::derive());
+    out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));
     on_the_project_s_networks(

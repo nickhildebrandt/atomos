@@ -381,6 +381,58 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 }
 
 #[test]
+fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
+    // Q-229 on a machine with a desktop session (measurement 0193): the
+    // person's session is the machine's work, so every login together may
+    // hold all but the services' floor -- three fifths in memory and three
+    // twentieths more in compressed swap -- where a quarter starved it, and
+    // the services are guaranteed their share of the floor. With the
+    // compositor and every app running: an SSH login of the person's own
+    // that fills its /tmp, /var/tmp and /dev/shm is killed at its fifth,
+    // inside its own scope, and the session keeps every process; a second
+    // account's service manager that runs more than its account may hold is
+    // killed at its account's own bound, the session untouched; then a
+    // program of the session that grows past everything the logins may hold
+    // goes to swap first and is killed at the logins' bound, alone -- the
+    // compositor, every app and every service untouched -- and every claim
+    // of the machine holds again.
+    use acceptance::desktop_memory::{
+        a_login_that_fills_memory_leaves_the_session,
+        a_program_of_the_session_meets_the_logins_bound, a_second_account_meets_its_own_bound,
+    };
+
+    let at = workspace("desktop-memory");
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    for claim in [
+        "memory:logins/each",
+        "memory:logins/bounded",
+        "memory:logins/swap",
+        "memory:logins/protected",
+        "memory:services/guaranteed",
+        "memory:services/survivors",
+        "memory:logins/account",
+        "memory:desktop/ada",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    let root = at.join("keys/ssh-root");
+    a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
+    a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
+    a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_claim_it_makes_about_itself(&again, &[], 30);
+}
+
+#[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
     // straight into ada's session -- the session's unit logs her in on the
@@ -401,6 +453,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // compositor (M22.8): one that floods it and one past its objects, each
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
+    // And through all of it no process killed for its memory, the memory's
+    // pressure read out (Q-229, measurement 0193).
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -421,6 +475,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
+    // The session's work thrashed nothing out of memory (measurement 0193).
+    acceptance::desktop_memory::nothing_was_killed_for_memory(
+        &machine,
+        port,
+        &at.join("keys/ssh-root"),
+        "after the session's work",
+    );
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())

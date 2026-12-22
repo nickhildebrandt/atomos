@@ -42,6 +42,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(state(config));
     out.extend(filesystem(config));
     out.push(journal(config));
+    out.extend(memory(config));
     out.push(proprietary(config));
     out.extend(addresses_from_names(config));
     out.extend(addresses_derived(config));
@@ -767,6 +768,44 @@ fn journal(config: &Config) -> Decision {
             because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
         },
     }
+}
+
+/// What the logins hold of the memory where a desktop session makes the
+/// person's session the machine's work ([`crate::memory`], measurement
+/// 0193). Without one, every image holds its logins to a quarter, which is
+/// no derivation but what every image has.
+fn memory(config: &Config) -> Option<Decision> {
+    let desktop = config.desktop.as_ref()?;
+    let shares = crate::memory::Shares::of(config);
+    let people: Vec<String> = desktop
+        .value
+        .users
+        .iter()
+        .map(|person| format!("{}'s", person.value))
+        .collect();
+    Some(Decision {
+        about: "memory",
+        decided: format!(
+            "every login together holds {}% of the memory and {}% more in swap, each login \
+             {}%, each account {}% but {}, which hold what every login together may; the \
+             services' floor of {}% is no login's, {}% of the memory guaranteed the services \
+             and each that must survive what it runs in, and {}% of the logins' protected \
+             from the machine's background work",
+            shares.logins,
+            shares.logins_swapped,
+            shares.login,
+            shares.account,
+            people.join(" and "),
+            shares.floor(),
+            shares.services_guaranteed,
+            shares.logins_protected
+        ),
+        because: format!(
+            "the desktop session, line {}, makes the person's session the machine's work, \
+             and a quarter starved it (Q-229, measurement 0193)",
+            desktop.defined.line()
+        ),
+    })
 }
 
 /// A single machine's address on a network its project provides, where its

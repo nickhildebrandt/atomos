@@ -176,8 +176,13 @@ impl Module for Media {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // The unit module lays the drop-ins this one writes through.
-        &[systemfile::ID, systemd::ID, apt::ID]
+        // The unit module lays the drop-ins this one writes through. And
+        // after the memory module: WirePlumber, `pipewire-pulse` and
+        // GStreamer's plugins depend on `libpam-systemd`, whose script puts
+        // the memory module's profile into every login's session -- were
+        // they installed first, that script would run before the profile is
+        // there, and never again (Q-229).
+        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

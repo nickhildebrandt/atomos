@@ -121,7 +121,8 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         "memory:logins/dev_shm",
         "memory:logins/each",
         "memory:logins/bounded",
-        "memory:logins/no_swap",
+        "memory:logins/swap",
+        "memory:logins/account",
     ] {
         assert!(
             reported(&said)

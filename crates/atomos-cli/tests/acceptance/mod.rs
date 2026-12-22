@@ -11,6 +11,7 @@ pub(crate) mod atomos_test;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod desktop;
+pub(crate) mod desktop_memory;
 pub(crate) mod help;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
