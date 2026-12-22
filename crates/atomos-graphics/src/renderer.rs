@@ -1134,6 +1134,10 @@ mod tests {
         );
     }
 
+    /// Nothing of a display is left current once the last thing made on it
+    /// is gone, and the thread draws on.
+    ///
+    /// Verifies: GR-1
     #[test]
     fn a_context_is_released_before_it_is_destroyed_and_the_thread_draws_on_gr_1() {
         // GR-1: once the last of a renderer and what it made is gone,
@@ -1165,6 +1169,9 @@ mod tests {
         assert_eq!(pixels, [0, 0, 0, 255].repeat(8));
     }
 
+    /// A context that goes releases only itself, never another current one.
+    ///
+    /// Verifies: GR-1
     #[test]
     fn a_context_dropped_while_another_is_current_leaves_that_one_current_gr_1() {
         // GR-1: a context releases only itself; one current on the thread
@@ -1181,6 +1188,9 @@ mod tests {
         assert!(first.context.is_current());
     }
 
+    /// A kept context hands its next renderer no error its last one left.
+    ///
+    /// Verifies: GR-14
     #[test]
     fn a_kept_context_s_unread_errors_are_cleared_for_its_next_renderer_gr_14() {
         let renderer = renderer();
@@ -1191,6 +1201,10 @@ mod tests {
         assert_eq!(raw::gl_error(), raw::GL_NO_ERROR);
     }
 
+    /// A spare that cannot be made current again is left, neither kept nor
+    /// destroyed.
+    ///
+    /// Verifies: GR-14
     #[test]
     fn a_kept_context_bound_to_another_thread_is_left_and_a_new_one_made_gr_14() {
         // GR-14: a spare current on another thread cannot be made current
@@ -1252,6 +1266,10 @@ mod tests {
         );
     }
 
+    /// A renderer that fails deletes what it made in the context that
+    /// outlives it.
+    ///
+    /// Verifies: GR-14
     #[test]
     fn a_renderer_that_fails_its_second_program_deletes_its_first_gr_14() {
         // GR-14: a kept context outlives the renderer that failed, so what
@@ -1383,6 +1401,9 @@ mod tests {
         assert_eq!(flip(false), 1.0);
     }
 
+    /// A GL object is deleted only while its own context is current.
+    ///
+    /// Verifies: GR-8
     #[test]
     fn nothing_is_deleted_where_its_context_could_not_be_made_current_gr_8() {
         // GR-8: a name deleted in another context than its own would delete
@@ -1416,6 +1437,10 @@ mod tests {
         );
     }
 
+    /// The vertex attribute's pointer is an offset into the bound vertex
+    /// buffer, never an address.
+    ///
+    /// Verifies: GR-9
     #[test]
     fn the_vertex_array_reads_from_the_renderer_s_buffer_gr_9() {
         // GR-9: the attribute's pointer is an offset into the vertex
@@ -1429,5 +1454,47 @@ mod tests {
             bound, 0,
             "no buffer bound would make the pointer an address"
         );
+    }
+
+    /// EGL's last error, bound API and current context and display are read
+    /// and set as the calling thread's own: what another thread does with
+    /// them leaves this thread's as they were.
+    ///
+    /// Verifies: GR-17
+    #[test]
+    fn egl_s_error_and_current_context_are_each_thread_s_own_gr_16() {
+        let renderer = renderer();
+        renderer.context.current(None).expect("current");
+        let (sent, received) = mpsc::channel();
+        let other = thread::spawn(move || {
+            // The same EGL display as the test thread's, current there.
+            let display = Display::surfaceless().expect("the surfaceless display");
+            let before = raw::is_current_display(&display.inner.handle);
+            let unknown = raw::NativeDisplay {
+                platform: 0x1234,
+                pointer: std::ptr::null_mut(),
+            };
+            // EGL_BAD_PARAMETER, this thread's last error, cleared once read.
+            let refused = matches!(raw::display(unknown), Err(Error::Display { code: 0x300C }));
+            let after = raw::egl_error();
+            let own = Renderer::new(&display).expect("a renderer here");
+            let current =
+                own.context.is_current() && raw::is_current_display(&display.inner.handle);
+            drop(own);
+            sent.send((before, refused, after, current))
+                .expect("the test is waiting");
+        });
+        let (before, refused, after, current) = received
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the other thread's answer");
+        other.join().expect("the other thread");
+        assert!(!before, "current on the test thread, and on no other");
+        assert!(refused, "the other thread's failure, read there");
+        // EGL_SUCCESS: the error read is the thread's, and reading cleared it.
+        assert_eq!(after, 0x3000);
+        assert!(current, "the other thread's renderer current there");
+        // Its context made current and released there left this one's.
+        assert!(renderer.context.is_current());
+        assert!(raw::is_current_display(&renderer.context.display().handle));
     }
 }

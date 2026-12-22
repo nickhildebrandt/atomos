@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn an_index_keeps_openssl_s_number_and_shows_it() {
-        // SAFETY: the index is only read back and printed, never used to
+        // SAFETY: OS-8: the index is only read back and printed, never used to
         // reach a slot.
         let index = unsafe { Index::<(), u8>::from_raw(7) };
         let copied = index;

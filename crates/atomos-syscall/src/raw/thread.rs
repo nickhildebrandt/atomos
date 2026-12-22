@@ -51,14 +51,14 @@ pub(crate) fn capset(data: &CapabilityData) -> Result<(), Errno> {
 
 /// `gettid(2)`.
 pub(crate) fn gettid() -> i32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-16 -- no argument; it cannot fail.
     unsafe { libc::gettid() }
 }
 
 /// `prctl(2)` with integer arguments alone: the bounding set, the
 /// `no_new_privs` bit, whether the process may be dumped.
 pub(crate) fn prctl(option: libc::c_int, argument: libc::c_ulong) -> Result<libc::c_int, Errno> {
-    // SAFETY: the options this crate passes (`PR_CAPBSET_DROP`,
+    // SAFETY: SC-16 -- the options this crate passes (`PR_CAPBSET_DROP`,
     // `PR_GET_NO_NEW_PRIVS`, `PR_SET_NO_NEW_PRIVS`, `PR_GET_DUMPABLE`,
     // `PR_SET_DUMPABLE`) take integers, and the unused arguments are nought
     // as each requires; none reads or writes memory of ours.
@@ -74,6 +74,6 @@ pub(crate) fn set_name(name: &CStr) -> Result<(), Errno> {
 
 /// `setgroups(2)`.
 pub(crate) fn setgroups(groups: &[u32]) -> Result<(), Errno> {
-    // SAFETY: a slice the call reads and its length.
+    // SAFETY: SC-18 -- a slice the call reads and its length.
     checked(unsafe { libc::setgroups(groups.len(), groups.as_ptr()) }).map(drop)
 }

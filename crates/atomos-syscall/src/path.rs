@@ -152,6 +152,10 @@ mod tests {
         assert_eq!(handed(PathBuf::from("/run/atomos")), expected);
     }
 
+    /// A string with a NUL inside it, short or long, is refused before the call
+    /// is made, so the kernel never reads a string cut short at it.
+    ///
+    /// Verifies: SC-1
     #[test]
     fn a_nul_inside_a_string_is_refused_before_any_call() {
         // Short and long alike: neither reaches the call, which would

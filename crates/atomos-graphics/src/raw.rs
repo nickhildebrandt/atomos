@@ -122,6 +122,11 @@
 //!   other -- of `/dev/null`, with Mesa 25.0.7, a device, a surface and an
 //!   EGL display, and a crash at the surface's first use -- so it is no
 //!   check of its own.
+//! - **GR-17** A foreign call that takes nothing, or numbers alone, hands
+//!   the library no memory: it reads or sets only the calling thread's own
+//!   state of EGL -- its last error, its bound API, its current context and
+//!   display -- and a handle it returns is only compared with one this
+//!   module made, never handed back to the library or read through.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -705,7 +710,7 @@ pub(crate) struct NativeDisplay {
 
 /// `eglGetError`: the code of the last EGL call's failure on this thread.
 pub(crate) fn egl_error() -> i32 {
-    // SAFETY: eglGetError takes nothing and reads thread-local state.
+    // SAFETY: GR-17, eglGetError takes nothing and reads thread-local state.
     unsafe { eglGetError() }
 }
 
@@ -792,7 +797,7 @@ pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Option<String>
 
 /// `eglBindAPI(EGL_OPENGL_ES_API)`.
 pub(crate) fn bind_gles() -> Result<(), Error> {
-    // SAFETY: eglBindAPI takes a number and sets this thread's API.
+    // SAFETY: GR-17, eglBindAPI takes a number and sets this thread's API.
     let bound = unsafe { eglBindAPI(EGL_OPENGL_ES_API) };
     succeeded(bound, |code| Error::Api { code })
 }
@@ -887,8 +892,8 @@ pub(crate) fn destroy_context(display: &DisplayHandle, context: &ContextHandle) 
 /// `eglGetCurrentContext`: whether `context` is the one current on this
 /// thread.
 pub(crate) fn is_current_context(context: &ContextHandle) -> bool {
-    // SAFETY: eglGetCurrentContext takes nothing and reads thread-local
-    // state.
+    // SAFETY: GR-17, eglGetCurrentContext takes nothing and reads
+    // thread-local state.
     let current = unsafe { eglGetCurrentContext() };
     current == context.0
 }
@@ -896,8 +901,8 @@ pub(crate) fn is_current_context(context: &ContextHandle) -> bool {
 /// `eglGetCurrentDisplay`: whether a context of `display` is current on
 /// this thread.
 pub(crate) fn is_current_display(display: &DisplayHandle) -> bool {
-    // SAFETY: eglGetCurrentDisplay takes nothing and reads thread-local
-    // state.
+    // SAFETY: GR-17, eglGetCurrentDisplay takes nothing and reads
+    // thread-local state.
     let current = unsafe { eglGetCurrentDisplay() };
     current == display.0
 }
@@ -1835,6 +1840,9 @@ mod tests {
         display(native).expect("the surfaceless display").0
     }
 
+    /// No display handle is made unless EGL returned and initialised one.
+    ///
+    /// Verifies: GR-1
     #[test]
     fn a_platform_egl_does_not_know_gives_no_display_gr_1() {
         // GR-1: no display is made for what is no native display of a
@@ -1850,6 +1858,10 @@ mod tests {
         ));
     }
 
+    /// Configs are read into an array of the size EGL is told, the count it
+    /// returns clamped, and an unterminated list never reaches EGL.
+    ///
+    /// Verifies: GR-2, GR-5
     #[test]
     fn a_surface_egl_does_not_know_is_refused_when_asked_gr_1() {
         // GR-1: EGL is asked of its own display; `EGL_NO_SURFACE` is no
@@ -1898,6 +1910,9 @@ mod tests {
         ));
     }
 
+    /// An extension's entry points are looked up only where it is advertised.
+    ///
+    /// Verifies: GR-7
     #[test]
     fn the_dmabuf_queries_are_looked_for_only_where_the_display_names_them_gr_7() {
         // GR-7: a display that does not advertise the extension gets no
@@ -1906,6 +1921,10 @@ mod tests {
         assert!(dmabuf_queries("EGL_EXT_image_dma_buf_import_modifiers").is_some());
     }
 
+    /// The entry points found by name are called as their specification's
+    /// signatures, and what they refuse comes back as EGL's failure.
+    ///
+    /// Verifies: GR-7
     #[test]
     fn a_format_the_display_does_not_import_has_its_modifiers_refused_gr_7() {
         // GR-7: the entry point is called only on a display that advertises
@@ -1924,6 +1943,11 @@ mod tests {
         ));
     }
 
+    /// An image's attribute list without `EGL_NONE` is refused before EGL is
+    /// called, what EGL refuses comes back as its code, and nothing is bound
+    /// to an image that was not made.
+    ///
+    /// Verifies: GR-2, GR-15
     #[test]
     fn an_image_list_unterminated_or_refused_by_egl_makes_no_image_gr_2_gr_15() {
         // GR-2: a list without EGL_NONE is refused before the call; GR-15:
@@ -1959,6 +1983,9 @@ mod tests {
         assert!(image_targets("GL_OES_EGL_image").is_some());
     }
 
+    /// A slice shorter than what GL reads is refused before the call.
+    ///
+    /// Verifies: GR-4
     #[test]
     fn short_pixels_never_reach_gl_gr_4() {
         // GR-4: refused before the call, so no context is even needed.
@@ -1966,6 +1993,10 @@ mod tests {
         assert!(!texture_sub_image(0, 0, 2, 2, 3, &[0; 19]));
     }
 
+    /// A list that does not end with `EGL_NONE` is refused before EGL is
+    /// called.
+    ///
+    /// Verifies: GR-2
     #[test]
     fn an_attribute_list_without_its_end_is_refused_gr_2() {
         // GR-2: the list that does not end with EGL_NONE never reaches EGL.
@@ -1987,6 +2018,10 @@ mod tests {
         assert!(terminated(&[0x3040, 4, EGL_NONE], failed).is_ok());
     }
 
+    /// The bytes GL reads are counted with checked arithmetic, and a slice
+    /// one byte short of them is refused.
+    ///
+    /// Verifies: GR-4
     #[test]
     fn pixels_short_of_what_gl_reads_are_refused_gr_4() {
         // GR-4: two rows of two pixels, at a row length of three pixels: GL
@@ -2001,6 +2036,10 @@ mod tests {
         assert_eq!(bytes_read(u32::MAX, u32::MAX, u32::MAX), None);
     }
 
+    /// A null address is no function, and a name that is no C string never
+    /// reaches EGL.
+    ///
+    /// Verifies: GR-6, GR-7
     #[test]
     fn an_entry_point_egl_does_not_have_is_none_gr_7() {
         // GR-7: no address, no function.
@@ -2010,6 +2049,9 @@ mod tests {
         assert!(proc_address("eglQueryString").is_some());
     }
 
+    /// EGL answers through the foreign declarations as egl.h gives them.
+    ///
+    /// Verifies: GR-11
     #[test]
     fn egl_s_strings_are_read_through_the_declared_signatures_gr_11() {
         // GR-11: a declaration that differed from egl.h would hand EGL the
@@ -2021,6 +2063,10 @@ mod tests {
         );
     }
 
+    /// An upload reads its slice by the unpack state it set itself, whatever
+    /// another left.
+    ///
+    /// Verifies: GR-4
     #[test]
     fn an_upload_sets_the_unpack_state_it_is_read_by_gr_4() {
         // GR-4: whatever unpack state the context was left in -- a row
@@ -2065,6 +2111,9 @@ mod tests {
         assert_eq!(drawn, red.repeat(4));
     }
 
+    /// The counting allocator hands an allocation on and counts it once.
+    ///
+    /// Verifies: GR-12
     #[test]
     fn a_warm_frame_allocates_nothing_gr_12() {
         // Desktop quality FL-11. GR-12: the counting allocator hands every

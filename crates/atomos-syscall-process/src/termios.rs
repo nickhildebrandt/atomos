@@ -132,7 +132,7 @@ pub fn tcgetwinsize(terminal: impl AsFd) -> Result<Winsize, Errno> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
+    use std::os::fd::{AsRawFd as _, OwnedFd};
 
     use super::{InputModes, LocalModes, OptionalActions};
     use crate::Errno;
@@ -144,6 +144,10 @@ mod tests {
         (side, controller)
     }
 
+    /// A terminal's settings are read into a `struct termios` and set from one
+    /// through the borrowed descriptor, and read back as they were set.
+    ///
+    /// Verifies: SC-2, SC-4
     #[test]
     fn echo_is_turned_off_and_the_settings_put_back() {
         let (side, _controller) = terminal();
@@ -184,6 +188,10 @@ mod tests {
         );
     }
 
+    /// `TIOCGWINSZ` writes a terminal's size into a `struct winsize`, and a
+    /// file that is no terminal is refused for every terminal request.
+    ///
+    /// Verifies: SC-7
     #[test]
     fn a_file_is_no_terminal() {
         let file = std::fs::File::open("/proc/self/status").expect("a file");
@@ -200,6 +208,27 @@ mod tests {
             super::tcgetwinsize(&side).map(|size| (size.ws_row, size.ws_col)),
             Ok((0, 0))
         );
+    }
+
+    /// The two ends `openpty` made are two descriptors of this process, each
+    /// open and owned by its own `OwnedFd`: the controlling side the
+    /// multiplexer's, the other a terminal of `/dev/pts`.
+    ///
+    /// Verifies: SC-5
+    #[test]
+    fn the_two_ends_of_a_test_terminal_are_two_open_descriptors_each_of_its_kind() {
+        let (side, controller) = terminal();
+        assert_ne!(side.as_raw_fd(), controller.as_raw_fd());
+        let file = |end: &OwnedFd| {
+            std::fs::read_link(format!("/proc/self/fd/{}", end.as_raw_fd())).expect("open")
+        };
+        assert_eq!(
+            file(&controller).file_name(),
+            Some(std::ffi::OsStr::new("ptmx"))
+        );
+        let side_file = file(&side);
+        assert!(side_file.starts_with("/dev/pts"), "{side_file:?}");
+        assert!(super::tcgetattr(&side).is_ok());
     }
 
     #[test]

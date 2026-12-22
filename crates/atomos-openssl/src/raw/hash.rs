@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn a_written_length_beyond_the_room_is_held_to_it_and_a_refusal_passed_on() {
         let digest = DigestBytes::written(|_, length| {
-            // SAFETY: the place `written` hands over, live for the call.
+            // SAFETY: OS-6: the place `written` hands over, live for the call.
             unsafe { *length = c_uint::MAX };
             Ok(1)
         })

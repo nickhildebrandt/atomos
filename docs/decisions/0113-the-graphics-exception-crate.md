@@ -53,8 +53,8 @@ specifications. No code is taken from Smithay.
    crate is `pub unsafe fn`, and every decision lives in the safe modules
    around `raw.rs`.
 3. **Named preconditions.** The module documentation of `raw.rs` defines
-   its preconditions, GR-1 to GR-14 at first, GR-15 and GR-16 with the two
-   amendments of 2026-12-22 below. Every `// SAFETY:` comment names the
+   its preconditions, GR-1 to GR-14 at first, GR-15 to GR-17 with the
+   three amendments of 2026-12-22 below. Every `// SAFETY:` comment names the
    ones it relies on, and each one has a test that names it.
    - Displays: a handle that only `display` makes, no termination of a
      surfaceless display, and a GBM display terminated only once nothing
@@ -280,3 +280,16 @@ and the release waits for the two tests; its coverage fails `raw.rs` by
 - **`unsafe` in the compositor itself.** That would lift the lint in a
   crate that also parses what clients send. One small crate that holds the
   foreign calls and nothing else is the boundary §3 asks for.
+
+## Amendment of 2026-12-22: GR-17, and every precondition held by a test
+
+Decision 0286 holds point 3 in stage 1 (rule `C-UNSAFE-2`): every
+`SAFETY:` comment names a GR id the module defines, and every precondition
+is held by a `#[test]` whose documentation says `Verifies:` its id. Four
+comments named none -- `eglGetError`, `eglBindAPI`, `eglGetCurrentContext`
+and `eglGetCurrentDisplay`, calls that take nothing or numbers alone -- and
+rest on a precondition of their own, **GR-17**: such a call hands the
+library no memory and reads or sets only the calling thread's own state of
+EGL, and a handle it returns is only compared with one this module made.
+The test `egl_s_error_and_current_context_are_each_thread_s_own_gr_16`
+holds it. The list is GR-1 to GR-17.

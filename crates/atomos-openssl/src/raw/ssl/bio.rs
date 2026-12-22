@@ -115,7 +115,7 @@ pub(super) fn new<S: Read + Write>(stream: S) -> Result<(*mut ffi::BIO, BioMetho
 // SAFETY: OS-3: as the contract above; the data `new` set is a `State<S>`
 // until `destroy` takes it.
 unsafe fn state<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a mut State<S> {
-    // SAFETY: the caller's contract: the data is the live `State<S>` that
+    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>` that
     // `new` put there, borrowed exclusively.
     unsafe { &mut *ffi::BIO_get_data(bio).cast::<State<S>>() }
 }
@@ -127,7 +127,7 @@ unsafe fn state<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a mut State<S> {
 /// As [`state`]: `bio` is a live BIO of [`new`] for this `S`.
 // SAFETY: OS-3: the caller's contract is `state`'s.
 pub(super) unsafe fn take_error<S>(bio: *mut ffi::BIO) -> Option<io::Error> {
-    // SAFETY: the caller's contract.
+    // SAFETY: OS-3: the caller's contract.
     unsafe { state::<S>(bio) }.error.take()
 }
 
@@ -138,7 +138,7 @@ pub(super) unsafe fn take_error<S>(bio: *mut ffi::BIO) -> Option<io::Error> {
 /// As [`state`]: `bio` is a live BIO of [`new`] for this `S`.
 // SAFETY: OS-3: the caller's contract is `state`'s.
 pub(super) unsafe fn take_panic<S>(bio: *mut ffi::BIO) -> Option<Box<dyn Any + Send>> {
-    // SAFETY: the caller's contract.
+    // SAFETY: OS-3: the caller's contract.
     unsafe { state::<S>(bio) }.panic.take()
 }
 
@@ -150,7 +150,7 @@ pub(super) unsafe fn take_panic<S>(bio: *mut ffi::BIO) -> Option<Box<dyn Any + S
 /// and its state is not changed for `'a` (the session is borrowed shared).
 // SAFETY: OS-3: as the contract above.
 pub(super) unsafe fn stream<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a S {
-    // SAFETY: the caller's contract: the data is the live `State<S>` of
+    // SAFETY: OS-3: the caller's contract: the data is the live `State<S>` of
     // `new`, read shared for `'a`.
     unsafe { &(*ffi::BIO_get_data(bio).cast::<State<S>>()).stream }
 }
@@ -162,7 +162,7 @@ pub(super) unsafe fn stream<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a S {
 /// As [`state`], for `'a`.
 // SAFETY: OS-3: the caller's contract is `state`'s.
 pub(super) unsafe fn stream_mut<'a, S: 'a>(bio: *mut ffi::BIO) -> &'a mut S {
-    // SAFETY: the caller's contract.
+    // SAFETY: OS-3: the caller's contract.
     &mut unsafe { state::<S>(bio) }.stream
 }
 

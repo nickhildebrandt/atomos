@@ -265,6 +265,11 @@ mod tests {
         assert_eq!(super::read(&writer, &mut buffer), Err(Errno::BADF));
     }
 
+    /// The descriptor borrowed for `dup` is open and written through after the
+    /// call, and the copy the kernel returns is a number of its own, owned by
+    /// one `OwnedFd` and close-on-exec.
+    ///
+    /// Verifies: SC-2, SC-5
     #[test]
     fn a_copy_is_another_number_for_the_same_file_and_closed_on_exec() {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
@@ -290,6 +295,11 @@ mod tests {
             .is_ok_and(|found| std::os::unix::fs::MetadataExt::ino(&found) == file.st_ino)
     }
 
+    /// The three standard streams are made copies of a file
+    /// `as_standard_streams` owns, and the file's own number above them is
+    /// closed.
+    ///
+    /// Verifies: SC-2
     #[test]
     fn the_standard_streams_are_made_copies_of_a_file_in_a_process_of_its_own() {
         // Standard output of this test's process is the harness's; the
@@ -320,6 +330,10 @@ mod tests {
             .is_ok_and(|mut copy| std::io::Write::write_all(&mut copy, bytes).is_ok())
     }
 
+    /// A file that already is standard input stays open at its number after it
+    /// is copied to the other two streams, and all three are written through.
+    ///
+    /// Verifies: SC-2
     #[test]
     fn a_process_started_with_no_standard_streams_keeps_all_three() {
         // PID 1 started from an initramfs without /dev/console: none of 0 to
@@ -373,6 +387,10 @@ mod tests {
         copies
     }
 
+    /// The descriptors systemd hands over are taken once, each owned by one
+    /// `OwnedFd` and marked close-on-exec, and a second taking is refused.
+    ///
+    /// Verifies: SC-11
     #[test]
     fn the_descriptors_systemd_hands_over_are_taken_once_and_closed_on_exec() {
         // In a child of its own, which has the guard to itself.
@@ -451,6 +469,11 @@ mod tests {
         assert_eq!(super::fcntl_getfd(&file), Ok(FdFlags::CLOEXEC));
     }
 
+    /// A descriptor handed by its number is taken once and marked
+    /// close-on-exec, and a number where nothing is open is answered `EBADF` by
+    /// the kernel's own lookup.
+    ///
+    /// Verifies: SC-11, SC-16
     #[test]
     fn a_descriptor_handed_by_its_number_is_taken_once_and_closed_on_exec() {
         let status = crate::raw::process::forked(|| {
