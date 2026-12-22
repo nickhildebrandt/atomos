@@ -107,6 +107,8 @@ mod tests {
         assert_eq!("dhcp".parse(), Ok(LeftOut::Dhcp));
         assert_eq!("air".parse(), Ok(LeftOut::Air));
         assert_eq!("uplink".parse(), Ok(LeftOut::Uplink));
+        assert_eq!("delay".parse(), Ok(LeftOut::Delay));
+        assert_eq!("loss".parse(), Ok(LeftOut::Loss));
         assert_eq!(
             "time:nts_audited/".parse(),
             Ok(LeftOut::Claims("time:nts_audited/".to_owned()))
@@ -117,7 +119,10 @@ mod tests {
         );
         for refused in ["cable", "", "sites", "a: b"] {
             let why = refused.parse::<LeftOut>().expect_err("refused");
-            assert!(why.contains("cables, provider, air, uplink, dhcp"), "{why}");
+            assert!(
+                why.contains("time, delay, loss, cables, provider, air, uplink, dhcp"),
+                "{why}"
+            );
         }
     }
 

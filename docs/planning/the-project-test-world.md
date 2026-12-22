@@ -24,6 +24,14 @@ A switch rather than a hub, because a test that floods every frame to every
 card tests machines that see each other's unicast traffic, which no switched
 network does; and a learning one, because that is the switch on a desk.
 
+Every wire of the machine under test runs through one (M3.175): a segment's
+where other machines share it, a switch of two ports where only the prober is
+beside it, and, where a provider stands on the wire, one whose far port is
+patched into the provider's own end. So every wired segment the machine is on
+has a link the test can degrade -- a WLAN's air is not one yet (M3.187): the `delay` and `loss` disturbances hold or lose
+each frame a port sends on, by a published profile, while every claim is
+asked ([a degraded link](../cli.md#a-degraded-link)).
+
 ## Segments
 
 A segment is one broadcast domain: the cards that are on the same wire.

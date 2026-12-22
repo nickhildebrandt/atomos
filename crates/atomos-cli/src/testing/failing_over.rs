@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use super::plan::Failover;
+use super::qemu::Asked;
 use super::report;
 
 /// How long a machine with several ways out is given to go out by the next
@@ -51,34 +52,14 @@ pub(crate) const PULLED: Duration = Duration::from_secs(10);
 const CARRIES: &str = "links:carries/";
 
 /// What the disturbance does to a machine and asks of it: its cables, its
-/// daemon's line, and the time it is given.
-pub(crate) trait Wire {
+/// daemon's line -- as any round asks it -- and the time it is given.
+pub(crate) trait Wire: Asked {
     /// Pull the cable of its card `card` out, or plug it back in.
     ///
     /// # Errors
     ///
     /// When it cannot be.
     fn cable(&mut self, card: usize, plugged: bool) -> Result<()>;
-
-    /// Say `line` to its daemon.
-    ///
-    /// # Errors
-    ///
-    /// When it cannot be said.
-    fn tell(&mut self, line: &str) -> Result<()>;
-
-    /// Say `line` to its daemon, and the first line it says after that
-    /// `answered` recognises, within `patience`.
-    ///
-    /// # Errors
-    ///
-    /// When it cannot be said, or nothing was answered in time.
-    fn told(
-        &mut self,
-        line: &str,
-        patience: Duration,
-        answered: &dyn Fn(&str) -> bool,
-    ) -> Result<String>;
 
     /// The time now, by which what it takes is measured.
     fn now(&self) -> Instant;
@@ -240,6 +221,7 @@ mod tests {
         unplugged,
     };
     use crate::testing::plan::Failover;
+    use crate::testing::qemu::Asked;
 
     /// A machine that answers what it is told from a script, in order, and
     /// whose time passes only as it is left.
@@ -268,9 +250,32 @@ mod tests {
             Ok(())
         }
 
+        fn now(&self) -> Instant {
+            self.started + self.passed
+        }
+
+        fn pause(&mut self, how_long: Duration) {
+            self.passed += how_long;
+        }
+    }
+
+    impl Asked for Scripted {
+        fn said(&self) -> String {
+            self.done.join("\n")
+        }
+
         fn tell(&mut self, line: &str) -> Result<()> {
             self.done.push(line.to_owned());
             Ok(())
+        }
+
+        fn until(
+            &mut self,
+            waiting_for: &str,
+            _: Duration,
+            _: &dyn Fn(&str) -> bool,
+        ) -> Result<String> {
+            anyhow::bail!("{waiting_for}: a machine's ways out wait for no console")
         }
 
         fn told(
@@ -289,14 +294,6 @@ mod tests {
             // Each answer takes a second of the machine's.
             self.passed += ASKED_AGAIN;
             Ok(answer.to_owned())
-        }
-
-        fn now(&self) -> Instant {
-            self.started + self.passed
-        }
-
-        fn pause(&mut self, how_long: Duration) {
-            self.passed += how_long;
         }
     }
 

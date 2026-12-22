@@ -351,6 +351,86 @@ pub(crate) fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
+/// What `atomos test` `said` of a project of two machines, each disturbed
+/// by a delayed and then a lossy link (M3.175): both profiles named on both
+/// machines' summaries, what the links did to the frames they were handed,
+/// every claim held meanwhile, and one test whose bound the delay rules out,
+/// said apart with why -- which begins `ruled_out` -- and never failed. Read
+/// from the summaries' columns, each unwrapped (`columns`).
+pub(crate) fn held_through_a_degraded_link(said: &str, ruled_out: &str) {
+    let columns = columns(said);
+    let why = format!(
+        "{ruled_out}, where the link alone may take 260 ms there and back (ITU-T Y.1541 class 0)"
+    );
+    for (what, times) in [
+        (
+            "every wired segment's frames held 75 to 125 ms (ITU-T Y.1541 class 0)",
+            2,
+        ),
+        (
+            "every wired segment's frames lost at 1.00 % (3GPP TS 23.203 QCI 1)",
+            2,
+        ),
+        // What the links did, said: frames handed to them, held or lost.
+        (" ms on average; every claim held meanwhile", 2),
+        (" frames lost, ", 2),
+        ("every claim held meanwhile", 4),
+        ("1 cannot on such a link", 1),
+        (why.as_str(), 1),
+    ] {
+        assert_eq!(columns.matches(what).count(), times, "{what}:\n{said}");
+    }
+    assert_eq!(
+        said.matches("Not to hold on a degraded link").count(),
+        1,
+        "{said}"
+    );
+    for nothing in [" 0 frames held", "of 0 frames lost"] {
+        assert!(
+            !columns.contains(nothing),
+            "a link nothing crossed:\n{said}"
+        );
+    }
+}
+
+/// The text of every summary's rows, column by column: a summary's table
+/// wraps each cell within its column, so a row read across interleaves
+/// the cells beside it. Each piece of a row -- after the frame, set apart
+/// from the next by two spaces or more -- joins the others that begin in
+/// the same place, in order; the columns follow each other.
+fn columns(said: &str) -> String {
+    let mut columns = std::collections::BTreeMap::<usize, Vec<String>>::new();
+    for row in said.lines().filter_map(|line| {
+        line.trim_end()
+            .strip_prefix('\u{2502}')
+            .and_then(|row| row.strip_suffix('\u{2502}'))
+    }) {
+        let characters: Vec<char> = row.chars().collect();
+        let mut at = 0;
+        while at < characters.len() {
+            if characters[at] == ' ' {
+                at += 1;
+                continue;
+            }
+            let start = at;
+            while at < characters.len()
+                && !(characters[at] == ' ' && characters.get(at + 1).is_none_or(|c| *c == ' '))
+            {
+                at += 1;
+            }
+            columns
+                .entry(start)
+                .or_default()
+                .push(characters[start..at].iter().collect());
+        }
+    }
+    columns
+        .into_values()
+        .map(|pieces| pieces.join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What leaves a machine that neither dials nor joins a WLAN two
 /// disturbances: its power lost -- the reset button -- and its writable
 /// layer and pool filled and emptied (Q-265). The journal outlives the full
@@ -358,6 +438,10 @@ pub(crate) fn names_in(directory: &Path) -> Vec<String> {
 /// `reservation`, which nothing else written to the pool takes, so journald
 /// goes on writing this boot to it (`journal:boot_kept`).
 pub(crate) const LOSES_ITS_POWER: &[&str] = &[
+    "--leave-out",
+    "delay",
+    "--leave-out",
+    "loss",
     "--leave-out",
     "cables",
     "--leave-out",

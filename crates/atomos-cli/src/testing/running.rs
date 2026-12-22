@@ -117,14 +117,14 @@ pub(super) fn tested(
     };
 
     let (image_said, prober_said, disturbed) =
-        boot.booted(run, false, |image, prober, providers| {
+        boot.booted(run, false, |image, prober, providers, links| {
             asked_by_both(
                 output,
                 (&display, &disturbing, &left),
                 carried,
                 run,
                 (image, prober),
-                providers,
+                (providers, links),
             )
         })?;
     let said = (image_said.as_str(), prober_said.as_str());
@@ -259,7 +259,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-    let said = boot.booted(&at, true, |image, prober, _| {
+    let said = boot.booted(&at, true, |image, prober, _, _| {
         broken_by(
             output,
             (display, first),
@@ -295,8 +295,8 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
     let lost = disturbed.iter().filter(|done| !done.recovered()).count();
     if lost > 0 {
         bail!(
-            "{display} did not come back whole from {lost} of what was done to it; what both \
-             machines said is kept in {}",
+            "{display} did not hold through, or come back whole from, {lost} of what was done \
+             to it; what both machines said is kept in {}",
             run.display()
         );
     }

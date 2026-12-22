@@ -44,7 +44,7 @@ if=none,id=disk1,format=raw,file.driver=file,file.filename=<run>/image.standin0.
 -device
 virtio-blk-pci,drive=disk1,addr=0x03
 -netdev
-stream,server=off,addr.type=unix,addr.path=wire0.sock,id=card0
+dgram,local.type=unix,local.path=wire.0-0.card.sock,remote.type=unix,remote.path=wire.0-0.switch.sock,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:00:01,speed=1000,duplex=full,addr=0x04
 -object

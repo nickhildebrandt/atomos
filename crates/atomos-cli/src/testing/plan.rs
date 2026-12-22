@@ -336,6 +336,9 @@ pub(crate) struct World {
     /// their priorities say (Q-272): the first can fail, and the next take
     /// over.
     pub(crate) ways_out: bool,
+    /// It is on a wire: a segment whose link the test can degrade
+    /// (M3.175).
+    pub(crate) wired: bool,
 }
 
 /// What the test fails of a machine with several ways out (Q-272), and how
@@ -416,6 +419,7 @@ pub(crate) fn world(
     let mut world = World {
         dials,
         aired,
+        wired: !wires.is_empty(),
         ..World::default()
     };
     for line in networks.lines() {
@@ -717,7 +721,8 @@ mod tests {
                 aired: false,
                 leases: true,
                 resolves: true,
-                ways_out: false
+                ways_out: false,
+                wired: true,
             }
         );
         let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
@@ -728,7 +733,8 @@ mod tests {
                 aired: true,
                 leases: false,
                 resolves: true,
-                ways_out: false
+                ways_out: false,
+                wired: true,
             }
         );
         // The DHCP network on no wire is nobody's to take away.
@@ -740,8 +746,14 @@ mod tests {
                 false,
                 false
             ),
-            World::default()
+            World {
+                wired: true,
+                ..World::default()
+            }
         );
+        // A machine on no wire is on no segment a link could be degraded
+        // on.
+        assert_eq!(world("", &[], "", false, false), World::default());
     }
 
     #[test]

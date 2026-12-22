@@ -87,6 +87,17 @@ pub(crate) fn with_its_vault_one_named_again(
     copied_with_its_vault(fixture, files, at, Some(named_again))
 }
 
+/// The project at `project` with `test`, an entry of its `tests:` list,
+/// written first among them: its vault's admission writes what it
+/// acknowledges after them.
+pub(crate) fn with_a_test_of_its_own(project: &Path, test: &str) {
+    let file = project.join(atomos_config::project::FILE);
+    let written = std::fs::read_to_string(&file).expect("the project");
+    let tested = written.replacen("\ntests:\n", &format!("\ntests:\n{test}"), 1);
+    assert_ne!(tested, written, "the project has tests of its own");
+    std::fs::write(&file, tested).expect("the project, with its test");
+}
+
 /// The project `fixture`, its `files` copied into `at` -- a machine named
 /// again where `named_again` says which and how -- and its vault made.
 fn copied_with_its_vault(

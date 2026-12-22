@@ -40,7 +40,7 @@ if=none,id=disk0,format=qcow2,snapshot=on,file.driver=file,file.filename=<run>/p
 -device
 virtio-blk-pci,drive=disk0,addr=0x02,bootindex=0
 -netdev
-stream,server=on,addr.type=unix,addr.path=wire0.sock,id=card0
+dgram,local.type=unix,local.path=wire.0-1.card.sock,remote.type=unix,remote.path=wire.0-1.switch.sock,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:a1:00:00,speed=1000,duplex=full,addr=0x03
 -netdev

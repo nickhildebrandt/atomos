@@ -68,3 +68,12 @@ its name there (`atomos_qemu::directory`, CONTRIBUTING §5d rule 40): a
 machine of the project's beside the image has its files, its sockets among
 them, in `beside/`, as a run lays them out. What a guest sees does not
 change.
+
+A wire of the image's that no other machine shares was a stream socket
+between the image's card and the prober's, `wire<index>.sock`, the image
+connecting and the prober listening. Every wire is now on a switch of the
+test's own (M3.175), so that the `delay` and `loss` disturbances degrade
+every wired segment the image is on: such a wire is a switch of two ports,
+`wire.<index>`, each card a datagram port of it as on a shared segment.
+What a guest sees does not change: a card and its link, carrying the same
+frames.
