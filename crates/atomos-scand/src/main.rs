@@ -25,7 +25,7 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     if !words.is_empty() {
         say(
             journal,
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
         Service::new(
             Network::multicast(),
             keys::Store::at(Path::new(keys::FILE)),
-            Box::new(std::io::stderr()),
+            Box::new(atomos_journal::Process),
         )
         .with_usb(Machine::own()),
     );

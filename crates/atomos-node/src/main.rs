@@ -17,7 +17,7 @@ fn main() -> ExitCode {
     match words.as_slice() {
         [command] if command == "ship-journal" => atomos_node::program::ship_journal(
             &atomos_node::program::Context::of_the_process(),
-            &mut std::io::stderr(),
+            &mut atomos_journal::Process,
             None,
         ),
         _ => {

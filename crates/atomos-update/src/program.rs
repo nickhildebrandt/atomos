@@ -149,10 +149,12 @@ pub fn run_with(
     }
 }
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
+/// Says `text` to the journal at `priority`, through the process's
+/// journal (decision 0256), from the line that calls it: the one place the
+/// program writes a line (§5d rule 27).
+#[track_caller]
 pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("{priority}atomos-update: {text}");
+    atomos_journal::say(priority, &format!("atomos-update: {text}"));
 }
 
 /// `free <slot>`: whether `slot` is the free slot -- the condition systemd

@@ -21,7 +21,7 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
         say(
             journal,

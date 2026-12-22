@@ -40,8 +40,10 @@
 //! damage against it drawn whole on, and off again
 //! (`atomos_compositor::compose`). It serves its privileged interfaces on
 //! the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
-//! (`interfaces`). Its lines go to its standard error, as `sd-daemon(3)`
-//! prefixes them (`journal`); Mesa may write its own lines there before it.
+//! (`interfaces`). It says its entries through atomos-journal (`journal`,
+//! decision 0256): by journald's native protocol where its standard error
+//! is journald's stream, as `sd-daemon(3)` text elsewhere; Mesa may write
+//! its own lines on that standard error before it.
 
 #![forbid(unsafe_code)]
 

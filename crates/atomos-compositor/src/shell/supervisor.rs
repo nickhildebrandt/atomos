@@ -73,9 +73,11 @@ pub const SHELL_SOCKET_NUMBER: RawFd = 3;
 /// The variables of the compositor's own environment a component is
 /// handed, where the compositor has them: who and where the person is,
 /// their language, the session's bus, where GLib finds data and schemas,
-/// the directories `PATH` names for the apps a component launches, and the
-/// GL driver the session's unit chose.
-pub const PASSED: [&str; 19] = [
+/// the directories `PATH` names for the apps a component launches, the GL
+/// driver the session's unit chose, and the journal's stream its standard
+/// error is, the compositor's, so that a component says its entries by
+/// journald's native protocol as the compositor does (decision 0256).
+pub const PASSED: [&str; 20] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -95,6 +97,7 @@ pub const PASSED: [&str; 19] = [
     "DBUS_SESSION_BUS_ADDRESS",
     "GSETTINGS_SCHEMA_DIR",
     "GALLIUM_DRIVER",
+    "JOURNAL_STREAM",
 ];
 
 /// The two variables naming the sockets' numbers, as [`SHELL_SOCKET`],
