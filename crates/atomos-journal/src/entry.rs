@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One entry of the journal, as a program of atomos says it: its
+//! [`Priority`], its message, the catalogue's [`Message`] it is an instance
+//! of where it is one, fields of its own, and the place in the source that
+//! said it -- the fields `systemd.journal-fields(7)` names, written as
+//! journald's native protocol takes them, or as a line of text where no
+//! journal listens.
+//!
+//! The place is the caller's, by `#[track_caller]`: [`Entry::new`] takes it
+//! from whoever called it, and a program's `say` that is itself
+//! `#[track_caller]` hands its own caller's on, so that `CODE_FILE` and
+//! `CODE_LINE` name the line that said it, not the function every line goes
+//! through.
+
+use std::fmt::Write as _;
+use std::panic::Location;
+
+use crate::Priority;
+use crate::message::Message;
+
+/// How many bytes of a value an entry carries at most: journald's own
+/// `LineMax=` for a line read from a stream, its default 48 KiB, so that a
+/// line is cut at the same length whichever way it reaches the journal. A
+/// value cut says so at its end, with how long it was.
+pub const LONGEST_VALUE: usize = 48 * 1024;
+
+/// The name of a field of an entry's own: upper-case letters, digits and
+/// `_`, not starting with `_` (the fields journald adds itself) or a digit,
+/// at most 64 bytes (`systemd.journal-fields(7)`). Made in a `const`, a name
+/// that is none fails the build; made at run time, it is a programming
+/// error, said as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldName(&'static str);
+
+impl FieldName {
+    /// `name` as a field's name.
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is not one, which is the program's mistake, not its
+    /// input's: names are written in the source.
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        assert!(
+            is_field_name(name.as_bytes()),
+            "a journal field's name is upper-case letters, digits and `_`, at most 64, not starting with `_` or a digit"
+        );
+        Self(name)
+    }
+
+    /// The name, as the journal writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.0
+    }
+}
+
+/// Whether `name` is a field's name a client may write.
+const fn is_field_name(name: &[u8]) -> bool {
+    if name.is_empty() || name.len() > 64 || name[0] == b'_' || name[0].is_ascii_digit() {
+        return false;
+    }
+    let mut at = 0;
+    while at < name.len() {
+        let byte = name[at];
+        if !(byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_') {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// One entry, as a program says it.
+#[derive(Debug, Clone, Copy)]
+pub struct Entry<'a> {
+    /// How much it matters.
+    pub priority: Priority,
+    /// What it says, for a person: `MESSAGE`.
+    pub message: &'a str,
+    /// The catalogue's message it is an instance of: `MESSAGE_ID`.
+    pub identity: Option<&'static Message>,
+    /// Fields of its own, each a name and its value.
+    pub fields: &'a [(FieldName, &'a str)],
+    /// The line of the source that said it: `CODE_FILE` and `CODE_LINE`.
+    pub location: &'static Location<'static>,
+}
+
+impl<'a> Entry<'a> {
+    /// `message` at `priority`, said where this is called from.
+    #[must_use]
+    #[track_caller]
+    pub fn new(priority: Priority, message: &'a str) -> Self {
+        Self {
+            priority,
+            message,
+            identity: None,
+            fields: &[],
+            location: Location::caller(),
+        }
+    }
+
+    /// The entry as an instance of the catalogue's `message`.
+    #[must_use]
+    pub fn of(self, message: &'static Message) -> Self {
+        Self {
+            identity: Some(message),
+            ..self
+        }
+    }
+
+    /// The entry with `fields` of its own beside it.
+    #[must_use]
+    pub fn with(self, fields: &'a [(FieldName, &'a str)]) -> Self {
+        Self { fields, ..self }
+    }
+
+    /// The entry as journald's native protocol takes it, one datagram:
+    /// each field `NAME=value` and a newline, or, where the value holds a
+    /// newline, `NAME`, a newline, its length as 64 bits little-endian, the
+    /// value and a newline (`systemd-journald.service(8)`, "Native
+    /// protocol"). `identifier` is `SYSLOG_IDENTIFIER`, the program's name,
+    /// left out where it is empty.
+    #[must_use]
+    pub fn native(&self, identifier: &str) -> Vec<u8> {
+        let mut datagram = Vec::with_capacity(self.message.len() + 160);
+        let level = self.priority.level().to_string();
+        let line = self.location.line().to_string();
+        field(&mut datagram, "PRIORITY", &level);
+        // A program started with no name has none to give; journald says its
+        // command's name then (`_COMM`).
+        if !identifier.is_empty() {
+            field(&mut datagram, "SYSLOG_IDENTIFIER", identifier);
+        }
+        if let Some(message) = self.identity {
+            field(&mut datagram, "MESSAGE_ID", &message.id());
+        }
+        field(&mut datagram, "CODE_FILE", self.location.file());
+        field(&mut datagram, "CODE_LINE", &line);
+        for (name, value) in self.fields {
+            field(&mut datagram, name.word(), value);
+        }
+        field(&mut datagram, "MESSAGE", self.message);
+        datagram
+    }
+
+    /// The entry as text on a stream the journal reads, or a person: each
+    /// line of its message a line of its own, the priority before it as
+    /// `sd-daemon(3)` names it, which journald takes as the line's level.
+    /// A stream carries no other field; the catalogue's message is named
+    /// by its name in brackets after the first line's priority, so that a
+    /// person reading a terminal sees which entry it is.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = String::with_capacity(self.message.len() + 8);
+        for (at, part) in cut(self.message).lines().enumerate() {
+            let _ = match self.identity {
+                Some(message) if at == 0 => {
+                    writeln!(text, "{}[{}] {part}", self.priority, message.name)
+                }
+                _ => writeln!(text, "{}{part}", self.priority),
+            };
+        }
+        text
+    }
+}
+
+/// Appends `name` and `value` to `datagram` as the native protocol takes a
+/// field, the value cut at [`LONGEST_VALUE`].
+fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
+    let value = cut(value);
+    datagram.extend_from_slice(name.as_bytes());
+    if value.contains('\n') {
+        datagram.push(b'\n');
+        datagram.extend_from_slice(&(value.len() as u64).to_le_bytes());
+    } else {
+        datagram.push(b'=');
+    }
+    datagram.extend_from_slice(value.as_bytes());
+    datagram.push(b'\n');
+}
+
+/// `value`, or where it is longer than [`LONGEST_VALUE`], as much of it as
+/// fits on a character's boundary with a note of how long it was.
+fn cut(value: &str) -> std::borrow::Cow<'_, str> {
+    if value.len() <= LONGEST_VALUE {
+        return std::borrow::Cow::Borrowed(value);
+    }
+    let note = format!(" [cut: {} bytes in all]", value.len());
+    let mut end = LONGEST_VALUE - note.len();
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    std::borrow::Cow::Owned(format!("{}{note}", &value[..end]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, FieldName, LONGEST_VALUE, cut, is_field_name};
+    use crate::Priority;
+    use crate::message::ENTRIES_LEFT_OUT;
+
+    const UNIT: FieldName = FieldName::new("UNIT");
+
+    /// The fields of a native datagram, read back as journald reads them.
+    fn fields(datagram: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let mut fields = Vec::new();
+        let mut rest = datagram;
+        while !rest.is_empty() {
+            let end = rest
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .unwrap_or_else(|| panic!("a field ends with a newline"));
+            let head = &rest[..end];
+            if let Some(equals) = head.iter().position(|byte| *byte == b'=') {
+                fields.push((
+                    String::from_utf8_lossy(&head[..equals]).into_owned(),
+                    head[equals + 1..].to_vec(),
+                ));
+                rest = &rest[end + 1..];
+            } else {
+                let length = u64::from_le_bytes(
+                    rest[end + 1..end + 9]
+                        .try_into()
+                        .unwrap_or_else(|_| panic!("eight bytes of length")),
+                );
+                let length = usize::try_from(length).unwrap_or_else(|_| panic!("a length"));
+                let value = rest[end + 9..end + 9 + length].to_vec();
+                assert_eq!(rest[end + 9 + length], b'\n');
+                fields.push((String::from_utf8_lossy(head).into_owned(), value));
+                rest = &rest[end + 10 + length..];
+            }
+        }
+        fields
+    }
+
+    fn value<'a>(fields: &'a [(String, Vec<u8>)], name: &str) -> Option<&'a [u8]> {
+        fields
+            .iter()
+            .find(|(field, _)| field == name)
+            .map(|(_, value)| value.as_slice())
+    }
+
+    #[test]
+    fn an_entry_is_said_with_its_priority_identifier_place_and_message() {
+        let entry = Entry::new(Priority::Warning, "the disk is full");
+        let line = line!() - 1;
+        let fields = fields(&entry.native("atomos-test"));
+        assert_eq!(value(&fields, "PRIORITY"), Some(&b"4"[..]));
+        assert_eq!(
+            value(&fields, "SYSLOG_IDENTIFIER"),
+            Some(&b"atomos-test"[..])
+        );
+        assert_eq!(value(&fields, "MESSAGE"), Some(&b"the disk is full"[..]));
+        assert_eq!(value(&fields, "CODE_FILE"), Some(file!().as_bytes()));
+        assert_eq!(
+            value(&fields, "CODE_LINE"),
+            Some(line.to_string().as_bytes())
+        );
+        assert_eq!(value(&fields, "MESSAGE_ID"), None);
+        let unnamed = super::tests::fields(&entry.native(""));
+        assert_eq!(value(&unnamed, "SYSLOG_IDENTIFIER"), None);
+    }
+
+    #[test]
+    fn an_identified_entry_carries_its_message_id_and_its_own_fields() {
+        let entry = Entry::new(Priority::Error, "two\nlines")
+            .of(&ENTRIES_LEFT_OUT)
+            .with(&[(UNIT, "a.service")]);
+        let fields = fields(&entry.native("atomos-test"));
+        assert_eq!(
+            value(&fields, "MESSAGE_ID"),
+            Some(ENTRIES_LEFT_OUT.id().as_bytes())
+        );
+        assert_eq!(value(&fields, "UNIT"), Some(&b"a.service"[..]));
+        // A value with a newline is said by its length, as it is.
+        assert_eq!(value(&fields, "MESSAGE"), Some(&b"two\nlines"[..]));
+    }
+
+    #[test]
+    fn as_text_each_line_has_its_priority_and_the_first_names_the_message() {
+        assert_eq!(
+            Entry::new(Priority::Error, "the device\ncould not be opened").text(),
+            "<3>the device\n<3>could not be opened\n"
+        );
+        assert_eq!(
+            Entry::new(Priority::Warning, "3 left out\nsince")
+                .of(&ENTRIES_LEFT_OUT)
+                .text(),
+            "<4>[entries-left-out] 3 left out\n<4>since\n"
+        );
+        assert_eq!(Entry::new(Priority::Info, "").text(), "");
+    }
+
+    #[test]
+    fn a_value_longer_than_journald_takes_is_cut_on_a_character_and_says_so() {
+        let long = "\u{e9}".repeat(LONGEST_VALUE);
+        let said = cut(&long);
+        assert!(said.len() <= LONGEST_VALUE);
+        assert!(said.ends_with(&format!(" [cut: {} bytes in all]", long.len())));
+        assert_eq!(cut("short"), "short");
+        // A cut that falls inside a character moves back to its start.
+        let odd = format!("a{}", "\u{e9}".repeat(LONGEST_VALUE / 2));
+        let said = cut(&odd);
+        assert!(said.len() < LONGEST_VALUE);
+        assert!(said.ends_with(&format!("\u{e9} [cut: {} bytes in all]", odd.len())));
+        let fields = fields(&Entry::new(Priority::Info, &long).native("x"));
+        assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
+    }
+
+    #[test]
+    fn only_a_name_a_client_may_write_is_a_field_s_name() {
+        assert!(is_field_name(b"UNIT"));
+        assert!(is_field_name(b"A_1"));
+        for name in [&b""[..], b"_PID", b"1A", b"unit", b"A-B", &[b'A'; 65]] {
+            assert!(!is_field_name(name), "{}", String::from_utf8_lossy(name));
+        }
+        assert_eq!(UNIT.word(), "UNIT");
+        // Made at run time, a name that is one is taken as it is.
+        let made = FieldName::new(String::from("ATOMOS_MADE").leak());
+        assert_eq!(made.word(), "ATOMOS_MADE");
+    }
+
+    #[test]
+    #[should_panic(expected = "a journal field's name")]
+    fn a_name_made_at_run_time_that_is_none_is_the_program_s_mistake() {
+        let name = String::from("lower");
+        let _ = FieldName::new(name.leak());
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn every_message_and_field_reads_back_as_it_was_said(
+            message in "\\PC*(\n\\PC*){0,3}",
+            own in "[^\u{0}]{0,40}",
+        ) {
+            let own_fields = [(UNIT, own.as_str())];
+            let entry = Entry::new(Priority::Notice, &message).with(&own_fields);
+            let fields = fields(&entry.native("atomos-test"));
+            proptest::prop_assert_eq!(value(&fields, "MESSAGE"), Some(message.as_bytes()));
+            proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(own.as_bytes()));
+        }
+    }
+}
