@@ -5,17 +5,21 @@
 //!
 //! ```yaml
 //! threats:
-//!   - feed: feodo     # abuse.ch Feodo Tracker, CC0: botnets' controllers
-//!   - feed: drop      # Spamhaus DROP, free of charge: hijacked netblocks
-//!   - feed: urlhaus   # abuse.ch URLhaus: not-for-profit, or Spamhaus's licence
+//!   - feed: feodo
+//!   - feed: drop
+//!   - feed: urlhaus
 //!     key: vault:abuse-ch
 //! ```
+//!
+//! Each feed is written with its terms as its comment, the one [`comment`]
+//! says.
 //!
 //! Which lists a project's machines refuse and drop by, under whose terms,
 //! is the project's choice: a licence is accepted by the organisation that
 //! names the feed, never by atomos for it. Every free feed of the catalogue
-//! is recommended, and written by `atomos init` with its terms as its
-//! comment; a feed that needs an account names its key, a vault entry. The
+//! is recommended: where the list is missing, `validate` refuses it and
+//! proposes each with its terms as its comment ([`crate::choices`]); a feed
+//! that needs an account names its key, a vault entry. The
 //! feed's kind decides where it applies ([`atomos_feeds::feed::Feed`]): a
 //! feed of names or addresses where a machine resolves upstream, a feed of
 //! addresses or networks where a machine forwards for others. A free feed
@@ -68,8 +72,8 @@ pub fn is_a_threat_feed(feed: Feed) -> bool {
 }
 
 /// The feeds atomos recommends: every free threat feed of the catalogue,
-/// each with the comment `init` writes beside it -- who publishes it, its
-/// terms, and what it lists.
+/// each with the comment a refusal proposes beside it -- who publishes it,
+/// its terms, and what it lists.
 #[must_use]
 pub fn recommended() -> Vec<(Feed, String)> {
     Feed::ALL

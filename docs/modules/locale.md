@@ -15,7 +15,7 @@ what that file lists.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `locale` | string | `C.UTF-8` | no | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8, spelt so — `utf8` is refused with its right spelling, since `C.utf8` is not the `C.UTF-8` the C library carries; the part before it is letters, digits and `_` |
+| `locale` | string | none: a choice | yes | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8, spelt so — `utf8` is refused with its right spelling, since `C.utf8` is not the `C.UTF-8` the C library carries; the part before it is letters, digits and `_`. `C.UTF-8` is recommended where nobody sits at the machine, a person's language where people use it ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
 
 What it writes, for `locale: de_DE.UTF-8`:
 

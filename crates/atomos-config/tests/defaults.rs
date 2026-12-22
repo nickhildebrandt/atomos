@@ -7,6 +7,8 @@
 //! teach, and is not held to it. And the table is held to the code: every
 //! default it names as one value is the one the schema's types fill in.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -77,58 +79,14 @@ impl<'de> Visitor<'de> for Written {
     }
 }
 
-/// What the table calls each file's section.
-const SECTIONS: [(&str, &str); 2] = [
-    ("## A machine's file", "machine"),
-    ("## The project file", "project"),
-];
-
-/// Each field's default, where the table says it as one value -- `consumer`,
-/// `true`, `1d` -- before any word about it: by the file whose section it is
-/// in, `machine` or `project`, and its path. A default said in words -- a
-/// derivation, "none" -- is not a value a file can write.
+/// Each field's default, where the table says it as one value
+/// ([`common::fields::Row::one_value`]): by the file whose section it is in,
+/// `machine` or `project`, and its path.
 fn defaults() -> BTreeMap<(String, String), String> {
-    let table = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
-    )
-    .expect("the table of the fields");
-    let mut file = None;
-    let mut out = BTreeMap::new();
-    for line in table.lines() {
-        if line.starts_with("## ") {
-            file = SECTIONS
-                .iter()
-                .find(|(heading, _)| line.trim() == *heading)
-                .map(|(_, file)| *file);
-            continue;
-        }
-        let Some(file) = file else { continue };
-        let Some(mut cells) = line.strip_prefix("| `").map(|row| row.splitn(3, " | ")) else {
-            continue;
-        };
-        let (Some(path), Some(_kind), Some(absent)) = (cells.next(), cells.next(), cells.next())
-        else {
-            continue;
-        };
-        let Some(path) = path.strip_suffix('`') else {
-            continue;
-        };
-        let absent = absent.trim_end_matches(" |");
-        let value = absent
-            .split([',', ';', ':'])
-            .next()
-            .unwrap_or_default()
-            .trim();
-        let a_value = !value.is_empty()
-            && !value.contains([' ', '<', '`'])
-            && !["none", "derived", "nothing", "nobody", "nowhere"].contains(&value)
-            && !value.to_ascii_lowercase().starts_with("refused")
-            && value != "choice-not-written";
-        if a_value {
-            out.insert((file.to_owned(), path.to_owned()), value.to_owned());
-        }
-    }
-    out
+    common::fields::rows()
+        .into_iter()
+        .filter_map(|(key, row)| row.one_value().map(str::to_owned).map(|value| (key, value)))
+        .collect()
 }
 
 /// The one-value defaults of `file`'s section, by path.
@@ -408,20 +366,14 @@ fn the_table_s_defaults_are_the_schema_s() {
     assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
-/// The table's row for `path`, of the project file's section.
+/// The table's row for `path`, of the project file's section, without its
+/// path: `| <kind> | <absent> |`.
 fn table_row(path: &str) -> String {
-    let table = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
-    )
-    .expect("the table of the fields");
-    let project = table
-        .split_once("## The project file")
-        .map_or("", |(_, project)| project);
-    project
-        .lines()
-        .find(|line| line.starts_with(&format!("| `{path}` |")))
-        .unwrap_or_else(|| panic!("no row for {path}"))
-        .to_owned()
+    let rows = common::fields::rows();
+    let row = rows
+        .get(&("project".to_owned(), path.to_owned()))
+        .unwrap_or_else(|| panic!("no row for {path}"));
+    format!("| {} | {} |", row.kind, row.absent)
 }
 
 /// The one machine `gw` of a project, providing `lan`, whose declaration

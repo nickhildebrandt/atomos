@@ -14,7 +14,7 @@ is told it is not available.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `sleep` | `allowed` \| `never` | `allowed` | no | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does |
+| `sleep` | `allowed` \| `never` | none: a choice | on a machine that provides nothing; refused on one that provides something, which never sleeps | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does. `allowed` is recommended ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
 
 What `never` writes, below the header every system file carries --
 `/etc/systemd/logind.conf.d/atomos.conf`:

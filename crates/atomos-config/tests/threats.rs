@@ -127,14 +127,14 @@ fn a_machine_that_asks_nobody_upstream_has_nothing_to_protect() {
 
 /// `gw` of [`club_project`], taking every feed, its own file `dns` as
 /// written.
-fn not_for_profit(dns: &str) -> atomos_config::schema::Config {
+fn taking_every_feed(dns: &str) -> atomos_config::schema::Config {
     of_the_club(KEYED, "passphrase", dns)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
 fn the_names_never_refused_are_what_the_machine_needs_each_once() {
-    let config = not_for_profit("");
+    let config = taking_every_feed("");
     let passed = of(&config).expect("protected").passed;
     let names: Vec<&str> = passed.iter().map(|passed| passed.name.as_str()).collect();
     assert_eq!(
@@ -1016,7 +1016,7 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
 fn every_host_atomos_reaches_is_never_refused() {
     // A machine of a project that takes every feed, abuse.ch's key in its
     // vault.
-    let config = not_for_profit("");
+    let config = taking_every_feed("");
     let passed: Vec<atomos_feeds::name::Name> = of(&config)
         .expect("protected")
         .passed
@@ -1126,4 +1126,84 @@ fn the_lookup_the_project_chose_is_never_refused_and_no_other() {
         looked_up(&gw_of("")),
         [("api.beacondb.net".to_owned(), why)]
     );
+}
+
+/// Every `.md` and `.yaml` file below `directory`, its subdirectories
+/// included.
+fn shown_under(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(directory).expect("readable").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            shown_under(&path, found);
+        } else if path
+            .extension()
+            .is_some_and(|ending| ending == "md" || ending == "yaml")
+        {
+            found.push(path);
+        }
+    }
+}
+
+/// What a shown line `- feed: <word>  # <comment>` says is wrong, against
+/// the comment the refusal proposes for the feed: none where it is that.
+fn feed_line_disagreement(line: &str) -> Option<String> {
+    let rest = line.trim_start().strip_prefix("- feed: ")?;
+    let (word, comment) = rest.split_once("  # ").unwrap_or((rest, ""));
+    let Ok(feed) = word.trim().parse::<Feed>() else {
+        return Some(format!("{word:?} is no feed of the catalogue"));
+    };
+    let proposed = atomos_config::schema::threats::comment(feed);
+    (comment != proposed).then(|| format!("says {comment:?}, the refusal {proposed:?}"))
+}
+
+/// Requirement: a document that shows a project's `threats` writes each
+/// feed as `atomos validate` proposes it -- its word, two spaces, and its
+/// terms as its comment (Q-518, decision 0100) -- so that a line copied
+/// from a page, an example or a fixture is the refusal's, and no copy
+/// drifts from it. Technique: specification-based conformance of every
+/// shown line, with a breaker for each way a line departs. Oracle:
+/// `schema::threats::comment`, the text the refusal proposes.
+#[test]
+fn every_shown_feed_line_is_the_one_validate_proposes() {
+    // The breakers: a comment of its own words, none, and no feed.
+    assert_eq!(
+        feed_line_disagreement(&format!(
+            "  - feed: feodo  # {}",
+            atomos_config::schema::threats::comment(Feed::Feodo)
+        )),
+        None
+    );
+    assert!(feed_line_disagreement("  - feed: feodo  # botnet controllers").is_some());
+    assert!(feed_line_disagreement("  - feed: drop").is_some());
+    assert!(feed_line_disagreement("  - feed: adverts  # x").is_some());
+    assert_eq!(feed_line_disagreement("  key: vault:feeds-key"), None);
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for directory in [
+        "../../docs",
+        "../../examples",
+        "../../manual/src",
+        "../../manual/listings",
+        "../../crates/atomos-cli/data/machines",
+    ] {
+        shown_under(&here.join(directory), &mut files);
+    }
+    files.sort();
+    let mut shown = 0;
+    let mut wrong = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("readable");
+        for (number, line) in text.lines().enumerate() {
+            if !line.trim_start().starts_with("- feed: ") {
+                continue;
+            }
+            shown += 1;
+            if let Some(why) = feed_line_disagreement(line) {
+                wrong.push(format!("{}:{}: {why}", file.display(), number + 1));
+            }
+        }
+    }
+    // The page's example, the reference, the examples and the fixtures.
+    assert!(shown >= 20, "the shown lines are read: {shown}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

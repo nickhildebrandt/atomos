@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The table of every field, docs/schema/fields.md, read as its rows: the
+//! one statement of each field's kind and of what its absence means: held
+//! to the schema by `ci/field-kinds.py` and `tests/defaults.rs`, and the
+//! module pages' tables of parameters held to it by
+//! `tests/parameter_tables.rs`.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// What the table calls each file's section, and the file it is.
+const SECTIONS: [(&str, &str); 2] = [
+    ("## A machine's file", "machine"),
+    ("## The project file", "project"),
+];
+
+/// One field's row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    /// Its kind, as the rulebook names it: `choice`, `fact`, `removed` ...
+    pub(crate) kind: String,
+    /// What a file that does not write it gets: a value, words, or the
+    /// refusal -- `choice-not-written: ...`, `Refused: ...`.
+    pub(crate) absent: String,
+}
+
+impl Row {
+    /// Whether the field is written where it applies, with no value in its
+    /// place where it is not: a choice (decision 0100) or a field the
+    /// reader refuses missing (rules.md D4).
+    pub(crate) fn has_no_default(&self) -> bool {
+        self.is_a_choice() || self.absent.starts_with("Refused")
+    }
+
+    /// Whether a missing one is refused as a choice not written.
+    pub(crate) fn is_a_choice(&self) -> bool {
+        self.absent.starts_with("choice-not-written")
+    }
+
+    /// Its default where the row says it as one value -- `consumer`, `true`,
+    /// `1d` -- before any word about it. A default said in words -- a
+    /// derivation, "none" -- is not a value a file can write.
+    pub(crate) fn one_value(&self) -> Option<&str> {
+        let value = self
+            .absent
+            .split([',', ';', ':'])
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let a_value = !value.is_empty()
+            && !value.contains([' ', '<', '`'])
+            && !["none", "derived", "nothing", "nobody", "nowhere"].contains(&value)
+            && !value.to_ascii_lowercase().starts_with("refused")
+            && value != "choice-not-written";
+        a_value.then_some(value)
+    }
+}
+
+/// Every row of the table, by the file whose section it is in, `machine` or
+/// `project`, and the field's path.
+pub(crate) fn rows() -> BTreeMap<(String, String), Row> {
+    let table = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
+    )
+    .expect("the table of the fields");
+    let mut file = None;
+    let mut out = BTreeMap::new();
+    for line in table.lines() {
+        if line.starts_with("## ") {
+            file = SECTIONS
+                .iter()
+                .find(|(heading, _)| line.trim() == *heading)
+                .map(|(_, file)| *file);
+            continue;
+        }
+        let Some(file) = file else { continue };
+        let Some(mut cells) = line.strip_prefix("| `").map(|row| row.splitn(3, " | ")) else {
+            continue;
+        };
+        let (Some(path), Some(kind), Some(absent)) = (cells.next(), cells.next(), cells.next())
+        else {
+            continue;
+        };
+        let Some(path) = path.strip_suffix('`') else {
+            continue;
+        };
+        out.insert(
+            (file.to_owned(), path.to_owned()),
+            Row {
+                kind: kind.to_owned(),
+                absent: absent.trim_end_matches(" |").to_owned(),
+            },
+        );
+    }
+    out
+}

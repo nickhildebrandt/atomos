@@ -6,7 +6,8 @@
 
 # How the image reaches its machine: `installation`, onto its own disks, or
 # `vm`, a virtual machine, whose disk the installer writes in its hypervisor's
-# format (decision 0141). Default: installation.
+# format (decision 0141). A choice, written on every machine; installation
+# is recommended.
 target: vm
 
 networks:
@@ -68,9 +69,10 @@ vault:
 # administrator: `reachable_from`, the networks the machine's receiver
 # answers on, where an administrator's `atomos publish` pushes each version
 # over mutual TLS -- the receiver admits a certificate issued for this
-# machine alone. Default: derived, the networks the project runs that the
-# machine is on, but one the internet reaches into or one whose clients are
-# kept apart; here vaduz-lan. Written empty, no network: versions by an
+# machine alone. A choice, written on a single machine where the project
+# admits an administrator; recommended: the networks the project runs that
+# the machine is on, but one the internet reaches into or one whose clients
+# are kept apart -- here vaduz-lan. Written empty, no network: versions by an
 # installer stick alone, nothing listening for a push, which weakens the
 # machine and is acknowledged. Refused on a class, which runs no receiver.
 updates:

@@ -46,9 +46,14 @@ monitoring sees how often each list stopped something, and where.
 | Spamhaus DROP | Networks hijacked or leased to spam and cybercrime operations ("Don't Route Or Peer") | The DROP Fair Use Policy: free of charge, revocable for any reason; used in a product, credit to The Spamhaus Project, the list's date and copyright line kept with it; fetched at most once a day |
 | DB-IP IP to Country Lite | The country of every range of the internet's addresses | CC BY 4.0, named as "IP Geolocation by [DB-IP](https://db-ip.com)" |
 
-Both lists of addresses are free for a company's use, so every machine that
-forwards for others drops by them, whatever its project's `use` says. The
-image carries the credit DB-IP and Spamhaus ask for in
+Both lists of addresses are free for a company's use. atomos recommends
+both, and `atomos validate` proposes them, each with its terms as its
+comment, for a project's `threats` where it has none; every machine that
+forwards for others drops by those the project names, and one left out is
+a weakening the build holds until the project acknowledges it
+(`threat-feed-left-out`).
+
+The image carries the credit DB-IP and Spamhaus ask for in
 `/usr/share/atomos-feeds/ATTRIBUTION`. Spamhaus's policy adds that the list
 "should not be imported into your networks filters without subsequent
 reviews"; atomos reviews it by machine -- the bounds below -- and the

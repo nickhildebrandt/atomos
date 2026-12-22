@@ -238,8 +238,12 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         "  --> atomos.project.yaml, after line 23",
         "   | sites:",
         "   |   - name: office",
+        // What the reason says of the zone is what is built: `atomos init`
+        // writes UTC, and reads no zone of its computer (decision 0100's
+        // recommendation, not built).
         "   = every choice is written where it applies (rules.md, D7); a site, office, on UTC is \
-         recommended:",
+         recommended: every machine is at a site, whose zone its clock keeps: the zone of the \
+         place the machines stand in, and UTC for a cloud project's -- and how many people",
         "   = or run, once the assistant is built (M3.61): atomos site create office --set \
          timezone=UTC",
         "error[choice-not-written] gw.atomos.yaml: `target` is not written",
@@ -248,6 +252,11 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
          machine",
         "   = or run, once the assistant is built (M3.61): atomos machine set gw \
          target=installation",
+        // The keyboard's reason, whole: `atomos init` writes `us`, and
+        // reads no layout of its computer (decision 0100's recommendation,
+        // not built).
+        "us is recommended: the layout of the keyboard at the machine's console, where a \
+         recovery passphrase is typed\n",
         "   | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer \
          than needed",
         "   | threats:",

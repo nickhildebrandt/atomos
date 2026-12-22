@@ -6,16 +6,20 @@ The resolver of a machine that serves a network refuses what DNS threat
 feeds list: the addresses of botnets' command-and-control servers, malware
 distribution sites and indicators of compromise
 ([decision 0089](../decisions/0089-dns-threat-feeds.md)). The feeds are
-security lists, maintained and published by abuse.ch, never advertising or
-tracking lists; which of them a machine fetches is decided by their terms
-and the project's `use`. Unbound refuses by response policy zones (RPZ), one
-zone a feed; the manual's
+security lists, maintained and published by abuse.ch. Advertising,
+tracking and the other categories of filtering are opt-in, never on by
+default, and none of them is in the catalogue yet (Q-569, roadmap M5.54).
+Which feeds a machine fetches is its project's to say, in its `threats`:
+naming a feed accepts its terms, and a feed that needs an account names
+the vault entry its key is kept in (Q-496, decision 0100). Unbound
+refuses by response policy zones (RPZ), one zone a feed; the manual's
 [DNS threat protection](../../manual/src/concepts/dns-threat-protection.md)
 explains the mechanism and where it does not help.
 
-The owner's line governs every choice: security lists alone, and never a
-block that is wrong and costs hours to find. Where a feed is doubtful, the
-protection fails open -- it refuses less, never more.
+The owner's line governs every choice (2026-12-14, as Q-569 amended it):
+security lists by default, and never a block that is wrong and costs hours
+to find. Where a feed is doubtful, the protection fails open -- it refuses
+less, never more.
 
 Every machine whose resolver asks upstream -- one that serves a network and
 names resolvers in `dns.upstream` -- runs it. What an operator narrows is
@@ -97,9 +101,9 @@ below: [The firewall's sets](#the-firewalls-sets).
 
 | Feed | What it lists | Fetched as | Terms | Fetched where |
 | --- | --- | --- | --- | --- |
-| abuse.ch Feodo Tracker | The addresses of botnets' command-and-control servers (`ipblocklist_recommended.txt`) | A list of addresses, written by atomos as its zone; refused in an answer | CC0 1.0, for any use (clause 3.4) | Always |
-| abuse.ch URLhaus | Hosts that distribute malware, active or of the last 48 hours, the Tranco top million left out | abuse.ch's own zone, `rpz.txt`, kept unchanged | Not-for-profit use, or Spamhaus's licence, with abuse.ch's key | `use: not_for_profit` or `licensed`, and `dns.feeds_key` |
-| abuse.ch ThreatFox | Domains of command and control and payload delivery of the last six months | abuse.ch's own zone, `threatfox.rpz`, kept unchanged | Not-for-profit use, or Spamhaus's licence, with abuse.ch's key | `use: not_for_profit` or `licensed`, and `dns.feeds_key` |
+| abuse.ch Feodo Tracker | The addresses of botnets' command-and-control servers (`ipblocklist_recommended.txt`) | A list of addresses, written by atomos as its zone; refused in an answer | CC0 1.0, for any use (clause 3.4) | Named in the project's `threats`, as atomos recommends |
+| abuse.ch URLhaus | Hosts that distribute malware, active or of the last 48 hours, the Tranco top million left out | abuse.ch's own zone, `rpz.txt`, kept unchanged | Not-for-profit use, or Spamhaus's licence, with abuse.ch's key | Named in the project's `threats` with its `key` |
+| abuse.ch ThreatFox | Domains of command and control and payload delivery of the last six months | abuse.ch's own zone, `threatfox.rpz`, kept unchanged | Not-for-profit use, or Spamhaus's licence, with abuse.ch's key | Named in the project's `threats` with its `key` |
 
 The terms are abuse.ch's, <https://abuse.ch/terms-of-use/>, effective
 4 November 2025 and last updated 21 October 2026. Clause 3.1 lets an
@@ -119,9 +123,13 @@ $INCLUDE /var/lib/atomos-feeds/urlhaus.published
 canary.urlhaus.threats.atomos.ts13.de CNAME .
 ```
 
-A project that says nothing of its `use` in `atomos.project.yaml` is taken
-to be commercial, and fetches Feodo Tracker alone; abuse.ch's key with a
-commercial project is refused. abuse.ch signs none of its files: what
+A project takes URLhaus and ThreatFox by naming each in its `threats` with
+the vault entry abuse.ch's key is kept in ([the example](#example)).
+Whether its use is not-for-profit, or covered by Spamhaus's licence, is
+for whoever holds the key to answer, never for atomos: naming the feed
+accepts its terms (Q-496). A free feed takes no key, and one written
+beside it is refused; a keyed feed without one is refused with the terms
+it is published under. abuse.ch signs none of its files: what
 stands for a signature is HTTPS to abuse.ch's own hosts, checked against
 the machine's certificates, and the checks below.
 
@@ -463,11 +471,13 @@ what it allows.
 - Unbound's own `url:` in an `rpz:` clause is not used: the resolver would
   fetch over plain HTTP itself, check nothing and keep nothing when a
   version is broken.
-- abuse.ch's URLhaus and ThreatFox are left out of a commercial project's
-  catalogue, as their terms require, and taken as abuse.ch publishes them,
-  never converted; no adblock, tracking or category list is in the
-  catalogue at all.
-- The off switch is the project's alone, and a risk it acknowledges.
+- abuse.ch's URLhaus and ThreatFox are taken as abuse.ch publishes them,
+  never converted, and only where the project names each with its key --
+  whose terms its holder answers for (Q-496). No advertising, tracking or
+  other category list is in the catalogue yet: each is to be an opt-in
+  category (Q-569, roadmap M5.54).
+- There is no off switch: a project that takes no feed leaves them out of
+  its `threats`, a weakening it acknowledges (`threat-feed-left-out`).
 
 ## Tests
 
@@ -477,7 +487,7 @@ what it allows.
   alone (`cargo test -p atomos-feeds`); the backoff's directives, read
   by systemd in the unit-shape oracle (`crates/atomos-modules/tests/systemd.rs`);
   the configuration's feeds, names never
-  refused, allowances of the machine and the project, the off switch,
+  refused, allowances of the machine and the project, the feeds left out,
   refusals and claims, and the guard that every host atomos's code reaches
   is never refused (`crates/atomos-config/tests/threats.rs`).
 - **Golden and module**: what the build writes
@@ -567,8 +577,9 @@ what it allows.
 
 ## Example
 
-A gateway of a company: Feodo Tracker alone, and a vendor's name a feed
-listed by mistake let through for the private network's clients.
+A gateway of a company whose project takes the free feeds atomos
+recommends, `feodo` and `drop`, and a vendor's name a feed listed by
+mistake let through for the private network's clients.
 
 ```yaml
 # gw01.atomos.yaml
@@ -592,11 +603,24 @@ acknowledge:
     because: what it keeps is fetched or handed out again at every start
 ```
 
-A club that may use abuse.ch's keyed feeds names them in its project's
-`threats`, each with its key from the vault -- `- feed: urlhaus` and
-`key: vault:feeds-key` -- to fetch URLhaus and ThreatFox beside the free
-feeds. A name every machine of a project lets through goes
-under the project's own `dns.allowances`.
+A project whose use abuse.ch's terms allow -- a club's not-for-profit
+use, or a company's under Spamhaus's licence -- names the keyed feeds in
+its `threats`, each with its key from the vault, to fetch URLhaus and
+ThreatFox beside the free feeds. Each line is the one `atomos validate`
+proposes for its feed, the comment its terms:
+
+```text
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
+    key: vault:abuse-ch
+  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
+    key: vault:abuse-ch
+```
+
+A name every machine of a project lets through goes under the project's
+own `dns.allowances`.
 
 ## See also
 

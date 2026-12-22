@@ -32,9 +32,11 @@ controller, a phishing site or a malware download is refused for every
 device of a network at once — the printer and the camera as much as the
 laptop. Without them each device is on its own.
 
-The protection is narrow by design: security lists alone, every version
-held to bounds before it replaces the last, a version withdrawn rather than
-kept past belief, and the names atomos needs never refused. A name it
+The protection is narrow by design: security lists, which atomos
+recommends -- any other category is to be opt-in and never recommended
+(Q-569) --; every version held to bounds before it replaces the last, a
+version withdrawn rather than kept past belief, and the names atomos needs
+never refused. A name it
 refuses wrongly is let through by an allowance, for the clients that need
 it, with the reason — `dns.allowances`, in the machine's file or the
 project's. `atomos dns why <name>` says which feed refuses a name and the
@@ -50,7 +52,7 @@ out once the reason is gone:
 
 ```yaml
 threats:
-  - feed: feodo   # botnet controllers, by address
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
 acknowledge:
   - warning: threat-feed-left-out
     because: the plant's network filters names upstream already, at its own resolver

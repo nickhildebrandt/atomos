@@ -36,12 +36,13 @@
 //! answers (Q-518, decision 0100).
 //!
 //! **Answers checked against security lists** (decision 0089): the resolver
-//! refuses a name a feed of the catalogue lists as malware's, phishing's or
-//! a botnet's -- never an advertiser's -- and says each refusal in the
-//! journal. `allowances` lets a name through, for the networks it names,
-//! with the reason it is safe; the project's own `dns.allowances` lets one
-//! through on every machine of it. Which feeds, and a keyed feed's key, the
-//! project's `threats` says ([`super::threats`]).
+//! refuses a name a feed of the catalogue lists as malware's, phishing's or a
+//! botnet's -- a list of advertising is to be a category a project opts into,
+//! never recommended (Q-569), and none is in the catalogue yet (roadmap M5.54)
+//! -- and says each refusal in the journal. `allowances` lets a name through,
+//! for the networks it names, with the reason it is safe; the project's own
+//! `dns.allowances` lets one through on every machine of it. Which feeds, and a
+//! keyed feed's key, the project's `threats` says ([`super::threats`]).
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;

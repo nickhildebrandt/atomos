@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The feeds atomos fetches, a closed catalogue (decisions 0089 and 0092):
-//! security lists alone -- malware, phishing, botnet command and control,
+//! security lists -- malware, phishing, botnet command and control,
 //! hijacked netblocks -- each published by a provider that maintains it for
-//! this use, and never a list of advertising or tracking, which blocks what
-//! people need and costs hours to find (the owner, 2026-12-14); and one
-//! database that refuses nothing by itself, DB-IP's countries, which
-//! narrows a public service to the countries its configuration names.
+//! this use, and one database that refuses nothing by itself, DB-IP's
+//! countries, which narrows a public service to the countries its
+//! configuration names. A list of advertising or tracking, which blocks
+//! what people need and costs hours to find (the owner, 2026-12-14), is no
+//! feed of it: such lists are to be categories a project opts into, which
+//! atomos never recommends (Q-569, roadmap M5.54).
 //!
 //! What a feed lists reaches the machine two ways: the resolver refuses
 //! what the feeds of names and addresses list ([`Feed::resolved`]), and the

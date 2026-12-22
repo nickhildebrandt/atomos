@@ -22,8 +22,8 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
 | `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
-| `users[].shell` | absolute path | `/bin/bash` | no | The login shell of a person's account. Refused on a service user |
-| `users[].service` | boolean | `false` | no | `true` makes this a service user rather than a person's account |
+| `users[].shell` | absolute path | none: a choice | on a person's account | The login shell of a person's account; `/bin/bash` is recommended. Refused on a service user |
+| `users[].service` | boolean | — | yes | `true` makes this a service user, `false` a person's account: a fact atomos does not guess ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 
 One field outside the block reaches this module too: `ssh.users[].keys`. With
 `keys: [generate]`, the build makes a pair, the private half goes to the operator
@@ -35,12 +35,12 @@ comes from.
 
 What each kind of account gets:
 
-| | A person (`service` absent) | A service user (`service: true`) |
+| | A person (`service: false`) | A service user (`service: true`) |
 | --- | --- | --- |
 | User id | The one its name leads to, from 1000 to 59999 (Q-125) | The one its name leads to, from 100 to 999, the system range |
 | Primary group | Its own, of the same name and, where free, the same number | The same |
 | Password | None: `!` in `/etc/shadow`, which no hash can produce | The same |
-| Shell | `/bin/bash`, or `shell` | `/usr/sbin/nologin` |
+| Shell | `shell` | `/usr/sbin/nologin` |
 | Home | `/home/<name>`, mode `0700` | `/nonexistent` — none at all |
 | Keys | `/etc/atomos/ssh/<name>`, mode `0640`, root's and in the account's own group: read by `sshd` as the account, by no other account, never in its home | None, and none possible |
 

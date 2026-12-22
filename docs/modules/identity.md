@@ -19,7 +19,7 @@ each is decided here:
 | --- | --- | --- | --- | --- |
 | `name` of the machine's entry, in `atomos.project.yaml` | a [name](../schema/rules.md#names) | — | yes | Identifies the machine and its build; it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>`. A machine's file has none: its name is its entry's ([projects](../planning/projects.md#the-files)) |
 | `description` | string | none | no | Free text for a human reader, on one line. Written as `PRETTY_NAME="<description>"`, in place of the distribution's, with `\`, `"`, `$` and the backtick escaped. Absent, the distribution's `PRETTY_NAME` stays |
-| `target` | `installation` \| `vm` | `installation` | no | How the image reaches its machine -- installed on its disks, or as a virtual machine's disk; one machine type either way ([decision 0063](../decisions/0063-one-machine-type.md)). Written as one word to `/etc/atomos/target` |
+| `target` | `installation` \| `vm` | none: a choice | yes | How the image reaches its machine -- installed on its disks, or as a virtual machine's disk; one machine type either way ([decision 0063](../decisions/0063-one-machine-type.md)). Written as one word to `/etc/atomos/target`. `installation` is recommended, `vm` for a virtual machine's disk ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
 
 What it decides without a field:
 
