@@ -282,10 +282,6 @@ pub struct Config {
     /// has a desktop session.
     pub location: Option<Spanned<location::Location>>,
 
-    /// Where the machine is, as the project writes it: its room's
-    /// position, or its site's (decision 0201).
-    pub position: Option<Spanned<location::Position>>,
-
     /// Whether the machine's image takes what is proprietary -- codecs
     /// under patent pools, non-free firmware, processor microcode: the
     /// project's `proprietary`, taken from the project as the machine is

@@ -166,12 +166,15 @@ pub struct Site {
     /// radio is at it: the regulatory domain the radios obey (Q-067, Q-518).
     #[serde(default)]
     pub country: Option<Spanned<String>>,
-    /// Where it is, and the radius its machines are within: the position
-    /// of every machine at it that is on a cable (decision 0201).
+    /// Where it is, and the radius its machines are within: the project's
+    /// own data, for managing its machines -- the fleet, the risk analysis,
+    /// physical security -- and never a source of the position an
+    /// application is given (decision 0201, amended 2026-12-22).
     #[serde(default)]
     pub position: Option<Spanned<crate::schema::location::Position>>,
     /// Its parts -- server rooms, floors, buildings -- each a machine's
-    /// entry may name (decision 0201).
+    /// entry may name (decision 0201): failure domains, with the project's
+    /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
     /// How many people work from it: its headcount, a fact only the project
@@ -1028,7 +1031,7 @@ impl Project {
                 }
             }
             let site = self.site_of(path, machine)?;
-            room_of(path, site, machine)?;
+            check_room(path, site, machine)?;
         }
         Ok(())
     }
@@ -1305,54 +1308,40 @@ fn tunnel_ends(
         .collect()
 }
 
-/// The room a machine's entry names, of the site it is at: none where it
-/// names none.
+/// Check the room a machine's entry names, where it names one: one of the
+/// rooms of the site it is at. The room is a failure domain, the project's
+/// data for the placement and the risk analysis (M12.68), and never a
+/// source of where an application is told the machine is (decision 0201,
+/// amended 2026-12-22).
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at a room its site does not have, or at a room named
 /// by a machine at no site.
-pub fn room_of<'p>(
-    path: &str,
-    site: Option<&'p Site>,
-    machine: &Entry,
-) -> Result<Option<&'p crate::schema::location::Room>, Error> {
+fn check_room(path: &str, site: Option<&Site>, machine: &Entry) -> Result<(), Error> {
     let Some(named) = &machine.room else {
-        return Ok(None);
+        return Ok(());
     };
     let rooms = site.map_or(&[][..], |site| &site.rooms[..]);
-    rooms
-        .iter()
-        .find(|room| room.name.value == named.value)
-        .map(Some)
-        .ok_or_else(|| {
-            let known: Vec<&str> = rooms.iter().map(|room| room.name.value.as_str()).collect();
-            refused(
-                path,
-                at(named),
-                "machines.room",
-                (
-                    "a room its site does not have",
-                    "one of the rooms of the site it is at",
-                ),
-                if known.is_empty() {
-                    format!("{:?}; its site has no rooms", named.value)
-                } else {
-                    format!("{:?}; the rooms are {}", named.value, known.join(", "))
-                },
-                "declare the room under its site's `rooms`, or name one that is there",
-            )
-        })
-}
-
-/// Where a machine is, as the project writes it: its room's position, or
-/// its site's where the room writes none or it names no room.
-fn position_of(
-    site: Option<&Site>,
-    room: Option<&crate::schema::location::Room>,
-) -> Option<Spanned<crate::schema::location::Position>> {
-    room.and_then(|room| room.position.clone())
-        .or_else(|| site.and_then(|site| site.position.clone()))
+    if rooms.iter().any(|room| room.name.value == named.value) {
+        return Ok(());
+    }
+    let known: Vec<&str> = rooms.iter().map(|room| room.name.value.as_str()).collect();
+    Err(refused(
+        path,
+        at(named),
+        "machines.room",
+        (
+            "a room its site does not have",
+            "one of the rooms of the site it is at",
+        ),
+        if known.is_empty() {
+            format!("{:?}; its site has no rooms", named.value)
+        } else {
+            format!("{:?}; the rooms are {}", named.value, known.join(", "))
+        },
+        "declare the room under its site's `rooms`, or name one that is there",
+    ))
 }
 
 /// One machine assembled, with the addresses derived from its name on the
@@ -1365,7 +1354,6 @@ fn assemble_one(
     named: Vec<network_plan::FromAName>,
 ) -> Result<Config, Error> {
     let site = project.site_of(project_path, entry)?;
-    let room = room_of(project_path, site, entry)?;
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
     let shared = pair::virtual_addresses(project, path, entry, &machine.networks)?;
@@ -1420,7 +1408,6 @@ fn assemble_one(
         updates: machine.updates,
         threats: project.threats.clone(),
         location: project.location.clone(),
-        position: position_of(site, room),
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
         project_dns: project.dns.clone(),
@@ -1442,14 +1429,7 @@ fn assemble_one(
         nothing_of_one_in_a_class(path, &config)?;
     }
     let mut config = config;
-    // A room's own position is written under its site's rooms; any other,
-    // the site's.
-    let position = if room.is_some_and(|room| room.position.is_some()) {
-        "sites.rooms.position"
-    } else {
-        "sites.position"
-    };
-    let mut owned = from_the_project(&config, position);
+    let mut owned = from_the_project(&config);
     owned.extend(derived);
     owned.extend(written_there(project, entry, &config));
     config
@@ -1744,9 +1724,8 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
 }
 
 /// Where the assembled configuration's values from the project file were
-/// written there, and the field each is: what a refusal of them is said of;
-/// its `position` written as `position` says.
-fn from_the_project(config: &Config, position: &'static str) -> Vec<FromTheProject> {
+/// written there, and the field each is: what a refusal of them is said of.
+fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     let mut owned = Vec::new();
     let mut take = |at: Location, field: &'static str, written: &'static str| {
         owned.push(FromTheProject { at, field, written });
@@ -1770,9 +1749,6 @@ fn from_the_project(config: &Config, position: &'static str) -> Vec<FromTheProje
         if let Some(key) = &location.value.key {
             take(at(key), "location.key", "location.key");
         }
-    }
-    if let Some(written) = &config.position {
-        take(at(written), "position", position);
     }
     if let Some(time) = &config.time {
         take(at(time), "time", "time");

@@ -79,7 +79,7 @@ accident — which is how ports get left open.
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, `google` with the project's `key`, or `none`. A site's `position` and its `rooms`' are the project's facts ([where a machine is](#where-a-machine-is)) |
+| `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, `google` with the project's `key`, or `none`, which tells an application no position is available. A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
@@ -318,29 +318,33 @@ machines:
     room: office
 ```
 
+A site's `position` and its rooms' are the project's own data: where the
+project meant its machines to stand, for managing them -- the fleet, the
+risk analysis, physical security. `radius` is how far the true place may be
+from the point, a distance: `10m` for a room, a few hundred metres for a
+campus. A room is a failure domain too, and a machine names the room it
+stands in. None of it reaches a machine: it says where a machine should be,
+not where it is.
+
 A desktop's applications ask where the machine is -- a map, the weather, a
 clock's sunrise -- through the portal, as a person grants each of them, and
-`atomos-location` answers ([decision 0201](../decisions/0201-the-location-service.md)).
-What it knows, in the order it is asked:
+`atomos-location` answers ([decision 0201](../decisions/0201-the-location-service.md))
+from what it measures, never from the project's site, its rooms or its
+timezone. What it knows, in the order it is asked:
 
 - **The access points around the machine, looked up**, for an application
-  a person granted the precise position, where the project chose a service
-  -- first, as a laptop is not always at its site. Filtered: a hidden
-  network, a mobile hotspot and every name with `_nomap` or `_optout` in it
-  never leave the machine, and the rest only while that application's
-  session runs. Never for an approximate grant, which is never given what
-  they found either, and nothing is ever contributed to the service.
-- **The machine's room's position, else its site's**: a fact the project
-  writes once, for every machine standing there, and the first answer for
-  an approximate grant. A room without a position stands at its site's.
-  `radius` is how far the true place may be from it, a distance: `10m` for
-  a room, a few hundred metres for a campus. A portable machine that has
-  left its site is still placed there, until a precise grant's access
-  points say otherwise.
-- **The site's timezone**, as tzdata places it: a country's worth, and
-  nothing leaves the machine for it.
-- **The public address, looked up**, for a machine the project places
-  nowhere, where it chose a service: a city's worth.
+  a person granted the precise position, where the project chose a service.
+  Filtered: a hidden network, a mobile hotspot and every name with `_nomap`
+  or `_optout` in it never leave the machine, and the rest only while that
+  application's session runs. Never for an approximate grant, which is
+  never given what they found either, and nothing is ever contributed to
+  the service.
+- **The public address, looked up**, where the project chose a service: a
+  city's worth, the last resort, and what an approximate grant is given.
+
+Where neither has found a position yet, an application waits for one; where
+none ever can -- `lookup: none` -- it is told at once that the position is
+not available, never a place the machine may not be.
 
 A lookup's answer holds until the access points around the machine move, or
 an hour at most, counting the hours the machine sleeps: the same
@@ -356,9 +360,10 @@ desktop, and refused where none has: `beacondb`, a free service that needs no
 key, is recommended; `google` needs the project's `key` from the vault, and
 warns [`location-on-google-maps-only`](../warnings/location-on-google-maps-only.md),
 as Google's terms allow the positions it finds to be shown on its own maps
-alone; `none` asks nobody, so a machine knows no more than its room, site
-and timezone. An approximate grant is given a position coarsened to a 2 km
-grid with an offset of the machine's own that moves slowly
+alone; `none` asks nobody, so a machine knows no position and tells every
+application that asks that it has none. An approximate grant is given a
+position coarsened to a 2 km grid with an offset of the machine's own that
+moves slowly
 ([measurement 0147](../measurements/0147-the-coarsened-position-under-averaging.md)),
 never closer. No position of a machine goes anywhere central: a site's and
 a room's are the project's data, and a dashboard may show them.

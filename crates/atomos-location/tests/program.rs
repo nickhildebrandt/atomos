@@ -3,7 +3,8 @@
 //! The program around the service, on a socket of the test's own: a
 //! session given its position coarsened or exact by its grant, the uses
 //! told to their watchers at each change, a lookup made on a thread and its
-//! answer given, a failed one said by its host, the service interface
+//! answer given, a failed one said by its host, a machine no source
+//! measures telling its applications nothing, the service interface
 //! answered, a call it refuses answered with why, a caller that is no
 //! process of a logged-in person's unit that may call refused as it
 //! connects, a caller that breaks the protocol or reads no more ended, the bounds held, the offset moved on to
@@ -23,7 +24,7 @@ use atomos_journal::accepting::FIRST_PAUSE;
 use atomos_location::access_point::AccessPoint;
 use atomos_location::asking;
 use atomos_location::coarsening::Offset;
-use atomos_location::interface::{INTERFACE, TOO_MANY};
+use atomos_location::interface::{INTERFACE, NO_SOURCE, TOO_MANY};
 use atomos_location::lookup::{Answer, Query, request};
 use atomos_location::position::Position;
 use atomos_location::program::{
@@ -46,26 +47,30 @@ const IDLE: Duration = Duration::from_secs(1);
 /// test's directory say.
 const CALLER: &str = "atomos-portal.service";
 
-/// The site the tests' machine stands at.
-fn site() -> Position {
+/// Where the tests' stand-in lookup service finds the machine.
+fn found() -> Position {
     Position::new(52.52, 13.405, 100.0).expect("a place")
 }
 
-/// The position of the tests' timezone.
-fn zone() -> Position {
-    Position::new(52.5, 13.3667, 500_000.0).expect("a place")
+/// A stand-in lookup service that finds the machine at [`found`] by its
+/// address, whatever it is asked.
+fn finds() -> Look {
+    Arc::new(|_: &[u8]| {
+        Ok(Answer::Found {
+            position: found(),
+            by_address: true,
+        })
+    })
 }
 
-/// Settings with `lookup`, `site` and `zone`.
-fn settings(lookup: bool, site: Option<Position>, zone: Option<Position>) -> Settings {
+/// Settings with a lookup service where `lookup`.
+fn settings(lookup: bool) -> Settings {
     Settings {
         lookup: lookup.then(|| Lookup {
             service: Chosen::BeaconDb,
             url: "https://api.example.net/v1/geolocate".to_owned(),
         }),
         callers: vec![caller(CALLER, &[Method::Watch, Method::Uses])],
-        site,
-        zone,
     }
 }
 
@@ -262,12 +267,9 @@ fn uses(reply: &Reply) -> Vec<String> {
 }
 
 #[test]
-fn a_session_is_given_the_site_coarsened_for_an_approximate_grant_and_exact_for_a_precise_one() {
-    let mut served = Served::start(
-        Service::new(settings(false, Some(site()), None), offset()),
-        None,
-        None,
-    );
+fn a_session_is_given_the_position_coarsened_for_an_approximate_grant_and_exact_for_a_precise_one()
+{
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(finds()), None);
     let mut approximate = served.first();
     let reply = asked(
         &mut approximate,
@@ -280,12 +282,12 @@ fn a_session_is_given_the_site_coarsened_for_an_approximate_grant_and_exact_for_
     assert_eq!(source, None);
     assert_eq!(reply.parameters["fix"].get("age"), None);
     // A city's worth: within the grid's reach, its radius widened to say so.
-    assert!(given.radius() > 2_000.0, "{given}");
-    assert!(given.distance(&site()) < 2_000.0 * 2.5, "{given}");
+    assert!(given.radius() > 2_000.0, "{given:?}");
+    assert!(given.distance(&found()) < 2_000.0 * 2.5, "{given:?}");
     let mut precise = served.client();
     let reply = asked(&mut precise, &watch("org.example.Maps", "precise", "exact"));
-    assert_eq!(fix(&reply), (site(), Some("site".to_owned())));
-    assert_eq!(reply.parameters["fix"]["age"], json!(0));
+    assert_eq!(fix(&reply), (found(), Some("address".to_owned())));
+    assert!(reply.parameters["fix"]["age"].is_u64(), "{reply:?}");
     drop((approximate, precise));
     let (code, said, _directory) = served.ended();
     assert_eq!(code, 0, "{said}");
@@ -301,11 +303,7 @@ fn a_session_is_given_the_site_coarsened_for_an_approximate_grant_and_exact_for_
 
 #[test]
 fn the_uses_are_told_to_their_watchers_at_every_change() {
-    let mut served = Served::start(
-        Service::new(settings(false, Some(site()), None), offset()),
-        None,
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(finds()), None);
     let mut watcher = served.first();
     let reply = asked(&mut watcher, &call("Uses", &json!({}), true));
     assert!(reply.continues, "{reply:?}");
@@ -327,11 +325,7 @@ fn the_uses_are_told_to_their_watchers_at_every_change() {
 
 #[test]
 fn the_service_interface_is_answered_and_a_call_that_wants_no_reply_is_given_none() {
-    let mut served = Served::start(
-        Service::new(settings(false, None, None), offset()),
-        None,
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(false), offset()), None, None);
     let mut client = served.first();
     // Neither of these is answered: the next reply is GetInfo's.
     let mut quiet = watch("org.example.Maps", "precise", "exact");
@@ -403,12 +397,7 @@ fn a_lookup_is_made_on_a_thread_and_its_answer_given() {
             by_address: true,
         })
     });
-    // A machine the project places nowhere: no site, no timezone.
-    let mut served = Served::start(
-        Service::new(settings(true, None, None), offset()),
-        Some(look),
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(look), None);
     let mut session = served.first();
     let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
     let (given, source) = fix(&reply);
@@ -445,7 +434,7 @@ fn the_access_points_are_asked_of_for_a_precise_grant_and_an_answer_by_the_addre
             by_address: true,
         })
     });
-    let mut service = Service::new(settings(true, None, None), offset());
+    let mut service = Service::new(settings(true), offset());
     service.seen(around());
     let mut served = Served::start(service, Some(look), None);
     let mut session = served.first();
@@ -459,19 +448,27 @@ fn the_access_points_are_asked_of_for_a_precise_grant_and_an_answer_by_the_addre
 }
 
 #[test]
-fn a_failed_lookup_is_said_by_its_host_and_the_zone_given() {
-    let look: Look = Arc::new(|_: &[u8]| {
-        Err(asking::Error::Status {
-            host: "api.example.net".to_owned(),
-            status: 503,
-        })
+fn a_failed_lookup_is_said_by_its_host_and_the_next_source_asked() {
+    // The access points' lookup fails; the address's answers.
+    let look: Look = Arc::new(|body: &[u8]| {
+        if String::from_utf8_lossy(body).contains("wifiAccessPoints") {
+            Err(asking::Error::Status {
+                host: "api.example.net".to_owned(),
+                status: 503,
+            })
+        } else {
+            Ok(Answer::Found {
+                position: found(),
+                by_address: true,
+            })
+        }
     });
-    let mut service = Service::new(settings(true, None, Some(zone())), offset());
+    let mut service = Service::new(settings(true), offset());
     service.seen(around());
     let mut served = Served::start(service, Some(look), None);
     let mut session = served.first();
     let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
-    assert_eq!(fix(&reply), (zone(), Some("zone".to_owned())));
+    assert_eq!(fix(&reply), (found(), Some("address".to_owned())));
     drop(session);
     let (code, said, _directory) = served.ended();
     assert_eq!(code, 0);
@@ -485,19 +482,116 @@ fn a_failed_lookup_is_said_by_its_host_and_the_zone_given() {
 
 #[test]
 fn a_lookup_asked_of_no_service_is_said_and_found_nothing() {
-    let mut service = Service::new(settings(true, None, Some(zone())), offset());
+    let mut service = Service::new(settings(true), offset());
     service.seen(around());
     let mut served = Served::start(service, None, None);
-    let mut session = served.first();
-    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
-    assert_eq!(fix(&reply).1.as_deref(), Some("zone"));
-    drop(session);
+    let mut watcher = served.first();
+    asked(&mut watcher, &call("Uses", &json!({}), true));
+    let mut session = served.client();
+    session
+        .send(
+            &watch("org.example.Maps", "precise", "exact"),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    // The step that tells the watcher of the session is the one that asks
+    // of the access points, and says it was asked of no service.
+    assert_eq!(
+        uses(&next(&mut watcher)),
+        ["org.example.Maps precise exact"]
+    );
+    told_nothing(&served, &mut session);
+    drop((watcher, session));
     let (code, said, _directory) = served.ended();
     assert_eq!(code, 0);
     assert!(
         said.contains("<3>atomos-location: a lookup was asked of no service\n"),
         "{said}"
     );
+}
+
+/// That `session` was sent nothing up to now: a call made after the loop
+/// last answered `session`, or told a watcher of it, is answered once the
+/// loop has sent everything that step sent -- a fix of the session's, or
+/// uses told to it, among it; so nothing waiting on the session's socket
+/// then is nothing sent.
+fn told_nothing(served: &Served, session: &mut Client) {
+    let mut later = served.client();
+    let info = asked(
+        &mut later,
+        &Call {
+            method: "org.varlink.service.GetInfo".to_owned(),
+            ..Call::default()
+        },
+    );
+    assert_eq!(info.parameters["product"], json!("atomos-location"));
+    drop(later);
+    let quiet = session.receive(Duration::ZERO);
+    assert!(matches!(quiet, Err(Broken::TimedOut(_))), "{quiet:?}");
+}
+
+#[test]
+fn settings_without_a_lookup_answer_every_application_at_once_that_no_source_measures() {
+    // The settings file's half of a project whose site writes a position,
+    // and a room with one, and that chose `location.lookup: none`: the
+    // build will write the callers alone (M12.65, whose breaker holds the
+    // file to it), as no line of where the project says the machine stands
+    // exists (decision 0201's amendment); the image's half is M12.68's QEMU
+    // case. Here the file is written by hand. Access points are seen;
+    // nothing can measure where the machine is. Every session is answered
+    // NoSource at once, whatever it was granted -- the portal's position
+    // not available -- and none becomes a use.
+    let written = Settings::read(&format!("caller {CALLER} watch uses\n")).expect("the settings");
+    assert_eq!(written, settings(false));
+    let mut service = Service::new(written, offset());
+    service.seen(around());
+    let mut served = Served::start(service, None, None);
+    let mut watcher = served.first();
+    asked(&mut watcher, &call("Uses", &json!({}), true));
+    for (application, grant, accuracy) in [
+        ("org.example.Maps", "precise", "exact"),
+        ("org.example.Weather", "approximate", "city"),
+        ("org.example.Clocks", "precise", "country"),
+    ] {
+        let mut session = served.client();
+        let reply = asked(&mut session, &watch(application, grant, accuracy));
+        assert_eq!(reply.error.as_deref(), Some(NO_SOURCE), "{reply:?}");
+        assert!(!reply.continues, "{reply:?}");
+        assert_eq!(reply.parameters.get("fix"), None, "{reply:?}");
+    }
+    // A caller that asks again and again on one connection is answered each
+    // time, and its refusals are said at the doublings alone: eight in all,
+    // the first, the second, the fourth and the eighth said.
+    let mut again = served.client();
+    for _ in 0..5 {
+        let reply = asked(&mut again, &watch("org.example.Again", "precise", "exact"));
+        assert_eq!(reply.error.as_deref(), Some(NO_SOURCE), "{reply:?}");
+    }
+    // Asked after the sessions were refused: no use was ever told.
+    told_nothing(&served, &mut watcher);
+    drop((watcher, again));
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0, "{said}");
+    let refused: Vec<&str> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("<6>atomos-location: a session is refused, "))
+        .collect();
+    let because = "asks where the machine is, and nothing measures it: the project chose no \
+                   lookup service";
+    assert_eq!(
+        refused,
+        [
+            format!("1 so far: org.example.Maps {because}"),
+            format!("2 so far: org.example.Weather {because}"),
+            format!("4 so far: org.example.Again {because}"),
+            format!("8 so far: org.example.Again {because}"),
+        ],
+        "{said}"
+    );
+    // Nothing was asked of anybody.
+    assert!(!said.contains("lookup was asked"), "{said}");
+    assert!(!said.contains("lookup failed"), "{said}");
 }
 
 #[test]
@@ -525,7 +619,7 @@ fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_c
         (Vec::new(), Some("active"), outside.clone()),
     ] {
         let mut served = Served::judging(
-            Service::new(settings(false, Some(site()), None), offset()),
+            Service::new(settings(false), offset()),
             (None, None),
             &callers,
             state,
@@ -553,7 +647,7 @@ fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_c
 #[test]
 fn refusals_are_said_at_the_first_the_second_the_fourth_and_on() {
     let mut served = Served::judging(
-        Service::new(settings(false, Some(site()), None), offset()),
+        Service::new(settings(false), offset()),
         (None, None),
         &[],
         Some("active"),
@@ -585,7 +679,7 @@ fn refusals_are_said_at_the_first_the_second_the_fourth_and_on() {
 fn a_unit_calls_what_it_may_and_is_denied_the_rest() {
     // The shell's: the uses, and no session.
     let mut served = Served::judging(
-        Service::new(settings(false, Some(site()), None), offset()),
+        Service::new(settings(false), offset()),
         (None, None),
         &[caller(CALLER, &[Method::Uses])],
         Some("active"),
@@ -602,8 +696,8 @@ fn a_unit_calls_what_it_may_and_is_denied_the_rest() {
     assert_eq!(served.ended().0, 0);
     // The portal's: sessions, and not the uses.
     let mut served = Served::judging(
-        Service::new(settings(false, Some(site()), None), offset()),
-        (None, None),
+        Service::new(settings(true), offset()),
+        (Some(finds()), None),
         &[caller(CALLER, &[Method::Watch])],
         Some("active"),
     );
@@ -614,7 +708,7 @@ fn a_unit_calls_what_it_may_and_is_denied_the_rest() {
         Some("org.varlink.service.PermissionDenied")
     );
     let reply = asked(&mut portal, &watch("org.example.Maps", "precise", "exact"));
-    assert_eq!(fix(&reply).1.as_deref(), Some("site"));
+    assert_eq!(fix(&reply).1.as_deref(), Some("address"));
     drop(portal);
     assert_eq!(served.ended().0, 0);
 }
@@ -652,7 +746,7 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     let thread = std::thread::spawn(move || {
         serve(
             &serving,
-            Service::new(settings(false, Some(site()), None), offset()),
+            Service::new(settings(false), offset()),
             &running,
             &mut written,
         )
@@ -707,29 +801,31 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
 
 #[test]
 fn a_session_of_no_connection_is_given_nothing() {
-    let mut service = Service::new(settings(false, Some(site()), None), offset());
+    let mut service = Service::new(settings(true), offset());
     let Ok(atomos_location::interface::Request::Watch(session)) =
         atomos_location::interface::called(&watch("org.example.Gone", "precise", "exact"))
     else {
         panic!("a session");
     };
     service.watch(1_000, own_uid(), session).expect("a session");
-    let mut served = Served::start(service, None, None);
+    let mut served = Served::start(service, Some(finds()), None);
     let mut watcher = served.first();
     let reply = asked(&mut watcher, &call("Uses", &json!({}), true));
     assert_eq!(uses(&reply), ["org.example.Gone precise exact"]);
-    drop(watcher);
+    // A session of a connection: its fix is given by the step that gives
+    // the one of no connection its own, or by a later one -- and the loop
+    // carries on.
+    let mut session = served.client();
+    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply), (found(), Some("address".to_owned())));
+    drop((watcher, session));
     assert_eq!(served.ended().0, 0);
 }
 
 #[test]
 fn a_caller_that_breaks_the_protocol_or_reads_no_more_is_ended() {
     use std::io::Write as _;
-    let mut served = Served::start(
-        Service::new(settings(false, Some(site()), None), offset()),
-        None,
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(finds()), None);
     let mut watcher = served.first();
     asked(&mut watcher, &call("Uses", &json!({}), true));
     // A session that calls again while it is answered.
@@ -791,11 +887,7 @@ fn a_caller_that_breaks_the_protocol_or_reads_no_more_is_ended() {
 
 #[test]
 fn a_watcher_that_reads_slowly_holds_nobody_back_and_one_that_reads_nothing_is_ended() {
-    let mut served = Served::start(
-        Service::new(settings(false, Some(site()), None), offset()),
-        None,
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(finds()), None);
     let mut slow = served.first();
     asked(&mut slow, &call("Uses", &json!({}), true));
     // Every session given its fix at once, while the uses -- some 600 KiB
@@ -811,7 +903,7 @@ fn a_watcher_that_reads_slowly_holds_nobody_back_and_one_that_reads_nothing_is_e
                 ))
                 .1
                 .as_deref(),
-                Some("site")
+                Some("address")
             );
             session
         })
@@ -847,11 +939,7 @@ fn a_watcher_that_reads_slowly_holds_nobody_back_and_one_that_reads_nothing_is_e
 
 #[test]
 fn the_service_holds_its_bounds_and_says_too_many() {
-    let mut served = Served::start(
-        Service::new(settings(false, Some(site()), None), offset()),
-        None,
-        None,
-    );
+    let mut served = Served::start(Service::new(settings(true), offset()), Some(finds()), None);
     let mut held = vec![served.first()];
     let first = held.first_mut().expect("the first");
     asked(first, &call("Uses", &json!({}), true));
@@ -899,7 +987,7 @@ fn the_service_holds_its_bounds_and_says_too_many() {
 #[test]
 fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
     let stale = Offset::drawn(0, [7; 16]);
-    let served = Served::start(Service::new(settings(false, None, None), stale), None, None);
+    let served = Served::start(Service::new(settings(false), stale), None, None);
     let (code, said, directory) = served.ended();
     assert_eq!(code, 0, "{said}");
     let kept = std::fs::read_to_string(directory.path().join("offset")).expect("the kept offset");
@@ -908,11 +996,7 @@ fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
     // Where it cannot be kept, the loop ends: no answer is given with an
     // offset it may draw afresh at its next start.
     let nowhere = PathBuf::from("/nonexistent/atomos-location/offset");
-    let served = Served::start(
-        Service::new(settings(false, None, None), stale),
-        None,
-        Some(nowhere),
-    );
+    let served = Served::start(Service::new(settings(false), stale), None, Some(nowhere));
     let (code, said, _directory) = served.ended();
     assert_eq!(code, 1);
     assert!(
@@ -976,10 +1060,10 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
         String::from_utf8(journal).expect("words"),
         "<3>atomos-location: it is started by its socket alone, and systemd handed it none\n"
     );
-    // Free of a key, its site known.
+    // Free of a key.
     let beacondb = places(
         directory.path(),
-        "service beacondb\nurl https://api.beacondb.net/v1/geolocate\nsite 52.52 13.405 100\n",
+        "service beacondb\nurl https://api.beacondb.net/v1/geolocate\n",
         None,
     );
     let (code, said) = ran(directory.path(), &beacondb);
@@ -1031,7 +1115,7 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     // An offset that cannot be kept.
     let unkept = Places {
         offset: directory.path().join("nowhere").join("offset"),
-        ..places(directory.path(), "site 52.52 13.405 100\n", None)
+        ..places(directory.path(), "", None)
     };
     let (code, said) = ran(directory.path(), &unkept);
     assert_eq!(code, 1);

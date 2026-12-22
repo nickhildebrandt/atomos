@@ -337,7 +337,7 @@ row of each.
 | `machines.file` | fact | <name>.atomos.yaml, the file named after the machine |
 | `machines.instances` | fact | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
 | `machines.name` | identity | Refused: the machine's name, its host name and its file's |
-| `machines.room` | fact | none: the machine stands at its site's position; refused where its site has no room of the name (decision 0201) |
+| `machines.room` | fact | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
 | `machines.site` | fact | the project's one site; refused where it has several |
 | `name` | identity | Refused: what the file builds; nothing names it otherwise |
 | `networks` | list | none, and no network at all |
@@ -393,13 +393,13 @@ row of each.
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.people` | fact | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
-| `sites.position` | feature | none: the site's machines know their timezone's position and what a lookup finds (decision 0201) |
+| `sites.position` | feature | none: the project keeps no position of the site for managing its machines; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
 | `sites.position.latitude` | fact | Refused: where the site is, degrees north on WGS 84; atomos cannot know it |
 | `sites.position.longitude` | fact | Refused: where the site is, degrees east on WGS 84; atomos cannot know it |
 | `sites.position.radius` | fact | Refused: how far from the point the site's machines are; a position without it would claim a certainty nobody has |
 | `sites.rooms` | list | none |
 | `sites.rooms.name` | identity | Refused: the room's name, which a machine's `room` names |
-| `sites.rooms.position` | feature | none: the room stands at its site's position |
+| `sites.rooms.position` | feature | none: the project keeps no position of the room; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
 | `sites.rooms.position.latitude` | fact | Refused: where the room is, degrees north on WGS 84; atomos cannot know it |
 | `sites.rooms.position.longitude` | fact | Refused: where the room is, degrees east on WGS 84; atomos cannot know it |
 | `sites.rooms.position.radius` | fact | Refused: how far from the point the room's machines are; a position without it would claim a certainty nobody has |

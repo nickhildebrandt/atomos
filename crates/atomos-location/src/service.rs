@@ -7,6 +7,12 @@
 //! through every rule. Its moments are the boot clock's, which counts the
 //! time a machine sleeps: an hour's hold is an hour of the world's.
 //!
+//! **What is refused.** Where the settings name no lookup service,
+//! nothing can ever measure where the machine is -- where the project says
+//! it stands is no measurement (decision 0201's amendment) -- and a session
+//! is refused as it is asked for ([`Unwatched::NoSource`]), never held to
+//! wait for a position that cannot come.
+//!
 //! **What each session is given.** [`crate::ranking::next`] chooses the
 //! source; a level of a city or a country is coarsened
 //! ([`crate::coarsening`]) by the machine's one offset; a fix is sent where
@@ -65,6 +71,21 @@ pub const RETRY: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a person holds {0} at most")]
 pub struct Full(pub usize);
+
+/// A session refused as it is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unwatched {
+    /// Nothing can ever measure where the machine is: the project chose no
+    /// service to look positions up with, and a site's position or a
+    /// timezone's is no measurement (decision 0201's amendment). Said at
+    /// once, so that the portal tells the application its position is not
+    /// available rather than leaving it to wait for one that never comes.
+    #[error("nothing measures where the machine is: the project chose no lookup service")]
+    NoSource,
+    /// One more session than the person holds.
+    #[error(transparent)]
+    Full(#[from] Full),
+}
 
 /// An application using the position, and what it is given.
 pub type Use = (String, Grant, Accuracy);
@@ -222,15 +243,19 @@ impl Service {
     ///
     /// # Errors
     ///
-    /// [`Full`] where `person` holds [`SESSIONS`].
-    pub fn watch(&mut self, session: u64, person: u32, watch: Watch) -> Result<(), Full> {
+    /// [`Unwatched::NoSource`] where the settings name no lookup service,
+    /// and [`Unwatched::Full`] where `person` holds [`SESSIONS`].
+    pub fn watch(&mut self, session: u64, person: u32, watch: Watch) -> Result<(), Unwatched> {
+        if self.settings.lookup.is_none() {
+            return Err(Unwatched::NoSource);
+        }
         let held = self
             .sessions
             .values()
             .filter(|session| session.person == person)
             .count();
         if held >= SESSIONS {
-            return Err(Full(SESSIONS));
+            return Err(Full(SESSIONS).into());
         }
         self.sessions.insert(
             session,
@@ -328,9 +353,6 @@ impl Service {
         let mut out = self.told_uses();
         let around = self.around();
         let known = Known {
-            site: self.settings.site,
-            zone: self.settings.zone,
-            looks_up: self.settings.lookup.is_some(),
             seen: &self.seen,
             wireless: self
                 .wireless
@@ -349,7 +371,7 @@ impl Service {
             session.held = false;
             let watch = &session.watch;
             match ranking::next(watch.grant, watch.accuracy, &known) {
-                Step::Give(position, source) => {
+                Step::Give(position, source, age) => {
                     let grid = coarsening::grid(watch.grant.allows(watch.accuracy));
                     let shown = grid.map_or(position, |grid| {
                         coarsening::coarsened(position, grid, &self.offset)
@@ -357,17 +379,10 @@ impl Service {
                     if owed(session, shown, now) {
                         session.given = Some((shown, now));
                         session.held = false;
-                        let found = match source {
-                            Source::Wireless => self.wireless.last.as_ref(),
-                            Source::Address => self.address.last.as_ref(),
-                            Source::Site | Source::Zone => None,
-                        };
-                        let age =
-                            found.map_or(0, |answered| now.saturating_sub(answered.at).as_secs());
                         out.push(Out::Fix {
                             session: *id,
                             position: shown,
-                            origin: grid.is_none().then_some((source, age)),
+                            origin: grid.is_none().then_some((source, age.as_secs())),
                         });
                     }
                 }
@@ -478,7 +493,7 @@ fn owed(session: &mut Session, shown: Position, now: Duration) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use super::{Full, Out, Outcome, RETRY, SESSIONS, Service, WATCHERS};
+    use super::{Full, Out, Outcome, RETRY, SESSIONS, Service, Unwatched, WATCHERS};
     use crate::access_point::AccessPoint;
     use crate::accuracy::{Accuracy, Grant};
     use crate::coarsening::{self, Offset};
@@ -494,23 +509,15 @@ mod tests {
         Position::new(latitude, 13.0, 50.0).expect("a place")
     }
 
-    fn settings(lookup: bool, site: Option<Position>) -> Settings {
+    /// The settings of a machine whose project chose a lookup service, or
+    /// none, as the build will write them (M12.65).
+    fn settings(lookup: bool) -> Settings {
         Settings {
             lookup: lookup.then(|| Lookup {
                 service: Looked::BeaconDb,
                 url: "https://geolocation.example.net/v1/geolocate".to_owned(),
             }),
             callers: Vec::new(),
-            site,
-            zone: Some(Position::new(52.5, 13.3667, 500_000.0).expect("a zone")),
-        }
-    }
-
-    /// A machine the project places nowhere: no site, no timezone.
-    fn placeless(lookup: bool) -> Settings {
-        Settings {
-            zone: None,
-            ..settings(lookup, None)
         }
     }
 
@@ -539,9 +546,10 @@ mod tests {
     }
 
     #[test]
-    fn a_precise_session_is_given_the_site_once() {
-        let mut service = Service::new(settings(false, Some(at(52.0))), Offset::drawn(0, [1; 16]));
+    fn a_precise_session_is_given_a_position_once() {
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
+        service.answered(Ask::Address, Outcome::Found(at(52.0)), now);
         service
             .watch(1, ADA, watch("maps", Grant::Precise, Accuracy::Exact, 0))
             .expect("a session");
@@ -550,17 +558,54 @@ mod tests {
             [Out::Fix {
                 session: 1,
                 position: at(52.0),
-                origin: Some((Source::Site, 0)),
+                origin: Some((Source::Address, 0)),
             }]
         );
         // The same position is not sent again.
         assert_eq!(service.step(now + Duration::from_secs(5)), []);
-        assert_eq!(service.wake(now), None);
+        assert_eq!(service.wake(now), Some(HELD));
+    }
+
+    #[test]
+    fn a_machine_whose_project_chose_no_lookup_refuses_every_session_at_once() {
+        // The settings the build will write (M12.65) for a machine whose
+        // project writes its site's position and rooms and chose
+        // `location.lookup: none`: no service, and nothing of the site,
+        // which the settings have no line for (decision 0201's amendment). Access points
+        // are seen; nothing can measure where the machine is, so every
+        // session is refused as it is asked for -- held, it would wait for
+        // ever -- and is no use of the position.
+        let mut service = Service::new(settings(false), Offset::drawn(0, [1; 16]));
+        service.seen(points([1, 2, 3]));
+        assert_eq!(service.listen(9, ADA), Ok(Vec::new()));
+        let mut id = 0;
+        for grant in [Grant::Approximate, Grant::Precise] {
+            for asked in Accuracy::ALL {
+                id += 1;
+                assert_eq!(
+                    service.watch(id, ADA, watch("maps", grant, asked, 0)),
+                    Err(Unwatched::NoSource)
+                );
+            }
+        }
+        assert_eq!(service.uses(ADA), Vec::new());
+        for now in [Duration::ZERO, HELD, HELD * 24] {
+            assert_eq!(service.step(now), []);
+            assert_eq!(service.wake(now), None);
+        }
+        assert_eq!(
+            Unwatched::NoSource.to_string(),
+            "nothing measures where the machine is: the project chose no lookup service"
+        );
+        assert_eq!(
+            Unwatched::from(Full(SESSIONS)).to_string(),
+            "a person holds 64 at most"
+        );
     }
 
     #[test]
     fn an_answer_holds_for_an_hour_and_a_move_of_the_access_points_ends_it() {
-        let mut service = Service::new(placeless(true), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service.seen(points([1, 2, 3]));
         // A city's worth, held back by its interval once it moves.
@@ -621,7 +666,7 @@ mod tests {
     fn a_street_s_strongest_twelve_changing_is_no_move() {
         // A lookup is asked of the strongest twelve; the next scan's are
         // twelve others of the same thirty: the same place, not asked again.
-        let mut service = Service::new(settings(true, None), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service.seen(street(0..12));
         service
@@ -639,7 +684,7 @@ mod tests {
 
     #[test]
     fn a_precise_session_asks_the_access_points_again_only_once_they_moved() {
-        let mut service = Service::new(settings(true, None), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service.seen(points([1, 2, 3]));
         service
@@ -662,24 +707,25 @@ mod tests {
         };
         assert!(String::from_utf8_lossy(body).contains("00:1a:2b:3c:4d:07"));
         // Its answer is kept with the access points it was asked of: no
-        // move since, and nothing asked.
+        // move since, so they are not asked again -- the address is, the
+        // last resort.
         service.answered(
             Ask::Wireless,
             Outcome::Unknown,
             now + Duration::from_secs(600),
         );
+        let out = service.step(now + Duration::from_secs(600));
         assert!(
-            service
-                .step(now + Duration::from_secs(600))
-                .iter()
-                .all(|out| !matches!(out, Out::Ask(..)))
+            matches!(&out[..], [Out::Ask(Ask::Address, body)] if body == br#"{"considerIp":true}"#),
+            "{out:?}"
         );
     }
 
     #[test]
-    fn an_approximate_session_is_given_the_coarsened_site_and_no_origin() {
+    fn an_approximate_session_is_given_the_coarsened_position_and_no_origin() {
         let offset = Offset::drawn(0, [2; 16]);
-        let mut service = Service::new(settings(false, Some(at(52.0))), offset);
+        let mut service = Service::new(settings(true), offset);
+        service.answered(Ask::Address, Outcome::Found(at(52.0)), Duration::ZERO);
         service
             .watch(
                 4,
@@ -701,7 +747,7 @@ mod tests {
 
     #[test]
     fn a_lookup_is_asked_once_and_its_answer_given_with_its_age() {
-        let mut service = Service::new(settings(true, None), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service.seen(points([1, 2, 3]));
         service
@@ -738,7 +784,7 @@ mod tests {
 
     #[test]
     fn an_address_that_found_nothing_is_not_asked_again_while_it_holds() {
-        let mut service = Service::new(placeless(true), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service
             .watch(1, ADA, watch("maps", Grant::Precise, Accuracy::Exact, 0))
@@ -763,7 +809,7 @@ mod tests {
 
     #[test]
     fn a_moved_position_waits_for_the_session_s_interval() {
-        let mut service = Service::new(placeless(true), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         service
             .watch(1, ADA, watch("maps", Grant::Precise, Accuracy::Exact, 30))
@@ -789,7 +835,7 @@ mod tests {
 
     #[test]
     fn a_session_told_of_large_moves_alone_is_not_told_of_small_ones() {
-        let mut service = Service::new(placeless(true), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         let mut far = watch("maps", Grant::Precise, Accuracy::Exact, 0);
         far.distance = 50_000;
@@ -804,7 +850,7 @@ mod tests {
 
     #[test]
     fn the_uses_are_told_to_their_watchers_as_they_change() {
-        let mut service = Service::new(settings(false, Some(at(52.0))), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::from_secs(10);
         assert_eq!(service.listen(9, ADA), Ok(Vec::new()));
         assert_eq!(service.step(now), []);
@@ -852,13 +898,7 @@ mod tests {
 
     #[test]
     fn the_service_holds_its_bounds() {
-        let nothing = Settings {
-            lookup: None,
-            callers: Vec::new(),
-            site: None,
-            zone: None,
-        };
-        let mut service = Service::new(nothing, Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         for session in 0..SESSIONS as u64 {
             service
                 .watch(session, ADA, watch("x", Grant::Precise, Accuracy::Exact, 0))
@@ -866,7 +906,7 @@ mod tests {
         }
         assert_eq!(
             service.watch(1_000, ADA, watch("x", Grant::Precise, Accuracy::Exact, 0)),
-            Err(Full(SESSIONS))
+            Err(Unwatched::Full(Full(SESSIONS)))
         );
         for watcher in 0..WATCHERS as u64 {
             service.listen(2_000 + watcher, ADA).expect("within bounds");
@@ -882,11 +922,16 @@ mod tests {
             )
             .expect("another person's");
         service.listen(3_001, ADA + 1).expect("another person's");
-        // Nothing known: nothing given, nothing asked.
+        // Nothing known yet: nothing given, and the address asked once.
         let out = service.step(Duration::ZERO);
         assert!(
-            out.iter().all(|out| matches!(out, Out::Uses { .. })),
+            out.iter()
+                .all(|out| matches!(out, Out::Uses { .. } | Out::Ask(Ask::Address, _))),
             "{out:?}"
+        );
+        assert_eq!(
+            out.iter().filter(|out| matches!(out, Out::Ask(..))).count(),
+            1
         );
         let offset = Offset::drawn(5, [3; 16]);
         service.moved(offset);
@@ -895,7 +940,7 @@ mod tests {
 
     #[test]
     fn each_person_is_told_its_own_applications_alone() {
-        let mut service = Service::new(settings(false, Some(at(52.0))), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::ZERO;
         let bob = ADA + 1;
         assert_eq!(service.listen(10, ADA), Ok(Vec::new()));
@@ -944,7 +989,7 @@ mod tests {
 
     #[test]
     fn a_failed_lookup_is_asked_again_after_a_minute_and_twice_as_long_after_each_failure() {
-        let mut service = Service::new(placeless(true), Offset::drawn(0, [1; 16]));
+        let mut service = Service::new(settings(true), Offset::drawn(0, [1; 16]));
         let now = Duration::ZERO;
         service
             .watch(1, ADA, watch("maps", Grant::Precise, Accuracy::Exact, 0))

@@ -48,6 +48,10 @@ pub const LONGEST_INTERVAL: u64 = 86_400;
 /// The error a caller over the service's bounds is answered with.
 pub const TOO_MANY: &str = "org.atomos.Location.TooMany";
 
+/// The error a session is answered with where nothing can ever measure
+/// where the machine is: the project chose no lookup service.
+pub const NO_SOURCE: &str = "org.atomos.Location.NoSource";
+
 /// One application's session, as `Watch` asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Watch {
@@ -374,10 +378,10 @@ mod tests {
     fn replies_say_a_fix_and_the_uses() {
         let position = Position::new(52.52, 13.405, 2_000.0).expect("a place");
         assert_eq!(
-            Value::Object(fix(&position, Some((Source::Site, 3)))),
+            Value::Object(fix(&position, Some((Source::Address, 3)))),
             json!({ "fix": {
                 "latitude": 52.52, "longitude": 13.405, "radius": 2000.0,
-                "source": "site", "age": 3,
+                "source": "address", "age": 3,
             }})
         );
         // A coarsened position says neither where it came from nor when.
@@ -405,9 +409,19 @@ mod tests {
             "method Watch(",
             "method Uses()",
             "error TooMany ()",
+            "error NoSource ()",
             "type Fix (",
         ] {
             assert!(DESCRIPTION.contains(member), "{member}");
         }
+        // The sources it names are the ranking's, and no other.
+        let words: Vec<&str> = [Source::Wireless, Source::Address]
+            .into_iter()
+            .map(Source::word)
+            .collect();
+        assert!(
+            DESCRIPTION.contains(&format!("type Source ({})\n", words.join(", "))),
+            "{DESCRIPTION}"
+        );
     }
 }

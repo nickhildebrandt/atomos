@@ -11,8 +11,6 @@
 //! Whatever a source answers is held to it once, here, so that no consumer
 //! meets a position that is no place.
 
-use std::fmt;
-
 /// The Earth's mean radius in metres (IUGG's R1 of WGS 84): what a
 /// distance on the sphere is measured with.
 pub const EARTH_RADIUS: f64 = 6_371_008.8;
@@ -201,16 +199,6 @@ fn wrapped(longitude: f64) -> f64 {
     }
 }
 
-impl fmt::Display for Position {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{:.5}, {:.5} within {:.0} m",
-            self.latitude, self.longitude, self.radius
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::{prop_assert, proptest};
@@ -218,12 +206,11 @@ mod tests {
     use super::{EARTH_RADIUS, Error, LARGEST_RADIUS, Position};
 
     #[test]
-    fn a_place_on_the_earth_is_a_position_and_says_itself() {
+    fn a_place_on_the_earth_is_a_position() {
         let berlin = Position::new(52.52, 13.405, 100.0).expect("a position");
         assert_eq!(berlin.latitude(), 52.52);
         assert_eq!(berlin.longitude(), 13.405);
         assert_eq!(berlin.radius(), 100.0);
-        assert_eq!(berlin.to_string(), "52.52000, 13.40500 within 100 m");
         // The poles and the antimeridian are places too.
         assert!(Position::new(90.0, 180.0, 1.0).is_ok());
         assert!(Position::new(-90.0, -180.0, LARGEST_RADIUS).is_ok());
@@ -344,18 +331,18 @@ mod tests {
         assert_eq!(antimeridian.travelled(0.0, 0.0).longitude(), -180.0);
         // East across the antimeridian.
         let east = start.travelled(0.0, 10_000.0);
-        assert!(east.longitude() < -179.0, "{east}");
+        assert!(east.longitude() < -179.0, "{east:?}");
         assert!((start.distance(&east) - 10_000.0).abs() < 1e-6);
         assert_eq!(east.radius(), 7.0);
         // North over the pole, down the meridian opposite.
         let pole = Position::new(89.99, 10.0, 1.0).expect("near the pole");
         let over = pole.travelled(2.0 * 0.01 * EARTH_RADIUS.to_radians(), 0.0);
-        assert!((over.latitude() - 89.99).abs() < 1e-9, "{over}");
-        assert!((over.longitude() + 170.0).abs() < 1e-6, "{over}");
+        assert!((over.latitude() - 89.99).abs() < 1e-9, "{over:?}");
+        assert!((over.longitude() + 170.0).abs() < 1e-6, "{over:?}");
         // From a pole, north is the named meridian's.
         let top = Position::new(90.0, 45.0, 1.0).expect("the north pole");
         let down = top.travelled(-1_000.0, 0.0);
-        assert!((down.longitude() - 45.0).abs() < 1e-6, "{down}");
+        assert!((down.longitude() - 45.0).abs() < 1e-6, "{down:?}");
         assert!((top.distance(&down) - 1_000.0).abs() < 1e-6);
     }
 
@@ -431,7 +418,7 @@ mod tests {
             } else {
                 2.0 * std::f64::consts::PI * EARTH_RADIUS - length
             };
-            prop_assert!((start.distance(&end) - expected).abs() < 1e-3, "{start} {end}");
+            prop_assert!((start.distance(&end) - expected).abs() < 1e-3, "{start:?} {end:?}");
         }
     }
 }

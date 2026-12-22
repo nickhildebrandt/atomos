@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-21 · **Status:** proposed (roadmap M12.63 to M12.68,
 within the owner's decisions P-1 to P-4 and the rule "one protocol per
-layer") · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
+layer"); **amended 2026-12-22** (the owner: the project's site is never a
+source of an application's position -- see the amendment below) ·
+**Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/location-and-power.md` sections 1 to 3 and 8
 
 ## Context
@@ -29,7 +31,9 @@ The owner's decisions (follow-ups, "location P-"):
   a site's position is the project's data, which a dashboard may show.
 - **P-3**: each site has an optional position and optional rooms, each with
   its own optional position; rooms are failure domains too, and a machine
-  names its room.
+  names its room. **Amended 2026-12-22**: those positions are the
+  project's data for managing its machines alone, never a source of the
+  position an application is given.
 - **P-4**: no GPS or GNSS at all.
 - **One protocol per layer**: a system service atomos defines speaks
   Varlink alone, through `atomos-varlink` (decision 0136); the desktop and
@@ -67,32 +71,38 @@ The owner's decisions (follow-ups, "location P-"):
    Each person is kept apart: a person's watcher hears of that person's
    sessions alone, and each person holds at most 64 sessions and 8
    watchers, `TooMany` beyond, and 80 connections; a call of 4 KiB at
-   most; a caller that lets more than 1 MiB wait to be sent is ended.
+   most; a caller that lets more than 1 MiB wait to be sent is ended. A
+   `Watch` where nothing can ever measure the position -- the project
+   chose no lookup service -- is answered `NoSource` at once (amended
+   2026-12-22).
 2. **The sources, ranked per session** (`ranking::next`) by the level its
    grant allows of what it asked -- the portal's accuracy levels 0 to 5,
-   an approximate grant allowing a city at most:
+   an approximate grant allowing a city at most. Each source measures
+   where the machine is now; where the project says it stands -- a site's
+   or a room's position, the site's timezone -- is none (amended
+   2026-12-22):
    - above a city's level alone, so for a precise grant: a wireless fix
      that still holds, whoever caused it, or a lookup of the access points
      around, asked now;
-   - the room's or site's position;
-   - the timezone's position;
    - a lookup of the public address that still holds, or that lookup --
-     for a machine the project places nowhere alone.
-   Nothing leaves the machine for an approximate grant where the project
-   places it, as the research ranks it (§3.1), and an approximate grant
-   never takes a wireless fix: its arrival, a 2 km cell where the zone's
-   500 km stood a moment before, would tell the application when another's
-   precise lookup was made. A lookup's answer -- a position, or none where
-   the service found none -- holds for an hour, or until the access points
-   around move: fewer than half of the fewer of those then and now shared,
-   counted among every access point that may be sent, not only the twelve
-   strongest a request carries, so that a dense street whose strongest
-   change from scan to scan is no move; and never before a minute, however
+     the last resort.
+   An approximate grant never takes a wireless fix: its arrival, a 2 km
+   cell where the address's wider one stood a moment before, would tell
+   the application when another's precise lookup was made. A lookup's
+   answer -- a position, or none where the service found none -- holds
+   for an hour, or until the access points around move: fewer than half
+   of the fewer of those then and now shared, counted among every access
+   point that may be sent, not only the twelve strongest a request
+   carries, so that a dense street whose strongest change from scan to
+   scan is no move; and never before a minute, however
    the access points change. A lookup that failed is asked again after a
    minute, twice as long after each failure in a row, an hour at most. The
    hour is the boot clock's, which counts the time the machine sleeps. The
-   service never invents a position: with none, a session is given nothing
-   until one is known. What is given at a city's or a country's level is
+   service never invents a position: while no lookup has found one, a
+   session is given nothing until one is known; where none ever can -- a
+   project that chose `none` -- `Watch` is answered `NoSource` at once,
+   which the portal tells the application as its position not available
+   (amended 2026-12-22). What is given at a city's or a country's level is
    coarsened (4), and says neither its source nor its age.
 3. **The lookup** is the Geolocation API's JSON, which beaconDB (Ichnaea's)
    and Google speak alike, posted over `atomos-https` to the one service
@@ -143,11 +153,14 @@ The owner's decisions (follow-ups, "location P-"):
      other service.
    - `sites[].position` and `sites[].rooms[]` with their own `position`,
      each `latitude`, `longitude` and `radius` (a distance, at most
-     1000 km); a machine's `room`, which its site names. A room without a
-     position stands at its site's.
+     1000 km); a machine's `room`, which its site names: the project's
+     data, for managing its machines -- the fleet, the risk analysis,
+     physical security -- and never assembled into a machine's
+     configuration (amended 2026-12-22).
    - The build will write `/etc/atomos/location`: the service and its
-     address, the units that may call, the room's or site's position, and
-     the timezone's (`zone1970.tab`, 500 km) -- M12.65.
+     address, and the units that may call -- nothing of where the project
+     says the machine stands, which the service refuses as an unknown
+     line -- M12.65.
    - A machine's resolver passes the host of the lookup the project chose,
      and no other's, whatever a threat feed lists (decision 0089).
 
@@ -166,12 +179,15 @@ The owner's decisions (follow-ups, "location P-"):
   bring a second construction and its own proofs. The grid of point 4
   (amended 2026-12-22) is the least change that makes Android's sizes and
   offset hold everywhere on the sphere.
-- **The public address before the zone for an approximate grant**: a
-  city's worth for a site-less laptop, where the zone is as wide as a
-  country -- bought with a request that carries the machine's address and
-  the time of use to a third party for every approximate session. Built
-  first, then returned to the research's order on review; which the
-  desktop should prefer is the owner's question.
+- **The room's or site's position, and the timezone's, as sources** (as
+  built first, ranked between the wireless fix and the address): they say
+  where the project meant a machine to stand, not where it is -- a laptop
+  that left its site was placed there, and an application was told a place
+  the machine was not. Dropped by the owner, 2026-12-22 (the amendment
+  below); with them lapse the question whether the address should come
+  before the zone for an approximate grant, and Q-L1's two remedies: a
+  site counted only while the machine is on one of its site's networks,
+  and a machine marked portable in the project.
 - **The socket's group alone**: the portal, the shell and every native
   application of the person share the person's groups, so the socket's
   mode cannot tell them apart; rulebook R22.35 asks for the pidfd's
@@ -205,13 +221,14 @@ The owner's decisions (follow-ups, "location P-"):
   what its own sessions are granted -- it is the one that grants them --
   and no application learns more than its grant.
 - Until the Network Manager streams its scans (M21.31), nothing feeds the
-  service the access points: a precise grant is given the site's position,
-  the zone's, or the address's lookup (M12.66).
-- **A portable machine that left its site is placed at its site** until a
-  precise grant's access points say otherwise: nothing tells the service
-  that the machine is elsewhere. Whether the site should count only while
-  the machine is on one of its site's networks, or a machine be marked
-  portable, is the owner's question.
+  service the access points: every grant is given the address's lookup,
+  or nothing where the project chose `none` (M12.66).
+- An approximate grant on a machine whose project chose a lookup service
+  asks the address of it: the machine's public address and the time of
+  use reach that service, once an hour at most while the address's answer
+  holds -- the cost of a measured position where the site's would have
+  asked nobody. A project that wants nothing asked chooses `none`, and its
+  desktops then know no position.
 - Until the portal's front end serves `org.freedesktop.portal.Location`
   (M12.67), nothing calls the service on a machine; until the desktop
   module puts it into an image (M12.65), no image carries it. Its tests
@@ -219,3 +236,54 @@ The owner's decisions (follow-ups, "location P-"):
   oracle of its interface.
 - Reversing it is removing a crate that nothing but the portal and the
   shell will call.
+
+## Amendment (2026-12-22, the owner by voice): the site is never a source
+
+**What changed.** A site's position in the project, and its rooms', are
+internal: for managing the project's machines -- fleet management, the
+risk analysis, physical security -- and never a source of the location
+service that applications see, through the portal. What an application is
+told comes from real positioning alone -- in the owner's words "Wi-Fi,
+GPS/GNSS, cell, IP as last resort" -- each source under the consent and
+privacy rules above (P-2); of those, atomos builds the access points
+around and the public address. The site's timezone goes with the site:
+the block that carried the decision out derived this (the owner named the
+site), as the timezone's position is the site's data too, and no
+measurement either.
+
+**Why.** A site's position says where the project meant a machine to
+stand, not where it is. A laptop that left its office was told to every
+application it asked as being at its office -- a wrong answer given with
+the authority of a measured one, which a map, a browser's
+`navigator.geolocation` or an emergency call would trust. Q-L1 asked how
+to repair that -- count the site only while the machine is on one of the
+site's networks, or mark a machine portable -- and each repair would have
+been a heuristic that is wrong at its edges (a VPN to the office, a
+"stationary" machine that is moved). The owner dissolved the question at
+its root: a position an application is given is measured, or there is
+none.
+
+**What follows.**
+
+- `ranking::Source` is `wireless` or `address`; `Known` carries no site and
+  no zone; the interface's `Source` type is the same two words.
+- `/etc/atomos/location` has no `site` and no `zone` line, and the service
+  refuses a file that has one as any unknown line; the fuzz target
+  `read_location_settings` holds that no file with one reads.
+- A machine's assembled configuration carries no position; the project's
+  `sites[].position` and `rooms[].position` are read and checked as before
+  and stay the project's, for the management that M12.68 and the risk
+  analysis build on. `atomos-config`'s position of a timezone from
+  `zone1970.tab`, which only this source used, is removed.
+- A machine whose project writes a site's position and chose
+  `location.lookup: none` answers every `Watch` with the new error
+  `NoSource` at once, never holding the session -- the portal's position
+  not available, rather than a wait for a position that never comes; and
+  none of those sessions is a use (`atomos-location`'s program test
+  `settings_without_a_lookup_answer_every_application_at_once_that_no_source_measures`).
+  Where a service is chosen and no lookup has found a position yet, a
+  session waits, as before.
+- The owner's list of positioning names GNSS and cells beside Wi-Fi and the
+  address. Neither is built: P-4 (no GNSS, 2026-12-20) stands until the
+  owner lifts it, and no cell modem is supported (an open question for the
+  owner, named in the block's report).

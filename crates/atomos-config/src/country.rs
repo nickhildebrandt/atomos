@@ -121,53 +121,6 @@ pub fn tzdata_release() -> &'static str {
         .unwrap_or("of unknown release")
 }
 
-/// Where tzdata places a zone: the latitude and longitude, in degrees, of
-/// the place `zone1970.tab` names it by -- the city its name is, most of the
-/// time -- as the location service's coarsest source takes it (decision
-/// 0201); none for a zone no country owns, such as `UTC`.
-#[must_use]
-pub fn position_of_zone(zone: &str) -> Option<(f64, f64)> {
-    ZONES
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .find_map(|line| {
-            let mut fields = line.split('\t');
-            let _codes = fields.next()?;
-            let coordinates = fields.next()?;
-            (fields.next()? == zone).then(|| iso_6709(coordinates))?
-        })
-}
-
-/// A coordinate pair of ISO 6709 as tzdata writes it: a sign and degrees
-/// and minutes -- seconds too -- of latitude, `+DDMM` or `+DDMMSS`, then of
-/// longitude, `+DDDMM` or `+DDDMMSS`.
-fn iso_6709(written: &str) -> Option<(f64, f64)> {
-    let split = written.get(1..)?.find(['+', '-'])? + 1;
-    let (latitude, longitude) = written.split_at(split);
-    Some((angle(latitude, 2)?, angle(longitude, 3)?))
-}
-
-/// One signed angle of `degrees` digits of degrees, then minutes and maybe
-/// seconds.
-fn angle(written: &str, degrees: usize) -> Option<f64> {
-    let (sign, digits) = written.split_at_checked(1)?;
-    let sign = match sign {
-        "+" => 1.0,
-        "-" => -1.0,
-        _ => return None,
-    };
-    if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let part = |from: usize, to: usize| digits.get(from..to)?.parse::<f64>().ok();
-    let seconds = match digits.len().checked_sub(degrees)? {
-        2 => 0.0,
-        4 => part(degrees + 2, degrees + 4)?,
-        _ => return None,
-    };
-    Some(sign * (part(0, degrees)? + part(degrees, degrees + 2)? / 60.0 + seconds / 3_600.0))
-}
-
 /// The countries that keep a zone's clocks, as `zone1970.tab` names them:
 /// none for a zone no country owns, or one tzdata keeps only as a link.
 #[must_use]
@@ -182,33 +135,4 @@ pub fn of_zone(zone: &str) -> Vec<&'static str> {
             (fields.next()? == zone).then(|| codes.split(',').collect())
         })
         .unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::iso_6709;
-
-    #[test]
-    fn iso_6709_reads_minutes_and_seconds_and_refuses_the_rest() {
-        assert_eq!(iso_6709("+5230+01322"), Some((52.5, 13.0 + 22.0 / 60.0)));
-        assert_eq!(
-            iso_6709("-000130-0010030"),
-            Some((-(1.0 / 60.0 + 30.0 / 3_600.0), -(1.0 + 30.0 / 3_600.0)))
-        );
-        // No second sign, a word for a sign, a letter, a length of neither
-        // form: none is a place.
-        for refused in [
-            "",
-            "+",
-            "x5230+01322",
-            "+5230",
-            "+5230x01322",
-            "+52a0+01322",
-            "+523+01322",
-            "+5230+013220",
-            "+5230+0",
-        ] {
-            assert_eq!(iso_6709(refused), None, "{refused}");
-        }
-    }
 }

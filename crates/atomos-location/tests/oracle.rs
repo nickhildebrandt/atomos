@@ -10,7 +10,6 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_location::coarsening::Offset;
-use atomos_location::position::Position;
 use atomos_location::program::{Running, hour_of, serve};
 use atomos_location::service::Service;
 use atomos_location::settings::{Caller, Method, Settings};
@@ -100,8 +99,6 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
             unit: "varlinkctl.service".to_owned(),
             methods: vec![Method::Watch, Method::Uses],
         }],
-        site: Some(Position::new(52.52, 13.405, 100.0).expect("a place")),
-        zone: None,
     };
     let running = Running {
         offset: directory.path().join("offset"),

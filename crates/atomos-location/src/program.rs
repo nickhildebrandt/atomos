@@ -56,10 +56,10 @@ use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 
 use crate::coarsening::Offset;
-use crate::interface::{self, LONGEST, Request, TOO_MANY};
+use crate::interface::{self, LONGEST, NO_SOURCE, Request, TOO_MANY};
 use crate::lookup::Answer;
 use crate::ranking::Ask;
-use crate::service::{Out, Outcome, Service};
+use crate::service::{Out, Outcome, Service, Unwatched};
 use crate::settings::{Caller, Method};
 
 /// How long the service waits for a connection before it ends.
@@ -460,6 +460,9 @@ fn served(
     let mut held: BTreeMap<u64, Held> = BTreeMap::new();
     let mut next = 0_u64;
     let mut accepting = Accepting::default();
+    // The sessions refused as nothing measures the position: said at the
+    // first, the second, the fourth and on, as refused connections are.
+    let mut unmeasured = 0_u64;
     let mut last = Instant::now();
     loop {
         let now = Instant::now();
@@ -514,7 +517,8 @@ fn served(
             );
         }
         held.retain(|id, connection| {
-            let kept = !readable.contains(id) || read(*id, connection, &mut service, journal);
+            let kept = !readable.contains(id)
+                || read(*id, connection, (&mut service, &mut unmeasured), journal);
             if !kept {
                 service.ended(*id);
             }
@@ -595,8 +599,9 @@ fn act(
         }
         Out::Ask(ask, body) => {
             let Some(look) = running.look.clone() else {
-                // The ranking asks only where a service is chosen, and the
-                // program is told one where it is.
+                // `Service::watch` refuses every session where no service
+                // is chosen (`Unwatched::NoSource`), so nothing is asked
+                // there; and the program is told a service where one is.
                 say(journal, Priority::Error, "a lookup was asked of no service");
                 let _ = answers.send((ask, Ok(Answer::NotFound)));
                 wake(waker);
@@ -635,8 +640,9 @@ fn took(
     while let Ok((ask, answer)) = answered.try_recv() {
         let outcome = match answer {
             // The access points asked of and the address answered by: no
-            // wireless fix, which would rank above the site. The address
-            // is asked as itself, where it is the answer.
+            // wireless fix, which would rank above the address and claim a
+            // precision it has not. The address is asked as itself, where
+            // it is the answer.
             Ok(Answer::Found {
                 by_address: true, ..
             }) if ask == Ask::Wireless => Outcome::Unknown,
@@ -773,11 +779,13 @@ fn send(connection: &mut Held, mut reply: Reply, continues: bool) {
     connection.connection.send(&reply.json(), Vec::new());
 }
 
-/// What `connection` sent, read and answered: whether it is kept.
+/// What `connection` sent, read and answered: whether it is kept; each
+/// session refused as nothing measures the position counted in
+/// `unmeasured`, and said at the first, the second, the fourth and on.
 fn read(
     id: u64,
     connection: &mut Held,
-    service: &mut Service,
+    (service, unmeasured): (&mut Service, &mut u64),
     journal: &mut dyn std::io::Write,
 ) -> bool {
     match connection.connection.fill() {
@@ -823,7 +831,22 @@ fn read(
                             );
                             continue;
                         }
-                        Err(_) => Reply::failed(TOO_MANY, serde_json::Map::new()),
+                        Err(Unwatched::NoSource) => {
+                            *unmeasured = unmeasured.saturating_add(1);
+                            if unmeasured.is_power_of_two() {
+                                say(
+                                    journal,
+                                    Priority::Info,
+                                    format!(
+                                        "a session is refused, {unmeasured} so far: \
+                                         {application} asks where the machine is, and nothing \
+                                         measures it: the project chose no lookup service"
+                                    ),
+                                );
+                            }
+                            Reply::failed(NO_SOURCE, serde_json::Map::new())
+                        }
+                        Err(Unwatched::Full(_)) => Reply::failed(TOO_MANY, serde_json::Map::new()),
                     }
                 }
                 Ok(Request::Uses) => match service.listen(id, connection.person) {
