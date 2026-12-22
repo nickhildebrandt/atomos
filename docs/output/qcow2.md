@@ -1,30 +1,29 @@
-# The file a hypervisor is given
+# The disk a test starts a machine from
 
-The third of the three encoders a [VM target](../planning/the-vm-target.md)'s
-disk needs, after [the FAT filesystem](fat.md) and [the partition
-table](gpt.md): a partition table, a filesystem in a partition, and a file
-that says *this is a disk with those on it*. The installer writes it where
-the file a virtual machine's disk is written into ends in `.qcow2`
-([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
+The qcow2 encoder writes the test harness's disks, and never a delivery: a
+virtual machine is delivered as one sparse raw image for every hypervisor
+([the disks](disks.md#a-virtual-machines-disk), Q-427,
+[decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)
+as amended). `atomos test` starts a virtual machine's UKI from a qcow2 it
+lays out around it (`atomos_image::disk::write`), and a disk image from a
+qcow2 overlay over it (below): what QEMU takes that a raw file cannot be.
 
-## Why qcow2 and not a raw disk
+## Why it holds only what is on the disk
 
-Because most of a disk is nothing. An ESP here is 1 GiB and holds a UKI of
-some forty megabytes; slot B is empty until the first update; a data
-partition that a first boot will put a filesystem on holds nothing at all.
-A disk of atomos's is 20 GB at least, and the system a few hundred
-megabytes of it.
+Most of a disk is nothing. An ESP here is 1 GiB and holds a UKI of some
+forty megabytes; slot B is empty until the first update; a data partition
+that a first boot will put a filesystem on holds nothing at all. A disk of
+atomos's is 20 GB at least, and the system a few hundred megabytes of it.
 
-A raw image is that size on disk and that size to copy. A qcow2 holds only the
-clusters that have something in them, and everything else reads as zeroes because
-the format says an unallocated cluster does. **That is the one thing in this
-encoder that changes what the installer writes** rather than only how it is written: a
-cluster of zeroes is not allocated, so a disk is a file the size of what is on it —
-the UKI and the filesystem's own tables — rather than the size of its partitions:
-an ESP's free space and an empty data partition take nothing. The encoder is
-handed the disk the same way, as the stretches that hold something, so it never
-holds the zeros either; a cluster that lies inside one stretch is written straight
-from it ([measurement 0016](../measurements/0016-the-esp-as-pieces.md)).
+A qcow2 holds only the clusters that have something in them, and everything
+else reads as zeroes because the format says an unallocated cluster does: a
+cluster of zeroes is not allocated, so a disk is a file the size of what is
+on it — the UKI and the filesystem's own tables — rather than the size of its
+partitions: an ESP's free space and an empty data partition take nothing. The
+encoder is handed the disk the same way, as the stretches that hold
+something, so it never holds the zeros either; a cluster that lies inside one
+stretch is written straight from it
+([measurement 0016](../measurements/0016-the-esp-as-pieces.md)).
 
 ## The layout, which is `qemu-img`'s own
 
@@ -41,14 +40,14 @@ Deliberately the same order `qemu-img create` writes, because a file laid out th
 way the reference implementation lays it out is one whose oddities are the
 format's rather than ours.
 
-Nothing an image is written with uses a feature bit, a backing file, a snapshot
-or the format's own encryption. An image is whole or it is not an image; what
-this project encrypts, it encrypts with LUKS on the machine.
+Nothing a disk laid out around a UKI is written with uses a feature bit, a
+backing file, a snapshot or the format's own encryption. It is whole or it
+is not a disk; what this project encrypts, it encrypts on the machine.
 
 ## The overlay `atomos test` starts a disk image from
 
-The one qcow2 here with a backing file is no disk the installer writes: it is the
-disk `atomos test` starts a disk image from (`atomos_image::overlay`). The image
+The one qcow2 here with a backing file is the disk `atomos test` starts a
+disk image from (`atomos_image::overlay`). The image
 is its backing file, named by its absolute path, its format in the header
 extension QEMU reads it from (`0xE2792ACA`), so that QEMU never probes it. The
 overlay holds the image's ESP written again around the test image, and holds

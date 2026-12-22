@@ -43,7 +43,12 @@ configuration names no format: a virtual machine's disk is the installer's,
 ending names -- `.qcow2`, `.vmdk`, `.vhd`, `.img` or `.raw` -- and in the
 logical sectors `--sector-size` says its hypervisor presents
 ([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
-What follows is the record of 2026-10.
+
+**Changed again (2026-12-22, M11.12):** no format per hypervisor (Q-427,
+the owner's voice of 2026-12-13; Hyper-V not supported, Q-425): the disk is
+one sparse raw image, `.img` or `.raw`, and beside it a flat VMDK descriptor
+VMware reads it through; the `qcow2`, `vmdk` and `vhd` writers of a delivery
+are removed, decision 0141 amended. What follows is the record of 2026-10.
 
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.

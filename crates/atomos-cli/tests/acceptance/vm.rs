@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A virtual machine, whose disk the installer writes from its build in the
-//! format its hypervisor takes (decision 0141): its project, its
-//! filesystems and disks, its pool, and its disk in each format.
+//! A virtual machine, whose disk the installer writes from its build as the
+//! one raw image every hypervisor imports, with the descriptor VMware reads
+//! it through beside it (decision 0141 as amended, Q-427): its project, its
+//! filesystems and disks, its pool, and its disk.
 
 use std::path::{Path, PathBuf};
 
@@ -344,27 +345,19 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
     );
 }
 
-/// Each format a hypervisor takes a disk in, by the ending of its file and
-/// the name QEMU gives it (Q-085): qcow2 for QEMU and Proxmox, vmdk for
-/// VMware and VirtualBox, vhd -- QEMU's `vpc` -- for Hyper-V and Azure, and
-/// the raw disk every one of them imports.
-const FORMATS: [(&str, &str); 4] = [
-    ("qcow2", "qcow2"),
-    ("vmdk", "vmdk"),
-    ("vhd", "vpc"),
-    ("img", "raw"),
-];
-
 /// The example virtual machine built in `at`, and its disk written from the
-/// build by `atomos installer write` in each format a hypervisor takes, laid
-/// out in `sector` sectors (decision 0141): each read back by QEMU's own
-/// reader -- checked where its format holds what a check reads, and the
-/// disk QEMU reads from it the one atomos reads -- and a machine started
-/// from each,
-/// its disk presented in those sectors: the test image on its ESP, as
-/// `atomos test` starts a disk, the pool created on the partition the
-/// installer marked as its member, and every claim it makes held.
-pub(crate) fn written_in_each_format_and_booted(at: &Path, sector: atomos_image::sector::Size) {
+/// build by `atomos installer write`, laid out in `sector` sectors, as the
+/// one sparse raw image every hypervisor imports and the flat VMDK
+/// descriptor VMware reads it through beside it (decision 0141 as amended,
+/// Q-427): the raw file measured sparse; the descriptor read by QEMU's own
+/// VMDK reader, an independent one of the format, as a disk of the raw
+/// file's size whose one flat extent is that file -- the disk read through
+/// it the raw file, byte for byte, and what atomos reads out of it the
+/// same; and a machine started from the raw disk, presented in those
+/// sectors: the test image on its ESP, as `atomos test` starts a disk, the
+/// pool created on the partition the installer marked as its member, and
+/// every claim it makes held.
+pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Size) {
     let configuration = at.join("runner.atomos.yaml");
     in_its_project(at, VM_CONFIGURATION);
     std::fs::copy(
@@ -388,86 +381,103 @@ pub(crate) fn written_in_each_format_and_booted(at: &Path, sector: atomos_image:
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
-    let disks: Vec<(PathBuf, &str)> = FORMATS
+    let disk = at.join("runner.img");
+    let descriptor = at.join("runner.vmdk");
+    let started = std::time::Instant::now();
+    let said = installer_written(at, (&configuration, "runner"), (&disk, sector));
+    let took = started.elapsed();
+    // What it said, kept in the test's output: how long it took, how large
+    // the disk is and what its file takes of the host's disk, its holes left
+    // out (measurement 0205).
+    let metadata = std::fs::metadata(&disk).expect("the disk written");
+    let stored = std::os::unix::fs::MetadataExt::blocks(&metadata) * 512;
+    println!("{said}");
+    println!(
+        "{} written by the command in {took:?}, a disk of {} bytes that takes {stored} bytes \
+         of the host's disk",
+        disk.display(),
+        metadata.len()
+    );
+    assert!(
+        said.contains(&format!("{sector} sectors")),
+        "the installer did not say the sectors it laid {} out in:\n{said}",
+        disk.display()
+    );
+    // Sparse, measured: the file takes what the build puts on the disk --
+    // the UKI and the boot loader on its ESP, the system and its verity
+    // partition in slot A -- and the tables around them, a partition
+    // table and the ESP's two FATs and directories, each piece rounded to
+    // the file system's block: 2.2 MB in 512-byte sectors on XFS
+    // (measurement 0205), which 16 MiB more than covers; never its holes,
+    // the rest of the disk, nor space the file system reserved for writes
+    // past an end the file once had (`atomos_image::raw::write`).
+    let held: u64 = ["efi", "loader.efi", "root.raw", "root-verity.raw"]
         .iter()
-        .map(|&(ending, format)| {
-            let disk = at.join(format!("runner.{ending}"));
-            let started = std::time::Instant::now();
-            let said = installer_written(at, (&configuration, "runner"), (&disk, sector));
-            let took = started.elapsed();
-            // What it said, kept in the test's output: how long each format
-            // took and how large its file is -- and what the file takes of
-            // the host's disk, its holes left out (measurement 0130).
-            println!("{said}");
-            println!(
-                "{} written by the command in {took:?}, and takes {} bytes of the host's disk",
-                disk.display(),
-                std::os::unix::fs::MetadataExt::blocks(
-                    &std::fs::metadata(&disk).expect("the disk written")
-                ) * 512
-            );
-            assert!(
-                said.contains(&format!("{sector} sectors")),
-                "the installer did not say the sectors it laid {} out in:\n{said}",
-                disk.display()
-            );
-            (disk, format)
+        .map(|ending| {
+            std::fs::metadata(output(at, ending))
+                .unwrap_or_else(|why| panic!("the build's {ending}: {why}"))
+                .len()
         })
-        .collect();
-    for (disk, format) in &disks {
-        read_back_by_qemu(disk, format);
-        assert_eq!(
-            atomos_image::read::esp(disk)
-                .unwrap_or_else(|why| panic!("the ESP of {}: {why}", disk.display()))
-                .sector,
-            sector,
-            "{}: the sectors it is laid out in",
-            disk.display()
-        );
-    }
-    for (disk, format) in &disks {
-        let place = at.join(format!("started-{format}"));
-        std::fs::create_dir_all(&place).expect("a directory for the machine");
-        let started_from = place.join("started-from.qcow2");
-        around(
-            &started_from,
-            &fitted,
-            &listed_on(disk),
-            Starting::Disk(disk),
-        );
-        let mut machine = Machine::start(
-            &enrolled_firmware(&at.join("keys"), &place),
-            &place,
-            &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![Disk {
-                    block: sector.block(),
-                    ..booted_from(&started_from)
-                }],
-                ..described(&place)
-            },
-        );
-        let said = plain(&machine.until(
-            &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
-        ));
-        it_handed_over(&said);
-        created_on_its_member(&said, "data", disk, "/dev/vda");
-        every_claim_it_makes_about_itself(&said, &[], 30);
-        machine
-            .power_off(Timeout::Boot.duration())
-            .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));
-    }
+        .sum();
+    println!("of which the build's files hold {held} bytes");
+    assert!(
+        stored <= held + (16 << 20),
+        "{}: {stored} bytes stored of a disk of {}, of which the build's files hold {held}: \
+         more than they and the tables take",
+        disk.display(),
+        metadata.len()
+    );
+    read_through_its_descriptor(&disk, &descriptor, metadata.len());
+    assert_eq!(
+        atomos_image::read::esp(&disk)
+            .unwrap_or_else(|why| panic!("the ESP of {}: {why}", disk.display()))
+            .sector,
+        sector,
+        "{}: the sectors it is laid out in",
+        disk.display()
+    );
+    let place = at.join("started");
+    std::fs::create_dir_all(&place).expect("a directory for the machine");
+    let started_from = place.join("started-from.qcow2");
+    around(
+        &started_from,
+        &fitted,
+        &listed_on(&disk),
+        Starting::Disk(&disk),
+    );
+    let mut machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &place),
+        &place,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![Disk {
+                block: sector.block(),
+                ..booted_from(&started_from)
+            }],
+            ..described(&place)
+        },
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    created_on_its_member(&said, "data", &disk, "/dev/vda");
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));
 }
 
-/// `disk`, of QEMU's `format`, read back by QEMU's own reader: `qemu-img
-/// check` finds no error in it where its format holds what a check reads --
-/// qcow2's and vmdk's tables; QEMU checks neither a vhd's nor a raw disk,
-/// and says so -- and the raw disk `qemu-img convert` reads out of it holds
-/// what atomos reads out of the file itself: the UKI and what starts it, the
-/// list of members on its ESP and every partition's GUID. No two disks are
-/// compared with each other: each write draws its members' GUIDs (Q-543).
-fn read_back_by_qemu(disk: &Path, format: &str) {
+/// The raw disk `disk`, `length` bytes long, read through its descriptor
+/// `descriptor` by QEMU's own VMDK reader, as VMware reads it: `qemu-img
+/// info` finds a monolithic flat disk of that length whose one extent is
+/// `disk`, flat; `qemu-img compare` finds the disk read through it and the
+/// raw file identical; and the raw disk `qemu-img convert` reads out of it
+/// holds what atomos reads out of the raw file itself: the UKI and what
+/// starts it, the list of members on its ESP, every partition's GUID and
+/// the sectors its table is laid out in.
+fn read_through_its_descriptor(disk: &Path, descriptor: &Path, length: u64) {
     let qemu_img = |arguments: &[&std::ffi::OsStr]| {
         let out = atomos_testkit::run::command("qemu-img")
             .args(arguments)
@@ -482,36 +492,51 @@ fn read_back_by_qemu(disk: &Path, format: &str) {
             ),
         )
     };
-    let (checked, said) = qemu_img(&[
-        "check".as_ref(),
+    let (status, said) = qemu_img(&[
+        "info".as_ref(),
+        "--output=json".as_ref(),
         "-f".as_ref(),
-        format.as_ref(),
+        "vmdk".as_ref(),
+        descriptor.as_ref(),
+    ]);
+    assert_eq!(status, Some(0), "{}: {said}", descriptor.display());
+    for wanted in [
+        format!("\"virtual-size\": {length}"),
+        "\"create-type\": \"monolithicFlat\"".to_owned(),
+        format!("\"filename\": \"{}\"", disk.display()),
+        "\"format\": \"FLAT\"".to_owned(),
+    ] {
+        assert!(
+            said.contains(&wanted),
+            "{}: {wanted} not in:\n{said}",
+            descriptor.display()
+        );
+    }
+    let (status, said) = qemu_img(&[
+        "compare".as_ref(),
+        "-f".as_ref(),
+        "vmdk".as_ref(),
+        "-F".as_ref(),
+        "raw".as_ref(),
+        descriptor.as_ref(),
         disk.as_ref(),
     ]);
-    match format {
-        "qcow2" | "vmdk" => assert!(
-            checked == Some(0) && said.contains("No errors were found"),
-            "{}: {said}",
-            disk.display()
-        ),
-        // 63: the format holds nothing a check reads.
-        _ => assert!(
-            checked == Some(63) && said.contains("does not support checks"),
-            "{}: {said}",
-            disk.display()
-        ),
-    }
-    let converted = disk.with_extension(format!("{format}-by-qemu.raw"));
+    assert!(
+        status == Some(0) && said.contains("Images are identical"),
+        "{}: {said}",
+        descriptor.display()
+    );
+    let converted = disk.with_extension("by-qemu.raw");
     let (status, said) = qemu_img(&[
         "convert".as_ref(),
         "-f".as_ref(),
-        format.as_ref(),
+        "vmdk".as_ref(),
         "-O".as_ref(),
         "raw".as_ref(),
-        disk.as_ref(),
+        descriptor.as_ref(),
         converted.as_ref(),
     ]);
-    assert_eq!(status, Some(0), "{}: {said}", disk.display());
+    assert_eq!(status, Some(0), "{}: {said}", descriptor.display());
     let read = |path: &Path| {
         atomos_image::read::image(path).unwrap_or_else(|why| panic!("{}: {why}", path.display()))
     };

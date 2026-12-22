@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A qcow2 disk image, which is the file a hypervisor is given.
+//! A qcow2 disk image: the file `atomos test` starts a machine from, and
+//! never a delivery.
 //!
-//! The last of the three encoders a [VM target](../../../docs/planning/the-vm-target.md)
-//! needs, after [`crate::fat`] and [`crate::gpt`]: a partition table, a
-//! filesystem in a partition, and a file that says *this is a disk with those on
-//! it*.
+//! A virtual machine is delivered as one sparse raw image for every
+//! hypervisor ([`crate::raw`], Q-427, decision 0141 as amended). qcow2 is
+//! the test harness's own format, for what a raw file cannot do: an
+//! [overlay](#an-overlay-which-no-build-ships) over a disk image that leaves
+//! the image beneath it unwritten, and -- in the same encoder, with no backing
+//! file -- the disk a test lays out around a virtual machine's UKI
+//! ([`crate::disk::write`]), which QEMU starts from beside the overlays and
+//! whose writes a run discards.
 //!
-//! ## Why qcow2 rather than a raw disk
+//! ## Why it holds only what is on the disk
 //!
-//! Because most of a disk is nothing. An ESP is at least 256 MiB — FAT32's own
+//! Most of a disk is nothing. An ESP is at least 256 MiB — FAT32's own
 //! floor is 65 525 clusters — and holds a kernel and a boot loader; a data
-//! partition that a first boot will make a filesystem on holds nothing at all. A
-//! raw image is that size on disk and that size to copy; a qcow2 holds only the
-//! clusters that have something in them, and everything else reads as zeroes
-//! because the format says an unallocated cluster does.
-//!
-//! **That is the one thing in this file that changes what a build produces
-//! rather than only how it is written**: a cluster of zeroes is not allocated at
-//! all, so a disk is a file the size of what is on it -- the UKI and the
-//! filesystem's own tables -- rather than the size of its partitions.
+//! partition that a first boot will make a filesystem on holds nothing at all.
+//! A qcow2 holds only the clusters that have something in them, and everything
+//! else reads as zeroes because the format says an unallocated cluster does:
+//! a cluster of zeroes is not allocated at all, so a test's disk is a file the
+//! size of what is on it -- the UKI and the filesystem's own tables -- rather
+//! than the size of its partitions.
 //!
 //! ## What a qcow2 is, in the order it is written
 //!
@@ -38,7 +40,7 @@
 //!
 //! ## An overlay, which no build ships
 //!
-//! An image a build writes is whole ([`write()`]). The one file here that is a
+//! A disk a test lays out is whole ([`write()`]). The one file here that is a
 //! difference against another is the disk `atomos test` starts a disk image
 //! from ([`overlay`]): the image beneath it as its backing file, which QEMU
 //! opens read-only, and in the overlay the stretch it covers -- the ESP,

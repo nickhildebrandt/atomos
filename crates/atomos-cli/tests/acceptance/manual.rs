@@ -64,7 +64,7 @@ pub(crate) fn every_page_followed() {
         );
         if page.ends_with("get-started/first-image.md") {
             for file in [
-                "first-image.qcow2",
+                "first-image.img",
                 "first-image.manifest.json",
                 "first-image.cdx.json",
             ] {
@@ -129,7 +129,7 @@ fn bound_of(arguments: &[String]) -> Timeout {
 fn a_page_s_atomos_test_is_bounded_as_a_whole_run_and_every_other_command_as_a_scenario() {
     let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
     for (line, bound) in [
-        ("test first-image.qcow2 --keys keys", Timeout::Acceptance),
+        ("test first-image.img --keys keys", Timeout::Acceptance),
         ("build first-image.atomos.yaml --test", Timeout::Acceptance),
         ("build first-image.atomos.yaml", Timeout::Scenario),
         ("validate first-image.atomos.yaml", Timeout::Scenario),

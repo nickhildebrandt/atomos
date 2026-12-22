@@ -8,7 +8,7 @@
 //! every target alike. Every delivery is the installer's, laid out for its
 //! destination (decisions 0133 and 0141): an installation's disks by
 //! `atomos install`, its installer medium and a virtual machine's disk by
-//! `atomos installer write`, the disk's format told by the file's ending.
+//! `atomos installer write`, as the one raw image every hypervisor imports.
 
 use serde::Deserialize;
 
@@ -30,8 +30,8 @@ pub enum Target {
 
     /// A virtual machine: `virtio` hardware, the console on the serial line,
     /// its pools partitions of its own disk (§14a) -- which the installer
-    /// writes in the format its hypervisor takes, told by the file's ending
-    /// (`atomos installer write <file> <machine>`, decision 0141).
+    /// writes as the one sparse raw image every hypervisor imports
+    /// (`atomos installer write <file>.img <machine>`, decision 0141, Q-427).
     Vm,
 }
 

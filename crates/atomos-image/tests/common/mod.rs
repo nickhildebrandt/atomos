@@ -22,6 +22,16 @@ pub(crate) fn guid(last: u8) -> Guid {
     Guid::from_bytes(bytes)
 }
 
+/// A directory of the test `name`'s own, gone when the test is: under the
+/// build's target, where the file system the build runs on keeps its
+/// files -- one that stores holes, as a disk's raw file needs.
+pub(crate) fn place(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-image-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
 /// The little-endian `u32` at `at`.
 pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
