@@ -480,6 +480,7 @@ dependencies = [
  "atomos-graph",
  "atomos-graphics",
  "atomos-hardware",
+ "atomos-hardware-harness",
  "atomos-https",
  "atomos-image",
  "atomos-image-viewer-model",
@@ -591,6 +592,22 @@ name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-hardware-harness"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-frametrace",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

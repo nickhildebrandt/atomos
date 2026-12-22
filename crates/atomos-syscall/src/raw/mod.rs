@@ -140,6 +140,7 @@ pub(crate) mod spawn;
 pub(crate) mod system;
 pub(crate) mod thread;
 pub(crate) mod time;
+pub(crate) mod uinput;
 
 /// A call's `int` result: the value, or the error number it set.
 fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {

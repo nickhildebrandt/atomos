@@ -1,0 +1,9 @@
+reboot
+--machine
+laptop
+--reason
+the trial's reboot
+--restore
+/run/systemd/system/a.service.d/b.conf
+--within
+90

@@ -1,0 +1,5 @@
+            CPU0       CPU1       
+   1:          0       1520  IR-IO-APIC    1-edge      i8042
+ LOC:     951234     801112   Local timer interrupts
+ ERR:          0
+ MIS:          0

@@ -55,6 +55,11 @@ mod desktop_session;
 #[path = "qemu/certified.rs"]
 mod certified;
 
+// The hardware harness's rollback trial: a counted boot entry that cannot
+// start, counted off and fallen back from by itself (decisions 0263, 0102).
+#[path = "qemu/rollback.rs"]
+mod rollback;
+
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
