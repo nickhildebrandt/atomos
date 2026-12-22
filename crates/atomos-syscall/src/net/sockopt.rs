@@ -338,6 +338,102 @@ pub fn socket_is_listening(socket: impl AsFd) -> Result<bool, Errno> {
     Ok(listening != 0)
 }
 
+/// `setsockopt(SO_PASSCRED)`: whether each message received comes with who
+/// sent it, as [`super::Received::credentials`].
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_passcred(socket: impl AsFd, pass: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_PASSCRED,
+        &flag(pass),
+    )
+}
+
+/// One instruction of a classic BPF program, `struct sock_filter`
+/// (`linux/filter.h`): what a socket's filter runs on each message before
+/// the kernel queues it ([`attach_socket_filter`]). The instructions a
+/// program is made of are its constructors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketFilter {
+    code: u16,
+    jump_true: u8,
+    jump_false: u8,
+    value: u32,
+}
+
+/// `BPF_LD | BPF_W | BPF_ABS`.
+const LOAD_WORD: u16 = 0x20;
+
+/// `BPF_JMP | BPF_JEQ | BPF_K`.
+const JUMP_IF_EQUAL: u16 = 0x15;
+
+/// `BPF_RET | BPF_K`.
+const RETURN: u16 = 0x06;
+
+impl SocketFilter {
+    /// Loads the 32 bits at `offset` of the message, read in network
+    /// order, into the accumulator.
+    #[must_use]
+    pub const fn load_word(offset: u32) -> Self {
+        Self {
+            code: LOAD_WORD,
+            jump_true: 0,
+            jump_false: 0,
+            value: offset,
+        }
+    }
+
+    /// Goes on `if_equal` instructions further where the accumulator is
+    /// `value`, `otherwise` further where it is not.
+    #[must_use]
+    pub const fn jump_if_equal(value: u32, if_equal: u8, otherwise: u8) -> Self {
+        Self {
+            code: JUMP_IF_EQUAL,
+            jump_true: if_equal,
+            jump_false: otherwise,
+            value,
+        }
+    }
+
+    /// Ends the program, keeping `length` bytes of the message: nought
+    /// drops it, `u32::MAX` keeps it whole.
+    #[must_use]
+    pub const fn keep(length: u32) -> Self {
+        Self {
+            code: RETURN,
+            jump_true: 0,
+            jump_false: 0,
+            value: length,
+        }
+    }
+}
+
+/// `setsockopt(SO_ATTACH_FILTER)`: `program` run by the kernel on every
+/// message for the socket before it is queued -- one it drops never wakes
+/// the reader. The kernel checks the program and copies it.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a program of more instructions than its count's 16
+/// bits hold, before the call; what the kernel answered -- [`Errno::INVAL`]
+/// for a program it does not take.
+pub fn attach_socket_filter(socket: impl AsFd, program: &[SocketFilter]) -> Result<(), Errno> {
+    let instructions: Vec<libc::sock_filter> = program
+        .iter()
+        .map(|instruction| libc::sock_filter {
+            code: instruction.code,
+            jt: instruction.jump_true,
+            jf: instruction.jump_false,
+            k: instruction.value,
+        })
+        .collect();
+    raw::net::attach_filter(socket.as_fd(), &instructions)
+}
+
 /// `getsockopt(SO_PEERCRED)`: the process at the other end of a Unix
 /// socket.
 ///
@@ -390,7 +486,7 @@ fn peergroups(socket: impl AsFd, guess: usize) -> Result<Vec<Gid>, Errno> {
 /// as user and group -1 (`cred_to_ucred`), which no process holds -- one
 /// whose user the reader's user namespace does not map is said as the
 /// overflow user instead.
-fn credentials(peer: libc::ucred) -> Result<UCred, Errno> {
+pub(super) fn credentials(peer: libc::ucred) -> Result<UCred, Errno> {
     if peer.uid == u32::MAX {
         return Err(Errno::INVAL);
     }
@@ -673,6 +769,90 @@ mod tests {
         let socket =
             crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
         assert_eq!(super::socket_peergroups(&socket), Err(Errno::NODATA));
+    }
+
+    #[test]
+    fn a_filter_drops_what_it_does_not_keep_before_the_reader_wakes() {
+        use super::SocketFilter;
+        use crate::net::{RecvFlags, SocketAddrUnix};
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = SocketAddrUnix::new(directory.path().join("socket")).expect("short");
+        let reader =
+            crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
+        crate::net::bind(&reader, &path).expect("bound");
+        super::set_socket_passcred(&reader, true).expect("credentials asked for");
+        // Kept: a message whose first four bytes are "keep"; dropped: any
+        // other.
+        let program = [
+            SocketFilter::load_word(0),
+            SocketFilter::jump_if_equal(u32::from_be_bytes(*b"keep"), 0, 1),
+            SocketFilter::keep(u32::MAX),
+            SocketFilter::keep(0),
+        ];
+        super::attach_socket_filter(&reader, &program).expect("attached");
+        let writer =
+            crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
+        let mut buffer = [0_u8; 64];
+        // The kernel drops it silently for a Unix sender, and nothing waits.
+        for _ in 0..3 {
+            crate::net::sendto(&writer, b"drop me", &path).expect("sent");
+        }
+        assert_eq!(
+            crate::net::recvmsg(&reader, &mut buffer, RecvFlags::DONTWAIT).err(),
+            Some(Errno::AGAIN)
+        );
+        crate::net::sendto(&writer, b"keep me", &path).expect("sent");
+        let kept =
+            crate::net::recvmsg(&reader, &mut buffer, RecvFlags::DONTWAIT).expect("the kept one");
+        assert_eq!(&buffer[..kept.length], b"keep me");
+        assert_eq!(
+            kept.credentials.map(|sender| sender.uid),
+            Some(crate::process::geteuid())
+        );
+        assert_eq!(
+            kept.credentials
+                .and_then(|sender| sender.pid)
+                .map(|pid| pid.as_raw_nonzero().get()),
+            i32::try_from(std::process::id()).ok()
+        );
+        // A program the kernel does not take, and one too long to count.
+        assert_eq!(super::attach_socket_filter(&reader, &[]), Err(Errno::INVAL));
+        let endless = vec![SocketFilter::keep(0); usize::from(u16::MAX) + 1];
+        assert_eq!(
+            super::attach_socket_filter(&reader, &endless),
+            Err(Errno::INVAL)
+        );
+        // Without asking, no credentials come.
+        super::set_socket_passcred(&reader, false).expect("credentials no longer asked for");
+        crate::net::sendto(&writer, b"keep it", &path).expect("sent");
+        let plain = crate::net::recvmsg(&reader, &mut buffer, RecvFlags::DONTWAIT).expect("came");
+        assert_eq!(plain.credentials, None);
+    }
+
+    #[test]
+    fn a_filter_s_instructions_are_the_kernel_s_codes() {
+        use super::SocketFilter;
+        let code = |instruction: SocketFilter| instruction.code;
+        let load = libc::BPF_LD | libc::BPF_W | libc::BPF_ABS;
+        let jump = libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K;
+        let back = libc::BPF_RET | libc::BPF_K;
+        assert_eq!(u32::from(code(SocketFilter::load_word(8))), load);
+        assert_eq!(u32::from(code(SocketFilter::jump_if_equal(1, 2, 3))), jump);
+        assert_eq!(u32::from(code(SocketFilter::keep(0))), back);
+        let jumped = SocketFilter::jump_if_equal(1, 2, 3);
+        assert_eq!(
+            (jumped.jump_true, jumped.jump_false, jumped.value),
+            (2, 3, 1)
+        );
+        assert_eq!(SocketFilter::load_word(24).value, 24);
+        assert_eq!(
+            libc::SO_PASSCRED.cast_unsigned(),
+            linux_raw_sys::net::SO_PASSCRED
+        );
+        assert_eq!(
+            libc::SO_ATTACH_FILTER.cast_unsigned(),
+            linux_raw_sys::net::SO_ATTACH_FILTER
+        );
     }
 
     #[test]

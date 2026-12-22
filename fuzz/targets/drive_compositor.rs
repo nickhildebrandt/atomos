@@ -228,7 +228,7 @@ impl Driven {
         let keymap = KeymapFile::new("xkb_keymap { the fuzzer's };").expect("a keymap");
         let desktop = Desktop::new(
             &display.handle(),
-            output,
+            vec![output],
             keymap,
             pointer.cloned().ok_or(cursor::Error::Missing),
         );

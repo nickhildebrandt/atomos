@@ -2,11 +2,13 @@
 
 //! `atomos-compositor`: the atomos Desktop's compositor.
 //!
-//! `atomos-compositor` draws on the first DRM device's first connected
-//! display, in the logind session it was started in, which opens the device
+//! `atomos-compositor` draws on the first DRM device's displays, in the
+//! logind session it was started in, which opens the device
 //! and the keyboards, mice and touchpads of its seat for it: it needs no
 //! right of its own to any of them, and runs as the person whose session
-//! it is. `--device PATH` names the DRM device; `--headless` draws on a
+//! it is. Every monitor connected to it is shown, side by side, the
+//! built-in panel first, and a monitor plugged in or out is followed.
+//! `--device PATH` names the DRM device; `--headless` draws on a
 //! 1920x1080 framebuffer at 60 Hz instead, with no seat. `--shell PATH`
 //! starts the shell's components from the program at `PATH` --
 //! `/usr/lib/atomos/atomos-shell` on a desktop -- and keeps them running;
@@ -159,12 +161,12 @@ fn run() -> Result<(), Error> {
             };
             let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
                 .map_err(Error::Headless)?;
-            serve(screen, "HEADLESS-1", serving, None)
+            serve(screen, serving, None)
         }
         Screen::Device(path) => {
             let seat = Seat::new(Logind::connect(None)?)?;
-            let card = seat.take_device(&path)?;
-            serve(Kms::new(card, &path)?, "DISPLAY-1", serving, Some(seat))
+            let (card, number) = seat.take_device(&path)?;
+            serve(Kms::new(card, &path, number)?, serving, Some(seat))
         }
     }
 }
@@ -194,14 +196,14 @@ struct Serving {
     bus: Option<String>,
 }
 
-/// Serves Wayland on `screen`, its output named `name`, its keys read by
-/// `serving`'s keyboard from `seat`'s devices where it has one, the shell's
-/// components started from `serving`'s shell where it names a program and
-/// its privileged interfaces served on `serving`'s bus where it names one,
-/// until SIGTERM or SIGINT; says the socket's name first.
+/// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
+/// `seat`'s devices where it has one, the shell's components started from
+/// `serving`'s shell where it names a program and its privileged interfaces
+/// served on `serving`'s bus where it names one, until SIGTERM or SIGINT;
+/// says the socket's name first, and the outputs it serves on -- what the
+/// screen found of its monitors follows among the session's lines.
 fn serve<S: session::Screen + 'static>(
     screen: S,
-    name: &str,
     serving: Serving,
     seat: Option<Seat>,
 ) -> Result<(), Error> {
@@ -211,9 +213,20 @@ fn serve<S: session::Screen + 'static>(
         shell,
         bus,
     } = serving;
-    let size = screen.size();
-    let refresh = screen.refresh_millihertz();
-    let mut session = Session::new(screen, name, keyboard, seat)?;
+    let shown: Vec<String> = screen
+        .heads()
+        .iter()
+        .map(|head| {
+            format!(
+                "{}, {} at {}.{:03} Hz",
+                head.name,
+                head.size,
+                head.refresh_millihertz / 1000,
+                head.refresh_millihertz % 1000
+            )
+        })
+        .collect();
+    let mut session = Session::new(screen, keyboard, seat)?;
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
     let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
@@ -226,11 +239,7 @@ fn serve<S: session::Screen + 'static>(
     // Said at once: what starts the compositor waits for this line.
     say(
         Priority::Info,
-        &format!(
-            "serving {socket_name} on {name}, {size} at {}.{:03} Hz",
-            refresh / 1000,
-            refresh % 1000
-        ),
+        &format!("serving {socket_name} on {}", shown.join("; ")),
     );
     // After the loop, which watches each component's pidfd from its first
     // turn on.
