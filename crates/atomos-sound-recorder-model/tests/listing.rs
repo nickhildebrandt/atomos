@@ -43,7 +43,7 @@ fn a_recording_goes_before_the_first_not_newer() {
 }
 
 #[test]
-fn a_search_finds_a_name_that_holds_it_in_any_case() {
+fn a_search_finds_a_name_that_holds_its_words_case_and_accents_aside() {
     assert!(found("Interview with Anna", "anna"));
     assert!(found("Interview with Anna", "VIEW W"));
     assert!(found("\u{c4}rztin", "\u{e4}rzt"), "letters beyond ASCII");
@@ -54,6 +54,14 @@ fn a_search_finds_a_name_that_holds_it_in_any_case() {
         "the query's own space is trimmed"
     );
     assert!(!found("Lecture", "interview"));
+    // Every word, in any order, by the desktop's one matching (decision
+    // 0205): accents and the full case folding aside, either way round.
+    assert!(found("Interview with Anna", "anna interview"));
+    assert!(!found("Interview with Anna", "anna lecture"));
+    assert!(found("Caf\u{e9} talk", "cafe"));
+    assert!(found("Cafe talk", "caf\u{e9}"));
+    assert!(found("Stra\u{df}enmusik", "STRASSE"));
+    assert!(found("Lecture", "\u{301}"), "a mark alone is no word");
 }
 
 proptest! {

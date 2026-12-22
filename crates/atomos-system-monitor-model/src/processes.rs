@@ -8,6 +8,8 @@
 use std::cmp::Ordering;
 use std::str::FromStr;
 
+use atomos_matching::folded;
+
 use crate::accounts::Accounts;
 use crate::proc::stat::State;
 use crate::ratio::{fraction, real};
@@ -222,28 +224,32 @@ impl FromStr for Shown {
 }
 
 /// Whether `process` matches what a person typed in the search, as
-/// upstream's `iter_matches_search_key` does: the query split at spaces
-/// and bars into words, and a row matched where any word is in its name,
-/// its user, its ID or its command line, case aside. Upstream joins the
-/// words into a regular expression and falls back to the words escaped
-/// where that is none; a person types words, so they are matched as
-/// written, and `c++` or `[kworker` match rather than fall back.
+/// upstream's `iter_matches_search_key` does: the query split at bars and
+/// white space into words -- any white space, as the desktop's one
+/// matching splits, where upstream splits at the ASCII space -- and a row
+/// matched where any word is in its name, its user, its ID or its command
+/// line, case and accents aside by the desktop's one folding ([`atomos_matching::folded`], decision 0205),
+/// where upstream lowers case alone. Upstream joins the words into a
+/// regular expression and falls back to the words escaped where that is
+/// none; a person types words, so they are matched as written, and `c++`
+/// or `[kworker` match rather than fall back. A word that folds to
+/// nothing, a mark alone, is no word.
 #[must_use]
 pub fn matches(process: &Process, query: &str) -> bool {
     let mut words = query
-        .split([' ', '|'])
+        .split(|character: char| character == '|' || character.is_whitespace())
+        .map(folded)
         .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
         .peekable();
     if words.peek().is_none() {
         return true;
     }
     let pid = process.pid.to_string();
     let fields = [
-        process.name.to_lowercase(),
-        process.user.to_lowercase(),
+        folded(&process.name),
+        folded(&process.user),
         pid,
-        process.arguments.to_lowercase(),
+        folded(&process.arguments),
     ];
     words.any(|word| fields.iter().any(|field| field.contains(&word)))
 }
@@ -395,6 +401,23 @@ mod tests {
         assert!(matches(&row, "nothing fox"));
         assert!(!matches(&row, "chromium"));
         assert!(!matches(&row, "c++"));
+        // Accents fold away either way round, as the desktop's every
+        // search folds them; a mark alone is no word.
+        let mut accented = process(7, "Caf\u{e9}");
+        accented.user = "J\u{fc}rgen".to_owned();
+        assert!(matches(&accented, "cafe"));
+        assert!(matches(&accented, "JURGEN"));
+        assert!(matches(&row, "f\u{ee}refox"));
+        assert!(matches(&row, "\u{301}"));
+        assert!(!matches(&row, "\u{301} chromium"));
+        // Any white space parts words, the ideographic space too; a space
+        // the folding makes, of the spacing diaeresis, does not.
+        assert!(matches(&row, "nothing\u{3000}fox"));
+        assert!(
+            matches(&accented, "\u{3000}"),
+            "white space alone keeps all"
+        );
+        assert!(!matches(&row, "nothing\u{a8}fox"));
     }
 
     #[test]

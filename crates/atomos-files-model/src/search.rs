@@ -7,12 +7,28 @@
 //! (`src/nautilus-query.c`) and the relevance a hit is sorted by
 //! (`src/nautilus-search-hit.c`).
 //!
-//! A [`Query`] is the typed text without its leading and trailing ASCII
-//! white space, decomposed (NFD) and lowered, split at each space into
-//! words; a name matches where, decomposed and lowered alike, it holds
-//! every word. Case is folded; accents are not: the decomposed "e" of a
-//! name's "\u{e9}" is found by the query "e", but the query "\u{e9}" does
-//! not find "e" -- upstream's matching, kept (#2264 asks for more).
+//! A [`Query`] is the typed text without its leading and trailing white
+//! space, split at white space into words -- Unicode's `White_Space`, as
+//! the desktop's one matching splits, so that the ideographic space an
+//! input method types parts words too, where upstream splits at the ASCII
+//! space alone -- each folded by the
+//! desktop's one folding ([`atomos_matching::folded`], decision 0205:
+//! Unicode's compatibility caseless match of Unicode 18.0.0, its stacking
+//! marks removed); a name matches where, folded alike, it holds every
+//! word. Case and accents both fold away, either way round: the query
+//! "e" finds a name's "\u{e9}" and the query "\u{e9}" finds "e", as the
+//! desktop's own lists find them -- where upstream folds case alone and
+//! leaves the accent typed to be found (#2264, the port record's D6).
+//! A word of marks alone, which folds to nothing, is no word.
+//!
+//! The folding is of each character on its own, so the folding of a name
+//! is the foldings of its parts one after another: a name that holds a
+//! text holds it folded, whatever stands before or after it. Upstream's
+//! decomposition (`g_utf8_normalize`, NFD) puts a text's marks in
+//! canonical order with those of the character after it, so that the
+//! query "\u{e8}" missed a name "\u{e8}" followed by a mark of a lower
+//! combining class -- with U+0316 or U+10EF0 (class 220) after it,
+//! `"e\u{300}"` became `"e\u{10ef0}\u{300}"`.
 //!
 //! [`search`] walks breadth-first, a level of folders at a time, each
 //! folder's entries in the order of their names' bytes. A link is reported
@@ -37,7 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use unicode_normalization::UnicodeNormalization as _;
+use atomos_matching::folded;
 
 use crate::listing::{self, Entry, Error};
 
@@ -59,27 +75,39 @@ const RANK_SCALE_FACTOR: f64 = 100.0;
 /// What a person searches for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Query {
-    /// The words, decomposed and lowered, in the order typed; a run of
-    /// spaces leaves an empty word, which every name holds.
+    /// The words, folded, in the order typed; a run of white space leaves
+    /// an empty word, which every name holds, as upstream's split leaves
+    /// it.
+    /// A word of marks alone is left out.
     words: Vec<String>,
 }
 
 impl Query {
     /// The query `text` makes, or none for a text that is empty or white
-    /// space alone, as upstream has no query then, or longer than
-    /// [`LONGEST_QUERY`].
+    /// space alone, as upstream has no query then, for one whose every
+    /// word folds to nothing -- marks alone, which would find every
+    /// name -- or for one longer than [`LONGEST_QUERY`].
+    ///
+    /// The text is split at white space before it is folded, so that a
+    /// space the folding makes -- the spacing diaeresis' compatibility
+    /// form, a space and a mark -- stays a part of its word.
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
-        let text = text.trim_matches(|character: char| {
-            matches!(character, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
-        });
-        if text.is_empty() || text.len() > LONGEST_QUERY {
+        let text = text.trim();
+        if text.len() > LONGEST_QUERY {
             return None;
         }
-        let prepared = prepared(text);
-        Some(Self {
-            words: prepared.split(' ').map(str::to_owned).collect(),
-        })
+        let words: Vec<String> = text
+            .split(char::is_whitespace)
+            .filter_map(|word| {
+                let made = folded(word);
+                (word.is_empty() || !made.is_empty()).then_some(made)
+            })
+            .collect();
+        words
+            .iter()
+            .any(|word| !word.is_empty())
+            .then_some(Self { words })
     }
 
     /// Whether `name` holds every word.
@@ -91,24 +119,19 @@ impl Query {
     /// How well `name` matches, from 10 to 50, where it holds every word
     /// (`nautilus_query_matches_string`): 50, less the bytes before the
     /// last word's match, less a hundredth of the bytes after each word's
-    /// first match, the last word's leading place in the name.
+    /// first match, the last word's leading place in the name -- bytes of
+    /// the name folded, as upstream counts them in the name prepared.
     #[must_use]
     pub fn rank(&self, name: &str) -> Option<f64> {
-        let prepared = prepared(name);
+        let folded = folded(name);
         let mut offset = 0;
         let mut after = 0;
         for word in &self.words {
-            offset = prepared.find(word.as_str())?;
-            after += prepared.len() - offset - word.len();
+            offset = folded.find(word.as_str())?;
+            after += folded.len() - offset - word.len();
         }
         Some((MAX_RANK - count(offset) - count(after) / RANK_SCALE_FACTOR).max(MIN_RANK))
     }
-}
-
-/// `text` decomposed (NFD) and lowered, as `prepare_string_for_compare`
-/// makes it with `g_utf8_normalize` and `g_utf8_strdown`.
-fn prepared(text: &str) -> String {
-    text.nfd().collect::<String>().to_lowercase()
 }
 
 /// A count as the rank reckons it.

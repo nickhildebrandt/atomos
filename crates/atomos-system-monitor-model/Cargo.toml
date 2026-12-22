@@ -13,6 +13,8 @@ description = "The System Monitor's model, without a screen: GNOME System Monito
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The search's folding, the desktop's one (decision 0205).
+atomos-matching = { workspace = true }
 # The kernel's mount table, read by the one parser of the workspace (§5d
 # rule 28): the file systems the File Systems page lists.
 atomos-mounts = { workspace = true }

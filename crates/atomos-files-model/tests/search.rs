@@ -139,7 +139,7 @@ fn the_walk_goes_breadth_first_in_the_order_of_names() {
 }
 
 #[test]
-fn case_is_folded_and_accents_only_one_way() {
+fn case_and_accents_fold_away_either_way() {
     let shown = |text: &str, name: &str| query(text).matches(name);
     assert!(shown("REPORT", "Annual report.pdf"));
     assert!(
@@ -147,9 +147,57 @@ fn case_is_folded_and_accents_only_one_way() {
         "a query finds the letter under an accent"
     );
     assert!(shown("cafe", "Cafe\u{301}"));
-    assert!(!shown("caf\u{e9}", "Cafe"), "an accent typed must be there");
+    assert!(
+        shown("caf\u{e9}", "Cafe"),
+        "an accent typed finds the letter without it (decision 0205)"
+    );
     assert!(shown("caf\u{e9}", "CAFE\u{301}"));
     assert!(shown("\u{3a3}\u{39f}\u{3a6}", "\u{3c3}\u{3bf}\u{3c6}"));
+    // Full case folding, where lowering leaves two spellings apart.
+    assert!(shown("strasse", "Stra\u{df}e.txt"));
+    assert!(shown("\u{fb01}le", "Profile"));
+    // A capital sigma lowers to the final sigma at a word's end, which
+    // the middle of a longer name never holds; the folding makes one
+    // sigma of both.
+    assert!(shown(
+        "\u{39f}\u{394}\u{39f}\u{3a3}",
+        "\u{39f}\u{394}\u{39f}\u{3a3}\u{3a4}\u{3a1}\u{3a9}\u{39c}\u{391}"
+    ));
+    // A vowel sign of class 0 is a part of its letter, and still tells
+    // two words apart.
+    assert!(!shown("\u{915}\u{93f}", "\u{915}\u{93e}"));
+}
+
+#[test]
+fn a_name_holds_its_text_whatever_mark_follows_it() {
+    // The property test's case (2026-12-22): "\u{e8}" decomposes to "e"
+    // and the grave above (class 230); U+10EF0, a mark below assigned after
+    // Unicode 16 (class 220 in Unicode 18.0.0's tables, which the folding
+    // is of), after it was put before the grave by NFD's
+    // canonical order, so that the decomposed query was no longer a part
+    // of the decomposed name. The grave below U+0316, of Unicode 1.1 and
+    // the same class, did the same, as did U+1E8D0, a Mende Kikakui mark
+    // of class 220, the case the property had found before.
+    for mark in ['\u{10ef0}', '\u{316}', '\u{1e8d0}'] {
+        let name = format!("\u{e8}{mark}");
+        assert!(query("\u{e8}").matches(&name), "{name:?}");
+        assert_eq!(query("\u{e8}").rank(&name), Some(50.0));
+    }
+}
+
+#[test]
+fn a_text_of_marks_alone_makes_no_query() {
+    assert_eq!(Query::new("\u{301}\u{316}"), None);
+    // A word of marks alone beside another is no word: it neither finds
+    // every name nor moves a match's rank.
+    let words = query("a \u{301}");
+    assert!(words.matches("Ab"));
+    assert!(!words.matches("b"));
+    assert_eq!(words, query("a"));
+    assert_eq!(
+        query("report \u{301}").rank("my report"),
+        query("report").rank("my report")
+    );
 }
 
 #[test]
@@ -159,17 +207,29 @@ fn every_word_must_be_found_in_any_order() {
     assert!(!words.matches("Tax return 2025"));
     // A run of spaces leaves an empty word, which every name holds.
     assert!(query("a  b").matches("ab"));
-    assert!(query("a\u{3000}b").matches("a\u{3000}b"));
+    // Any white space splits, as the desktop's one matching splits: the
+    // ideographic space an input method types too.
     assert!(
-        !query("a\u{3000}b").matches("ab"),
-        "only an ASCII space splits"
+        query("\u{65C5}\u{884C}\u{3000}\u{5199}\u{771F}")
+            .matches("\u{5199}\u{771F}_\u{65C5}\u{884C}.jpg")
     );
+    assert!(query("a\u{3000}b").matches("ab"));
+    assert!(query("a\u{2003}b").matches("b-a"));
+    // A space the folding makes is no split: the spacing diaeresis folds
+    // to a space and stays a part of its word.
+    assert!(query("a\u{a8}b").matches("a b"));
+    assert!(!query("a\u{a8}b").matches("ab"));
 }
 
 #[test]
 fn a_blank_or_overlong_text_makes_no_query() {
     assert_eq!(Query::new(""), None);
     assert_eq!(Query::new(" \t\n"), None);
+    assert_eq!(
+        Query::new("\u{3000}\u{a0}"),
+        None,
+        "white space of any kind"
+    );
     assert_eq!(Query::new(&"a".repeat(LONGEST_QUERY + 1)), None);
     assert!(Query::new(&"a".repeat(LONGEST_QUERY)).is_some());
 }
@@ -413,10 +473,13 @@ fn relevance_adds_proximity_recency_and_the_match() {
 }
 
 proptest! {
-    // A suffix that starts with a combining mark would be put in canonical
-    // order with the text's own marks, as upstream's normalisation puts it.
+    // The folding is of each character on its own, so a name holds a
+    // word's folding whatever stands around the word: any prefix and any
+    // suffix, a mark at its start among them, and a word of any
+    // characters but the white space a query is trimmed of and split at.
     #[test]
-    fn a_query_matches_a_name_that_holds_its_text(prefix in "\\PC{0,6}", text in "[a-zA-Z\u{e0}-\u{ff}]{1,6}", suffix in "([^\\p{M}]\\PC{0,5})?") {
+    fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in "[^ \t\n\x0B\x0C\r]{1,6}", suffix in any::<String>()) {
+        prop_assume!(!atomos_matching::folded(&text).is_empty());
         let name = format!("{prefix}{text}{suffix}");
         let made = query(&text);
         prop_assert!(made.matches(&name));

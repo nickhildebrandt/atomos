@@ -199,8 +199,9 @@ locations are (R23.1, R23.4, R23.5):
   of the trash, Recent and search, which the port does not have (D15);
 - **search** is the path bar's (R23.4): Ctrl+F, or typing while a view has
   the focus, turns it into a search entry; it lists the files whose names
-  hold every word typed, case aside, in the folder shown and below it, each
-  with its location, batch by batch as they are found; Ctrl+L turns the
+  hold every word typed, case and accents aside (D6), in the folder shown
+  and below it, each with its location, batch by batch as they are found;
+  Ctrl+L turns the
   path bar into the location entry, and `/` and `~` open it holding `/` and
   `~/`; Escape returns the crumbs;
 - **empty and failed places** (R23.6) are a status page in the view:
@@ -707,7 +708,7 @@ decided.
 | D3 | Where starred files are kept | TinySPARQL | `$XDG_DATA_HOME/atomos-files/starred`, one URI a line | keep the file; no indexer |
 | D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | refused with a reason of its own | the per-mount trash in a later slice; never an offer to delete at once |
 | D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one `Open` a file | group per app as upstream, one `Open` with every file of the app; ask above five |
-| D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264] | the same | fold both sides (NFKD, combining marks dropped, case folded) |
+| D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264]; NFD's canonical order made `\u{e8}` miss a name where a mark of a lower class follows it | both sides folded by the desktop's one folding (`atomos_matching::folded`, decision 0205), each character on its own: case and accents aside either way round, and a name holds its text folded whatever follows it; words parted at any white space, the ideographic space too, where upstream parts them at the ASCII space alone (2026-12-22) | decided by decision 0205 |
 | D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | enters no folder on another file system (`st_dev`): a search of the home folder does not walk a disk mounted below it | keep the port's |
 | D8 | A name taken where a file is copied or moved | the conflict dialog: Replace (the default since !2147), Merge, Skip, Rename [#603] | keeps both, the newcomer named `name (2).ext`; nothing replaced | the dialog in a later slice, Keep Both its default |
 | D9 | Dates | ICU's relative words ("Today", "Yesterday", "3 days ago") and `date-time-format` | GLib's locale formats: the time today, day and month this year, the date before | ICU's words in a later slice |
