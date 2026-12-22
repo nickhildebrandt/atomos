@@ -1442,6 +1442,11 @@ fn question_drawn() {
     let other = operations.start("Saving “notes.txt”", Scope::Write);
     other.progress_in_bytes(1, 4);
     other.say("1 MB of 4 MB");
+    // The work is shown -- a second after it began, `DELAY` -- before any
+    // window is drawn, so that each picture has the header's indicator
+    // whatever the drawing before it took: a picture taken within that
+    // second had none, and one of a slow run its pie.
+    awaited("the work shown", || operations.model().n_items() == 2);
     // In a window of a usual height libadwaita stacks the answers; at the
     // smallest size it has no height for that, and shortens them side by
     // side.

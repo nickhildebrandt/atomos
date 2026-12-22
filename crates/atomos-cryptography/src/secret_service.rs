@@ -403,28 +403,40 @@ mod tests {
 
     #[test]
     fn what_is_no_ciphertext_of_the_key_does_not_decrypt_and_says_no_more() {
-        let provider = Exchange::new().expect("a pair");
-        let client = Exchange::new().expect("a pair");
-        let key = provider
-            .agree(&client.public().expect("public"))
+        // The known answer's key and IV, so that every case is decided by
+        // the bytes, not by a random key's padding (one random block in
+        // 256 ends in valid PKCS #7 padding).
+        let key = exchange_of(&bytes(PRIVATE))
+            .agree(&bytes(CLIENT))
             .expect("agreed");
-        let (iv, sealed) = key.encrypt(b"a password").expect("encrypted");
+        let iv: [u8; IV] = std::array::from_fn(|at| u8::try_from(at).expect("small"));
+        let sealed = bytes("c87febc949ae3d3c36911673115b22c6d93c1962b6a7fe0d725197dedae615fd");
+        assert_eq!(
+            key.decrypt(&iv, &sealed)
+                .expect("decrypted")
+                .expose_secret(),
+            b"correct horse battery staple"
+        );
+        // Refused for its lengths, before any key is used: a short IV, no
+        // block, a part of one.
         for (iv, sealed) in [
             (&iv[..8], sealed.clone()),
             (&iv[..], Vec::new()),
             (&iv[..], sealed[..IV - 1].to_vec()),
-            (&iv[..], vec![0; IV]),
         ] {
             assert!(key.decrypt(iv, &sealed).is_err(), "{iv:?} {sealed:?}");
         }
-        let other = Exchange::new()
-            .expect("a pair")
-            .agree(&client.public().expect("public"))
+        // A whole block that is no ciphertext of the key: the zero block
+        // decrypts under it to 5697ae3dfeeb98532996764c62982aff, whose last
+        // byte, 0xff, is no padding (computed with `openssl enc
+        // -aes-128-cbc -d -nopad`).
+        assert!(key.decrypt(&iv, &[0; IV]).is_err());
+        // Another key's: the leading-zero answer's key decrypts the secret's
+        // last block to bytes that end in 0xed, no padding either.
+        let other = exchange_of(&bytes(PRIVATE))
+            .agree(&bytes(CLIENT_LEADING_ZERO))
             .expect("agreed");
-        // Another key's padding comes out wrong but for one time in 256;
-        // what comes out is never the secret.
-        let wrong = other.decrypt(&iv, &sealed);
-        assert!(wrong.is_err() || wrong.is_ok_and(|plain| plain.expose_secret() != b"a password"));
+        assert!(other.decrypt(&iv, &sealed).is_err());
         assert_eq!(Undecrypted.to_string(), "the secret did not decrypt");
     }
 

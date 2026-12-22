@@ -28,14 +28,16 @@ No seed is put aside, and every target with a seed that passed is fuzzed:
   times with no fixed ratio between them (1 to 19 on one seed, 1.2 to 1 on
   another) -- and its processor time, user and system, read from the
   kernel's account of the child (`wait4`). A seed that fails the program
-  fails the stage. A seed past BUDGET_MS is measured once more, and one
-  past it both times fails the stage; one the kernel or the clock ended is
-  not measured again. So does one that waits -- neither on a processor nor
-  for one, its share of its life (from the start the kernel keeps,
-  /proc/<pid>/stat, to its end) the kernel's account of its waits for a
-  processor (/proc/<pid>/schedstat) leaves -- for the budget or more,
-  twice. AFL's `-t` for a target is SPREAD times its
-  slowest seed, times the tasks each of its processors will run in turn --
+  fails the stage. A seed past BUDGET_MS is run again, MEASURES runs in
+  all at most, and one past it in two runs in a row fails the stage; one
+  the clock ended is not run again. So does one that waits
+  -- neither on a processor nor for one, its share of its life (from the
+  start the kernel keeps, /proc/<pid>/stat, to its end) the kernel's
+  account of its waits for a processor (/proc/<pid>/schedstat) leaves --
+  for the budget or more, in two runs in a row. That account at times
+  holds a whole sleep, so a seed that waits in one sleep can be missed,
+  never one made up. AFL's `-t` for a target is SPREAD times its slowest
+  seed, times the tasks each of its processors will run in turn --
   the targets the stage runs on each, and the other work the seeds' runs
   waited for (the contention: how much longer than their processor time
   the CONTENDED quantile of them took to get it, less their own) --
@@ -71,8 +73,9 @@ measures anything it asks itself the cases in LAST_WORDS, TIMEOUTS and
 CONTENTIONS -- what a failing program said, how a timeout is derived --
 and answers with FAIL lines instead where one is wrong. `breakers` runs
 both commands over fixtures instead (PROGRAMS, MEASURED, JUDGED): programs
-that are fast, slow, slow once, without end, waiting, waiting for good,
-failing with words of a clock in their panic, failing, killed or missing,
+that are fast, slow, slow once, without end, waiting, slow once and then
+waiting, waiting for good, failing with words of a clock in their panic,
+failing, killed or missing,
 and AFL's runs that ended by their time, with a crash and without, that
 ended otherwise, that were cut short, and of a target with a failing seed;
 each must be said as it expects, and nothing else.
@@ -95,6 +98,10 @@ SPREAD = 5
 ROUND_MS = 20
 CEILING_S = 1
 DEADLINE_S = 600
+# How long the measurer sleeps at once while it waits for a run's end.
+SLICE_MS = 50
+# How often a seed is run at most, until two runs in a row agree.
+MEASURES = 3
 KILLED_S = 60
 # The start time's place among /proc/<pid>/stat's fields after the name
 # (proc(5): field 22, the fields after the name counted from 3).
@@ -104,8 +111,11 @@ CONTENDED = 0.9
 # A run: its processor time, its wait for a processor, its waits otherwise
 # and its clock time, in ms; how it ended -- None where it exited 0, or
 # "exit", "signal", "ceiling" (the kernel's, past CEILING_S), "deadline"
-# (the clock's), "start" (never started) -- and the words of it.
-Run = collections.namedtuple("Run", "processor delayed waited clock end why")
+# (the clock's), "start" (never started) -- and the words of it; and what
+# its waits were read from, in ms: its life, from the start the kernel
+# keeps to when its end woke the measurer (the clock's, where the kernel
+# does not say), and the measurer's own wait for a processor taken off it.
+Run = collections.namedtuple("Run", "processor delayed waited clock end why lived measurer_delayed")
 
 def derived_timeout(slowest_ms, targets, processors, contention):
     """AFL's `-t` for a target whose slowest seed takes `slowest_ms` of the
@@ -179,7 +189,7 @@ def asked_itself():
             wrong.append("FAIL\tci/fuzz-seeds.py derives %r as %d ms, not %d\tmend derived_timeout"
                          % (given, derived_timeout(*given), timeout))
     for runs, contention in CONTENTIONS:
-        measured = [Run(processor, delayed, 0.0, 0.0, None, "") for processor, delayed in runs]
+        measured = [Run(processor, delayed, 0.0, 0.0, None, "", 0.0, 0.0) for processor, delayed in runs]
         if contention_of(measured) != contention:
             wrong.append("FAIL\tci/fuzz-seeds.py finds a contention of %r in %r, not %r\tmend contention_of"
                          % (contention_of(measured), runs, contention))
@@ -217,20 +227,45 @@ def started(pid):
         return None
 
 
+def watched(waiting, since, deadline):
+    """The end of the child `waiting` polls for, waited for in slices of
+    SLICE_MS, `deadline` s of the clock at most: whether it ended, and this process's
+    account (`schedstat`) as read last before a look that found the child
+    alive -- `since` where none did. The end lies after that reading, so
+    this process's waits for a processor before it were in the child's
+    life, and are none of the child's to take away; those after it were
+    after the end, or in the one slice that held it, which takes too much,
+    never too little."""
+    until = time.monotonic() + deadline
+    while True:
+        reading = schedstat("/proc/thread-self/schedstat")
+        if waiting.poll(0):
+            return True, since
+        since = reading
+        left = until - time.monotonic()
+        if left <= 0:
+            return False, since
+        if waiting.poll(math.ceil(min(SLICE_MS, 1000 * left))):
+            return True, since
+
+
 def run(program, seed, deadline):
     """One run of `program` on `seed` as its standard input, a Run. Its
     wait for a processor and when it started are read off the ended child
     before it is reaped; what it waited otherwise is its life -- from its
     start to when its end woke this process -- less its processor time,
-    its wait for one, and this process's wait for one after the child
-    ended. Which wait that is: since this process began to wait for the
-    end, where the child still lived then; since before it started the
-    child, where the child had ended already, which takes too much, never
-    too little. A measurer at nice 19 beside busy processors waits for one
-    after the fork: while a child sleeps, which is no wait of the child's
-    to take away, or after a fast child ended, which is. Where the kernel
-    does not say, all of it is taken as the wait for a processor: never a
-    finding the reading cannot prove."""
+    its wait for one, and this process's wait for one since it last found
+    the child alive (`watched`): since before it started the child, where
+    the child had ended already. A measurer at nice 19 beside busy
+    processors waits for one after the fork: while a child sleeps, which
+    is no wait of the child's to take away, or after a fast child ended,
+    which is. And the kernel's account of a wait for a processor at times
+    holds a whole sleep (measurement 0170: 3 of 4,800 sleeps of 300 ms on
+    a loaded build machine, each counted whole): a measurer that slept for
+    the child's whole life in one wait could take all of it away, so it
+    waits in slices, and takes off its account of the last slice only.
+    Where the kernel does not say, all of it is taken as the wait for a
+    processor: never a finding the reading cannot prove."""
     with open(seed, "rb") as given, tempfile.TemporaryFile() as said:
         initial = schedstat("/proc/thread-self/schedstat")
         start = time.monotonic()
@@ -238,24 +273,23 @@ def run(program, seed, deadline):
             child = subprocess.Popen([program], stdin=given, stdout=subprocess.DEVNULL, stderr=said,
                                      preexec_fn=limited)
         except OSError as error:
-            return Run(0.0, 0.0, 0.0, 0.0, "start", "could not be started: %s" % error.strerror)
+            return Run(0.0, 0.0, 0.0, 0.0, "start", "could not be started: %s" % error.strerror, 0.0, 0.0)
         handle = os.pidfd_open(child.pid)
         try:
             waiting = select.poll()
             waiting.register(handle, select.POLLIN)
             ended = None
-            before = schedstat("/proc/thread-self/schedstat")
-            if waiting.poll(0):
-                before = initial
-            if not waiting.poll(deadline * 1000):
+            done, before = watched(waiting, initial, deadline)
+            if not done:
                 signal.pidfd_send_signal(handle, signal.SIGKILL)
                 ended = "deadline"
                 # Killed, it ends at once, unless the kernel holds it in an
                 # uninterruptible wait: a minute, and then it is left.
                 if not waiting.poll(KILLED_S * 1000):
-                    return Run(0.0, 0.0, 0.0, 1000 * (time.monotonic() - start), ended,
+                    clock = 1000 * (time.monotonic() - start)
+                    return Run(0.0, 0.0, 0.0, clock, ended,
                                "did not end within %d s of the clock, nor %d s after it was killed"
-                               % (deadline, KILLED_S))
+                               % (deadline, KILLED_S), clock, 0.0)
             woke = time.clock_gettime(time.CLOCK_BOOTTIME)
             after = schedstat("/proc/thread-self/schedstat")
             own = schedstat("/proc/%d/schedstat" % child.pid)
@@ -269,11 +303,11 @@ def run(program, seed, deadline):
         text = said.read().decode("utf-8", "replace")
     processor = 1000 * (usage.ru_utime + usage.ru_stime)
     if own is None or before is None or after is None or began is None:
-        delayed, waited = max(0.0, clock - processor), 0.0
+        delayed, waited, lived, measurer_delayed = max(0.0, clock - processor), 0.0, clock, 0.0
     else:
         delayed = own[1]
-        lived = 1000 * (woke - began) - (after[1] - before[1])
-        waited = max(0.0, lived - processor - delayed)
+        lived, measurer_delayed = 1000 * (woke - began), after[1] - before[1]
+        waited = max(0.0, lived - measurer_delayed - processor - delayed)
     why = ""
     if ended == "deadline":
         why = "did not end within %d s of the clock" % deadline
@@ -287,7 +321,7 @@ def run(program, seed, deadline):
     if ended in ("signal", "exit"):
         words = last_words(text)
         why += ": " + words if words else ""
-    return Run(processor, delayed, waited, clock, ended, why)
+    return Run(processor, delayed, waited, clock, ended, why, lived, measurer_delayed)
 
 
 def last_words(text):
@@ -318,39 +352,54 @@ def waits(measured):
     return measured.waited >= BUDGET_MS or measured.end == "deadline"
 
 
+def agree(first, second):
+    """Whether two runs say the same of a seed: both slow, or both waiting."""
+    return (slow(first) and slow(second)) or (waits(first) and waits(second))
+
+
 def timed(program, seed, deadline):
-    """`seed` run once, and once more where it was slow or waited and ended
-    by itself."""
+    """`seed` run once, and again while its last run was slow -- the
+    kernel's ceiling too -- or waited and ended by itself, until two runs
+    in a row agree on which, MEASURES runs in all at most: a run a
+    machine's hiccup disturbed decides nothing alone (measurement 0170: a
+    sleeper of 30 ms of the processor measured once at 1.85 s of it, on a
+    build machine at a load of 4.3 a processor). A run the clock ended is
+    not run again: it took `deadline` already, and decides alone."""
     runs = [run(program, seed, deadline)]
-    if (slow(runs[0]) or waits(runs[0])) and runs[0].end is None:
+    while (len(runs) < MEASURES and runs[-1].end in (None, "ceiling")
+           and (slow(runs[-1]) or waits(runs[-1])) and not (len(runs) > 1 and agree(runs[-2], runs[-1]))):
         runs.append(run(program, seed, deadline))
     return runs
 
 
 def said_of(runs):
-    """A seed's runs in words."""
+    """A seed's runs in words, each with what its waits were read from."""
     return ", ".join("%.1f ms of the processor, %.1f ms waiting for one and %.1f ms waiting otherwise "
-                     "(%.1f ms of the clock)" % (each.processor, each.delayed, each.waited, each.clock)
+                     "(%.1f ms of the clock; a life of %.1f ms, %.1f ms of the measurer's own wait for a "
+                     "processor taken off it)"
+                     % (each.processor, each.delayed, each.waited, each.clock, each.lived, each.measurer_delayed)
                      for each in runs)
 
 
 def finding(target, seed, runs):
-    """The FAIL line of a seed whose runs fail, are slow or wait, each of
-    them; or None."""
+    """The FAIL line of a seed whose runs fail, or whose last two are slow
+    or wait, both the same -- its last alone, where the clock ended it; or
+    None."""
     reproduce = "reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin %s < fuzz/corpus/%s/%s" % (
         target, target, seed)
     bad = [each for each in runs if failed(each)]
     if bad:
         return "FAIL\tfuzz target \"%s\" fails on its own seed %s: it %s (§7)\t%s" % (
             target, seed, bad[0].why, reproduce)
-    both = " both times" if len(runs) == 2 else ""
-    if all(slow(each) for each in runs):
+    decisive = runs[-1:] if runs[-1].end == "deadline" else runs[-2:]
+    both = " in two runs in a row" if len(decisive) == 2 else ""
+    if all(slow(each) for each in decisive):
         ended = [each.why for each in runs if each.end == "ceiling"]
         return ("FAIL\tfuzz target \"%s\" takes %s on its seed %s%s, past the budget of %d ms of the processor a "
                 "seed is given%s (§7)\tkeep the seed small; what is slow by design belongs in a unit test that "
                 "asserts its bound" % (target, said_of(runs), seed, " -- it " + ended[0] if ended else "",
                                        BUDGET_MS, both))
-    if all(waits(each) for each in runs):
+    if all(waits(each) for each in decisive):
         ended = [each.why for each in runs if each.end == "deadline"]
         return ("FAIL\tfuzz target \"%s\" waits on its seed %s: %s%s, past the budget of %d ms a seed is given"
                 "%s, where a target computes (§7)\t%s" % (target, seed, said_of(runs),
@@ -368,8 +417,10 @@ def seeds_of(corpus, target):
     return sorted(found)
 
 
-def measure(arguments):
-    """The `measure` command: FAIL lines and notes, and the table written."""
+def measure(arguments, measured=None):
+    """The `measure` command: FAIL lines and notes, and the table written;
+    each seed's runs appended to `measured`, where given, as (target, seed,
+    runs)."""
     lines, slowest, timeouts, broken, first = [], (0.0, None), {}, [], []
     targets = [target for target in arguments.targets if seeds_of(arguments.corpus, target)]
     processors = len(os.sched_getaffinity(0))
@@ -379,15 +430,17 @@ def measure(arguments):
         most[target] = 0.0
         for seed in seeds_of(arguments.corpus, target):
             runs = timed(program, os.path.join(arguments.corpus, target, seed), arguments.deadline)
+            if measured is not None:
+                measured.append((target, seed, runs))
             first.append(runs[0])
             found = finding(target, seed, runs)
             if found:
                 lines.append(found)
                 if any(failed(each) for each in runs):
                     broken.append((target, seed))
-            elif len(runs) == 2:
-                lines.append("fuzz target \"%s\" took %s on its seed %s, past the budget once and within it the "
-                             "next time" % (target, said_of(runs), seed))
+            elif len(runs) > 1:
+                lines.append("fuzz target \"%s\" took %s on its seed %s: past the budget, and not in two runs in a "
+                             "row" % (target, said_of(runs), seed))
             least = min(each.processor for each in runs)
             most[target] = max(most[target], least)
             if least > slowest[0]:
@@ -470,10 +523,20 @@ def judge(arguments):
     return lines
 
 
+# How many sleeps the breaker program "waits" takes its two budgets in:
+# with any one of them counted by the kernel as a wait for a processor, it
+# still waits past the budget.
+PIECES = 10
+
 # The breakers' programs, each a shell's or Python's: what it does with
 # its seed, by name. "slow" takes a fifth more than the budget of the processor;
 # "once" a fifth more than the budget in its first run, nothing in the
-# next; "waits" sleeps two budgets; "hangs" for good; "clock" fails with
+# next; "waits" sleeps two budgets, in PIECES sleeps, so that the kernel's
+# account of one sleep as a wait for a processor (`run`) cannot hide it;
+# "disturbed" a fifth more than the budget of the processor in its first
+# run, as a machine's hiccup makes a run, and waits as "waits" does in the
+# next; "alternates" is slow in its odd runs and waits in its even ones,
+# so that no two runs in a row agree; "hangs" for good; "clock" fails with
 # words of a clock and a processor in its panic; "missing" is no program.
 PROGRAMS = {
     "fast": "#!/bin/sh\nexec cat >/dev/null\n",
@@ -482,7 +545,15 @@ PROGRAMS = {
             "'once.ran')\nif not os.path.exists(mark):\n    open(mark, 'w').close()\n    "
             "while time.process_time() < %(once_over)f:\n        pass\n",
     "endless": "#!/bin/sh\nwhile :; do :; done\n",
-    "waits": "#!/bin/sh\nexec sleep %(waits)f\n",
+    "waits": "#!%(python)s -I\nimport time\nfor _ in range(%(pieces)d):\n    time.sleep(%(piece)f)\n",
+    "disturbed": "#!%(python)s -I\nimport os, time\nmark = os.path.join(os.path.dirname(os.path.abspath("
+                 "__file__)), 'disturbed.ran')\nif not os.path.exists(mark):\n    open(mark, 'w').close()\n    "
+                 "while time.process_time() < %(once_over)f:\n        pass\nelse:\n    for _ in range(%(pieces)d):\n"
+                 "        time.sleep(%(piece)f)\n",
+    "alternates": "#!%(python)s -I\nimport os, time\nmark = os.path.join(os.path.dirname(os.path.abspath("
+                  "__file__)), 'alternates.runs')\nwith open(mark, 'a+') as runs:\n    runs.seek(0)\n    ran = "
+                  "len(runs.read())\n    runs.write('x')\nif ran %% 2 == 0:\n    while time.process_time() < "
+                  "%(once_over)f:\n        pass\nelse:\n    for _ in range(%(pieces)d):\n        time.sleep(%(piece)f)\n",
     "hangs": "#!/bin/sh\nexec sleep 30\n",
     "clock": "#!/bin/sh\nprintf \"thread 'main' (7) panicked at targets/read_clocks.rs:3:5:\\nthe processor's "
              "clock\\n\" >&2\nexit 101\n",
@@ -496,9 +567,11 @@ PROGRAMS = {
 MEASURED = {
     "fast": None,
     "once": None,
-    "slow": "past the budget of %d ms of the processor a seed is given both times" % BUDGET_MS,
+    "slow": "past the budget of %d ms of the processor a seed is given in two runs in a row" % BUDGET_MS,
     "endless": "ended by the kernel past",
     "waits": "fuzz target \"waits\" waits on its seed s",
+    "disturbed": "fuzz target \"disturbed\" waits on its seed s",
+    "alternates": None,
     "hangs": "did not end within 1 s of the clock",
     "clock": "fails on its own seed s: it exited 101: panicked at targets/read_clocks.rs:3:5: the processor's clock",
     "fails": "exited 101: panicked at targets/x.rs:3:5: the seed",
@@ -529,7 +602,7 @@ def lay(scratch, targets):
     program its name or JUDGED says, and the seed "s"."""
     programs, corpus = os.path.join(scratch, "programs"), os.path.join(scratch, "corpus")
     filled = {"python": sys.executable, "slow": 1.2 * BUDGET_MS / 1000, "once_over": 1.2 * BUDGET_MS / 1000,
-              "waits": 2 * BUDGET_MS / 1000}
+              "pieces": PIECES, "piece": 2 * BUDGET_MS / 1000 / PIECES}
     for target in targets:
         kind = target if target in PROGRAMS else next(given for name, given, *_ in JUDGED if name == target)
         if PROGRAMS[kind] is not None:
@@ -556,15 +629,23 @@ def breakers():
         # program before the kernel does; a second for the one that waits
         # for good, which no load ends sooner.
         table = os.path.join(out, "seeds.tsv")
-        said = []
+        said, measured = [], []
         for deadline, chosen in ((DEADLINE_S, [name for name in MEASURED if name != "hangs"]), (1, ["hangs"])):
             said += measure(argparse.Namespace(corpus=corpus, programs=programs, table=table + str(deadline),
-                                               deadline=deadline, targets=chosen))
+                                               deadline=deadline, targets=chosen), measured)
         for target, words in MEASURED.items():
             failing = [line for line in said if line.startswith("FAIL\t") and '"%s"' % target in line]
             if (words is None) != (not failing) or (words is not None and words not in failing[0]):
-                wrong.append("FAIL\tthe breaker %s: measured, it was said as %r, where %r was expected"
-                             % (target, failing, words))
+                # What was measured, so that a breaker said otherwise names
+                # its cause in the stage's own output.
+                took = [said_of(runs) for name, _, runs in measured if name == target]
+                wrong.append("FAIL\tthe breaker %s: measured, it was said as %r, where %r was expected; it took "
+                             "%s" % (target, failing, words, "; ".join(took) or "no run"))
+        # A seed whose runs never agree is run three times, the rule's
+        # (CONTRIBUTING §7), and no more.
+        alternated = [len(runs) for name, _, runs in measured if name == "alternates"]
+        if alternated != [3]:
+            wrong.append("FAIL\tthe breaker alternates: it was run %r times, where 3 were expected" % alternated)
         written, broken = read_table(table + str(DEADLINE_S))
         written.update(read_table(table + "1")[0])
         if sorted(written) != sorted(MEASURED) or broken != {(name, "s") for name in

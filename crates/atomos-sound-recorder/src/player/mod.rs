@@ -519,4 +519,67 @@ mod tests {
             playbin.set_state(gstreamer::State::Null).expect("stopped");
         });
     }
+
+    /// A seek made while another waits for the recording to be ready takes
+    /// its place: the position said meanwhile is the one waited for, and
+    /// the recording, once ready, stands where the last seek asked. The
+    /// oracle is the playbin's own position, asked once the seek is done.
+    ///
+    /// The order is the test's: the player's bus is watched on a context
+    /// nobody iterates, and the message that the recording is ready is
+    /// taken from the bus and handed to the player only after the second
+    /// seek. In the window's test (`the_waveform_seeks_by_keyboard_and_drag`)
+    /// the preroll races the main loop: where it ended before the test
+    /// asked the position, these lines went uncovered (a stage-2 run on
+    /// 2026-12-22: the nine seeks of that run all found none waiting).
+    #[test]
+    fn a_seek_made_while_another_waits_takes_its_place() {
+        on_a_context_of_its_own(|| {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let path = recorded(directory.path(), 20);
+            let recording = crate::recording::Recording::new(
+                &path,
+                atomos_sound_recorder_model::peaks::Origin {
+                    size: 0,
+                    modified: 0,
+                },
+                None,
+            );
+            let player = super::Player::new(crate::devices::Devices {
+                source: crate::devices::microphone,
+                sink: silent,
+                provider: "",
+            });
+            let bus = player
+                .playbin()
+                .expect("the playbin")
+                .bus()
+                .expect("its bus");
+            // Not loaded: the recording is loaded paused, and the seek waits.
+            player.seek(&recording, 1_600_000_000);
+            assert_eq!(player.recording().as_ref(), Some(&recording));
+            assert_eq!(player.position_of(&recording), 1_600_000_000);
+            // Loaded, still not ready: the second seek takes the first's place.
+            player.seek(&recording, 1_200_000_000);
+            assert_eq!(player.position_of(&recording), 1_200_000_000);
+            let ready = settled(&bus, gstreamer::MessageType::AsyncDone);
+            assert_eq!(
+                ready.type_(),
+                gstreamer::MessageType::AsyncDone,
+                "{ready:?}"
+            );
+            player.received(&ready);
+            let sought = settled(&bus, gstreamer::MessageType::AsyncDone);
+            assert_eq!(
+                sought.type_(),
+                gstreamer::MessageType::AsyncDone,
+                "{sought:?}"
+            );
+            // Nothing waits now: the position is the playbin's.
+            assert_eq!(player.imp().pending.get(), None);
+            assert_eq!(player.position_of(&recording), 1_200_000_000);
+            player.stop();
+            assert_eq!(player.recording(), None);
+        });
+    }
 }

@@ -640,8 +640,16 @@ fn refused() {
         let windows = own(&kept, true, true);
         windows.activate();
         until("the session started", || windows.list().len() == 1);
+        // The started session is written a write's pause later, in the
+        // refused file's place, so the test waits for that write: a look
+        // before it holds only while the main loop reaches the look within
+        // the pause, which a loaded machine does not (§5d rule 45). Every
+        // refused file is one no session reads, so a session read there is
+        // the one written, not the refused file.
+        until("the session written in the refused file's place", || {
+            read_state(&kept).is_some()
+        });
         assert_eq!(fingerprint(&aside), made, "the refused file is set aside");
-        assert_eq!(fingerprint(&file), None, "the refused file is not in place");
         assert!(drafts.join(ORPHAN_DRAFT).exists() && drafts.join("stray").exists());
         let offered = listed_recents(&windows);
         let [orphan] = offered.as_slice() else {
