@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A line for the journal: its [`Priority`], named as `sd-daemon(3)` names
-//! the prefixes a program writes before a line on its standard error. An
-//! error said with every cause under it is `atomos_error::said`'s, beneath
-//! this crate, which the CI's driver reaches without it (decision 0200).
+//! An entry for the journal: its [`Priority`], named as `sd-daemon(3)`
+//! names the prefixes a program writes before a line on its standard error,
+//! its catalogue's [`message`], its fields and its place. An error said
+//! with every cause under it is `atomos_error::said`'s, beneath this crate,
+//! which the CI's driver reaches without it (decision 0200).
 //!
 //! ## Why it is a crate of its own
 //!
-//! Each program inside an image writes its lines through one function of its
-//! own, `say(Priority, ...)` (§5d rule 27) -- `atomos-init` into the kernel's
-//! log, `atomos-keyring` and `atomos-dyndns` on their standard error, which
-//! journald reads -- and they share the priorities, which were digits written
-//! into each line by hand (§5d rule 28). It depends on nothing of this
-//! project but atomos-error, whose `said` a serving loop's failure is said
-//! by, and writes nothing itself but what a service tells systemd: [`notify`], of the same
-//! `sd-daemon(3)`.
-
+//! Every program inside an image says its entries through one function of
+//! its own, `say(Priority, ...)` (§5d rule 27), and that function says them
+//! through this crate (decision 0256): [`say`] and [`record`] for the
+//! process, a [`Journal`] where a program hands its journal through its
+//! code. An entry carries its priority, the caller's place, its
+//! [`message`] of the catalogue and fields of its own ([`entry`]); it goes
+//! to journald by its native protocol where the program's standard error is
+//! journald's stream, and as `<N>` text on standard error elsewhere -- a
+//! person's terminal, a test -- each line of the source held to a [`limit`].
+//! `atomos-init` alone writes the kernel's log, before journald runs. The
+//! crate depends on nothing of this project but atomos-error, whose `said` a
+//! serving loop's failure is said by; besides the entries it writes only
+//! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! A serving loop's failures to accept are said the same way in every
 //! program that serves a socket, and waited out the same way: [`accepting`].
@@ -31,9 +36,15 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod entry;
 pub mod file;
+pub mod limit;
+pub mod message;
 pub mod notify;
 pub mod reader;
+mod system;
+
+pub use system::{Journal, Process, System, keep_the_stream, record, say};
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`, and the name

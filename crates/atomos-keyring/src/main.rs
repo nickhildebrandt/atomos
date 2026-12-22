@@ -152,6 +152,9 @@ enum Failure {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
+    // Its unit hands its standard error to the console as well, which only
+    // the stream reaches (decision 0256).
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));

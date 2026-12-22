@@ -51,12 +51,18 @@ pub mod service;
 pub mod settings;
 pub mod trash;
 
-use std::io::Write;
-
 use atomos_journal::Priority;
 
 /// Says `text` to the journal at `priority`: the one place the portal
 /// writes a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let _ = writeln!(journal, "{priority}atomos-portal: {text}");
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-portal: {text}"),
+    ));
 }

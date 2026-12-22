@@ -248,10 +248,13 @@ atomos installs, and what it does with what it has to say:
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
 | Unbound | The journal | syslog: what it starts with, and what it refuses |
 | Kea | The journal | its standard output, which the journal takes: every lease, and the names its program gives them |
+| atomos's own programs: its services, the compositor, the desktop's apps | The journal | through `atomos-journal` ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)): journald's native protocol, each entry with its priority, the program's name, the place in the source that said it and, where it is one of the [catalogue's messages](#the-catalogue-of-messages), its `MESSAGE_ID`; at most 1,000 entries in 30 seconds from each line of the source, the rest counted and said as `entries-left-out` |
+| `atomos-keyring` | The journal, and the console | its standard error, as text with each line's priority, which journald takes as the line's level: its units hand it to the console as well, where a vault that does not open says why, and only the stream reaches the console |
 | `atomos-time` | The journal | its standard error, each line with its priority -- `<3>` an error, `<4>` a warning, `<6>` what it did: among them each step, raise or refusal of the steerer's, and each kind of request the server refused, at most once a minute with the count passed over -- which journald takes as the line's level ([time](time.md)) |
-| `atomos-keyring` | The journal, and the console | its standard error, each line with its priority — `<2>` the reason the machine stops, `<3>` an error, `<4>` a warning, `<6>` what it gave or kept — which journald takes as the line's level; the unit hands it to the console as well, where a vault that does not open says why |
-| `atomos-dyndns` | The journal | its standard error, each line with its priority — `<3>` an error, `<4>` a warning, `<6>` what it did — which journald takes as the line's level ([dyndns](dyndns.md)) |
 | `atomos-reflect` | The journal | its standard error, each line with its priority, which journald takes as the line's level: each pair it reflects as it starts, a network whose card is not there, a card changed, and at most every minute what it heard, sent, withheld and dropped over a budget ([reflect](reflect.md)) |
+| `atomos-update`, `atomos-pools`, `atomos-ingress`, `atomos-feeds`, `atomos-search-feed` | The journal | their standard error, as text with each line's priority: each ends when its work is done, and journald learns the unit of a line sent by its socket from the sender's `/proc`, which a process that ended no longer has; the stream's unit it knows as the stream is opened |
+| `atomos-init` | The kernel's log, which journald reads | `/dev/kmsg`, each line with its priority: it runs before journald |
+| A helper that confines itself (decision 0139) | The journal | its standard error, as text with each line's priority: its list of calls holds no socket's |
 | The kiosk's session | The journal | its unit's standard output and error |
 | `dpkg` | The journal, under the name `dpkg` | its status logger: each package as it is unpacked, configured or removed. Its own log file is named in Debian's `dpkg.cfg`, which `dpkg` reads after every file of ours, so `/var/log/dpkg.log` is a link to `/dev/null` |
 | `update-alternatives` | Nowhere | its log is a link to `/dev/null`; what changes is a package being configured, which `dpkg` says |
@@ -319,6 +322,26 @@ starts it — in a namespace of its own, with `/etc/systemd`, `/run` and
 later. Of a machine without a pool and of one with a pool it says nothing
 about the files; of a line it does not know, it names the file and the
 line. The `mechanism` stage runs it.
+
+## The catalogue of messages
+
+Every image carries `/usr/lib/systemd/catalog/atomos.catalog`, the
+catalogue of atomos's journal messages as systemd's message catalogue
+writes it: for each, its 128-bit identifier, a subject, what it means and
+what to do. `systemd-journal-catalog-update.service` compiles it with
+systemd's own at the first boot of an image, and `journalctl -x` then
+explains an entry of atomos's as it explains one of systemd's:
+
+```text
+journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
+```
+
+| Name | Identifier | Priority | Said by |
+| --- | --- | --- | --- |
+| `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
+
+The catalogue is written once, in `atomos_journal::message`; a test or a
+reader matches an entry by its identifier, never by its words.
 
 ## Pitfalls
 

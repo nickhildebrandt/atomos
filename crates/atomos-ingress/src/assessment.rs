@@ -37,7 +37,6 @@
 //! leaves to that version as an oracle (G1), not decided here.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 
@@ -230,7 +229,7 @@ pub fn run<K: Kernel>(
     words: &[String],
     context: &Context,
     (kernel, patience): (&mut K, Duration),
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let attachments = match asked(words) {
         Ok(attachments) => attachments,

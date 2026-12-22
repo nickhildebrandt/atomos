@@ -35,7 +35,6 @@
 //! come as often as anybody asks dconf to write, which the broker of
 //! roadmap M22.37 limits (decision 0227).
 
-use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -140,7 +139,7 @@ impl Portal {
     /// not change while it runs -- and the person's settings read now.
     /// Where the schemas cannot be read, which is said, the Settings portal
     /// is not served.
-    pub fn new(places: Places, journal: &mut dyn Write) -> Self {
+    pub fn new(places: Places, journal: &mut dyn atomos_journal::Journal) -> Self {
         let read = std::fs::read(&places.schemas)
             .map_err(|error| {
                 format!(
@@ -187,7 +186,7 @@ impl Portal {
     pub fn follow(
         &mut self,
         connection: &mut Connection,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         let notices = MatchRule::new()
             .kind(Kind::Signal)
@@ -214,7 +213,7 @@ impl Portal {
     fn resync(
         &mut self,
         connection: &mut Connection,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         self.writer = connection
             .name_owner(DCONF, PATIENCE)?
@@ -232,7 +231,7 @@ impl Portal {
     pub fn serve(
         &mut self,
         connection: &mut Connection,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         loop {
             // More came while a call of the portal's waited than the
@@ -270,7 +269,7 @@ impl Portal {
         &mut self,
         connection: &mut Connection,
         mut message: Message,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         match message.kind() {
             Kind::MethodCall => {
@@ -311,7 +310,7 @@ impl Portal {
     fn reread(
         &mut self,
         connection: &mut Connection,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         let Some((schemas, snapshot)) = &mut self.settings else {
             return Ok(());
@@ -332,7 +331,7 @@ impl Portal {
         &self,
         connection: &mut Connection,
         call: &mut Message,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Message, Error> {
         Ok(match self.answered(connection, call, journal)? {
             Answer::Return(body) => {
@@ -348,7 +347,7 @@ impl Portal {
         &self,
         connection: &mut Connection,
         call: &mut Message,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Answer, Error> {
         let snapshot = self.settings.as_ref().map(|(_, snapshot)| snapshot);
         let unserved = |interface: &str| {
@@ -433,7 +432,7 @@ impl Portal {
         connection: &mut Connection,
         call: &mut Message,
         descriptor: u32,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Answer {
         let fds = call.take_fds();
         let file = usize::try_from(descriptor)
@@ -513,7 +512,7 @@ fn taken(
     places: &Places,
     schemas: &[Schema],
     before: &mut Vec<String>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Snapshot {
     let mut now = Vec::new();
     let databases = match places.dconf.profile() {

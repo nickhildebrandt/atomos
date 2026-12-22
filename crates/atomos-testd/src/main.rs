@@ -353,15 +353,12 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
     }
 }
 
-/// A line on the daemon's standard error, after the prefix `sd-daemon(3)`
-/// names for its priority: what a server the prober runs itself as could not
+/// A line for the journal, through the process's journal (decision 0256):
+/// what a server the prober runs itself as could not
 /// accept, as [`atomos_journal::accepting`] says it.
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+#[track_caller]
 fn say(priority: atomos_journal::Priority, line: &str) {
-    eprintln!("{priority}{line}");
+    atomos_journal::say(priority, line);
 }
 
 /// What came of breaking or mending the claim `id`, answered on the

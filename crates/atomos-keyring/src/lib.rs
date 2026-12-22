@@ -51,14 +51,12 @@ pub mod sealed;
 pub mod secrets;
 pub mod watch;
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the keyring writes a line (§5d rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Says `text` to the journal at `priority`, through the process's
+/// journal (decision 0256), from the line that calls it: the one place the
+/// keyring writes a line (§5d rule 27).
+#[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("{priority}atomos-keyring: {text}");
+    atomos_journal::say(priority, &format!("atomos-keyring: {text}"));
 }
 
 /// [`say()`], the words written as `format!` takes them:
