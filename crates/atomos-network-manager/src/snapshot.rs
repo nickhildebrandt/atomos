@@ -63,9 +63,15 @@ pub struct Kept {
 /// Why a kept model is not taken up.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It is not a kept model's JSON.
-    #[error("it is no JSON of a kept model's form")]
-    Malformed(#[source] serde_json::Error),
+    /// It is not a kept model's JSON: where it breaks, never what serde
+    /// found there.
+    #[error("it is no JSON of a kept model's form, from line {line}, column {column}")]
+    Malformed {
+        /// The line, counted from 1.
+        line: usize,
+        /// The column, counted from 1.
+        column: usize,
+    },
     /// It was written by another version.
     #[error("it was written by {0}, not by this version")]
     Version(String),
@@ -108,7 +114,10 @@ impl Kept {
 ///
 /// [`Error::Malformed`], [`Error::Lineage`] and [`Error::Object`].
 pub fn read(input: &[u8]) -> Result<Kept, Error> {
-    let kept: Kept = serde_json::from_slice(input).map_err(Error::Malformed)?;
+    let kept: Kept = serde_json::from_slice(input).map_err(|error| Error::Malformed {
+        line: error.line(),
+        column: error.column(),
+    })?;
     if !is_lineage(&kept.model.lineage) {
         return Err(Error::Lineage(kept.model.lineage));
     }

@@ -30,6 +30,7 @@ use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{Kept, sealed};
 use atomos_network_manager::transaction::{Layers, Transactions};
+use atomos_network_manager::wifi::card::{self, Card as _};
 use atomos_network_plan::{BondMode, Family};
 use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
@@ -238,6 +239,84 @@ fn routes_and_rule_as_planned() {
     assert_eq!(rule["table"], "1001");
     assert_eq!(rule["suppress_prefixlen"], 0);
     assert_eq!(rule["protocol"], "167");
+}
+
+#[test]
+fn a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was() {
+    namespaced(
+        "a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was",
+        || {
+            ip(&[
+                "link", "add", "wl0", "type", "veth", "peer", "name", "wl0_peer",
+            ]);
+            ip(&["link", "set", "wl0", "up"]);
+            let mut card = card::Netlink::new("wl0").expect("a socket");
+            let hardware = card.hardware().expect("the card's addresses");
+            let link = links().remove("wl0").expect("the card");
+            assert_eq!(
+                u64::from(hardware.index),
+                link["ifindex"].as_u64().expect("an index")
+            );
+            // As `ip` says it: six bytes in hexadecimal, a colon between.
+            let said: Vec<u8> = link["address"]
+                .as_str()
+                .expect("an address")
+                .split(':')
+                .map(|byte| u8::from_str_radix(byte, 16).expect("a byte"))
+                .collect();
+            assert_eq!(hardware.address.map(Vec::from), Some(said));
+            // A pair of virtual wire has no maker's address.
+            assert_eq!(hardware.permanent, None);
+            assert!(hardware.up);
+            let wanted = [0x02, 0x11, 0x22, 0x33, 0x44, 0x55];
+            card.readdress(&hardware, wanted).expect("the address set");
+            let link = links().remove("wl0").expect("the card");
+            assert_eq!(link["address"], "02:11:22:33:44:55");
+            assert!(flagged(&link, "UP"), "{link}");
+            assert_eq!(card.hardware().expect("again").address, Some(wanted));
+            // An address no card takes -- a group address --: refused, and
+            // the card brought up again all the same.
+            let refused = card
+                .readdress(&hardware, [0x01, 0, 0x5e, 0, 0, 1])
+                .unwrap_err();
+            assert!(matches!(refused, card::Error::Netlink(_)), "{refused:?}");
+            let link = links().remove("wl0").expect("the card");
+            assert_eq!(link["address"], "02:11:22:33:44:55");
+            assert!(flagged(&link, "UP"), "{link}");
+            // No such card, and a link of no index: the kernel's answers.
+            let absent = card::Netlink::new("wl9")
+                .expect("a socket")
+                .hardware()
+                .unwrap_err();
+            assert_eq!(absent.to_string(), "there is no link named wl9");
+            let gone = card::Hardware {
+                index: 9999,
+                ..hardware
+            };
+            let refused = card.readdress(&gone, wanted).unwrap_err();
+            assert!(matches!(refused, card::Error::Netlink(_)), "{refused:?}");
+            // A card that is down -- its radio switched off -- is given its
+            // address and left down.
+            ip(&["link", "set", "wl0", "down"]);
+            let down = card.hardware().expect("the card's addresses");
+            assert!(!down.up);
+            let random = [0x06, 0x66, 0x77, 0x88, 0x99, 0xaa];
+            card.readdress(&down, random).expect("the address set");
+            let link = links().remove("wl0").expect("the card");
+            assert_eq!(link["address"], "06:66:77:88:99:aa");
+            assert!(!flagged(&link, "UP"), "{link}");
+            let refused = card
+                .readdress(
+                    &card::Hardware {
+                        index: 9999,
+                        ..down
+                    },
+                    random,
+                )
+                .unwrap_err();
+            assert!(matches!(refused, card::Error::Netlink(_)), "{refused:?}");
+        },
+    );
 }
 
 #[test]

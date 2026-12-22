@@ -108,7 +108,10 @@ atomos-search-feed = { path = "../crates/atomos-search-feed" }
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
 # (`read_control_messages`) and the model it keeps across a restart
-# (`read_model_snapshot`).
+# (`read_model_snapshot`); and Wi-Fi's: an access point's information
+# elements (`read_bss_ies`), wpa_supplicant's signals and their property
+# maps (`read_supplicant_properties`), the kernel's radio switches
+# (`read_rfkill_event`); a person's profile (`read_profile`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
@@ -1300,3 +1303,19 @@ path = "targets/read_administrator_list.rs"
 [[bin]]
 name = "read_early_key"
 path = "targets/read_early_key.rs"
+
+[[bin]]
+name = "read_bss_ies"
+path = "targets/read_bss_ies.rs"
+
+[[bin]]
+name = "read_supplicant_properties"
+path = "targets/read_supplicant_properties.rs"
+
+[[bin]]
+name = "read_rfkill_event"
+path = "targets/read_rfkill_event.rs"
+
+[[bin]]
+name = "read_profile"
+path = "targets/read_profile.rs"

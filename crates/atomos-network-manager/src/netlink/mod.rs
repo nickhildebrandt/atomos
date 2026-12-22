@@ -69,9 +69,10 @@ pub enum Error {
         source: io::Error,
     },
     /// An answer that is no netlink message, or one of the route family
-    /// that cannot be read.
+    /// that cannot be read. The decoder's error is not kept: its message
+    /// may quote the bytes it was handed (§6).
     #[error("the kernel's answer cannot be read as route netlink messages")]
-    Undecodable(#[source] netlink_packet_core::DecodeError),
+    Undecodable,
     /// A dump the kernel changed while it was read, again and again.
     #[error("the kernel changed its tables during every one of {0} dumps")]
     Interrupted(u32),
@@ -344,7 +345,7 @@ pub fn read(
     let mut rest = datagram;
     let mut outcome = None;
     while !rest.is_empty() {
-        let buffer = NetlinkBuffer::new_checked(rest).map_err(Error::Undecodable)?;
+        let buffer = NetlinkBuffer::new_checked(rest).map_err(|_| Error::Undecodable)?;
         let length = buffer.length() as usize;
         let ours = buffer.sequence_number() == sequence;
         let message = &rest[..length];
@@ -354,7 +355,7 @@ pub fn read(
             continue;
         }
         let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(message)
-            .map_err(Error::Undecodable)?;
+            .map_err(|_| Error::Undecodable)?;
         *interrupted |= message.header.flags & NLM_F_DUMP_INTR != 0;
         match message.payload {
             NetlinkPayload::InnerMessage(inner) => {
@@ -547,12 +548,12 @@ mod tests {
     #[test]
     fn a_datagram_that_is_no_message_is_undecodable() {
         let (outcome, _, _) = hear(&[1, 2, 3]);
-        assert!(matches!(outcome, Err(Error::Undecodable(_))));
+        assert!(matches!(outcome, Err(Error::Undecodable)));
         let mut cut = bytes(7, 0, link("lo"));
         // A length that says more than the datagram holds.
         cut[0] = 200;
         let (outcome, _, _) = hear(&cut);
-        assert!(matches!(outcome, Err(Error::Undecodable(_))));
+        assert!(matches!(outcome, Err(Error::Undecodable)));
     }
 
     #[test]
@@ -565,7 +566,7 @@ mod tests {
         let mut datagram = bytes(7, NLM_F_MULTIPART, link("eth0"));
         datagram.extend(&unknown);
         let (outcome, _, _) = hear(&datagram);
-        assert!(matches!(outcome, Err(Error::Undecodable(_))), "{outcome:?}");
+        assert!(matches!(outcome, Err(Error::Undecodable)), "{outcome:?}");
         assert_eq!(
             atomos_error::said(&outcome.expect_err("refused"))
                 .split(": ")

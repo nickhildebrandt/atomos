@@ -1,0 +1,22 @@
+{
+  "name": "Office tunnel",
+  "owner": "everyone",
+  "autoconnect": false,
+  "kind": {
+    "wireguard": {
+      "link": "wg-office",
+      "addresses": [
+        "10.8.0.2/32"
+      ],
+      "peer": {
+        "public": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "allowed": [
+          "10.8.0.0/24"
+        ],
+        "endpoint": "vpn.example.org:51820",
+        "keepalive": 25
+      },
+      "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    }
+  }
+}

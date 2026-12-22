@@ -275,9 +275,10 @@ pub const CLOCK_EXPOSURE: u32 = 32;
 
 /// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
 /// unit scores 9.6, root with everything root has; the drop-in brings it to
-/// 2.5 -- root still, as the bus policy it is addressed under asks, with the
-/// two network capabilities driving a radio needs (measurement 0064). 2.8
-/// leaves the room a systemd update moving a weight needs.
+/// 2.5 -- root still then, with the two network capabilities driving a radio
+/// needs (measurement 0064) -- and it runs as a user of its own since
+/// (decision 0243), which only lowers the score. 2.8 leaves the room a
+/// systemd update moving a weight needs.
 pub const SUPPLICANT_EXPOSURE: u32 = 28;
 
 /// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit

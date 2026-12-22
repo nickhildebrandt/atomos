@@ -1,0 +1,12 @@
+{
+  "name": "Dock",
+  "owner": {
+    "user": 1000
+  },
+  "autoconnect": true,
+  "kind": {
+    "wired": {
+      "card": "enp0s31f6"
+    }
+  }
+}

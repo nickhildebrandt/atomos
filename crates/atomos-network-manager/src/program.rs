@@ -427,7 +427,7 @@ impl Looping {
                 Self::told(*advanced, model, around, journal);
                 // An answer that could not be read refuses the look whole
                 // (decision 0121), each one counted.
-                let count = if matches!(error, Error::Undecodable(_)) {
+                let count = if matches!(error, Error::Undecodable) {
                     self.unreadable += 1;
                     format!(" (unreadable answers since the start: {})", self.unreadable)
                 } else {

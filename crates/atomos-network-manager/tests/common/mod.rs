@@ -2,7 +2,8 @@
 
 //! What the reconciler's tests share: a kernel of their own ([`Fake`]),
 //! deterministic, that holds what it is written and refuses what the
-//! kernel refuses, and the plan of a gateway ([`gateway`]).
+//! kernel refuses, and the plan of a gateway ([`gateway`]); and a
+//! `wpa_supplicant` of their own on a bus of their own ([`supplicant`]).
 //!
 //! The fake answers as the namespace tests (`tests/kernel.rs`) found the
 //! kernel to: a link of a name taken is refused (`EEXIST`), a card up is
@@ -16,6 +17,8 @@
     dead_code,
     reason = "each test target uses its own part of what is shared"
 )]
+
+pub(crate) mod supplicant;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -336,7 +339,7 @@ impl Kernel for Fake {
             return Err(Error::Socket(io::Error::from_raw_os_error(EIO)));
         }
         if self.undecodable {
-            return Err(Error::Undecodable("an attribute of no known kind".into()));
+            return Err(Error::Undecodable);
         }
         let mut observed = self.held.clone();
         observed.routes.extend(&self.ghosts);

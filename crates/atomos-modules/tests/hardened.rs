@@ -11,7 +11,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{Capability, Daemon, harden};
+use atomos_modules::systemd::{Capability, Daemon, harden, run_as};
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -520,6 +520,50 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         ),
     ] {
         let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+#[test]
+fn a_daemon_runs_as_its_user_with_the_capabilities_its_hardening_keeps() {
+    let mut image = common::image();
+    let networked = Daemon {
+        capabilities: &[
+            Capability::RawSocket,
+            Capability::ManageNetwork,
+            Capability::RawSocket,
+        ],
+        ..QUIET
+    };
+    run_as(&mut image, &networked, "quiet-daemon").expect("its user");
+    let written = String::from_utf8(
+        image
+            .read("/etc/systemd/system/quiet.service.d/91-atomos-user.conf")
+            .expect("the drop-in")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        written.ends_with(
+            "[Service]\nUser=quiet-daemon\nAmbientCapabilities=\n\
+             AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n"
+        ),
+        "{written}"
+    );
+    // A name no account takes, and a unit that is none.
+    for (user, daemon, why) in [
+        ("", QUIET, "is not an account's name"),
+        ("Quiet Daemon", QUIET, "is not an account's name"),
+        (
+            "quiet",
+            Daemon {
+                unit: "quiet",
+                ..QUIET
+            },
+            "not a service's name",
+        ),
+    ] {
+        let said = atomos_error::said(&run_as(&mut common::image(), &daemon, user).expect_err(why));
         assert!(said.contains(why), "{said}");
     }
 }

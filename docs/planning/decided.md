@@ -1347,6 +1347,26 @@ places and the journal's catalogue; extended acknowledgements, strict
 dumps and groups above 32, which wait for `atomos-syscall` (M4.77); and
 every row from M21.4 on.
 
+**Built (2026-12-21, `feat/wifi`):** Wi-Fi Personal within A-4, roadmap
+M21.12 -- [decision 0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md):
+`wpa_supplicant` over atomos-dbus, its signals, property maps and relayed
+elements read by one fuzzed reader each; WPA2 and WPA3 Personal, OWE, open
+and hidden networks, WEP, WPA1 and TKIP refused, SAE alone wherever it is
+in reach and H2E alone on the plan's networks; a wrong passphrase on 2.10
+told from a bad radio and tried again ever later, never dropped; a roam or
+a short disconnection that keeps the network; the address per network,
+every Personal network foreign, set on the card before each join, and a
+fresh random one between networks, so that no probe carries the card's own
+address or a network's (a card that refuses an address left unused); the
+radio switches read; `wpa_supplicant` as a user of its own. **Left:** the
+card's engine that hosts it (M21.6), rfkill applied by the reconciler, and
+the claims on `mac80211_hwsim` -- among them the wrong WPA3 password, whose
+signals are read from 2.10's source, not yet seen on a radio. And the first
+part of M21.31 -- [decision 0245](../decisions/0245-a-person-s-network-profiles.md):
+a person's profiles typed, `read_profile` fuzzed, secrets by owner, T0's
+admission, the directory; the desktop's Varlink interface, its
+authorisation and the secret-prompt protocol are left.
+
 ---
 
 ## Round 15 — answered 2026-10-25

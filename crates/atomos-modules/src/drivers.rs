@@ -43,7 +43,10 @@
 //!
 //! Installed, and nothing written beside it — but for `wifi`: the country
 //! its radio may transmit in, and the confinement of the supplicant it
-//! brings, which Debian starts as root with nothing taken from it. The
+//! brings, which Debian starts as root with nothing taken from it -- and
+//! which runs here as a user of its own, `atomos-wpa-supplicant`, keeping of
+//! root's power the two capabilities it drives the radio with (decision
+//! 0243, point 9). The
 //! kernel's own device matching loads the right driver when the hardware is
 //! there, and module loading is open (§12) — so there is no list of modules
 //! to load early. There used to be
@@ -58,10 +61,12 @@ use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{Hardware, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd;
 use crate::systemfile::{self, SystemFile};
@@ -114,6 +119,30 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     system_calls: &[],
     lifted: &[],
 };
+
+/// The user `wpa_supplicant` runs as (decision 0243, point 9): its own,
+/// not root.
+pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
+
+/// Where the system bus is told that the supplicant's user may hold its
+/// name.
+pub const SUPPLICANT_POLICY: &str = "/etc/dbus-1/system.d/atomos-wpa-supplicant.conf";
+
+/// The supplicant's user, and it alone besides root, holds
+/// `fi.w1.wpa_supplicant1`, and asks the bus for nothing else -- its
+/// answers and signals are the bus's to pass; who may call it stays
+/// Debian's policy's (`/usr/share/dbus-1/system.d/wpa_supplicant.conf`: root, which
+/// NetworkManager runs as, and `netdev`) while NetworkManager drives the
+/// radio, until the atomos Network Manager's group takes their place (M21.3).
+/// No document type: `dbus-daemon` reads none, and it would be a host's
+/// address in an image that never fetches it.
+const SUPPLICANT_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
+     <!-- Written by atomos: wpa_supplicant runs as a user of its own (decision 0243). -->\n\
+     <busconfig>\n  \
+     <policy user=\"atomos-wpa-supplicant\">\n    \
+     <allow own=\"fi.w1.wpa_supplicant1\"/>\n  \
+     </policy>\n\
+     </busconfig>\n";
 
 /// The name the bus starts the supplicant by, which its unit's `Alias=` gives
 /// it: NetworkManager asks for it there.
@@ -207,7 +236,21 @@ pub fn support(
     // facility took back: a service runs only through a module (Q-398).
     systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
     systemd::alias(build.image, SUPPLICANT.unit, SUPPLICANT_ON_THE_BUS)?;
-    systemd::harden(build.image, &SUPPLICANT)
+    systemd::harden(build.image, &SUPPLICANT)?;
+    // Its own user, given the name on the bus and the two capabilities its
+    // hardening keeps; its group stays Debian's `netdev`, its control
+    // sockets'.
+    account::install(build.image, &Account::service(SUPPLICANT_ACCOUNT))?;
+    systemd::run_as(build.image, &SUPPLICANT, SUPPLICANT_ACCOUNT)?;
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: SUPPLICANT_POLICY.to_owned(),
+            contents: SUPPLICANT_POLICY_TEXT.to_owned(),
+            because: "the supplicant's user holds its name on the system bus (decision 0243)"
+                .to_owned(),
+        },
+    )
 }
 
 /// Every package these categories need, each one once: their free parts
@@ -332,7 +375,7 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, systemd::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
     fn package_units(&self) -> &'static [&'static str] {
@@ -367,6 +410,11 @@ impl Module for Drivers {
         // machine without a wireless card is not rebuilt because its timezone
         // moved (§13).
         if categories.contains(&Hardware::Wifi) {
+            // The four account files it reads to choose the supplicant's
+            // ids and writes its lines into.
+            let step = account::DATABASES.iter().fold(step, |step, file| {
+                step.reads(Place::path(file)).writes(Place::path(file))
+            });
             return Ok(vec![
                 step.with("country", atomos_config::country::of(config).code),
             ]);

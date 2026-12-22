@@ -2076,8 +2076,10 @@ check_dependency_direction() {
         # and what it says to --version; nothing from the build side. And
         # the model's interface, org.atomos.NetworkManager, over atomos's
         # own Varlink (decision 0136), its caller named by atomos-peer
-        # (decision 0216).
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer"
+        # (decision 0216). And Wi-Fi (roadmap M21.12): wpa_supplicant over
+        # atomos's own D-Bus client (decision 0150), and a card's address on
+        # each network derived by the policy's HKDF.
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every

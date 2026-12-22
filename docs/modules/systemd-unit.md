@@ -103,7 +103,9 @@ by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) and
 [health](health.md) for the units their packages ship; `harden` by [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md), [ssh](ssh.md),
-[drivers](drivers.md) and [health](health.md) for the daemons Debian ships; `timer` by
+[drivers](drivers.md) and [health](health.md) for the daemons Debian ships; `run_as` by
+[drivers](drivers.md), for `wpa_supplicant`, which runs as a user of its own with
+the capabilities its hardening keeps handed to it (`AmbientCapabilities=`); `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, on its calendar, spread at random
 by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
