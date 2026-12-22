@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What cargo resolves: the features each build root turns on in each crate
+//! it builds, read from the file `cargo xtask features regenerate` writes
+//! (decision 0159's amendment of 2026-12-22, §13).
+//!
+//! Cargo unifies a crate's features across what one build links: a member
+//! that turns on `serde_json`'s `preserve_order` changes the `serde_json`
+//! every other crate of that build compiles, though no file beneath them
+//! changed. Which features a crate gets is cargo's resolution, per build
+//! root and not monotone in the roots, and a build script may run no
+//! program to ask it (§3). So the resolution is read where running cargo is
+//! the job -- the CI's driver, `cargo xtask features` -- and checked in,
+//! here: one row a crate and feature set per build root, and the hash of
+//! the lock and of every member's manifest it was read from. The `deps`
+//! stage reads it again and fails a commit whose file differs, byte for
+//! byte.
+//!
+//! A file written from another lock or another member's manifest -- an
+//! edit not yet regenerated -- is stale: an epoch then takes the hash of
+//! the lock and the manifests themselves, which any edit of them moves
+//! ([`crate::Epochs::instructions`] says so as a warning). Sound always,
+//! exact on every commit the gate admits.
+
+use std::path::{Path, PathBuf};
+
+use crate::lock::Error as Refused;
+use crate::{Error, START, field, read as bytes};
+
+/// The file, from the workspace's directory.
+pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
+
+/// The command that writes it.
+pub const REGENERATE: &str = "cargo xtask features regenerate";
+
+/// What a crate's row says when the build turns none of its features on.
+pub const NONE: &str = "-";
+
+/// The file, read.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Resolved {
+    /// The hash of the lock and of every member's manifest it was read
+    /// from ([`inputs`]).
+    pub inputs: u64,
+    /// Each build root by its name, in the file's order, with its rows: a
+    /// crate, as `name version`, and the features the root turns on in it,
+    /// comma-separated, or [`NONE`]. A crate built twice in one root -- for
+    /// the target and for a build script -- has a row each way it is built.
+    pub roots: Vec<(String, Vec<(String, String)>)>,
+}
+
+/// The file's text read.
+///
+/// # Errors
+///
+/// [`crate::lock::Error`] for a line of neither form, an inputs line that is no
+/// sixteen hexadecimal digits, a second one or none, an empty field or one
+/// with a control character, and a root whose rows are not all together.
+pub fn read(text: &str) -> Result<Resolved, Refused> {
+    let mut resolved = Resolved::default();
+    let mut inputs = None;
+    for (at, line) in text.lines().enumerate() {
+        let refused = |form| Refused {
+            line: at + 1,
+            text: line.to_owned(),
+            form,
+        };
+        if line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        match fields.as_slice() {
+            ["inputs", hexadecimal] => {
+                if inputs.is_some() {
+                    return Err(refused("a second inputs line"));
+                }
+                let digits = hexadecimal.len() == 16
+                    && hexadecimal
+                        .bytes()
+                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+                let Some(number) = digits
+                    .then(|| u64::from_str_radix(hexadecimal, 16).ok())
+                    .flatten()
+                else {
+                    return Err(refused(
+                        "an inputs line that is no sixteen lowercase hexadecimal digits",
+                    ));
+                };
+                inputs = Some(number);
+            }
+            [root, package, features] => {
+                if [root, package, features]
+                    .iter()
+                    .any(|field| field.is_empty())
+                {
+                    return Err(refused("a row with an empty field"));
+                }
+                if [root, package, features]
+                    .iter()
+                    .any(|field| field.contains(char::is_control))
+                {
+                    return Err(refused("a row with a control character"));
+                }
+                let row = ((*package).to_owned(), (*features).to_owned());
+                let known = resolved.roots.iter().position(|(known, _)| known == root);
+                match known {
+                    Some(at) if at + 1 == resolved.roots.len() => resolved.roots[at].1.push(row),
+                    Some(_) => return Err(refused("a root whose rows are not all together")),
+                    None => resolved.roots.push(((*root).to_owned(), vec![row])),
+                }
+            }
+            _ => {
+                return Err(refused(
+                    "a line that is neither the inputs nor a root's row of three fields",
+                ));
+            }
+        }
+    }
+    let Some(inputs) = inputs else {
+        return Err(Refused {
+            line: text.lines().count() + 1,
+            text: String::new(),
+            form: "a file without its inputs line",
+        });
+    };
+    resolved.inputs = inputs;
+    Ok(resolved)
+}
+
+/// The hash of what cargo resolves from, in the workspace at `root` whose
+/// members are `members`: the workspace's manifest, the lock and each
+/// member's manifest, by their paths from `root` in their bytes' order,
+/// each path and its bytes a [`field`], from [`START`]. The driver's
+/// generator hashes the same files the same way, from cargo's list of the
+/// members.
+///
+/// # Errors
+///
+/// [`Error::Unread`].
+pub fn inputs(root: &Path, members: &[PathBuf]) -> Result<u64, Error> {
+    let mut named: Vec<PathBuf> = vec!["Cargo.toml".into(), "Cargo.lock".into()];
+    named.extend(members.iter().map(|member| member.join("Cargo.toml")));
+    named.sort_by(|one, other| {
+        one.as_os_str()
+            .as_encoded_bytes()
+            .cmp(other.as_os_str().as_encoded_bytes())
+    });
+    named.dedup();
+    let mut carried = START;
+    for name in named {
+        carried = field(name.as_os_str().as_encoded_bytes(), carried);
+        carried = field(&bytes(&root.join(&name))?, carried);
+    }
+    Ok(carried)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+    use std::path::PathBuf;
+
+    use proptest::prelude::{prop, prop_assert_eq, proptest};
+
+    use super::{Resolved, inputs, read};
+    use crate::lock::Error as Refused;
+    use crate::{START, field};
+
+    #[test]
+    fn a_file_is_its_inputs_and_each_root_s_rows_in_order() {
+        // Technique: example-based; oracle: the format the driver's
+        // generator writes -- comments, one inputs line, three fields a row.
+        let read = read(
+            "# what cargo resolves\ninputs\t00000000000000ff\n\
+             workspace\tserde_json 1.0.140\tdefault,std\n\
+             workspace\titoa 1.0.15\t-\n\
+             atomos-cli\tserde_json 1.0.140\tstd\n",
+        )
+        .expect("read");
+        assert_eq!(
+            read,
+            Resolved {
+                inputs: 0xff,
+                roots: vec![
+                    (
+                        "workspace".to_owned(),
+                        vec![
+                            ("serde_json 1.0.140".to_owned(), "default,std".to_owned()),
+                            ("itoa 1.0.15".to_owned(), "-".to_owned()),
+                        ]
+                    ),
+                    (
+                        "atomos-cli".to_owned(),
+                        vec![("serde_json 1.0.140".to_owned(), "std".to_owned())]
+                    ),
+                ],
+            }
+        );
+    }
+
+    #[test]
+    fn what_the_file_cannot_mean_is_refused_by_its_line() {
+        // Technique: error guessing, one case a refusal; oracle: the line
+        // and the form said.
+        let row = "workspace\ta 1.0.0\t-";
+        let inputs = "inputs\t0000000000000001";
+        for (text, line, form) in [
+            (format!("{inputs}\n{inputs}\n"), 2, "a second inputs line"),
+            (
+                "inputs\t00000000000000FF\n".to_owned(),
+                1,
+                "an inputs line that is no sixteen lowercase hexadecimal digits",
+            ),
+            (
+                "inputs\t+0000000000000ff\n".to_owned(),
+                1,
+                "an inputs line that is no sixteen lowercase hexadecimal digits",
+            ),
+            (
+                format!("{inputs}\nworkspace\t\t-\n"),
+                2,
+                "a row with an empty field",
+            ),
+            (
+                format!("{inputs}\nworkspace\ta 1.0.0\t-\r"),
+                2,
+                "a row with a control character",
+            ),
+            (
+                format!("{inputs}\n{row}\natomos-cli\ta 1.0.0\t-\n{row}\n"),
+                4,
+                "a root whose rows are not all together",
+            ),
+            (
+                format!("{inputs}\n\n"),
+                2,
+                "a line that is neither the inputs nor a root's row of three fields",
+            ),
+            (format!("{row}\n"), 2, "a file without its inputs line"),
+        ] {
+            assert_eq!(
+                read(&text),
+                Err(Refused {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_inputs_are_the_manifests_and_the_lock_each_path_and_bytes_framed() {
+        // Technique: known answer; oracle: the framing as specified --
+        // paths in their bytes' order, a member named twice hashed once.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-epoch-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        std::fs::create_dir_all(root.join("crates/a")).expect("made");
+        for (name, text) in [
+            ("Cargo.toml", "w"),
+            ("Cargo.lock", "l"),
+            ("crates/a/Cargo.toml", "a"),
+        ] {
+            std::fs::write(root.join(name), text).expect("written");
+        }
+        let mut expected = START;
+        for (name, text) in [
+            ("Cargo.lock", "l"),
+            ("Cargo.toml", "w"),
+            ("crates/a/Cargo.toml", "a"),
+        ] {
+            expected = field(text.as_bytes(), field(name.as_bytes(), expected));
+        }
+        let members = [PathBuf::from("crates/a"), PathBuf::from("crates/a")];
+        assert_eq!(inputs(root, &members).expect("hashed"), expected);
+        let missing = inputs(root, &[PathBuf::from("crates/gone")]).expect_err("no manifest");
+        assert!(
+            atomos_error::said(&missing).ends_with(
+                "crates/gone/Cargo.toml cannot be read: No such file or directory (os error 2)"
+            ),
+            "{}",
+            atomos_error::said(&missing)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn rows_written_as_the_generator_writes_them_read_back(
+            inputs in prop::num::u64::ANY,
+            roots in prop::collection::vec(
+                prop::collection::vec(("[a-z_-]{1,8} [0-9]\\.[0-9]", "-|[a-z_,]{1,12}"), 1..6),
+                0..4,
+            ),
+        ) {
+            let roots: Vec<(String, Vec<(String, String)>)> = roots
+                .into_iter()
+                .enumerate()
+                .map(|(at, rows)| (format!("root-{at}"), rows))
+                .collect();
+            let mut text = format!("# generated\ninputs\t{inputs:016x}\n");
+            for (root, rows) in &roots {
+                for (package, features) in rows {
+                    let _ = writeln!(text, "{root}\t{package}\t{features}");
+                }
+            }
+            prop_assert_eq!(read(&text), Ok(Resolved { inputs, roots }));
+        }
+    }
+}

@@ -48,13 +48,6 @@ impl<'a> Daemon<'a> {
         }
     }
 
-    /// A name for it, short and the same for the same daemon: what a test
-    /// image made with it is kept in the cache under, beside the image's own
-    /// digest.
-    pub(crate) fn named(self) -> String {
-        hex::encode(&atomos_engine::keys::digest(self.program)[..8])
-    }
-
     /// Whether the image's tests place files: an image made with them is the
     /// run's own, and never kept.
     pub(crate) fn places_files(self) -> bool {
@@ -353,9 +346,12 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_is_named_by_its_program_and_says_whether_its_image_s_tests_place_files() {
-        // The cache's name of a test image: the daemon's digest; and whether
-        // the image's tests place files, which keeps it out of the cache.
+    fn a_daemon_says_whether_its_image_s_tests_place_files_and_is_laid_with_them() {
+        // Technique: equivalence partitions (no files, files); oracle:
+        // roadmap M3.151 -- an image whose tests place files is never kept
+        // (the cache's name of one that is kept is the engine's,
+        // `atomos_engine::store::test_image_name`), and the layer takes the
+        // daemon's program and each file at its path and mode.
         let laid = [Laid {
             claim: "tests:own".to_owned(),
             to: "/srv/a".to_owned(),
@@ -365,10 +361,6 @@ mod tests {
             content: b"x".to_vec(),
         }];
         let alone = Daemon::of(b"the daemon", &[]);
-        assert_eq!(
-            alone.named(),
-            hex::encode(&atomos_engine::keys::digest(b"the daemon")[..8])
-        );
         assert!(!alone.places_files());
         let placing = alone.with(&laid);
         assert!(placing.places_files());

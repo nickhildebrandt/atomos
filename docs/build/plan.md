@@ -134,6 +134,10 @@ order a map iterated.
 Every part is length-prefixed, both here and in a step's own rendering, so that
 two different sets of parts can never produce the same stream of bytes. Without
 it, `to=/a` plus `mode=0777` and a single `to=/a\nmode=0777` would hash alike.
+The parts are the fields of one framed digest under the domain `atomos step`
+(`atomos_cryptography::digest::Framed`, the one way every name in the cache is
+made), so that a step's key never equals a name of another kind made of the
+same bytes.
 
 ### The epoch is per module, not per release
 

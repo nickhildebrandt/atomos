@@ -1,0 +1,3 @@
+inputs	0000000000000001
+workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,std
+workspace-tests	linux-raw-sys 0.12.1	auxvec,elf

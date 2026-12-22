@@ -53,10 +53,6 @@ const CONNECT: Duration = Duration::from_secs(30);
 /// megabytes compressed, its tracker's export a hundred unpacked.
 const ARRIVE: Duration = Duration::from_mins(15);
 
-/// The form of NVD's assessments as they are kept reduced: a part of their
-/// key, so that a later form is kept beside, never read as this one.
-const REDUCED: u32 = 1;
-
 /// How many of NVD's years are fetched at once.
 const AT_ONCE: usize = 4;
 
@@ -738,20 +734,25 @@ fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
 
 /// The key `feed` is remembered under as the last fetch kept it.
 fn latest_key(feed: &Feed) -> String {
-    sha256(format!("atomos scan: the latest of {feed}").as_bytes())
+    named("atomos scan latest", &[feed.to_string().as_bytes()])
 }
 
 /// The key what this machine knows of `feed`'s document of digest `sha256`
 /// is kept under ([`Known`]).
 fn known_key(feed: &str, sha256: &str) -> String {
-    self::sha256(format!("atomos scan: what is known of {feed} as {sha256}").as_bytes())
+    named("atomos scan known", &[feed.as_bytes(), sha256.as_bytes()])
 }
 
 /// The key NVD's assessments of the feed of digest `sha256` are kept under,
-/// reduced: the digest of what they are, in the form this version keeps.
+/// reduced: the digest of what they are, and of the code that reduced them
+/// (the epoch `REDUCED` its build script derives) -- so that a form another
+/// version keeps is kept beside, never read as this one.
 #[must_use]
 pub fn reduced(sha256: &str) -> String {
-    self::sha256(format!("atomos scan: NVD's assessments of {sha256}, form {REDUCED}").as_bytes())
+    named(
+        "atomos scan reduced",
+        &[&crate::epoch::REDUCED.to_le_bytes(), sha256.as_bytes()],
+    )
 }
 
 /// Every entry of a scan's store the feeds `pinned` are kept under --
@@ -774,15 +775,16 @@ pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::u
         .collect()
 }
 
-/// The SHA-256 of `bytes`, in lowercase hexadecimal.
-fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+/// A key in the scan's store: the framed digest of what kind of key it is
+/// and the fields it is made of, in lowercase hexadecimal.
+fn named(domain: &str, fields: &[&[u8]]) -> String {
+    hex::encode(atomos_cryptography::digest::framed(domain, fields))
 }
 
 #[cfg(test)]
 mod tests {
     use super::arrival::Unreceived;
-    use super::{Error, Keeper, joined, known_key, reduced, references, sha256};
+    use super::{Error, Keeper, joined, known_key, latest_key, named, reduced, references};
     use crate::feeds::{Addresses, Feed, Kept};
 
     #[test]
@@ -855,10 +857,33 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_is_lowercase_hexadecimal() {
+    fn a_key_is_the_framed_digest_of_its_kind_and_fields_in_lowercase_hexadecimal() {
+        // Technique: known answer; oracle: the framed digest as
+        // atomos-cryptography specifies it, written as lowercase hex.
         assert_eq!(
-            sha256(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            named("atomos scan latest", &[b"kev"]),
+            hex::encode(atomos_cryptography::digest::framed(
+                "atomos scan latest",
+                &[b"kev"]
+            ))
         );
+        assert!(
+            named("", &[])
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        );
+        // Each kind of key under its own domain: what is known of a feed is
+        // never the key of what it reduces to, nor of the latest of one.
+        let (feed, digest) = ("nvd-2024", "ab");
+        let keys = [
+            known_key(feed, digest),
+            reduced(digest),
+            latest_key(&crate::feeds::Feed::Kev),
+        ];
+        assert_ne!(keys[0], keys[1]);
+        assert_ne!(keys[1], keys[2]);
+        // A field's bytes moved into its neighbour are another key, as the
+        // formatted string the key was once could not tell.
+        assert_ne!(known_key("nvd-2024a", "b"), known_key("nvd-2024", "ab"));
     }
 }
