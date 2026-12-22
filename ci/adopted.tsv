@@ -9,7 +9,7 @@
 # SHA-256 of each upstream file the code follows, at the version followed;
 # the crate's ATTRIBUTION.md names the same files, each with the atomos file
 # that follows it.
-crates/atomos-syscall	rustix	1.1.6	1.1.6	e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa
+crates/atomos-syscall	rustix	1.1.6	1.1.7	78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51
 crates/atomos-multiprecision	gmp-mpfr-sys	1.6.8	1.7.1	7db155b537cb791b133341f99f68371d86ee7fa4c79aacfbc376d72d23c70531
 crates/atomos-multiprecision	rug	1.28.1	1.30.0	07a8857882aec59d27254b02481c709327c13de6fad1da60bfc4f9783eaaa61e
 crates/atomos-event-loop	calloop	0.14.5	0.14.5	43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e

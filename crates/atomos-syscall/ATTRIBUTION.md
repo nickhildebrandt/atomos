@@ -10,7 +10,34 @@ is named here as the origin only; the code is atomos's own, held to atomos's
 whole standard, and compatible with nothing upstream. Upstream is watched:
 `ci/adopted.py` fails the `deps` stage where a newer rustix release changes a
 file named below, or where an advisory names the version followed
-(`ci/adopted.tsv`).
+(`ci/adopted.tsv`). The code follows rustix 1.1.7, read on 2026-12-22 (see
+[Releases read](#releases-read)).
+
+## Releases read
+
+**1.1.7** changes 15 of the files named below; none changes what this crate
+took, so nothing was taken over:
+
+- `MaybeUninit::uninit` made `zeroed` for `stat`, `statfs`, `statvfs` and
+  `statx` (`src/backend/libc/fs/syscalls.rs`): this crate's `raw::fs` zeroes
+  every buffer the kernel writes already (`raw::zeroed`, SC-4).
+- `f_favail` read from `f_ffree` in the `statvfs` conversion: this crate's
+  `StatVfs` keeps the four room counts alone (`fs::status`), each read from
+  its own field, and no file count.
+- A Unix socket's path that fills all of `sun_path`
+  (`src/backend/libc/net/read_sockaddr.rs`): this crate decodes no Unix
+  address the kernel writes; `SocketAddrUnix` is only made, never read back.
+- `clock_getres`'s failure checked (`src/backend/libc/time/syscalls.rs`) and
+  `futex`'s `val2` passed as a number on 32-bit targets
+  (`src/backend/libc/thread/syscalls.rs`): this crate calls neither.
+- `Errno::try_from_raw_os_error` (`src/backend/libc/io/errno.rs`): a new
+  constructor; atomos makes an `Errno` only from what the C library set.
+- `target_os = "linux"` made `linux_kernel` for pidfd and `waitid`
+  (`src/process/wait.rs`, `src/process/pidfd.rs`,
+  `src/backend/libc/process/syscalls.rs`), and Redox, Apple, AIX, Fuchsia,
+  musl and s390x conditions (`conv.rs`, `fs/types.rs`, `io/syscalls.rs`,
+  `src/fs/at.rs`, `src/io/read_write.rs`, `src/termios/types.rs`,
+  `src/time/clock.rs`): this crate is built for Linux with glibc alone.
 
 ## Licence
 
