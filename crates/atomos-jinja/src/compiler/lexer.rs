@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `compiler::lexer` by Armin Ronacher, under the Apache
+// License 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's delimiters alone,
+// and a string literal's escapes read as Python reads them.
 
 //! The lexer: a template's source to tokens, the text between tags as it is
 //! and the inside of `{{ }}` and `{% %}` as names, literals and operators.

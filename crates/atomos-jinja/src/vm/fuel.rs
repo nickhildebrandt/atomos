@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `vm::fuel` by Armin Ronacher, under the Apache
+// License 2.0 (ATTRIBUTION.md); changed for atomos: the counter the thread's
+// while a render runs, so that work inside a value pays as an instruction does.
 
 //! Fuel: what bounds a render's work. One unit an instruction, one for each 64
 //! bytes of text written, made or read at once, and one for each item a list,

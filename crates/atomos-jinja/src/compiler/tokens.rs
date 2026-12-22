@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `compiler::tokens` by Armin Ronacher, under the
+// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: its items visible to
+// the crate alone.
 
 //! The tokens the lexer gives and the parser reads, and the span that says
 //! where in the source each was: a line and a column at either end, and the
