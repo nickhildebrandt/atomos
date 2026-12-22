@@ -342,14 +342,18 @@ impl Waiting for Kernel {
 
 /// Says `text` to `journal` at `priority`: the one place the program writes
 /// a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl Display) {
+#[track_caller]
+pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl Display) {
     // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-power: {text}");
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-power: {text}"),
+    ));
 }
 
 /// The profile kept at `file`; none where none is, or what is there names
 /// none, said.
-fn remembered(file: &Path, journal: &mut dyn Write) -> Option<Profile> {
+fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Profile> {
     match std::fs::read_to_string(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => {
@@ -395,7 +399,7 @@ fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
 }
 
 /// The supply `sysfs` says, every supply passed over said.
-fn supplied(sysfs: &Path, journal: &mut dyn Write) -> Supply {
+fn supplied(sysfs: &Path, journal: &mut dyn atomos_journal::Journal) -> Supply {
     let (sources, unread) = supply::listed(sysfs);
     for unread in unread {
         say(journal, Priority::Warning, said(&unread));
@@ -443,7 +447,7 @@ impl Platform {
 }
 
 /// The machine under `places.sysfs` found and said.
-fn found(places: &Places, journal: &mut dyn Write) -> Machine {
+fn found(places: &Places, journal: &mut dyn atomos_journal::Journal) -> Machine {
     let machine = Machine::found(&places.sysfs);
     let offered = row::offered(&machine);
     say(
@@ -476,7 +480,7 @@ fn found(places: &Places, journal: &mut dyn Write) -> Machine {
 }
 
 /// The low battery's hold, placed or ended, said.
-fn turned(turn: Turn, supply: Supply, journal: &mut dyn Write) {
+fn turned(turn: Turn, supply: Supply, journal: &mut dyn atomos_journal::Journal) {
     match turn {
         Turn::Placed => say(
             journal,
@@ -586,7 +590,7 @@ struct Service<'a> {
 impl<'a> Service<'a> {
     /// The service of the machine under `places`, its kept profile's row
     /// written where it acts.
-    fn started(places: &'a Places, pace: Pace, journal: &mut dyn Write) -> Self {
+    fn started(places: &'a Places, pace: Pace, journal: &mut dyn atomos_journal::Journal) -> Self {
         let machine = found(places, journal);
         let own = row::own(&places.sysfs, &machine);
         let platform = Platform::opened(&places.sysfs, &machine);
@@ -646,7 +650,7 @@ impl<'a> Service<'a> {
 
     /// The supplies read again, where the kernel announced a change or
     /// the look on battery is due.
-    fn looked(&mut self, announced: bool, journal: &mut dyn Write) {
+    fn looked(&mut self, announced: bool, journal: &mut dyn atomos_journal::Journal) {
         let now = moment();
         let due = self.policy.supply().on_battery() && now.boot >= self.look;
         let woke = now.asleep() >= self.asleep.saturating_add(critical::SLEEP);
@@ -666,7 +670,7 @@ impl<'a> Service<'a> {
     /// hold or the pause after an answer is over, the machine powered off
     /// -- said before, once a hold -- and the manager's answer said where
     /// it is another than the last.
-    fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn Write) {
+    fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn atomos_journal::Journal) {
         let turn = self.critical.read(supply, now);
         if let Some((priority, text)) = told(turn, supply, self.critical.hold()) {
             self.answered = None;
@@ -708,7 +712,7 @@ impl<'a> Service<'a> {
     /// by other hands than the service's to a choice that stands for
     /// another profile, that profile chosen, every hold ended and told
     /// through `server`.
-    fn followed(&mut self, server: &mut Server, journal: &mut dyn Write) {
+    fn followed(&mut self, server: &mut Server, journal: &mut dyn atomos_journal::Journal) {
         let Some(choice) = self.platform.as_mut().and_then(Platform::changed) else {
             return;
         };
@@ -752,7 +756,7 @@ impl<'a> Service<'a> {
     /// acts and the row differs from the one in force, the machine's own
     /// settings written back where it no longer acts, and either written
     /// again where a setting did not read back and the wait is over.
-    fn enforce(&mut self, journal: &mut dyn Write) {
+    fn enforce(&mut self, journal: &mut dyn atomos_journal::Journal) {
         let chosen = self.policy.chosen();
         if std::mem::take(&mut self.chose) && self.kept != Some(chosen) {
             self.kept = Some(chosen);
@@ -797,7 +801,7 @@ impl<'a> Service<'a> {
     /// `row` written and said -- written again, said only where other
     /// settings than the last time did not read back -- and the next write
     /// again set where one did not.
-    fn write(&mut self, row: Vec<Setting>, what: &str, journal: &mut dyn Write) {
+    fn write(&mut self, row: Vec<Setting>, what: &str, journal: &mut dyn atomos_journal::Journal) {
         let applied = row::apply(&self.places.sysfs, &row);
         // The service's own write is no switch of the firmware's.
         if let Some(platform) = &mut self.platform {
@@ -872,7 +876,7 @@ pub fn serve(
     places: &Places,
     supervisor: &mut dyn Supervisor,
     waiting: Result<impl Waiting, Error>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     pace: Pace,
 ) -> u8 {
     // The boot's row first: a machine whose service cannot go on keeps it.

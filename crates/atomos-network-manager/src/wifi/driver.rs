@@ -38,7 +38,7 @@
 //! and hands its facts to -- is roadmap M21.6's; this is what it runs for a
 //! card.
 
-use std::io::{self, Write};
+use std::io;
 use std::time::Duration;
 
 use atomos_cryptography::derive::Underived;
@@ -141,7 +141,7 @@ impl Driver {
         card: &str,
         hardware: Box<dyn Card>,
         secret: Bytes,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Self, Error> {
         let mut driver = Self {
             supplicant,
@@ -197,7 +197,7 @@ impl Driver {
     pub fn join(
         &mut self,
         profile: Option<Profile>,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Vec<Report>, Error> {
         self.usable()?;
         let now = self.now()?;
@@ -214,7 +214,7 @@ impl Driver {
     pub fn given(
         &mut self,
         passphrase: Passphrase,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Vec<Report>, Error> {
         self.usable()?;
         let now = self.now()?;
@@ -237,7 +237,7 @@ impl Driver {
     pub fn step(
         &mut self,
         within: Duration,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Vec<Report>, Error> {
         self.usable()?;
         let now = self.now()?;
@@ -384,7 +384,11 @@ impl Driver {
     /// fresh random one always --, the station told where its link went
     /// down and up for it, and the address recorded as held. A card that
     /// refuses it twice is left unused, said to `journal`.
-    fn readdress(&mut self, address: Address, journal: &mut dyn Write) -> Result<(), Error> {
+    fn readdress(
+        &mut self,
+        address: Address,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
         let hardware = self.hardware.hardware()?;
         let wanted = match &address {
             Address::Random => address::random()?,
@@ -439,7 +443,7 @@ impl Driver {
     fn made(
         &mut self,
         (commands, reports): (Vec<Command>, Vec<Report>),
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Vec<Report>, Error> {
         let Some(interface) = self.interface.clone() else {
             return Ok(reports);

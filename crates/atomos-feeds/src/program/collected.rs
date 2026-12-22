@@ -6,7 +6,6 @@
 //! feed's are, and kept as its zone and its firewall's list.
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::net::IpAddr;
 
 use super::{Asking, Context, Failure, NAMED, Outcome, Priority, about, believed_list, needs, say};
@@ -28,7 +27,7 @@ pub(super) fn collected(
     needed: &[Needed],
     before: Option<&Kept>,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Outcome, Failure> {
     let located = settings.collection.as_ref().ok_or(Failure::Unlocated)?;
     let credentials =
@@ -105,7 +104,7 @@ pub(super) fn collected(
 /// a value no feed may list, an object STIX does not allow -- at `warning`;
 /// those it is right not to take -- no indicator, revoked, not valid yet or
 /// no more -- at `info`.
-fn passed_over(feed: Feed, objects: &[PassedOver], journal: &mut dyn Write) {
+fn passed_over(feed: Feed, objects: &[PassedOver], journal: &mut dyn atomos_journal::Journal) {
     for why in Why::ALL {
         let ids: Vec<&str> = objects
             .iter()
@@ -168,7 +167,7 @@ fn indicated(
     feed: Feed,
     taken: &[stix::Indicator],
     asked: &Asking<'_>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Version, Failure> {
     let now = asked.context.now;
     // Each entry once, with when it ends: the latest of the indicators

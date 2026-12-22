@@ -21,7 +21,6 @@
 //!   (SC-1). They end with the service.
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -67,7 +66,12 @@ pub const MOST_PER_USER: usize = 4;
 /// `text` said on `journal` at `priority`, as every line of the service's:
 /// on one line, whatever a device or an app put into it -- a control
 /// character, a line's end among them, written as a space.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
     let text: String = text
         .to_string()
         .chars()
@@ -79,7 +83,10 @@ pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Dis
             }
         })
         .collect();
-    let _ = writeln!(journal, "{priority}atomos-scand: {text}");
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-scand: {text}"),
+    ));
 }
 
 /// systemd's socket, as the service is handed it: a Unix socket, or an
@@ -113,7 +120,7 @@ pub enum Ended {
 /// exit status.
 pub fn ended(
     ended: &Result<Ended, atomos_syscall_process::Errno>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     systemd: &mut dyn Supervisor,
 ) -> u8 {
     match ended {

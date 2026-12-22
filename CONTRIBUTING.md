@@ -1058,7 +1058,7 @@ can test.
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
@@ -2676,7 +2676,12 @@ grammars: for the Wayland scanner, review: until M22.74
     `pub(crate) use` and imported by its path, as any item is. An
     `unreachable!` says in its message why the code cannot get there.
 27. **A program inside an image writes a journal line through one function**,
-    `say(Priority, …)`, with the priority named, and nowhere else.
+    `say(Priority, …)`, with the priority named, and nowhere else -- its
+    own, `#[track_caller]`, over `atomos_journal::say` or a
+    `&mut dyn atomos_journal::Journal` it hands through its code, so that
+    every entry reaches journald with its fields and its caller's place, and
+    an entry that matters is an instance of the catalogue's message
+    ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).
 28. **A helper two modules need is written once**, in the lowest crate both may
     depend on. Where §5 leaves no crate both may reach, a widely used crate
     that does exactly that (§4, `hex`) is taken; where none does, a leaf
@@ -2694,8 +2699,8 @@ or `Result<…, &str>` in non-test library code against
 `ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
 message prints what it returns as `source()`, and §5d rule 27 and §5d
 rule 28 a journal priority written as the digits `<N>` at the
-start of a string, an `eprint!` of a program that writes the journal on its
-standard error outside its `say` (rule 27), bytes written as hexadecimal by
+start of a string, an `eprint!` of the keyring, `atomos-dyndns` or the
+login daemon outside its `say` (rule 27), bytes written as hexadecimal by
 hand -- a format of one byte as two digits and nothing else, a table of the
 sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
 28); §5d rule 23 fails an `allow` or an `expect` without its reason -- an
@@ -3798,8 +3803,9 @@ output -- a channel handed to a child, a descriptor duplicated -- says why
 in an `expect` on its item. An app of the atomos
 Desktop is a program inside an image too, started by the session rather
 than run by a person at a terminal: it says its journal line through
-`atomos-desktop-kit`'s `journal::say` (§5d rule 27), the one file of the
-desktop's that writes to standard error, and answers on its command line
+`atomos-desktop-kit`'s `journal::say` (§5d rule 27), over atomos-journal's
+journal of the process, whose one file writes text on standard error where
+no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
 
@@ -4385,6 +4391,11 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   running shell by the manager's `StartTransientUnit`, is asked by `busctl`,
   which speaks only to a bus: over the person's bus at its socket,
   `$XDG_RUNTIME_DIR/bus`, the CI's own call and never a test's.
+  The same environment names no journal's stream (`JOURNAL_STREAM`
+  empty, `atomos_ci::task::NO_JOURNAL_STREAM`): a program of atomos's
+  under test says its entries as text on standard error, where the test
+  and the run's log read them, and never by journald's socket, whatever
+  the shell's standard error is (decision 0256).
 
 ### Unit test your operating system
 
@@ -7760,6 +7771,24 @@ It follows that:
 - **Each person reads the entries of their own programs** (Q-557):
   `SplitMode=uid`, systemd's standard, said in the journal module; the rest
   of the journal is for administrators, through the group `adm`.
+
+**An entry is structured, identified and limited** ([decision
+0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).
+Every program inside an image says its entries through `atomos-journal`:
+journald's native protocol where its standard error is journald's stream,
+with `PRIORITY`, `SYSLOG_IDENTIFIER`, the caller's `CODE_FILE` and
+`CODE_LINE`, and a `MESSAGE_ID` where the entry is an instance of
+atomos's catalogue of messages, which every image carries for `journalctl
+-x`; text with its priority elsewhere. A message a test or a reader matches
+is matched by its identity, never by its prose. Each line of the source says
+at most 1,000 entries in 30 seconds, and what it leaves out is counted and
+said as `entries-left-out`: a loop fills its share and no more; an audit
+record -- a secret or a credential handed out or kept -- is no line's share
+and is said whole. Some write text, by reason, as the decision says:
+`atomos-init`, to the kernel's log, before journald runs; a helper that
+confines itself; the keyring, whose units hand its standard error to the
+console as well; and a program that ends when its work is done, whose unit
+journald could not learn from a datagram sent as it ends.
 
 **What a program measures is no log line** (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
