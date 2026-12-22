@@ -569,12 +569,13 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 }
 
 /// The image a test boots, made from the UKI that ships
-/// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
-/// SHA-256 -- never beside the image or in the project (Q-184): made again
-/// only when it is not there. Named by the daemon `testd` too: a newer
-/// daemon, another test image. Reached in the cache from the image file
-/// `image` it was made from, for as long as that file is what it was: an
-/// image built again leaves the test images of the one before unreached.
+/// ([`atomos_engine::deliver::tested`]) and kept in the cache, sealed, under
+/// the name [`atomos_engine::store::test_image_name`] gives it -- by the UKI
+/// and the daemon `testd`: a newer daemon, another test image -- never
+/// beside the image or in the project (Q-184): made again only when it is
+/// not there whole. Reached in the cache from the image file `image` it was
+/// made from, for as long as that file is what it was: an image built again
+/// leaves the test images of the one before unreached.
 ///
 /// One whose tests place files (roadmap M3.151) is made for the run and
 /// never kept, as one carrying the copy of a vault is not: a file a test
@@ -609,14 +610,7 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let digest = hex::encode(atomos_engine::keys::digest(shipped));
-    // Named by the daemon too: a newer daemon is a different test image.
-    let daemon = testd.named();
-    let stood_in = if setup { "-setup" } else { "" };
-    let name = format!(
-        "{digest}-{daemon}{stood_in}{}",
-        atomos_engine::store::TESTS_ENDING
-    );
+    let name = atomos_engine::store::test_image_name(shipped, testd.engine().program, setup);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -633,9 +627,12 @@ pub(super) fn fitted_for_a_test(
     // Starting with a dot, as a file being written does in every place of
     // the cache: one a crash left goes once it is a day old.
     let partial = directory.join(format!(".{name}.{}.partial", std::process::id()));
-    std::fs::write(&partial, &fitted)
-        .and_then(|()| std::fs::rename(&partial, &path))
-        .with_context(|| format!("keeping the test image in {}", path.display()))?;
+    std::fs::write(
+        &partial,
+        atomos_engine::store::sealed_test_image(&name, &fitted),
+    )
+    .and_then(|()| std::fs::rename(&partial, &path))
+    .with_context(|| format!("keeping the test image in {}", path.display()))?;
     Ok(fitted)
 }
 
@@ -660,10 +657,10 @@ fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Resu
     )
 }
 
-/// The test image `name` in the cache at `root`, where it is kept, used
-/// now -- the last of them to go under a cap; and reached from the image
-/// file `image` it is made from either way, for as long as that file is
-/// what it was.
+/// The test image `name` in the cache at `root`, where it is kept whole --
+/// its bytes held to the hash noted with them -- used now, the last of them
+/// to go under a cap; and reached from the image file `image` it is made
+/// from either way, for as long as that file is what it was.
 fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u8>>> {
     crate::cache::registered(
         root,
@@ -679,9 +676,10 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
     };
     atomos_cache::marked_used(&kept, &path)?;
     let mut bytes = Vec::new();
-    Ok(std::io::Read::read_to_end(&mut kept, &mut bytes)
-        .is_ok()
-        .then_some(bytes))
+    if std::io::Read::read_to_end(&mut kept, &mut bytes).is_err() {
+        return Ok(None);
+    }
+    Ok(atomos_engine::store::opened_test_image(name, &bytes).map(<[u8]>::to_vec))
 }
 
 #[cfg(test)]
@@ -1750,7 +1748,11 @@ mod tests {
         );
         // Kept: handed back, and used now.
         let kept = root.join("tests/a-b.efi");
-        std::fs::write(&kept, b"fitted").expect("kept");
+        std::fs::write(
+            &kept,
+            atomos_engine::store::sealed_test_image("a-b.efi", b"fitted"),
+        )
+        .expect("kept");
         let long_ago = std::time::SystemTime::UNIX_EPOCH;
         std::fs::File::options()
             .write(true)
@@ -1767,12 +1769,38 @@ mod tests {
             .and_then(|metadata| metadata.modified())
             .expect("a time");
         assert!(used > long_ago, "{used:?}");
+        // Kept but not whole -- its bytes not the ones noted with them, or
+        // kept under another name -- is a test image made again, never one
+        // booted (Q-080).
+        let mut damaged = atomos_engine::store::sealed_test_image("a-b.efi", b"fitted");
+        *damaged.last_mut().expect("bytes") ^= 1;
+        std::fs::write(&kept, &damaged).expect("damaged");
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-b.efi").expect("asked"),
+            None
+        );
+        std::fs::write(
+            &kept,
+            atomos_engine::store::sealed_test_image("a-x.efi", b"fitted"),
+        )
+        .expect("moved");
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-b.efi").expect("asked"),
+            None
+        );
         // Another test image of the same image is reached beside it.
         assert_eq!(
             kept_for_a_test(root, &image, "a-c.efi").expect("asked"),
             None
         );
         assert_eq!(roots()[0].references.len(), 2);
+        // Kept as something whose bytes cannot be read -- a directory opens
+        // but reads as EISDIR -- is a test image made again, too.
+        std::fs::create_dir(root.join("tests/a-e.efi")).expect("a directory");
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-e.efi").expect("asked"),
+            None
+        );
         // An image that is no file reaches nothing, and says so.
         let said = kept_for_a_test(root, &root.join("gone.efi"), "a-d.efi").expect_err("no image");
         assert!(
@@ -1788,15 +1816,14 @@ mod tests {
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
-        // Named as a test image is: the UKI's SHA-256, the daemon's first
-        // eight bytes of it.
-        let name = format!(
-            "{}-{}.efi",
-            hex::encode(atomos_engine::keys::digest(shipped)),
-            hex::encode(&atomos_engine::keys::digest(testd)[..8])
-        );
+        // Named as the engine names a test image, sealed as it seals one.
+        let name = atomos_engine::store::test_image_name(shipped, testd, false);
         std::fs::create_dir_all(root.join("tests")).expect("a place");
-        std::fs::write(root.join("tests").join(&name), b"made before").expect("kept");
+        std::fs::write(
+            root.join("tests").join(&name),
+            atomos_engine::store::sealed_test_image(&name, b"made before"),
+        )
+        .expect("kept");
         assert_eq!(
             super::fitted_for_a_test(
                 root,
@@ -1809,10 +1836,11 @@ mod tests {
         );
         // One that stands in for atomos Setup is another image, kept under
         // a name of its own (decision 0258).
-        let stood_in = name.replace(".efi", "-setup.efi");
+        let stood_in = atomos_engine::store::test_image_name(shipped, testd, true);
+        assert_ne!(stood_in, name);
         std::fs::write(
             root.join("tests").join(&stood_in),
-            b"made with Setup's stand-in",
+            atomos_engine::store::sealed_test_image(&stood_in, b"made with Setup's stand-in"),
         )
         .expect("kept");
         assert_eq!(
@@ -1839,6 +1867,97 @@ mod tests {
             .map(|entry| entry.expect("an entry").file_name())
             .collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
+        // Another daemon, or the image of another UKI, is another name.
+        assert_ne!(
+            atomos_engine::store::test_image_name(shipped, b"a newer daemon", false),
+            name
+        );
+        assert_ne!(
+            atomos_engine::store::test_image_name(b"another UKI", testd, false),
+            name
+        );
+    }
+
+    /// A UKI as a build lays one out, of a stub at its least: each section
+    /// the fitting of a test image carries over, and an initrd last.
+    fn a_uki_to_fit() -> Vec<u8> {
+        use atomos_image::uki::{Payload, Section, open};
+        let payloads: Vec<Payload<'_>> = [
+            (Section::OsRelease, &b"ID=atomos\n"[..]),
+            (Section::Cmdline, b"quiet"),
+            (Section::Uname, b"6.12.0"),
+            (Section::Claims, b"the claims\n"),
+            (Section::Networks, b"the networks\n"),
+            (Section::World, b"the world\n"),
+            (Section::Breakers, b"the breakers\n"),
+            (Section::Linux, b"a kernel"),
+        ]
+        .into_iter()
+        .map(|(section, data)| Payload { section, data })
+        .collect();
+        let (mut uki, opened) =
+            open(&crate::slot::tests::stub(), &payloads, Section::Initrd, &[]).expect("opened");
+        uki.extend_from_slice(b"an initrd");
+        opened.close(uki).expect("closed")
+    }
+
+    #[test]
+    fn a_test_image_not_kept_is_made_kept_sealed_and_then_served_as_kept() {
+        // Technique: state transition (absent -> made and kept -> served),
+        // and error guessing (an image that is no UKI); oracle: Q-184 (a
+        // test image is kept in the cache, never beside the image) and
+        // Q-080 (kept whole -- sealed -- or made again).
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        let image = root.join("gw.efi");
+        std::fs::write(&image, b"an image").expect("an image");
+        let shipped = a_uki_to_fit();
+        let testd = super::Daemon::of(b"the daemon", &[]);
+        let made = super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("made");
+        assert_eq!(
+            made,
+            atomos_engine::deliver::tested(
+                &shipped,
+                &testd.engine(),
+                atomos_engine::deliver::TestParts::default()
+            )
+            .expect("fitted")
+        );
+        let name = atomos_engine::store::test_image_name(&shipped, testd.engine().program, false);
+        let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
+        assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
+        let left: Vec<_> = std::fs::read_dir(root.join("tests"))
+            .expect("the place")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(
+            left,
+            [std::ffi::OsString::from(&name)],
+            "no partial file left"
+        );
+        assert_eq!(
+            super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("served"),
+            made
+        );
+        // An image that is no UKI is refused, and nothing is kept for it.
+        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, false)
+            .expect_err("no UKI");
+        assert!(
+            atomos_error::said(refused.as_ref())
+                .starts_with("making the image a test boots from the one that ships"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        assert!(
+            !root
+                .join("tests")
+                .join(atomos_engine::store::test_image_name(
+                    b"#!/bin/sh",
+                    testd.engine().program,
+                    false
+                ))
+                .exists()
+        );
     }
 
     #[test]

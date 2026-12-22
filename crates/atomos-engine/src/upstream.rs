@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::Framed;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::upstream::{Archive, Release};
 use serde::{Deserialize, Serialize};
@@ -416,16 +416,15 @@ fn own(url: &str) -> bool {
         .is_some_and(|(_, suite)| suite == atomos_config::debian::RELEASE)
 }
 
-/// The state these release files say, in their order: the digest of their
-/// lines, each with its length.
+/// The state these release files say, in their order: the framed digest of
+/// their lines, each a field.
 #[must_use]
 pub fn state_of(releases: &[ReleaseFile]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
+    let mut state = Framed::new("atomos archive state");
     for line in releases.iter().flat_map(ReleaseFile::lines) {
-        hasher.update(&(line.len() as u64).to_le_bytes());
-        hasher.update(line.as_bytes());
+        state.field(line.as_bytes());
     }
-    hasher.finish()
+    state.finish()
 }
 
 /// The moment of these release files: the date of the release's own suite's,

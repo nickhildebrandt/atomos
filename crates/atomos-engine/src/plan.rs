@@ -28,6 +28,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::digest::Framed;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::registry::Registry;
@@ -325,45 +326,43 @@ pub fn gather(
 /// A digest of what a need refers to.
 ///
 /// Everything that changes what a copy of it would produce is in it — names,
-/// whether a file is executable, link targets and contents, each
-/// length-prefixed, so that two different trees cannot produce one stream of
-/// bytes. A tree's own top directory too, under the empty name nothing below
+/// whether a file is executable, link targets and contents, each a field of
+/// one framed digest, so that two different trees cannot produce one stream
+/// of bytes. A tree's own top directory too, under the empty name nothing below
 /// it can have. The rest of a mode is not, because no copy carries it: the
 /// key is the same whatever umask the project was checked out under.
 fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], sources::Error> {
-    let mut bytes = Vec::new();
+    let mut digest = Framed::new("atomos step source");
     match need.kind {
-        Kind::File => fold(&mut bytes, "", &sources.read(&need.name)?),
+        Kind::File => fold(&mut digest, "", &sources.read(&need.name)?),
         Kind::Tree { dot_files } => {
-            fold(&mut bytes, "", &sources.tree_root(&need.name)?);
+            fold(&mut digest, "", &sources.tree_root(&need.name)?);
             for (relative, source) in sources.walk(&need.name, dot_files)? {
-                fold(&mut bytes, &relative, &source);
+                fold(&mut digest, &relative, &source);
             }
         }
     }
-    Ok(crate::keys::digest(&bytes))
+    Ok(digest.finish())
 }
 
-/// One entry of a source tree, in a form nothing else can be written as.
-fn fold(out: &mut Vec<u8>, name: &str, source: &Source) {
-    let mut field = |bytes: &[u8]| {
-        out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-        out.extend_from_slice(bytes);
-    };
-    field(name.as_bytes());
+/// One entry of a source tree, as fields nothing else can be written as.
+fn fold(digest: &mut Framed, name: &str, source: &Source) {
+    digest.field(name.as_bytes());
     match source {
         Source::File {
             contents,
             executable,
         } => {
-            field(b"file");
-            field(&[u8::from(*executable)]);
-            field(contents);
+            digest
+                .field(b"file")
+                .field(&[u8::from(*executable)])
+                .field(contents);
         }
-        Source::Directory => field(b"directory"),
+        Source::Directory => {
+            digest.field(b"directory");
+        }
         Source::Symlink { target } => {
-            field(b"symlink");
-            field(target.as_bytes());
+            digest.field(b"symlink").field(target.as_bytes());
         }
     }
 }

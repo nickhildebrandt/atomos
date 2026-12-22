@@ -22,6 +22,9 @@
 //!   ([`sources`]), every C library Debian's;
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
+//! - **the resolved features** ([`features()`]): what Cargo resolves in
+//!   each build root, held byte for byte to the file the cache epochs read
+//!   ([`crate::features`], §13);
 //! - **the tools**: cargo-deny over both graphs -- licences, bans, sources,
 //!   and the advisories of the local snapshot ([`crate::snapshot`]) --
 //!   cargo-audit over the same snapshot, and cargo-machete.
@@ -91,6 +94,9 @@ pub enum Job {
     Audit,
     /// cargo-machete over the crates and the fuzz targets ([`machete`]).
     Machete,
+    /// What Cargo resolves in each build root, held to the file the cache
+    /// epochs read ([`features()`]).
+    Features,
 }
 
 impl Job {
@@ -107,6 +113,10 @@ impl Job {
             Self::Deny { fuzz: true } => "cargo deny over the fuzz targets' graph",
             Self::Audit => "cargo audit against the advisory snapshot",
             Self::Machete => "cargo machete over the crates and the fuzz targets",
+            Self::Features => {
+                "what Cargo resolves in each build root, held to the file the cache epochs \
+                 read, in the driver"
+            }
         }
     }
 }
@@ -128,6 +138,7 @@ pub fn run(
         Job::Deny { fuzz } => deny(root, cargo, log, fuzz, advisories.is_ok()),
         Job::Audit => audit(root, cargo, log, advisories),
         Job::Machete => machete(root, cargo, log),
+        Job::Features => features(root, log),
     }
 }
 
@@ -144,6 +155,7 @@ pub const EXPORTED: &[&str] = &[
     "deny.toml",
     DENY_SHIPPED,
     "rust-toolchain.toml",
+    crate::features::FILE,
 ];
 
 /// The places of the index Cargo's configuration is read from: wherever
@@ -736,6 +748,24 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
         log,
         "cargo machete",
     )
+}
+
+/// The resolved features' job, over the repository at `root`: what Cargo
+/// resolves in each build root of the index's files written out, held byte
+/// for byte to the file the cache epochs read there ([`crate::features`];
+/// decision 0159's amendment of 2026-12-22, §13).
+#[must_use]
+pub fn features(root: &Path, log: File) -> Outcome {
+    let files = match exported(root) {
+        Ok(files) => files,
+        Err(error) => return unexported(log, &error),
+    };
+    let mut said = Said::default();
+    match crate::features::check(files.path()) {
+        Ok(held) => said.note(held),
+        Err(error) => said.fail(atomos_error::said(&error)),
+    }
+    said.outcome(log, "the resolved features")
 }
 
 #[cfg(test)]

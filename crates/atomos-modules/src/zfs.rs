@@ -400,20 +400,15 @@ fn environment(kernel: &str) -> Vec<String> {
 /// hash, the kernel, and every package of the environment -- and nothing
 /// else, so that what does not change the result does not miss.
 fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut field = |bytes: &[u8]| {
-        hasher.update(&(bytes.len() as u64).to_le_bytes());
-        hasher.update(bytes);
-    };
-    field(b"atomos openzfs");
-    field(&epoch.to_le_bytes());
-    field(VERSION.as_bytes());
-    field(SHA256.as_bytes());
-    field(kernel.as_bytes());
+    let mut key = atomos_cryptography::digest::Framed::new("atomos openzfs");
+    key.field(&epoch.to_le_bytes())
+        .field(VERSION.as_bytes())
+        .field(SHA256.as_bytes())
+        .field(kernel.as_bytes());
     for package in packages {
-        field(package.line().as_bytes());
+        key.field(package.line().as_bytes());
     }
-    hasher.finish()
+    key.finish()
 }
 
 /// Build OpenZFS in an environment of its own -- a root with `named`

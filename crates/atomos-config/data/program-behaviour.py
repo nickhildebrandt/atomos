@@ -318,9 +318,14 @@ def read_table(text, where):
 
 # ---------------------------------------------------------------------------
 # The archive's state, as atomos's engine computes it
-# (`atomos_engine::upstream::state_of`): each release file's lines -- an
-# index by its path, SHA-256 and size, and the own suite's date -- each
-# hashed with its length.
+# (`atomos_engine::upstream::state_of`): the framed digest of the domain
+# "atomos archive state" and each release file's lines -- an index by its
+# path, SHA-256 and size, and the own suite's date -- each field hashed
+# with its length (`atomos_cryptography::digest::Framed`).
+
+# The domain of the archive's state, the first field of its framed digest.
+STATE_DOMAIN = b"atomos archive state"
+
 
 def state_lines(releases):
     """The lock list's own lines for `releases`: (url, date, [(path, sha,
@@ -337,6 +342,8 @@ def state_of(lines):
     """The digest of the release and index lines `lines` (no `archive`
     line), as the engine's `state_of` makes it."""
     hasher = hashlib.sha256()
+    hasher.update(struct.pack("<Q", len(STATE_DOMAIN)))
+    hasher.update(STATE_DOMAIN)
     url = None
     pending = []
 

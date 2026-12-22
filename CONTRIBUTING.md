@@ -863,11 +863,11 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
+| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
@@ -1355,7 +1355,9 @@ inherited from the workspace, each by the crate it is:
   rather than a second copy, on `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
-  reader reads OSV's archive. It is the build side's: a scan runs where
+  reader reads OSV's archive; its build script on `atomos-epoch`, which
+  works out the epoch of the form it keeps NVD's assessments in (§13). It
+  is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-syscall` depends on nothing of this project but
@@ -1391,9 +1393,9 @@ inherited from the workspace, each by the crate it is:
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
 - `atomos-graph` depends on nothing of this project. It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of
-  any one side's nodes: the registry orders the modules with it, the
-  modules' build script closes what each module reaches and the crates it
-  links with it, and the build, the command line and the risk analysis
+  any one side's nodes: the registry orders the modules with it,
+  `atomos-epoch` closes what each kind of kept result's code reaches and
+  the crates beneath it with it, and the build, the command line and the risk analysis
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
@@ -1442,13 +1444,15 @@ inherited from the workspace, each by the crate it is:
   holds the file to (decision 0301) is handed to it by `atomos-engine`,
   never linked: `atomos-hardware` is a dev-dependency alone, which its
   tests hold the reader to.
-- `atomos-epoch` depends on nothing of this project, and is never linked
-  into anything shipped: it is what `atomos-engine`'s and `atomos-modules`'
-  build scripts share to work out their cache epochs (§5d rule 8), which
-  take it as a build dependency, and the workspace's one reader of a
-  `Cargo.lock` (§5d rule 28), which the CI's driver, shipping nothing,
-  reads a fold's locks with (`cargo xtask fold locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)).
+- `atomos-epoch` depends on `atomos-graph`, the one engine its closures
+  are made by (decision 0159), and on `atomos-error`, the form it says why
+  it stops a build in (§5d rule 39), and is never linked into anything
+  shipped: it is what the build scripts of `atomos-engine`,
+  `atomos-modules` and `atomos-scan` share to work out their cache epochs
+  (§5d rule 8), which take it as a build dependency, and the workspace's
+  one reader of a `Cargo.lock` (§5d rule 28), which the CI's driver,
+  shipping nothing, reads a fold's locks with (`cargo xtask fold locks`,
+  [decision 0252](docs/decisions/0252-folding-a-batch-three-way.md)).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the revision the
@@ -2072,7 +2076,8 @@ recorded with files not its own (decision 0125 §6, changed 2026-12-22).
    (`crates/atomos-engine/data/release-paths`, which the engine's build
    script and `ci/release-flags.sh` both read).
 8. **Code two build scripts share is written once**, in a build-dependency
-   crate of the workspace's own, named for what it holds.
+   crate of the workspace's own, named for what it holds: `atomos-epoch`,
+   whose `Epochs` every build script that works out a cache epoch asks.
 
 **Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
 source file without its `//!` (`check_module_docs`; a file another
@@ -4723,7 +4728,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), an index's id naming one row (§8) and the program behaviour catalogue held to the lock and to its controls (§13): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
@@ -6596,8 +6601,11 @@ manageable by **recording obligations**:
 
 ### Cache key
 
-`SHA256(parent || version || module_id || canonical_yaml || aux)`, as in v1 —
-with one change. Instead of a global atomos version, a **per-module
+`Framed("atomos step"; parent, CACHE_EPOCH, module_id, canonical_yaml,
+aux...)`: one framed SHA-256 -- the domain, then each part a field of its
+own, length-prefixed, each auxiliary input its name and its digest, in the
+order of their names. As in v1 but in two points: no part's boundary can
+move into the next, and instead of a global atomos version a **per-module
 `CACHE_EPOCH`** feeds in.
 
 A global version invalidates every cached layer on every release, which makes
@@ -6605,17 +6613,56 @@ the cache nearly worthless; a per-module epoch invalidates only what actually
 changed.
 
 The epoch is **computed, never maintained**: at compile time, from the module's
-own source, the modules it calls, the crates underneath -- every crate it
-links, worked out from the lock and the manifests: of a crate of the
-workspace, its `src/` and its `data/`; of a crate from a registry, the
-version the lock pins (decision 0159) -- and the package version. A change
-to a base module therefore invalidates every module that calls it, and a
-release never serves a cache from another release. A file a crate compiles
-in from outside its `src/` and `data/` is in no epoch yet; rustc's dep-info,
-read by the repository model (research DM-c), closes that gap. A module
-that answers with a literal is refused by the `contract` stage — because a
-number somebody has to remember to raise is a number somebody eventually does
-not.
+own source, the modules it reaches, the crates underneath -- every crate
+their code names and every crate those link, worked out from the lock and
+the manifests: of a crate of the workspace, every file it compiles, its
+`src/`, its `data/`, its manifest and build script and what its source
+includes from elsewhere; of a crate from a registry, the version the lock
+pins (decision 0159) -- the workspace's manifest, the toolchain the
+workspace pins, the features cargo resolves, and the package version.
+Cargo unifies a crate's features across what one build links, so a member
+a module does not reach can change what it links: the features each build
+root that builds the crate turns on in it and in every crate beneath are in
+the epoch, read from `crates/atomos-epoch/data/resolved-features.tsv`. A
+build script may ask cargo nothing (§3), so the driver does -- `cargo xtask
+features regenerate` writes the file from `cargo tree` of the workspace, of
+the workspace with its tests' dependencies and of each program whose build
+works out an epoch, with the hash of the lock and every member's manifest
+it read -- and the `deps` stage's `cargo xtask features check` fails a
+commit whose file is not what cargo resolves, byte for byte: whoever changes
+a manifest or the lock runs the regeneration and commits the file with the
+change. A file written from another lock or manifest, a local edit not yet
+regenerated, puts the hash of the lock and the manifests themselves into
+every epoch and says so as a build warning naming the command. A change to a base module therefore invalidates every module that
+calls it, and a release never serves a cache from another release. A
+module that answers with a literal is refused by the `contract` stage —
+because a number somebody has to remember to raise is a number somebody
+eventually does not.
+
+**The engine's own epochs are worked out the same way** (decision 0159,
+amended 2026-12-22): a kept step, block, index table, rescue shell, recipe's
+result and test image are each named by the epoch of the code that makes
+it. The build script names the module of `atomos-engine` whose code makes
+each kind, and `atomos_epoch::Epochs` works out the rest -- the modules it
+reaches, the crates their code names and every crate beneath -- where a
+list of places kept by hand stood before and was outgrown unseen (its
+resolver read Debian's version order from a module no list named). The
+scan's reduced feeds are named so in `atomos-scan`, where a form number was
+raised by hand.
+
+**Every name a cache keeps something under is one framed digest**:
+`atomos_cryptography::digest::Framed`, SHA-256 over a domain saying what kind
+of name it is and each field after it, every one framed by its length, so
+that no two lists of fields feed one stream of bytes and no name of one kind
+is a name of another. A key hashed from a formatted string, or a
+length-prefixing written once more by hand, is a second way of saying the
+same thing (§5a). So is every other thing atomos names by its parts -- a
+disk's identifiers, a profile's UUID, a test's device key. The contract stage holds it the other
+way round, not by the shapes a hand framing takes: a source a build
+compiles that computes a SHA-256 itself is a row of `ci/digests.tsv`, which
+says why -- the digest of one value's own bytes, bytes a named standard lays
+out, or a name a program outside the workspace computes alike -- and a
+source not there fails.
 
 There is **one store**, a file per key. A btrfs backend was foreseen when the
 tree being built lived on disk and a subvolume snapshot would have made "the

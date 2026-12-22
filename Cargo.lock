@@ -824,6 +824,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "syn 3.0.10",
  "tempfile",
  "thiserror",
  "tracing",
@@ -834,6 +835,7 @@ name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-graph",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1332,7 +1334,6 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
- "atomos-graph",
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
@@ -1818,6 +1819,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-epoch",
  "atomos-error",
  "atomos-https",
  "atomos-testkit",

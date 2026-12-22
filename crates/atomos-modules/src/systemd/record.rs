@@ -20,28 +20,30 @@
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
-use atomos_cryptography::digest::{SHA256, Sha256};
+use atomos_cryptography::digest::{Framed, SHA256};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 /// Each `(path without its leading slash, digest)` the builder placed.
 static PLACED: Mutex<BTreeSet<(String, [u8; SHA256])>> = Mutex::new(BTreeSet::new());
 
 /// What is at a path, as the record keeps it: a file's bytes or a link's
-/// target, each told from the other, with its mode and owner; `None` for
-/// what the builder never writes -- a directory, a hard link.
+/// target, each told from the other, with its mode and owner, each a field
+/// of one framed digest (CONTRIBUTING.md section 13); `None` for what the
+/// builder never writes -- a directory, a hard link.
 fn digest(entry: &Entry) -> Option<[u8; SHA256]> {
     let (kind, bytes): (&[u8], &[u8]) = match &entry.content {
-        Content::File(bytes) => (b"file\0", bytes),
-        Content::Symlink(target) => (b"link\0", target.as_bytes()),
+        Content::File(bytes) => (b"file", bytes),
+        Content::Symlink(target) => (b"link", target.as_bytes()),
         Content::Directory | Content::HardLink(_) => return None,
     };
-    let mut hasher = Sha256::new();
-    hasher.update(kind);
-    hasher.update(&entry.mode.to_be_bytes());
-    hasher.update(&entry.owner.uid.to_be_bytes());
-    hasher.update(&entry.owner.gid.to_be_bytes());
-    hasher.update(bytes);
-    Some(hasher.finish())
+    let mut digest = Framed::new("atomos unit builder entry");
+    digest
+        .field(kind)
+        .field(&entry.mode.to_be_bytes())
+        .field(&entry.owner.uid.to_be_bytes())
+        .field(&entry.owner.gid.to_be_bytes())
+        .field(bytes);
+    Some(digest.finish())
 }
 
 /// Note what the builder just placed at `path` of `rootfs`, as it is there.

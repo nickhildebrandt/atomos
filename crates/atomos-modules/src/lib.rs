@@ -164,11 +164,11 @@ mod tests {
         // every module that writes a unit through it; a file of a directory
         // counted as a module of its own name would reach nobody's.
         let table = include_str!(concat!(env!("OUT_DIR"), "/epochs.rs"));
-        // Each arm's comment: a module's ID, then what it reaches.
+        // Each module's `modules` line: its ID, then what it reaches.
         let arms: Vec<(&str, Vec<&str>)> = table
             .lines()
-            .filter_map(|line| line.trim().strip_prefix('/')?.strip_prefix('/'))
-            .filter_map(|comment| comment.trim().split_once(": "))
+            .filter_map(|line| line.strip_prefix("// "))
+            .filter_map(|comment| comment.split_once(" modules: "))
             .map(|(id, reached)| (id, reached.split(", ").collect()))
             .collect();
         let reached = |id: &str| {
@@ -216,11 +216,5 @@ mod tests {
         ] {
             assert_eq!(decided.get(unit), Some(&module), "{unit}");
         }
-    }
-
-    /// Which modules a module's source reaches: the build script's own
-    /// functions, which it includes as this does.
-    mod reach {
-        include!("reach.rs");
     }
 }
