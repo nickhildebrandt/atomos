@@ -132,3 +132,110 @@ fn the_root_s_script_installs_the_list_s_packages_and_no_list_of_its_own() {
         assert!(!named, "ci/host-setup.sh names {} itself", tool.name);
     }
 }
+
+/// The commands of the root's script, found on its `PATH`, that need root
+/// or change the machine, each replaced by a stand-in that notes its call:
+/// `id` answers as root, `runuser` notes the directory its command would
+/// run in, and the rest do nothing. The steps of the rows not named -- the
+/// files under `/etc` and Vale's installer -- are not run at all.
+const ROOT_S_COMMANDS: [&str; 8] = [
+    "id",
+    "apt-get",
+    "systemctl",
+    "runuser",
+    "udevadm",
+    "setfacl",
+    "sysctl",
+    "usermod",
+];
+
+/// The account the stand-ins' run is set up for, as `sudo` names it.
+const SETUP_ACCOUNT: &str = "atomos-host-setup-test";
+
+/// The variable that names the file the stand-ins note their calls in.
+const NOTED: &str = "ATOMOS_HOST_SETUP_CALLS";
+
+/// What the stand-in of `command` does, after noting its call: `id -u`
+/// answers 0; `runuser -l <who> -c '<cd> && <steps>'` resolves its `cd`
+/// alone, as bash reads the quoting the script wrote, and notes where it
+/// would run, never the steps themselves.
+fn stand_in(command: &str) -> String {
+    let after = match command {
+        "id" => "echo 0\n".to_owned(),
+        "runuser" => format!(
+            "directory=$(eval \"${{4%%&&*}}\" && pwd) || exit 1\n\
+             printf 'in %s:%s\\n' \"$directory\" \"${{4#*&&}}\" >> \"${NOTED}\"\n"
+        ),
+        _ => String::new(),
+    };
+    format!("#!/bin/bash\nprintf '%s\\n' \"${{0##*/}} $*\" >> \"${NOTED}\"\n{after}")
+}
+
+#[test]
+fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
+    // The script under `set -u`, run to its end for one package row, with
+    // the root's commands replaced by stand-ins on the `PATH` that note
+    // each call. The oracle is the calls in their order: the packages
+    // installed from the list, then the advisory snapshot refreshed and
+    // its timer installed as the person, in the checkout the script is part
+    // of; no row's own step not named runs, and no variable is found unset
+    // on the way. An unset variable inside a command substitution ends only
+    // that subshell, and the command runs with the value empty: the
+    // checkout's, unset until 2026-12-22, sent the snapshot's commands to
+    // the person's home (`cd` with no directory), which the directory the
+    // `runuser` stand-in resolves finds. A row's other steps are not run
+    // here: each needs root and writes under `/etc` or `/usr/local`.
+    let place = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let stand_ins = place.path().join("bin");
+    std::fs::create_dir(&stand_ins).expect("its directory of stand-ins");
+    let noted = place.path().join("calls");
+    for command in ROOT_S_COMMANDS {
+        atomos_testkit::executable::write(stand_ins.join(command), stand_in(command), 0o755);
+    }
+    let script = std::fs::canonicalize(HOST_SETUP).expect("the script's path");
+    let checkout = script
+        .parent()
+        .and_then(Path::parent)
+        .expect("the checkout the script is in");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let ran = atomos_testkit::run::Run::new("/bin/bash")
+        .args([script.as_os_str(), std::ffi::OsStr::new("pipewire")])
+        .env("PATH", format!("{}:{path}", stand_ins.display()))
+        .env("SUDO_USER", SETUP_ACCOUNT)
+        .env(NOTED, &noted)
+        .env("LC_ALL", "C")
+        .stderr_to_stdout()
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success(), "ci/host-setup.sh failed: {said}");
+    assert!(!said.contains("unbound variable"), "{said}");
+    assert!(said.ends_with("host-setup: done\n"), "{said}");
+    let calls = std::fs::read_to_string(&noted).expect("the calls noted");
+    let calls: Vec<&str> = calls.lines().collect();
+    assert_eq!(calls.len(), 4, "{calls:#?}");
+    assert_eq!(calls[0], "id -u");
+    assert_eq!(
+        calls[1],
+        "apt-get install -y --no-install-recommends pipewire"
+    );
+    assert!(
+        calls[2].starts_with(&format!("runuser -l {SETUP_ACCOUNT} -c cd ")),
+        "{}",
+        calls[2]
+    );
+    let resolved = format!("in {}:", checkout.display());
+    assert!(
+        calls[3].starts_with(&resolved),
+        "{} is not {resolved}...",
+        calls[3]
+    );
+    for step in [
+        "ci/advisory-snapshot.py refresh",
+        "ci/advisory-snapshot.py install",
+    ] {
+        assert!(calls[3].contains(step), "{} runs no {step}", calls[3]);
+    }
+}
