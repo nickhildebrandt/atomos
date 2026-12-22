@@ -1217,6 +1217,7 @@ mod tests {
                     },
                 ],
                 Section::Cmdline,
+                &[],
             )
             .expect("opened");
             uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());

@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos Setup, the second profile of every image's UKI (decision 0260),
+//! started on OVMF under Secure Boot with a software TPM beside the system
+//! the same UKI starts by default: the UKI laid out by the build's own
+//! `atomos_engine::deliver::signed_for`, so that what is started is the
+//! layout that ships -- the policy's key in the base, its signature the
+//! system's own -- and what each start leaves in the TPM, in systemd's
+//! variables and in `/run/systemd/` read back by a probe the shipped init
+//! hands over to.
+
+use std::io::Cursor;
+use std::path::Path;
+
+use atomos_image::initramfs::Initramfs;
+use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
+use atomos_image::uki::{self, Payload, Section};
+use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use super::{
+    LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported, signed,
+    slot_disk, the_shipped_init_starting, utf_16,
+};
+
+/// The probe a Setup test's system starts as its init, once the shipped
+/// init has held the kernel's line and handed over: the kernel's line,
+/// PCR 11 and PCR 12 as the kernel reads them out of the TPM, the version
+/// `atomos-init` took from the entry systemd-boot says it started, what of
+/// the PCR policy `atomos-init` handed to systemd (each file's SHA-256, or
+/// `none`), and -- efivarfs mounted again, its module the one `atomos-init`
+/// loaded -- the entry, every entry systemd-boot listed and the profile the
+/// stub says it started, as their variables say them: UTF-16 of ASCII,
+/// each unit's nought taken out and the noughts that end an entry a space.
+/// Last, the end of the firmware's event log, as hex.
+const TPM_PROBE: &str = r#"#!/bin/busybox sh
+B=/bin/busybox
+echo "PROBE handover $$"
+echo "PROBE cmdline $($B cat /proc/cmdline)"
+echo "PROBE pcr11 $($B cat /sys/class/tpm/tpm0/pcr-sha256/11)"
+echo "PROBE pcr12 $($B cat /sys/class/tpm/tpm0/pcr-sha256/12)"
+echo "PROBE version $($B sed -n 's/^IMAGE_VERSION=//p' /etc/os-release)"
+for file in tpm2-pcr-signature.json tpm2-pcr-public-key.pem; do
+  if [ -f /run/systemd/$file ]; then
+    echo "PROBE $file $($B sha256sum /run/systemd/$file | $B cut -d ' ' -f 1)"
+  else
+    echo "PROBE $file none"
+  fi
+done
+$B mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+for name in LoaderEntrySelected LoaderEntries StubProfile; do
+  echo "PROBE $name $($B tail -c +5 /sys/firmware/efi/efivars/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | $B tr '\000' ' ' | $B sed 's/ \( \)*/\1/g')"
+done
+$B mount -t securityfs securityfs /sys/kernel/security
+echo "PROBE events $($B tail -c 3072 /sys/kernel/security/tpm0/binary_bios_measurements | $B hexdump -v -e '1/1 "%02x"')"
+echo PROBE done
+$B sleep 1
+$B poweroff -f
+"#;
+
+/// A root filesystem whose init is [`TPM_PROBE`], with a shell to run it
+/// and the `os-release` `atomos-init` writes the version into.
+fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
+    fn node(mode: u16, data: &[u8]) -> Node<'_> {
+        Node {
+            mode,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content: Content::File(data),
+        }
+    }
+    let mut tree = Tree::new();
+    tree.add("usr/lib/os-release", node(0o644, b"ID=atomos\n"))
+        .unwrap();
+    tree.add("sbin/init", node(0o755, TPM_PROBE.as_bytes()))
+        .unwrap();
+    tree.add("bin/busybox", node(0o755, shell)).unwrap();
+    for directory in ["etc", "proc", "sys", "dev", "run", "tmp"] {
+        tree.add(directory, Node::directory(0o755)).unwrap();
+    }
+    let mut buffer = Cursor::new(Vec::new());
+    write_squashfs(&tree, &mut buffer, &SquashfsZstd::default()).expect("a writable tree");
+    buffer.into_inner()
+}
+
+/// What the machine started from `disk` in `at` reported, systemd-boot
+/// starting the entry `chosen` -- by its `LoaderEntryOneShot` variable, as
+/// `systemctl reboot --boot-loader-entry` chooses one -- or its default.
+fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
+    std::fs::create_dir_all(at).expect("a directory for the start");
+    let firmware = match chosen {
+        Some(entry) => firmware(at).changed(at, "chosen.vars.fd", |store| {
+            store
+                .set(
+                    "LoaderEntryOneShot",
+                    LOADER_VARIABLES,
+                    atomos_qemu::variables::BOOT,
+                    &utf_16(&format!("{entry}\0")),
+                )
+                .expect("room");
+        }),
+        None => firmware(at),
+    };
+    let mut machine = Machine::start(
+        &firmware,
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(disk)],
+            ..described(at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its probe:\n{said}"
+    );
+    // The evidence, whole, in the run's log as well as in a failure's.
+    eprintln!("{said}");
+    said
+}
+
+/// The SHA-256 of `bytes`, as `sha256sum` prints it.
+fn sha256_of(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::sha256(bytes))
+}
+
+/// `text` as UTF-16, its nought after it: as systemd-boot and the stub
+/// measure what they measure into PCR 12.
+fn utf_16_ended(text: &str) -> Vec<u8> {
+    format!("{text}\0")
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+/// PCR 12 at Setup's start, worked out by hand: noughts extended by the
+/// load options systemd-boot hands the UKI, `@1`, and then by the profile
+/// the stub starts, `1`.
+fn setup_s_pcr_12() -> String {
+    let extended = |pcr: [u8; 32], event: &str| {
+        let mut both = pcr.to_vec();
+        both.extend_from_slice(&atomos_cryptography::digest::sha256(&utf_16_ended(event)));
+        atomos_cryptography::digest::sha256(&both)
+    };
+    hex::encode_upper(extended(extended([0; 32], "@1"), "1"))
+}
+
+/// The UKI of the shipped init's `archive`, its line `line`, laid out by
+/// the build's own `signed_for` -- the system's profile and atomos
+/// Setup's, the policy's key in the base, `policy`'s signature the
+/// system's -- and signed for Secure Boot as a build signs it.
+fn every_image_s_uki(
+    parts: &Parts,
+    archive: &Initramfs,
+    line: &str,
+    policy: &atomos_engine::pcr_policy::PolicyKey,
+) -> Vec<u8> {
+    let mut initrd = Vec::new();
+    archive.write(&mut initrd).expect("a writable archive");
+    signed(
+        atomos_engine::deliver::signed_for(
+            &parts.stub,
+            &[
+                Payload {
+                    section: Section::OsRelease,
+                    data: b"ID=atomos\n",
+                },
+                Payload {
+                    section: Section::Cmdline,
+                    data: line.as_bytes(),
+                },
+                Payload {
+                    section: Section::Uname,
+                    data: parts.release.as_bytes(),
+                },
+            ],
+            (
+                (&parts.kernel, &initrd),
+                &atomos_engine::deliver::setup_line(line.as_bytes()),
+            ),
+            policy,
+        )
+        .expect("a UKI laid out as a build lays one out"),
+    )
+}
+
+#[test]
+fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system() {
+    // One UKI laid out as a build lays one out and signed for Secure Boot,
+    // two entries of systemd-boot's: the system by default, atomos Setup as
+    // `<file>@setup`, by its profile's `ID=`. Each starts the same system
+    // from its slot through the shipped init, which holds the kernel's line
+    // to the image's -- Setup's the image's and its target after it -- and
+    // hands on what the stub laid of the PCR policy: the signature and its
+    // key at the system's start, the key alone at Setup's, as `.pcrsig` is
+    // the system's own section. PCR 11 is what the build works out for each
+    // profile, so the policy signed for the system's is no value Setup's
+    // start reaches. And PCR 12, noughts at the system's start, is not at
+    // Setup's (storage design §9.4, "to be confirmed against 257",
+    // confirmed here): systemd-boot measures the load options it hands the
+    // UKI, `@1`, as an `EV_IPL` event, and the stub the profile it started,
+    // `1`, as an `EV_EVENT_TAG` event of its tag 0x13aed6db -- each UTF-16
+    // with its nought, the records read out of the event log.
+    let parts = Parts::fetched();
+    let at = workspace("setup");
+    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let (archive, line, system, written) =
+        the_shipped_init_starting(&parts, &root_probing_the_tpm(&parts.busybox));
+    let image = every_image_s_uki(&parts, &archive, &line, &policy);
+    let disk = slot_disk(&parts, &at, &image, (&system, &written));
+    let pcr = |profile| {
+        hex::encode_upper(atomos_image::pcr::measured(&image, profile).expect("measured"))
+    };
+    let noughts = "0".repeat(64);
+    // The two records of the event log: `EV_IPL`'s data the load options,
+    // and the tagged event's its tag, the size of its data and the data.
+    let load_options = hex::encode(utf_16_ended("@1"));
+    let profile_tag = format!(
+        "dbd6ae13{}{}",
+        hex::encode(4_u32.to_le_bytes()),
+        hex::encode(utf_16_ended("1"))
+    );
+    let key = sha256_of(&policy.public_pem().expect("the key's public half"));
+    let signature = sha256_of(
+        uki::carried_in(
+            &image,
+            Section::PcrSignature,
+            atomos_image::pcr::SYSTEM_PROFILE,
+        )
+        .expect("the system's signature"),
+    );
+
+    let said = probed_the_tpm(&at.join("system"), &disk, None);
+    handed_over_with(&said, &line);
+    let probe = reported(&said);
+    assert_eq!(
+        probe["pcr11"],
+        pcr(atomos_image::pcr::SYSTEM_PROFILE),
+        "{said}"
+    );
+    assert_eq!(probe["pcr12"], noughts, "{said}");
+    assert_eq!(probe["version"], VERSION, "{said}");
+    assert_eq!(probe["tpm2-pcr-signature.json"], signature, "{said}");
+    assert_eq!(probe["tpm2-pcr-public-key.pem"], key, "{said}");
+    assert_eq!(probe["StubProfile"].trim(), "0", "{said}");
+    assert!(!probe["events"].contains("dbd6ae13"), "{said}");
+
+    // systemd-boot names a UKI's entries by its file's name in small
+    // letters, each profile after the first with its `ID=` after an `@`.
+    let system_entry =
+        format!("{}.efi", atomos_image::disk::version_name(VERSION)).to_ascii_lowercase();
+    assert!(
+        probe["LoaderEntrySelected"].eq_ignore_ascii_case(&system_entry),
+        "{said}"
+    );
+    let setup = format!("{system_entry}@setup");
+    let listed = probe["LoaderEntries"].to_ascii_lowercase();
+    let listed: Vec<&str> = listed.split_whitespace().collect();
+    assert!(
+        listed.contains(&system_entry.as_str()) && listed.contains(&setup.as_str()),
+        "{listed:?}:\n{said}"
+    );
+
+    let said = probed_the_tpm(&at.join("setup"), &disk, Some(&setup));
+    let probe = reported(&said);
+    assert_eq!(probe.get("handover").copied(), Some("1"), "{said}");
+    assert!(
+        probe["LoaderEntrySelected"].eq_ignore_ascii_case(&setup),
+        "{said}"
+    );
+    assert_eq!(
+        probe["cmdline"].trim().as_bytes(),
+        atomos_engine::deliver::setup_line(line.as_bytes()),
+        "{said}"
+    );
+    assert_eq!(
+        probe["pcr11"],
+        pcr(atomos_image::pcr::SETUP_PROFILE),
+        "{said}"
+    );
+    assert_ne!(
+        probe["pcr11"],
+        pcr(atomos_image::pcr::SYSTEM_PROFILE),
+        "{said}"
+    );
+    assert_eq!(probe["pcr12"], setup_s_pcr_12(), "{said}");
+    assert_ne!(probe["pcr12"], noughts, "{said}");
+    assert!(probe["events"].contains(&load_options), "{said}");
+    assert!(probe["events"].contains(&profile_tag), "{said}");
+    // The key alone: no signature reaches Setup.
+    assert_eq!(probe["tpm2-pcr-signature.json"], "none", "{said}");
+    assert_eq!(probe["tpm2-pcr-public-key.pem"], key, "{said}");
+    assert_eq!(probe["StubProfile"].trim(), "1", "{said}");
+    // The version, of the entry `<file>@setup` systemd-boot says it started.
+    assert_eq!(probe["version"], VERSION, "{said}");
+}

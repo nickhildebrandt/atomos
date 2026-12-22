@@ -20,6 +20,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | `.uname` | The kernel version string, as `uname -r` would print it |
 | `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
 | `.pcrpkey`, `.pcrsig` | The machine's PCR policy key's public half, and PCR 11 as the stub will leave it once it has measured this image, signed: the one moment of the boot a secret sealed to the key opens at ([below](#the-signed-pcr-policy)) |
+| `.profile` | What a profile of the image says of itself; it begins the profile, and the sections after it, up to the next, are the profile's own ([below](#two-profiles-the-system-and-atomos-setup)) |
 
 The list is closed, and it is closed in the type rather than in a comment. The
 stub looks its payloads up *by name*, which means a misspelled section does not
@@ -37,7 +38,8 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
-| `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../cli.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, then signed, and the image laid out again with it |
+| `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../cli.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, started in its first profile, then signed, and the image laid out again with it -- `.pcrsig` in the first profile's own sections |
+| `.profile` and the profiles' own sections | Written here: the system's profile, `ID=system`, carrying `.pcrsig`; atomos Setup's, `ID=setup` and `TITLE=atomos Setup`, carrying a `.cmdline` of its own, the image's line and `systemd.unit=atomos-setup.target` after it, and an `.osrel`, the image's without `IMAGE_ID=` and `ID=` |
 
 **Everything but the init comes out of the image.** The kernel, the modules
 beside it and the EFI stub are installed into the image by the `kernel` module
@@ -169,7 +171,9 @@ Every build signs what its own image will measure:
 - **Handed to systemd**: the stub lays both into the initramfs under
   `/.extra/`, and [`atomos-init`](../boot/atomos-init.md) copies them to the
   new root's `/run/systemd/`, where `systemd-creds` and the service manager
-  look for them once the system runs.
+  look for them once the system runs. Started as atomos Setup, the stub
+  lays the key alone, and `atomos-init` hands the key alone
+  ([below](#two-profiles-the-system-and-atomos-setup)).
 
 The image is laid out twice: without `.pcrsig`, measured and signed, and
 again with it -- which measures the same, since the stub does not measure
@@ -180,6 +184,65 @@ held to `systemd-measure calculate`, opens what `systemd-creds` sealed to
 the image's key and to PCR 7 and 12, and refuses it once `sysinit` is
 extended, once PCR 12 is extended once, or once PCR 7 changes
 (`crates/atomos-engine/tests/deliver.rs`, the oracles).
+
+## Two profiles: the system and atomos Setup
+
+Every image's UKI carries two profiles (systemd 257's multi-profile UKI, the
+UAPI Group's UKI specification; storage design §9.1, roadmap M8.24): the
+system, and atomos Setup, the installer every image carries. One file, one
+version, one signature: Setup always matches the system it serves.
+
+- **The layout.** The sections the build lays out and the initramfs are the
+  *base*, every section before the first `.profile`. Each profile follows:
+  its `.profile`, then the sections it carries in place of the base's, up to
+  the next `.profile`. Started in a profile, the stub takes the profile's own
+  section where it carries one and the base's for the rest
+  (`pe_locate_profile_sections`); profiles are numbered from nought in their
+  order. `atomos_image::uki` writes them after the initramfs, which belongs
+  to the base, and reads a section as a profile sees it (`carried_in`).
+- **The system's, profile 0**, `ID=system`: systemd-boot's default entry,
+  `atomos_<version>.efi`, and the one profile the PCR policy is signed for.
+  It carries `.pcrsig`, so a start in another profile is handed no
+  signature at all.
+- **atomos Setup's, profile 1**, `ID=setup`, `TITLE=atomos Setup`:
+  systemd-boot lists it as an entry of its own by its `ID=`,
+  `atomos_<version>.efi@setup`.
+  It carries two sections. Its `.osrel` is the image's without the fields
+  systemd-boot takes an entry's sort key from, `IMAGE_ID=` and `ID=`
+  (named `atomos` where nothing else names it). An entry without a sort key
+  is sorted after every entry with one, so every version's system precedes
+  every Setup and a system is the entry started by default -- a version on
+  trial too, whose counted file systemd-boot 257 would otherwise list
+  Setup first for ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#consequences)).
+  Its `.cmdline` is the image's line and
+  `systemd.unit=atomos-setup.target` after it, the one parameter
+  [`atomos-init`](../boot/atomos-init.md#the-images-own-command-line) lets
+  the kernel's line end in beyond the image's own. The target is
+  `sysinit.target` alone, as systemd's `rescue.target` is, isolated to: no
+  listener, timer or login of the image's, no keyring, no vault, no network
+  ([`setup`](../modules/setup.md)). Setup is handed `.pcrpkey`, the base's, without
+  `.pcrsig`, and `atomos-init` hands the key on alone: the key a credential
+  staged in Setup is sealed to.
+- **Each profile measures its own PCR 11, and Setup's PCR 12 is not
+  noughts.** The stub measures the profile's `.profile` and its own sections
+  with the base's others, in its order, so Setup's PCR 11 is no value the
+  policy signs. And PCR 12, which every seal of the image's binds at
+  noughts, is extended twice at Setup's start, as the TPM's event log on
+  OVMF with Debian 13's systemd-boot and stub (257.13) shows: systemd-boot
+  measures the load options it hands the UKI, `@1` (`EV_IPL`), and the stub
+  the profile it started, `1` (`EV_EVENT_TAG`), each UTF-16 with its nought
+  (the QEMU test
+  `atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system`,
+  which reads PCR 12 at the value of exactly these two). So nothing sealed
+  to the image's key opens in Setup, by either PCR alone. The oracle
+  `systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does` holds
+  the build's model of each profile to `systemd-measure calculate
+  --profile`, and a software TPM refuses, started as profile 1, what it
+  opens started as profile 0 -- with Setup's PCR 12, and with PCR 12 at
+  noughts too.
+
+A test image keeps both profiles: its Setup's line is the test's and the
+target after it, and a run's own policy is signed for its profile 0 alone.
 
 ## The root hash on the command line
 
@@ -209,7 +272,8 @@ is no switch of the stub's that keeps `.cmdline`. So the build writes the
 same bytes into the initramfs too, at `atomos/cmdline`, inside `.initrd`,
 which no boot entry reaches; [`atomos-init`](../boot/atomos-init.md#the-images-own-command-line)
 reads the root and its options from there and stops a boot whose kernel was
-given any other line, but for `atomos.rescue`. A test image's archive lays
+given any other line, but for `atomos.rescue` and atomos Setup's target at
+its end ([above](#two-profiles-the-system-and-atomos-setup)). A test image's archive lays
 the test's line over it, as its `.cmdline` holds that. Both copies come
 from one string, and `crates/atomos-engine/tests/deliver.rs` holds them
 equal in the shipped image and the tested one.
@@ -241,7 +305,8 @@ as well, by its own message, rather than added up until it wraps.
 
 | Refused | Because |
 | --- | --- |
-| The same section twice | The firmware would read one of them and ignore the other |
+| The same section twice in the base, or twice within one profile | The firmware would read one of them and ignore the other; the same section in the base and in a profile is what a profile is for |
+| `.profile` given as a section of its own (`Misplaced`) | It begins a profile, so a profile is given whole: its `.profile` and the sections it carries |
 | A stub with no room in its headers | The section table grows into the space before the first section's data, and how much there is was fixed when the stub was linked — smaller payloads do not help, and the message says so |
 | Anything that is not PE32+ | Named by the part that was wrong: the MZ signature, the PE signature, the 32-bit magic, a truncated file |
 | A stub with something past its last section | The first new section goes there and would cut it off — a certificate table, in a stub signed for its own use, and the security directory would then point into a payload. A UKI is made from the unsigned stub and signed as a whole. Zero padding is cut off without a word |
@@ -253,10 +318,16 @@ as well, by its own message, rather than added up until it wraps.
 `atomos test` reads `.claims`, `.nets` and `.world` out of an image it is
 handed, without booting it: `uki::carried` finds a section by its name in the
 section table and answers its bytes -- as many as the section says it holds,
-not the padding the file aligns it to. What is not a PE file, a section header
-cut short, a section whose bytes run past the end of the file, and a section the
-image does not carry are each refused by name. A disk's UKI is read off it
-first, by [the disk reader](disks.md#read-back).
+not the padding the file aligns it to -- as the system's profile, profile 0,
+sees it. `uki::carried_in` reads a section as any profile sees it: the
+profile's own where it carries one, the base's otherwise, as the stub
+locates them; `uki::profiles` says how many the image carries, the base
+alone counting as one. The whole section table is read first, so a section
+header cut short anywhere refuses every lookup, not only one that reaches
+it. What is not a PE file, a section header cut short, a section whose
+bytes run past the end of the file, a section the image does not carry, and
+a profile it does not carry (`NoProfile`) are each refused by name. A disk's
+UKI is read off it first, by [the disk reader](disks.md#read-back).
 
 ## What is checked
 

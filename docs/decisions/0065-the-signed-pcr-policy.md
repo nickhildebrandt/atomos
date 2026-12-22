@@ -5,6 +5,13 @@ the implementation of roadmap M8.13 under Q-343 and Q-405; built but for
 the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4, §12
 ("Secure Boot and TPM in the first release"), §13
 
+> **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
+> every UKI carries two profiles, the system's and atomos Setup's; PCR 11
+> is worked out and signed for the first alone, and `.pcrsig` is one of its
+> own sections. Setup's start leaves both PCR 11 and PCR 12 apart from
+> the values seals are bound to (measured on Debian 13's systemd-boot and
+> stub), so nothing sealed to the image opens there.
+
 > **Amended 2026-12-20** (reconciliation R-23, R-38; Q-489, Q-585). Not
 > built yet; the text below stays for its reasons.
 > - **One seal per admitted signer** (Q-489: the Management Server signs
