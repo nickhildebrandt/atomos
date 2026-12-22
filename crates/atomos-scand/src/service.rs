@@ -435,7 +435,11 @@ impl Drop for Claim<'_> {
 impl<D: Discovery> Service<D> {
     /// The service, finding scanners by `discovery`, keeping their keys in
     /// `keys`, saying what it must on `journal`.
-    pub fn new(discovery: D, keys: keys::Store, journal: Box<dyn Write + Send>) -> Self {
+    pub fn new(
+        discovery: D,
+        keys: keys::Store,
+        journal: Box<dyn atomos_journal::Journal + Send>,
+    ) -> Self {
         let journal: Journal = Arc::new(Mutex::new(journal));
         Self {
             discovery,
@@ -477,7 +481,8 @@ impl<D: Discovery> Service<D> {
         self.patience
     }
 
-    /// `text` said on the journal at `priority`.
+    /// `text` said on the journal at `priority`, from the line that calls it.
+    #[track_caller]
     pub fn say(&self, priority: Priority, text: impl std::fmt::Display) {
         crate::serving::say(&mut **locked(&self.journal), priority, text);
     }

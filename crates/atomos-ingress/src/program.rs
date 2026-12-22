@@ -36,7 +36,6 @@
 //! [`OBJECT`]: crate::xdp::layout::OBJECT
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -240,7 +239,7 @@ pub fn run<K: Kernel>(
     words: &[String],
     context: &Context,
     kernel: &mut K,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words.as_slice() {
@@ -263,7 +262,11 @@ pub fn run<K: Kernel>(
 
 /// `load`: the object read, what an earlier run left taken away, and the
 /// object loaded and pinned.
-fn load<K: Kernel>(context: &Context, kernel: &mut K, journal: &mut dyn Write) -> u8 {
+fn load<K: Kernel>(
+    context: &Context,
+    kernel: &mut K,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
     let object = match std::fs::read(&context.object) {
         Ok(object) => object,
         Err(error) => {
@@ -321,7 +324,11 @@ fn load<K: Kernel>(context: &Context, kernel: &mut K, journal: &mut dyn Write) -
 }
 
 /// `unload`: every pin taken away.
-fn unload<K: Kernel>(context: &Context, kernel: &mut K, journal: &mut dyn Write) -> u8 {
+fn unload<K: Kernel>(
+    context: &Context,
+    kernel: &mut K,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
     match kernel.unload() {
         Ok(()) => {
             say(
@@ -433,7 +440,7 @@ fn attach<K: Kernel>(
     attachment: &Attachment,
     context: &Context,
     kernel: &mut K,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     match attached(attachment, context, kernel) {
         Ok((port, made)) => {
@@ -553,7 +560,7 @@ fn detach<K: Kernel>(
     attachment: &Attachment,
     context: &Context,
     kernel: &mut K,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     match detached(attachment, context, kernel) {
         Ok(()) => {
@@ -607,10 +614,16 @@ fn detached<K: Kernel>(
 }
 
 /// Say `text` to the journal at `priority`.
-pub(crate) fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    // The journal is standard error; a line it does not take is a line
-    // nobody could be told of.
-    let _ = writeln!(journal, "{priority}atomos-ingress: {text}");
+#[track_caller]
+pub(crate) fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-ingress: {text}"),
+    ));
 }
 
 #[cfg(test)]

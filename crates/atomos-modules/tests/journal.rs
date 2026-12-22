@@ -24,6 +24,7 @@ fn settings(text: &str) -> Vec<&str> {
 
 const CONFIGURATION: &str = "/etc/systemd/journald.conf.d/atomos.conf";
 const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
+const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
 const MOUNT: &str = "/etc/systemd/system/var-log-journal.mount";
 const RETENTION: &str = "/etc/systemd/system/atomos-time-retain-journal.service";
 const RETAINED_EVERY: &str = "/etc/systemd/system/atomos-time-retain-journal.timer";
@@ -105,6 +106,17 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
         ["[Journal]", "ForwardToSyslog=no"]
     );
     assert!(!image.exists(MOUNT), "no pool, nothing to mount");
+    // Every machine carries atomos's messages, as journalctl -x explains
+    // them: the catalogue every program says its entries by.
+    assert_eq!(
+        text(&image, CATALOGUE),
+        format!(
+            "# Written by atomos: what atomos's messages mean and what to do about them, for \
+             journalctl -x.\n# Changes here are replaced on the next build; change the \
+             configuration instead.\n{}",
+            atomos_journal::message::catalogue()
+        )
+    );
 }
 
 #[test]

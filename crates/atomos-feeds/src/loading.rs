@@ -49,7 +49,6 @@
 //! back from being counted good.
 
 use std::fmt::Write as _;
-use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
@@ -116,7 +115,11 @@ pub struct Loaded {
 /// The loader's run with `settings`, in `context`, saying what it does to
 /// `journal`: its exit status -- 0, or 2 where its transaction could not be
 /// written.
-pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u8 {
+pub fn run(
+    settings: &Settings,
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
     let needed = needed(context, settings, journal);
     let mut loaded = blocked_sets(settings, context, &needed, journal);
     if !settings.countries.is_empty() {
@@ -172,7 +175,11 @@ pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u
 /// settings' own, and what the fetcher found the names never refused
 /// resolve to, within what they may resolve to ([`settings::resolved_most`])
 /// -- where that does not read, said, and left out.
-fn needed(context: &Context, settings: &Settings, journal: &mut dyn Write) -> Vec<Ipv4Addr> {
+fn needed(
+    context: &Context,
+    settings: &Settings,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Vec<Ipv4Addr> {
     let mut needed: Vec<IpAddr> = settings
         .needed
         .iter()
@@ -219,7 +226,7 @@ pub fn blocked_sets(
     settings: &Settings,
     context: &Context,
     needed: &[Ipv4Addr],
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Vec<Loaded> {
     settings
         .blocked
@@ -246,10 +253,15 @@ pub fn blocked_networks(settings: &Settings, context: &Context) -> Vec<Network> 
 /// What the firewall drops by `feed`: its kept list, read, held to its
 /// bounds and covered, without `needed`, where it is believed; none
 /// otherwise.
-fn blocked(feed: Feed, needed: &[Ipv4Addr], context: &Context, journal: &mut dyn Write) -> Loaded {
+fn blocked(
+    feed: Feed,
+    needed: &[Ipv4Addr],
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Loaded {
     let word = feed.word();
     let set = sets::blocked(feed);
-    let open = |journal: &mut dyn Write, why: std::fmt::Arguments<'_>| {
+    let open = |journal: &mut dyn atomos_journal::Journal, why: std::fmt::Arguments<'_>| {
         say(
             journal,
             Priority::Error,
@@ -358,7 +370,7 @@ struct Tables {
 
 /// DB-IP's tables of countries ([`Tables`]), each that does not read said:
 /// where no version is believed, that the sets are loaded from the floor.
-fn tables(context: &Context, journal: &mut dyn Write) -> Tables {
+fn tables(context: &Context, journal: &mut dyn atomos_journal::Journal) -> Tables {
     let feed = Feed::Countries;
     let believed = believed(feed, context, journal).and_then(|(known, text)| {
         read_table(&text)
@@ -497,7 +509,11 @@ pub fn measures(before: Option<&Kept>, context: &Context) -> Vec<Vec<Located>> {
 /// holds and neither shrank nor opened against the floor's; else the
 /// floor's, where they make no more; and failing that what the set holds
 /// already, left out of the transaction ([`Source::Unchanged`]).
-fn narrowed(tables: &Tables, countries: &[Country], journal: &mut dyn Write) -> Loaded {
+fn narrowed(
+    tables: &Tables,
+    countries: &[Country],
+    journal: &mut dyn atomos_journal::Journal,
+) -> Loaded {
     let set = sets::countries(countries);
     let loaded = |networks: Vec<Network>, table: &Table| Loaded {
         filled: Filled {
@@ -576,7 +592,11 @@ fn narrowed(tables: &Tables, countries: &[Country], journal: &mut dyn Write) -> 
 /// `feed`'s kept list and what is known of it, where a version of it is
 /// believed at the moment of `context`: kept, not withdrawn, and confirmed
 /// within [`Feed::oldest`].
-fn believed(feed: Feed, context: &Context, journal: &mut dyn Write) -> Option<(Kept, String)> {
+fn believed(
+    feed: Feed,
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Option<(Kept, String)> {
     let directory: &Path = &context.directory;
     let kept = match kept::known(directory, feed) {
         Ok(kept) => kept,
