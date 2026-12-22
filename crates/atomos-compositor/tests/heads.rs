@@ -492,11 +492,16 @@ fn an_absolute_pointer_reaches_every_monitor() {
     assert_eq!(world.session.desktop().pointer_position(), (600.0, 100.0));
 }
 
-#[test]
-fn the_overview_opens_on_every_monitor_with_no_client_asking_for_frames() {
+/// Opens the overview with a window opened where the pointer was, at
+/// `(x, y)`, the pointer then moved to `(to_x, to_y)`, and turns the loop
+/// as the session's own is, at the time it is, with no client read, until
+/// the overview is wholly open; answers how many frames each monitor drew
+/// before the key and after the passage.
+fn passage_drawn(at: (f64, f64), to: (f64, f64)) -> ([usize; 2], [usize; 2]) {
     let mut world = pair();
-    world.point(100.0, 100.0);
+    world.point(at.0, at.1);
     let _window = world.shown(40, 30, 0xff00_00ff);
+    world.point(to.0, to.1);
     let at_us = now_us().expect("the clock");
     for pressed in [true, false] {
         world.session.input(
@@ -510,10 +515,6 @@ fn the_overview_opens_on_every_monitor_with_no_client_asking_for_frames() {
     }
     assert!(world.session.desktop().is_overview_shown());
     let drawn = world.session.screen().drawn;
-    // The loop turned as the session's own is, at the time it is, and no
-    // client read: each frame that leaves the overview moving asks every
-    // head for its next, the 60 Hz and the 75 Hz one alike, until it is
-    // wholly open.
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     while world.session.screen().progress[0] < 1.0 && std::time::Instant::now() < until {
         world
@@ -524,10 +525,31 @@ fn the_overview_opens_on_every_monitor_with_no_client_asking_for_frames() {
     }
     let screen = world.session.screen();
     assert!(screen.progress[0] >= 1.0, "{:?}", screen.progress);
+    (drawn, screen.drawn)
+}
+
+#[test]
+fn the_overview_s_passage_is_drawn_on_the_primary_alone_where_nothing_else_moves() {
+    // The window on the primary, the pointer on the other monitor: the
+    // passage's every frame asks the primary for its next, at its 60 Hz;
+    // the other draws the key's frame and nothing of the passage, which
+    // changes nothing it shows.
+    let (drawn, then) = passage_drawn((100.0, 100.0), (480.0, 100.0));
     assert!(
-        screen.drawn[0] >= drawn[0] + 5 && screen.drawn[1] >= drawn[1] + 5,
-        "{drawn:?} then {:?}",
-        screen.drawn
+        then[0] >= drawn[0] + 5 && then[1] <= drawn[1] + 1,
+        "{drawn:?} then {then:?}"
+    );
+}
+
+#[test]
+fn the_overview_s_passage_is_drawn_on_a_monitor_a_window_leaves_for_its_slot() {
+    // The window on the other monitor goes to its slot on the primary:
+    // both show it on its way, each at its own rate, the 60 Hz and the
+    // 75 Hz one alike.
+    let (drawn, then) = passage_drawn((480.0, 100.0), (480.0, 100.0));
+    assert!(
+        then[0] >= drawn[0] + 5 && then[1] >= drawn[1] + 5,
+        "{drawn:?} then {then:?}"
     );
 }
 

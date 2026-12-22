@@ -4,12 +4,12 @@
 //! run at the display rate on the laptop's own panel -- no dropped frame
 //! at 60 Hz, the first frame within two refreshes of the key at the 95th
 //! percentile (rules R22.53, desktop-quality FL-3, FL-20 to FL-22) --
-//! while every frame redraws the whole output (porting record D-30: no
-//! damage tracking yet), measured by the fluidity harness's judge
-//! (decision 0225) on the real display rather than on vkms. The
-//! coordinator's shellpolish decision of 2026-12-22 (item 3) made this
-//! measurement a claim of the laptop's (M22.33): it must hold before
-//! M22's "Feature done".
+//! while each of the overview's frames redraws the whole output (porting
+//! record D-36: its backdrop's colour changes all of it), measured by the
+//! fluidity harness's judge (decision 0225) on the real display rather
+//! than on vkms. The coordinator's shellpolish decision of 2026-12-22
+//! (item 3) made this measurement a claim of the laptop's (M22.33): it
+//! must hold before M22's "Feature done".
 //!
 //! A run, `samples` of them ([`RUNS`] by default):
 //!
@@ -76,7 +76,7 @@ use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The requirements the claims trace to.
 pub const REQUIREMENTS: [&str; 9] = [
-    "R22.53", "FL-3", "FL-20", "FL-21", "FL-22", "D-30", "M22.33", "0225", "0263",
+    "R22.53", "FL-3", "FL-20", "FL-21", "FL-22", "D-36", "M22.33", "0225", "0263",
 ];
 
 /// The runs of an animation where the run names none: half the desktop
@@ -358,7 +358,7 @@ fn judged(animation: Animation, node: &str, texts: &[String]) -> Record {
             "the virtual keyboard was read by the compositor as {node}; {}",
             animation.source()
         ),
-        "every frame redraws the whole output (D-30): each frame measured is a full redraw on the GPU".to_owned(),
+        "each frame of the overview's passage redraws the whole output, the switcher's fade its popup alone (D-36)".to_owned(),
     ];
     evidence.extend((1..).zip(&runs).map(|(index, run)| said(index, run)));
     evidence.extend(judgement.findings.iter().map(ToString::to_string));
@@ -615,7 +615,7 @@ mod tests {
             ),
             "{record:?}"
         );
-        assert!(record.evidence[1].contains("(D-30)"));
+        assert!(record.evidence[1].contains("(D-36)"));
         assert_eq!(
             record.evidence[2],
             "run 1: 15 new frames over 15 blanks, 0 dropped, the first 16567 us after the trigger, the median slack 4000 us"

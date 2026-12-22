@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop as the scene's elements: every window's
-//! surfaces bottom to top, the popups, the overview's colours, the place a
-//! dragged window would go and a capture's flash, and the pointer's image
-//! last -- what Mutter's stage paints, with its cursor drawn by the GPU --
-//! over the background. What of them a frame draws is the scene's to find
-//! ([`crate::scene`]): only what changed since the frame its buffer holds,
-//! and nothing hidden under an opaque window. A capture draws the same
-//! elements but the flash, whole ([`crate::capture`]). Effects and shadows
-//! come with the shell (`docs/desktop/ports/compositor.md`).
+//! surfaces bottom to top, the popups, the overview's colours, outlines and
+//! close buttons, the place a dragged window would go and a capture's
+//! flash, and the pointer's image last -- what Mutter's stage paints, with
+//! its cursor drawn by the GPU -- over the background. What of them a frame
+//! draws is the scene's to find ([`crate::scene`]): only what changed since
+//! the frame its buffer holds, and nothing hidden under an opaque window. A
+//! capture draws the same elements but the flash, whole
+//! ([`crate::capture`]). Effects and shadows come with the shell
+//! (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Rect, Size};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
@@ -59,11 +60,12 @@ pub fn windows(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<E
                 source,
                 place,
                 shown,
+                alpha,
             } => Element {
                 content: Content::Texture { texture, source },
                 destination: rect(place, origin),
                 clip: rect(shown, origin),
-                alpha: 1.0,
+                alpha,
             },
             Drawn::Fill {
                 rect: place,

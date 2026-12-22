@@ -15,7 +15,8 @@
 //! no other key or button between opens or leaves the activities overview,
 //! as Mutter's `overlay-key` does; it reaches the client too, as a
 //! modifier. While the overview shows with no component of the shell's to
-//! take the keyboard, Escape leaves it.
+//! take the keyboard, Escape leaves it, the arrows and Tab move the
+//! highlight among its windows, and Return chooses the one highlighted.
 
 pub mod bindings;
 pub mod capabilities;
@@ -34,10 +35,10 @@ use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
 
-use crate::desktop::{Desktop, Mode, Workspaces};
+use crate::desktop::{Desktop, Direction, Mode, SwitcherView, Workspaces};
 use bindings::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding};
 use keyboard::{Keyboard, Leds};
-use switcher::{Switcher, applications, group};
+use switcher::{Start, Switcher};
 
 /// One event of the devices, its time in microseconds of
 /// `CLOCK_MONOTONIC`, as libinput counts it.
@@ -154,18 +155,86 @@ pub trait Devices: Debug {
     fn take_said(&mut self) -> Vec<(Priority, String)>;
 }
 
-/// What the switcher switches between.
+/// What a key does while the switcher chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Over {
-    Applications,
-    Group,
+enum SwitcherKey {
+    /// Tab: the next application, back with Shift.
+    Application { backward: bool },
+    /// The key above Tab: the next window of the application chosen,
+    /// back with Shift.
+    Window { backward: bool },
+    /// Left or Right: among the windows where they are shown, else among
+    /// the applications.
+    Across { backward: bool },
+    /// Down: the chosen application's windows shown.
+    ShowWindows,
+    /// Up: back to the applications.
+    HideWindows,
+    /// W or F4 among the windows: the window chosen asked to close.
+    CloseWindow,
+    /// Q: every window of the application chosen asked to close.
+    CloseApplication,
+    /// Return, Enter or Space: the choice made.
+    Commit,
+    /// Escape: the switch cancelled.
+    Cancel,
 }
 
-/// A switch going on: what is chosen among, and the choice.
-#[derive(Debug)]
-struct Switching {
-    over: Over,
-    switcher: Switcher<ObjectId>,
+/// What the key of `raw`, the kernel's `code`, does while the switcher
+/// chooses, Shift held where `shift`, its windows shown where
+/// `windows_shown`: gnome-shell's `AppSwitcherPopup._keyPressHandler`.
+/// None for a key that does nothing there.
+fn switcher_key(raw: u32, code: u32, shift: bool, windows_shown: bool) -> Option<SwitcherKey> {
+    use xkb::keysyms;
+    if code == ABOVE_TAB {
+        return Some(SwitcherKey::Window { backward: shift });
+    }
+    Some(match raw {
+        keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => {
+            SwitcherKey::Application { backward: shift }
+        }
+        keysyms::KEY_Left => SwitcherKey::Across { backward: true },
+        keysyms::KEY_Right => SwitcherKey::Across { backward: false },
+        keysyms::KEY_Down => SwitcherKey::ShowWindows,
+        keysyms::KEY_Up => SwitcherKey::HideWindows,
+        keysyms::KEY_w | keysyms::KEY_W | keysyms::KEY_F4 if windows_shown => {
+            SwitcherKey::CloseWindow
+        }
+        keysyms::KEY_q | keysyms::KEY_Q => SwitcherKey::CloseApplication,
+        keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_space => SwitcherKey::Commit,
+        keysyms::KEY_Escape => SwitcherKey::Cancel,
+        _ => return None,
+    })
+}
+
+/// What a key does in the overview while no component of the shell's has
+/// the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OverviewKey {
+    /// Escape: the overview is left.
+    Leave,
+    /// Return: the window highlighted is chosen.
+    Choose,
+    /// An arrow, or Tab: the highlight moves.
+    Move(Direction),
+}
+
+/// What the key of `raw` does in the overview, Shift held where `shift`:
+/// none for a key that does nothing there.
+fn overview_key(raw: u32, shift: bool) -> Option<OverviewKey> {
+    Some(match raw {
+        xkb::keysyms::KEY_Escape => OverviewKey::Leave,
+        xkb::keysyms::KEY_Return | xkb::keysyms::KEY_KP_Enter => OverviewKey::Choose,
+        xkb::keysyms::KEY_Left => OverviewKey::Move(Direction::Left),
+        xkb::keysyms::KEY_Right => OverviewKey::Move(Direction::Right),
+        xkb::keysyms::KEY_Up => OverviewKey::Move(Direction::Up),
+        xkb::keysyms::KEY_Down => OverviewKey::Move(Direction::Down),
+        xkb::keysyms::KEY_Tab | xkb::keysyms::KEY_ISO_Left_Tab if shift => {
+            OverviewKey::Move(Direction::Previous)
+        }
+        xkb::keysyms::KEY_Tab => OverviewKey::Move(Direction::Next),
+        _ => return None,
+    })
 }
 
 /// The kernel's numbers of the Super keys (`KEY_LEFTMETA`,
@@ -178,7 +247,7 @@ pub const SUPER_KEYS: [u32; 2] = [125, 126];
 #[derive(Debug)]
 pub struct Input {
     keyboard: Keyboard,
-    switching: Option<Switching>,
+    switching: bool,
     taken: Vec<u32>,
     overlay: bool,
 }
@@ -196,7 +265,7 @@ impl Input {
     pub const fn new(keyboard: Keyboard) -> Self {
         Self {
             keyboard,
-            switching: None,
+            switching: false,
             taken: Vec::new(),
             overlay: false,
         }
@@ -208,10 +277,12 @@ impl Input {
         &self.keyboard
     }
 
-    /// Whether the switcher is choosing.
+    /// Whether a switch was started and its modifier is still held: the
+    /// switcher chooses, or its switch ended on its own, its windows gone,
+    /// and letting go of the modifier finishes it.
     #[must_use]
     pub const fn is_switching(&self) -> bool {
-        self.switching.is_some()
+        self.switching
     }
 
     /// Hands `event` to whom it is for, on `desktop`; returns what the
@@ -222,7 +293,7 @@ impl Input {
                 time_us,
                 code,
                 pressed,
-            } => return self.key(milliseconds(time_us), code, pressed, desktop),
+            } => return self.key(time_us, code, pressed, desktop),
             Event::Motion { time_us, dx, dy } => {
                 desktop.move_pointer(milliseconds(time_us), dx, dy);
             }
@@ -260,28 +331,34 @@ impl Input {
         // comes back to is told no key is held.
         desktop.forget_keys();
         desktop.set_modifiers(self.keyboard.modifiers());
-        if self.switching.take().is_some() {
-            desktop.set_preview(None);
-            desktop.set_switcher(None);
+        self.cancel_switch(desktop);
+    }
+
+    /// The switch, if one runs, cancelled: its popup fades without
+    /// raising a window, and the keyboard goes back to the client it was
+    /// held from.
+    fn cancel_switch(&mut self, desktop: &mut Desktop) {
+        if std::mem::take(&mut self.switching) {
+            let _cancelled = desktop.end_switcher();
             desktop.hold_keyboard(false);
         }
     }
 
     fn key(
         &mut self,
-        time: u32,
+        time_us: i64,
         code: u32,
         pressed: bool,
         desktop: &mut Desktop,
     ) -> Option<Request> {
+        let time = milliseconds(time_us);
         let symbol = self.keyboard.base_symbol(code);
         let held = self.keyboard.held();
         let locked = desktop.is_locked();
-        if locked && self.switching.take().is_some() {
+        if locked {
             // The session locked while the switcher chose: the choice is
             // cancelled and the keyboard goes to the lock screen.
-            desktop.set_preview(None);
-            desktop.hold_keyboard(false);
+            self.cancel_switch(desktop);
         }
         let mut request = None;
         let overlay = SUPER_KEYS.contains(&code);
@@ -297,27 +374,34 @@ impl Input {
                 && !held.control
                 && !held.shift
                 && self.taken.is_empty();
-        } else if overlay && std::mem::take(&mut self.overlay) && self.switching.is_none() {
+        } else if overlay && std::mem::take(&mut self.overlay) && !self.switching {
             toggle = true;
         }
         let taken = if pressed {
-            if let Some(switching) = &mut self.switching {
-                if Self::choose(switching, symbol, code, held.shift, desktop) {
-                    self.switching = None;
+            if let Some(shown) = desktop.switcher().filter(|_| self.switching) {
+                if Self::choose(&shown, symbol, code, held.shift, desktop, time_us) {
+                    self.switching = false;
                 }
                 true
-            } else if symbol.raw() == xkb::keysyms::KEY_Escape
-                && desktop.is_overview_shown()
+            } else if desktop.is_overview_shown()
                 && !desktop.has_overview_component()
+                && !held.logo
+                && !held.alt
+                && !held.control
+                && let Some(key) = overview_key(symbol.raw(), held.shift)
             {
-                desktop.set_overview(false);
+                match key {
+                    OverviewKey::Leave => desktop.set_overview(false),
+                    OverviewKey::Choose => desktop.overview_choose(),
+                    OverviewKey::Move(direction) => desktop.overview_navigate(direction),
+                }
                 true
             } else if let Some(action) = binding(code, symbol, held)
                 // Locked, only the virtual terminals are switched, as
                 // GNOME's lock screen action mode allows.
                 .filter(|action| !locked || matches!(action, Action::SwitchToTerminal(_)))
             {
-                request = self.act(action, desktop);
+                request = self.act(action, desktop, time_us);
                 true
             } else {
                 false
@@ -341,65 +425,92 @@ impl Input {
             let now = self.keyboard.held();
             !now.alt && !now.logo
         };
-        if let_go && let Some(switching) = self.switching.take() {
+        if let_go && std::mem::take(&mut self.switching) {
             // The modifier let go: the choice is made.
-            desktop.set_preview(None);
-            desktop.set_switcher(None);
-            desktop.activate(switching.switcher.chosen());
-            desktop.set_overview(false);
-            desktop.hold_keyboard(false);
+            Self::commit(desktop);
         }
         request
     }
 
-    /// A key pressed while `switching` chooses: on, back, cancelled or
-    /// committed; whether the switch ended.
+    /// A key pressed at `now_us` while the switcher chooses what it
+    /// `shown`: on, back, among an application's windows, closing,
+    /// cancelled or committed; whether the switch ended. A key that moves
+    /// the choice or closes shows the popup at once, as gnome-shell's
+    /// `_showImmediately` does for every key its switcher handles.
     fn choose(
-        switching: &mut Switching,
+        shown: &SwitcherView,
         symbol: xkb::Keysym,
         code: u32,
         shift: bool,
         desktop: &mut Desktop,
+        now_us: i64,
     ) -> bool {
-        let raw = symbol.raw();
-        let stepping = match switching.over {
-            Over::Applications => raw == xkb::keysyms::KEY_Tab,
-            Over::Group => code == ABOVE_TAB,
+        let windows = &shown.applications[shown.application];
+        let chosen_window = &windows[shown.window.unwrap_or(0)];
+        let handled = match switcher_key(symbol.raw(), code, shift, shown.window.is_some()) {
+            Some(SwitcherKey::Application { backward }) => {
+                desktop.change_switcher(now_us, |switcher| switcher.step_application(backward))
+            }
+            Some(SwitcherKey::Window { backward }) => {
+                desktop.change_switcher(now_us, |switcher| switcher.step_window(backward))
+            }
+            Some(SwitcherKey::Across { backward }) => {
+                desktop.change_switcher(now_us, |switcher| switcher.step_across(backward))
+            }
+            Some(SwitcherKey::ShowWindows) => {
+                desktop.change_switcher(now_us, Switcher::show_windows)
+            }
+            Some(SwitcherKey::HideWindows) => {
+                desktop.change_switcher(now_us, Switcher::hide_windows)
+            }
+            // Asked to close, a window stays chosen until it is gone.
+            Some(SwitcherKey::CloseWindow) => {
+                desktop.close(chosen_window);
+                true
+            }
+            Some(SwitcherKey::CloseApplication) => {
+                for window in windows {
+                    desktop.close(window);
+                }
+                true
+            }
+            Some(SwitcherKey::Commit) => {
+                Self::commit(desktop);
+                return true;
+            }
+            Some(SwitcherKey::Cancel) => {
+                let _cancelled = desktop.end_switcher();
+                desktop.hold_keyboard(false);
+                return true;
+            }
+            None => false,
         };
-        if stepping || raw == xkb::keysyms::KEY_Right || raw == xkb::keysyms::KEY_Left {
-            let backward = shift || raw == xkb::keysyms::KEY_Left;
-            switching.switcher.step(backward);
-            desktop.set_preview(Some(switching.switcher.chosen().clone()));
-            Self::tell_switcher(&switching.switcher, desktop);
-            return false;
+        if handled {
+            desktop.show_switcher_now();
         }
-        let commit = raw == xkb::keysyms::KEY_Return || raw == xkb::keysyms::KEY_space;
-        if !commit && raw != xkb::keysyms::KEY_Escape {
-            return false;
-        }
-        desktop.set_preview(None);
-        desktop.set_switcher(None);
-        if commit {
-            desktop.activate(switching.switcher.chosen());
+        false
+    }
+
+    /// The choice made: its window activated and the overview left; a
+    /// switch that ended on its own, with the last of its windows gone,
+    /// has nothing to activate.
+    fn commit(desktop: &mut Desktop) {
+        if let Some(window) = desktop.end_switcher() {
+            desktop.activate(&window);
             desktop.set_overview(false);
         }
         desktop.hold_keyboard(false);
-        true
-    }
-
-    /// Tells the shell's switcher the entries and the choice.
-    fn tell_switcher(switcher: &Switcher<ObjectId>, desktop: &mut Desktop) {
-        let (entries, chosen) = switcher.entries();
-        desktop.set_switcher(Some((entries.to_vec(), chosen)));
     }
 
     /// Does what the binding `action` says.
-    fn act(&mut self, action: Action, desktop: &mut Desktop) -> Option<Request> {
+    fn act(&mut self, action: Action, desktop: &mut Desktop, now_us: i64) -> Option<Request> {
         match action {
             Action::SwitchApplications { backward } => {
-                self.start(Over::Applications, backward, desktop);
+                self.start(Start::Applications, backward, desktop, now_us);
             }
-            Action::SwitchGroup { backward } => self.start(Over::Group, backward, desktop),
+            Action::SwitchGroup { backward } => {
+                self.start(Start::Group, backward, desktop, now_us);
+            }
             Action::CycleWindows { backward } => {
                 let windows = desktop.recent_windows();
                 let chosen = if backward {
@@ -466,19 +577,14 @@ impl Input {
         }
     }
 
-    /// Starts the switcher over `over`; the keyboard is the compositor's
-    /// while it chooses.
-    fn start(&mut self, over: Over, backward: bool, desktop: &mut Desktop) {
+    /// Starts the switcher as `start` says, at `now_us`; the keyboard is
+    /// the compositor's while it chooses.
+    fn start(&mut self, start: Start, backward: bool, desktop: &mut Desktop, now_us: i64) {
         let windows = desktop.recent_windows();
-        let entries = match over {
-            Over::Applications => applications(&windows),
-            Over::Group => group(&windows),
-        };
-        if let Some(switcher) = Switcher::start(entries, backward) {
-            desktop.set_preview(Some(switcher.chosen().clone()));
-            Self::tell_switcher(&switcher, desktop);
+        if let Some(switcher) = Switcher::start(&windows, start, backward) {
+            desktop.start_switcher(switcher, now_us);
             desktop.hold_keyboard(true);
-            self.switching = Some(Switching { over, switcher });
+            self.switching = true;
         }
     }
 }
@@ -497,7 +603,101 @@ pub fn workspace_target(workspaces: Workspaces, to: WorkspaceTarget) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::milliseconds;
+    use xkbcommon::xkb::keysyms;
+
+    use super::{
+        ABOVE_TAB, Direction, OverviewKey, SwitcherKey, milliseconds, overview_key, switcher_key,
+    };
+
+    #[test]
+    fn the_switcher_s_keys_are_gnome_s() {
+        let key = |raw, shift, windows| switcher_key(raw, 0, shift, windows);
+        assert_eq!(
+            switcher_key(keysyms::KEY_dead_circumflex, ABOVE_TAB, true, false),
+            Some(SwitcherKey::Window { backward: true })
+        );
+        assert_eq!(
+            key(keysyms::KEY_ISO_Left_Tab, true, false),
+            Some(SwitcherKey::Application { backward: true })
+        );
+        assert_eq!(
+            key(keysyms::KEY_Tab, false, true),
+            Some(SwitcherKey::Application { backward: false })
+        );
+        assert_eq!(
+            key(keysyms::KEY_Left, false, false),
+            Some(SwitcherKey::Across { backward: true })
+        );
+        assert_eq!(
+            key(keysyms::KEY_Right, false, true),
+            Some(SwitcherKey::Across { backward: false })
+        );
+        assert_eq!(
+            key(keysyms::KEY_Down, false, false),
+            Some(SwitcherKey::ShowWindows)
+        );
+        assert_eq!(
+            key(keysyms::KEY_Up, false, true),
+            Some(SwitcherKey::HideWindows)
+        );
+        // W and F4 close a window only where the windows are shown.
+        for raw in [keysyms::KEY_w, keysyms::KEY_W, keysyms::KEY_F4] {
+            assert_eq!(key(raw, false, true), Some(SwitcherKey::CloseWindow));
+            assert_eq!(key(raw, false, false), None);
+        }
+        for raw in [keysyms::KEY_q, keysyms::KEY_Q] {
+            assert_eq!(key(raw, false, false), Some(SwitcherKey::CloseApplication));
+        }
+        for raw in [
+            keysyms::KEY_Return,
+            keysyms::KEY_KP_Enter,
+            keysyms::KEY_space,
+        ] {
+            assert_eq!(key(raw, false, false), Some(SwitcherKey::Commit));
+        }
+        assert_eq!(
+            key(keysyms::KEY_Escape, false, false),
+            Some(SwitcherKey::Cancel)
+        );
+        assert_eq!(key(keysyms::KEY_a, false, false), None);
+    }
+
+    #[test]
+    fn the_overview_s_keys_leave_choose_and_move() {
+        assert_eq!(
+            overview_key(keysyms::KEY_Escape, false),
+            Some(OverviewKey::Leave)
+        );
+        assert_eq!(
+            overview_key(keysyms::KEY_KP_Enter, false),
+            Some(OverviewKey::Choose)
+        );
+        assert_eq!(
+            overview_key(keysyms::KEY_Return, true),
+            Some(OverviewKey::Choose)
+        );
+        for (raw, direction) in [
+            (keysyms::KEY_Left, Direction::Left),
+            (keysyms::KEY_Right, Direction::Right),
+            (keysyms::KEY_Up, Direction::Up),
+            (keysyms::KEY_Down, Direction::Down),
+        ] {
+            assert_eq!(overview_key(raw, false), Some(OverviewKey::Move(direction)));
+        }
+        assert_eq!(
+            overview_key(keysyms::KEY_Tab, false),
+            Some(OverviewKey::Move(Direction::Next))
+        );
+        assert_eq!(
+            overview_key(keysyms::KEY_Tab, true),
+            Some(OverviewKey::Move(Direction::Previous))
+        );
+        assert_eq!(
+            overview_key(keysyms::KEY_ISO_Left_Tab, true),
+            Some(OverviewKey::Move(Direction::Previous))
+        );
+        assert_eq!(overview_key(keysyms::KEY_a, false), None);
+    }
 
     #[test]
     fn milliseconds_wrap_round_as_the_protocol_s_do() {
