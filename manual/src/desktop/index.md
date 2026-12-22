@@ -78,8 +78,10 @@ fits a phone, a narrow window beside another and a whole screen.
 
 ## One way of moving
 
-Every app moves the same way when what it shows changes, so that the
-desktop reads as one piece:
+Every app, the top bar and the overview move the same way when what they
+show changes, so that the desktop reads as one piece. A movement takes
+200 ms. Something that fades eases in and out as a page fades; something
+that moves slows as it arrives:
 
 | What changes | How it moves |
 | --- | --- |
@@ -89,8 +91,15 @@ desktop reads as one piece:
 | The next step in a small window that pops up: a list, then the form that adds to it | It slides, as the steps of a menu do |
 | A bar or a row's details shown | It slides out from its edge, or fades in where it is |
 | The same view with new contents: another folder in Files | The new contents fade in as they arrive, in 200 ms |
+| Something that goes: the line and column in Text Editor, the white of a picture taken | It fades out, in 200 ms |
+| A bell in Console | The header lights up and fades back, in 200 ms |
+| Something moving to another place: the next hours in Weather, the windows as the overview opens | It slides there, in 200 ms |
+| Something that asks to be seen: a paused timer, a paused recording | It dims and brightens by turns, a second each way |
 | A button's face, such as Start becoming Pause | At once |
 | A tab for another | At once |
+
+A picture of the screen flashes for 200 ms, and the next can be taken
+as soon as the flash is over.
 
 A change never waits for its movement: what you click during a
 cross-fade is the new view, never the one that is fading away. When the

@@ -12,14 +12,18 @@
 //! window's pixels ever leave the compositor: the windows are drawn here,
 //! scaled into their slots, never handed to the shell.
 //!
-//! Opening, each window moves from its place to its slot in 250 ms, easing
-//! out (`ANIMATION_TIME`, `EASE_OUT_QUAD`); leaving, back. The motion is a
-//! function of the frame's predicted presentation time alone. While the
+//! Opening, each window moves from its place to its slot, and leaving,
+//! back, as the desktop moves a thing to another place: over its one
+//! duration, 200 ms, on its move's curve, ease-out cubic (`atomos_motion`,
+//! decision 0257) -- where gnome-shell's own takes 250 ms and its
+//! `EASE_OUT_QUAD`. The motion is a function of the frame's predicted
+//! presentation time alone. While the
 //! overview shows, no application's window takes input: a click on a
 //! window's slot activates it and leaves the overview, a click on a
 //! workspace in the strip shows it, and a click anywhere else leaves.
 
 use atomos_graphics::Colour;
+use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
@@ -29,9 +33,9 @@ use super::Desktop;
 use super::expose;
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 
-/// How long the overview takes to open or leave, in microseconds
-/// (`ANIMATION_TIME`, 250 ms).
-pub const ANIMATION_US: i64 = 250_000;
+/// How long the overview takes to open or leave, in microseconds: the
+/// desktop's one duration.
+pub const ANIMATION_US: i64 = atomos_motion::MICROSECONDS;
 
 /// The overview's own colour, beneath the workspace: `$system_base_color`,
 /// `#222226`.
@@ -74,13 +78,6 @@ pub(super) struct Overview {
     pub(super) strip_area: Rectangle<Logical>,
     /// Each window's slot, by its surface.
     pub(super) slots: Vec<(ObjectId, Rectangle<Logical>)>,
-}
-
-/// `EASE_OUT_QUAD` of `t`, from 0 to 1.
-#[must_use]
-pub(super) fn ease_out_quad(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    t * (2.0 - t)
 }
 
 /// The point `progress` of the way from `from` to `to`.
@@ -241,7 +238,7 @@ impl Desktop {
             clippy::cast_precision_loss,
             reason = "a span of microseconds of a passage, far below 2^52"
         )]
-        let eased = ease_out_quad(elapsed as f64 / ANIMATION_US as f64);
+        let eased = Curve::Move.at(elapsed as f64 / ANIMATION_US as f64);
         if overview.shown { eased } else { 1.0 - eased }
     }
 
@@ -458,16 +455,7 @@ fn whole(coordinate: f64) -> i32 {
 mod tests {
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
-    use super::{between, ease_out_quad, fitted, scaled};
-
-    #[test]
-    fn the_passage_eases_out_from_nought_to_one() {
-        assert!((ease_out_quad(0.0)).abs() < f64::EPSILON);
-        assert!((ease_out_quad(0.5) - 0.75).abs() < f64::EPSILON);
-        assert!((ease_out_quad(1.0) - 1.0).abs() < f64::EPSILON);
-        assert!((ease_out_quad(-3.0)).abs() < f64::EPSILON);
-        assert!((ease_out_quad(7.0) - 1.0).abs() < f64::EPSILON);
-    }
+    use super::{between, fitted, scaled};
 
     #[test]
     fn a_shape_is_fitted_into_an_area_centred_and_a_part_scaled_with_its_whole() {

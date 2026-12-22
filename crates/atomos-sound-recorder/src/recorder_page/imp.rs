@@ -31,8 +31,8 @@ pub struct RecorderPage {
     /// Pause.
     #[template_child]
     pub(super) pause_button: TemplateChild<gtk::Button>,
-    /// The time's blink while paused.
-    pub(super) blink: OnceCell<adw::TimedAnimation>,
+    /// The time's pulse while paused, the kit's.
+    pub(super) blink: OnceCell<atomos_desktop_kit::motion::Pulse>,
     /// Whether the recording is paused.
     pub(super) paused: Cell<bool>,
 }
@@ -57,17 +57,6 @@ impl ObjectImpl for RecorderPage {
     fn constructed(&self) {
         self.parent_constructed();
         atomos_desktop_kit::motion::instant(&self.playback_stack);
-        let blink = adw::TimedAnimation::builder()
-            .widget(&*self.time)
-            .target(&adw::PropertyAnimationTarget::new(&*self.time, "opacity"))
-            .value_from(super::DIM)
-            .value_to(1.0)
-            .duration(super::BLINK)
-            .easing(adw::Easing::EaseInOutCubic)
-            .repeat_count(0)
-            .alternate(true)
-            .build();
-        let _ = self.blink.set(blink);
     }
 }
 

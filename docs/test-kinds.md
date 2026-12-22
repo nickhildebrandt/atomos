@@ -137,6 +137,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
+| atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |

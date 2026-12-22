@@ -23,14 +23,10 @@
   --headerbar-backdrop-color: color-mix(in oklab, var(--accent-blue) 20%, var(--window-bg-color));
 }
 
-@keyframes bell {
-  50% {
-    background-color: color-mix(in oklab, var(--accent-orange) 45%, var(--window-bg-color));
-  }
-}
-
-.terminal-window.bell .top-bar.raised {
-  animation: bell 0.5s ease-out;
+/* The bell flashes the header by the kit's flash (motion::FLASH), in
+   orange. */
+.terminal-window {
+  --flash-color: color-mix(in oklab, var(--accent-orange) 45%, var(--window-bg-color));
 }
 
 .terminal-window vte-terminal {

@@ -6,13 +6,12 @@
 //! `data/ui/recorder.ui`). Its commands are the window's `recorder.*`
 //! actions; it shows the [`Recorder`] it is given.
 //!
-//! The time blinks while the recording is paused, as upstream's did by a
-//! CSS animation of its own -- an endless `cubic-bezier(1, 0, 0, 1)` -- and
-//! here by libadwaita's `AdwTimedAnimation` of its opacity, from the dim
-//! opacity to full and back each second on the HIG's ease-in-out curve,
-//! which the system's "reduce motion" setting stops, and stopped while the
-//! page is hidden, to start anew as it shows (the port's D10, the
-//! rulebook's R20.5).
+//! The time pulses while the recording is paused, as upstream's blinked by
+//! a CSS animation of its own -- an endless `cubic-bezier(1, 0, 0, 1)` --
+//! and here by the kit's pulse, the desktop's one (the rulebook's R20.6):
+//! from the dim opacity to full and back, a second each way, which the
+//! system's "reduce motion" setting stops, and stopped while the page is
+//! hidden, to start anew as it shows (the port's D10).
 
 mod imp;
 
@@ -22,12 +21,6 @@ use gtk::subclass::prelude::*;
 
 use crate::recorder::{Recorder, Status};
 use crate::waveform::Waveform;
-
-/// The opacity the blink starts at: libadwaita's dim opacity, 55 %.
-const DIM: f64 = 0.55;
-
-/// Each way of the blink, in milliseconds: a second, as upstream's.
-const BLINK: u32 = 1000;
 
 glib::wrapper! {
     /// The recorder page.
@@ -105,10 +98,7 @@ impl RecorderPage {
     /// Whether the time blinks now.
     #[must_use]
     pub fn blinking(&self) -> bool {
-        self.imp()
-            .blink
-            .get()
-            .is_some_and(|blink| blink.state() == adw::AnimationState::Playing)
+        self.pulse().is_playing()
     }
 
     /// Blinks the time while the recording is paused and the page shown,
@@ -116,19 +106,17 @@ impl RecorderPage {
     /// libadwaita ends an animation as its widget hides, and skips one it
     /// is asked to play while the widget is hidden or animations are off.
     pub fn blink(&self) {
-        let imp = self.imp();
-        let Some(blink) = imp.blink.get() else { return };
-        match (imp.paused.get(), blink.state()) {
-            (true, adw::AnimationState::Idle | adw::AnimationState::Finished)
-                if self.is_mapped() =>
-            {
-                blink.play();
-            }
-            (false, _) => {
-                blink.reset();
-                imp.time.set_opacity(1.0);
-            }
-            _ => {}
+        if !self.imp().paused.get() {
+            self.pulse().stop();
+        } else if self.is_mapped() {
+            self.pulse().play();
         }
+    }
+
+    /// The time's pulse, the kit's, made when first needed.
+    fn pulse(&self) -> &atomos_desktop_kit::motion::Pulse {
+        let imp = self.imp();
+        imp.blink
+            .get_or_init(|| atomos_desktop_kit::motion::Pulse::new(&*imp.time))
     }
 }

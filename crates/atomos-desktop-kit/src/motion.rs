@@ -14,7 +14,16 @@
 //! | A dialog | libadwaita's | libadwaita's | `adw::Dialog` |
 //! | A tab for another | none | none | `adw::TabView`, as libadwaita has it |
 //! | [`Reload`]: the same view showing new data (another folder), as it arrives | fade in | [`DURATION`], libadwaita's `ease` | [`Reload::play`] |
+//! | [`FadeOut`]: what goes -- a passing label, a flash's white | fade out | [`DURATION`], libadwaita's `ease` | [`FadeOut::play`] |
+//! | [`Move`]: a thing to another place -- a view paged, a marker to the next item | move | [`DURATION`], libadwaita's ease-out cubic | [`Move::play`] |
+//! | [`FLASH`]: a surface flashed -- a console's bell on its header | lit at once, back | [`DURATION`], libadwaita's `ease` | the kit's stylesheet, by the class [`FLASH`] |
+//! | [`Pulse`]: a state that asks to be seen -- a paused time | dim and full by turns, until it stops | [`PULSE`] each way, libadwaita's `ease` | [`Pulse::play`] |
+//! | A control's state -- hovered, pressed | libadwaita's stylesheet's | libadwaita's | libadwaita; no app's stylesheet sets a transition or an animation |
 //! | [`Transition::Instant`]: a control's face (Start becomes Pause), or a size a breakpoint chooses | none | none | [`instant`] on a `gtk::Stack` |
+//!
+//! The values and the curves are `atomos_motion`'s, which the compositor
+//! moves by too: a fade takes `Curve::Fade`, libadwaita's `ease`, and a
+//! move `Curve::Move`, its ease-out cubic.
 //!
 //! Every motion follows the person's "reduce animation" setting
 //! (`gtk-enable-animations`): libadwaita's animations and GTK's stack and
@@ -27,12 +36,35 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_motion::Curve;
 
-/// How long a crossfade, a step's slide and a reload's fade take, in
-/// milliseconds: the default of GTK's stack and of libadwaita's view
-/// stack, and Material 3's `short4`, the duration of a change within a
-/// view.
-pub const DURATION: u32 = 200;
+/// How long a crossfade, a step's slide, a fade and a move take, in
+/// milliseconds: `atomos_motion`'s one duration, the default of GTK's
+/// stack and of libadwaita's view stack, and Material 3's `short4`, the
+/// duration of a change within a view.
+pub const DURATION: u32 = atomos_motion::MILLISECONDS;
+
+/// How long a [`Pulse`] takes each way, in milliseconds.
+pub const PULSE: u32 = atomos_motion::PULSE_MILLISECONDS;
+
+/// The opacity a [`Pulse`] dims to: libadwaita's `.dimmed`, 55 %.
+pub const DIM: f64 = atomos_motion::DIM;
+
+/// The class that flashes a window's header bars: lit at once in the
+/// colour its app's stylesheet gives as `--flash-color`, and back over
+/// [`DURATION`] on libadwaita's `ease`, by the kit's stylesheet. Added
+/// again, it flashes again.
+pub const FLASH: &str = "flash";
+
+/// libadwaita's easing of a curve: the same curve, which libadwaita
+/// computes.
+#[must_use]
+pub const fn easing(curve: Curve) -> adw::Easing {
+    match curve {
+        Curve::Fade => adw::Easing::Ease,
+        Curve::Move => adw::Easing::EaseOutCubic,
+    }
+}
 
 /// The kinds of change the kit gives a stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,47 +207,207 @@ impl Leaving {
     }
 }
 
+/// An animation of `widget`'s `property` on `object` from `from` to `to`,
+/// over `duration` on `curve`.
+fn animation(
+    widget: &gtk::Widget,
+    object: &impl IsA<glib::Object>,
+    property: &str,
+    (from, to): (f64, f64),
+    (duration, curve): (u32, Curve),
+) -> adw::TimedAnimation {
+    adw::TimedAnimation::builder()
+        .widget(widget)
+        .value_from(from)
+        .value_to(to)
+        .duration(duration)
+        .easing(easing(curve))
+        .target(&adw::PropertyAnimationTarget::new(object, property))
+        .build()
+}
+
+/// An opacity animation of a widget, which it holds weakly, as libadwaita
+/// holds the widget of an animation: a widget may keep its own motion
+/// without keeping itself.
+#[derive(Debug)]
+struct Opacity {
+    /// The widget.
+    widget: glib::WeakRef<gtk::Widget>,
+    /// Its opacity's animation.
+    animation: adw::TimedAnimation,
+}
+
+impl Opacity {
+    /// The animation of `widget`'s opacity from `from` to `to`, over
+    /// `duration` on the fade's curve.
+    fn new(widget: &gtk::Widget, (from, to): (f64, f64), duration: u32) -> Self {
+        Self {
+            widget: widget.downgrade(),
+            animation: animation(
+                widget,
+                widget,
+                "opacity",
+                (from, to),
+                (duration, Curve::Fade),
+            ),
+        }
+    }
+
+    /// Plays the animation from its start, the widget at its first value on
+    /// the frame it is asked: libadwaita sets the first value only at the
+    /// first tick, and where nothing animates, playing sets the end at once.
+    /// Nothing where the widget is gone.
+    fn replay(&self) {
+        let Some(widget) = self.widget.upgrade() else {
+            return;
+        };
+        self.animation.reset();
+        widget.set_opacity(self.animation.value_from());
+        self.animation.play();
+    }
+
+    /// Stops the animation, the widget whole; nothing where it is gone.
+    fn stop(&self) {
+        let Some(widget) = self.widget.upgrade() else {
+            return;
+        };
+        self.animation.reset();
+        widget.set_opacity(1.0);
+    }
+}
+
 /// The same view showing new data -- another folder's files -- faded in
 /// over [`DURATION`] on libadwaita's `ease`.
 /// The view takes input throughout, as GTK picks a widget whatever its
 /// opacity.
 #[derive(Debug)]
-pub struct Reload {
-    /// The view faded in.
-    view: gtk::Widget,
-    /// The fade, of the view's opacity from 0 to 1.
-    animation: adw::TimedAnimation,
-}
+pub struct Reload(Opacity);
 
 impl Reload {
     /// The fade of `view`, played by [`Reload::play`] each time its data
     /// changes.
     #[must_use]
     pub fn new(view: &impl IsA<gtk::Widget>) -> Self {
-        let target = adw::PropertyAnimationTarget::new(view.as_ref(), "opacity");
-        let animation = adw::TimedAnimation::builder()
-            .widget(view)
-            .value_from(0.0)
-            .value_to(1.0)
-            .duration(DURATION)
-            .easing(adw::Easing::Ease)
-            .target(&target)
-            .build();
+        Self(Opacity::new(view.as_ref(), (0.0, 1.0), DURATION))
+    }
+
+    /// Fades the view in from nothing on the frame of the change, never
+    /// the new data whole for a frame first, starting again where a fade
+    /// runs; at once where animations are off or the view is not shown.
+    pub fn play(&self) {
+        self.0.replay();
+    }
+}
+
+/// What goes -- a label that has said its piece, a flash's white -- faded
+/// out from full over [`DURATION`] on libadwaita's `ease`.
+#[derive(Debug)]
+pub struct FadeOut(Opacity);
+
+impl FadeOut {
+    /// The fade of `widget`, played by [`FadeOut::play`].
+    #[must_use]
+    pub fn new(widget: &impl IsA<gtk::Widget>) -> Self {
+        Self(Opacity::new(widget.as_ref(), (1.0, 0.0), DURATION))
+    }
+
+    /// Shows the widget whole on the frame it is asked and fades it out,
+    /// starting again where a fade runs; at once where animations are off
+    /// or the widget is not shown.
+    pub fn play(&self) {
+        self.0.replay();
+    }
+
+    /// Stops a fade that runs, the widget whole again.
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+
+    /// Calls `done` each time the fade ends, played out or skipped; not
+    /// where it is stopped.
+    pub fn connect_done(&self, done: impl Fn() + 'static) {
+        self.0.animation.connect_done(move |_| done());
+    }
+}
+
+/// A thing moving to another place -- a view paged to later hours, a
+/// marker to the item now chosen -- by a property of it, over
+/// [`DURATION`] on libadwaita's ease-out cubic.
+#[derive(Debug)]
+pub struct Move {
+    /// The move, of the property.
+    animation: adw::TimedAnimation,
+}
+
+impl Move {
+    /// The move of `object`'s `property`, which `widget` shows, played by
+    /// [`Move::play`].
+    #[must_use]
+    pub fn new(
+        widget: &impl IsA<gtk::Widget>,
+        object: &impl IsA<glib::Object>,
+        property: &str,
+    ) -> Self {
         Self {
-            view: view.as_ref().clone(),
-            animation,
+            animation: animation(
+                widget.as_ref(),
+                object,
+                property,
+                (0.0, 0.0),
+                (DURATION, Curve::Move),
+            ),
         }
     }
 
-    /// Fades the view in from nothing, starting again where a fade runs; at
-    /// once where animations are off or the view is not shown.
-    pub fn play(&self) {
-        self.animation.reset();
-        // From nothing on the frame of the change: libadwaita sets the
-        // first value at the first tick, so the new data would show whole
-        // for a frame before it faded in. Where nothing animates, playing
-        // sets the end at once.
-        self.view.set_opacity(0.0);
+    /// Moves the property from `from` to `to`, starting again from `from`
+    /// where a move runs; at once where animations are off or the widget is
+    /// not shown.
+    pub fn play(&self, from: f64, to: f64) {
+        self.animation.set_value_from(from);
+        self.animation.set_value_to(to);
         self.animation.play();
+    }
+
+    /// Stops a move that runs, where it is: the property is the caller's
+    /// again.
+    pub fn stop(&self) {
+        self.animation.pause();
+    }
+}
+
+/// A state that asks to be seen -- a paused time -- dimmed to [`DIM`] and
+/// brought back to full by turns, [`PULSE`] each way on libadwaita's
+/// `ease`, until it is stopped.
+#[derive(Debug)]
+pub struct Pulse(Opacity);
+
+impl Pulse {
+    /// The pulse of `widget`, played by [`Pulse::play`].
+    #[must_use]
+    pub fn new(widget: &impl IsA<gtk::Widget>) -> Self {
+        let opacity = Opacity::new(widget.as_ref(), (DIM, 1.0), PULSE);
+        opacity.animation.set_repeat_count(0);
+        opacity.animation.set_alternate(true);
+        Self(opacity)
+    }
+
+    /// Starts the pulse where it does not run. libadwaita ends it as the
+    /// widget hides, and plays none while the widget is hidden or
+    /// animations are off.
+    pub fn play(&self) {
+        if !self.is_playing() {
+            self.0.animation.play();
+        }
+    }
+
+    /// Stops the pulse, the widget at full opacity.
+    pub fn stop(&self) {
+        self.0.stop();
+    }
+
+    /// Whether the pulse runs.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        self.0.animation.state() == adw::AnimationState::Playing
     }
 }

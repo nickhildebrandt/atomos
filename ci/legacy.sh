@@ -2341,7 +2341,10 @@ check_dependency_direction() {
         # to the kit's program: its common keys, widths and smallest size.
         "atomos-gettext:"
         "atomos-textdomain:"
-        "atomos-desktop-kit: atomos-gettext atomos-journal atomos-textdomain atomos-version atomos-error"
+        # The desktop's one motion, its duration and curves, which the kit
+        # and the compositor both move by (decision 0257): a leaf.
+        "atomos-motion:"
+        "atomos-desktop-kit: atomos-gettext atomos-journal atomos-motion atomos-textdomain atomos-version atomos-error"
         "atomos-desktop-testkit: atomos-desktop-kit atomos-gettext atomos-testkit atomos-error"
         # The Calculator's numbers: GMP, MPFR and MPC behind the fourth
         # unsafe exception crate (§3, decision 0131), a leaf, which the
@@ -2414,7 +2417,7 @@ check_dependency_direction() {
         "atomos-graphics:"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;

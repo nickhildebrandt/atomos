@@ -82,11 +82,13 @@ this first slice ports, has three weaknesses:
    encodes no image; the portal encodes and stores the picture where the
    person chose, with the person's rights.
 6. **Every capture flashes, and captures are spaced by the flash.** The
-   area taken is covered in white that eases out over 500 ms
-   (`EASE_OUT_QUAD`, gnome-shell's `Flashspot`), drawn by the compositor
-   as a pure function of the frame's presentation time; no argument skips
-   it. A capture within 500 ms of the last is refused (`LimitsExceeded`),
-   so each is shown on its own and a caller in a loop cannot hold the
+   area taken is covered in white that fades out over the desktop's one
+   duration, 200 ms, on its fade's curve (amended by decision 0257,
+   2026-12-22; first gnome-shell's `Flashspot`, 500 ms, `EASE_OUT_QUAD`),
+   drawn by the compositor as a pure function of the frame's presentation
+   time, counted from the first frame that draws it; no argument skips
+   it. A capture is refused (`LimitsExceeded`) until the last one's flash
+   has ended, so each is shown on its own and a caller in a loop cannot hold the
    compositor's thread from its frames.
 7. **The picture is drawn anew**, into a framebuffer of its own, not read
    from the scanout buffer: the pointer only where asked, and what a capture
@@ -115,7 +117,7 @@ this first slice ports, has three weaknesses:
   cannot ask a person's manager, but the compositor runs as the person and
   can. Without them, while the portal is not running -- and before M22.42
   ships it, always -- any process of the person may start a transient unit
-  of its name and take the screen every 500 ms.
+  of its name and take the screen as often as the flash allows.
 - **The manager named once, when the interfaces open**: a manager that
   starts again on the bus would answer from a name never asked of, and
   every call wait out its second; asking the bus each time costs one round

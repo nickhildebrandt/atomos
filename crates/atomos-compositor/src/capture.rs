@@ -15,15 +15,20 @@
 //!
 //! **The flash is the compositor's, and not the caller's to skip.**
 //! gnome-shell's `Flashspot` (`js/ui/screenshot.js`, main): the area taken
-//! covered in white, eased out to nothing over 500 ms by
-//! `EASE_OUT_QUAD`. gnome-shell flashes only where its caller asks
+//! covered in white, faded out to nothing as the desktop fades what goes
+//! -- over its one duration, 200 ms, on its fade's curve, libadwaita's
+//! `ease` (`atomos_motion`, decision 0257), where gnome-shell's takes
+//! 500 ms and its `EASE_OUT_QUAD`. gnome-shell flashes only where its caller asks
 //! (`flash`); here every capture flashes, so no program takes a picture
 //! the person is not shown. The flash's opacity is a pure function of the
 //! time the frame will be presented, as every animation of the compositor
-//! is (roadmap M22.6). Captures are spaced by the flash's length, so that
-//! each is shown on its own and a caller that asks in a loop does not
-//! hold the compositor's thread from its frames: gnome-shell has one
-//! capture of a sender at a time and no spacing.
+//! is (roadmap M22.6), counted from the first frame that draws it, as the
+//! overview counts its move: a first frame that comes late still shows the
+//! flash from its start, white. Captures are spaced by the flash: the
+//! next is refused until the last one's flash has ended, so that each is
+//! shown on its own and a caller that asks in a loop does not hold the
+//! compositor's thread from its frames: gnome-shell has one capture of a
+//! sender at a time and no spacing.
 //!
 //! The read back waits for the GPU on the compositor's thread, as
 //! gnome-shell's `shell_screenshot` does; a capture is a person's rare
@@ -31,13 +36,14 @@
 //! (roadmap M22.81).
 
 use atomos_graphics::{Colour, Rect, Renderer, Size};
+use atomos_motion::Curve;
 
 use crate::desktop::Desktop;
 use crate::paint;
 
-/// How long a capture's flash lasts, in microseconds: gnome-shell's
-/// `FLASHSPOT_ANIMATION_OUT_TIME`, 500 ms. The next capture waits as long.
-pub const FLASH_US: i64 = 500_000;
+/// How long a capture's flash lasts, in microseconds: the desktop's one
+/// duration. The next capture waits as long.
+pub const FLASH_US: i64 = atomos_motion::MICROSECONDS;
 
 /// Why a capture was not taken.
 #[derive(Debug, thiserror::Error)]
@@ -60,8 +66,8 @@ pub enum Error {
         /// The output's size.
         size: Size,
     },
-    /// The last capture's flash still shows.
-    #[error("a capture was taken {since_us} microseconds ago; captures are {FLASH_US} apart")]
+    /// The last capture's flash is still to show, or shows.
+    #[error("a capture was taken {since_us} microseconds ago and its flash still shows")]
     TooSoon {
         /// How long ago the last capture was taken.
         since_us: i64,
@@ -142,7 +148,7 @@ pub fn take(
     })
 }
 
-/// A capture's flash: the area taken, covered in white that eases out to
+/// A capture's flash: the area taken, covered in white that fades out to
 /// nothing over [`FLASH_US`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flash {
@@ -164,9 +170,9 @@ impl Flash {
     }
 
     /// Its colour in a frame presented at `at_us`, premultiplied as the
-    /// renderer blends: white whose opacity falls from 1 to 0 as
-    /// `EASE_OUT_QUAD` eases, `(1 - t)^2` at the share `t` of its length
-    /// gone; `None` once it is over.
+    /// renderer blends: white whose opacity falls from 1 to 0 on the
+    /// fade's curve, `1 - ease(t)` at the share `t` of its length gone;
+    /// `None` once it is over.
     #[must_use]
     pub fn colour(&self, at_us: i64) -> Option<Colour> {
         let gone = at_us.saturating_sub(self.started_us).max(0);
@@ -182,7 +188,7 @@ impl Flash {
             clippy::cast_possible_truncation,
             reason = "an opacity from 0 to 1, which a float holds"
         )]
-        let opacity = ((1.0 - share) * (1.0 - share)) as f32;
+        let opacity = (1.0 - Curve::Fade.at(share)) as f32;
         Some(Colour {
             red: opacity,
             green: opacity,
@@ -195,6 +201,7 @@ impl Flash {
 #[cfg(test)]
 mod tests {
     use atomos_graphics::{Colour, Rect, Size};
+    use atomos_motion::Curve;
     use proptest::prelude::*;
 
     use super::{Error, FLASH_US, Flash, area};
@@ -264,11 +271,17 @@ mod tests {
         assert_eq!(flash.colour(1_000), Some(white));
         // A frame presented before it started shows it whole.
         assert_eq!(flash.colour(0), Some(white));
-        // Half way, EASE_OUT_QUAD has eased three quarters out.
-        assert_eq!(
-            flash.colour(1_000 + FLASH_US / 2).map(|c| c.alpha),
-            Some(0.25)
-        );
+        // Half way, the fade's curve has gone four fifths of its way.
+        let half = flash
+            .colour(1_000 + FLASH_US / 2)
+            .map_or(f32::NAN, |c| c.alpha);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an opacity from 0 to 1, which a float holds"
+        )]
+        let faded = (1.0 - Curve::Fade.at(0.5)) as f32;
+        assert!((half - faded).abs() < f32::EPSILON, "{half}");
+        assert!((half - 0.197_6).abs() < 1e-3, "{half}");
         assert_eq!(
             flash.colour(1_000 + FLASH_US - 1).map(|c| c.alpha > 0.0),
             Some(true)
@@ -285,7 +298,7 @@ mod tests {
         );
         assert_eq!(
             atomos_error::said(&Error::TooSoon { since_us: 7 }),
-            "a capture was taken 7 microseconds ago; captures are 500000 apart"
+            "a capture was taken 7 microseconds ago and its flash still shows"
         );
     }
 

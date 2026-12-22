@@ -467,10 +467,14 @@ fn statuses() {
     }
     // The bell rings in the header and on the tab.
     typed(&tab, "printf '\\a'\n");
-    until("the bell", || window.has_css_class("bell"));
+    until("the bell", || {
+        window.has_css_class(atomos_desktop_kit::motion::FLASH)
+    });
     let page = window.tab_view().page(&tab);
     assert!(page.indicator_icon().is_some());
-    until("the bell's end", || !window.has_css_class("bell"));
+    until("the bell's end", || {
+        !window.has_css_class(atomos_desktop_kit::motion::FLASH)
+    });
     assert!(page.indicator_icon().is_none());
     // A bell while one rings rings no second time: two of the terminal's
     // bells with no turn of the main loop between them, so that the first

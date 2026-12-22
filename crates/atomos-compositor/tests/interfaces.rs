@@ -14,13 +14,13 @@
 
 mod common;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::capture::{self, FLASH_US};
+use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::{Callers, MANAGER, unit_path};
 use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
@@ -59,6 +59,9 @@ const ALLOWED: &[UserUnit<'static>] = &[ASKING];
 
 /// How long a test waits for an answer.
 const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// White, opaque, as the screen holds it: a flash at its start.
+const WHITE: [u8; 4] = [255; 4];
 
 /// What the test's manager says a unit is: made at run time or not, the
 /// file it is read from, and the files that change it.
@@ -405,15 +408,18 @@ fn refusal(answer: &Message) -> (String, String) {
     )
 }
 
-/// Waits out a capture's flash, the frames that ease it out drawn.
+/// Waits out a capture's flash: the frame that starts it, and those that
+/// ease it out, until the first that draws it no more -- after which the
+/// next capture is taken.
 fn flash_waited_out(world: &mut World) {
-    let start = Instant::now();
-    let flash = Duration::from_micros(FLASH_US.unsigned_abs());
-    while start.elapsed() <= flash {
-        world.pump();
-        thread::sleep(Duration::from_millis(5));
-    }
-    world.pump();
+    world.until_session(
+        |session| session.desktop().flash().is_some(),
+        "the frame after the capture",
+    );
+    world.until_session(
+        |session| session.desktop().flash().is_none(),
+        "the frame after the flash",
+    );
 }
 
 /// The pixel at `x`, `y` of a picture `width` pixels wide.
@@ -494,23 +500,30 @@ fn every_picture_flashes_on_the_screen_and_the_flash_eases_out() {
     place.world.pump();
     assert!(near(place.world.pixel(1, 1), background()));
     let _picture = picture(place.asked(&area(0, 0, 8, 8)));
-    // The flash covers the area taken and nothing else, white at first.
-    let start = Instant::now();
-    let mut brightest = 0;
-    while start.elapsed() < Duration::from_micros(FLASH_US.unsigned_abs() / 2) {
-        place.world.pump();
-        brightest = brightest.max(place.world.pixel(1, 1)[0]);
-        assert!(
-            near(place.world.pixel(20, 20), background()),
-            "outside the area"
-        );
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(
-        brightest > background()[0].saturating_add(1),
-        "the area flashed: {brightest}"
+    // The frame after the capture shows the flash from its start: the area
+    // taken white, and nothing else.
+    place.world.until_session(
+        |session| session.desktop().flash().is_some(),
+        "the frame after the capture",
     );
-    flash_waited_out(&mut place.world);
+    assert!(near(place.world.pixel(1, 1), WHITE), "the area flashed");
+    assert!(
+        near(place.world.pixel(20, 20), background()),
+        "outside the area"
+    );
+    // Each frame after draws it fainter, until one draws it no more.
+    let shown = Cell::new(1.0_f32);
+    place.world.until_session(
+        |session| match session.desktop().flash() {
+            Some((_, colour)) => {
+                assert!(colour.alpha <= shown.get(), "the flash only fades");
+                shown.set(colour.alpha);
+                false
+            }
+            None => true,
+        },
+        "the frame after the flash",
+    );
     assert!(
         near(place.world.pixel(1, 1), background()),
         "the flash is over"
@@ -558,7 +571,7 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
     assert_eq!(name, "org.freedesktop.DBus.Error.LimitsExceeded");
     assert_eq!(
         text,
-        "a capture was taken 0 microseconds ago; captures are 500000 apart"
+        "a capture was taken 0 microseconds ago and its flash still shows"
     );
     let said = place.said();
     assert_eq!(said.len(), 3, "{said:?}");

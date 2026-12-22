@@ -47,6 +47,9 @@ pub struct Window {
     /// The flash a picture is taken with.
     #[template_child]
     pub(super) flash: TemplateChild<gtk::Box>,
+    /// The flash's fade, the kit's: white, faded out; made at the first
+    /// picture.
+    pub(super) flashing: OnceCell<atomos_desktop_kit::motion::FadeOut>,
     /// The picture and video toggles.
     #[template_child]
     pub(super) mode_toggles: TemplateChild<adw::ToggleGroup>,

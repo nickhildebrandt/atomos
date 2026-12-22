@@ -28,8 +28,8 @@
   margin-bottom: 24px;
 }
 
-/* The flash a picture is taken with: white, faded out by the window's
-   animation. */
+/* The flash a picture is taken with: white, faded out by the kit's
+   motion::FadeOut. */
 .flash {
   background-color: white;
 }

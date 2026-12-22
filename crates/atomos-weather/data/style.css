@@ -13,10 +13,6 @@
 	font-weight: 900;
 }
 
-.forecast-card {
-	transition: border-radius 100ms ease-out;
-}
-
 /* The hourly graph's curve and band, and its precipitation's bars. */
 hourlygraph {
 	padding: 6px 0;

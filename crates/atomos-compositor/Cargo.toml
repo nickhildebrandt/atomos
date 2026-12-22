@@ -25,6 +25,9 @@ atomos-event-loop = { workspace = true }
 atomos-graphics = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
+# The desktop's one motion (decision 0257): the overview's move and a
+# capture's flash take its duration and its curves, as the apps' do.
+atomos-motion = { workspace = true }
 # A privileged call's sender judged by the pidfd its bus hands over
 # (decision 0216): the unit of the person's own manager, still there.
 atomos-peer = { workspace = true }

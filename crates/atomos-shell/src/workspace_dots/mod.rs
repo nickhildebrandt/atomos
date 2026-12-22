@@ -5,8 +5,8 @@
 //! (gnome-shell's `WorkspaceIndicators` and `WorkspaceDot`,
 //! `js/ui/panel.js`, main at 9f080c59). The engine says what a dot looks
 //! like at an expansion ([`atomos_shell_model::workspaces`]); this widget
-//! measures and draws them, the active position eased by libadwaita's
-//! animation as upstream eases its adjustment (R20.4, R20.5).
+//! measures and draws them, the active position moved by the kit's move,
+//! the desktop's one (R20.6).
 
 mod imp;
 
@@ -26,8 +26,8 @@ impl WorkspaceDots {
         imp::dots(self).iter().map(|dot| dot.width).collect()
     }
 
-    /// Makes the dots stand at the active position at once, skipping the
-    /// animation.
+    /// Makes the dots stand at the active position at once, stopping the
+    /// move.
     pub fn settle(&self) {
         imp::settle(self);
     }
