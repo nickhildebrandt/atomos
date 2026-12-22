@@ -8,7 +8,7 @@
 //!
 //! A finding is raised as one of these entries and nothing else -- a
 //! [`Warning`] cannot be made without one -- and said with its identifier,
-//! `warning[clients-isolated-on-a-wire]: ...`, so that a person can look it
+//! `warning[clients-not-isolated]: ...`, so that a person can look it
 //! up. Its kind decides everything else (decision 0154):
 //!
 //! - [`Kind::Held`]: about the configuration's described desired state --
@@ -229,10 +229,17 @@ macro_rules! entries {
 }
 
 entries! {
-    /// A provider network's clients kept apart only where they pass this
-    /// machine: on a wire, the switch decides (Q-199).
-    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, Held, Configuration, Some("network"),
-        "Isolated clients on a wire reach each other through the switch";
+    /// `isolation: none` on a network a machine provides: its clients reach
+    /// each other unfiltered, where atomos's standard keeps them apart
+    /// (Q-492, Q-518).
+    CLIENTS_NOT_ISOLATED = "clients-not-isolated", Security, Held, Configuration, Some("network"),
+        "A network's clients reach each other unfiltered";
+    /// A machine that keeps the clients of wired networks apart (Q-492):
+    /// on a wire, they are apart only where the switch keeps its ports
+    /// apart, which nothing detects until the wiring is known at run time
+    /// (M5.74) -- once per machine, naming every such network (Q-338).
+    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, Operational, Configuration, None,
+        "Clients kept apart on a wire depend on the switch";
     /// The machines of a project are to trust the internal CA's root, and
     /// there is none to give them yet (round 15): made by the build of a
     /// machine of the project.

@@ -108,9 +108,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
     network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    route_limit,
+    peer_attempts_set, route_limit,
 };
-use atomos_config::schema::networks::{Isolation, Network, Role};
+use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -462,6 +462,23 @@ fn ceiling_sets(config: &Config) -> String {
                 true,
             );
         }
+    }
+    // Each client of a network whose clients are kept apart that sent
+    // another what nothing lets through (Q-492), for ten minutes after the
+    // last time: a lateral-movement signal, for the monitoring to read.
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.keeps_clients_apart())
+    {
+        let name = &network.name.value;
+        let _ = writeln!(
+            out,
+            "\t# Each client of {name} that sent another what nothing lets through.\n\
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}",
+            peer_attempts_set(name),
+            IDLE.lines()
+        );
     }
     out
 }
@@ -2437,15 +2454,49 @@ fn forwarding(config: &Config) -> String {
         }
     }
 
-    // A network's clients reach each other through this machine where the
-    // network says they do (Q-199) -- WireGuard's peers among them, on the
-    // network's own interface or beside its wire (Q-017). Isolated, nothing
-    // passes from one to another: what a wire's switch carries between them
-    // never comes here.
+    // A network's clients are kept apart (Q-492) -- WireGuard's peers among
+    // them, on the network's own interface or beside its wire (Q-017): one
+    // reaches another through this machine only on what a machine of the
+    // project there opens to the network, at its address; everything else
+    // one sends another is dropped, its sender counted. What a wire's switch
+    // carries between them never comes here.
+    let hairpins = atomos_config::openings::hairpins(config);
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.keeps_clients_apart())
+    {
+        let own = &network.name.value;
+        let on = interfaces(config, &[network]);
+        let _ = writeln!(out, "\n\t\t# {own}'s clients are kept apart.");
+        let mut let_through = false;
+        for hairpin in hairpins.iter().filter(|hairpin| &hairpin.network == own) {
+            let_through = true;
+            let _ = writeln!(
+                out,
+                "\t\t# {} at {}: {}.\n\t\tiifname {on} oifname \"{own}\" {} accept",
+                hairpin.machine,
+                hairpin.address,
+                hairpin.because,
+                hairpin.matched()
+            );
+        }
+        let _ = writeln!(
+            out,
+            "\t\t# {} from one client to another: dropped, its sender counted.\n\
+             \t\tiifname {on} oifname {on} update @{} {{ ip saddr counter }} drop",
+            if let_through {
+                "Anything else"
+            } else {
+                "Anything"
+            },
+            peer_attempts_set(own)
+        );
+    }
+    // Where the network says its clients reach each other, `isolation: none`
+    // (Q-199), they do.
     for network in &config.networks {
-        if network.role.value != Role::Provider
-            || network.isolation_or_default() == Isolation::Clients
-        {
+        if network.role.value != Role::Provider || network.keeps_clients_apart() {
             continue;
         }
         let own = &network.name.value;

@@ -6,6 +6,7 @@
 use atomos_config::error::Error;
 
 use super::{KIOSK, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office, on_lan, refused};
+use crate::common::projects::named;
 
 /// A single machine on `lan` that writes no address there.
 const NAMED: &str = "networks:\n  - network: lan\n    role: consumer\n";
@@ -51,17 +52,6 @@ fn single_machines<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names
         .flat_map(|name| ["  - name: ", name, "\n    instances: one\n"])
         .collect()
-}
-
-/// The machine `name` of `machines`.
-fn named<'a>(
-    machines: &'a [atomos_config::schema::Config],
-    name: &str,
-) -> &'a atomos_config::schema::Config {
-    machines
-        .iter()
-        .find(|machine| machine.name.value == name)
-        .expect("a machine of that name")
 }
 
 /// Its address on `lan`, as assembled.

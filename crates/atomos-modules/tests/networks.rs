@@ -78,6 +78,29 @@ const SERVED: &str = "/etc/unbound/atomos.d/10-private.conf";
 const POOL: &str = "/etc/kea/subnets/private.json";
 
 #[test]
+fn a_wired_network_kept_apart_is_never_answered_for_by_proxy() {
+    // The coordinator's decision of 2026-12-22 on Q-492's first slice: on a
+    // wire behind a switch that does not keep its ports apart, answering for
+    // every address of the network (`proxy_arp_pvlan`, RFC 3069) sends a
+    // client's traffic to a peer one way through this machine while the
+    // answer comes back past it -- a connection its tracking drops as
+    // invalid -- and keeps nobody apart besides. Until the wiring is known
+    // (M5.74), no file of the image turns it on: the gateway's `private`,
+    // kept apart by default, is answered for by nobody but its hosts.
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
+    let answering: Vec<&String> = image
+        .entries()
+        .keys()
+        .filter(|path| {
+            image
+                .read(path)
+                .is_some_and(|bytes| String::from_utf8_lossy(bytes).contains("proxy_arp_pvlan"))
+        })
+        .collect();
+    assert!(answering.is_empty(), "{answering:?}");
+}
+
+#[test]
 fn a_network_we_run_is_served_on_that_network_and_no_other() {
     // Unbound on the address this machine has there, to the network's own
     // clients; Kea on its interface, by name, and on no other.

@@ -161,7 +161,7 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PLACED, SAMPLED, UPLINKS,
+    APART, BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PLACED, SAMPLED, UPLINKS,
     UPLINKS_CLAIMS, with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
@@ -2630,6 +2630,54 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         said.contains("\u{2713} tests:resolver-answers-soon ["),
         "{said}"
     );
+}
+
+#[test]
+fn a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside() {
+    // The coordinator's decision of 2026-12-22 on Q-492's first slice: on a
+    // wire, the router answers for no address but its own until atomos
+    // knows the switch keeps its ports apart, and so a client of the
+    // network -- the prober, taking the latest answer for a neighbour as
+    // Windows and macOS do -- reaches the file server directly, on what the
+    // server opens there, and every byte it sends is acknowledged. Had the
+    // router answered for the server's address (`proxy_arp_pvlan`), the
+    // client's packets would go one way through it and the server's answers
+    // past it, and the router's tracking would drop the client's bytes after
+    // the handshake: the claim asks it with the router booted beside the
+    // server. And the router's build says once that isolation on its wire
+    // depends on the switch (`clients-isolated-on-a-wire`).
+    let at = workspace();
+    let project = with_its_vault(
+        APART,
+        &[
+            "atomos.project.yaml",
+            "router.atomos.yaml",
+            "files.atomos.yaml",
+        ],
+        &at.join("apart"),
+    );
+    let (said, passed) = atomos_test_told(
+        &project,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "disk",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    assert_eq!(
+        held_when_first_told(&said, "networks:reached_apart/lan/tcp/22"),
+        1,
+        "{said}"
+    );
+    assert!(said.contains("clients-isolated-on-a-wire"), "{said}");
 }
 
 #[test]

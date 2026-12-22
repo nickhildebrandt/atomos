@@ -354,7 +354,7 @@ row of each.
 | `networks.dhcp` | opening | none, and nothing handed out |
 | `networks.download` | tuning | none, not held |
 | `networks.internet` | fact | none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer (D5) |
-| `networks.isolation` | standard | none: its clients reach each other through its provider |
+| `networks.isolation` | standard | clients, the standard (Q-492): its provider keeps its clients apart, and one reaches another only on what a machine of the project there opens to it; written only as `none`, which lets them reach each other unfiltered (`clients-not-isolated`); `clients` written states nothing, and is turned away |
 | `networks.name` | identity | Refused: the network's name, its interface's |
 | `networks.range` | fact | none, where somebody else runs it and hands out an address on it |
 | `networks.rate` | tuning | none, not held |

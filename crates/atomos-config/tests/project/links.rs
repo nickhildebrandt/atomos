@@ -411,7 +411,7 @@ fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
     // lan-ber keeps its clients apart and no route leaves it: what they
     // start crosses the link alone, and the ceilings hold that (roadmap
     // M5.64). Without the link they would hold nothing, and are refused.
-    let ceilings = "    isolation: clients\n    connections: { concurrent: 64 }\n";
+    let ceilings = "    connections: { concurrent: 64 }\n";
     let (berlin, hamburg) = (
         router("lan-ber", "uplink-ber", "dhcp"),
         router(
