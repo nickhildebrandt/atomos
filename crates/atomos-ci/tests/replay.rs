@@ -550,7 +550,9 @@ fn a_run_replays_in_the_driver_and_another_job_s_failure_ends_the_replay() {
     let started = std::time::Instant::now();
     assert_eq!(
         outcomes_of_a_run(&fixture, &[Stage::Deps, Stage::Replay]),
-        ["failed", "cancelled"]
+        // The deps stage's job of the generated binding passes at once in
+        // a repository without atomos-openssl (decision 0261).
+        ["failed", "passed", "cancelled"]
     );
     assert!(
         started.elapsed() < BOUNDS.clock,

@@ -398,12 +398,16 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "plan.txt",
         "events.jsonl",
         "deps-legacy.log",
+        "deps-binding.log",
         "contract-legacy.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
+    // Three jobs, each started and ended: the deps stage's two -- the
+    // shell's and the generated binding's (decision 0261) -- and the
+    // contract stage's.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 4, "{events}");
+    assert_eq!(events.lines().count(), 6, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
 }
 

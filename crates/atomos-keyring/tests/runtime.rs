@@ -14,6 +14,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
+use atomos_cryptography::certificate::{self, Certificate};
+use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_keyring::credentials::Table;
@@ -851,16 +853,12 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         signer_has("servers.key"),
     );
     assert_eq!(root_pem, root.certificate().expect("its certificate"));
-    let root_certificate = openssl::x509::X509::from_pem(root_pem.as_bytes()).expect("a root");
-    let servers = openssl::x509::X509::from_pem(servers_pem.as_bytes()).expect("an intermediate");
-    assert!(
-        servers
-            .verify(&root_certificate.public_key().expect("its key"))
-            .expect("checked"),
-        "signed by the root"
-    );
-    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
-    assert!(servers.public_key().expect("its key").public_eq(&key));
+    let root_certificate = Certificate::read_pem(root_pem.as_bytes()).expect("a root");
+    let servers = Certificate::read_pem(servers_pem.as_bytes()).expect("an intermediate");
+    // Signed by the root, and chaining to it alone.
+    certificate::verify(&servers, &[], &[root_certificate], None).expect("signed by the root");
+    let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
+    assert!(servers.certifies(&key));
 }
 
 #[test]
@@ -911,31 +909,24 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         String::from_utf8(asked_as_systemd(&socket, "chrony.service", credential)).expect("text")
     };
     let (chain, key_pem) = (chrony_has("nts.pem"), chrony_has("nts.key"));
-    let certificates = openssl::x509::X509::stack_from_pem(chain.as_bytes()).expect("a chain");
+    let certificates = Certificate::read_pem_chain(chain.as_bytes()).expect("a chain");
     assert_eq!(
         certificates.len(),
         2,
         "the server's, and the intermediate: {chain}"
     );
     let (server, intermediate) = (&certificates[0], &certificates[1]);
-    assert!(
-        server
-            .verify(&intermediate.public_key().expect("its key"))
-            .expect("checked"),
-        "signed by the intermediate"
-    );
-    let named: Vec<String> = server
-        .subject_alt_names()
-        .expect("names")
-        .iter()
-        .filter_map(|name| name.dnsname().map(str::to_owned))
-        .collect();
+    // Signed by the intermediate, which chains to the root.
+    let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
+        .expect("the root");
+    certificate::verify(server, std::slice::from_ref(intermediate), &[anchor], None)
+        .expect("signed by the intermediate");
     assert_eq!(
-        named,
+        server.dns_names(),
         ["gw.office.example.com", "gw.lan.office.example.com"]
     );
-    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
-    assert!(server.public_key().expect("its key").public_eq(&key));
+    let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
+    assert!(server.certifies(&key));
 }
 
 #[test]
@@ -1000,35 +991,23 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         kea_has("failover-authority.pem"),
     );
     assert_eq!(anchor, authority.certificate().expect("its certificate"));
-    let certificates = openssl::x509::X509::stack_from_pem(chain.as_bytes()).expect("a chain");
+    let certificates = Certificate::read_pem_chain(chain.as_bytes()).expect("a chain");
     assert_eq!(
         certificates.len(),
         2,
         "the member's, and the peers': {chain}"
     );
     let (member, peers) = (&certificates[0], &certificates[1]);
-    let anchor = openssl::x509::X509::from_pem(anchor.as_bytes()).expect("the authority");
-    assert!(
-        peers
-            .verify(&anchor.public_key().expect("its key"))
-            .expect("checked"),
-        "the peers' intermediate is signed by the pair's authority"
-    );
-    assert!(
-        member
-            .verify(&peers.public_key().expect("its key"))
-            .expect("checked"),
-        "the member's certificate is signed by the peers' intermediate"
-    );
-    let named: Vec<String> = member
-        .subject_alt_names()
-        .expect("names")
-        .iter()
-        .filter_map(|name| name.dnsname().map(str::to_owned))
-        .collect();
-    assert_eq!(named, ["gw-a.lan.office.example.com"]);
-    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
-    assert!(member.public_key().expect("its key").public_eq(&key));
+    let anchor = Certificate::read_pem(anchor.as_bytes()).expect("the authority");
+    // The peers' intermediate is signed by the pair's authority, and the
+    // member's certificate by the peers' intermediate.
+    certificate::verify(peers, &[], std::slice::from_ref(&anchor), None)
+        .expect("the peers' intermediate is signed by the pair's authority");
+    certificate::verify(member, std::slice::from_ref(peers), &[anchor], None)
+        .expect("the member's certificate is signed by the peers' intermediate");
+    assert_eq!(member.dns_names(), ["gw-a.lan.office.example.com"]);
+    let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
+    assert!(member.certifies(&key));
 }
 
 #[test]

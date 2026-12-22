@@ -94,6 +94,10 @@ pub const SETTINGS: [&str; 2] = ["subordinate-ids", "perf-events"];
 /// tests then cannot start it.
 pub const STATICALLY_LINKED: [(&str, &str); 1] = [("busybox-static", "/usr/bin/busybox")];
 
+/// The cargo packages whose program is named otherwise, each with that
+/// program: `cargo install bindgen-cli` installs `bindgen`.
+pub const PROGRAMS: [(&str, &str); 1] = [("bindgen-cli", "bindgen")];
+
 /// How a program is linked, as its ELF header says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Linked {
@@ -162,6 +166,17 @@ pub struct Tool {
 }
 
 impl Tool {
+    /// The program the row is looked for as along `PATH`: a cargo
+    /// package's program where [`PROGRAMS`] names it otherwise, or the
+    /// row's name.
+    #[must_use]
+    pub fn program(&self) -> &str {
+        PROGRAMS
+            .iter()
+            .find(|(package, _)| self.kind == Kind::Cargo && *package == self.name)
+            .map_or(self.name.as_str(), |(_, program)| program)
+    }
+
     /// How a person has it.
     #[must_use]
     pub fn install(&self) -> String {
@@ -513,16 +528,19 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
             }
         }
         Kind::Cargo | Kind::Program => {
-            let Some(program) = host.find(&tool.name) else {
+            let Some(program) = host.find(tool.program()) else {
                 return Some("not found along PATH".to_owned());
             };
             let version = tool.version.as_deref().unwrap_or_default();
-            // A cargo tool is asked as cargo starts it, its subcommand's
-            // name first and `CARGO` set: each reads its arguments so, and
-            // only so -- cargo-llvm-cov refuses `--version` alone, and
-            // cargo-machete, `CARGO` set, takes the first for the name.
-            let asked = match tool.kind {
-                Kind::Cargo => vec![tool.name.trim_start_matches("cargo-"), "--version"],
+            // A cargo subcommand is asked as cargo starts it, its
+            // subcommand's name first and `CARGO` set: each reads its
+            // arguments so, and only so -- cargo-llvm-cov refuses
+            // `--version` alone, and cargo-machete, `CARGO` set, takes the
+            // first for the name. A program of its own, `bindgen`, is
+            // asked `--version` alone, and would take a first word for a
+            // header to read.
+            let asked = match tool.program().strip_prefix("cargo-") {
+                Some(subcommand) if tool.kind == Kind::Cargo => vec![subcommand, "--version"],
                 _ => vec!["--version"],
             };
             let said = Program::new(&program)
@@ -1243,6 +1261,42 @@ mod tests {
             format!("#!/bin/sh\necho '{said}'\n"),
             0o755,
         );
+    }
+
+    /// `bindgen-cli` installs `bindgen`, which is no cargo subcommand: it
+    /// is looked for under its program's name and asked `--version` alone,
+    /// as it says its version only so.
+    #[test]
+    fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_program() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        atomos_testkit::executable::write(
+            directory.path().join("bindgen"),
+            "#!/bin/sh\n[ \"$#:$1\" = '1:--version' ] && echo 'bindgen 0.73.2'\n",
+            0o755,
+        );
+        let tools =
+            read("cargo\tbindgen-cli\t0.73.2\tdeps\tthe binding\n").expect("a row of its own");
+        assert_eq!(tools[0].program(), "bindgen");
+        assert_eq!(
+            tools[0].install(),
+            "cargo install --locked bindgen-cli --version 0.73.2"
+        );
+        let host = Host {
+            path: vec![directory.path().to_owned()],
+            ..Host::default()
+        };
+        assert_eq!(lacking(&tools, &[Stage::Deps], &host), []);
+        let older = read("cargo\tbindgen-cli\t0.72.1\tdeps\tthe binding\n").expect("a row");
+        let lacked = lacking(&older, &[Stage::Deps], &host);
+        assert!(
+            lacked[0]
+                .found
+                .ends_with("says \"bindgen 0.73.2\", not 0.72.1"),
+            "{lacked:?}"
+        );
+        // A package row of the same name is looked for under that name.
+        let package = read("program\tbindgen-cli\t0.73.2\tdeps\tthe binding\n").expect("a row");
+        assert_eq!(package[0].program(), "bindgen-cli");
     }
 
     #[test]

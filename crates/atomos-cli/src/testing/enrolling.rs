@@ -236,33 +236,39 @@ pub(crate) mod tests {
     /// them: the key PKCS #8 in PEM, the builder's alone; the certificate's
     /// DER beside them.
     pub(crate) fn a_db_key(keys: &Path) -> Vec<u8> {
-        let rsa = openssl::rsa::Rsa::generate(2048).expect("a key");
-        let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
-        let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-        name.append_entry_by_text("CN", "atomos test db")
-            .expect("a name");
-        let name = name.build();
-        let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
-        certificate.set_subject_name(&name).expect("named");
-        certificate.set_issuer_name(&name).expect("named");
-        certificate.set_pubkey(&key).expect("its key");
-        let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
-        certificate.set_not_before(&days(0)).expect("from now");
-        certificate.set_not_after(&days(1)).expect("for a day");
-        certificate
-            .sign(&key, openssl::hash::MessageDigest::sha256())
-            .expect("signed");
-        let certificate = certificate.build();
+        use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+        use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs();
+        let now = i64::try_from(now).expect("in range");
+        let certificate = certificate::issue(
+            &Request {
+                subject: "atomos test db",
+                serial: Serial::Random,
+                from: now,
+                until: now + 86_400,
+                role: Role::Leaf,
+                purpose: None,
+                names: &[],
+                permitted: None,
+            },
+            &key.public().expect("its public half"),
+            Issuer::Itself(&key),
+        )
+        .expect("signed");
         std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
         let file = keys.join("secure-boot-db.key");
-        std::fs::write(&file, key.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("written");
+        std::fs::write(&file, key.pem().expect("PKCS #8").expose_secret()).expect("written");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("its own");
         std::fs::write(
             keys.join("secure-boot-db.crt"),
-            certificate.to_pem().expect("PEM"),
+            certificate.pem().expect("PEM"),
         )
         .expect("written");
-        certificate.to_der().expect("DER")
+        certificate.der().expect("DER")
     }
 
     /// The system [`an_image`]'s command line names, and its verity

@@ -4,7 +4,10 @@
 //! clock's keys -- shows a client, held to atomos's narrow idea of safe
 //! (docs/boot/testd.md, "A TLS server, audited"). Run by the prober inside
 //! the namespace it asks from, as `audit-tls`, it says each finding on a
-//! line of its own, and none where it found none.
+//! line of its own, and none where it found none. Each handshake it makes is
+//! atomos-cryptography's audit ([`atomos_cryptography::tls::audit`]),
+//! which offers what the policy refuses and says what each certificate
+//! shown says of itself; what of it is weak is said here.
 //!
 //! - TLS 1.3 is agreed, and TLS 1.2, 1.1 and 1.0, each offered alone, are
 //!   refused: forward secrecy and an AEAD come with 1.3, and nothing older
@@ -39,14 +42,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::audit::{
+    KeyKind, Met, Offer, Shown, SignedDigest, Version, handshake,
+};
 use atomos_error::said;
-use openssl::asn1::Asn1Time;
-use openssl::nid::Nid;
-use openssl::pkey::Id;
-use openssl::ssl::SslVersion;
-use openssl::x509::{X509, X509Ref};
-
-use crate::handshake::{Met, Offer, handshake, headers};
 
 /// How long one connection, and each read or write on it, may take.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -65,10 +64,10 @@ fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> 
 const A_YEAR: u64 = 31_536_000;
 
 /// The versions older than TLS 1.3 a client may offer, each alone.
-const OLDER: [(SslVersion, &str); 3] = [
-    (SslVersion::TLS1_2, "TLS 1.2"),
-    (SslVersion::TLS1_1, "TLS 1.1"),
-    (SslVersion::TLS1, "TLS 1.0"),
+const OLDER: [(Version, &str); 3] = [
+    (Version::Tls12, "TLS 1.2"),
+    (Version::Tls11, "TLS 1.1"),
+    (Version::Tls10, "TLS 1.0"),
 ];
 
 /// The TLS 1.3 suites a server is to refuse.
@@ -181,9 +180,9 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     found.extend(group(&met, expected));
     found.extend(certificate(&met, name));
     if served == Served::Page {
-        found.extend(match headers(&mut met.stream, name) {
+        found.extend(match headers(&mut met, name) {
             Ok(head) => strict(&head),
-            Err(error) => Some(error.to_string()),
+            Err(why) => Some(why),
         });
     }
     // Closed before the next is opened: a server that takes one connection
@@ -253,7 +252,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
 /// `expected` -- or where the server's hello, though OpenSSL agreed to it,
 /// was not read.
 fn group(met: &Met, expected: &str) -> Option<String> {
-    match &met.group {
+    match met.group() {
         Ok(Some(group)) if group.to_string() == expected => None,
         Ok(Some(group)) => Some(format!(
             "the key is agreed in {group}, where {expected} is asked of it"
@@ -261,9 +260,10 @@ fn group(met: &Met, expected: &str) -> Option<String> {
         Ok(None) => Some(format!(
             "the server's hello names no group, where {expected} is asked of it"
         )),
-        Err(why) => Some(format!(
-            "TLS {} is agreed, but the server's hello is not read: {why}",
-            met.version.trim_start_matches("TLSv")
+        Err(unread) => Some(format!(
+            "TLS {} is agreed, but the server's hello is not read: {}",
+            met.version().trim_start_matches("TLSv"),
+            said(&unread)
         )),
     }
 }
@@ -272,54 +272,48 @@ fn group(met: &Met, expected: &str) -> Option<String> {
 /// to the root where one was held, not for the name, outside its lifetime,
 /// a key too weak, a signature of SHA-1 or MD5 anywhere in what it showed.
 fn certificate(met: &Met, name: &str) -> Vec<String> {
-    let Some(leaf) = met.chain.first() else {
+    let Some(leaf) = met.chain().first() else {
         return vec!["no certificate is shown".to_owned()];
     };
     let mut found = Vec::new();
-    if let Some(Err(why)) = &met.verified {
-        found.push(format!("the certificate does not verify: {why}"));
+    if let Some(Err(unverified)) = met.verified() {
+        found.push(format!(
+            "the certificate does not verify: {}",
+            said(&unverified)
+        ));
     }
-    if !named(leaf, name) {
+    if !named(&leaf.names, name) {
         found.push(format!("the certificate is not for {name}"));
     }
     found.extend(lifetime(leaf));
     found.extend(strength(leaf));
-    found.extend(met.chain.iter().filter_map(signed_weakly));
+    found.extend(met.chain().iter().filter_map(signed_weakly));
     found
 }
 
-/// Whether `certificate` names `name` among its DNS names: the same, or
+/// Whether `names`, a certificate's DNS names, name `name`: the same, or
 /// under a wildcard for one label.
-fn named(certificate: &X509Ref, name: &str) -> bool {
+fn named(names: &[String], name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    certificate.subject_alt_names().is_some_and(|names| {
-        names
-            .iter()
-            .filter_map(|general| general.dnsname())
-            .map(str::to_ascii_lowercase)
-            .any(|dns| {
-                dns == name
-                    || dns.strip_prefix("*.").is_some_and(|under| {
-                        name.split_once('.')
-                            .is_some_and(|(label, rest)| !label.is_empty() && rest == under)
-                    })
+    names.iter().map(|dns| dns.to_ascii_lowercase()).any(|dns| {
+        dns == name
+            || dns.strip_prefix("*.").is_some_and(|under| {
+                name.split_once('.')
+                    .is_some_and(|(label, rest)| !label.is_empty() && rest == under)
             })
     })
 }
 
 /// Why `certificate` is outside its lifetime now, where it is.
-fn lifetime(certificate: &X509Ref) -> Option<String> {
-    let now = Asn1Time::days_from_now(0).ok()?;
-    if certificate.not_before() > now {
+fn lifetime(certificate: &Shown) -> Option<String> {
+    let lifetime = &certificate.lifetime;
+    if lifetime.not_yet {
         Some(format!(
             "the certificate is not valid before {}",
-            certificate.not_before()
+            lifetime.begins
         ))
-    } else if certificate.not_after() < now {
-        Some(format!(
-            "the certificate ended at {}",
-            certificate.not_after()
-        ))
+    } else if lifetime.over {
+        Some(format!("the certificate ended at {}", lifetime.ends))
     } else {
         None
     }
@@ -328,45 +322,47 @@ fn lifetime(certificate: &X509Ref) -> Option<String> {
 /// Why the key of `certificate` is too weak, where it is: EC under 256
 /// bits, RSA under 3072, or a kind of key that is neither, nor Ed25519 or
 /// Ed448.
-fn strength(certificate: &X509Ref) -> Option<String> {
-    let key = certificate.public_key().ok()?;
-    let bits = key.bits();
-    match key.id() {
-        Id::EC if bits >= 256 => None,
-        Id::RSA if bits >= 3072 => None,
-        Id::ED25519 | Id::ED448 => None,
-        Id::EC => Some(format!("the certificate's key is EC of {bits} bits")),
-        Id::RSA => Some(format!("the certificate's key is RSA of {bits} bits")),
-        other => Some(format!(
-            "the certificate's key is of a kind not asked for: {other:?}"
+fn strength(certificate: &Shown) -> Option<String> {
+    let key = certificate.key.as_ref()?;
+    let bits = key.bits;
+    match &key.kind {
+        KeyKind::Ec if bits >= 256 => None,
+        KeyKind::Rsa if bits >= 3072 => None,
+        KeyKind::Ed25519 | KeyKind::Ed448 => None,
+        KeyKind::Ec => Some(format!("the certificate's key is EC of {bits} bits")),
+        KeyKind::Rsa => Some(format!("the certificate's key is RSA of {bits} bits")),
+        KeyKind::Other(other) => Some(format!(
+            "the certificate's key is of a kind not asked for: {other}"
         )),
     }
 }
 
 /// Why `certificate` is signed weakly, where it is: with SHA-1 or MD5.
-fn signed_weakly(certificate: &X509) -> Option<String> {
-    let signed = certificate.signature_algorithm().object().nid();
-    let digest = signed.signature_algorithms()?.digest;
-    [Nid::SHA1, Nid::MD5].contains(&digest).then(|| {
+fn signed_weakly(certificate: &Shown) -> Option<String> {
+    let signature = &certificate.signature;
+    matches!(signature.digest, SignedDigest::Sha1 | SignedDigest::Md5).then(|| {
         format!(
             "{} is signed with {}",
             subject(certificate),
-            signed.long_name().unwrap_or("a weak digest")
+            signature.algorithm.as_deref().unwrap_or("a weak digest")
         )
     })
 }
 
 /// Who `certificate` is for, by its common name.
-fn subject(certificate: &X509Ref) -> String {
-    certificate
-        .subject_name()
-        .entries_by_nid(Nid::COMMONNAME)
-        .next()
-        .and_then(|entry| entry.data().to_string().ok())
-        .map_or_else(
-            || "a certificate".to_owned(),
-            |name| format!("the certificate of {name}"),
-        )
+fn subject(certificate: &Shown) -> String {
+    certificate.common_name.as_ref().map_or_else(
+        || "a certificate".to_owned(),
+        |name| format!("the certificate of {name}"),
+    )
+}
+
+/// The head of the answer `met`'s server gives a page's `/` asked for
+/// `name`, its lines ending in a newline alone, the status line first --
+/// or why there is none, said.
+fn headers(met: &mut Met, name: &str) -> Result<String, String> {
+    let read = met.headers(name).map_err(|error| said(&error))?;
+    atomos_testd::head::read(&read).map_err(|_| "no answer to / that is HTTP".to_owned())
 }
 
 /// Why a page's headers `head` do not say Strict-Transport-Security for a
@@ -691,10 +687,9 @@ mod tests {
 
     #[test]
     fn a_hello_that_names_no_group_is_found_out() {
-        use openssl::ssl::SslVersion;
+        use atomos_cryptography::tls::audit::{Offer, Version, handshake};
 
         use super::{connected, group};
-        use crate::handshake::{Offer, handshake};
 
         // TLS 1.2, which names its group in no hello: the handshake made for
         // it, and the group asked of it.
@@ -707,12 +702,12 @@ mod tests {
             stream,
             "site.test",
             &Offer {
-                versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
+                versions: (Version::Tls12, Version::Tls12),
                 ..Offer::tls13()
             },
         )
         .expect("a handshake");
-        assert_eq!(met.group, Ok(None));
+        assert_eq!(met.group(), Ok(None));
         assert_eq!(
             group(&met, "X25519MLKEM768").as_deref(),
             Some("the server's hello names no group, where X25519MLKEM768 is asked of it")
@@ -783,16 +778,197 @@ mod tests {
 
     #[test]
     fn a_certificate_names_its_names_and_one_label_under_a_wildcard() {
+        use atomos_cryptography::tls::audit::{Offer, handshake};
+
+        use super::connected;
+
+        // The names as the handshake reads them of what the server shows.
         let temporary = directory("named");
         let at = temporary.path();
         certificate(at, &EC, "DNS:*.Office.test", &["-days", "2"]);
-        let shown = openssl::x509::X509::from_pem(
-            &std::fs::read(at.join("server.crt")).expect("the certificate"),
+        let server = Server::start(at, &[]);
+        let met = handshake(
+            connected(server.at()).expect("a connection"),
+            "wiki.office.test",
+            &Offer::tls13(),
         )
-        .expect("a certificate");
-        assert!(named(&shown, "wiki.office.test"));
-        assert!(!named(&shown, "office.test"));
-        assert!(!named(&shown, "a.wiki.office.test"));
-        assert!(!named(&shown, "site.test"));
+        .expect("a handshake");
+        let names = &met.chain()[0].names;
+        assert!(named(names, "wiki.office.test"));
+        assert!(!named(names, "office.test"));
+        assert!(!named(names, "a.wiki.office.test"));
+        assert!(!named(names, ".office.test"));
+        assert!(!named(names, "site.test"));
+    }
+
+    /// A certificate as a server of today shows it, of which the checker
+    /// has nothing to say.
+    fn sound() -> atomos_cryptography::tls::audit::Shown {
+        use atomos_cryptography::tls::audit::{
+            Key, KeyKind, Lifetime, Shown, Signature, SignedDigest,
+        };
+
+        Shown {
+            names: vec!["site.test".to_owned()],
+            common_name: Some("site.test".to_owned()),
+            lifetime: Lifetime {
+                begins: "Jan  1 00:00:00 2026 GMT".to_owned(),
+                ends: "Jan  1 00:00:00 2099 GMT".to_owned(),
+                not_yet: false,
+                over: false,
+            },
+            key: Some(Key {
+                kind: KeyKind::Ec,
+                bits: 384,
+            }),
+            signature: Signature {
+                algorithm: Some("ecdsa-with-SHA384".to_owned()),
+                digest: SignedDigest::Other,
+            },
+        }
+    }
+
+    #[test]
+    fn each_kind_of_key_is_judged_by_its_size() {
+        use atomos_cryptography::tls::audit::{Key, KeyKind, Shown};
+
+        use super::{lifetime, signed_weakly, strength, subject};
+
+        let good = sound();
+        assert_eq!(
+            (lifetime(&good), strength(&good), signed_weakly(&good)),
+            (None, None, None)
+        );
+        assert_eq!(subject(&good), "the certificate of site.test");
+        // Each kind of key at its bound, and under it.
+        for (kind, bits, said) in [
+            (KeyKind::Ec, 256, None),
+            (
+                KeyKind::Ec,
+                224,
+                Some("the certificate's key is EC of 224 bits"),
+            ),
+            (KeyKind::Rsa, 3072, None),
+            (
+                KeyKind::Rsa,
+                2048,
+                Some("the certificate's key is RSA of 2048 bits"),
+            ),
+            (KeyKind::Ed25519, 256, None),
+            (KeyKind::Ed448, 456, None),
+            (
+                KeyKind::Other("RSASSA-PSS".to_owned()),
+                4096,
+                Some("the certificate's key is of a kind not asked for: RSASSA-PSS"),
+            ),
+        ] {
+            let shown = Shown {
+                key: Some(Key { kind, bits }),
+                ..good.clone()
+            };
+            assert_eq!(strength(&shown).as_deref(), said, "{:?}", shown.key);
+        }
+        // A key OpenSSL did not read is no finding of its strength.
+        assert_eq!(
+            strength(&Shown {
+                key: None,
+                ..good.clone()
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn a_lifetime_and_a_signature_are_judged_in_the_checker_s_words() {
+        use atomos_cryptography::tls::audit::{Lifetime, Shown, Signature, SignedDigest};
+
+        use super::{lifetime, signed_weakly};
+
+        let good = sound();
+        // Not yet valid, and over.
+        let early = Shown {
+            lifetime: Lifetime {
+                not_yet: true,
+                ..good.lifetime.clone()
+            },
+            ..good.clone()
+        };
+        assert_eq!(
+            lifetime(&early).as_deref(),
+            Some("the certificate is not valid before Jan  1 00:00:00 2026 GMT")
+        );
+        let ended = Shown {
+            lifetime: Lifetime {
+                over: true,
+                ..good.lifetime.clone()
+            },
+            ..good.clone()
+        };
+        assert_eq!(
+            lifetime(&ended).as_deref(),
+            Some("the certificate ended at Jan  1 00:00:00 2099 GMT")
+        );
+        // Signed with MD5 by a certificate of no common name, under an
+        // algorithm OpenSSL names not.
+        let unnamed = Shown {
+            common_name: None,
+            signature: Signature {
+                algorithm: None,
+                digest: SignedDigest::Md5,
+            },
+            ..good.clone()
+        };
+        assert_eq!(
+            signed_weakly(&unnamed).as_deref(),
+            Some("a certificate is signed with a weak digest")
+        );
+        let sha1 = Shown {
+            signature: Signature {
+                algorithm: Some("sha1WithRSAEncryption".to_owned()),
+                digest: SignedDigest::Sha1,
+            },
+            ..good
+        };
+        assert_eq!(
+            signed_weakly(&sha1).as_deref(),
+            Some("the certificate of site.test is signed with sha1WithRSAEncryption")
+        );
+    }
+
+    #[test]
+    fn a_page_answered_with_what_is_no_http_is_said_so() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::Server;
+        use atomos_cryptography::tls::audit::{Offer, handshake};
+
+        use super::{connected, headers};
+
+        // A server of the policy's own, which answers the request with a
+        // banner of SSH's and closes.
+        let server = Server::self_certified("site.test").expect("a server");
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a client");
+            let mut tls = server.accept(stream).expect("a handshake");
+            let mut request = [0_u8; 16];
+            tls.read_exact(&mut request).expect("the request begins");
+            tls.write_all(b"SSH-2.0-OpenSSH_9.9\r\n\r\n")
+                .expect("written");
+            tls.close();
+        });
+        let mut met = handshake(
+            connected(at).expect("a connection"),
+            "site.test",
+            &Offer::tls13(),
+        )
+        .expect("a handshake");
+        assert_eq!(
+            headers(&mut met, "site.test"),
+            Err("no answer to / that is HTTP".to_owned())
+        );
+        serving.join().expect("the server ends");
     }
 }

@@ -151,7 +151,10 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         false,
     )
     .expect("ran");
-    assert_eq!(outcomes(&done), ["failed", "cancelled"]);
+    // The deps stage's second job, the generated binding's, passes at once
+    // in a repository without atomos-openssl (decision 0261) and frees its
+    // core for the next stage.
+    assert_eq!(outcomes(&done), ["failed", "passed", "cancelled"]);
     let (directory, root, run) = fixture();
     let done = ran(
         &root,
@@ -161,7 +164,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         true,
     )
     .expect("ran");
-    assert_eq!(outcomes(&done), ["failed", "passed"]);
+    assert_eq!(outcomes(&done), ["failed", "passed", "passed"]);
     assert_eq!(
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())

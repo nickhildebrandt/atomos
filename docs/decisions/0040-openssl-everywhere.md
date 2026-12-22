@@ -68,6 +68,12 @@ under the owner's rule of 2026-12-14 -- no compatibility before 1.0. A vault
 sealed before Q-236 is refused as any vault that does not open; OpenSSL is
 the one cipher implementation in atomos's own code.
 
+*Amended 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):*
+the `openssl` crate is adopted as atomos's own `atomos-openssl`, trimmed
+to what atomos calls and to OpenSSL 3.5, and `atomos-cryptography` is the
+only crate that links it; every row of the table above reaches OpenSSL
+through `atomos-cryptography` now.
+
 ## The alternatives
 
 - **Keep `ring` and RustCrypto, link OpenSSL beside them**: two libraries.

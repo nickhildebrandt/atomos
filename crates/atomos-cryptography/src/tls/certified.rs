@@ -14,11 +14,11 @@
 
 use std::fmt;
 
-use openssl::asn1::Asn1Time;
-use openssl::error::ErrorStack;
-use openssl::pkey::{PKey, Private};
-use openssl::ssl::SslContextBuilder;
-use openssl::x509::X509;
+use atomos_openssl::asn1::Asn1Time;
+use atomos_openssl::error::ErrorStack;
+use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::ssl::SslContextBuilder;
+use atomos_openssl::x509::X509;
 
 use super::{Error, unmade};
 
@@ -58,9 +58,8 @@ impl Certified {
             .map_err(unmade)?
             .into_iter();
         let certificate = chain.next().ok_or(Error::Uncertified)?;
-        // A passphrase given, and an empty one: OpenSSL's own callback,
-        // where none is, asks for one on the controlling terminal.
-        let key = PKey::private_key_from_pem_passphrase(key.expose_secret(), b"")
+        // An encrypted key is refused, never asked a passphrase for.
+        let key = PKey::private_key_from_pem(key.expose_secret())
             .map_err(|error| Error::Unread { why: error.into() })?;
         let certified = certificate
             .public_key()
@@ -101,8 +100,8 @@ impl Certified {
 
 #[cfg(test)]
 mod tests {
-    use openssl::pkey::PKey;
-    use openssl::symm::Cipher;
+    use atomos_openssl::pkey::PKey;
+    use atomos_openssl::symm::Cipher;
 
     use super::super::Error;
     use super::super::tests::{certificates, directory};

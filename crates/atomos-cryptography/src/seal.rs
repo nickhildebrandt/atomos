@@ -7,9 +7,9 @@
 //! Moved here from the vault (decision 0074), byte for byte: what is sealed
 //! now is what was sealed.
 
+use atomos_openssl::cipher::Cipher;
+use atomos_openssl::cipher_ctx::CipherCtx;
 use atomos_secret::{KEY, Key, SecretBox};
-use openssl::cipher::Cipher;
-use openssl::cipher_ctx::CipherCtx;
 
 use crate::{policy, random};
 
@@ -17,9 +17,6 @@ use crate::{policy, random};
 #[derive(Debug, thiserror::Error)]
 #[error("the sealing did not open")]
 pub struct Shut;
-
-/// The cipher, as OpenSSL fetches it: the policy's ([`policy::SEAL`]).
-pub const CIPHER: &str = policy::SEAL.aead.word();
 
 /// How long a nonce is, in bytes: the policy's, AES-256-GCM-SIV's 96 bits
 /// (RFC 8452).
@@ -38,6 +35,10 @@ pub const TAG: usize = policy::SEAL.tag;
 // another key length would not build.
 const _: () = assert!(policy::SEAL.aead.key() == KEY);
 
+// The cipher fetched is the policy's: a policy that named another would not
+// build, rather than seal with one it does not name.
+const _: () = assert!(matches!(policy::SEAL.aead, policy::Aead::Aes256GcmSiv));
+
 /// Why nothing was sealed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -55,9 +56,10 @@ pub enum Error {
     Unsealed,
 }
 
-/// AES-256-GCM-SIV, OpenSSL's since 3.2.
+/// AES-256-GCM-SIV, OpenSSL's since 3.2: the policy's
+/// ([`policy::SEAL`]), as the assertion above holds it.
 fn cipher() -> Result<Cipher, Error> {
-    Cipher::fetch(None, CIPHER, None).map_err(|why| Error::Uncipherable { why: why.into() })
+    Cipher::aes_256_gcm_siv().map_err(|why| Error::Uncipherable { why: why.into() })
 }
 
 /// Seal `plain` under `key`, with a fresh nonce in front of it and the tag
@@ -87,7 +89,7 @@ pub fn seal(key: &Key, plain: &[u8], about: &[u8]) -> Result<Vec<u8>, Error> {
         let mut tag = [0u8; TAG];
         context.tag(&mut tag)?;
         out.extend_from_slice(&tag);
-        Ok::<_, openssl::error::ErrorStack>(out)
+        Ok::<_, atomos_openssl::error::ErrorStack>(out)
     })();
     sealed.map_err(|_| Error::Unsealed)
 }
@@ -121,7 +123,7 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
         let out = plain.expose_secret_mut();
         context.cipher_update_vec(body, out)?;
         context.cipher_final_vec(out)?;
-        Ok::<_, openssl::error::ErrorStack>(())
+        Ok::<_, atomos_openssl::error::ErrorStack>(())
     })();
     opened.map_err(|_| Shut)?;
     Ok(plain)
@@ -222,7 +224,7 @@ mod tests {
             "the secret could not be sealed"
         );
         let said = super::Error::Uncipherable {
-            why: openssl::error::ErrorStack::get().into(),
+            why: atomos_openssl::error::ErrorStack::get().into(),
         }
         .to_string();
         assert!(

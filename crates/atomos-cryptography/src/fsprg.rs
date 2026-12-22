@@ -49,9 +49,9 @@
 //! the length of one verification (decision 0095 states the residual
 //! risk).
 
+use atomos_openssl::bn::{BigNum, BigNumContext, BigNumRef};
+use atomos_openssl::error::ErrorStack;
 use atomos_secret::SecretBox;
-use openssl::bn::{BigNum, BigNumContext, BigNumRef};
-use openssl::error::ErrorStack;
 
 use crate::digest::Sha256;
 
@@ -545,11 +545,11 @@ mod tests {
             Err(Error::Security { secpar: 1_048_576 })
         ));
         // And OpenSSL's refusal, said as the crate says every one of them.
-        let refused = Error::from(openssl::error::ErrorStack::get());
+        let refused = Error::from(atomos_openssl::error::ErrorStack::get());
         assert!(matches!(refused, Error::Refused(_)));
         assert_eq!(
             refused.to_string(),
-            crate::Refused::from(openssl::error::ErrorStack::get()).to_string()
+            crate::Refused::from(atomos_openssl::error::ErrorStack::get()).to_string()
         );
     }
 
@@ -572,8 +572,8 @@ mod tests {
 
     #[test]
     fn two_to_an_epoch_modulo_phi_is_the_power_counted_out() {
-        let mut context = openssl::bn::BigNumContext::new().expect("a context");
-        let p = openssl::bn::BigNum::from_u32(1_000_003).expect("a prime");
+        let mut context = atomos_openssl::bn::BigNumContext::new().expect("a context");
+        let p = atomos_openssl::bn::BigNum::from_u32(1_000_003).expect("a prime");
         for m in [0u64, 1, 2, 3, 20, 63, 1_000, u64::MAX] {
             let got = two_to_the(m, &p, &mut context).expect("a power");
             let phi = 1_000_002u128;
@@ -612,7 +612,7 @@ mod tests {
         assert!(master.p.is_const_time() && master.q.is_const_time());
         assert!(secret_number().expect("a number").is_const_time());
         assert!(imported(&[1, 2]).expect("a number").is_const_time());
-        let mut context = openssl::bn::BigNumContext::new().expect("a context");
+        let mut context = atomos_openssl::bn::BigNumContext::new().expect("a context");
         let primes = (master.p.as_ref(), master.q.as_ref());
         assert!(
             two_to_the(9, &master.p, &mut context)

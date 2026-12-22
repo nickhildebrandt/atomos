@@ -16,10 +16,9 @@
 //! by the public half's own code.
 
 use atomos_secret::SecretBox;
-use openssl::pkey::{Id, PKey, Private};
-use openssl::sign::Signer;
 
 use crate::Refused;
+use crate::key::{Kind, PrivateKey};
 
 /// Why a kept key was not read.
 #[derive(Debug, thiserror::Error)]
@@ -38,8 +37,8 @@ pub enum Unread {
 
 /// An Ed25519 key that signs SSH's certificates.
 pub struct SigningKey {
-    /// OpenSSL's, which wipes it when it goes.
-    key: PKey<Private>,
+    /// The key, which OpenSSL wipes when it goes.
+    key: PrivateKey,
 }
 
 impl std::fmt::Debug for SigningKey {
@@ -57,7 +56,7 @@ impl SigningKey {
     /// [`Refused`], where OpenSSL cannot make one.
     pub fn made() -> Result<Self, Refused> {
         Ok(Self {
-            key: PKey::generate_ed25519()?,
+            key: PrivateKey::generate(Kind::Ed25519)?,
         })
     }
 
@@ -68,9 +67,8 @@ impl SigningKey {
     ///
     /// [`Unread`], where it is no private key, or another kind's.
     pub fn read(kept: &[u8]) -> Result<Self, Unread> {
-        let key = PKey::private_key_from_pem(kept)
-            .map_err(|why| Unread::Unreadable { why: why.into() })?;
-        if key.id() != Id::ED25519 {
+        let key = PrivateKey::read_pem(kept).map_err(|why| Unread::Unreadable { why })?;
+        if key.kind() != Some(Kind::Ed25519) {
             return Err(Unread::OtherKind);
         }
         Ok(Self { key })
@@ -82,8 +80,9 @@ impl SigningKey {
     ///
     /// [`Refused`], where OpenSSL cannot write it.
     pub fn kept(&self) -> Result<SecretBox<Vec<u8>>, Refused> {
+        let pem = self.key.pem()?;
         Ok(SecretBox::new(Box::new(
-            self.key.private_key_to_pem_pkcs8()?,
+            pem.expose_secret().as_bytes().to_vec(),
         )))
     }
 
@@ -93,7 +92,7 @@ impl SigningKey {
     ///
     /// [`Refused`], where OpenSSL cannot say it.
     pub fn public(&self) -> Result<Vec<u8>, Refused> {
-        Ok(self.key.raw_public_key()?)
+        self.key.public()?.raw()
     }
 
     /// Its signature over `message`: RFC 8032's Ed25519, the message whole,
@@ -103,17 +102,14 @@ impl SigningKey {
     ///
     /// [`Refused`], where OpenSSL cannot sign.
     pub fn signed(&self, message: &[u8]) -> Result<Vec<u8>, Refused> {
-        let mut signer = Signer::new_without_digest(&self.key)?;
-        Ok(signer.sign_oneshot_to_vec(message)?)
+        self.key.sign(message)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use openssl::pkey::{Id, PKey};
-    use openssl::sign::Verifier;
-
     use super::{SigningKey, Unread};
+    use crate::key::{Kind, PrivateKey, PublicKey};
 
     fn hex(digits: &str) -> Vec<u8> {
         hex::decode(digits).expect("hexadecimal")
@@ -142,13 +138,14 @@ mod tests {
     fn its_signature_is_ed25519_over_the_message_whole() {
         // RFC 8032's first test vector (section 7.1): its secret key, as
         // PKCS#8, and the signature of the empty message.
-        let secret = hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
-        let mut der = hex("302e020100300506032b657004220420");
-        der.extend_from_slice(&secret);
-        let pem = PKey::private_key_from_der(&der)
-            .and_then(|key| key.private_key_to_pem_pkcs8())
+        let secret: [u8; 32] =
+            hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+                .try_into()
+                .expect("32 bytes");
+        let pem = PrivateKey::ed25519_from_seed(&secret)
+            .and_then(|key| key.pem())
             .expect("the vector's key");
-        let key = SigningKey::read(&pem).expect("an Ed25519 key");
+        let key = SigningKey::read(pem.expose_secret().as_bytes()).expect("an Ed25519 key");
         assert_eq!(
             key.public().expect("its public half"),
             hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
@@ -160,16 +157,10 @@ mod tests {
                  5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
             )
         );
-        let public = PKey::public_key_from_raw_bytes(&key.public().expect("public"), Id::ED25519)
-            .expect("the public half");
+        let raw: [u8; 32] = key.public().expect("public").try_into().expect("32 bytes");
+        let public = PublicKey::ed25519(&raw).expect("the public half");
         let signature = key.signed(b"a certificate's fields").expect("signed");
-        assert!(
-            Verifier::new_without_digest(&public)
-                .and_then(
-                    |mut verifier| verifier.verify_oneshot(&signature, b"a certificate's fields")
-                )
-                .expect("checked")
-        );
+        assert!(public.verify(b"a certificate's fields", &signature));
     }
 
     #[test]
@@ -184,14 +175,13 @@ mod tests {
             }
             other => panic!("read as {other:?}"),
         }
-        let p256 = openssl::ec::EcKey::generate(
-            &openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::X9_62_PRIME256V1)
-                .expect("the curve"),
-        )
-        .and_then(PKey::from_ec_key)
-        .and_then(|key| key.private_key_to_pem_pkcs8())
-        .expect("a P-256 key");
-        assert!(matches!(SigningKey::read(&p256), Err(Unread::OtherKind)));
+        let p384 = PrivateKey::generate(Kind::EcdsaP384)
+            .and_then(|key| key.pem())
+            .expect("a P-384 key");
+        assert!(matches!(
+            SigningKey::read(p384.expose_secret().as_bytes()),
+            Err(Unread::OtherKind)
+        ));
         assert_eq!(
             Unread::OtherKind.to_string(),
             "it is a private key, and not an Ed25519 one"

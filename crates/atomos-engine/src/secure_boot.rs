@@ -28,13 +28,11 @@
 //! the `SignedData` is byte for byte the one this signer makes -- no other
 //! signer's is believed, as no other is made.
 
+use atomos_cryptography::Refused;
+use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
 use atomos_error::said;
-use openssl::hash::MessageDigest;
-use openssl::pkey::{PKey, Private, Public};
-use openssl::rsa::Padding;
-use openssl::sign::Signer as Signing;
-use openssl::x509::X509;
 
 use crate::der::{self, Arcs};
 
@@ -80,29 +78,23 @@ pub enum Error {
     /// A key -- a project's, or a test run's -- could not be made: what
     /// OpenSSL said, as words (decision 0074).
     #[error("secure boot: a key could not be made")]
-    Unmade(#[source] atomos_cryptography::Refused),
+    Unmade(#[from] Refused),
 }
 
-impl From<openssl::error::ErrorStack> for Error {
-    fn from(stack: openssl::error::ErrorStack) -> Self {
-        Self::Unmade(stack.into())
-    }
-}
+/// A day, in seconds.
+const DAY: i64 = 86_400;
 
 /// A key of a test run's own and its certificate: RSA-2048, self-signed,
 /// for a day, its serial drawn at random.
-fn made_for_a_test_run() -> Result<(PKey<Private>, X509), openssl::error::ErrorStack> {
-    made(
-        "atomos test run",
-        &*openssl::asn1::Asn1Time::days_from_now(1)?,
-    )
+fn made_for_a_test_run() -> Result<(PrivateKey, Certificate), Refused> {
+    made("atomos test run", |now| now + DAY)
 }
 
 /// The latest time a certificate can name: RFC 5280's (4.1.2.5) for one with
 /// no expiry of its own. Firmware compares no time with a db certificate --
 /// it has no clock it trusts -- so a db certificate that expired would only
-/// mislead whoever reads it.
-const NEVER: &str = "99991231235959Z";
+/// mislead whoever reads it. `99991231235959Z`, in seconds since 1970.
+const NEVER: i64 = 253_402_300_799;
 
 /// A project's db key and its certificate (Q-405): RSA-2048 (Q-202),
 /// self-signed and named after `project`, its serial drawn at random, valid
@@ -113,45 +105,40 @@ const NEVER: &str = "99991231235959Z";
 ///
 /// [`Error::Unmade`] where OpenSSL could not make it.
 pub fn made_for_a_project(project: &str) -> Result<(atomos_secret::SecretString, String), Error> {
-    let never = openssl::asn1::Asn1Time::from_str(NEVER)?;
-    let (key, certificate) = made(&format!("atomos {project} db"), &never)?;
-    let pem = atomos_secret::Bytes::from(key.private_key_to_pem_pkcs8()?);
-    // PEM is ASCII: read in place, never copied but into the box.
-    let key =
-        atomos_secret::SecretString::from(String::from_utf8_lossy(pem.expose_secret()).as_ref());
-    let certificate = String::from_utf8_lossy(&certificate.to_pem()?).into_owned();
-    Ok((key, certificate))
+    let (key, certificate) = made(&format!("atomos {project} db"), |_| NEVER)?;
+    Ok((key.pem()?, certificate.pem()?))
 }
 
 /// An RSA-2048 key and its self-signed certificate, `common_name` its
-/// subject and issuer, valid from now until `until`, its serial drawn at
-/// random.
+/// subject and issuer, valid from now until what `until` makes of now, its
+/// serial drawn at random: a leaf, its key's use a digital signature.
 fn made(
     common_name: &str,
-    until: &openssl::asn1::Asn1TimeRef,
-) -> Result<(PKey<Private>, X509), openssl::error::ErrorStack> {
-    let key = PKey::from_rsa(openssl::rsa::Rsa::generate(2048)?)?;
-    let mut name = openssl::x509::X509NameBuilder::new()?;
-    name.append_entry_by_text("CN", common_name)?;
-    let name = name.build();
-    let mut serial = openssl::bn::BigNum::new()?;
-    serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false)?;
-    let mut certificate = openssl::x509::X509Builder::new()?;
-    certificate.set_version(2)?;
-    let serial = serial.to_asn1_integer()?;
-    certificate.set_serial_number(&serial)?;
-    certificate.set_subject_name(&name)?;
-    certificate.set_issuer_name(&name)?;
-    certificate.set_pubkey(&key)?;
-    certificate.set_not_before(&*openssl::asn1::Asn1Time::days_from_now(0)?)?;
-    certificate.set_not_after(until)?;
-    certificate.sign(&key, MessageDigest::sha256())?;
-    Ok((key, certificate.build()))
+    until: impl FnOnce(i64) -> i64,
+) -> Result<(PrivateKey, Certificate), Refused> {
+    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    let request = Request {
+        subject: common_name,
+        serial: Serial::Random,
+        from: now,
+        until: until(now),
+        role: Role::Leaf,
+        purpose: None,
+        names: &[],
+        permitted: None,
+    };
+    let certificate = certificate::issue(&request, &key.public()?, Issuer::Itself(&key))?;
+    Ok((key, certificate))
 }
 
 /// The db key and its certificate, ready to sign with.
 pub struct Signer {
-    key: PKey<Private>,
+    key: PrivateKey,
     certificate: Vec<u8>,
     /// The certificate's issuer, as its DER says it.
     issuer: Vec<u8>,
@@ -191,16 +178,18 @@ impl Signer {
             }
             None => return Err(unusable("the db key", "not PEM".to_owned())),
         }
-        let key = PKey::private_key_from_pem(key.as_bytes()).map_err(|error| {
+        let key = PrivateKey::read_pem(key.as_bytes()).map_err(|error| {
             unusable("the db key", format!("not a key in PEM: {}", said(&error)))
         })?;
-        if key.rsa().is_err() {
+        if !matches!(key.kind(), Some(Kind::Rsa(_))) {
             return Err(unusable(
                 "the db key",
-                "not an RSA key, which is what firmware verifies".to_owned(),
+                "not an RSA key of 2048, 3072 or 4096 bits and the exponent 65537, which is \
+                 what firmware verifies"
+                    .to_owned(),
             ));
         }
-        let certificate = X509::from_pem(certificate.as_bytes()).map_err(|error| {
+        let certificate = Certificate::read_pem(certificate.as_bytes()).map_err(|error| {
             unusable(
                 "the db certificate",
                 format!("not X.509 in PEM: {}", said(&error)),
@@ -226,7 +215,7 @@ impl Signer {
     }
 
     /// The db key and its certificate, checked against each other.
-    fn of(key: PKey<Private>, certificate: &X509) -> Result<Self, Error> {
+    fn of(key: PrivateKey, certificate: &Certificate) -> Result<Self, Error> {
         let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
         let public = certificate.public_key().map_err(|error| {
             unusable(
@@ -234,7 +223,7 @@ impl Signer {
                 format!("its key cannot be read: {}", said(&error)),
             )
         })?;
-        if !public.public_eq(&key) {
+        if !public.is_public_half_of(&key) {
             return Err(Error::Mismatched);
         }
         let Named {
@@ -366,12 +355,10 @@ impl Signer {
         Ok(signed)
     }
 
-    /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`.
-    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, openssl::error::ErrorStack> {
-        let mut signing = Signing::new(MessageDigest::sha256(), &self.key)?;
-        signing.set_rsa_padding(Padding::PKCS1)?;
-        signing.update(attributes)?;
-        signing.sign_to_vec()
+    /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`: the scheme of an
+    /// RSA key's kind.
+    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Refused> {
+        self.key.sign(attributes)
     }
 }
 
@@ -381,7 +368,7 @@ pub struct Vouching {
     certificate: Vec<u8>,
     issuer: Vec<u8>,
     serial: Vec<u8>,
-    public: PKey<Public>,
+    public: PublicKey,
 }
 
 impl std::fmt::Debug for Vouching {
@@ -408,14 +395,18 @@ impl Vouching {
             what: "the db certificate",
             why,
         };
-        let read = X509::from_pem(certificate.as_bytes())
+        let read = Certificate::read_pem(certificate.as_bytes())
             .map_err(|error| unusable(format!("not X.509 in PEM: {}", said(&error))))?;
         let public = read
             .public_key()
             .ok()
-            .filter(|public| public.rsa().is_ok())
+            .filter(|public| matches!(public.kind(), Some(Kind::Rsa(_))))
             .ok_or_else(|| {
-                unusable("its key is no RSA key, which is what firmware verifies".to_owned())
+                unusable(
+                    "its key is no RSA key of 2048, 3072 or 4096 bits and the exponent 65537, \
+                     which is what firmware verifies"
+                        .to_owned(),
+                )
             })?;
         let Named {
             certificate,
@@ -451,7 +442,8 @@ impl Vouching {
             hash.update(range);
         }
         let hash = hash.finish();
-        let length = self.public.size();
+        // The signature is as long as the modulus.
+        let length = usize::try_from(self.public.bits().div_ceil(8)).unwrap_or(usize::MAX);
         let signature = found
             .len()
             .checked_sub(length)
@@ -467,14 +459,7 @@ impl Vouching {
                 "its signature vouches for another image, or names another signer",
             ));
         }
-        let verified = openssl::sign::Verifier::new(MessageDigest::sha256(), &self.public)
-            .and_then(|mut verifier| {
-                verifier.set_rsa_padding(Padding::PKCS1)?;
-                verifier.update(&attributes(&hash))?;
-                verifier.verify(signature)
-            })
-            .unwrap_or(false);
-        if !verified {
+        if !self.public.verify(&attributes(&hash), signature) {
             return Err(Error::Unvouched(
                 "its signature was not made with the db certificate's key",
             ));
@@ -492,24 +477,19 @@ struct Named {
 
 /// `certificate` as a `SignedData` names its signer: the certificate, its
 /// issuer and its serial number.
-fn named(certificate: &X509) -> Result<Named, Error> {
+fn named(certificate: &Certificate) -> Result<Named, Error> {
     let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
-    let der = |what, result: Result<Vec<u8>, openssl::error::ErrorStack>| {
+    let der = |what, result: Result<Vec<u8>, Refused>| {
         result.map_err(|error| unusable(what, said(&error)))
     };
-    let serial = certificate
-        .serial_number()
-        .to_bn()
-        .and_then(|serial| openssl::asn1::Asn1Integer::from_bn(&serial))
-        .and_then(|serial| integer(&serial))
-        .map_err(|error| unusable("the db certificate's serial", said(&error)))?;
     Ok(Named {
-        certificate: der("the db certificate", certificate.to_der())?,
-        issuer: der(
-            "the db certificate's issuer",
-            certificate.issuer_name().to_der(),
-        )?,
-        serial,
+        certificate: der("the db certificate", certificate.der())?,
+        issuer: der("the db certificate's issuer", certificate.issuer_der())?,
+        // An INTEGER of the serial's contents, as DER has them.
+        serial: der::tagged(
+            0x02,
+            &der("the db certificate's serial", certificate.serial())?,
+        ),
     })
 }
 
@@ -588,31 +568,45 @@ fn algorithm(which: &Arcs) -> Vec<u8> {
     der::sequence(&[&der::oid(which), &der::null()])
 }
 
-/// An `INTEGER` as DER writes it, from OpenSSL's.
-fn integer(value: &openssl::asn1::Asn1IntegerRef) -> Result<Vec<u8>, openssl::error::ErrorStack> {
-    let bytes = value.to_bn()?.to_vec();
-    // Positive: a leading zero where the first bit would make it negative,
-    // and zero itself as one byte.
-    let mut contents = Vec::with_capacity(bytes.len() + 1);
-    if bytes.first().is_none_or(|first| *first & 0x80 != 0) {
-        contents.push(0);
-    }
-    contents.extend_from_slice(&bytes);
-    Ok(der::tagged(0x02, &contents))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Error, Signer, integer, made_for_a_test_run};
+    use atomos_cryptography::key::{Kind, PrivateKey};
+
+    use super::{Error, Signer, made_for_a_test_run};
+
+    #[test]
+    fn a_key_of_another_kind_or_another_certificate_s_is_refused_before_anything_is_signed() {
+        let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");
+        let certificate = certificate.pem().expect("PEM");
+        // An Ed25519 key, which no firmware verifies.
+        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let refused = Signer::new(ed25519.pem().expect("PEM").expose_secret(), &certificate)
+            .map(|_| ())
+            .expect_err("refused");
+        let Error::Unusable { what, why } = &refused else {
+            panic!("{}", atomos_error::said(&refused));
+        };
+        assert_eq!(*what, "the db key");
+        assert!(why.starts_with("not an RSA key"), "{why}");
+        // The key of another run's certificate.
+        let (_, other) = made_for_a_test_run().expect("another");
+        let refused = Signer::new(
+            key.pem().expect("PEM").expose_secret(),
+            &other.pem().expect("PEM"),
+        )
+        .map(|_| ())
+        .expect_err("refused");
+        assert!(matches!(refused, Error::Mismatched), "{refused:?}");
+    }
 
     /// Decision 0074: an OpenSSL refusal leaves the error as OpenSSL's
     /// words, held as `atomos_cryptography::Refused`, beneath what failed
     /// (the oracle is OpenSSL's own words for the refusal).
     #[test]
     fn an_openssl_refusal_is_said_as_its_words_beneath_the_failure() {
-        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
-        let words = stack.to_string();
-        let error = Error::from(stack);
+        let refused = PrivateKey::read_pem(b"not a key").expect_err("refused");
+        let words = atomos_error::said(&refused);
+        let error = Error::from(refused);
         assert!(matches!(error, Error::Unmade(_)));
         assert_eq!(
             atomos_error::said(&error),
@@ -623,8 +617,8 @@ mod tests {
     #[test]
     fn a_key_or_a_certificate_pem_holds_nothing_of_is_refused_saying_what_openssl_said() {
         let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");
-        let key = String::from_utf8(key.private_key_to_pem_pkcs8().expect("PEM")).expect("ASCII");
-        let certificate = String::from_utf8(certificate.to_pem().expect("PEM")).expect("ASCII");
+        let key = key.pem().expect("PEM").expose_secret().to_owned();
+        let certificate = certificate.pem().expect("PEM");
         let empty = |label: &str| format!("-----BEGIN {label}-----\nAAAA\n-----END {label}-----\n");
         for (key, certificate, what, says) in [
             (
@@ -652,21 +646,6 @@ mod tests {
                 "{}",
                 atomos_error::said(&refused)
             );
-        }
-    }
-
-    #[test]
-    fn an_integer_whose_first_bit_is_set_or_that_is_zero_is_led_by_a_zero_byte() {
-        // Whatever serial a certificate was given at random: DER's INTEGER is
-        // signed, so a first bit set would read as a negative number.
-        for (value, written) in [
-            (0_u32, vec![0x02, 0x01, 0x00]),
-            (0x80, vec![0x02, 0x02, 0x00, 0x80]),
-            (0x7f, vec![0x02, 0x01, 0x7f]),
-        ] {
-            let number = openssl::bn::BigNum::from_u32(value).expect("a number");
-            let asn1 = number.to_asn1_integer().expect("an INTEGER");
-            assert_eq!(integer(&asn1).expect("written"), written, "{value}");
         }
     }
 }

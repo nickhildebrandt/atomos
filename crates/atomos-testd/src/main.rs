@@ -50,7 +50,6 @@ mod disc;
 mod dns;
 mod fixtures;
 mod full;
-mod handshake;
 mod hardware;
 mod ingress;
 mod journal;

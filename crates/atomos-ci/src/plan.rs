@@ -88,6 +88,10 @@ pub enum Work {
     /// Every fuzz target built and run once over every committed input of
     /// its corpus, by the driver itself ([`crate::replay`]).
     Replay,
+    /// atomos-openssl's binding written again by its generator and held to
+    /// the one committed, byte for byte, by the driver itself
+    /// ([`crate::binding`]).
+    Binding,
 }
 
 /// What a job needs of the machine while it runs.
@@ -171,6 +175,9 @@ impl Job {
             }
             Work::Replay => "every fuzz target built, and run once over each committed input \
                              of its corpus, in the driver"
+                .to_owned(),
+            Work::Binding => "atomos-openssl's binding generated again and compared byte for \
+                              byte, in the driver"
                 .to_owned(),
         }
     }
@@ -382,6 +389,18 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The shell's checks, and beside them the driver's own: the
+        // generated binding held to its generator (decision 0261), which
+        // runs bindgen over the headers in seconds where its inputs or the
+        // OpenSSL installed moved, and reads two files elsewhere.
+        Stage::Deps => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("binding", Work::Binding, OWN),
+        ],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -573,6 +592,7 @@ mod tests {
                 "lint/rules",
                 "unsafe/rules",
                 "deps/legacy",
+                "deps/binding",
                 "secrets/scan",
                 "docs/rules",
                 "docs/style"
@@ -756,8 +776,9 @@ mod tests {
             assert_eq!(runs, [stage], "{set:?}");
             assert!(of(stage).iter().any(|job| job.name == "rules"));
         }
-        // Stage 1's jobs of the driver's own need little; a cargo, the
-        // replay and the shell's stages need what their stage needs.
+        // The driver's own jobs over the tree need little -- stage 1's, and
+        // the generated binding's; a cargo, the replay and the shell's
+        // stages need what their stage needs.
         let asked = Asked {
             tier: Some(Tier::Release),
             ..Asked::default()
@@ -765,7 +786,12 @@ mod tests {
         for job in &plan(&asked, &machine(16, 64)).jobs {
             let light = matches!(
                 job.work,
-                Work::Rules(_) | Work::Commits { .. } | Work::Format | Work::Secrets | Work::Style
+                Work::Rules(_)
+                    | Work::Commits { .. }
+                    | Work::Format
+                    | Work::Secrets
+                    | Work::Style
+                    | Work::Binding
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

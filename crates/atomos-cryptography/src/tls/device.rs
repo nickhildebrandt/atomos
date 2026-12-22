@@ -40,9 +40,9 @@ use std::io::{Read, Write};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
-use openssl::x509::X509StoreContextRef;
-use openssl::x509::store::X509StoreBuilder;
+use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
+use atomos_openssl::x509::X509StoreContextRef;
+use atomos_openssl::x509::store::X509StoreBuilder;
 
 use super::{Error, Stream, builder, unmade, unmet};
 
@@ -265,8 +265,8 @@ mod tests {
     use std::str::FromStr as _;
     use std::thread::JoinHandle;
 
+    use atomos_openssl::x509::X509;
     use atomos_testkit::timeout::Timeout;
-    use openssl::x509::X509;
 
     use super::super::{Error, Server, Uninterrupted};
     use super::{Device, Fingerprint, Unfingerprinted};
@@ -334,7 +334,7 @@ mod tests {
     fn certificate_hash_of(server: &Server) -> String {
         let certificate = X509::from_pem(server.certificate().as_bytes()).expect("its certificate");
         let digest = certificate
-            .digest(openssl::hash::MessageDigest::sha256())
+            .digest(atomos_openssl::hash::MessageDigest::sha256())
             .expect("its digest");
         let digits: Vec<String> = digest
             .iter()
@@ -405,12 +405,14 @@ mod tests {
     }
 
     /// A key of P-256.
-    fn key() -> openssl::pkey::PKey<openssl::pkey::Private> {
-        openssl::ec::EcKey::generate(
-            &openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::X9_62_PRIME256V1)
-                .expect("P-256"),
+    fn key() -> atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private> {
+        atomos_openssl::ec::EcKey::generate(
+            &atomos_openssl::ec::EcGroup::from_curve_name(
+                atomos_openssl::nid::Nid::X9_62_PRIME256V1,
+            )
+            .expect("P-256"),
         )
-        .and_then(openssl::pkey::PKey::from_ec_key)
+        .and_then(atomos_openssl::pkey::PKey::from_ec_key)
         .expect("a key")
     }
 
@@ -418,14 +420,17 @@ mod tests {
     /// naming its certificate -- its own where none.
     fn certificate(
         name: &str,
-        key: &openssl::pkey::PKey<openssl::pkey::Private>,
-        issuer: Option<(&X509, &openssl::pkey::PKey<openssl::pkey::Private>)>,
+        key: &atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
+        issuer: Option<(
+            &X509,
+            &atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
+        )>,
     ) -> X509 {
-        let mut subject = openssl::x509::X509Name::builder().expect("a name");
+        let mut subject = atomos_openssl::x509::X509Name::builder().expect("a name");
         subject
-            .append_entry_by_nid(openssl::nid::Nid::COMMONNAME, name)
+            .append_entry_by_nid(atomos_openssl::nid::Nid::COMMONNAME, name)
             .expect("its common name");
-        let subject = subject.build();
+        let subject = subject.build().expect("the name");
         let mut certificate = X509::builder().expect("a certificate");
         certificate.set_version(2).expect("version 3");
         certificate.set_subject_name(&subject).expect("its name");
@@ -433,8 +438,8 @@ mod tests {
             .set_issuer_name(&subject)
             .expect("its own, unless signed");
         certificate.set_pubkey(key).expect("its key");
-        let made = openssl::asn1::Asn1Time::days_from_now(0).expect("now");
-        let ends = openssl::asn1::Asn1Time::days_from_now(1).expect("tomorrow");
+        let made = atomos_openssl::asn1::Asn1Time::days_from_now(0).expect("now");
+        let ends = atomos_openssl::asn1::Asn1Time::days_from_now(1).expect("tomorrow");
         certificate.set_not_before(&made).expect("from now");
         certificate.set_not_after(&ends).expect("until tomorrow");
         let (named, signer) = issuer.map_or((None, key), |(by, signer)| (Some(by), signer));
@@ -444,7 +449,7 @@ mod tests {
                 .expect("its issuer");
         }
         certificate
-            .sign(signer, openssl::hash::MessageDigest::sha256())
+            .sign(signer, atomos_openssl::hash::MessageDigest::sha256())
             .expect("signed");
         certificate.build()
     }
@@ -459,7 +464,7 @@ mod tests {
 
     /// A device answering one connection with `acceptor`, saying `ok` to a
     /// client that completes a handshake: its port, and whether it did.
-    fn accepting(acceptor: openssl::ssl::SslAcceptor) -> (u16, JoinHandle<bool>) {
+    fn accepting(acceptor: atomos_openssl::ssl::SslAcceptor) -> (u16, JoinHandle<bool>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
@@ -476,20 +481,27 @@ mod tests {
 
     #[test]
     fn a_device_that_speaks_tls_1_2_at_most_is_not_spoken_to() {
-        use openssl::ssl::{SslAcceptor, SslMethod, SslVersion};
-        // A device of TLS 1.2 at most, its certificate its own.
+        use atomos_openssl::ssl::{SslAcceptor, SslMethod, SslVersion};
+        // A device of TLS 1.2 at most, its certificate its own, its key
+        // agreed by ECDHE alone.
         let key = key();
         let certificate = certificate("scanner", &key, None);
         let confirmed = fingerprint_of_certificate(&certificate);
         let mut acceptor =
-            SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server()).expect("an acceptor");
+            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
         acceptor.set_private_key(&key).expect("its key");
         acceptor
             .set_certificate(&certificate)
             .expect("its certificate");
         acceptor
+            .set_min_proto_version(Some(SslVersion::TLS1_2))
+            .expect("TLS 1.2 at least");
+        acceptor
             .set_max_proto_version(Some(SslVersion::TLS1_2))
             .expect("TLS 1.2 at most");
+        acceptor
+            .set_cipher_list(crate::policy::TLS_CLIENT.tls12_suites)
+            .expect("ECDHE alone");
         let (port, thread) = accepting(acceptor.build());
         // Confirmed or not, the handshake fails before any key is judged.
         match asked(port, Some(confirmed)) {
@@ -501,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_device_that_names_an_authority_is_taken_by_its_own_key_alone() {
-        use openssl::ssl::{SslAcceptor, SslMethod};
+        use atomos_openssl::ssl::{SslAcceptor, SslMethod};
         // An authority nobody trusts, and the device's certificate by it.
         let authority_key = key();
         let authority = certificate("authority", &authority_key, None);
