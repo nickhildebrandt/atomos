@@ -45,6 +45,8 @@ pub(crate) struct Said {
     pub(crate) docked: Arc<AtomicBool>,
     /// The manager's `LidClosed`.
     pub(crate) lid_closed: Arc<AtomicBool>,
+    /// Whether `LidClosed` is answered with a string, not a boolean.
+    pub(crate) lid_garbled: bool,
     /// The session's `Active`.
     pub(crate) active: bool,
     /// The session's `LockedHint`.
@@ -87,6 +89,7 @@ impl Said {
             )])),
             docked: Arc::new(AtomicBool::new(false)),
             lid_closed: Arc::new(AtomicBool::new(false)),
+            lid_garbled: false,
             active: true,
             locked: false,
             refused: Vec::new(),
@@ -132,6 +135,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
         "Get" => match body.get(1).and_then(Value::string).unwrap_or_default() {
             "Display" => variant(Value::Struct(vec!["c1".into(), path(said.display)])),
             "Docked" => variant(said.docked.load(Ordering::Relaxed).into()),
+            "LidClosed" if said.lid_garbled => variant("closed".into()),
             "LidClosed" => variant(said.lid_closed.load(Ordering::Relaxed).into()),
             "Active" => variant(said.active.into()),
             "LockedHint" => variant(said.locked.into()),

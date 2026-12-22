@@ -9,6 +9,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection;
@@ -22,7 +23,7 @@ use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
 use common::compositor::{Offered, Order as Compositor};
-use common::logind::{Lost, manager_changed, prepare_for_sleep, session_changed};
+use common::logind::{Lost, Said, manager_changed, prepare_for_sleep, session_changed};
 use common::machine::{Machine, Setup, UID};
 use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
 
@@ -896,6 +897,64 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
     }
     assert_eq!(machine.logind.calls("Lock").len(), 0);
     assert_eq!(display(&mut machine), "on");
+}
+
+#[test]
+fn a_lid_closed_before_the_start_locks_the_session_unless_docked() {
+    let closed = |docked: bool| {
+        let said = Said::laptop();
+        said.lid_closed.store(true, Relaxed);
+        said.docked.store(docked, Relaxed);
+        Machine::serving(Setup {
+            said,
+            ..Setup::laptop()
+        })
+    };
+    // Closed while no daemon watched: the start locks the session.
+    let machine = closed(false);
+    assert_eq!(machine.logind.calls("Lock").len(), 1);
+    // Docked, a closed lid is no absence.
+    let machine = closed(true);
+    let docked: Vec<Value> = vec!["org.freedesktop.login1.Manager".into(), "Docked".into()];
+    assert!(
+        machine.logind.calls("Get").contains(&docked),
+        "the dock read"
+    );
+    assert_eq!(machine.logind.calls("Lock").len(), 0);
+}
+
+#[test]
+fn a_daemon_started_again_after_its_end_locks_a_lid_closed_meanwhile() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::End);
+    assert!(matches!(machine.ended(), Error::Compositor(_)));
+    // The lid closes while no daemon watches: nobody hears it announced.
+    machine.said.lid_closed.store(true, Relaxed);
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", true.into()));
+    // systemd starts the daemon again, on the same logind's word.
+    let again = Machine::serving(Setup {
+        said: machine.said.clone(),
+        ..Setup::laptop()
+    });
+    assert_eq!(again.logind.calls("Lock").len(), 1);
+    assert_eq!(machine.logind.calls("Lock").len(), 0);
+}
+
+#[test]
+fn a_lid_said_as_no_boolean_locks_the_session() {
+    let machine = Machine::serving(Setup {
+        said: Said {
+            lid_garbled: true,
+            ..Said::laptop()
+        },
+        ..Setup::laptop()
+    });
+    machine.journal.awaited(
+        "logind's state could not be read, so the session is locked: logind's LidClosed is no boolean",
+    );
+    assert_eq!(machine.logind.calls("Lock").len(), 1);
 }
 
 #[test]

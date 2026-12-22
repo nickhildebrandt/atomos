@@ -105,8 +105,11 @@ everything it listens to.**
    state (`Active`, `LockedHint`, the inhibitors, `LidClosed`) is read
    again whole at the next round: a lid closed meanwhile locks the session
    as its closing would have, and the idle count starts again as after a
-   wake. Where logind cannot be read then, the daemon fails closed and
-   locks the session. The inhibitors
+   wake. The start reads `LidClosed` as well, so a lid closed while no
+   daemon watched (before the session's first, or while a failed one was
+   started again by systemd) locks the session too. Where logind cannot be
+   read then, or answers `LidClosed` with anything but a boolean, the
+   daemon fails closed and locks the session. The inhibitors
    are read by `ListInhibitors` whenever
    `BlockInhibited` changes: `idle` held back only by an inhibitor of the
    person's own -- logind lets anyone take one (polkit's

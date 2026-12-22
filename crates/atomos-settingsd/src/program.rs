@@ -29,9 +29,11 @@
 //! or logind's name moved --, a signal may have been lost: logind's state
 //! is read again whole at the next round -- the session, the inhibitors,
 //! the lid, closed meanwhile, locking the session -- and the count starts
-//! again, as after a wake that may have gone unheard. Where logind cannot
-//! be read then, the session is locked: a lid closed unseen is not to
-//! leave it open.
+//! again, as after a wake that may have gone unheard. The start reads the
+//! lid too: a lid closed while no daemon watched -- before the session's
+//! first, or while this one was started again -- locks the session. Where
+//! logind cannot be read then, or says the lid is no boolean, the session
+//! is locked: a lid closed unseen is not to leave it open.
 //!
 //! **What fails, and what it does then.**
 //!
@@ -226,6 +228,12 @@ pub enum Error {
     /// The person has no graphical session.
     #[error("the person has no graphical session")]
     NoSession,
+    /// logind answered a property that is a boolean with something else.
+    #[error("logind's {property} is no boolean")]
+    NotBoolean {
+        /// The property's name.
+        property: &'static str,
+    },
     /// Nothing names the session bus.
     #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
     NoSessionBus,
@@ -360,6 +368,14 @@ impl Daemon {
             idling.ask(daemon.state.delays())?;
         }
         daemon.subscribe(journal)?;
+        // A lid closed while no daemon watched -- before the session's
+        // first, or while this one was started again -- locks the session
+        // as its closing would have.
+        let effects = match daemon.lid(journal) {
+            Ok((closed, docked)) => daemon.state.lid(closed, docked),
+            Err(error) => unread(&error, journal),
+        };
+        daemon.apply(effects, journal)?;
         say(
             journal,
             Priority::Info,
@@ -480,31 +496,27 @@ impl Daemon {
         self.apply(effects, journal)?;
         let now = *self.state.conditions();
         let read = conditions(&mut self.system, &self.session_path, self.uid, journal)
-            .and_then(|read| Ok((read, lid_closed(&mut self.system)?)));
+            .and_then(|read| Ok((read, self.lid(journal)?)));
         let effects = match read {
-            Ok((read, closed)) => {
+            Ok((read, (closed, docked))) => {
                 let mut effects = self.state.conditions_changed(Conditions {
                     on_battery: now.on_battery,
                     power_saver: now.power_saver,
                     ..read
                 });
-                let docked = closed && docked(&mut self.system, journal);
                 effects.extend(self.state.lid(closed, docked));
                 effects
             }
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "logind's state could not be read, so the session is locked: {}",
-                        said(&error)
-                    ),
-                );
-                vec![Effect::Lock]
-            }
+            Err(error) => unread(&error, journal),
         };
         self.apply(effects, journal)
+    }
+
+    /// Whether logind says the lid is closed, and, where it is, whether
+    /// the machine is docked.
+    fn lid(&mut self, journal: &mut dyn Write) -> Result<(bool, bool), Error> {
+        let closed = lid_closed(&mut self.system)?;
+        Ok((closed, closed && docked(&mut self.system, journal)))
     }
 
     /// The count started again, and the panel's level read: what a wake
@@ -1070,7 +1082,8 @@ fn kept(logind: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Whether logind says the lid is closed.
+/// Whether logind says the lid is closed: an answer that is no boolean is
+/// none, not an open lid.
 fn lid_closed(system: &mut Connection) -> Result<bool, Error> {
     system
         .property(
@@ -1080,8 +1093,25 @@ fn lid_closed(system: &mut Connection) -> Result<bool, Error> {
             "LidClosed",
             ANSWER,
         )
-        .map(|value| value.boolean().unwrap_or_default())
-        .map_err(system_bus)
+        .map_err(system_bus)?
+        .boolean()
+        .ok_or(Error::NotBoolean {
+            property: "LidClosed",
+        })
+}
+
+/// The session locked where logind's state could not be read, `error`
+/// said: a lid closed unseen is not to leave it open.
+fn unread(error: &Error, journal: &mut dyn Write) -> Vec<Effect> {
+    say(
+        journal,
+        Priority::Warning,
+        format_args!(
+            "logind's state could not be read, so the session is locked: {}",
+            said(error)
+        ),
+    );
+    vec![Effect::Lock]
 }
 
 /// Whether logind says the machine is docked -- an external display in
