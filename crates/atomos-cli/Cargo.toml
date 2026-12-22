@@ -199,15 +199,15 @@ ureq = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The lock, read for the SHA-256 the list of a program's crates the release
+# step writes is held to (tests/released.rs).
+atomos-cargo = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
 # Every bill of materials an acceptance test's build writes held to
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
-# The lock, read for the SHA-256 the list of a program's crates the release
-# step writes is held to (tests/released.rs).
-atomos-epoch = { workspace = true }
 # The order statistics a measurement of the desktop is said in, the
 # nearest rank's with their distribution-free intervals: its time from the
 # kernel's start to the compositor serving (measurement 0208).

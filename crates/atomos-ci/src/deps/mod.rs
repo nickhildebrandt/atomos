@@ -155,7 +155,7 @@ pub const EXPORTED: &[&str] = &[
     "deny.toml",
     DENY_SHIPPED,
     "rust-toolchain.toml",
-    crate::features::FILE,
+    atomos_cargo::resolved::PATH,
 ];
 
 /// The places of the index Cargo's configuration is read from: wherever

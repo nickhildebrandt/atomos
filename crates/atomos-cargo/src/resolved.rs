@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What cargo resolves: the features each build root turns on in each crate
-//! it builds, read from the file `cargo xtask features regenerate` writes
-//! (decision 0159's amendment of 2026-12-22, §13).
+//! it builds, as the file `cargo xtask features regenerate` writes it and
+//! `atomos-epoch` reads it (decision 0159's amendment of 2026-12-22, §13):
+//! the one writer and the one reader of its form, and the hash of what it
+//! was read from.
 //!
 //! Cargo unifies a crate's features across what one build links: a member
 //! that turns on `serde_json`'s `preserve_order` changes the `serde_json`
@@ -19,13 +21,15 @@
 //! A file written from another lock or another member's manifest -- an
 //! edit not yet regenerated -- is stale: an epoch then takes the hash of
 //! the lock and the manifests themselves, which any edit of them moves
-//! ([`crate::Epochs::instructions`] says so as a warning). Sound always,
-//! exact on every commit the gate admits.
+//! (`atomos_epoch::Epochs::instructions` says so as a warning). Sound
+//! always, exact on every commit the gate admits.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::Unread;
+use crate::fnv::{START, field};
 use crate::lock::Error as Refused;
-use crate::{Error, START, field, read as bytes};
 
 /// The file, from the workspace's directory.
 pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
@@ -35,6 +39,18 @@ pub const REGENERATE: &str = "cargo xtask features regenerate";
 
 /// What a crate's row says when the build turns none of its features on.
 pub const NONE: &str = "-";
+
+/// The file's head: what it is and who writes it.
+pub const HEAD: &str = "\
+# What cargo resolves: the features each build root turns on in each crate
+# it builds, which cargo unifies across the root (decision 0159,
+# CONTRIBUTING.md section 13). Written by `cargo xtask features regenerate`
+# from the workspace's manifest, Cargo.lock and every member's manifest,
+# whose hash is the inputs line; never by hand. The deps stage writes it
+# again and fails a commit where it differs. The roots: the workspace, the
+# workspace with its tests' dependencies, and each program whose build
+# works out a cache epoch.
+";
 
 /// The file, read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -47,6 +63,21 @@ pub struct Resolved {
     /// comma-separated, or [`NONE`]. A crate built twice in one root -- for
     /// the target and for a build script -- has a row each way it is built.
     pub roots: Vec<(String, Vec<(String, String)>)>,
+}
+
+impl Resolved {
+    /// The file's text: its [`HEAD`], the inputs as sixteen lowercase
+    /// hexadecimal digits, then each root's rows, three fields a row.
+    #[must_use]
+    pub fn written(&self) -> String {
+        let mut text = format!("{HEAD}inputs\t{:016x}\n", self.inputs);
+        for (root, rows) in &self.roots {
+            for (package, features) in rows {
+                let _ = writeln!(text, "{root}\t{package}\t{features}");
+            }
+        }
+        text
+    }
 }
 
 /// The file's text read.
@@ -130,14 +161,14 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
 /// The hash of what cargo resolves from, in the workspace at `root` whose
 /// members are `members`: the workspace's manifest, the lock and each
 /// member's manifest, by their paths from `root` in their bytes' order,
-/// each path and its bytes a [`field`], from [`START`]. The driver's
-/// generator hashes the same files the same way, from cargo's list of the
-/// members.
+/// each path and its bytes a [`field`], from [`START`]: what the driver's
+/// generator records, from cargo's list of the members, and a build script
+/// compares, from the workspace's manifest.
 ///
 /// # Errors
 ///
-/// [`Error::Unread`].
-pub fn inputs(root: &Path, members: &[PathBuf]) -> Result<u64, Error> {
+/// [`Unread`].
+pub fn inputs(root: &Path, members: &[PathBuf]) -> Result<u64, Unread> {
     let mut named: Vec<PathBuf> = vec!["Cargo.toml".into(), "Cargo.lock".into()];
     named.extend(members.iter().map(|member| member.join("Cargo.toml")));
     named.sort_by(|one, other| {
@@ -149,7 +180,9 @@ pub fn inputs(root: &Path, members: &[PathBuf]) -> Result<u64, Error> {
     let mut carried = START;
     for name in named {
         carried = field(name.as_os_str().as_encoded_bytes(), carried);
-        carried = field(&bytes(&root.join(&name))?, carried);
+        let path = root.join(&name);
+        let bytes = std::fs::read(&path).map_err(|source| Unread { path, source })?;
+        carried = field(&bytes, carried);
     }
     Ok(carried)
 }
@@ -161,9 +194,9 @@ mod tests {
 
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Resolved, inputs, read};
+    use super::{HEAD, Resolved, inputs, read};
+    use crate::fnv::{START, field};
     use crate::lock::Error as Refused;
-    use crate::{START, field};
 
     #[test]
     fn a_file_is_its_inputs_and_each_root_s_rows_in_order() {
@@ -195,6 +228,35 @@ mod tests {
                 ],
             }
         );
+    }
+
+    #[test]
+    fn the_file_is_written_as_its_head_its_inputs_and_each_root_s_rows() {
+        // Technique: known answer; oracle: the form the reader takes --
+        // `inputs`, sixteen lowercase digits, three fields a row -- after
+        // the head, every line of which is a comment.
+        let resolved = Resolved {
+            inputs: 0xff,
+            roots: vec![
+                (
+                    "workspace".to_owned(),
+                    vec![("a 0.1.0".to_owned(), "-".to_owned())],
+                ),
+                (
+                    "atomos-cli".to_owned(),
+                    vec![("b 1.0.0".to_owned(), "std".to_owned())],
+                ),
+            ],
+        };
+        let text = resolved.written();
+        assert_eq!(
+            text,
+            format!(
+                "{HEAD}inputs\t00000000000000ff\nworkspace\ta 0.1.0\t-\natomos-cli\tb 1.0.0\tstd\n"
+            )
+        );
+        assert!(HEAD.lines().all(|line| line.starts_with("# ")));
+        assert_eq!(read(&text), Ok(resolved));
     }
 
     #[test]
@@ -288,7 +350,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn rows_written_as_the_generator_writes_them_read_back(
+        fn rows_written_as_the_writer_writes_them_read_back(
             inputs in prop::num::u64::ANY,
             roots in prop::collection::vec(
                 prop::collection::vec(("[a-z_-]{1,8} [0-9]\\.[0-9]", "-|[a-z_,]{1,12}"), 1..6),
@@ -300,13 +362,15 @@ mod tests {
                 .enumerate()
                 .map(|(at, rows)| (format!("root-{at}"), rows))
                 .collect();
-            let mut text = format!("# generated\ninputs\t{inputs:016x}\n");
+            let mut text = format!("inputs\t{inputs:016x}\n");
             for (root, rows) in &roots {
                 for (package, features) in rows {
                     let _ = writeln!(text, "{root}\t{package}\t{features}");
                 }
             }
-            prop_assert_eq!(read(&text), Ok(Resolved { inputs, roots }));
+            let resolved = Resolved { inputs, roots };
+            prop_assert_eq!(read(&text), Ok(resolved.clone()));
+            prop_assert_eq!(resolved.written(), format!("{HEAD}{text}"));
         }
     }
 }

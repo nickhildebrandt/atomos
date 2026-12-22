@@ -30,6 +30,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-camera-model | yes | yes | yes | yes |
 | atomos-cargo-configuration | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold a tree's configurations to it, and the image programs' build's | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
+| atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks and resolved features, and atomos-epoch's and the driver's integration tests read the workspace's | yes | yes |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
 | atomos-clocks-model | yes | yes | yes | yes |

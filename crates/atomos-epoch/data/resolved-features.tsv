@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	8b23d15473a7b90f
+inputs	0ab7a3a3cf0efcb0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -30,6 +30,7 @@ workspace	atomos-calculator 0.1.0	-
 workspace	atomos-calculator-model 0.1.0	-
 workspace	atomos-camera 0.1.0	-
 workspace	atomos-camera-model 0.1.0	-
+workspace	atomos-cargo 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -461,6 +462,7 @@ workspace-tests	atomos-calculator 0.1.0	-
 workspace-tests	atomos-calculator-model 0.1.0	-
 workspace-tests	atomos-camera 0.1.0	-
 workspace-tests	atomos-camera-model 0.1.0	-
+workspace-tests	atomos-cargo 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -882,6 +884,7 @@ atomos-cli	assert_matches 1.5.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
+atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
@@ -1015,6 +1018,7 @@ atomos-manual-build	assert_matches 1.5.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
+atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
@@ -1226,64 +1230,3 @@ atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config
 atomos-manual-build	zstd-safe 8.4.0	alloc,pkg-config,std
 atomos-manual-build	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-atomos-xtask	aho-corasick 1.1.5	perf-literal,std
-atomos-xtask	atomos-ci 0.1.0	-
-atomos-xtask	atomos-conformance 0.1.0	-
-atomos-xtask	atomos-epoch 0.1.0	-
-atomos-xtask	atomos-error 0.1.0	-
-atomos-xtask	atomos-frametrace 0.1.0	-
-atomos-xtask	atomos-graph 0.1.0	-
-atomos-xtask	atomos-output 0.1.0	-
-atomos-xtask	atomos-syscall-process 0.1.0	-
-atomos-xtask	atomos-xtask 0.1.0	-
-atomos-xtask	bitflags 2.13.2	std
-atomos-xtask	cfg-if 1.0.5	-
-atomos-xtask	equivalent 1.0.3	-
-atomos-xtask	fastrand 2.5.0	alloc,default,std
-atomos-xtask	getrandom 0.4.3	-
-atomos-xtask	hashbrown 0.17.2	-
-atomos-xtask	indexmap 2.15.0	std
-atomos-xtask	itoa 1.0.18	-
-atomos-xtask	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
-atomos-xtask	jiff-core 1.1.1	alloc,std
-atomos-xtask	jobserver 0.1.35	-
-atomos-xtask	lazy_static 1.5.1	-
-atomos-xtask	libc 0.2.191	default,std
-atomos-xtask	linux-raw-sys 0.12.1	auxvec,elf,errno,general,ioctl,no_std
-atomos-xtask	memchr 2.8.3	alloc,default,std
-atomos-xtask	once_cell 1.21.4	alloc,default,race,std
-atomos-xtask	pin-project-lite 0.2.19	-
-atomos-xtask	proc-macro2 1.0.107	default,proc-macro
-atomos-xtask	proc-macro2 1.0.107	span-locations
-atomos-xtask	pulldown-cmark 0.13.6	-
-atomos-xtask	quote 1.0.47	default,proc-macro
-atomos-xtask	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-atomos-xtask	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
-atomos-xtask	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-atomos-xtask	rustix 1.1.6	alloc,default,fs,std
-atomos-xtask	serde 1.0.228	default,derive,serde_derive,std
-atomos-xtask	serde_core 1.0.228	alloc,result,std
-atomos-xtask	serde_derive 1.0.228	default
-atomos-xtask	serde_json 1.0.157	default,std
-atomos-xtask	serde_spanned 1.1.3	alloc,serde,std
-atomos-xtask	sharded-slab 0.1.7	-
-atomos-xtask	syn 2.0.119	clone-impls,derive,parsing,printing,proc-macro
-atomos-xtask	syn 3.0.10	clone-impls,default,derive,parsing,printing,proc-macro
-atomos-xtask	syn 3.0.10	full,parsing,visit
-atomos-xtask	tempfile 3.27.0	default,getrandom
-atomos-xtask	thiserror 2.0.21	default,std
-atomos-xtask	thiserror-impl 2.0.21	-
-atomos-xtask	thread_local 1.1.10	-
-atomos-xtask	tinyvec 1.13.3	alloc,default
-atomos-xtask	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
-atomos-xtask	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
-atomos-xtask	toml_parser 1.1.7+spec-1.1.0	alloc,std
-atomos-xtask	toml_writer 1.2.0+spec-1.1.0	alloc,std
-atomos-xtask	tracing 0.1.44	std
-atomos-xtask	tracing-core 0.1.36	once_cell,std
-atomos-xtask	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
-atomos-xtask	unicase 2.10.0	-
-atomos-xtask	unicode-ident 1.0.26	-
-atomos-xtask	unicode-normalization 0.1.26	std
-atomos-xtask	winnow 1.0.5	-
-atomos-xtask	zmij 1.0.23	-

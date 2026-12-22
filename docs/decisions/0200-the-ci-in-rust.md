@@ -49,7 +49,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-conformance`, `atomos-error`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
+| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features -- the resolved features written, and FNV-1a | `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `syn`, `proc-macro2` |
@@ -96,6 +97,14 @@ written twice; each moved where both sides reach it:
   terminal's size, is now `atomos-syscall-process`.
 - **The history's key is the host name**, not a digest of the machine ID
   -- no `atomos-cryptography` (below).
+- **`atomos-cargo`** (amended 2026-12-22, the architecture review's R9-4):
+  the readings of Cargo's files -- a manifest and the lock, on a small
+  reading of TOML -- the resolved features' form, its writer and the hash
+  of their inputs, and FNV-1a, which `atomos-epoch` held. A fold reads a
+  lock with it and `cargo xtask features` writes the cache epochs' file
+  with it; `atomos-epoch` builds its closures on it beneath
+  `atomos-graph`, a crate of the product the driver no longer reaches.
+  A leaf, so that one reader, one writer and one hash serve both sides.
 
 A test commits the tree the index holds through the hook, with
 `atomos-syscall`, `atomos-journal` and `atomos-cryptography` broken in it,

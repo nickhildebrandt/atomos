@@ -14,9 +14,9 @@
 //! dependencies, and each program whose build works out a cache epoch --
 //! whose tree holds `atomos-epoch` -- each as `cargo tree` resolves it.
 //! Beside them, the hash of what cargo resolves from: the workspace's
-//! manifest, the lock and every member's manifest, hashed as
-//! `atomos_epoch::resolved::inputs` hashes them, so that a build script
-//! knows a file written from other manifests.
+//! manifest, the lock and every member's manifest. The file's form, its
+//! writer and that hash are `atomos-cargo`'s, the leaf the build scripts
+//! read it with (`atomos_cargo::resolved`), so that the two cannot drift.
 //!
 //! `regenerate` writes the file; `check` writes nothing and fails where the
 //! file differs, byte for byte: the `deps` stage's check.
@@ -28,35 +28,18 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_cargo::resolved::{self, NONE, PATH, Resolved};
 use atomos_output::Output;
 
 use crate::process::{self, Program};
-
-/// The file, from the workspace's directory.
-pub const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 
 /// The crate a program's tree holds when its build works out a cache
 /// epoch: the build scripts' build-dependency crate (§5d rule 8).
 pub const EPOCH: &str = "atomos-epoch";
 
-/// What a crate's row says when the root turns none of its features on.
-pub const NONE: &str = "-";
-
 /// How long one question to cargo may take: `cargo tree` of the whole
 /// workspace answers in well under a second.
 const WITHIN: Duration = Duration::from_secs(120);
-
-/// The file's head: what it is and who writes it.
-const HEAD: &str = "\
-# What cargo resolves: the features each build root turns on in each crate
-# it builds, which cargo unifies across the root (decision 0159,
-# CONTRIBUTING.md section 13). Written by `cargo xtask features regenerate`
-# from the workspace's manifest, Cargo.lock and every member's manifest,
-# whose hash is the inputs line; never by hand. The deps stage writes it
-# again and fails a commit where it differs. The roots: the workspace, the
-# workspace with its tests' dependencies, and each program whose build
-# works out a cache epoch.
-";
 
 /// Why the resolution could not be read or written down.
 #[derive(Debug, thiserror::Error)]
@@ -94,11 +77,11 @@ pub enum Error {
         root: PathBuf,
     },
     /// The file is not there, where a check looks for it.
-    #[error("{FILE} is not there; `cargo xtask features regenerate` writes it")]
+    #[error("{PATH} is not there; `cargo xtask features regenerate` writes it")]
     Absent,
     /// The file is not what cargo resolves.
     #[error(
-        "{FILE} is not what cargo resolves from this workspace's lock and manifests, byte for \
+        "{PATH} is not what cargo resolves from this workspace's lock and manifests, byte for \
          byte; `cargo xtask features regenerate` writes it anew (decision 0159){lines}"
     )]
     Differs {
@@ -106,6 +89,9 @@ pub enum Error {
         /// only cargo's resolution does, each after `+ `, a line each.
         lines: String,
     },
+    /// A file the inputs are read from that cannot be read.
+    #[error(transparent)]
+    Inputs(#[from] atomos_cargo::Unread),
     /// A file that could not be read or written.
     #[error("{} could not be {done}", path.display())]
     File {
@@ -144,55 +130,6 @@ struct Package {
 struct Target {
     /// Its kinds: `lib`, `bin`, `test` and the like.
     kind: Vec<String>,
-}
-
-/// FNV-1a over some bytes, continuing from `carried`: the published
-/// function, as `atomos_epoch::hash` computes it -- that crate is a build
-/// dependency alone (§5d rule 8), so the driver writes its ten lines
-/// again, and `atomos-epoch`'s test of the checked-in file holds the two
-/// to one answer.
-fn hash(bytes: &[u8], mut carried: u64) -> u64 {
-    for byte in bytes {
-        carried ^= u64::from(*byte);
-        carried = carried.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    carried
-}
-
-/// [`hash`] of one field: its length as eight bytes, then its bytes, as
-/// `atomos_epoch::field`.
-fn field(bytes: &[u8], carried: u64) -> u64 {
-    hash(bytes, hash(&(bytes.len() as u64).to_le_bytes(), carried))
-}
-
-/// The hash of what cargo resolves from, as `atomos_epoch::resolved::inputs`
-/// computes it: the workspace's manifest, the lock and each member's
-/// manifest, by their paths from `root` in their bytes' order, each path
-/// and its bytes a field, from FNV-1a's offset basis.
-///
-/// # Errors
-///
-/// [`Error::File`] for a file that cannot be read.
-pub fn inputs(root: &Path, manifests: &[PathBuf]) -> Result<u64, Error> {
-    let mut named: Vec<PathBuf> = vec!["Cargo.toml".into(), "Cargo.lock".into()];
-    named.extend(manifests.iter().cloned());
-    named.sort_by(|one, other| {
-        one.as_os_str()
-            .as_encoded_bytes()
-            .cmp(other.as_os_str().as_encoded_bytes())
-    });
-    named.dedup();
-    let mut carried = 0xcbf2_9ce4_8422_2325;
-    for name in named {
-        let path = root.join(&name);
-        let bytes = std::fs::read(&path).map_err(|source| Error::File {
-            path,
-            done: "read",
-            source,
-        })?;
-        carried = field(&bytes, field(name.as_os_str().as_encoded_bytes(), carried));
-    }
-    Ok(carried)
 }
 
 /// `cargo tree --prefix none --format '{p}\t{f}'`'s answer, read: each
@@ -244,18 +181,6 @@ pub fn rows(asked: &str, answer: &str) -> Result<BTreeSet<(String, String)>, Err
     Ok(rows)
 }
 
-/// The file's text: its head, the inputs, then each root's rows.
-#[must_use]
-pub fn written(inputs: u64, roots: &[(String, BTreeSet<(String, String)>)]) -> String {
-    let mut text = format!("{HEAD}inputs\t{inputs:016x}\n");
-    for (root, rows) in roots {
-        for (package, features) in rows {
-            let _ = writeln!(text, "{root}\t{package}\t{features}");
-        }
-    }
-    text
-}
-
 /// What cargo resolves in the workspace at `root`, as the file says it.
 ///
 /// # Errors
@@ -280,7 +205,7 @@ pub fn generated(root: &Path) -> Result<String, Error> {
     let metadata: Metadata =
         serde_json::from_str(&ask(&["metadata", "--format-version", "1", "--no-deps"])?)
             .map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))?;
-    let mut manifests = Vec::new();
+    let mut members = Vec::new();
     for package in &metadata.packages {
         let manifest = package
             .manifest_path
@@ -289,7 +214,7 @@ pub fn generated(root: &Path) -> Result<String, Error> {
                 manifest: package.manifest_path.clone(),
                 root: metadata.workspace_root.clone(),
             })?;
-        manifests.push(manifest.to_path_buf());
+        members.push(manifest.parent().unwrap_or(manifest).to_path_buf());
     }
 
     let tree = |arguments: &[&str]| -> Result<BTreeSet<(String, String)>, Error> {
@@ -297,7 +222,7 @@ pub fn generated(root: &Path) -> Result<String, Error> {
         asked.extend_from_slice(arguments);
         rows(&asked.join(" "), &ask(&asked)?)
     };
-    let mut roots = vec![
+    let mut roots: Vec<(String, BTreeSet<(String, String)>)> = vec![
         (
             "workspace".to_owned(),
             tree(&["--workspace", "--edges", "normal,build"])?,
@@ -338,10 +263,14 @@ pub fn generated(root: &Path) -> Result<String, Error> {
             roots.push((program.to_owned(), rows));
         }
     }
-    Ok(written(
-        inputs(&metadata.workspace_root, &manifests)?,
-        &roots,
-    ))
+    Ok(Resolved {
+        inputs: resolved::inputs(&metadata.workspace_root, &members)?,
+        roots: roots
+            .into_iter()
+            .map(|(root, rows)| (root, rows.into_iter().collect()))
+            .collect(),
+    }
+    .written())
 }
 
 /// The lines of `one` that `other` does not hold, the first few: what a
@@ -421,7 +350,7 @@ pub fn check(root: &Path) -> Result<String, Error> {
 /// a check finds missing or other than cargo resolves.
 fn run(root: &Path, write: bool) -> Result<String, Error> {
     let fresh = generated(root)?;
-    let path = root.join(FILE);
+    let path = root.join(PATH);
     let held = match std::fs::read_to_string(&path) {
         Ok(held) => Some(held),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -434,7 +363,7 @@ fn run(root: &Path, write: bool) -> Result<String, Error> {
         }
     };
     if held.as_deref() == Some(fresh.as_str()) {
-        return Ok(format!("{FILE} is what cargo resolves, byte for byte"));
+        return Ok(format!("{PATH} is what cargo resolves, byte for byte"));
     }
     if write {
         std::fs::write(&path, &fresh).map_err(|source| Error::File {
@@ -442,7 +371,7 @@ fn run(root: &Path, write: bool) -> Result<String, Error> {
             done: "written",
             source,
         })?;
-        return Ok(format!("{FILE} written anew"));
+        return Ok(format!("{PATH} written anew"));
     }
     let Some(held) = held else {
         return Err(Error::Absent);
@@ -465,23 +394,7 @@ mod tests {
 
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Error, NONE, apart, field, hash, rows, written};
-
-    #[test]
-    fn the_hash_is_fnv_1a_framed_as_the_epochs_frame_it() {
-        // Technique: known answer; oracle: FNV-1a's published values for ""
-        // and "a", and atomos-epoch's framing -- eight bytes of length,
-        // least significant first, then the bytes.
-        assert_eq!(hash(b"", 0xcbf2_9ce4_8422_2325), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(hash(b"a", 0xcbf2_9ce4_8422_2325), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(
-            field(b"ab", 0xcbf2_9ce4_8422_2325),
-            hash(
-                b"ab",
-                hash(&[2, 0, 0, 0, 0, 0, 0, 0], 0xcbf2_9ce4_8422_2325)
-            )
-        );
-    }
+    use super::{Error, NONE, apart, rows};
 
     #[test]
     fn a_tree_is_read_as_each_crate_and_its_features_once() {
@@ -534,28 +447,11 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_its_head_its_inputs_and_each_root_s_rows() {
-        // Technique: known answer; oracle: the format atomos-epoch's reader
-        // takes -- `inputs`, sixteen lowercase digits, three fields a row.
-        let roots = vec![
-            (
-                "workspace".to_owned(),
-                BTreeSet::from([("a 0.1.0".to_owned(), NONE.to_owned())]),
-            ),
-            (
-                "atomos-cli".to_owned(),
-                BTreeSet::from([("b 1.0.0".to_owned(), "std".to_owned())]),
-            ),
-        ];
-        let text = written(0xff, &roots);
-        assert!(text.starts_with("# What cargo resolves"), "{text}");
-        assert!(
-            text.ends_with(
-                "\ninputs\t00000000000000ff\nworkspace\ta 0.1.0\t-\natomos-cli\tb 1.0.0\tstd\n"
-            ),
-            "{text}"
-        );
+    fn the_lines_one_text_holds_and_the_other_does_not_are_said_first_few() {
+        // Technique: example-based; oracle: set difference by lines, in the
+        // first text's order, cut at the count asked.
         assert_eq!(apart("a\nb\nc\n", "b\n", 1), ["a"]);
+        assert_eq!(apart("a\nb\nc\n", "b\n", 5), ["a", "c"]);
     }
 
     proptest! {
