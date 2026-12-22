@@ -722,7 +722,12 @@ made the shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
 desktop is -- and the notifications a daemon of their own beside them,
 linking no GTK and on the bus alone, so that a shell restarted loses none
-and an app's notification reaches no process that draws.
+and an app's notification reaches no process that draws;
+and [decision 0242](docs/decisions/0242-atomos-s-own-secret-service.md),
+which made a person's secrets a program of atomos's own in the person's
+session, in place of GNOME Keyring -- in the keyring's family but not its
+process, as the machine's root keyring and a person's secrets share no
+caller, store or key.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -763,6 +768,7 @@ can test.
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, from the access points around, the site's position, the public address or the timezone -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A peer judged by its pidfd (decision 0216): whether the process at the other end of a Unix socket is in one of the units of a logged-in person's own service manager that a system service lets ask it, still there once judged -- the one way the wake broker and the location service judge who connected |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
+| `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -871,7 +877,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
   `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
-  `atomos-vault`, `atomos-keyring`, `atomos-dyndns`, `atomos-login` and
+  `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
+  `atomos-dyndns`, `atomos-login` and
   `atomos-node` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -1051,6 +1058,14 @@ inherited from the workspace, each by the crate it is:
   `atomos-version` (decision 0202). It runs on the target, the one writer
   of the knobs its profiles set, and nothing from the build side reaches
   it.
+- `atomos-secret-service` depends on `atomos-cryptography`, which seals
+  the store and holds the Secret Service API's transfer, on `atomos-dbus`,
+  over which it serves the session bus and its own socket, on
+  `atomos-peer`, which tells each caller by the unit the process of its
+  pidfd runs in, on `atomos-error`, `atomos-journal`, `atomos-syscall` and
+  `atomos-version` (decision 0242). It runs on the target in a person's session; it shares
+  nothing with `atomos-keyring` and `atomos-vault`, the root keyring kept
+  apart.
 - `atomos-output` depends on nothing of this project but
   `atomos-syscall-process`, the terminal's size; `atomos-tui` on it too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte

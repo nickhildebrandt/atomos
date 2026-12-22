@@ -121,6 +121,7 @@ members = [
     "crates/atomos-shell-model",
     "crates/atomos-shell",
     "crates/atomos-notifications",
+    "crates/atomos-secret-service",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.

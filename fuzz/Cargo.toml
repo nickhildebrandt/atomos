@@ -155,6 +155,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
+# The person's secret store, read (`read_secret_store`), and the Secret
+# Service driven by its callers (`drive_secret_service`, decision 0242).
+atomos-secret-service = { path = "../crates/atomos-secret-service" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, and
@@ -1050,3 +1053,11 @@ path = "targets/read_polkit_helper.rs"
 [[bin]]
 name = "check_polkit_request"
 path = "targets/check_polkit_request.rs"
+
+[[bin]]
+name = "read_secret_store"
+path = "targets/read_secret_store.rs"
+
+[[bin]]
+name = "drive_secret_service"
+path = "targets/drive_secret_service.rs"

@@ -210,6 +210,7 @@ crates/atomos-console-host/tests/service.rs	Duration::from_millis(900)	a window 
 crates/atomos-console/tests/window.rs	Duration::from_millis(200)	a window: nothing is to arrive within it -- a paste of no text; no shell asked for by a tab closed before it asked
 crates/atomos-console/tests/window.rs	Duration::from_millis(800)	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
 crates/atomos-console/tests/window/host.rs	Duration::from_millis(50)	how often the tests' host service looks for shells that ended between calls, a pause in its loop
+crates/atomos-dbus/src/peer_to_peer.rs	Duration::from_millis(50)	the deadline an acceptance is given, which a silent client is to outlast, and the error to name
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_millis(200)	the deadline an opening or a send is given, which the client is to end it at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_secs(2)	a deadline the error says, which its text is held to

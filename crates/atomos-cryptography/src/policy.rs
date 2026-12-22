@@ -979,7 +979,9 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         place: "protocols and formats whose peer dictates: TSIG, PPPoE, WebAuthn, foreign \
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
                 backup target's SSH host key, journald's seal (FSPRG over a 1536-bit modulus, \
-                HMAC-SHA-256)",
+                HMAC-SHA-256), the Secret Service API's transfer of a secret \
+                (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
+                HKDF-SHA-256, AES-128-CBC)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",

@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A connection to a peer without a bus between them: the D-Bus
+//! Specification's "server", a socket one program listens on and another
+//! connects to, each end authenticated with `EXTERNAL` and then speaking
+//! messages straight to the other -- no `Hello`, no unique names, no
+//! sender or destination a bus writes, no match rules. What a message
+//! says reaches the one process at the other end of the socket and nobody
+//! else: no monitor of a bus sees it (decision 0242).
+//!
+//! Both ends are here. [`PeerConnection::accept`] is the listening
+//! program's side of a socket it accepted, judging the client by the user
+//! the kernel says connected (`SO_PEERCRED`); [`PeerConnection::open`] the
+//! connecting program's. Every wait is bounded as [`crate::connection`]'s
+//! are, on the same wire: what arrives while a call waits is kept, in
+//! order and bounded, for [`PeerConnection::receive`].
+
+use std::fmt::Write as _;
+use std::num::NonZeroU32;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::time::Duration;
+
+use atomos_syscall::fs::OFlags;
+
+use crate::authentication::{GREETING, Guid, Server};
+use crate::connection::{Deadline, Error, Wire, connected};
+use crate::message::Message;
+
+/// A connection to a peer, authenticated.
+#[derive(Debug)]
+pub struct PeerConnection {
+    wire: Wire,
+}
+
+impl PeerConnection {
+    /// The server's side of `socket`, a connection it accepted:
+    /// authenticated within `within`, as `guid`, the client taken for the
+    /// user the kernel says connected, descriptors passed where it asks.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`] where the kernel cannot say who connected or the
+    /// socket cannot be made not to block, [`Error::Authentication`] where
+    /// the client broke the conversation or failed too often,
+    /// [`Error::TimedOut`] where it did not finish in time, and
+    /// [`Error::Closed`] where it hung up.
+    pub fn accept(socket: OwnedFd, guid: Guid, within: Duration) -> Result<Self, Error> {
+        let deadline = Deadline::after(within);
+        let peer = atomos_syscall::net::sockopt::socket_peercred(&socket).map_err(Error::Socket)?;
+        atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK).map_err(Error::Socket)?;
+        let mut wire = Wire::of(socket);
+        let mut server = Server::new(guid, peer.uid.as_raw(), true);
+        loop {
+            let received = server
+                .receive(&wire.take_incoming())
+                .map_err(Error::Authentication)?;
+            let mut replies = String::new();
+            for reply in &received.replies {
+                // Writing to a string does not fail.
+                let _ = write!(replies, "{reply}\r\n");
+            }
+            if !replies.is_empty() {
+                wire.write(replies.as_bytes(), &[], deadline)?;
+            }
+            if let Some(begun) = received.begun {
+                wire.begin(begun.rest, begun.unix_fds);
+                return Ok(Self { wire });
+            }
+            if !wire.fill(deadline)? {
+                return Err(Error::TimedOut(within));
+            }
+        }
+    }
+
+    /// The client's side: a connection to the peer listening at `address`
+    /// -- the first of its addresses that takes it -- authenticated within
+    /// `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first, as [`crate::connection::Connection::open`].
+    pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
+        let deadline = Deadline::after(within);
+        let mut wire = Wire::of(connected(address, deadline)?);
+        wire.write(GREETING, &[], deadline)?;
+        wire.authenticate(deadline)?;
+        Ok(Self { wire })
+    }
+
+    /// Whether descriptors may be passed: both ends agreed.
+    #[must_use]
+    pub const fn unix_fds(&self) -> bool {
+        self.wire.unix_fds()
+    }
+
+    /// Whether a message is here already, as
+    /// [`crate::connection::Connection::pending`].
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        self.wire.pending()
+    }
+
+    /// How many messages that came while a call waited were let go, as
+    /// [`crate::connection::Connection::let_go`].
+    pub const fn let_go(&mut self) -> u64 {
+        self.wire.let_go()
+    }
+
+    /// `message` sent, within `within`: its serial.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::connection::Connection::send`].
+    pub fn send(&mut self, message: &Message, within: Duration) -> Result<NonZeroU32, Error> {
+        self.wire.send(message, Deadline::after(within))
+    }
+
+    /// `call` sent, and its answer, within `within`.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::connection::Connection::call`].
+    pub fn call(&mut self, call: &Message, within: Duration) -> Result<Message, Error> {
+        let deadline = Deadline::after(within);
+        let serial = self.wire.send(call, deadline)?;
+        self.wire.answer(serial, deadline)
+    }
+
+    /// The next message that came and no call took, within `within`.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::connection::Connection::receive`].
+    pub fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
+        self.wire.receive(within)
+    }
+}
+
+impl AsFd for PeerConnection {
+    /// The socket: readable when the peer sent something.
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.wire.socket().as_fd()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    use super::PeerConnection;
+    use crate::authentication::Guid;
+    use crate::connection::Error;
+    use crate::message::{Kind, Message};
+
+    const GUID: Guid = Guid::new([0x5a; 16]);
+    const WITHIN: Duration = atomos_testkit::timeout::Timeout::Answer.duration();
+
+    /// A server's side and a client's of one socket pair, the client
+    /// authenticated on a thread of its own.
+    fn pair() -> (PeerConnection, PeerConnection) {
+        let (server, client) = UnixStream::pair().expect("a pair");
+        let client = std::thread::spawn(move || {
+            let socket = OwnedFd::from(client);
+            atomos_syscall::fs::fcntl_setfl(&socket, atomos_syscall::fs::OFlags::NONBLOCK)
+                .expect("not blocking");
+            let mut wire = crate::connection::Wire::of(socket);
+            let deadline = crate::connection::Deadline::after(WITHIN);
+            wire.write(crate::authentication::GREETING, &[], deadline)
+                .expect("greeted");
+            wire.authenticate(deadline).expect("authenticated");
+            PeerConnection { wire }
+        });
+        let server = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN).expect("accepted");
+        (server, client.join().expect("the client"))
+    }
+
+    #[test]
+    fn a_call_and_its_answer_go_straight_between_the_two_ends() {
+        let (mut server, mut client) = pair();
+        assert!(server.unix_fds() && client.unix_fds());
+        let asking = std::thread::spawn(move || {
+            let call = Message::method_call("/a", "Ask")
+                .and_then(|call| call.with_interface("org.example.Peer"))
+                .and_then(|call| call.with_body(vec!["question".into()]))
+                .expect("a call");
+            let answer = client.call(&call, WITHIN).expect("answered");
+            assert_eq!(answer.body().expect("a body")[0].string(), Some("answer"));
+            // A signal the server sent before its answer is kept.
+            let signal = client.receive(WITHIN).expect("received").expect("a signal");
+            assert_eq!(signal.kind(), Kind::Signal);
+            assert_eq!(client.let_go(), 0);
+            assert!(!client.pending());
+        });
+        let call = server.receive(WITHIN).expect("received").expect("a call");
+        assert_eq!(call.kind(), Kind::MethodCall);
+        // Nobody writes a sender between two peers.
+        assert!(call.sender().is_none());
+        assert_eq!(call.body().expect("a body")[0].string(), Some("question"));
+        let signal = Message::signal("/a", "org.example.Peer", "Told").expect("a signal");
+        server.send(&signal, WITHIN).expect("sent");
+        let answer = Message::method_return(&call)
+            .and_then(|answer| answer.with_body(vec!["answer".into()]))
+            .expect("an answer");
+        server.send(&answer, WITHIN).expect("sent");
+        asking.join().expect("the client");
+    }
+
+    #[test]
+    fn a_client_that_does_not_finish_in_time_or_hangs_up_is_not_accepted() {
+        let (server, client) = UnixStream::pair().expect("a pair");
+        let silent = PeerConnection::accept(OwnedFd::from(server), GUID, Duration::from_millis(50));
+        assert!(matches!(silent, Err(Error::TimedOut(_))), "{silent:?}");
+        drop(client);
+        let (server, client) = UnixStream::pair().expect("a pair");
+        drop(client);
+        let gone = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN);
+        assert!(matches!(gone, Err(Error::Closed)), "{gone:?}");
+    }
+
+    #[test]
+    fn a_client_that_breaks_the_conversation_is_not_accepted() {
+        let (server, mut client) = UnixStream::pair().expect("a pair");
+        std::io::Write::write_all(&mut client, b"AUTH EXTERNAL\r\n").expect("written");
+        let refused = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN);
+        assert!(
+            matches!(refused, Err(Error::Authentication(_))),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_that_names_another_user_is_rejected_and_may_try_again() {
+        let (server, mut client) = UnixStream::pair().expect("a pair");
+        let talking = std::thread::spawn(move || {
+            // Another user's id, in hexadecimal ASCII: rejected, then the
+            // socket's own.
+            std::io::Write::write_all(&mut client, b"\0AUTH EXTERNAL 3939393939\r\n")
+                .expect("written");
+            let mut said = [0_u8; 64];
+            let read = std::io::Read::read(&mut client, &mut said).expect("read");
+            assert_eq!(&said[..read], b"REJECTED EXTERNAL\r\n");
+            std::io::Write::write_all(&mut client, b"AUTH EXTERNAL\r\nDATA\r\nBEGIN\r\n")
+                .expect("written");
+            client
+        });
+        let accepted = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN);
+        let _client = talking.join().expect("the client");
+        let accepted = accepted.expect("accepted");
+        // It asked for no descriptors.
+        assert!(!accepted.unix_fds());
+    }
+
+    #[test]
+    fn a_client_opens_a_connection_to_a_listening_peer_by_its_address() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
+        let serving = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("accepted");
+            let mut server =
+                PeerConnection::accept(OwnedFd::from(socket), GUID, WITHIN).expect("accepted");
+            let call = server.receive(WITHIN).expect("received").expect("a call");
+            server
+                .send(&Message::method_return(&call).expect("an answer"), WITHIN)
+                .expect("sent");
+        });
+        let mut client =
+            PeerConnection::open(&format!("unix:path={}", path.display()), WITHIN).expect("opened");
+        let call = Message::method_call("/", "Ping")
+            .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+            .expect("a call");
+        assert_eq!(
+            client.call(&call, WITHIN).expect("answered").kind(),
+            Kind::MethodReturn
+        );
+        assert!(
+            std::os::fd::AsFd::as_fd(&client)
+                .try_clone_to_owned()
+                .is_ok()
+        );
+        serving.join().expect("the server");
+        assert!(PeerConnection::open("unix:path=/nonexistent/socket", WITHIN).is_err());
+    }
+}

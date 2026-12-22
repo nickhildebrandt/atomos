@@ -885,6 +885,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // text, never fetched (decision 0224).
             "schemas.hp.com",
             "www.pwg.org",
+            // The introspection document type's system identifier, which
+            // the Secret Service writes into every introspection as D-Bus's
+            // own does; a name, never fetched (decision 0242).
+            "www.freedesktop.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

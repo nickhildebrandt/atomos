@@ -50,6 +50,12 @@
 //!   that run them are this module's, with the libraries the service links
 //!   (GLib, GIO, `GStreamer`), the plugins that play the bell's Ogg Vorbis,
 //!   and the session's bus.
+//! - **The person's secrets** (decision 0242): atomos's own Secret Service,
+//!   a user unit of the session's infrastructure started with the graphical
+//!   session and by its bus name, `org.freedesktop.secrets` -- an internal
+//!   program of the atomos Desktop, as the alarm service is -- with
+//!   OpenSSL, which it links, and libsecret's `secret-tool`, the person's
+//!   own client of it.
 //!
 //! ## What stands in for what is not built yet
 //!
@@ -86,7 +92,7 @@
 
 use atomos_config::error::Location;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, WAKE,
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -221,11 +227,32 @@ pub const ALARMS_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Clocks.Al
 /// The broker's service, without `.service`; its socket has its name.
 pub const BROKER: &str = "atomos-wake";
 
+/// The packages the Secret Service needs: OpenSSL, which it links (the
+/// store's seal, the transfer's exchange and cipher), the session's bus,
+/// which it owns `org.freedesktop.secrets` on, and libsecret's
+/// `secret-tool`, the person's own client of the secrets -- the libsecret
+/// every app of the person's keeps its secrets through.
+pub const SECRETS_PACKAGES: [&str; 3] = ["libssl3t64", "dbus-user-session", "libsecret-tools"];
+
+/// The Secret Service's unit's name, without `.service`.
+pub const SECRETS_UNIT_NAME: &str = "atomos-secret-service";
+
+/// The name the Secret Service owns on the session bus: the
+/// specification's.
+pub const SECRETS_BUS_NAME: &str = "org.freedesktop.secrets";
+
+/// The session bus's file that starts the Secret Service for its name,
+/// through systemd.
+pub const SECRETS_BUS_FILE: &str = "/usr/share/dbus-1/services/org.freedesktop.secrets.service";
+
 /// What marks the step of the alarms, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
 const ALARMS_PART: &str = "alarms";
+
+/// The step of the Secret Service.
+const SECRETS_PART: &str = "secrets";
 
 /// The module.
 #[derive(Debug)]
@@ -265,6 +292,7 @@ impl Module for Desktop {
                 [
                     session_step(&person.value, declared),
                     alarms_step(&person.value, declared),
+                    secrets_step(&person.value, declared),
                 ]
             })
             .collect())
@@ -280,8 +308,10 @@ impl Module for Desktop {
                     .to_owned(),
             })?;
         apt::install(build, &Request::declared(step)?)?;
-        if step.inputs.get(PART).map(String::as_str) == Some(ALARMS_PART) {
-            return alarms_laid(build, person);
+        match step.inputs.get(PART).map(String::as_str) {
+            Some(ALARMS_PART) => return alarms_laid(build, person),
+            Some(SECRETS_PART) => return secrets_laid(build, person),
+            _ => {}
         }
         for file in files() {
             systemfile::install(build.image, &file)?;
@@ -343,6 +373,29 @@ fn alarms_step(person: &str, declared: Location) -> Step {
         .with("person", person.to_owned())
         .with(PART, ALARMS_PART)
         .with("packages", ALARMS_PACKAGES.join(" "))
+}
+
+/// The step that installs the Secret Service for `person`, declared by the
+/// block at `declared`.
+fn secrets_step(person: &str, declared: Location) -> Step {
+    person::written_by(&secrets_unit())
+        .into_iter()
+        .fold(
+            apt::installing(
+                Step::new(
+                    ID,
+                    format!("Install {person}'s Secret Service"),
+                    crate::limits::INSTALLS,
+                ),
+                SECRETS_PACKAGES.iter().copied(),
+            ),
+            Step::writes,
+        )
+        .writes(Place::path(SECRETS_BUS_FILE))
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, SECRETS_PART)
+        .with("packages", SECRETS_PACKAGES.join(" "))
 }
 
 /// What the desktop installs: the browser, and the desktop's packages.
@@ -492,6 +545,50 @@ pub fn alarms_entry() -> String {
          Exec={ALARMS}\n\
          NoDisplay=true\n\
          X-GNOME-UsesNotifications=true\n"
+    )
+}
+
+/// The Secret Service's unit, of the person's service manager: a D-Bus
+/// service of the session's infrastructure, started with the graphical
+/// session or by its name.
+#[must_use]
+pub fn secrets_unit() -> Unit {
+    Unit::Infrastructure {
+        name: SECRETS_UNIT_NAME.to_owned(),
+        description: "The person's secrets, atomos's own Secret Service".to_owned(),
+        bus_name: SECRETS_BUS_NAME.to_owned(),
+        program: SECRETS.to_owned(),
+        because: vec![
+            "The session's infrastructure, beside the Secret portal's front end".to_owned(),
+            "it answers (decision 0242).".to_owned(),
+        ],
+    }
+}
+
+/// The session bus's file that starts the Secret Service for its name: by
+/// systemd, never by the bus itself.
+#[must_use]
+pub fn secrets_bus_file() -> String {
+    format!(
+        "[D-BUS Service]\n\
+         Name={SECRETS_BUS_NAME}\n\
+         Exec=/bin/false\n\
+         SystemdService={SECRETS_UNIT_NAME}.service\n"
+    )
+}
+
+/// The Secret Service's unit and its bus file laid into the image: a unit
+/// of `person`'s service manager.
+fn secrets_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
+    person::install(build.image, person, &secrets_unit())?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SECRETS_BUS_FILE.to_owned(),
+            contents: secrets_bus_file(),
+            because: "the Secret Service started for its name on the session bus (desktop)"
+                .to_owned(),
+        },
     )
 }
 

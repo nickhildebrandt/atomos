@@ -7,7 +7,8 @@
 //! paths, match rules and bus addresses, and SASL's `EXTERNAL`
 //! authentication from both ends -- the codec atomos's own broker and its
 //! clients share -- and a synchronous client ([`connection`]) for every
-//! atomos program that links no GLib.
+//! atomos program that links no GLib, with its connection to a peer
+//! without a bus ([`peer_to_peer`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -23,7 +24,7 @@
 //! It depends on nothing of this project but the kernel's interface, the
 //! one crate whose calls reach a socket's descriptors; the codec itself
 //! is pure -- no process, no file, no clock -- and only [`connection`]
-//! makes a system call.
+//! and [`peer_to_peer`] make a system call.
 //!
 //! ## The standard
 //!
@@ -43,5 +44,6 @@ pub mod marshalling;
 pub mod matching;
 pub mod message;
 pub mod names;
+pub mod peer_to_peer;
 pub mod signature;
 pub mod value;
