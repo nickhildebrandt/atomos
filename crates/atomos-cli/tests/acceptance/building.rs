@@ -564,11 +564,9 @@ pub(crate) fn around_in(
     listed: &[u8],
     starting: Starting<'_>,
 ) {
-    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
-    use atomos_image::gpt::Guid;
-    let mut file = std::fs::File::create(disk).expect("a writable disk file");
-    let built = match starting {
+    match starting {
         Starting::Disk(image) => {
+            let mut file = std::fs::File::create(disk).expect("a writable disk file");
             atomos_image::overlay::write(
                 image,
                 atomos_image::overlay::Started {
@@ -578,16 +576,47 @@ pub(crate) fn around_in(
                 &mut file,
             )
             .unwrap_or_else(|why| panic!("the disk {} again: {why}", image.display()));
-            return;
         }
-        Starting::Built(built) => built,
-    };
+        Starting::Built(built) => laid_around((disk, sector), uki, (listed, built), &[]),
+    }
+}
+
+/// [`around`] the UKI `uki` of the build at `built`, `also` on its ESP
+/// beside what the disk writer lays there: a file a machine's ESP may hold
+/// that no build writes -- a boot entry of the Boot Loader Specification's
+/// own type, which something beside atomos wrote.
+pub(crate) fn around_with(
+    disk: &Path,
+    uki: &[u8],
+    built: &Path,
+    also: &[atomos_image::fat::File<'_>],
+) {
+    laid_around(
+        (disk, atomos_image::sector::Size::Bytes512),
+        uki,
+        (&[], built),
+        also,
+    );
+}
+
+/// The disk [`around_in`] lays out around the build at `built`, `listed` on
+/// its ESP where it lists anything, and `also`.
+fn laid_around(
+    (disk, sector): (&Path, atomos_image::sector::Size),
+    uki: &[u8],
+    (listed, built): (&[u8], &Path),
+    also: &[atomos_image::fat::File<'_>],
+) {
+    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
+    use atomos_image::gpt::Guid;
+    let mut file = std::fs::File::create(disk).expect("a writable disk file");
     let beside: Vec<atomos_image::fat::File<'_>> = (!listed.is_empty())
         .then_some(atomos_image::fat::File {
             path: MEMBERS_FILE,
             contents: listed,
         })
         .into_iter()
+        .chain(also.iter().copied())
         .collect();
     let read = |ending: &str| {
         std::fs::read(built.with_extension(ending))

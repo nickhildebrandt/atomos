@@ -2160,6 +2160,15 @@ check_dependency_direction() {
         # tool does. No crate of the product, so that the driver builds
         # while the product does not.
         "atomos-frametrace: atomos-output"
+        # The hardware test harness (decision 0263): a program copied to a
+        # machine under test for one run, never installed -- uinput's
+        # requests through the kernel's interface, the fluidity harness's
+        # recorder and judgement for its latency claims, wpa_supplicant asked
+        # over the system bus by atomos's own client (decision 0150), the
+        # kernel's mount table by its one reader for the rollback's ESP, and
+        # what every program says. Nothing depends on it: cargo xtask hardware starts
+        # it on the machine, as a file.
+        "atomos-hardware-harness: atomos-dbus atomos-error atomos-frametrace atomos-mounts atomos-syscall atomos-syscall-process atomos-version"
         # The workspace's tasks that link the product, never shipped
         # (decision 0070), started by cargo xtask (decision 0200): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
@@ -7275,6 +7284,11 @@ check_one_way_of_speaking() {
     # The notification daemon is one as well, linking no kit: its version and
     # its journal lines are written in its main.rs alone.
     exempt="$exempt|^crates/atomos-notifications/src/main\\.rs\$"
+    # The hardware test harness's program (decision 0263) answers the unit
+    # and the controller that started it on a machine under test -- a JSON
+    # line on its standard output, a word to standard error -- as the test
+    # daemon answers its serial line, never a person; in its main.rs alone.
+    exempt="$exempt|^crates/atomos-hardware-harness/src/main\\.rs\$"
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0

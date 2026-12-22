@@ -1,0 +1,998 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask hardware` as a person runs it against a machine under test
+//! (decision 0263): every step it takes over SSH -- the machine's identity,
+//! the program's copy, its version, the claim as a transient unit, the
+//! reboot and the files written back after it -- against an `ssh` of the
+//! test's own, which notes what it was asked and answers as each case has
+//! the machine answer; what it keeps in the trend, what it says and the
+//! status it ends with.
+
+use std::path::PathBuf;
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+/// The program cargo built for these tests.
+const XTASK: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+
+/// The boot the machine is in before a reboot, and after it.
+const OLD: &str = "11111111-1111-4111-8111-111111111111";
+const NEW: &str = "22222222-2222-4222-8222-222222222222";
+
+/// The machine as the tests' `ssh` plays it. What each command answers is
+/// set by the case's files in `$FAKE_DIR`: `boots`, the identities the
+/// machine answers with in turn -- `old`, `new`, `image` (a new boot of
+/// another image), `garbage`, `down` (no connection) or `key` (another host
+/// key), the last repeated -- `states`, what the claim's unit is each time
+/// it is looked at -- `running`, `exited`, `failed`, `down` or `key`, the
+/// last repeated -- `record`, what the claim wrote to its output, `exit`,
+/// the status its program ended with, and a status file per step that is
+/// to fail; `record.<claim>`, where there is one, is what that claim wrote.
+const SSH: &str = r#"#!/bin/sh
+for command; do :; done
+printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
+status() { cat "$FAKE_DIR/$1" 2>/dev/null || echo 0; }
+next() {
+  n=$(cat "$FAKE_DIR/$1.count" 2>/dev/null || echo 0)
+  echo $((n + 1)) > "$FAKE_DIR/$1.count"
+  set -- $(cat "$FAKE_DIR/$1")
+  shift $(( n < $# ? n : $# - 1 ))
+  echo "$1"
+}
+unreached() { echo "ssh: connect to host 192.0.2.7 port 22: No route to host" >&2; exit 255; }
+refused() { echo "Host key verification failed." >&2; exit 255; }
+case "$command" in
+  "cat /proc/sys/kernel/random/boot_id /proc/cmdline")
+    case "$(next boots)" in
+      old) printf '%s\nquiet roothash=aaaa\n' 11111111-1111-4111-8111-111111111111 ;;
+      new) printf '%s\nquiet roothash=aaaa\n' 22222222-2222-4222-8222-222222222222 ;;
+      image) printf '%s\nquiet roothash=bbbb\n' 22222222-2222-4222-8222-222222222222 ;;
+      plain) printf '%s\nquiet\n' 11111111-1111-4111-8111-111111111111 ;;
+      plainnew) printf '%s\nquiet\n' 22222222-2222-4222-8222-222222222222 ;;
+      hang) sleep 60 ;;
+      garbage) echo nonsense ;;
+      down) unreached ;;
+      key) refused ;;
+    esac ;;
+  "install -d -m 0700 /run/atomos-hardware-harness")
+    echo "install: cannot create directory" >&2; exit "$(status install)" ;;
+  "install -m 0700 /dev/stdin /run/atomos-hardware-harness/atomos-hardware-harness")
+    cat > "$FAKE_DIR/copied"
+    echo "client_loop: send disconnect: Broken pipe" >&2; exit "$(status copy)" ;;
+  "/run/atomos-hardware-harness/atomos-hardware-harness --version")
+    echo "atomos-hardware-harness 0.1.0 (test)" ;;
+  "systemctl stop atomos-hardware-harness-"*|"systemctl reset-failed atomos-hardware-harness-"*)
+    echo "Unit not loaded." >&2; exit "$(status stop)" ;;
+  "rm -f -- /run/atomos-hardware-harness/"*) ;;
+  "systemd-run "*)
+    echo "systemd-run said this" >&2; exit "$(status start)" ;;
+  "systemctl show --property=ActiveState,SubState,ExecMainStatus atomos-hardware-harness-"*)
+    case "$(next states)" in
+      running) printf 'ActiveState=active\nSubState=running\nExecMainStatus=0\n' ;;
+      hang) sleep 60 ;;
+      exited) printf 'ActiveState=active\nSubState=exited\nExecMainStatus=%s\n' "$(status exit)" ;;
+      failed) printf 'ActiveState=failed\nSubState=failed\nExecMainStatus=%s\n' "$(status exit)" ;;
+      down) unreached ;;
+      key) refused ;;
+    esac ;;
+  "cat -- /run/atomos-hardware-harness/"*.out)
+    claim=${command##*/}; claim=${claim%.out}
+    if [ -f "$FAKE_DIR/record.$claim" ]; then cat "$FAKE_DIR/record.$claim"; else cat "$FAKE_DIR/record" 2>/dev/null; fi
+    true ;;
+  "cat -- /run/atomos-hardware-harness/"*.err) echo "claim said this on its errors" ;;
+  "logger "*) echo "logger: socket /dev/log: No such file or directory" >&2; exit "$(status logger)" ;;
+  "cat /run/"*)
+    printf 'kept %s\n' "$(echo "$command" | cut -d' ' -f2)"
+    exit "$(status cat)" ;;
+  "install -D -m 0644 /dev/stdin "*)
+    cat >> "$FAKE_DIR/written"
+    echo "install: read-only file system" >&2
+    exit "$(status write)" ;;
+  "systemctl daemon-reload"|"systemctl restart "*) ;;
+  "systemctl reboot")
+    echo "Connection to 192.0.2.7 closed by remote host." >&2; exit 255 ;;
+  *) echo "unexpected: $command" >&2; exit 99 ;;
+esac
+"#;
+
+/// A record the harness writes, of `verdict`.
+fn record(verdict: &str) -> String {
+    format!(
+        "{{\"claim\":\"camera\",\"requirements\":[\"R22.22\",\"M22.33\",\"0263\"],\
+         \"verdict\":\"{verdict}\",\"measures\":[{{\"name\":\"capture-nodes\",\"value\":1,\
+         \"unit\":\"count\"}}],\"evidence\":[\"uvcvideo drives HP HD Camera\"]}}\n"
+    )
+}
+
+/// A case: the fake programs on its `PATH`, the machine's answers, and
+/// the user's state.
+struct Case {
+    directory: tempfile::TempDir,
+}
+
+impl Case {
+    fn new(boots: &str) -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-hardware-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let case = Self { directory };
+        std::fs::create_dir_all(case.path("bin")).expect("made");
+        atomos_testkit::executable::write(case.path("bin/ssh"), SSH, 0o755);
+        case.set("boots", boots);
+        case.set("states", "exited");
+        case.set("program", "the harness");
+        case
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.directory.path().join(name)
+    }
+
+    /// The machine's answer `name` set to `text`.
+    fn set(&self, name: &str, text: &str) {
+        std::fs::write(self.path(name), text).expect("written");
+    }
+
+    /// What the fake programs were asked, a line each.
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.path("log")).unwrap_or_default()
+    }
+
+    /// The trend's rows, as JSON.
+    fn rows(&self) -> Vec<serde_json::Value> {
+        std::fs::read_to_string(self.path("state/atomos/hardware/192.0.2.7/trend.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a row"))
+            .collect()
+    }
+
+    /// `cargo xtask hardware` with `arguments`: its status, what it said on
+    /// its output and on its errors.
+    fn run(&self, arguments: &[&str]) -> (Option<i32>, String, String) {
+        let path = format!(
+            "{}:{}",
+            self.path("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        // A minute: a look that hangs is given its own fifteen seconds.
+        let output = Run::new(XTASK)
+            .args(["hardware"])
+            .args(arguments)
+            .timeout(Timeout::Start)
+            .current_dir(self.directory.path())
+            .env("PATH", path)
+            .env("FAKE_DIR", self.directory.path())
+            .env("XDG_STATE_HOME", self.path("state"))
+            .env("HOME", self.path("home"))
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+
+    /// `run` of the camera claim with the case's program.
+    fn camera(&self) -> (Option<i32>, String, String) {
+        let program = self.path("program");
+        self.run(&[
+            "run",
+            "--machine",
+            "root@192.0.2.7",
+            "--program",
+            program.to_str().expect("text"),
+            "camera",
+        ])
+    }
+}
+
+#[test]
+fn help_says_every_command_and_a_wrong_command_line_says_why() {
+    let case = Case::new("old");
+    let (status, output, _) = case.run(&["help"]);
+    assert_eq!(status, Some(0));
+    assert!(
+        output.contains("reboot --machine <user@host> --reason <text>"),
+        "{output}"
+    );
+    let (status, _, errors) = case.run(&["rollback"]);
+    assert_eq!(status, Some(3));
+    assert!(
+        errors.contains("unknown hardware command: rollback"),
+        "{errors}"
+    );
+    assert!(errors.contains("usage: cargo xtask hardware"), "{errors}");
+    assert_eq!(case.log(), "", "nothing is asked of a machine");
+}
+
+#[test]
+fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() {
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    let known = case.path("known_hosts");
+    let program = case.path("program");
+    let (status, _, errors) = case.run(&[
+        "run",
+        "--machine",
+        "root@192.0.2.7",
+        "--known-hosts",
+        known.to_str().expect("text"),
+        "--program",
+        program.to_str().expect("text"),
+        "suspend",
+        "--cycles",
+        "2",
+        "--seconds",
+        "15",
+    ]);
+    assert_eq!(status, Some(0), "{errors}");
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            "root@192.0.2.7 install -d -m 0700 /run/atomos-hardware-harness",
+            "root@192.0.2.7 install -m 0700 /dev/stdin \
+             /run/atomos-hardware-harness/atomos-hardware-harness",
+            "root@192.0.2.7 /run/atomos-hardware-harness/atomos-hardware-harness --version",
+            "root@192.0.2.7 systemctl stop atomos-hardware-harness-suspend",
+            "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-suspend",
+            "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
+             /run/atomos-hardware-harness/suspend.err",
+            "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-suspend \
+             --property=RemainAfterExit=yes \
+             --property=StandardOutput=file:/run/atomos-hardware-harness/suspend.out \
+             --property=StandardError=file:/run/atomos-hardware-harness/suspend.err \
+             /run/atomos-hardware-harness/atomos-hardware-harness suspend --cycles 2 --seconds 15",
+            "root@192.0.2.7 systemctl show --property=ActiveState,SubState,ExecMainStatus \
+             atomos-hardware-harness-suspend",
+            "root@192.0.2.7 cat -- /run/atomos-hardware-harness/suspend.out",
+            "root@192.0.2.7 cat -- /run/atomos-hardware-harness/suspend.err",
+            "root@192.0.2.7 systemctl stop atomos-hardware-harness-suspend",
+            "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-suspend",
+            "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
+             /run/atomos-hardware-harness/suspend.err",
+        ]
+    );
+    assert!(
+        log.lines().all(
+            |line| line.contains("-o BatchMode=yes -o StrictHostKeyChecking=yes")
+                && line.contains(&format!("-o UserKnownHostsFile={}", known.display()))
+        ),
+        "{log}"
+    );
+    let rows = case.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["machine"], "root@192.0.2.7");
+    assert_eq!(rows[0]["boot"], OLD);
+    assert_eq!(rows[0]["image"], "aaaa");
+    assert_eq!(rows[0]["harness"], "atomos-hardware-harness 0.1.0 (test)");
+    assert_eq!(rows[0]["record"]["verdict"], "held");
+    assert_eq!(rows[0]["status"], 0);
+    assert_eq!(
+        std::fs::read_to_string(case.path("copied")).expect("copied"),
+        "the harness"
+    );
+    assert_eq!(rows[0]["time"].as_str().map(str::len), Some(20));
+    assert!(
+        errors.contains("camera held: capture-nodes 1 count"),
+        "{errors}"
+    );
+    assert!(errors.contains("uvcvideo drives HP HD Camera"), "{errors}");
+    assert!(errors.contains("trend.jsonl"), "{errors}");
+}
+
+#[test]
+fn each_verdict_ends_the_run_with_its_own_status() {
+    for (verdict, expected) in [
+        ("recorded", 0),
+        ("failed", 1),
+        ("unmet", 2),
+        ("invalid", 75),
+    ] {
+        let case = Case::new("old");
+        case.set("record", &record(verdict));
+        // The program ends as its record says: a unit that failed where
+        // it ended with anything but 0.
+        let exit = match verdict {
+            "failed" => "1",
+            "invalid" => "75",
+            _ => "0",
+        };
+        case.set("exit", exit);
+        case.set("states", if exit == "0" { "exited" } else { "failed" });
+        let (status, _, errors) = case.camera();
+        assert_eq!(status, Some(expected), "{verdict}: {errors}");
+        assert!(errors.contains(&format!("camera {verdict}")), "{errors}");
+        let rows = case.rows();
+        assert_eq!(rows[0]["record"]["verdict"], verdict);
+        assert_eq!(rows[0]["status"].to_string(), exit);
+    }
+}
+
+#[test]
+fn a_machine_that_cannot_be_asked_ends_the_run_said_why_and_keeps_nothing() {
+    for (boots, step, file, expected, said) in [
+        (
+            "down",
+            "",
+            "",
+            75,
+            "could not be reached: ssh: connect to host",
+        ),
+        (
+            "key",
+            "",
+            "",
+            1,
+            "answered with a host key other than the one it is known by",
+        ),
+        (
+            "garbage",
+            "",
+            "",
+            1,
+            "the machine's boot and command line are not what",
+        ),
+        (
+            "old",
+            "install",
+            "1",
+            1,
+            "`install -d -m 0700 /run/atomos-hardware-harness` failed on root@192.0.2.7 with status 1: install: cannot create directory",
+        ),
+        (
+            "old",
+            "copy",
+            "255",
+            75,
+            "could not be reached: client_loop: send disconnect: Broken pipe",
+        ),
+        (
+            "old",
+            "copy",
+            "1",
+            1,
+            "failed on root@192.0.2.7 with status 1: client_loop: send disconnect",
+        ),
+        (
+            "old",
+            "stop",
+            "255",
+            75,
+            "could not be reached: Unit not loaded.",
+        ),
+        (
+            "old",
+            "start",
+            "255",
+            75,
+            "could not be reached: systemd-run said this",
+        ),
+        (
+            "old",
+            "start",
+            "1",
+            1,
+            "failed on root@192.0.2.7 with status 1: systemd-run said this",
+        ),
+        (
+            "old",
+            "record",
+            "",
+            1,
+            "camera said no record (status 0; it said \"claim said this on its errors\"): the harness said no record",
+        ),
+    ] {
+        let case = Case::new(boots);
+        if !step.is_empty() {
+            case.set(step, file);
+        }
+        if step != "record" {
+            case.set("record", &record("held"));
+        }
+        let (status, _, errors) = case.camera();
+        assert_eq!(status, Some(expected), "{boots} {step}: {errors}");
+        assert!(errors.contains(said), "{boots} {step}: {errors}");
+        assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    }
+}
+
+#[test]
+fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks_nothing() {
+    // The driver builds nothing: the program is built on a build machine
+    // and named; without it, or with a number the program would refuse on
+    // the machine, the run is a usage error and no machine is asked.
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    let program = case.path("program");
+    let program = program.to_str().expect("text");
+    for (arguments, said) in [
+        (
+            &["run", "--machine", "root@192.0.2.7", "camera"][..],
+            "hardware run needs --program, the harness's program built on a build machine",
+        ),
+        (
+            &[
+                "run",
+                "--machine",
+                "root@192.0.2.7",
+                "--program",
+                program,
+                "suspend",
+                "--cycles",
+                "20000",
+            ][..],
+            "--cycles takes a whole number from 1 to 10000, not 20000",
+        ),
+        (
+            &[
+                "run",
+                "--machine",
+                "root@192.0.2.7",
+                "--program",
+                program,
+                "suspend",
+                "--seconds",
+                "2",
+            ][..],
+            "suspend takes --seconds of at least 10, not 2",
+        ),
+    ] {
+        let (status, _, errors) = case.run(arguments);
+        assert_eq!(status, Some(3), "{errors}");
+        assert!(errors.contains(said), "{errors}");
+    }
+    assert_eq!(case.log(), "", "nothing is asked of a machine");
+}
+
+#[test]
+fn a_trend_that_has_no_place_or_cannot_be_written_fails_the_run() {
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    let program = case.path("program");
+    let blocked = case.path("blocked");
+    std::fs::create_dir_all(&blocked).expect("made");
+    let (status, _, errors) = case.run(&[
+        "run",
+        "--machine",
+        "root@192.0.2.7",
+        "--program",
+        program.to_str().expect("text"),
+        "--trend",
+        blocked.to_str().expect("text"),
+        "camera",
+    ]);
+    assert_eq!(status, Some(1));
+    assert!(errors.contains("could not be written"), "{errors}");
+    let output = Run::new(XTASK)
+        .args([
+            "hardware",
+            "run",
+            "--machine",
+            "root@192.0.2.7",
+            "--program",
+        ])
+        .args([program.to_str().expect("text"), "camera"])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                case.path("bin").display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("FAKE_DIR", case.directory.path())
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("HOME")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("no place for the trend"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn a_claim_that_sleeps_the_machine_is_looked_at_again_until_its_unit_ended() {
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    case.set("states", "running down down running exited");
+    // A unit left by a run that never ended is not there to stop: said, and
+    // no fault.
+    case.set("stop", "5");
+    let (status, _, errors) = case.camera();
+    assert_eq!(status, Some(0), "{errors}");
+    let looks = case
+        .log()
+        .lines()
+        .filter(|line| line.contains("systemctl show"))
+        .count();
+    assert_eq!(looks, 5);
+    assert!(
+        case.log()
+            .lines()
+            .filter(|line| line.contains("systemctl show"))
+            .all(|line| line.contains("-o ConnectTimeout=5")),
+        "{}",
+        case.log()
+    );
+    assert_eq!(case.rows()[0]["record"]["verdict"], "held");
+}
+
+#[test]
+fn a_claim_whose_unit_does_not_end_as_it_should_fails_or_is_run_again() {
+    // Another host key while it runs: not the machine.
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    case.set("states", "running key");
+    let (status, _, errors) = case.camera();
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("answered with a host key other than"),
+        "{errors}"
+    );
+    // Past its time: stopped, and to be run again.
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    case.set("states", "running");
+    let program = case.path("program");
+    let (status, _, errors) = case.run(&[
+        "run",
+        "--machine",
+        "root@192.0.2.7",
+        "--program",
+        program.to_str().expect("text"),
+        "--within",
+        "1",
+        "camera",
+    ]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(
+        errors.contains("atomos-hardware-harness-camera did not end within 1 s"),
+        "{errors}"
+    );
+    assert!(
+        case.log().lines().last().is_some_and(|line| line.ends_with(
+            "rm -f -- /run/atomos-hardware-harness/camera.out \
+                 /run/atomos-hardware-harness/camera.err"
+        )),
+        "{}",
+        case.log()
+    );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // A program that ended otherwise than its record says: kept, and failed.
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    case.set("states", "failed");
+    case.set("exit", "1");
+    let (status, _, errors) = case.camera();
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("the harness ended with status 1, which a record held does not end with"),
+        "{errors}"
+    );
+    assert_eq!(case.rows()[0]["status"], 1);
+}
+
+/// `reboot` of the case's machine, given `more`.
+fn reboot(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
+    let mut arguments = vec![
+        "reboot",
+        "--machine",
+        "root@192.0.2.7",
+        "--reason",
+        "the trial's reboot: it's due",
+    ];
+    arguments.extend(more);
+    case.run(&arguments)
+}
+
+#[test]
+fn a_reboot_comes_back_with_its_key_and_image_and_its_runtime_files_written_back() {
+    let case = Case::new("old old new");
+    let drop_in = "/run/systemd/system/atomos-desktop.service.d/50-render-node.conf";
+    // A second drop-in of the same unit, not beside the first: the unit is
+    // restarted once.
+    let second = "/run/systemd/system/atomos-desktop.service.d/60-more.conf";
+    let (status, _, errors) = reboot(
+        &case,
+        &[
+            "--restore",
+            drop_in,
+            "--restore",
+            "/run/atomos-note",
+            "--restore",
+            second,
+            "--within",
+            "60",
+        ],
+    );
+    assert_eq!(status, Some(0), "{errors}");
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            &format!("root@192.0.2.7 cat {drop_in}"),
+            "root@192.0.2.7 cat /run/atomos-note",
+            &format!("root@192.0.2.7 cat {second}"),
+            "root@192.0.2.7 logger -t atomos-hardware-harness -- 'reboot: the trial'\\''s reboot: it'\\''s due'",
+            "root@192.0.2.7 systemctl reboot",
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+            &format!("root@192.0.2.7 install -D -m 0644 /dev/stdin {drop_in}"),
+            "root@192.0.2.7 install -D -m 0644 /dev/stdin /run/atomos-note",
+            &format!("root@192.0.2.7 install -D -m 0644 /dev/stdin {second}"),
+            "root@192.0.2.7 systemctl daemon-reload",
+            "root@192.0.2.7 systemctl restart atomos-desktop.service",
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(case.path("written")).expect("written"),
+        format!("kept {drop_in}\nkept /run/atomos-note\nkept {second}\n")
+    );
+    let rows = case.rows();
+    let row = &rows[0];
+    assert_eq!(row["record"]["claim"], "reboot");
+    assert_eq!(row["record"]["verdict"], "held");
+    assert_eq!(
+        row["record"]["requirements"],
+        serde_json::json!(["0033", "0065", "M22.33", "0263"])
+    );
+    assert_eq!(row["record"]["measures"][0]["name"], "reboot-to-ssh");
+    assert_eq!(row["boot"], NEW);
+    assert_eq!(row["harness"], serde_json::Value::Null);
+    let evidence = row["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains("atomos-desktop.service restarted"),
+        "{evidence}"
+    );
+    assert!(
+        evidence.contains("with the host key it is known by"),
+        "{evidence}"
+    );
+}
+
+#[test]
+fn a_reboot_that_does_not_come_back_as_it_went_fails() {
+    for (boots, more, said) in [
+        (
+            "old down",
+            &["--within", "1"][..],
+            "did not come back in another boot within 1 s",
+        ),
+        (
+            "old key",
+            &[][..],
+            "answered with a host key other than the one it is known by",
+        ),
+        (
+            "old image",
+            &[][..],
+            "it came back with image bbbb, not aaaa",
+        ),
+        (
+            "plain plainnew",
+            &[][..],
+            "the image is not proven the same: a boot named no verity root hash",
+        ),
+        (
+            "old key",
+            &["--restore", "/run/atomos-note"][..],
+            "not written back, as the machine was asked nothing more: /run/atomos-note",
+        ),
+    ] {
+        let case = Case::new(boots);
+        let (status, _, errors) = reboot(&case, more);
+        assert_eq!(status, Some(1), "{boots}: {errors}");
+        let rows = case.rows();
+        assert_eq!(rows[0]["record"]["verdict"], "failed", "{boots}");
+        let evidence = rows[0]["record"]["evidence"].to_string();
+        assert!(evidence.contains(said), "{boots}: {evidence}");
+    }
+    let case = Case::new("old new");
+    case.set("write", "1");
+    let (status, _, _) = reboot(&case, &["--restore", "/run/atomos-note"]);
+    assert_eq!(status, Some(1));
+    let evidence = case.rows()[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains("the runtime files were not restored"),
+        "{evidence}"
+    );
+}
+
+#[test]
+fn a_look_that_hangs_as_the_machine_sleeps_under_it_is_looked_at_again() {
+    let case = Case::new("old");
+    case.set("record", &record("held"));
+    case.set("states", "hang exited");
+    let (status, _, errors) = case.camera();
+    assert_eq!(status, Some(0), "{errors}");
+    assert_eq!(case.rows()[0]["record"]["verdict"], "held");
+    // A reboot's look that hangs is one the machine did not answer, too.
+    let case = Case::new("old hang new");
+    let (status, _, errors) = reboot(&case, &[]);
+    assert_eq!(status, Some(0), "{errors}");
+}
+
+#[test]
+fn a_program_that_cannot_be_read_is_copied_nowhere() {
+    let case = Case::new("old");
+    let missing = case.path("missing");
+    let (status, _, errors) = case.run(&[
+        "run",
+        "--machine",
+        "root@192.0.2.7",
+        "--program",
+        missing.to_str().expect("text"),
+        "camera",
+    ]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains(&format!(
+            "the harness's program {} could not be read",
+            missing.display()
+        )),
+        "{errors}"
+    );
+    assert!(!case.log().contains("/dev/stdin"), "{}", case.log());
+}
+
+#[test]
+fn a_reboot_is_not_asked_of_a_machine_that_cannot_be_asked_first() {
+    let case = Case::new("down");
+    let (status, _, errors) = reboot(&case, &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    let case = Case::new("old");
+    case.set("cat", "1");
+    let (status, _, errors) = reboot(&case, &["--restore", "/run/atomos-note"]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}
+
+/// A record the harness writes of a rollback's half `claim`, of `verdict`.
+fn rollback_record(claim: &str, verdict: &str, said: &str) -> String {
+    let measures = if claim == "rollback" {
+        "[{\"name\":\"tries-done\",\"value\":1,\"unit\":\"count\"}]"
+    } else {
+        "[]"
+    };
+    format!(
+        "{{\"claim\":\"{claim}\",\"requirements\":[\"Q-320\",\"M9.19\",\"0102\",\"M22.33\",\"0263\"],\
+         \"verdict\":\"{verdict}\",\"measures\":{measures},\"evidence\":[\"{said}\"]}}\n"
+    )
+}
+
+/// `reboot --rollback` of the case's machine, given `more`.
+fn rollback(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
+    let program = case.path("program");
+    let mut arguments = vec!["--rollback", "--program", program.to_str().expect("text")];
+    arguments.extend(more);
+    reboot(case, &arguments)
+}
+
+#[test]
+fn a_rollback_arms_its_trial_restarts_and_holds_where_the_harness_judged_it_held() {
+    let case = Case::new("old old new new");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record("rollback-trial", "held", "armed: the trial"),
+    );
+    case.set(
+        "record.rollback",
+        &rollback_record("rollback", "held", "started once and counted off"),
+    );
+    let (status, _, errors) = rollback(&case, &[]);
+    assert_eq!(status, Some(0), "{errors}");
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .filter(|line| {
+            line.contains("systemd-run")
+                || line.contains("logger")
+                || line.contains("systemctl reboot")
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-rollback-trial \
+             --property=RemainAfterExit=yes \
+             --property=StandardOutput=file:/run/atomos-hardware-harness/rollback-trial.out \
+             --property=StandardError=file:/run/atomos-hardware-harness/rollback-trial.err \
+             /run/atomos-hardware-harness/atomos-hardware-harness rollback-trial",
+            "root@192.0.2.7 logger -t atomos-hardware-harness -- 'rollback: the trial'\\''s reboot: it'\\''s due'",
+            "root@192.0.2.7 systemctl reboot",
+            "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-rollback \
+             --property=RemainAfterExit=yes \
+             --property=StandardOutput=file:/run/atomos-hardware-harness/rollback.out \
+             --property=StandardError=file:/run/atomos-hardware-harness/rollback.err \
+             /run/atomos-hardware-harness/atomos-hardware-harness rollback",
+        ]
+    );
+    let rows = case.rows();
+    assert_eq!(rows.len(), 1, "one row, the rollback's");
+    let record = &rows[0]["record"];
+    assert_eq!(record["claim"], "rollback");
+    assert_eq!(record["verdict"], "held");
+    assert_eq!(
+        record["requirements"],
+        serde_json::json!(["Q-320", "M9.19", "0102", "M22.33", "0263"])
+    );
+    assert_eq!(record["measures"][0]["name"], "reboot-to-ssh");
+    assert_eq!(record["measures"][1]["name"], "tries-done");
+    let evidence = record["evidence"].to_string();
+    for said in [
+        "armed: the trial",
+        "asked to roll back: the trial",
+        "with the host key it is known by",
+        "started once and counted off",
+    ] {
+        assert!(evidence.contains(said), "{said}: {evidence}");
+    }
+    assert_eq!(rows[0]["boot"], NEW);
+}
+
+#[test]
+fn a_rollback_whose_trial_is_not_armed_or_not_judged_held_does_not_hold() {
+    // Not armed: unmet, and nothing restarts.
+    let case = Case::new("old old");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record(
+            "rollback-trial",
+            "unmet",
+            "no trial armed: Secure Boot is on",
+        ),
+    );
+    let (status, _, errors) = rollback(&case, &[]);
+    assert_eq!(status, Some(2), "{errors}");
+    assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    assert!(!case.log().contains("logger"), "{}", case.log());
+    let evidence = case.rows()[0]["record"]["evidence"].to_string();
+    assert!(evidence.contains("nothing restarted"), "{evidence}");
+    assert!(evidence.contains("Secure Boot is on"), "{evidence}");
+    // Judged failed, or invalid: the rollback is.
+    for (judged, expected) in [("failed", 1), ("invalid", 75)] {
+        let case = Case::new("old old new new");
+        case.set(
+            "record.rollback-trial",
+            &rollback_record("rollback-trial", "held", "armed"),
+        );
+        case.set(
+            "record.rollback",
+            &rollback_record("rollback", judged, "never started"),
+        );
+        let (status, _, errors) = rollback(&case, &[]);
+        assert_eq!(status, Some(expected), "{judged}: {errors}");
+        assert_eq!(case.rows()[0]["record"]["verdict"], judged);
+    }
+    // Not back: failed, and the trial said to be taken away by hand.
+    let case = Case::new("old old down");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record("rollback-trial", "held", "armed"),
+    );
+    let (status, _, _) = rollback(&case, &["--within", "1"]);
+    assert_eq!(status, Some(1));
+    let evidence = case.rows()[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains("the trial's entry may still be on the machine's ESP"),
+        "{evidence}"
+    );
+    // Back, but the judgement could not be asked: failed, said.
+    back_unjudged();
+}
+
+/// Back, but the judgement could not be asked: failed, said.
+fn back_unjudged() {
+    let case = Case::new("old old new key");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record("rollback-trial", "held", "armed"),
+    );
+    let (status, _, _) = rollback(&case, &[]);
+    assert_eq!(status, Some(1));
+    let evidence = case.rows()[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence
+            .contains("the trial was not judged, and its entry may still be on the machine's ESP"),
+        "{evidence}"
+    );
+}
+
+#[test]
+fn a_rollback_stopped_before_its_restart_takes_its_trial_away_and_is_invalid() {
+    // The trial's arming said no record: the judgement takes away what it
+    // may have left, and nothing restarts.
+    let case = Case::new("old old");
+    case.set(
+        "record.rollback",
+        &rollback_record("rollback", "failed", "never started; taken away"),
+    );
+    let (status, _, errors) = rollback(&case, &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    let record = &case.rows()[0]["record"];
+    assert_eq!(record["claim"], "rollback");
+    assert_eq!(record["verdict"], "invalid");
+    let evidence = record["evidence"].to_string();
+    for said in [
+        "the rollback stopped before the restart: ",
+        "the trial judged, failed, which takes away every trial it finds:",
+        "never started; taken away",
+    ] {
+        assert!(evidence.contains(said), "{said}: {evidence}");
+    }
+    assert!(!evidence.contains("may still be"), "{evidence}");
+    // The restart refused: still in the boot it armed in, the trial is
+    // taken away; a judgement that found no ESP says the trial may be left.
+    let case = Case::new("old");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record("rollback-trial", "held", "armed"),
+    );
+    case.set(
+        "record.rollback",
+        &rollback_record("rollback", "invalid", "the trial cannot be judged"),
+    );
+    let (status, _, errors) = rollback(&case, &["--within", "1"]);
+    assert_eq!(status, Some(75), "{errors}");
+    let record = &case.rows()[0]["record"];
+    assert_eq!(record["verdict"], "invalid");
+    assert_eq!(case.rows()[0]["boot"], OLD);
+    let evidence = record["evidence"].to_string();
+    for said in [
+        "the rollback stopped before the restart: ",
+        "it did not come back in another boot within 1 s",
+        "the trial judged, invalid, which takes away every trial it finds:",
+        "the trial cannot be judged",
+        "may still be on the machine's ESP",
+    ] {
+        assert!(evidence.contains(said), "{said}: {evidence}");
+    }
+    // Armed, but the reason could not be logged: no restart unlogged, and
+    // a judgement that cannot be asked either leaves the trial said.
+    let case = Case::new("old old");
+    case.set(
+        "record.rollback-trial",
+        &rollback_record("rollback-trial", "held", "armed"),
+    );
+    case.set("logger", "1");
+    let (status, _, errors) = rollback(&case, &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    let evidence = case.rows()[0]["record"]["evidence"].to_string();
+    for said in [
+        "the rollback stopped before the restart: `logger",
+        "socket /dev/log",
+        "the trial's entry may still be on the machine's ESP",
+    ] {
+        assert!(evidence.contains(said), "{said}: {evidence}");
+    }
+    // A plain reboot whose reason cannot be logged is not made, and keeps
+    // nothing.
+    let case = Case::new("old old");
+    case.set("logger", "1");
+    let (status, _, errors) = reboot(&case, &[]);
+    assert_ne!(status, Some(0));
+    assert!(errors.contains("socket /dev/log"), "{errors}");
+    assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}

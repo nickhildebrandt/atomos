@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The hardware test harness of atomos (roadmap M22.33, decision 0263): the
+//! program the test laptop -- or any machine under test -- runs as root to
+//! answer claims about its hardware, each a record traced to its
+//! requirements.
+//!
+//! The library holds the program whole, for its fuzz targets and its
+//! integration tests to link (§5d rule 4); `src/main.rs` reads the command
+//! line and says the record.
+//!
+//! ## How it reaches the machine
+//!
+//! `cargo xtask hardware` (`atomos-ci`) copies the program over SSH into
+//! the machine's `/run/atomos-hardware-harness/`, a memory file system
+//! that a reboot empties, starts it as a transient unit of root's, reads
+//! its record and keeps it in the machine's trend file. Nothing of it is in
+//! any image: no module installs it, and no image's file names it -- the
+//! same as the test daemon, which is in test images alone (§5). The input
+//! it injects goes through `/dev/uinput`, which only root opens; its
+//! virtual devices end with the program.
+//!
+//! ## What it asks
+//!
+//! [`claims`], one module a claim: sleep and resume, power at idle, heat
+//! under load, the compositor drawing on the GPU, a pointer's and a
+//! touchpad's input to latch (the fluidity harness's measure, decision
+//! 0225), the lid, the camera, the sound card and Wi-Fi by SAE. Each reads
+//! the kernel's files through [`machine`], under a root a test lays out,
+//! and acts on the machine through a seam its tests replace.
+//!
+//! ## What it says
+//!
+//! A [`record`] a claim, as a JSON line on its standard output and as a
+//! structured entry in the machine's own journal ([`journal`]).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod claims;
+pub mod command;
+pub mod energy;
+pub mod injection;
+pub mod input;
+pub mod interrupts;
+pub mod journal;
+pub mod machine;
+pub mod pace;
+pub mod record;
+pub mod session;
+pub mod sleep;

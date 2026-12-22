@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The hardware harness's rollback trial, stage 3 (decision 0263, M9.19,
+//! Q-320): before the harness arms one on a real machine, the mechanism it
+//! relies on is shown on a virtual one. A boot entry of the Boot Loader
+//! Specification's first type, counted (`+1`), is written onto the ESP
+//! systemd-boot starts from, from the harness's own template; systemd-boot
+//! starts it first, once, counting it off; atomos-init refuses the kernel's
+//! command line it hands over -- the image's own and one parameter more,
+//! which systemd's stub takes where Secure Boot is off (decision 0102) --
+//! and, the boot being counted, starts the machine again by itself; and
+//! systemd-boot then starts the image's own UKI, which comes up.
+
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use atomos_qemu::machine;
+use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
+use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::booted::tail;
+use crate::acceptance::building::{
+    SIGNED_CONFIGURATION, around_with, built, enrolled_firmware, output, shipped, signed_as_built,
+};
+use crate::acceptance::slots::after_the_last;
+use crate::acceptance::vm::changed_in_its_project;
+
+/// The entry the harness writes, its placeholders unfilled: the harness's
+/// own file, never a copy of it.
+const TRIAL: &str = include_str!("../../../atomos-hardware-harness/data/rollback-trial.conf");
+
+/// Where the harness writes the entry: counted, one try.
+const ARMED: &str = "loader/entries/atomos-rollback-trial+1.conf";
+
+/// What systemd-boot renames it to once it started it: no try left, one
+/// done.
+const COUNTED_OFF: &str = "loader/entries/atomos-rollback-trial+0-1.conf";
+
+/// The parameter the entry adds to the image's own command line.
+const ADDED: &str = "atomos.rollback-trial";
+
+/// What atomos-init says of a counted boot that cannot start.
+const ON_TRIAL: &str = "This version is on trial: the machine starts again in a minute";
+
+/// What marks the lines of the serial console the test judges by: each
+/// boot's start, Secure Boot's state, the kernel's command line, what
+/// atomos-init said of it, the restart, and the summary of the boot that
+/// came up.
+const JUDGED_BY: [&str; 9] = [
+    "Linux version",
+    "Secure boot",
+    "Command line:",
+    "while: ",
+    "because: ",
+    ON_TRIAL,
+    "Restarting system",
+    "atomos-init: the version is",
+    "TESTD summary",
+];
+
+#[test]
+fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself() {
+    // Decision 0263, M9.19 and Q-320: the harness's rollback trial, the
+    // mechanism alone. Decision 0102: the kernel's command line held to the
+    // image's own; a counted boot that departs from it is on trial, and
+    // starts the machine again after a minute -- the rescue shell a test
+    // image asks for not started on trial.
+    let at = workspace("rollback-trial");
+    let (disk, entry) = armed(&at);
+    let started = Instant::now();
+    let mut machine = Machine::start(
+        &with_secure_boot_off(&at),
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+
+    // The first boot is the trial: the kernel started with the entry's
+    // line, refused for the parameter it adds, and on trial -- counted,
+    // `LoaderBootCountPath` set -- so started again, no shell.
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        let said = plain(said);
+        said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
+    }));
+    refused_on_trial(&said);
+    let refused = started.elapsed();
+
+    // Then the image's own UKI, the entry out of tries: it comes up, with
+    // its own command line, and the machine is not on trial again.
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary")
+    }));
+    let came_up = started.elapsed();
+    let after = after_the_last(&said, ON_TRIAL);
+    assert!(
+        after.contains("TESTD summary") && said.matches(ON_TRIAL).count() == 1,
+        "the image's own UKI did not come up after the trial:\n{}",
+        tail(&said)
+    );
+    assert!(
+        after.matches("Linux version").count() == 1 && !after.contains(ADDED),
+        "the boot after the trial was not the image's own:\n{}",
+        tail(after)
+    );
+    // The lines judged by, read back with the run (both boots).
+    for line in said
+        .lines()
+        .filter(|line| JUDGED_BY.iter().any(|marker| line.contains(marker)))
+    {
+        println!("serial: {}", line.trim_end());
+    }
+    println!(
+        "the trial refused after {refused:?}; the image's own UKI said TESTD summary after \
+         {came_up:?} from the start"
+    );
+
+    // QEMU told to quit rather than killed: what it wrote of the disk is
+    // flushed before the ESP is read.
+    machine
+        .monitor()
+        .and_then(|mut qmp| qmp.execute(r#"{"execute":"quit"}"#))
+        .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
+    let _ = machine.finished(Timeout::Start.duration());
+    drop(machine);
+    counted_off_on(&disk, &entry);
+}
+
+/// The test image of [`SIGNED_CONFIGURATION`], built into `at`, on a disk
+/// around it in `at` with the trial armed on its ESP: the disk, and the
+/// entry, its placeholders filled as the harness fills them -- the sort key
+/// systemd-boot gives the UKI, its os-release's `IMAGE_ID`, else its `ID`;
+/// the UKI's path on the ESP as systemd-boot names it; and the image's own
+/// command line.
+fn armed(at: &Path) -> (PathBuf, String) {
+    let configuration = changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
+    built(at, &configuration.display().to_string(), false, None);
+    let fitted = signed_as_built(
+        at,
+        &atomos_engine::deliver::tested(
+            &std::fs::read(output(at, "efi")).expect("the UKI"),
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            atomos_engine::deliver::TestParts::default(),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
+    let carried = |section: atomos_image::uki::Section| {
+        String::from_utf8_lossy(
+            atomos_image::uki::carried(&fitted, section)
+                .unwrap_or_else(|why| panic!("the test image's {}: {why}", section.word())),
+        )
+        .trim()
+        .to_owned()
+    };
+    let released = carried(atomos_image::uki::Section::OsRelease);
+    let sort_key = released_as(&released, "IMAGE_ID")
+        .or_else(|| released_as(&released, "ID"))
+        .unwrap_or_else(|| panic!("an os-release that names the image:\n{released}"));
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let entry = TRIAL
+        .replace("@SORT_KEY@", sort_key)
+        .replace(
+            "@UKI@",
+            &format!("/{}", atomos_image::disk::boot_image(&version)),
+        )
+        .replace("@OPTIONS@", &carried(atomos_image::uki::Section::Cmdline));
+    assert!(
+        !entry.contains('@'),
+        "a placeholder left unfilled:\n{entry}"
+    );
+    let disk = at.join("trial.qcow2");
+    around_with(
+        &disk,
+        &fitted,
+        &output(at, "efi"),
+        &[atomos_image::fat::File {
+            path: ARMED,
+            contents: entry.as_bytes(),
+        }],
+    );
+    (disk, entry)
+}
+
+/// The value of `key` in the os-release `released`, as systemd-boot reads
+/// it: unquoted, and nothing where it is empty.
+fn released_as<'a>(released: &'a str, key: &str) -> Option<&'a str> {
+    released.lines().find_map(|line| {
+        let value = line.trim().strip_prefix(key)?.strip_prefix('=')?;
+        let unquoted = ['"', '\'']
+            .into_iter()
+            .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
+            .unwrap_or(value);
+        Some(unquoted).filter(|value| !value.is_empty())
+    })
+}
+
+/// The firmware enrolling the build's db key in `at`, Secure Boot switched
+/// off by its owner as on the test laptop: systemd's stub then takes the
+/// entry's options for the kernel's command line.
+fn with_secure_boot_off(at: &Path) -> Firmware {
+    enrolled_firmware(&at.join("keys"), at).changed(at, "secure-boot-off.vars.fd", |store| {
+        store
+            .set(
+                "SecureBootEnable",
+                SECURE_BOOT_ENABLE_DISABLE,
+                SETTING,
+                &[0],
+            )
+            .expect("room for the setting");
+    })
+}
+
+/// That `said` -- up to the machine starting again -- tells of the trial
+/// alone at the first boot: Secure Boot off, the kernel's command line
+/// refused for the parameter the entry adds, on trial, and nothing started
+/// past atomos-init, the rescue shell included.
+fn refused_on_trial(said: &str) {
+    let trial = said.split(ON_TRIAL).next().unwrap_or_default();
+    assert!(
+        said.contains(ON_TRIAL) && trial.matches("Linux version").count() == 1,
+        "the first boot was not the trial, on trial:\n{}",
+        tail(said)
+    );
+    assert!(
+        trial.contains("Secure boot disabled"),
+        "the kernel did not find Secure Boot off:\n{}",
+        tail(trial)
+    );
+    assert!(
+        trial.contains("holding the kernel's command line to the image's own")
+            && trial.contains(&format!("it adds {ADDED} after the image's own")),
+        "atomos-init did not refuse the entry's command line:\n{}",
+        tail(trial)
+    );
+    assert!(
+        !said.contains("starting the rescue shell") && !trial.contains("TESTD summary"),
+        "the trial went on past atomos-init:\n{}",
+        tail(said)
+    );
+}
+
+/// That the ESP of `disk`, the machine stopped, holds `entry` counted off by
+/// systemd-boot, and no longer under its armed name.
+fn counted_off_on(disk: &Path, entry: &str) {
+    let esp = atomos_image::read::esp(disk).expect("the disk's ESP");
+    for (name, _) in esp
+        .files
+        .iter()
+        .filter(|(name, _)| name.starts_with("loader/"))
+    {
+        println!("on the ESP: {name}");
+    }
+    let named = |path: &str| {
+        esp.files
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(path))
+            .map(|(_, contents)| contents.as_slice())
+    };
+    assert_eq!(
+        (named(COUNTED_OFF), named(ARMED)),
+        (Some(entry.as_bytes()), None),
+        "the entry was not counted off on the ESP: {:?}",
+        esp.files.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+}

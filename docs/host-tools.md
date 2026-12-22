@@ -78,6 +78,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `nghttp2-client` | Debian 13's | tests | nghttp, the HTTP/2 client of the ingress oracles |
 | `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
 | `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
+| `openssh-client` | Debian 13's | mechanism, effect | ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263) |
 | `ssh-audit` | Debian 13's | tests | the SSH server's algorithms, held to the policy by an oracle |
 | `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |

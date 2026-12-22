@@ -1,0 +1,6 @@
+drm-driver:	xe
+drm-client-id:	3
+drm-pdev:	0000:00:02.0
+drm-cycles-rcs:	4000
+drm-total-cycles-rcs:	99999
+drm-cycles-bcs:	0

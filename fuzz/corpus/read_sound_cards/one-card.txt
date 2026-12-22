@@ -1,0 +1,2 @@
+ 0 [sofhdadsp      ]: sof-hda-dsp - sof-hda-dsp
+                      HP-HPEliteBook65015.6inchG10NotebookPC-SBKPFV3-8B8C

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The wall clock a claim reads and the waits it makes, behind one seam its
+//! tests replace with a clock of their own that moves the machine's laid-out
+//! files as time passes (decision 0263).
+//!
+//! The wall clock is `CLOCK_REALTIME`: a sleep is judged by it, never by the
+//! machine's own counters of sleep (the rulebook's R22.55, SP-16).
+
+use std::time::{Duration, SystemTime};
+
+/// A clock and a way to wait.
+pub trait Pace {
+    /// The wall clock now, in nanoseconds since the epoch.
+    fn now(&mut self) -> i64;
+
+    /// Wait `duration`.
+    fn pause(&mut self, duration: Duration);
+}
+
+/// The machine's own wall clock, and its own waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Wall;
+
+impl Pace for Wall {
+    fn now(&mut self) -> i64 {
+        // A clock before 1970 or past 2262 is no clock a claim can judge
+        // by, and reads as either end.
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| {
+                i64::try_from(since.as_nanos()).unwrap_or(i64::MAX)
+            })
+    }
+
+    fn pause(&mut self, duration: Duration) {
+        std::thread::sleep(duration);
+    }
+}
+
+/// `nanoseconds` in whole microseconds, rounded towards zero.
+#[must_use]
+pub const fn microseconds(nanoseconds: i64) -> i64 {
+    nanoseconds / 1_000
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{Pace, Wall, microseconds};
+
+    #[test]
+    fn the_wall_clock_moves_on_by_at_least_a_pause() {
+        let mut wall = Wall;
+        let before = wall.now();
+        wall.pause(Duration::from_millis(2));
+        let after = wall.now();
+        assert!(after - before >= 2_000_000, "{before} then {after}");
+        // 2025-01-01 in nanoseconds: the clock is a date's, not a count's.
+        assert!(before > 1_735_689_600_000_000_000);
+    }
+
+    #[test]
+    fn nanoseconds_are_said_in_whole_microseconds() {
+        assert_eq!(microseconds(1_999), 1);
+        assert_eq!(microseconds(-1_999), -1);
+    }
+}

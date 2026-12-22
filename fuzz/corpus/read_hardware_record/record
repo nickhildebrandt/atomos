@@ -1,0 +1,1 @@
+{"claim":"suspend","requirements":["R22.55","SP-16","M22.33","0263"],"verdict":"held","measures":[{"name":"resume-p95","value":812000,"unit":"microseconds"},{"name":"hardware-sleep","value":991,"unit":"per-mille"}],"evidence":["slept 3 times in s2idle, each woken by the RTC"]}
