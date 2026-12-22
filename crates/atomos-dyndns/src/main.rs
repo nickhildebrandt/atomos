@@ -122,37 +122,30 @@ enum Error {
     Unrandom,
 }
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
+/// Says `text` to the journal at `priority`, through the process's
+/// journal (decision 0256), from the line that calls it: the one place the
+/// program writes a line (§5d rule 27).
+#[track_caller]
 fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("{priority}atomos-dyndns: {text}");
+    atomos_journal::say(priority, &format!("atomos-dyndns: {text}"));
 }
 
 /// [`say`], the words written as `format!` takes them; `to journal;`
-/// before them says them to that [`Journal`] instead.
+/// before them says them to that [`atomos_journal::Journal`] instead, from
+/// the line that says them.
 macro_rules! say {
     (to $journal:expr; $priority:expr, $($words:tt)+) => {
-        $journal.line($priority, format_args!($($words)+))
+        atomos_journal::Journal::record(
+            $journal,
+            &atomos_journal::entry::Entry::new(
+                $priority,
+                &format!("atomos-dyndns: {}", format_args!($($words)+)),
+            ),
+        )
     };
     ($priority:expr, $($words:tt)+) => {
         say($priority, format_args!($($words)+))
     };
-}
-
-/// Where the loop's lines go: the journal, through [`say`], in the service;
-/// what a test reads, in a test.
-trait Journal {
-    /// One line, at `priority`.
-    fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>);
-}
-
-/// The journal itself.
-struct Journald;
-
-impl Journal for Journald {
-    fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>) {
-        say(priority, text);
-    }
 }
 
 /// What the loop looks at the record with: the source of the address, for
@@ -185,7 +178,12 @@ fn run() -> Result<Infallible, Error> {
     let settings = settings::read(&written)?;
     let keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
     say!(Priority::Info, "{}", settings.said());
-    serve(&settings, keeper, &Instant::now, &mut Journald)
+    serve(
+        &settings,
+        keeper,
+        &Instant::now,
+        &mut atomos_journal::Process,
+    )
 }
 
 /// The loop itself, timed by `clock`: the machine's monotonic clock in the
@@ -196,7 +194,7 @@ fn serve(
     settings: &Settings,
     mut keeper: Keeper,
     clock: &dyn Fn() -> Instant,
-    journal: &mut dyn Journal,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Infallible, Error> {
     let watch = match &settings.source {
         Source::Interface(_) => {
@@ -286,7 +284,7 @@ impl Record {
         kept: Kept<'_>,
         now: Instant,
         keep: &mut Keep<'_>,
-        journal: &mut dyn Journal,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         if let Ok(address) = learned {
             let seen = address.map_or(Seen::Nothing, Seen::Address);
@@ -332,7 +330,7 @@ impl Record {
         domain: &str,
         now: Instant,
         keep: &mut Keep<'_>,
-        journal: &mut dyn Journal,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         if let Some(why) = self.stopped {
             say!(
@@ -528,19 +526,16 @@ mod tests {
 
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
-    use atomos_journal::Priority;
 
-    use super::{
-        Error, Journal, Keeper, Kept, PATIENCE, RECHECK, RETRY, Record, SPACING, secret, serve,
-    };
+    use super::{Error, Keeper, Kept, PATIENCE, RECHECK, RETRY, Record, SPACING, secret, serve};
 
     /// The lines said, each with its priority's digits in front.
     #[derive(Default)]
     struct Heard(Vec<String>);
 
-    impl Journal for Heard {
-        fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>) {
-            self.0.push(format!("{priority}{text}"));
+    impl atomos_journal::Journal for Heard {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            self.0.push(format!("{}{}", entry.priority, entry.message));
         }
     }
 
@@ -617,7 +612,7 @@ mod tests {
         let said = heard.taken();
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(
-            said[0].starts_with("<6>the address is 203.0.113.7"),
+            said[0].starts_with("<6>atomos-dyndns: the address is 203.0.113.7"),
             "{said:?}"
         );
         assert!(
@@ -728,7 +723,8 @@ mod tests {
         let said = heard.taken();
         assert!(
             said.iter()
-                .any(|line| line == "<4>asked again in 30 minutes: the provider is busy"),
+                .any(|line| line
+                    == "<4>atomos-dyndns: asked again in 30 minutes: the provider is busy"),
             "{said:?}"
         );
         assert_eq!(record.address, None);
@@ -736,15 +732,15 @@ mod tests {
         record.looked(Ok(Some(PUBLIC)), kept, later, &mut keep, &mut heard);
         let said = heard.taken();
         assert!(
-            said.iter()
-                .any(|line| line == "<3>stopped until it starts anew: the account is blocked"),
+            said.iter().any(|line| line
+                == "<3>atomos-dyndns: stopped until it starts anew: the account is blocked"),
             "{said:?}"
         );
         record.looked(Ok(Some(NEXT)), kept, later + SPACING, &mut keep, &mut heard);
         let said = heard.taken();
         assert!(
             said.iter().any(|line| line.starts_with(
-                "<3>the address is 203.0.113.8, and the \
+                "<3>atomos-dyndns: the address is 203.0.113.8, and the \
                                                       record is not kept any more"
             )),
             "{said:?}"
@@ -784,7 +780,10 @@ mod tests {
         let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
         record.looked(Ok(None), kept, now, &mut keep, &mut heard);
         record.looked(Ok(None), kept, now, &mut keep, &mut heard);
-        assert_eq!(heard.taken(), ["<6>the public network has no address yet"]);
+        assert_eq!(
+            heard.taken(),
+            ["<6>atomos-dyndns: the public network has no address yet"]
+        );
         let private = Ipv4Addr::new(192, 168, 1, 2);
         record.looked(Ok(Some(private)), kept, now, &mut keep, &mut heard);
         let said = heard.taken();
@@ -796,7 +795,7 @@ mod tests {
         assert_eq!(
             heard.taken(),
             [
-                "<3>the address could not be learned: the machine's randomness could not be \
+                "<3>atomos-dyndns: the address could not be learned: the machine's randomness could not be \
               had; the record stays as it was"
             ]
         );
@@ -868,8 +867,12 @@ mod tests {
     /// What the loop says, handed to the test as it says it.
     struct Told(std::sync::mpsc::Sender<String>);
 
-    impl Journal for Told {
-        fn line(&mut self, _: Priority, text: std::fmt::Arguments<'_>) {
+    impl atomos_journal::Journal for Told {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            let text = entry
+                .message
+                .strip_prefix("atomos-dyndns: ")
+                .unwrap_or(entry.message);
             // The test gone, nobody listens: the loop goes on unheard.
             self.0.send(format!("program: {text}")).unwrap_or(());
         }

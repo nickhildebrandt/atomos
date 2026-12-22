@@ -26,7 +26,6 @@
 //!   letting go is waited for within [`LET_GO_WITHIN`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -63,7 +62,7 @@ pub const ANSWERED_WITHIN: Duration = LET_GO_WITHIN
 type Plug = (String, u16, u16);
 
 /// The journal, shared by the service and its questions.
-pub type Journal = Arc<Mutex<Box<dyn Write + Send>>>;
+pub type Journal = Arc<Mutex<Box<dyn atomos_journal::Journal + Send>>>;
 
 /// Where a device attached stands.
 #[derive(Debug, Clone, PartialEq, Eq)]

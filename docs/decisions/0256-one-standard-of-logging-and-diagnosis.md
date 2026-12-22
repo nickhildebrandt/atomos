@@ -1,0 +1,266 @@
+# 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
+
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: the standard as
+such, its reach (every component, read centrally through atomos's own
+tools, the desktop telling its person) by the owner's voice (~09:05, the
+laptop's desktop drawn in software without a word); the facade, the
+transport, the limit and the catalogue's shape the builder's, within it ·
+**Builds on:** [0122](0122-the-journal-shipped-by-atomos-node.md),
+[0154](0154-one-taxonomy-of-findings.md) · **Paragraphs:** §5d rule 27,
+§6a, §12d · [the journal module](../modules/journal.md), roadmap M0.127
+(built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12
+
+## Context
+
+On the laptop, the compositor drew every frame in software, about three a
+second, and the journal said nothing: no renderer, no frame time, no
+warning. Nobody could see it without root and the GPU's `fdinfo`. The owner
+asked for one standard: clean, standard logging with levels and structure
+for everything atomos builds, read centrally through atomos's own tools --
+a container, a desktop app or any other program -- and a desktop that says
+by itself when something is not running right.
+
+What was there (the inventory of 2026-12-22, every crate read):
+
+- **Two ways of logging, neither structured.** Every program inside an
+  image -- 22 of them, the desktop's apps through the kit among them -- wrote `<N>` and
+  its text on standard error through a `say` of its own (§5d rule 27), each
+  slightly differently: some with the program's name before the text, some
+  a line per line of text, some flattening line breaks. journald took the
+  priority and nothing else: no `MESSAGE_ID`, no place in the source, no
+  field of the program's own, anywhere. The build side logs through
+  `tracing` to `atomos-output`, for a person at a terminal (§6b, decision
+  0028), which stays as it is.
+- **No catalogue of messages.** Tests and readers matched prose (M0.112:
+  a reworded refusal left an acceptance test waiting half a day).
+- **Health as shell units.** The health and storage modules' watches are
+  `/bin/sh -c` units that print `<N>` lines and fail; the same logic is
+  written a second time as the claims a test image asks
+  (`expectations/health.rs`). No check has an identifier, nothing on a
+  shipped image collects them, and nothing tells a person.
+- **Readout.** `atomos doctor` judges the hardware only; the diagnostics
+  account's forced command (decision 0096) prints the failed units; the
+  journal ships to the fleet (decision 0122). The person at the seat reads
+  nothing: the journal's files are `root`'s, `adm`'s and
+  `systemd-journal`'s, and a person is given neither group (the journal
+  module).
+- **Desktop.** No notification server runs on develop yet (M22.12 is in
+  QA); no app shows health.
+
+## Decision
+
+### 1. The entry: one facade, atomos's own, in `atomos-journal`
+
+Every program inside an image says an entry through
+`atomos_journal::say(priority, text)`, or `record(&Entry)` for one with an
+identity or fields, from its one `say` (rule 27):
+
+- **Fields.** `PRIORITY` (syslog's levels, RFC 5424 §6.2.1, as
+  `sd-daemon(3)` names them), `MESSAGE`, `SYSLOG_IDENTIFIER` (the
+  program's name), `MESSAGE_ID` where the entry is an instance of the
+  catalogue's message, `CODE_FILE` and `CODE_LINE` -- the caller's, by
+  `#[track_caller]`, through the program's `say` -- and fields of the
+  program's own, named as `systemd.journal-fields(7)` allows (a
+  `FieldName` checked when it is made; an atomos field is named
+  `ATOMOS_*`). The unit, the user, the process and the session are
+  journald's trusted fields (`_SYSTEMD_UNIT`, `_SYSTEMD_USER_UNIT`,
+  `_UID`, `_PID`), which no program can forge, and are never written by
+  the program.
+- **Transport.** journald's native protocol, one datagram to
+  `/run/systemd/journal/socket`, where `JOURNAL_STREAM` names the
+  program's standard error (`systemd.exec(5)`: the variable exists so
+  that a service upgrades from its stream to the native protocol); text on
+  standard error otherwise -- a person's terminal, a test -- each line
+  with its `<N>`, the catalogue's name in brackets after the first. A
+  socket that is not there or refuses the entry -- a unit without
+  `AF_UNIX`, a root without `/run/systemd` -- leaves it to the stream.
+  A value is cut at 48 KiB, journald's own `LineMax=` for a stream, and
+  says so: no `memfd`, as no entry of atomos's needs more. A send waits
+  while journald's queue is full, as a write to its stream waits and as
+  `sd_journal_send` does: journald's pace holds the program back, and no
+  entry is dropped on the way.
+- **A test's journal is any `std::io::Write`.** The programs that hand
+  their journal through their code (`&mut dyn Journal`) are given
+  `System::of_the_process()` by `main` and a `Vec<u8>` by a test, which
+  takes the entries as their text: what a test read before, it reads
+  unchanged.
+- **Exceptions, by reason.** `atomos-init` writes the kernel's log
+  (`/dev/kmsg`): it runs before journald. A helper that confines itself
+  (decision 0139) writes text: its list of calls holds no socket's. A
+  program whose unit hands its standard error to the console as well
+  (`journal+console`) on every machine -- the keyring, whose vault that
+  does not open says why there -- keeps the stream (`keep_the_stream()`,
+  first in `main`): journald sends to the console what reaches it by the
+  stream, and nothing that reaches it by its socket. Its entries carry
+  their priority and no other field. A test image needs no such thing:
+  journald forwards every entry to its console there
+  (`systemd.journald.forward_to_console=1`), where the tests read the
+  updater's and the test daemon's lines. A program that ends when its
+  work is done -- the updater's oneshots, the pools helper, the ingress
+  program, the feeds' fetcher, the search feed's instance for one
+  connection -- keeps the stream too: journald learns a datagram's unit
+  from its sender's `/proc` (and keeps what it learned while the sender
+  lived), which a process that ended before journald read its first
+  datagram no longer has; a stream's unit is known as the stream is
+  opened. `journalctl -u`, which the update claims read, finds every line
+  either way.
+- **One journal a process.** `say`, `record` and `Process` -- the
+  `Journal` a program hands through its code -- all reach one `System`
+  of the process: one socket and one limit, however many parts say.
+
+Why our own facade and not a crate: the `log` crate has no notice or
+critical level and no message identity; `tracing`'s subscribers, spans and
+global dispatcher are the build side's tool for a person's terminal, not a
+service's journal; `systemd-journal-logger` and `tracing-journald` are a
+dependency each over one of those two, for the dozen lines the protocol
+needs, and still leave the catalogue, the limit and the place to us. The
+programs already said everything through one function (rule 27); the
+facade is that function, made whole, in the crate every one of them uses.
+
+### 2. The catalogue of messages
+
+Every message that matters to whoever reads the journal afterwards -- a
+person, an administrator, `atomos doctor`, a test -- is an entry of
+`atomos_journal::message`: a 128-bit identifier drawn at random once and
+never reused (`sd-id128(3)`), a kebab-case name, a subject, what it means
+and what to do. It is said as systemd's message catalogue and carried by
+every image as `/usr/lib/systemd/catalog/atomos.catalog`, which
+`systemd-journal-catalog-update.service` compiles at the first boot of an
+image: `journalctl -x` explains an entry of atomos's as it explains one of
+systemd's. A test and a reader match an identity, never prose (M0.112
+moves the 31 matched call sites onto identities). The first entry is the
+limit's own; each later block adds the entries it raises, and the
+software-rendering warning of the compositor (the inputlag lane) is the
+first of them.
+
+Stated openly: systemd compiles the catalogue when `/usr` is newer than
+`/var/.updated` (`ConditionNeedsUpdate=/var`), and an image's `/usr` has
+the time of its Debian suite (`SOURCE_DATE_EPOCH`); an update that changes
+the catalogue but not that time keeps the older compilation until the
+suite moves. The readers atomos builds -- the checks, `atomos doctor`, the
+seat's view -- read the catalogue from `atomos-journal` itself; `journalctl
+-x` is an administrator's convenience. A claim on a booted machine
+(`journalctl -x` explains `entries-left-out`) comes with the checks' step.
+
+### 3. A limit for each line of the source
+
+A program caught in a loop -- a permission refused, a peer away -- says
+the same entry as fast as it fails. Each line of the source says at most
+1,000 entries in 30 seconds; the rest are left out and counted, and the
+count is said, at warning, as `entries-left-out` at the line that said too
+much, with the next entry the program says once the interval is over.
+journald's own limit, 10,000 entries in 30 seconds a service, drops
+whatever comes after it, from any line; the line's limit is a tenth of
+it, so that one loop never exhausts journald's on its own and every other
+line of the program goes on being heard. A burst a program means passes
+whole: the keyring's line for each credential it hands out at boot is a
+record of who was given what, which a lower limit would turn into a
+count. Stated openly: a loop that
+stops before the program says anything else has its count said only at
+its next entry.
+
+### 4. Levels
+
+The priorities stay those a program of atomos says -- critical, error,
+warning, notice, info -- and logging at them is never off (§12d). There is
+no debug level, because no program has debug lines, and nothing debugs by
+default. A switch per component in the project file is not built: see
+"Open" below.
+
+### 5. Reading it centrally (the next steps; designed here, built later)
+
+- **One query model** over journald's files, read by
+  `atomos_journal::file`: entries selected by priority, `MESSAGE_ID`,
+  unit, boot and a cursor -- the shipper's selection (decision 0122)
+  generalised. The checks, `atomos doctor`, the seat's view and the fleet
+  read through it; the fleet's receiver gets `MESSAGE_ID` as an attribute
+  of every shipped record already (decision 0122, §4).
+- **The person at the seat reads without root, and without a group.** A
+  group would give every person all of the journal, other people's lines
+  among them, which decision 0122 keeps on the machine. Instead a
+  read-only Varlink service of `atomos-node` (one agent per device,
+  Q-366; one protocol per layer, the owner 2026-12-20; the "read-only
+  status socket" of M17.14 and M17.40): its own account in
+  `systemd-journal`, the journal's directory read-only, no network,
+  started by its socket. It answers the person of the active seat session
+  (by the peer's pidfd, decision 0216, and logind) with the findings, the
+  system's entries from notice up and the person's own; every other
+  person's, never; an administrator's `atomos doctor` on the machine with
+  everything.
+
+### 6. Checks that say what is wrong (the next steps)
+
+The runtime catalogue M7.18 planned is the registry: each check a Rust
+function in `atomos-node`'s health part (M7.16, which replaces the
+`/bin/sh -c` watches, and with them the claims' copies of their logic),
+with a catalogue message, a priority and one finding per root cause
+(decision 0154's operational kind: recorded and shown, never
+acknowledged). A check reads identified entries and the machine's state:
+software rendering where the machine has a render node and the
+compositor's entry says it draws in software; a failed unit, by systemd's
+own `MESSAGE_ID`; a pool degraded or nearly full; missing firmware; a
+temperature throttled; a battery worn; a clock not synchronised; a network
+degraded; a permission refused in a loop, by `entries-left-out`.
+
+### 7. The desktop tells its person (the next steps)
+
+A service of the person's session reads the findings from the same socket
+and posts each new one from warning up to the notification daemon (M22.12,
+rules R21.1-R21.4): its subject in plain words, translated, what to do,
+and "Details" into the diagnostics view; the shell shows an indicator as
+long as one is open. Nothing below warning is a notification, and a
+finding already shown is not shown again.
+
+## Alternatives
+
+- **The `log` crate, with `systemd-journal-logger`**: no notice or
+  critical, no identity; a global logger in place of the journal every
+  program hands through its code.
+- **`tracing` with `tracing-journald`**: spans and a subscriber for every
+  program inside an image, to write a dozen fields.
+- **`libsystemd`'s `sd_journal_send`**: C, linked by every program, for a
+  datagram std writes (§3).
+- **A group for the person at the seat**: all of the journal, every
+  person's lines among them; refused (the journal module's rule, decision
+  0122's).
+- **A log daemon of atomos's own**: rejected before (master prompt); the
+  journal is the store.
+
+## Consequences
+
+- Every in-image program's entries carry their place and, where given,
+  their identity, and reach journald as fields; tests read them as text
+  as before. Each program's name before its text stays until M0.112
+  moves the tests that match it onto identities; then it goes, as
+  `SYSLOG_IDENTIFIER` says it.
+- `atomos-dyndns`'s own journal trait and `atomos-pools`' lines handed
+  back as text are folded into `atomos_journal::Journal` with it: one way
+  of saying an entry, in every program but the three above.
+- The CI's driver names no journal's stream for every job
+  (`JOURNAL_STREAM` empty, beside the system bus that is none, §7): a
+  program under test says its entries as text where the test reads them,
+  never to the build machine's journald.
+- `journalctl -x` explains atomos's messages on every image.
+
+## Open (the owner's)
+
+- **A level per component in the project file.** Recommended: not now.
+  No program has lines below info to switch on; `journal:` is semantic and
+  minimal (§11b), and decision 0028 took the levels out of the command
+  line for one `-v`. Where a component gains detail worth asking for, the
+  standard is a switch at run time, as systemd's own services take one
+  (`systemctl service-log-level`), not a rebuild.
+
+## What checks it
+
+`atomos-journal`'s tests: the native datagram read back field by field,
+for every message and field (a property test); the place the caller's;
+the text's lines; a value cut at 48 KiB on a character; the limit's burst,
+count and order, and that every entry is said or counted exactly once (a
+property test); the stream that names standard error alone making the
+journal native; an entry journald refuses left to the stream. The oracle
+`journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogue`:
+Debian's journald, in namespaces of the test's own, takes an entry by its
+socket with every field, a two-line message in its binary form, and
+`journalctl -x` explains it from the catalogue the image carries. The
+journal module's test that every machine carries the catalogue.

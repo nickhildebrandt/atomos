@@ -48,6 +48,7 @@ fn environment() -> Vec<(OsString, OsString)> {
     vec![
         ("HOME".into(), "/home/ada".into()),
         ("XDG_RUNTIME_DIR".into(), "/run/user/1000".into()),
+        ("JOURNAL_STREAM".into(), "8:1234".into()),
         ("SECRET".into(), "never passed".into()),
     ]
 }
@@ -110,11 +111,15 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         [
             "ATOMOS_SHELL_SOCKET",
             "HOME",
+            "JOURNAL_STREAM",
             "WAYLAND_SOCKET",
             "XDG_RUNTIME_DIR"
         ]
     );
     assert!(told.contains("HOME=/home/ada\n"));
+    // The journal's stream its standard error is, the compositor's: a
+    // component says its entries to journald as the compositor does.
+    assert!(told.contains("JOURNAL_STREAM=8:1234\n"));
     assert!(told.contains(&format!("{SHELL_SOCKET}={SHELL_SOCKET_NUMBER}\n")));
     assert!(told.contains(&format!("{WAYLAND_SOCKET}={WAYLAND_SOCKET_NUMBER}\n")));
     // Its shell socket held open while it writes: a component is started

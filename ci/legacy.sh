@@ -15,10 +15,11 @@
 # cores the driver's allotment granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
-# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
+# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), a
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
-# §7), which every program a stage starts inherits. Run by itself it
-# refuses: `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
+# §7), and no journal's stream (JOURNAL_STREAM empty, decision 0256), which
+# every program a stage starts inherits. Run by itself it refuses:
+# `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
 #
 # Exit codes, a stage's: 0 it passed, 2 it passed but something was
 # skipped, 1 it failed, 3 a usage error.
@@ -6790,17 +6791,16 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    # And the atomos Desktop's one journal line (§5d rule 27): every app
-    # inside an image says it through the kit's `journal::say`, one file;
-    # and a helper's one line, that it could not confine itself and ends
-    # (decision 0139), in the one file that lays its layers -- a helper
-    # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect|time)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
-    # The compositor is a program inside an image too, which the unit that
-    # runs it reads; its journal lines are written in one file, as the kit's.
-    exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
-    # The notification daemon is one as well, linking no kit: its version and
-    # its journal lines are written in its main.rs alone.
+    # And the journal's text (§5d rule 27, decision 0256): every program
+    # inside an image, the atomos Desktop's apps and the compositor among
+    # them, says its lines through atomos-journal's journal of the process,
+    # which writes them as text on standard error in one file where no
+    # journald listens; and a helper's one line, that it could not confine
+    # itself and ends (decision 0139), in the one file that lays its layers
+    # -- a confined helper's list of calls holds no socket's.
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|search-feed|portal|forecasts|settingsd|secret-service|reflect|time)/|^crates/atomos-journal/src/system\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    # The notification daemon is a program inside an image as well, linking
+    # no kit: its version is written in its main.rs alone.
     exempt="$exempt|^crates/atomos-notifications/src/main\\.rs\$"
     # The hardware test harness's program (decision 0263) answers the unit
     # and the controller that started it on a machine under test -- a JSON
@@ -9589,6 +9589,10 @@ oracle_groups() {
         # what journalctl exports of it, written by a journald of the test's
         # own in a namespace: Zstandard, XZ and LZ4, compact and not.
         "atomos-node:journalctl /usr/lib/systemd/systemd-journald systemd-cat logger unshare timeout:every_entry_journald_writes_reads_as_journalctl_exports_it"
+        # Debian's journald, in namespaces of the test's own, takes an entry
+        # atomos says by its native protocol, and journalctl -x explains it
+        # from the catalogue every image carries (decision 0256).
+        "atomos-journal:journalctl /usr/lib/systemd/systemd-journald unshare timeout:journald_takes_an_entry_s_fields"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"

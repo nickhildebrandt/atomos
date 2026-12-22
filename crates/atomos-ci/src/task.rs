@@ -104,6 +104,14 @@ pub const USAGE: u8 = 3;
 /// as one, or the rules, which start no program.
 pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 
+/// CONTRIBUTING §7, the journal's half (decision 0256): every program a job
+/// runs is told that no stream is journald's, whatever the shell's standard
+/// error is -- `JOURNAL_STREAM` empty, which `atomos-journal` reads as none --
+/// so that a program of atomos's under test says its entries as text on
+/// standard error, where the test and the run's log read them, and never to
+/// the machine's journald by its socket.
+pub const NO_JOURNAL_STREAM: &str = "";
+
 /// What the commit tier is meant to take, whole (F11): a run past it is
 /// said, and kept with its time, and is not failed.
 pub const COMMIT_TARGET: Duration = Duration::from_secs(180);
@@ -707,6 +715,7 @@ fn pipeline(
         ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
         ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
+        ("JOURNAL_STREAM".to_owned(), NO_JOURNAL_STREAM.to_owned()),
     ];
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
