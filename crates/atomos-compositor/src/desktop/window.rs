@@ -174,10 +174,21 @@ impl Desktop {
         }
     }
 
+    /// Whether the window at `index` is a kiosk's program's own: a kiosk's
+    /// window without a parent, full screen on the primary output wherever
+    /// the monitors go, as GNOME Kiosk keeps its window.
+    fn is_kiosk_program(&self, index: usize) -> bool {
+        self.is_kiosk() && self.windows[index].toplevel.parent().is_none()
+    }
+
     /// The rectangle of the output the window at `index` is on: the one
     /// its middle is on, or nearest, as Mutter finds a window's monitor;
-    /// the pointer's output for a window not placed yet.
+    /// the pointer's output for a window not placed yet; the primary for a
+    /// kiosk's program ([`Desktop::is_kiosk_program`]).
     pub(super) fn output_of(&self, index: usize) -> Rectangle<Logical> {
+        if self.is_kiosk_program(index) {
+            return self.output_rect();
+        }
         let window = &self.windows[index];
         let size = self.geometry(window.toplevel.wl_surface()).size;
         let rect = window
@@ -245,13 +256,17 @@ impl Desktop {
 
     /// The first configure of a window: the size of the output it opens on
     /// -- the pointer's, or the primary's for a part of the shell -- as its
-    /// bounds, and for a part of the shell the size its part gives it. It
-    /// is told it is activated once it is shown and focused, as Mutter
-    /// tells a window that has the focus, not one that will.
-    pub(super) fn configure_first(&self, index: usize) {
+    /// bounds, and for a part of the shell the size its part gives it; a
+    /// kiosk's window without a parent is full screen on the primary
+    /// output, its size. It is told it is activated once it is shown and
+    /// focused, as Mutter tells a window that has the focus, not one that
+    /// will.
+    pub(super) fn configure_first(&mut self, index: usize) {
         let output = self.output_rect().size;
         let part = self.windows[index].part;
-        let bounds = if part.is_some() {
+        let kiosk = self.is_kiosk_program(index);
+        self.windows[index].fullscreen |= kiosk;
+        let bounds = if part.is_some() || kiosk {
             output
         } else {
             self.home().size
@@ -262,8 +277,14 @@ impl Desktop {
             pending.size = match part {
                 Some(ShellSurface::Panel) => Some(Size::new(output.width, 0)),
                 Some(ShellSurface::Overview) => Some(output),
+                _ if kiosk => Some(output),
                 _ => pending.size,
             };
+            // No request of its client's changed its states before: a
+            // kiosk's answers none.
+            if kiosk {
+                pending.states.push(xdg_toplevel::State::Fullscreen);
+            }
         });
         let _serial = toplevel.send_configure();
     }
@@ -299,7 +320,11 @@ impl Desktop {
         // On its parent's output, and else on the one the pointer is on, as
         // Mutter places a dialog over its parent and a new window on the
         // current monitor.
-        let output = parent.map_or_else(|| self.home(), |parent| self.output_under(parent));
+        let output = match parent {
+            Some(parent) => self.output_under(parent),
+            None if self.is_kiosk() => self.output_rect(),
+            None => self.home(),
+        };
         let work = self.work_area_in(output);
         let others: Vec<Rectangle<Logical>> = self
             .windows
@@ -320,9 +345,19 @@ impl Desktop {
             // it shows so, and floats where it was placed.
             self.windows[index].floating = Some(Rectangle::new(at, size));
             self.windows[index].location = Some(rect.location);
+            if self.is_kiosk_program(index) && rect.size != size {
+                // The primary changed after the program was configured,
+                // which no layout reached before it showed: configured
+                // anew to fill the primary as it is now.
+                self.lay_out(index);
+            }
         }
         self.damaged = true;
-        if parent.is_none() && place::maximised_at_first(size, work) && self.can_maximise(index) {
+        if parent.is_none()
+            && !self.is_kiosk()
+            && place::maximised_at_first(size, work)
+            && self.can_maximise(index)
+        {
             // Floating again, it is given back no more than four fifths of
             // the work area ([`place::floating_size`]).
             self.windows[index].floating = Some(Rectangle::new(at, size));

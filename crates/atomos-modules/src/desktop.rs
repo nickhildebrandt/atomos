@@ -184,8 +184,26 @@ const COMPOSITOR_FILES: u32 = 256 * 256 + 1024;
 /// What an app is started again after, once it was closed or ended.
 const RESTARTED_AFTER: &str = "2s";
 
-/// What the desktop installs beside the browser: the libraries its programs
-/// link and what those load while they run, each named by Debian's package.
+/// What the atomos Desktop's compositor needs to run, each named by
+/// Debian's package: input, buffers and the drawing, Mesa's drivers -- the
+/// software rasteriser among them, for a machine whose graphics has no
+/// driver of its own -- and the keymaps. All a kiosk installs of the
+/// desktop ([`crate::kiosk`]): the compositor alone, with no shell and no
+/// app; its pointer is the program's own.
+pub const COMPOSITOR_PACKAGES: &[&str] = &[
+    "libinput10",
+    "libgbm1",
+    "libegl1",
+    "libgles2",
+    "libxkbcommon0",
+    "libegl-mesa0",
+    "libgl1-mesa-dri",
+    "xkb-data",
+];
+
+/// What the desktop installs beside the browser and the compositor's
+/// ([`COMPOSITOR_PACKAGES`]): the libraries its programs link and what
+/// those load while they run, each named by Debian's package.
 pub const PACKAGES: &[&str] = &[
     // The apps' toolkit, their editor widget, and their sound.
     "libgtk-4-1",
@@ -199,17 +217,6 @@ pub const PACKAGES: &[&str] = &[
     "libmpc3",
     // The Console's terminal widget (M22.24).
     "libvte-2.91-gtk4-0",
-    // The compositor: input, buffers, and the drawing.
-    "libinput10",
-    "libgbm1",
-    "libegl1",
-    "libgles2",
-    "libxkbcommon0",
-    // Mesa's drivers, the software rasteriser among them, for a machine
-    // whose graphics has no driver of its own; and the keymaps.
-    "libegl-mesa0",
-    "libgl1-mesa-dri",
-    "xkb-data",
     // The fonts, the icons, the types of files, and the loader the icon
     // themes' symbolic SVG pictures are drawn by.
     "fonts-cantarell",
@@ -574,10 +581,12 @@ fn secrets_step(person: &str, declared: Location) -> Step {
         .with("packages", SECRETS_PACKAGES.join(" "))
 }
 
-/// What the desktop installs: the browser, and the desktop's packages.
+/// What the desktop installs: the browser, the compositor's packages, and
+/// the desktop's.
 fn installed() -> Vec<&'static str> {
     crate::browser::PACKAGES
         .iter()
+        .chain(COMPOSITOR_PACKAGES)
         .chain(PACKAGES)
         .copied()
         .collect()

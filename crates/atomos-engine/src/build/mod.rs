@@ -325,12 +325,17 @@ pub enum Error {
     #[error("laying the atomos Desktop into the image: {0}")]
     DesktopLaid(Box<rootfs::Error>),
 
-    /// The configuration has a desktop session and the build was handed no
-    /// atomos Desktop for it, or the build was handed one for a
-    /// configuration that has none (Q-465).
+    /// The configuration shows the atomos Desktop -- a desktop session, or
+    /// a kiosk in its compositor -- and the build was handed no atomos
+    /// Desktop for it, or the build was handed one for a configuration that
+    /// shows none (Q-465).
     #[error(
         "the configuration {}, and the build was handed {}",
-        if *.0 { "has a desktop session" } else { "has no desktop session" },
+        if *.0 {
+            "shows the atomos Desktop, a session or a kiosk in its compositor"
+        } else {
+            "shows no atomos Desktop"
+        },
         if *.0 { "no atomos Desktop for it" } else { "the atomos Desktop for it" }
     )]
     Desktop(bool),

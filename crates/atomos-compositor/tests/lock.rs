@@ -226,7 +226,7 @@ fn while_locked_no_binding_but_the_virtual_terminals_is_taken() {
     world.key(KEY_LEFTCTRL, false);
     assert!(world.session.take_said().contains(&(
         Priority::Info,
-        "no switch to virtual terminal 2: the session has no seat".to_owned()
+        "no switch to virtual terminal 2: the session has no console".to_owned()
     )));
 }
 

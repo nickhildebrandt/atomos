@@ -505,6 +505,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         let rendered = directives(&unit_of(&Service { restart, ..plain() }));
         assert_eq!(rendered["Restart"], expected);
         assert!(!rendered.contains_key("RestartForceExitStatus"));
+        assert!(!rendered.contains_key("RestartSec"), "{restart:?}");
     }
 
     for (capability, expected) in [
@@ -1254,6 +1255,7 @@ fn restart_shapes() -> Vec<Service> {
         Restart::OnFailure,
         Restart::Backing(BACKOFF),
         Restart::Recovering(RECOVERY),
+        Restart::Persisting(RECOVERY),
     ]
     .into_iter()
     .enumerate()

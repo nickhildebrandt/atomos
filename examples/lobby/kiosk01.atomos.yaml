@@ -23,8 +23,9 @@ users:
   - name: kiosk
     service: true
 
-# One page, in the machine's language and on its keyboard. Weston and Chromium
-# show it on the console, on Wayland; how they are confined is not a field.
+# One page, in the machine's language and on its keyboard. The atomos Desktop's
+# compositor and Chromium show it on the console, on Wayland, with nothing else
+# of the desktop; how they are confined is not a field.
 kiosk:
   user: kiosk
   url: https://intranet.example.com/lobby

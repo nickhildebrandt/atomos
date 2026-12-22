@@ -122,11 +122,27 @@ Three questions had to be answered by atomos's rules, not by habit:
    recent first, the choice made when the modifier is let go, Escape
    cancels), Alt+`Above_Tab` between one application's windows, Alt+Escape
    raises the next at once, and Control+Alt+F1 to F12 switch virtual
-   terminals through logind. Control+Alt+Delete is no binding (the owner,
-   2026-12-20): GNOME's `logout` asks first, with a 60-second countdown,
-   and ending the session at once would lose every unsaved document to a
-   habitual chord; it stays unbound, and reaches the client as any key,
-   until the session has a dialog that asks. A popup is
+   terminals through logind. **Amended 2026-12-22** (block desktopkiosk,
+   roadmap M22.15; the coordinator, 2026-12-22, refined by the
+   architecture review's round 10, R10-4): a key chord switches virtual
+   terminals by the kernel's `VT_ACTIVATE` on the console of the session
+   that holds it, its controlling terminal, and not through logind -- for
+   every profile of the compositor: the desktop's Control+Alt+F1 to F12,
+   the kiosk's administrator's chord and the greeter's alike. logind's
+   `SwitchTo` asks polkit (`org.freedesktop.login1.chvt`) of every caller
+   but root, and no image ships polkitd until polkit 128 ships (decision
+   0244), so it was refused (`AccessDenied`, found by the kiosk's QEMU
+   test; the desktop had the same defect); the kernel lets the process
+   whose controlling terminal the console is switch it, which a session on
+   a console is, with no polkit dependency and no daemon between. The
+   greeter's hand-over to the person's session (roadmap M22.17) is no such
+   chord: the login daemon has logind activate the person's session, and
+   each session's compositor switches only from the console it holds.
+   Control+Alt+Delete is no binding (the owner, 2026-12-20): GNOME's
+   `logout` asks first, with a 60-second countdown, and ending the session
+   at once would lose every unsaved document to a habitual chord; it stays
+   unbound, and reaches the client as any key, until the session has a
+   dialog that asks. A popup is
    placed by its positioner and kept on the output, stacked directly above
    its own window (a child above its parent, as Mutter keeps a popup in its
    window's layer), drawn and picked only inside the geometry it was
@@ -154,6 +170,12 @@ Three questions had to be answered by atomos's rules, not by habit:
   devices of the tests' own, whose descriptor never signals.
 - New parsers, each fuzzed: the layout file (`read_keyboard_layout`) and
   the cursor file (`read_cursor`).
+- A compositor switches virtual terminals only where its standard input
+  is its session's console, a virtual terminal it holds as its
+  controlling terminal (`TTYPath=` with `StandardInput=tty-fail`, as the
+  desktop's and the kiosk's units have it): elsewhere it says that it
+  cannot, and switches none (amendment of 2026-12-22,
+  `atomos_compositor::console`).
 - Not yet: text-input-v3, which needs an input method in the image
   (served since decision 0222, fcitx5 the input method);
   switching layouts with Super+Space, as there is one; touch screens and

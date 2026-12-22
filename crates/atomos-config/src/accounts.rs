@@ -86,6 +86,7 @@ pub const ATOMOS: &[&str] = &[
     crate::schema::backup::ACCOUNTS[2],
     crate::schema::backup::ACCOUNTS[3],
     crate::schema::update::RECEIVE_ACCOUNT,
+    crate::schema::kiosk::SCREEN_ACCOUNT,
 ];
 
 /// What the names of a family of service accounts atomos's own modules make
@@ -293,14 +294,19 @@ mod tests {
 
     #[test]
     fn every_account_atomos_s_modules_make_under_a_fixed_name_is_atomos_s_alone() {
-        // The backup's, and the account the receiver of pushed versions runs as:
-        // each once, and nothing else.
+        // The backup's, the account the receiver of pushed versions runs
+        // as, and a graphical kiosk's compositor's: each once, and nothing
+        // else.
         let made: Vec<&str> = crate::schema::backup::ACCOUNTS
             .into_iter()
-            .chain([crate::schema::update::RECEIVE_ACCOUNT])
+            .chain([
+                crate::schema::update::RECEIVE_ACCOUNT,
+                crate::schema::kiosk::SCREEN_ACCOUNT,
+            ])
             .collect();
         assert_eq!(super::ATOMOS, made);
         assert!(super::is_atomos("atomos-receive"));
+        assert!(super::is_atomos("atomos-kiosk-screen"));
         assert!(!super::is_atomos("atomos-receiver"));
     }
 
