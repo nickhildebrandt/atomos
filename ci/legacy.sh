@@ -10457,6 +10457,11 @@ oracle_groups() {
         # over every file journald seals and every change to one (decision
         # 0095).
         "atomos-vault:journalctl /usr/lib/systemd/systemd-journald unshare timeout:journalctl_agrees_"
+        # The project's SSH host certificates and revocation list as atomos
+        # writes them, read by ssh-keygen, and a host taken by its
+        # certificate -- re-keyed too -- and a foreign or revoked key refused,
+        # by Debian's sshd and ssh (decision 0268).
+        "atomos-vault:/usr/sbin/sshd ssh ssh-keygen:openssh_"
         "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         # And sshd signing through the host key agent, started as its unit
@@ -10634,6 +10639,10 @@ oracle_groups() {
         # (check_test_gates, the review of 2026-12-16, finding 4).
         "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"
         "atomos-cli:git ssh-keygen:git_signs_with_the_"
+        # The settings `atomos ssh trust` writes, read by OpenSSH's own
+        # client: the project's machines taken by their certificates alone,
+        # every other host as the person's settings say (decision 0268).
+        "atomos-cli:ssh:openssh_reads_the_settings_trust_writes"
         "atomos-config:sh cat grep sed tail head awk mktemp mv:the_command_holds_the_place_"
         "atomos-config:bash cat tail tr:the_entry_started_is_the_version_named"
         "atomos-config:bash cat tail tr:a_firmware_variable_is_read_whole"

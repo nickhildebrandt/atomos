@@ -39,6 +39,8 @@ mod early;
 mod format;
 pub mod project;
 pub mod sealing;
+pub mod ssh;
+mod wire;
 
 use std::collections::BTreeMap;
 

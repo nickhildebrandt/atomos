@@ -7,9 +7,10 @@
 //! (decision 0098), the certificate each machine proves who it is with to
 //! the project's telemetry receiver (roadmap M7.5) -- issued by the root,
 //! and issued again in its last [`RENEWED_WITHIN`] days --
-//! and the backup's SSH keys (Q-454): each backup endpoint's host key, the
+//! the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
-//! with.
+//! with -- and the project's SSH host authority (decision 0268), which
+//! certifies each machine's own host key.
 //!
 //! Each is an entry of the project's vault and a public file beside the
 //! project's keys: the root's certificate, which a device is given to
@@ -38,6 +39,18 @@ use crate::reading::Place;
 /// device is given to trust.
 pub(crate) const CA_ROOT_FILE: &str = "ca-root.crt";
 
+/// Where the SSH host authority's public half goes beside the project's
+/// other keys: what every machine and every administrator's client trusts
+/// with `@cert-authority` (decision 0268).
+pub(crate) const SSH_HOST_AUTHORITY_FILE: &str = "ssh-host-authority.pub";
+
+/// Where the public half of the SSH host authority a rotation replaced is
+/// kept beside the project's keys while the rotation's transition lasts:
+/// trusted beside the authority, by every machine built and every client
+/// `atomos ssh trust` writes for, until `atomos ssh retire` ends it
+/// (decision 0268).
+pub(crate) const SSH_HOST_AUTHORITY_PREVIOUS_FILE: &str = "ssh-host-authority.previous.pub";
+
 /// What a key the project derives is, and so how it is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Form {
@@ -58,6 +71,9 @@ enum Form {
     /// clients' intermediate, and its key: the one it ships its journal
     /// with.
     Client,
+    /// The project's SSH host authority (decision 0268): an Ed25519 key that
+    /// certifies the machines' host keys, and never leaves the vault.
+    SshHostAuthority,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -163,6 +179,18 @@ impl Key {
         }
     }
 
+    /// The project's SSH host authority (decision 0268).
+    fn ssh_host_authority() -> Self {
+        Self {
+            entry: atomos_vault::ssh::ENTRY.to_owned(),
+            file: SSH_HOST_AUTHORITY_FILE.to_owned(),
+            by: atomos_vault::ssh::ENTRY.to_owned(),
+            what: "the project's SSH host authority, which certifies its machines' host keys"
+                .to_owned(),
+            form: Form::SshHostAuthority,
+        }
+    }
+
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
         self.form == Form::Root
@@ -217,6 +245,10 @@ impl Key {
                     SecretBox::new(Box::new(private.expose_secret().as_bytes().to_vec())),
                     public,
                 ))
+            }
+            Form::SshHostAuthority => {
+                let authority = atomos_vault::ssh::HostAuthority::made()?;
+                Ok((authority.entry()?, format!("{}\n", authority.public()?)))
             }
             Form::Client => {
                 let root = vault
@@ -280,6 +312,13 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     // 0128).
     if let Some(pair) = &config.pair {
         out.push(Key::pair_authority(&pair.name));
+    }
+    // The project's SSH host authority, which certifies the host key of a
+    // machine SSH answers on (decision 0268) -- where the project names one
+    // a certificate is for: a project of classes alone and no domain trusts
+    // no authority, and so needs none.
+    if config.ssh.is_some() && !config.ssh_hosts.patterns.is_empty() {
+        out.push(Key::ssh_host_authority());
     }
     // The key its receiver answers with, where versions are pushed to it
     // and its vault carries it (decision 0098).
@@ -987,6 +1026,27 @@ mod tests {
             .expect("the desk");
         // The root alone, which it trusts the receiver by.
         assert_eq!(entries(needed(desk)), ["ca_root"]);
+    }
+
+    #[test]
+    fn the_ssh_host_authority_is_needed_only_where_the_project_names_a_machine_it_certifies() {
+        let lan = "networks:\n  - name: lan\n    internet: none\n";
+        let ssh = "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
+                   reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
+                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n";
+        // A single machine of a project without a domain: named itself.
+        let one = atomos_config::recommended::on(lan, ssh)
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        assert_eq!(entries(needed(&one)), ["ssh_host_authority"]);
+        // A class of a project without a domain: no name to trust an
+        // authority for, and so no authority.
+        let every = atomos_config::recommended::every(
+            &format!("{lan}name: office\nmachines:\n  - name: desk\n    instances: many\n"),
+            &[ssh],
+        )
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        assert!(every[0].ssh.is_some() && every[0].ssh_hosts.patterns.is_empty());
+        assert_eq!(entries(needed(&every[0])), Vec::<String>::new());
     }
 
     #[test]

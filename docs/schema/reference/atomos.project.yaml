@@ -380,6 +380,29 @@ acknowledge:
   - warning: location-on-google-maps-only
     because: the desks show positions in Google Maps alone, under the project's agreement
 
+# Each single machine's SSH host key, which the project's SSH host
+# authority certifies at every build of the machine, for its names (decision
+# 0268). Default: none -- no machine is certified, and every client that
+# trusts the project's authority refuses its key: the project's machines,
+# and each administrator's computer `atomos ssh trust` wrote for; a client
+# without the authority asks about it, as OpenSSH's default does. Written by
+# `atomos ssh admit <machine> --key <key> --fingerprint <SHA256:...>`, the
+# fingerprint read on the machine's console:
+#
+# host_keys.machine   a single machine of the project, or a pair's member,
+#                     never a class
+# host_keys.key       its Ed25519 public key, as OpenSSH writes it; each once
+host_keys:
+  - machine: gateway
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp
+
+# The SSH host keys the project revoked: every machine's SSH client and
+# every administrator's `known_hosts` that `atomos ssh trust` writes refuses
+# each, certificate or not. Default: none. Written by `atomos ssh revoke
+# <machine>`, which moves the machine's key here from `host_keys`.
+revoked_host_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0
+
 # The project's administrators, each with a key of their own (decision
 # 0057), and its one recovery key (Q-384). Default: none. Written by
 # `atomos admin` and never by hand -- here by make-administrators.sh -- and

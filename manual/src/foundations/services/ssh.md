@@ -167,10 +167,25 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   machine's state and refuses any command, as
   [Administrators and their rights](../../concepts/administrators-and-rights.md)
   explains.
-- The project's own SSH certificate authority is decided and planned:
-  short-lived certificates for administrators and hosts in place of keys on
-  accounts, and `mlkem768x25519-sha256` alone as the key exchange, so that
-  clients older than OpenSSH 9.9 cannot connect.
+- Every machine's host key is certified by the project's own SSH host
+  authority, whose key lies in the project's vault and never on a machine:
+  an administrator vouches for a machine's key once, by its fingerprint on
+  the machine's console (`atomos ssh admit`), and every build an owner runs
+  certifies it for a year for the machine's names -- below the project's
+  domain, where it has one. `atomos ssh trust` has an administrator's client
+  take every machine of the project by its certificate, and refuse, never
+  ask about, a key of the project's names the authority did not certify --
+  a `@cert-authority` line in `known_hosts`, and a file of settings it
+  includes first in `~/.ssh/config`. A revoked key is in every image's key
+  revocation list, and refused on the administrators' computers too. A
+  certificate is issued again in its last two months; an automatic update,
+  which cannot open the vault, ships the one the machine has and says how
+  long it holds. A rotation of the authority trusts the old one beside the
+  new until every machine is built again and `atomos ssh retire` ends it.
+- Short-lived user certificates for administrators in place of keys on
+  accounts are decided and planned, and so is `mlkem768x25519-sha256` alone
+  as the key exchange, so that clients older than OpenSSH 9.9 cannot
+  connect.
 
 ## Specifications
 
@@ -188,6 +203,8 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   Securely Publish Secure Shell (SSH) Key Fingerprints*
 - [OpenSSH's PROTOCOL.certkeys](https://cvsweb.openbsd.org/src/usr.bin/ssh/PROTOCOL.certkeys?rev=HEAD),
   the format of its certificates
+- [OpenSSH's PROTOCOL.krl](https://cvsweb.openbsd.org/src/usr.bin/ssh/PROTOCOL.krl?rev=HEAD),
+  the format of its key revocation lists
 - [CVE-2023-48795](https://www.cve.org/CVERecord?id=CVE-2023-48795), the
   Terrapin attack on the start of the encrypted channel
 

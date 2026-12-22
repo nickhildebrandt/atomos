@@ -12,9 +12,10 @@ use std::path::Path;
 use atomos_testkit::qemu::workspace;
 
 use crate::{
-    Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project, described,
-    enrolled_firmware, every_claim_it_makes_about_itself, host_keys_at, it_handed_over, machine,
-    on_the_esp, plain, reported, signing_keys, started_from, tail, with_ssh_forwarded,
+    Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project,
+    claim_held, described, enrolled_firmware, every_claim_it_makes_about_itself, host_keys_at,
+    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
+    with_ssh_forwarded,
 };
 
 #[test]
@@ -301,21 +302,6 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String)
             .count()
     );
     (said, keys[0].clone())
-}
-
-/// Whether the claim `claim` held on the boot that `said` it, failing a
-/// boot that answered it not at all.
-fn claim_held(said: &str, claim: &str) -> bool {
-    reported(said)
-        .iter()
-        .find(|line| {
-            line.starts_with(&format!("TESTD ok {claim} "))
-                || line.starts_with(&format!("TESTD failed {claim} "))
-        })
-        .map_or_else(
-            || panic!("{claim} was not answered:\n{}", tail(said)),
-            |line| line.starts_with("TESTD ok "),
-        )
 }
 
 /// That the boot of `name` which `said` it holds its host key sealed to

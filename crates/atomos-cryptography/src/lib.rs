@@ -11,7 +11,8 @@
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], the keys
 //! journald seals its journal with ([`fsprg`]), CHAP's response a PPPoE
-//! line's concentrator dictates ([`chap`]), a [`tls`]
+//! line's concentrator dictates ([`chap`]), the key that signs SSH's
+//! certificates ([`ssh`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -44,6 +45,7 @@ pub mod policy;
 pub mod random;
 pub mod seal;
 pub mod secret;
+pub mod ssh;
 pub mod tls;
 
 /// What OpenSSL said when it refused, as its words: the one form an error

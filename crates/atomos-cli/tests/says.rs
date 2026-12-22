@@ -524,6 +524,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "journal",
                         "brake",
                         "installer",
+                        "ssh",
                     ]
                     .contains(&words[0])
                     {
@@ -572,6 +573,22 @@ const UNATTENDED: &[&[&str]] = &[
     &["vault", "check", "gw.atomos.yaml"],
     &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
     &["vault", "rotate", "gw.atomos.yaml", "vpn"],
+    // Each ends at the configuration, a machine of no project: a host key
+    // is recorded, revoked and trusted for a project, and an authority
+    // retired.
+    &[
+        "ssh",
+        "admit",
+        "gw.atomos.yaml",
+        "gw",
+        "--key",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp",
+        "--fingerprint",
+        "SHA256:x",
+    ],
+    &["ssh", "revoke", "gw.atomos.yaml", "gw"],
+    &["ssh", "trust", "gw.atomos.yaml"],
+    &["ssh", "retire", "gw.atomos.yaml"],
     &["completions", "bash"],
     &["settings", "check", "machine.yaml"],
     // Ends at the configuration, a machine of no project, before any

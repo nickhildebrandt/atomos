@@ -343,6 +343,36 @@ vault's back is never signed, nor re-encrypted to. `remove` encrypts anew
 to the vault's own recipients, the one leaving aside, the recovery key
 among them.
 
+## `atomos ssh <verb> [config] [machine]`
+
+The project's SSH host certificates ([decision 0268](decisions/0268-ssh-host-certificates-from-the-project-s-vault.md),
+[the module](modules/ssh.md#the-host-certificate)): each machine's host key,
+made on the machine, recorded once in the project's file, certified at every
+build of the machine by the project's SSH host authority -- a key the build
+makes in the vault and never puts on a machine -- and trusted by every
+client with one `@cert-authority` line.
+
+| Verb | |
+| --- | --- |
+| `admit <machine> --key <key> --fingerprint <SHA256:...>` | Record the machine's host key under `host_keys` in the project's file, in place of one recorded before, which it revokes: the key as `ssh-ed25519 <base64>` -- the two words after the host on `ssh-keyscan -t ed25519`'s line -- or a file holding it, and its fingerprint as the machine's own console says it (`ssh-keygen -lf /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`), which vouches for it. Refused for a fingerprint that is not the key's, a key that is not Ed25519, a key the project revoked, and a machine that is none of the project's single machines or pair members -- a class's devices share one image, which no certificate of one device's key belongs in. The next build of the machine certifies it |
+| `revoke <machine>` | Move the machine's recorded key from `host_keys` to `revoked_host_keys`: every machine built after holds every host key to the revocation list its image carries, and every computer `trust` writes refuses it. Never admitted again; the machine's next key is |
+| `trust` | Have this computer's OpenSSH client take the project's machines by their certificates alone, in `~/.ssh` or the directory `--ssh-directory` names: into its `known_hosts`, `@cert-authority` for the project's names -- every name below its domain, or each single machine's and pair member's name where it has none -- with the authority's public half (and, through a rotation's transition, the one it replaced), and `@revoked *` for each key revoked, each marked `atomos:<project>`, the lines marked so before taken out; `atomos-<project>.revoked`, the keys revoked; `atomos-<project>.conf`, a `Host` block of the project's names with `StrictHostKeyChecking yes` and `RevokedHostKeys` naming that list -- an uncertified key of a project's machine refused, never asked about; and, first in its `config`, `Include` of that file under a `# atomos:<project>` line, so that nothing after it weakens it. Nothing else of either file is touched. Warns (`ssh-host-names-shared`) where another project trusted there names a machine alike. Refused before a build made the authority, and for a project of classes alone without a domain, which names no machine a certificate is for. Run it again after `revoke`, after an `admit` that replaced a key, and after a rotation of the authority or `retire` |
+| `retire` | End the transition a rotation of the authority began: the one it replaced trusted no longer, by the next build of each machine and by `trust`. Refused while a machine whose keys are kept beside the project carries a certificate of it -- build it first -- and where no rotation is in its transition |
+
+The build certifies: where SSH answers on a single machine whose key the
+project records, it opens the authority from the vault -- asking for the
+administrator's passphrase once, as for a key it makes -- and issues a
+certificate for the machine's names, for 365 days, kept as
+`atomos.project.keys/<machine>/ssh-host-certificate.pub`, and the image
+carries it. A certificate that still holds -- the key, the names and the
+authority the same, more than 60 days left -- is used again, and the vault
+not opened for it. A build where no administrator's key is
+(`ATOMOS_ADMIN_KEY`, `~/.ssh/id_atomos`) -- an automatic update -- never
+opens the vault: it ships the certificate kept and says, as
+[`ssh-host-certificate-ending`](warnings/ssh-host-certificate-ending.md),
+how long it holds once it is within 60 days of its end, or that the image
+carries none; `validate` says the same of the certificate kept.
+
 ## `atomos validate [config]`
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
@@ -744,7 +774,7 @@ by name and fingerprint first and writes nothing until they are vouched for
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
 | `check` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
-| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build |
+| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build. The SSH host authority, `ssh_host_authority`, is rotated through a transition: its old public half is kept as `ssh-host-authority.previous.pub` and trusted beside the new one by every machine built and every client `atomos ssh trust` writes for, until `atomos ssh retire`; with `--at-once` -- where its key left with somebody -- it is trusted no longer from the next build on. Either way the summary names `atomos ssh trust` |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal

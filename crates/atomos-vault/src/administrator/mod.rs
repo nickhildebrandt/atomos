@@ -30,13 +30,12 @@
 pub mod admission;
 mod commit;
 mod day;
-mod key;
+pub(crate) mod key;
 pub(crate) mod recipient;
 mod recovery;
 pub mod rights;
 mod schemed;
 mod signature;
-mod wire;
 
 pub use commit::Commit;
 pub use day::Day;

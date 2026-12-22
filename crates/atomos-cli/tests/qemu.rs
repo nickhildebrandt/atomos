@@ -43,6 +43,11 @@ mod installed;
 #[path = "qemu/sealed.rs"]
 mod sealed;
 
+// The project's SSH host certificates: a machine taken by its certificate,
+// re-keyed too, and refused foreign or revoked (decision 0268).
+#[path = "qemu/certified.rs"]
+mod certified;
+
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
@@ -68,7 +73,7 @@ use acceptance::atomos_test::{
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
-    NOT_BUILT_YET, beside_its_own, every_claim_it_makes_about_itself, it_handed_over,
+    NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, it_handed_over,
     nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{

@@ -34,10 +34,10 @@ zeroize = { workspace = true }
 # refused as busy (§5d rule 36); the journals journald sealed for the tests,
 # and journalctl's answers read as the oracle of the journal's verifier.
 atomos-testkit = { workspace = true }
-# Property tests over the file format (§7: every parser boundary). The vault
-# has no afl target: a file whose header parses goes on to derive a key with a
-# gigabyte of memory, which no fuzzer can do millions of times an hour, and the
-# reader is the crate's own rather than an export to reach from outside.
+# Property tests over the file format (§7: every parser boundary). A vault
+# file's afl targets stop before the key derivation: a file whose header
+# parses goes on to derive a key with a gigabyte of memory, which no fuzzer
+# can do millions of times an hour.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

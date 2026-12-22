@@ -274,6 +274,19 @@ entries! {
     /// nothing.
     RECOVERY_KEY_USED = "recovery-key-used", Security, Operational, Configuration, None,
         "The recovery key was used, and no other administrator has confirmed it";
+    /// A machine's SSH host certificate ends within
+    /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
+    /// owner's key opens the vault for ships none (Q-485, decision 0268):
+    /// no build an owner's key opens the vault for has issued it again, and
+    /// the day it ends, every client that trusts the project's authority
+    /// refuses the machine.
+    SSH_HOST_CERTIFICATE_ENDING = "ssh-host-certificate-ending", Security, Operational, Configuration, None,
+        "A machine's SSH host certificate ends within two months, or it ships none";
+    /// Two projects this computer trusts the SSH host authorities of name a
+    /// machine alike, neither under a domain (decision 0268): either's
+    /// authority vouches for the other's machine of that name.
+    SSH_HOST_NAMES_SHARED = "ssh-host-names-shared", Security, Operational, Operation, None,
+        "Two projects this computer trusts name a machine alike";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held, Configuration, None,
         "Root may log in over SSH, by key";

@@ -256,6 +256,9 @@ atomos-varlink = { path = "../crates/atomos-varlink" }
 # settings and the offset it keeps (`read_location_call`,
 # `read_location_answer`, `read_location_settings`, `read_location_offset`).
 atomos-location = { path = "../crates/atomos-location" }
+# The vault's readers: its files, the administrators' keys and signatures,
+# the recovery key, and a machine's SSH host certificate and host key
+# (`read_vault`, `read_project_vault`, `read_ssh_host_certificate`, ...).
 atomos-vault = { path = "../crates/atomos-vault" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
@@ -1050,3 +1053,7 @@ path = "targets/read_polkit_helper.rs"
 [[bin]]
 name = "check_polkit_request"
 path = "targets/check_polkit_request.rs"
+
+[[bin]]
+name = "read_ssh_host_certificate"
+path = "targets/read_ssh_host_certificate.rs"
