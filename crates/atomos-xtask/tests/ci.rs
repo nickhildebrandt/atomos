@@ -68,7 +68,10 @@ for name, variable in (("system", "DBUS_SYSTEM_BUS_ADDRESS"), ("session", "DBUS_
         bus.connect(address.removeprefix("unix:path="))
         print(name + " bus: reached at " + address)
     except OSError as error:
-        print(name + " bus: refused at " + address + ": " + error.strerror)' ;;
+        print(name + " bus: refused at " + address + ": " + error.strerror)'
+    # And the journal's stream, which a program of atomos's under test would
+    # upgrade to journald's socket.
+    echo "journal stream: [${JOURNAL_STREAM-unset}]" ;;
 esac
 case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
     # Times of its own kept as ci/legacy.sh keeps an acceptance test's,
@@ -640,7 +643,7 @@ fn row(tier: &str, result: &str, name: &str) -> (String, String, String) {
 }
 
 #[test]
-fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
+fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     let fixture = Fixture::new(TOOLS);
     // The machine's system bus and the person's session bus, each stood in
     // for by a socket that listens, and named to the driver as a desktop's
@@ -659,6 +662,9 @@ fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", &system_address),
             ("DBUS_SESSION_BUS_ADDRESS", &session_address),
+            // A stream the shell's standard error would be, were it the
+            // journal's.
+            ("JOURNAL_STREAM", "8:1234"),
             ("ATOMOS_FIXTURE_BUS", "clippy"),
         ],
     );
@@ -681,6 +687,14 @@ fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
             "{bus}"
         );
     }
+    // No stream is the journal's for what the job runs (decision 0256).
+    assert!(
+        all.contains(&format!(
+            "journal stream: [{}]",
+            atomos_ci::task::NO_JOURNAL_STREAM
+        )),
+        "{all}"
+    );
 }
 
 #[test]

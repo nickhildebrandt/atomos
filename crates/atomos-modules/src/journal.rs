@@ -74,6 +74,12 @@ const CONFIGURATION: &str = "/etc/systemd/journald.conf.d/atomos.conf";
 /// `/usr/lib/systemd/journald.conf.d/syslog.conf`: the same name, in `/etc`.
 const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 
+/// Where `journalctl -x` finds atomos's messages explained: the catalogue
+/// of `atomos-journal`, as systemd's message catalogue (decision 0256), which
+/// `systemd-journal-catalog-update.service` compiles at the first boot of
+/// each image.
+const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
+
 /// The input saying how many days an entry is kept.
 const KEEP: &str = "keep";
 
@@ -144,6 +150,7 @@ impl Module for Journal {
             .reads_nothing()
             .writes(Place::path(NOT_TO_SYSLOG))
             .writes(Place::path(CONFIGURATION))
+            .writes(Place::path(CATALOGUE))
             .with(KEEP, days.to_string())
             .with(POOL, pool.clone().unwrap_or_default())
             .with(KEEPER, keeper.to_owned());
@@ -182,6 +189,15 @@ impl Module for Journal {
                            ForwardToSyslog=no\n"
                     .to_owned(),
                 because: "an atomos machine has no syslog daemon".to_owned(),
+            },
+        )?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: CATALOGUE.to_owned(),
+                contents: atomos_journal::message::catalogue(),
+                because: "what atomos's messages mean and what to do about them, for journalctl -x"
+                    .to_owned(),
             },
         )?;
         let mut contents = String::from("[Journal]\n");
