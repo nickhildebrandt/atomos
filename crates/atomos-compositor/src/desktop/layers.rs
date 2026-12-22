@@ -91,6 +91,7 @@ impl Desktop {
                 at: place.location,
                 clip: None,
                 into: None,
+                opacity: 1.0,
             });
             self.place_popups_of(root, &mut placed);
         }

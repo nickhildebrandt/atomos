@@ -13,7 +13,7 @@ mod common;
 use std::path::PathBuf;
 
 use atomos_compositor::desktop::{
-    MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap, WindowNumber,
+    Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap, WindowNumber,
 };
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
@@ -672,8 +672,13 @@ fn requests_for_a_window_gone_or_unknown_and_for_what_is_change_nothing() {
     let (id, number) = (server_id(&world, &gone), held(&world, &gone).number);
     destroy(&mut world, &gone);
     let kept_id = server_id(&world, &kept);
+    // A window never shown is not activated either.
+    let unshown = world.window();
+    let unshown_id = server_id(&world, &unshown);
     let desktop = world.session.desktop_mut();
     desktop.take_shell_changes();
+    desktop.activate(&id);
+    desktop.activate(&unshown_id);
     assert!(!desktop.set_mode(&id, Mode::Maximised));
     assert!(!desktop.set_fullscreen(&id, true));
     desktop.minimise(&id);
@@ -1400,7 +1405,12 @@ fn the_switcher_is_told_its_entries_again_when_a_window_goes() {
     world.key(KEY_TAB, false);
     world.key(KEY_TAB, true);
     world.key(KEY_TAB, false);
-    // Most recent first: third, second, first; the first chosen.
+    // Most recent first: third, second, first; the first chosen. The shell
+    // is told once the popup shows.
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's popup",
+    );
     world.session.desktop_mut().take_shell_changes();
     destroy(&mut world, &second);
     let changes = world.session.desktop_mut().take_shell_changes();
@@ -1440,4 +1450,506 @@ fn a_window_minimised_while_it_is_dragged_is_let_go_untiled() {
             .skip(before)
             .all(|(width, height, _)| (*width, *height) != (160, 240))
     );
+}
+
+/// The kernel's number of the Return key.
+const KEY_ENTER: u32 = 28;
+
+/// Drives the session as its own loop does with no client and no input to
+/// wake it -- sleeping until each deadline it names, then doing only the
+/// work due -- until the overview's progress is `end`, or two seconds
+/// passed; answers each frame's progress, its time and whether the window
+/// of `pointed` was highlighted at it, in order. A session that names no
+/// deadline while the passage still moves would sleep for ever: that ends
+/// the drive at once.
+fn passage_alone(
+    world: &mut World,
+    end: f64,
+    pointed: Option<&wayland_server::backend::ObjectId>,
+) -> Vec<Frame> {
+    use atomos_compositor::time::now_us;
+    let start = std::time::Instant::now();
+    let mut drawn = Vec::new();
+    let mut last = world.session.desktop().overview_progress();
+    while start.elapsed() < std::time::Duration::from_secs(2) {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        let progress = desktop.overview_progress();
+        let highlighted = pointed.is_some() && desktop.overview_highlighted() == pointed;
+        #[expect(clippy::float_cmp, reason = "a frame drew the same value, or another")]
+        if progress != last
+            || drawn
+                .last()
+                .is_some_and(|frame: &Frame| frame.lit != highlighted)
+        {
+            drawn.push(Frame {
+                progress,
+                at_us: desktop.frame_time_us(),
+                lit: highlighted,
+            });
+            last = progress;
+        }
+        #[expect(clippy::float_cmp, reason = "the passage ends exactly at its end")]
+        if progress == end && (pointed.is_none() || highlighted) {
+            break;
+        }
+    }
+    drawn
+}
+
+/// A frame [`passage_alone`] saw drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Frame {
+    /// How far the overview was open.
+    progress: f64,
+    /// Its predicted presentation, in microseconds of `CLOCK_MONOTONIC`.
+    at_us: i64,
+    /// Whether the window pointed at was highlighted.
+    lit: bool,
+}
+
+/// The progress of each frame of `drawn`.
+fn progress(drawn: &[Frame]) -> Vec<f64> {
+    drawn.iter().map(|frame| frame.progress).collect()
+}
+
+/// The Super key pressed and let go alone, handed to the session as its
+/// devices hand it on and nothing else done -- no client's event read, no
+/// frame drawn; answers when it was let go, in microseconds of
+/// `CLOCK_MONOTONIC`.
+fn super_alone(world: &mut World) -> i64 {
+    use atomos_compositor::input::Event;
+    use atomos_compositor::time::now_us;
+    for pressed in [true, false] {
+        let time_us = now_us().expect("the clock");
+        world.session.input(
+            Event::Key {
+                time_us,
+                code: KEY_LEFTMETA,
+                pressed,
+            },
+            time_us,
+        );
+    }
+    now_us().expect("the clock")
+}
+
+/// The refresh interval of the tests' output at 60 Hz, in microseconds.
+const REFRESH_US: i64 = 16_667;
+
+#[test]
+fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session() {
+    // Before, the passage drew its first frame and stopped until a client
+    // or the pointer woke the loop: Super showed nothing, then the
+    // overview at once (the owner, on the laptop, 2026-12-22).
+    let (mut world, _seat) = with_seat();
+    let _window = world.shown(100, 80, RED);
+    settled(&mut world);
+    let let_go_us = super_alone(&mut world);
+    let frames = passage_alone(&mut world, 1.0, None);
+    let opening = progress(&frames);
+    println!("the overview opening, each frame's progress: {opening:?}");
+    // Its first frame is presented within two refreshes of the key let go
+    // -- the next vertical blank, and the one after where the key came
+    // late in a refresh -- with a third for a loaded test machine; a
+    // frame clock left idle, or a frame waiting for anything else, misses
+    // it, though the passage counts from that frame on whenever it comes.
+    let first = frames.first().expect("a frame drawn");
+    let latency_us = first.at_us - let_go_us;
+    println!("the overview's first frame, from Super let go: {latency_us} us");
+    assert!(
+        (0..=3 * REFRESH_US).contains(&latency_us),
+        "{latency_us} us"
+    );
+    assert_eq!(opening.last().copied(), Some(1.0), "{opening:?}");
+    // Its first frame already moves, by a refresh of the passage; every
+    // frame after moves on; a 200 ms passage at 60 Hz is about twelve
+    // frames, of which a loaded test machine may drop some, never most.
+    assert!(opening[0] > 0.0 && opening[0] < 0.3, "{opening:?}");
+    assert!(
+        opening.windows(2).all(|pair| pair[0] < pair[1]),
+        "{opening:?}"
+    );
+    assert!(opening.len() >= 7, "{opening:?}");
+    assert!(!world.session.desktop().is_animating());
+    // Left, it runs back to its end on its own as well.
+    super_alone(&mut world);
+    let leaving = progress(&passage_alone(&mut world, 0.0, None));
+    println!("the overview leaving, each frame's progress: {leaving:?}");
+    assert_eq!(leaving.last().copied(), Some(0.0), "{leaving:?}");
+    assert!(
+        leaving.windows(2).all(|pair| pair[0] > pair[1]),
+        "{leaving:?}"
+    );
+    assert!(leaving.len() >= 7, "{leaving:?}");
+}
+
+#[test]
+fn super_pressed_mid_way_turns_the_passage_back_from_where_it_shows() {
+    let (mut world, _seat) = with_seat();
+    let _window = world.shown(100, 80, RED);
+    settled(&mut world);
+    chord(&mut world, &[KEY_LEFTMETA]);
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.3,
+        "the overview a third open",
+    );
+    let shown = world.session.desktop().overview_progress();
+    // Super alone, with no frame drawn between: the one before showed
+    // `shown`.
+    super_alone(&mut world);
+    assert!(!world.session.desktop().is_overview_shown());
+    // Until the next frame, the value shown stays; then it goes back from
+    // there, never jumping to the far end.
+    #[expect(clippy::float_cmp, reason = "the very value the last frame showed")]
+    let held = world.session.desktop().overview_progress() == shown;
+    assert!(held);
+    let leaving = progress(&passage_alone(&mut world, 0.0, None));
+    assert!(
+        leaving[0] < shown && leaving[0] > shown - 0.3,
+        "{shown} {leaving:?}"
+    );
+    assert!(
+        leaving.windows(2).all(|pair| pair[0] > pair[1]),
+        "{leaving:?}"
+    );
+}
+
+/// The slot the overview gives `window`, once it is open.
+fn slot(world: &World, window: &Window) -> Rectangle<Logical> {
+    let id = server_id(world, window);
+    world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("the window's slot")
+}
+
+#[test]
+fn the_window_under_the_pointer_lifts_with_its_close_button_which_closes_it() {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(120, 90, GREEN);
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    // The pointer never moved: nothing is highlighted.
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    let place = slot(&world, &first);
+    let (x, y) = centre(place);
+    world.point(x, y);
+    let first_id = server_id(&world, &first);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    assert!(world.session.desktop().is_animating(), "it lifts");
+    settled(&mut world);
+    golden(&mut world, "overview-highlighted");
+    // On its corner, the close button: the highlight stays, the button
+    // lights up.
+    let corner = (
+        f64::from(place.location.x + place.size.width) + 3.0,
+        f64::from(place.location.y) - 3.0,
+    );
+    world.point(corner.0, corner.1);
+    assert!(world.session.desktop().is_on_close_button());
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    let asked = world.told.closed;
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.until(|told| told.closed > asked, "the window asked to close");
+    // The overview stays, as gnome-shell's does.
+    assert!(world.session.desktop().is_overview_shown());
+    // To the other window: the highlight moves, the first settles back.
+    let (x, y) = centre(slot(&world, &second));
+    world.point(x, y);
+    let second_id = server_id(&world, &second);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&second_id)
+    );
+    assert!(!world.session.desktop().is_on_close_button());
+    // Off every window, the highlight goes with the pointer, and the
+    // second settles back.
+    world.point(1.0, 1.0);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    assert!(world.session.desktop().is_animating());
+    // Left with a window highlighted, it settles as the windows go back.
+    world.point(x, y);
+    chord(&mut world, &[KEY_ESC]);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    overview_settled(&mut world, false);
+}
+
+#[test]
+fn the_arrows_and_tab_move_the_highlight_and_return_chooses_the_window() {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(120, 90, GREEN);
+    let (first_id, second_id) = (server_id(&world, &first), server_id(&world, &second));
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    let left_first = slot(&world, &first).location.x < slot(&world, &second).location.x;
+    let (left, right) = if left_first {
+        (first_id.clone(), second_id.clone())
+    } else {
+        (second_id.clone(), first_id.clone())
+    };
+    // The first key highlights the window with the focus: the second,
+    // shown last.
+    chord(&mut world, &[KEY_RIGHT]);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&second_id)
+    );
+    chord(&mut world, &[KEY_LEFT]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&left));
+    // Nothing further left: it stays.
+    chord(&mut world, &[KEY_LEFT]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&left));
+    chord(&mut world, &[KEY_RIGHT]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&right));
+    // Tab goes round in reading order; Shift+Tab back.
+    chord(&mut world, &[KEY_TAB]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&left));
+    chord(&mut world, &[KEY_LEFTSHIFT, KEY_TAB]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&right));
+    // Up and down have nothing to go to in one row.
+    chord(&mut world, &[KEY_UP]);
+    chord(&mut world, &[KEY_DOWN]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&right));
+    // The pointer moving over no window leaves the keyboard's highlight.
+    world.point(1.0, 1.0);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&right));
+    // Return chooses it: activated, and the overview left.
+    chord(&mut world, &[KEY_LEFTSHIFT, KEY_TAB]);
+    chord(&mut world, &[KEY_ENTER]);
+    assert!(!world.session.desktop().is_overview_shown());
+    let expected = {
+        use wayland_client::Proxy as _;
+        if left == first_id {
+            first.surface.id().protocol_id()
+        } else {
+            second.surface.id().protocol_id()
+        }
+    };
+    assert_eq!(active(&world), Some(expected));
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+}
+
+/// The centre of `rect`.
+fn centre(rect: Rectangle<Logical>) -> (f64, f64) {
+    (
+        f64::from(rect.location.x) + f64::from(rect.size.width) / 2.0,
+        f64::from(rect.location.y) + f64::from(rect.size.height) / 2.0,
+    )
+}
+
+#[test]
+fn with_no_window_the_overview_s_keys_highlight_and_choose_nothing() {
+    let (mut world, _seat) = with_seat();
+    // Hidden, the overview moves no highlight.
+    world
+        .session
+        .desktop_mut()
+        .overview_navigate(Direction::Next);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    chord(&mut world, &[KEY_RIGHT]);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    // Return with nothing highlighted leaves the overview where it is.
+    chord(&mut world, &[KEY_ENTER]);
+    assert!(world.session.desktop().is_overview_shown());
+    chord(&mut world, &[KEY_ESC]);
+    assert!(!world.session.desktop().is_overview_shown());
+}
+
+#[test]
+fn the_highlight_waits_for_the_overview_to_rest_and_goes_with_its_window() {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(120, 90, GREEN);
+    let (first_id, second_id) = (server_id(&world, &first), server_id(&world, &second));
+    // The slot the first window will have, found once; the pointer put
+    // there with the overview left, so that it rests where that window
+    // will rest while the overview opens again.
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    let (x, y) = centre(slot(&world, &first));
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, false);
+    world.point(x, y);
+    settled(&mut world);
+    // The arrows move nothing while the windows move to their slots, and
+    // the window under the pointer is highlighted only once they rest.
+    chord(&mut world, &[KEY_LEFTMETA]);
+    assert!(world.session.desktop().overview_progress() < 1.0);
+    world
+        .session
+        .desktop_mut()
+        .overview_navigate(Direction::Right);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    let drawn = passage_alone(&mut world, 1.0, Some(&first_id));
+    println!("the overview opening under the pointer: {drawn:?}");
+    let (last, earlier) = drawn.split_last().expect("frames drawn");
+    assert_eq!((last.progress, last.lit), (1.0, true), "{drawn:?}");
+    assert!(earlier.iter().all(|frame| !frame.lit), "{drawn:?}");
+    assert!(earlier.len() >= 2, "{drawn:?}");
+    // Moved within it, the highlight stays as it is, nothing to draw anew.
+    settled(&mut world);
+    world.point(x + 1.0, y + 1.0);
+    assert!(!world.session.desktop().is_animating());
+    // The keyboard moves it to the second; the pointer moving within the
+    // first leaves it there.
+    chord(&mut world, &[KEY_TAB]);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&second_id)
+    );
+    world.point(x, y);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&second_id)
+    );
+    // To the second and at once back: the first, still settling, lifts
+    // again from where it is.
+    let (other_x, other_y) = centre(slot(&world, &second));
+    world.point(other_x, other_y);
+    world.point(x, y);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    settled(&mut world);
+    // Its close button is part of it; from there to nowhere, the highlight
+    // goes.
+    let place = slot(&world, &first);
+    world.point(
+        f64::from(place.location.x + place.size.width) + 3.0,
+        f64::from(place.location.y) - 3.0,
+    );
+    assert!(world.session.desktop().is_on_close_button());
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    world.point(1.0, 1.0);
+    assert!(!world.session.desktop().is_on_close_button());
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    // On the first again, the keyboard moves the highlight round to it:
+    // the second gone, the windows laid out anew, it keeps it, and keeps
+    // it as the pointer leaves every window, the keyboard's.
+    world.point(x, y);
+    chord(&mut world, &[KEY_TAB]);
+    chord(&mut world, &[KEY_TAB]);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    destroy(&mut world, &second);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    world.point(1.0, 1.0);
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&first_id)
+    );
+    // Gone, it is highlighted no longer; Return then chooses nothing.
+    destroy(&mut world, &first);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    chord(&mut world, &[KEY_ENTER]);
+    assert!(world.session.desktop().is_overview_shown());
+}
+
+#[test]
+fn with_no_window_focused_the_overview_s_keys_start_from_the_first() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    let (id, number) = (server_id(&world, &window), held(&world, &window).number);
+    // The empty workspace shown, then the window moved there without
+    // following it: no window has the focus.
+    let desktop = world.session.desktop_mut();
+    desktop.switch_workspace(1).expect("a workspace there is");
+    desktop
+        .move_window_to_workspace(number, 1)
+        .expect("a workspace there is");
+    assert_eq!(world.session.desktop().active(), None);
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    chord(&mut world, &[KEY_RIGHT]);
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&id));
+}
+
+/// Drives the session only at the deadlines it names until nothing of
+/// the desktop's moves or waits to be drawn, or 240 frames were drawn;
+/// answers how many frames that took.
+fn frames_until_still(world: &mut World) -> usize {
+    use atomos_compositor::time::now_us;
+    let mut frames = 0;
+    let mut last = world.session.desktop().frame_time_us();
+    while frames < 240
+        && (world.session.desktop().is_animating() || world.session.desktop().is_damaged())
+    {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let at = world.session.desktop().frame_time_us();
+        if at != last {
+            frames += 1;
+            last = at;
+        }
+    }
+    frames
+}
+
+#[test]
+fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    settled(&mut world);
+    // GNOME's enable-animations off: the passage is whole in its first
+    // frame.
+    world.session.desktop_mut().set_reduced_motion(true);
+    super_alone(&mut world);
+    assert_eq!(progress(&passage_alone(&mut world, 1.0, None)), [1.0]);
+    settled(&mut world);
+    // The window under the pointer is lifted whole in one frame.
+    let (x, y) = centre(slot(&world, &window));
+    world.session.input(
+        atomos_compositor::input::Event::Position {
+            time_us: atomos_compositor::time::now_us().expect("the clock"),
+            x,
+            y,
+        },
+        atomos_compositor::time::now_us().expect("the clock"),
+    );
+    assert_eq!(
+        world.session.desktop().overview_highlighted(),
+        Some(&server_id(&world, &window))
+    );
+    assert_eq!(frames_until_still(&mut world), 1);
+    // Motion asked for again, the overview leaves in its 200 ms.
+    world.session.desktop_mut().set_reduced_motion(false);
+    super_alone(&mut world);
+    assert!(progress(&passage_alone(&mut world, 0.0, None)).len() > 5);
 }

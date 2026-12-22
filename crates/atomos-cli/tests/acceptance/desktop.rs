@@ -917,6 +917,207 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
     );
 }
 
+/// The overview's own colour, `#222226`, which covers the output round its
+/// workspace once the overview is wholly open (`atomos_compositor::desktop::BACKDROP`).
+const BACKDROP: [u8; 3] = [0x22, 0x22, 0x26];
+
+/// The accent, `#3584e4`: the outline of the window highlighted in the
+/// overview (`atomos_compositor::desktop::ACCENT`).
+const ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
+
+/// The switcher's list, `#2e2e33`, as the compositor draws its popup.
+const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
+
+/// The longest the overview may take from Super to resting wholly open on
+/// a build VM's software rasteriser, its passage of 200 ms drawn at the
+/// two or three frames that rasteriser manages in that time. It bounds the
+/// time to rest; it does not reproduce the stall the passage had before
+/// block shellpolish (porting record D-34), which the window test
+/// `the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session`
+/// shows: here other clients' commits may wake the compositor as well.
+const OVERVIEW_WITHIN: Duration = Duration::from_secs(5);
+
+/// The screen, taken as often as QEMU answers, from `since` until it shows
+/// what `done` looks for or `within` passed: answers each picture's time
+/// after `since` with the share of it changed from `from`, and whether it
+/// got there.
+fn watched(
+    machine: &Machine,
+    from: &Picture,
+    since: Instant,
+    within: Duration,
+    done: impl Fn(&Picture) -> bool,
+) -> (Vec<(Duration, f64)>, bool) {
+    let mut taken = Vec::new();
+    while since.elapsed() < within {
+        let now = machine
+            .screen()
+            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+        let changed = now.differing(from, 2).unwrap_or(now.pixels.len());
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count of a screen's pixels, far below 2^52"
+        )]
+        let share = changed as f64 / now.pixels.len().max(1) as f64;
+        taken.push((since.elapsed(), share));
+        if done(&now) {
+            return (taken, true);
+        }
+    }
+    (taken, false)
+}
+
+/// Each picture of [`watched`] as its time in milliseconds and the share
+/// of the screen changed, for the test's output: the passage's first
+/// frame, its course and its end as the monitor saw them.
+fn course(taken: &[(Duration, f64)]) -> String {
+    taken
+        .iter()
+        .map(|(at, share)| format!("{}ms:{share:.3}", at.as_millis()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The activities overview and the window switcher as a person meets them,
+/// on the two apps [`two_apps_arranged`] left: Super alone opens the
+/// overview, which comes to rest wholly open with no other input to drive
+/// it (the owner's "nothing happens, then the overview appears", 2026-12-22);
+/// the pointer on a window highlights it with its outline; Escape leaves;
+/// Alt held with Tab shows the switcher's popup, which a moment later is
+/// on the screen, and letting Alt go ends it. Switched back and the
+/// pointer returned, the screen is the one it found.
+///
+/// The monitor's pictures are taken some 40 ms apart and the key's press
+/// is QEMU's `sendkey`, held 100 ms before it is let go, which opens the
+/// overview: the course printed shows when the passage began and ended as
+/// the monitor saw it, not each frame -- frame timing is the window tests'
+/// and M22.31's.
+pub(crate) fn the_overview_and_the_switcher(machine: &Machine) {
+    let desktop = settled(machine, "the two apps");
+    assert!(
+        desktop.share_of(BACKDROP, 2) < 0.01,
+        "the overview is not open yet"
+    );
+    // The apps draw in the accent colour themselves: the outline is what
+    // the highlight adds to it.
+    let accent_before = desktop.share_of(ACCENT, 8);
+    let pressed = Instant::now();
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Wholly open, the overview's own colour covers the output round its
+    // workspace: a fifth of it and more at 1280x800.
+    let (taken, open) = watched(machine, &desktop, pressed, OVERVIEW_WITHIN, |now| {
+        now.share_of(BACKDROP, 2) > 0.15
+    });
+    println!(
+        "the overview, Super pressed to wholly open, each picture: {}",
+        course(&taken)
+    );
+    assert!(
+        open,
+        "the overview did not come to rest open within {OVERVIEW_WITHIN:?}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    let overview = settled(machine, "the overview");
+    assert!(overview.share_of(BACKDROP, 2) > 0.15);
+    // The pointer on the left half of the workspace: on the first window,
+    // which lifts with its outline and its close button.
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (358, 400), SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let highlighted = settled(machine, "the window under the pointer");
+    let (unlit, lit) = (
+        overview.share_of(ACCENT, 8),
+        highlighted.share_of(ACCENT, 8),
+    );
+    println!(
+        "the accent colour: {accent_before:.4} of the desktop, {unlit:.4} of the overview, \
+         {lit:.4} with a window highlighted"
+    );
+    assert!(
+        lit > unlit + 0.001,
+        "no window is highlighted under the pointer: {unlit} of the screen in the accent \
+         colour before, {lit} after"
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let left = settled(machine, "the overview left");
+    assert!(
+        left.share_of(BACKDROP, 2) < 0.01,
+        "the overview was not left"
+    );
+    the_switcher(machine, &left);
+    // The pointer back where [`two_apps_arranged`] left it: the screen is
+    // the one this claim found, for the claims after it.
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let found = settled(machine, "the pointer back");
+    assert_eq!(
+        found.differing(&desktop, 2),
+        Some(0),
+        "the overview and the switcher left the screen other than they found it"
+    );
+}
+
+/// The switcher on the desktop the overview left, `left`: Alt held with
+/// Tab shows its popup a moment later, letting Alt go raises and focuses
+/// the other app, and switched back the screen is `left` to the pixel.
+fn the_switcher(machine: &Machine, left: &Picture) {
+    // Alt held, Tab: the popup shows a moment later, and stays while Alt is.
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    machine
+        .press(&["tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let shown = Instant::now();
+    let (taken, popup) = watched(machine, left, shown, OVERVIEW_WITHIN, |now| {
+        now.share_of(SWITCHER_LIST, 2) > 0.01
+    });
+    println!(
+        "the switcher's popup, Tab pressed to shown, each picture: {}",
+        course(&taken)
+    );
+    assert!(
+        popup,
+        "the switcher's popup never showed while Alt was held"
+    );
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let after = settled(machine, "the switch made");
+    assert!(after.share_of(SWITCHER_LIST, 2) < 0.01, "the popup stayed");
+    // The other app chosen: the Clocks raised over the Calculator's corner
+    // and focused. Switched back, the screen is the one before to the
+    // pixel: the Calculator raised and focused again, nothing else moved.
+    let switched = after.differing(left, 2).unwrap_or(usize::MAX);
+    println!("the switch made: {switched} pixels changed");
+    assert!(
+        switched > 1000,
+        "letting Alt go raised and focused no other app: {switched} pixels changed"
+    );
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    machine
+        .press(&["tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let back = settled(machine, "the switch back");
+    assert_eq!(
+        back.differing(left, 2),
+        Some(0),
+        "switched back, the screen is not the one before the switch"
+    );
+}
+
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";

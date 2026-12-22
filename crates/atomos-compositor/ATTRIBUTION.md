@@ -84,12 +84,28 @@ documentation where it is followed.
     and the theme's `data/theme/gnome-shell-sass` -> `desktop::overview`:
     the passage's time and easing, the backdrop, the strip and its
     colours.
+- gnome-shell 48.7 as Debian 13 ships it (block shellpolish), the same
+  licence:
+  - `js/ui/windowPreview.js` and the theme's `.window-close` and
+    `preview-close-symbolic` -> `desktop::overview`, `desktop::chrome`:
+    the window under the pointer lifted by `WINDOW_ACTIVE_SIZE_INC` in
+    `WINDOW_SCALE_TIME`, the close button centred on its top-right corner,
+    its disc, shadow and cross;
+  - `js/ui/altTab.js`, `AppSwitcherPopup` and its `_keyPressHandler`,
+    `_initialSelection` and `_itemRemovedHandler`, and
+    `js/ui/switcherPopup.js` with the theme's `.switcher-list` ->
+    `input::switcher`, `desktop::switcher`: the applications by their
+    windows, the keys, the popup's delay, sizes and colours.
+- Clutter's timelines' running of the frame clock (`clutter-timeline.c`)
+  and `clutter_actor_ease`'s transitions, turned from the value shown ->
+  `desktop::transition`, `session`; their duration and curves are the
+  desktop's one motion (`atomos-motion`, decision 0257), not Clutter's.
 - gsettings-desktop-schemas' `org.gnome.desktop.wm.keybindings` and
   Mutter's `org.gnome.mutter.keybindings` -> `input::bindings`: the keys
   on windows and workspaces.
 
 ## What was left out, for now
 
-Of `clutter-frame-clock.c`: variable refresh, the passive mode, timelines,
+Of `clutter-frame-clock.c`: variable refresh, the passive mode,
 deferred update times, inhibition and the debug and profiler output. The
 porting record names what comes next.

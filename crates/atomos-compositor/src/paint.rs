@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop drawn: the background, then every window's
-//! surfaces bottom to top, the popups, the overview's colours, the place
-//! a dragged window would go and a capture's flash, and the pointer's image
-//! last -- what Mutter's stage paint does, with its cursor drawn by the GPU,
-//! before its effects, shadows and damage tracking
-//! (`docs/desktop/ports/compositor.md`).
+//! surfaces bottom to top, the popups, the overview's colours, outlines and
+//! close buttons, the place a dragged window would go and a capture's
+//! flash, and the pointer's image last -- what Mutter's stage paint does,
+//! with its cursor drawn by the GPU, before its effects, shadows and damage
+//! tracking (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Frame, Rect, Size};
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -45,7 +45,8 @@ pub fn scene(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
                 source,
                 place,
                 shown,
-            } => frame.draw(texture, source, rect(place), 1.0, &[rect(shown)]),
+                alpha,
+            } => frame.draw(texture, source, rect(place), alpha, &[rect(shown)]),
             Drawn::Fill {
                 rect: place,
                 colour,

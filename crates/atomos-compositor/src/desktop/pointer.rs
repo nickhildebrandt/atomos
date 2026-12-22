@@ -594,6 +594,12 @@ impl Desktop {
             return;
         }
         let target = self.target();
+        // In the overview, the window under it is highlighted where nothing
+        // of the shell's is -- once a pointer was used: one never moved
+        // points at nothing a person chose.
+        if self.pointer.used {
+            self.hover_overview(target.is_some(), self.pointer.x, self.pointer.y);
+        }
         let unchanged = match (&self.pointer.focus, &target) {
             (Some((old, ..)), Some((new, ..))) => old == new,
             (None, None) => true,
@@ -882,8 +888,9 @@ impl Desktop {
                     at,
                     clip,
                     into: None,
+                    ..
                 } => Some((root, at, clip)),
-                Placed::Surface { .. } | Placed::Fill { .. } => None,
+                Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
             })
             .find_map(|(root, at, clip)| {
                 let held = clip.is_none_or(|clip| {

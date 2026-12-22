@@ -47,6 +47,7 @@
 //! a socket of their own (`sandbox`).
 
 mod activation;
+mod chrome;
 mod expose;
 mod focus;
 mod input_method;
@@ -58,6 +59,8 @@ mod pointer;
 mod popup;
 mod sandbox;
 mod shell;
+mod switcher;
+mod transition;
 mod window;
 mod workspace;
 
@@ -112,12 +115,13 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
 use crate::time::callback_time;
-use overview::{between, miniature, scaled};
+use overview::{between, close_place, lifted, miniature, scaled};
 use pointer::Pointer;
 
-pub use overview::{ACCENT, ANIMATION_US, BACKDROP};
+pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use popup::Popup;
 pub use shell::{Classify, OutOfRange, ShellChange, ShellSurface, WindowNumber};
+pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub use window::{Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
@@ -285,8 +289,6 @@ pub struct Desktop {
     /// Whether the compositor holds the keyboard itself: while the
     /// switcher chooses, no client has its focus.
     holding: bool,
-    /// The window shown above all others while the switcher chooses it.
-    preview: Option<ObjectId>,
     /// Whether the session is away from the front of its seat: no client
     /// has the keyboard or the pointer.
     away: bool,
@@ -319,6 +321,8 @@ pub struct Desktop {
     /// Each DMA-BUF buffer's texture, by its id, from when it is made
     /// until it is destroyed.
     imported: HashMap<u64, Rc<Texture>>,
+    /// The close button's pictures on the GPU ([`chrome`]).
+    close_button: chrome::CloseButton,
 }
 
 /// Something a frame shows, bottom to top: a surface's tree, or a colour.
@@ -328,17 +332,26 @@ pub(crate) enum Placed {
     /// a popup was configured with, outside which nothing of it shows or
     /// takes input, and, for a window laid out in the overview, the
     /// rectangle its window geometry is drawn scaled into, where it takes
-    /// no input.
+    /// no input; drawn at `opacity`, from 0 to 1, as a fading switcher's
+    /// pictures are.
     Surface {
         root: WlSurface,
         at: Point<Logical>,
         clip: Option<Rectangle<Logical>>,
         into: Option<Rectangle<Logical>>,
+        opacity: f64,
     },
     /// A rectangle of colour, blended over what is beneath.
     Fill {
         rect: Rectangle<Logical>,
         colour: Colour,
+    },
+    /// The close button of a window highlighted in the overview, at
+    /// `opacity`, under the pointer where `hovered`.
+    Close {
+        place: Rectangle<Logical>,
+        hovered: bool,
+        opacity: f64,
     },
 }
 
@@ -356,6 +369,8 @@ pub enum Drawn<'a> {
         place: Rectangle<Logical>,
         /// The part of the output they may show on.
         shown: Rectangle<Logical>,
+        /// How opaque they are drawn, from 0 to 1.
+        alpha: f32,
     },
     /// A rectangle of colour, blended over what is beneath.
     Fill {
@@ -449,7 +464,6 @@ impl Desktop {
             recent: Vec::new(),
             active: None,
             holding: false,
-            preview: None,
             away: false,
             pressed: None,
             pointer: Pointer::new(
@@ -462,6 +476,7 @@ impl Desktop {
             dispatched_us: 0,
             dmabuf: None,
             imported: HashMap::new(),
+            close_button: chrome::CloseButton::default(),
         }
     }
 
@@ -553,11 +568,72 @@ impl Desktop {
         }
     }
 
-    /// Whether a frame is wanted: something changed, or a client waits for
-    /// a frame callback.
+    /// Whether a frame is wanted: something changed, something moves, or a
+    /// client waits for a frame callback.
     #[must_use]
     pub fn wants_frame(&self) -> bool {
         self.damaged || !self.callbacks.is_empty()
+    }
+
+    /// Whether something moves at the frame being drawn, or is to start
+    /// moving with the next: the overview's passage, a window lifting or
+    /// settling, or the switcher's popup fading out. Each frame of it asks for the next, as Clutter's
+    /// timelines keep the frame clock ticking while they run.
+    #[must_use]
+    pub fn is_animating(&self) -> bool {
+        self.management
+            .overview
+            .passage
+            .is_moving(self.management.frame_us)
+            || self.lifts_moving()
+            || self.switcher_fading()
+    }
+
+    /// Sets the time of the frame being drawn: its predicted presentation,
+    /// in microseconds of `CLOCK_MONOTONIC`, `interval_us` after the frame
+    /// before. What was asked to move since the last frame starts a
+    /// refresh before it, so that this frame shows it moving (the module
+    /// `transition`); once the overview's passage comes to rest, what is
+    /// under the pointer is looked for again, to be highlighted.
+    pub fn set_frame_time(&mut self, at_us: i64, interval_us: i64) {
+        let passage_was_moving = self
+            .management
+            .overview
+            .passage
+            .is_moving(self.management.frame_us);
+        self.management.frame_us = at_us;
+        self.management.overview.passage.start(at_us, interval_us);
+        self.start_lifts(at_us, interval_us);
+        self.start_switcher_fade(at_us, interval_us);
+        if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
+            self.pointer.stale = true;
+        }
+    }
+
+    /// Asks every animation of the shell's to take no time, or their own
+    /// again: the person's reduced motion, GNOME's
+    /// `org.gnome.desktop.interface enable-animations` off, which sets
+    /// each of gnome-shell's durations to 0. An animation under way goes
+    /// on as it was asked.
+    pub fn set_reduced_motion(&mut self, reduced: bool) {
+        self.management.reduced_motion = reduced;
+    }
+
+    /// `duration_us`, or none where the person asked for reduced motion.
+    pub(super) const fn animated(&self, duration_us: i64) -> i64 {
+        if self.management.reduced_motion {
+            0
+        } else {
+            duration_us
+        }
+    }
+
+    /// The time of the frame being drawn, its predicted presentation in
+    /// microseconds of `CLOCK_MONOTONIC`, as [`Desktop::set_frame_time`]
+    /// set it: what each animation's value is taken at.
+    #[must_use]
+    pub const fn frame_time_us(&self) -> i64 {
+        self.management.frame_us
     }
 
     /// The frame callbacks held for the next frame, taken: the frame
@@ -591,7 +667,7 @@ impl Desktop {
             .into_iter()
             .filter_map(|placed| match placed {
                 Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } => None,
+                Placed::Fill { .. } | Placed::Close { .. } => None,
             })
             .chain(self.pointer.cursor_surface())
             .flat_map(|surface| surface_tree(&surface))
@@ -626,6 +702,7 @@ impl Desktop {
         // window not placed, keeps its buffer until it is.
         let shown = self.shown_surfaces();
         self.pointer.upload_image(renderer, &mut self.said);
+        self.close_button.upload(renderer, &mut self.said);
         let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
         for content in self.contents.values() {
             if let Some(texture) = &content.texture {
@@ -679,8 +756,8 @@ impl Desktop {
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
-        // While the overview opens or leaves, every frame is a new one.
-        self.damaged = self.overview_moving();
+        // While anything moves, every frame is a new one.
+        self.damaged = self.is_animating();
     }
 
     /// Everything a frame shows, bottom to top: while the session is
@@ -719,9 +796,9 @@ impl Desktop {
     }
 
     /// The windows shown, bottom to top: the applications' windows of the
-    /// workspace shown as they are stacked, the one the switcher chooses
-    /// above them, or, while the overview shows, laid out in it; then the
-    /// shell's own. Each window is directly followed by its popups, a child
+    /// workspace shown as they are stacked, or, while the overview shows,
+    /// laid out in it; then the shell's own, and the switcher's popup
+    /// where no component of the shell's shows it. Each window is directly followed by its popups, a child
     /// above its parent -- as Mutter stacks a popup in its window's layer,
     /// so that a window above covers its menus too.
     pub(crate) fn placed_windows(&self) -> Vec<Placed> {
@@ -755,28 +832,20 @@ impl Desktop {
                 self.place_with_popups(window, &mut placed);
             }
         }
+        self.place_switcher(&mut placed);
         placed
     }
 
-    /// The applications' windows of the workspace shown, as stacked, the
-    /// one the switcher previews above them, and the place a dragged window
-    /// would go beneath it.
+    /// The applications' windows of the workspace shown, as stacked, and
+    /// the place a dragged window would go beneath it.
     fn place_desktop(&self, placed: &mut Vec<Placed>) {
         let active = self.management.workspaces.active();
-        // A switcher of the shell's shows the choice itself.
-        let switcher_shown = self
-            .windows
-            .iter()
-            .any(|window| window.part == Some(ShellSurface::Switcher) && window.location.is_some());
-        let preview = self.preview.as_ref().filter(|_| !switcher_shown);
-        let previewed = |window: &&Window| preview == Some(&window.toplevel.wl_surface().id());
         let moving = self.moving_window();
-        let windows = self
+        for window in self
             .windows
             .iter()
-            .filter(|window| window.is_shown_on(active) && !previewed(window))
-            .chain(self.windows.iter().filter(previewed));
-        for window in windows {
+            .filter(|window| window.is_shown_on(active))
+        {
             if moving.as_ref() == Some(&window.toplevel.wl_surface().id()) {
                 self.place_snap(placed);
             }
@@ -795,6 +864,7 @@ impl Desktop {
             at,
             clip: None,
             into: None,
+            opacity: 1.0,
         });
         self.place_popups_of(root, placed);
     }
@@ -809,6 +879,7 @@ impl Desktop {
                 at,
                 clip: Some(Rectangle::new(at, popup.size)),
                 into: None,
+                opacity: 1.0,
             })
         }));
     }
@@ -852,23 +923,51 @@ impl Desktop {
             colour: crate::paint::BACKGROUND,
         });
         let active = self.management.workspaces.active();
+        let highlighted = self.management.overview.highlighted.as_ref();
+        let is_highlighted =
+            |window: &&Window| highlighted == Some(&window.toplevel.wl_surface().id());
+        // The window highlighted is drawn above its neighbours, as
+        // gnome-shell raises a preview showing its overlay.
         let windows = self
             .windows
             .iter()
             .filter(|window| window.part.is_none() && window.workspace == active)
+            .filter(|window| !is_highlighted(window))
+            .chain(
+                self.windows
+                    .iter()
+                    .filter(|window| window.part.is_none() && window.workspace == active)
+                    .filter(is_highlighted),
+            )
             .filter_map(|window| Some((window, window.location?)));
         for (window, at) in windows {
             let root = window.toplevel.wl_surface();
             let real = Rectangle::new(at, self.geometry(root).size);
-            let slot = self.slot_of(&root.id()).unwrap_or(real);
+            let slot = self.overview_slot(&root.id()).unwrap_or(real);
             // A minimised window has no place of its own to move from.
             let from = if window.minimised { slot } else { real };
+            let (lift, overlay) = self.lift_of(&root.id());
+            let into = lifted(between(from, slot, progress), lift);
             placed.push(Placed::Surface {
                 root: root.clone(),
                 at,
                 clip: None,
-                into: Some(between(from, slot, progress)),
+                into: Some(into),
+                opacity: 1.0,
             });
+            if overlay > 0.0 {
+                // Its outline and close button fade in as it lifts.
+                placed.extend(border(
+                    grown(into, overview::OUTLINE_WIDTH),
+                    overview::OUTLINE_WIDTH,
+                    translucent(ACCENT, overlay),
+                ));
+                placed.push(Placed::Close {
+                    place: close_place(into),
+                    hovered: self.management.overview.on_close && highlighted == Some(&root.id()),
+                    opacity: overlay,
+                });
+            }
         }
         if progress < 1.0 {
             return;
@@ -892,6 +991,7 @@ impl Desktop {
                     at,
                     clip: Some(thumbnail),
                     into: Some(miniature(real, output, thumbnail)),
+                    opacity: 1.0,
                 });
             }
             if index == active {
@@ -918,17 +1018,37 @@ impl Desktop {
             .flat_map(move |placed| -> Vec<Drawn<'_>> {
                 match placed {
                     Placed::Fill { rect, colour } => vec![Drawn::Fill { rect, colour }],
+                    Placed::Close {
+                        place,
+                        hovered,
+                        opacity,
+                    } => self
+                        .close_button
+                        .textures()
+                        .map(|[plain, under]| {
+                            let texture = if hovered { under } else { plain };
+                            Drawn::Texture {
+                                texture,
+                                source: Rect::of(texture.size()),
+                                place,
+                                shown: output,
+                                alpha: alpha(opacity),
+                            }
+                        })
+                        .into_iter()
+                        .collect(),
                     Placed::Surface {
                         root,
                         at,
                         clip,
                         into,
+                        opacity,
                     } => {
                         let shown = match into {
                             None => clip.map(|clip| grown(clip, SHADOW)),
                             Some(into) => clip.or(Some(into)),
                         };
-                        self.drawn_tree(&root, at, shown, into, output)
+                        self.drawn_tree(&root, at, shown, into, output, alpha(opacity))
                     }
                 }
             })
@@ -936,7 +1056,7 @@ impl Desktop {
 
     /// The textures of `root`'s tree, its window geometry's corner at `at`,
     /// shown inside `clip` on `output`, scaled so that the window geometry
-    /// fills `into` where there is one.
+    /// fills `into` where there is one, drawn at `alpha`.
     fn drawn_tree(
         &self,
         root: &WlSurface,
@@ -944,6 +1064,7 @@ impl Desktop {
         clip: Option<Rectangle<Logical>>,
         into: Option<Rectangle<Logical>>,
         output: Rectangle<Logical>,
+        alpha: f32,
     ) -> Vec<Drawn<'_>> {
         // A clip off the output shows nothing: drawn into no room.
         let shown = clip
@@ -966,6 +1087,7 @@ impl Desktop {
                     source: self.source_of(&surface, texture),
                     place,
                     shown,
+                    alpha,
                 })
             })
             .collect()
@@ -1059,6 +1181,16 @@ impl Desktop {
             .iter()
             .position(|window| window.toplevel.wl_surface() == surface)
     }
+}
+
+/// An opacity from 0 to 1 as the painter's alpha.
+fn alpha(opacity: f64) -> f32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "an opacity from 0 to 1; a float's precision is enough"
+    )]
+    let alpha = opacity.clamp(0.0, 1.0) as f32;
+    alpha
 }
 
 /// `colour` at `alpha`, its channels premultiplied, as the renderer blends.
