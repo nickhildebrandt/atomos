@@ -122,8 +122,8 @@ modes changed the order from run to run, which a plan signed by its digest
      it, so that the test proved the order unchanged.
    - The modules' build script derives its foundation: one closure, by the
      engine, over the lock's packages and what each depends on
-     (`atomos_epoch::lock::read`), a crate of the workspace taken only at
-     what its own `[dependencies]` name (`atomos_epoch::manifest::read`),
+     (`atomos_cargo::lock::read`), a crate of the workspace taken only at
+     what its own `[dependencies]` name (`atomos_cargo::manifest::read`),
      since the lock lists its tests' and build script's crates beside them.
      A crate is the workspace's when the workspace's manifest gives it a
      `path` -- in `[workspace.dependencies]`, or in `[patch]` for another's

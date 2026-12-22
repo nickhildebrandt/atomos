@@ -342,7 +342,7 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
                 ("ATOMOS_FIXTURE_METADATA", &gone),
                 ("ATOMOS_FIXTURE_TREE", ""),
             ],
-            "crates/gone/Cargo.toml could not be read",
+            "crates/gone/Cargo.toml cannot be read",
         ),
     ] {
         let said = workspace.features("check", &environment);

@@ -1,0 +1,23 @@
+[package]
+name = "atomos-cargo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The readings of a manifest, of the lock and of the resolved features held
+# to every list and to any text (§7).
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
