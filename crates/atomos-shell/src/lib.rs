@@ -25,7 +25,6 @@
 //! [`provided_item`]s and the search's [`search_section`]s.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod app_item;
 pub mod application;

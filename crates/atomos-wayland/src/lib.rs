@@ -49,7 +49,6 @@
 //! backend's own state broken, which ends the session ([`clients`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod access;
 pub mod activation;

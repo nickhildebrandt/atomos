@@ -31,7 +31,6 @@
 //! reader of one has a fuzz target (`fuzz/targets/read_escl_*.rs`, SC-6).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod capabilities;
 pub mod choice;

@@ -23,7 +23,6 @@
 //! M5.140.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod carry;
 pub mod catalogue;

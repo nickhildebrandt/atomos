@@ -21,7 +21,6 @@
 //! the one place in the project QEMU's options are written.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod directory;
 pub mod machine;

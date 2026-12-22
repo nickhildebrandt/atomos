@@ -40,7 +40,6 @@
 //! picture of the screen.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod caller;
 pub mod dconf;

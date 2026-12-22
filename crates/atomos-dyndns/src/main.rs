@@ -23,7 +23,6 @@
 //! its priority.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::convert::Infallible;
 use std::net::Ipv4Addr;

@@ -31,7 +31,6 @@
 //! (`ATOMOS_BLESS=1`) and the change is read.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod launch;
 pub mod layers;

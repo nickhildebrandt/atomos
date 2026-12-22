@@ -28,7 +28,6 @@
 //! do their own and hand it bytes.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod message;
 pub mod name;

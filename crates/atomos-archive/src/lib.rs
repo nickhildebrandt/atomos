@@ -37,7 +37,6 @@
 //! format-interoperability exception (roadmap M12.29).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod limits;
 pub mod tar;

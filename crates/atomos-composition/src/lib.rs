@@ -30,7 +30,6 @@
 //!   0026's tables, as the derivation `accounts`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod accounts;
 mod namespace;

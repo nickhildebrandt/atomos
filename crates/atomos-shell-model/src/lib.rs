@@ -29,7 +29,6 @@
 //! what comes back (the rulebook, R4.1).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod calendar;
 pub mod clock;

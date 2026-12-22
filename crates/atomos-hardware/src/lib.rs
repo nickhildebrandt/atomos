@@ -27,7 +27,6 @@
 //! CPUID.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod capability;
 pub mod cpuid;

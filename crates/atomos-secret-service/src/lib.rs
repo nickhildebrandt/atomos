@@ -25,7 +25,6 @@
 //! under `tests/` starts a bus. The program is `main.rs`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod objects;
 pub mod portal;

@@ -25,7 +25,6 @@
 //! `ATTRIBUTION.md` beside the manifest.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod conflict;
 pub mod drives;

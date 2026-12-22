@@ -12,7 +12,6 @@
 //! 0071): the pages of a build are that build's.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod arguments;
 pub mod man;

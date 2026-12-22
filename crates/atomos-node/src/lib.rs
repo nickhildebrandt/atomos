@@ -22,7 +22,6 @@
 //! - [`program`]: `atomos-node ship-journal`, the rounds that ship it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod journal;
 pub mod otlp;

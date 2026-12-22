@@ -35,7 +35,6 @@
 //! unknown flag -- it is passed over and not kept.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod address;
 pub mod authentication;

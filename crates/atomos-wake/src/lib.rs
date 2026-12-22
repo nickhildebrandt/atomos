@@ -22,7 +22,6 @@
 //! - [`serving`]: the socket, the timers and the loop.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod peer;
 pub mod protocol;

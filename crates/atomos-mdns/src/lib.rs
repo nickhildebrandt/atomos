@@ -16,7 +16,6 @@
 //!   socket left open once it returns (SC-2).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod browse;
 pub mod message;

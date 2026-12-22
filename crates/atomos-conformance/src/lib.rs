@@ -88,7 +88,6 @@
 //!   only fall but by the owner's grant ([`lists`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod change;
 pub mod commits;

@@ -21,7 +21,6 @@
 //! while its contents changed.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod lock;
 pub mod manifest;

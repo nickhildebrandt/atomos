@@ -13,7 +13,6 @@
 //! rather than an `init` somewhere in each module.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod account;
 pub mod apt;

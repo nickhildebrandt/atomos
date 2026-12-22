@@ -16,7 +16,6 @@
 //! documents in them.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accessible;
 pub mod application;

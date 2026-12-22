@@ -32,7 +32,6 @@
 //! (`atomos-console`) chooses upstream's message for each.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod command_line;
 pub mod interface;

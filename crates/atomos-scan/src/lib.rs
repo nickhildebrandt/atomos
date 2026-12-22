@@ -24,7 +24,6 @@
 //! M4.7 extend.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod bill;
 pub mod cvss;

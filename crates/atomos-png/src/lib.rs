@@ -29,7 +29,6 @@
 //! one is read: a chunk is slices of the bytes read.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// The signature every PNG begins with (section 5.2).
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];

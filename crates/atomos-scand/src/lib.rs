@@ -22,7 +22,6 @@
 //! caller judged by its unit and its session (`atomos-peer`, M22.2).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod found;
 pub mod interface;

@@ -68,7 +68,6 @@
 //!   M22.102); a recording of it is invalid by the same rules as a run's.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod batch;
 pub mod command;

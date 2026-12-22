@@ -25,7 +25,6 @@
 //! so nothing is computed at run time and no table is written by hand.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// A CRC-32 of one reflected polynomial: its eight tables.
 #[derive(Debug)]

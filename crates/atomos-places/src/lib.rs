@@ -24,7 +24,6 @@
 //! where jiff reads its rules ([`Place::time_zone`], decision 0107).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod lookup;
 mod search;

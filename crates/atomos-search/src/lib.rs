@@ -20,7 +20,6 @@
 //! - [`provider`]: the index as the shell's search provider.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod changes;
 pub mod exclusion;

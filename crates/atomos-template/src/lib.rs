@@ -59,7 +59,6 @@
 //! the same inputs give the same bytes.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

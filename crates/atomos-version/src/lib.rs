@@ -27,7 +27,6 @@
 //! It depends on nothing of this project, so that every program may say it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// The release of atomos, the workspace's version every atomos crate
 /// shares: `0.1.0`. What [`STATED`] begins with, and what an app's about

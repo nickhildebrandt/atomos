@@ -46,7 +46,6 @@
 //! A library for the tests alone: only ever a development dependency.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod format;
 mod pattern;

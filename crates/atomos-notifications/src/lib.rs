@@ -26,7 +26,6 @@
 //! specifications, and each module says where it departs.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod markup;
 pub mod pacing;

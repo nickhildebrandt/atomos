@@ -30,7 +30,6 @@
 //!   have refused.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod entities;
 mod file;

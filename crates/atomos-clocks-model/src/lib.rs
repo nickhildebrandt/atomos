@@ -39,7 +39,6 @@
 //! beside the manifest.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod alarm;
 pub mod clock_face;

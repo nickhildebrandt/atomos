@@ -42,7 +42,6 @@
 //! `NUL` -- a hash table, and the strings, each closed by `NUL`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod ellipsis;
 mod filling;

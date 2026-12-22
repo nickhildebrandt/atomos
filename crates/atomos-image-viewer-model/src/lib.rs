@@ -51,7 +51,6 @@
 //! (rule R22.6).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod auto;
 pub mod colour;

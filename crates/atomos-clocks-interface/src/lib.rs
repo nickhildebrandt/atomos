@@ -16,7 +16,6 @@
 //! The records' meaning is the engine's ([`atomos_clocks_model::record`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod files;
 pub mod interface;

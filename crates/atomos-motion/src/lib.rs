@@ -14,7 +14,6 @@
 //! both may.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// How long a transition takes, in milliseconds: a crossfade, a step's
 /// slide, a fade, a move. The default of GTK's stack and of libadwaita's

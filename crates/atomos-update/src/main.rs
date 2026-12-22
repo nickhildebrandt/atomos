@@ -5,7 +5,6 @@
 //! said by its first argument ([`atomos_update::program`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068):

@@ -12,7 +12,6 @@
 //! the program does, and `tests/translations.rs` reads its messages.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod application;
 pub mod feeds;

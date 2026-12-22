@@ -11,7 +11,6 @@
 //! answers each request on its channel until the program ends it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use atomos_picture_loader::{confine, given, work};
 

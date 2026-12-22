@@ -10,7 +10,6 @@
 //! share.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod bell;
 pub mod clocks;

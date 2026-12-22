@@ -16,7 +16,6 @@
 //! ([`atomos_shell_model::provided`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod interface;
 pub mod items;

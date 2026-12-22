@@ -93,7 +93,6 @@
 //! [`Content::Other`], never cleared and never taken.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod configuration;
 mod labels;

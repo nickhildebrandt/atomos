@@ -52,7 +52,6 @@
 //! logind's directory on a machine, a test's own directories in a test.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod fdinfo;
 pub mod logind;

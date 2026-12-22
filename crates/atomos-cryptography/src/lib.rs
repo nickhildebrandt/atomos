@@ -33,7 +33,6 @@
 //! (decision 0156), and are compared by [`secret::equal`], in constant time.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod base64;
 pub mod chap;

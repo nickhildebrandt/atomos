@@ -25,7 +25,6 @@
 //! call it makes, as its manual page names it.
 
 #![deny(unsafe_code)]
-#![warn(missing_docs)]
 
 mod errno;
 pub mod locked;

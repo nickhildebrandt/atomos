@@ -8,7 +8,6 @@
 //! `atomos-manual-build`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 fn main() -> std::process::ExitCode {
     atomos_ci::task::main(std::env::args_os().collect())

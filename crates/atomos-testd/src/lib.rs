@@ -13,7 +13,6 @@
 //! (decision 0074).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod framed;
 pub mod head;

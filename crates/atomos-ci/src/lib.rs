@@ -55,7 +55,6 @@
 //! cargo, never linked here.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod bless;
 pub mod commits;

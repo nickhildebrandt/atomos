@@ -18,7 +18,6 @@
 //! `0006` and `0008`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod authenticode;
 pub mod boot_order;

@@ -28,7 +28,6 @@
 //!   with; the reader pure and fuzzed.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod addresses;
 pub mod asked;

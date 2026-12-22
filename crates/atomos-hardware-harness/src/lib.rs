@@ -35,7 +35,6 @@
 //! structured entry in the machine's own journal ([`journal`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod claims;
 pub mod command;

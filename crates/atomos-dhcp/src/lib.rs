@@ -39,7 +39,6 @@
 //! randomness ([`Randomness`]), and does what it answers.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod acd;
 pub mod arp;
