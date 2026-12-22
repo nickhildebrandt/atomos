@@ -1067,7 +1067,11 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - The body is bounded, its markup reduced to what the specification
     allows, and its images decoded in the sandbox (R18.2).
   - Settings lists every app that sent one, with switches for banners and
-    for the app as a whole. The lock screen shows a notification's app
+    for the app as a whole. **Amended 2026-12-22** (decision 0274): an
+    app's notifications are its `notifications` grant, asked at its first
+    notification, and the switches are that grant and its banner answer in
+    the one permission service's store, not the daemon's own state. The
+    lock screen shows a notification's app
     and the count alone, no titles -- the research's recommendation for
     DQ-15, taken in the coordinator's disposition of 2026-12-20 (Q-616) --
     and never the text (R22.36).
@@ -1303,6 +1307,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).
+  **Annotated 2026-12-22** (the owner, decision 0274): a unit of a person's
+  own service manager, whose fragment and transience no system service can
+  judge, and a program the person runs outside one, are granted a
+  sensitive resource by the person's consent alone, asked through the
+  trusted prompt and kept by the permission service -- never by the
+  unit's name or group, and never by anything the person's processes may
+  write. A system unit of the image keeps the rule whole.
 - **R22.36** `locked`, `LockedHint` and the release of the sleep inhibitor
   wait for a flip-completed lock frame on every output. While locked: no
   capture, whitelisted shortcuts only, no notification text, an empty

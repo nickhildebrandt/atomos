@@ -1,0 +1,5 @@
+app:org.example.Mail secrets allowed app:org.example.Wallet
+app:org.gnome.Maps location approximate
+app:org.gnome.Maps camera denied
+unit:backup.service location precise
+program:/usr/bin/ffmpeg microphone allowed

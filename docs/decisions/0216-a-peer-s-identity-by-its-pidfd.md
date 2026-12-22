@@ -182,3 +182,15 @@ accounts, 0202's seat, 0224's bound per user, the keyring's tables.
   the user a client claims to the one the kernel names (`SO_PEERCRED`), as
   the D-Bus Specification has every server do -- the protocol's own
   handshake, as the broker's is, before any service judges the caller.
+
+## Amended 2026-12-22: consent in place of a person's unit's identity
+
+Within one user the group is a hurdle, not a boundary, so a person's unit
+is never granted a sensitive resource by its name or its group: the person's
+consent alone, through the trusted prompt, grants it (the owner, decision
+[0274](0274-one-permission-model-one-store-two-ways-to-grant.md); rulebook
+R22.35 annotated). The judgment by pidfd still tells the permission
+service which subject asks: a mediator, itself a `Judged` caller, hands
+over the asker's pidfd, whose unit `unit::group` reads and
+`Placement::app` tells as an app's, a person's own unit or a terminal's
+program. It grants nothing by itself.

@@ -1,0 +1,334 @@
+# 0274 -- One permission model: one store, two ways to grant, identity by subject kind
+
+**Date:** 2026-12-22 · **Status:** proposed (the owner's decision, voice
+2026-12-22 ~08:50, "like Android and iOS, clean, without duct tape", and
+~12:45, secrets as one of the resources; roadmap M22.173 to M22.175) ·
+**Paragraphs:** §3, §5, §12 · rulebook R18.6, R18.7, R21.2, R21.5, R22.14,
+R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
+[0201](0201-the-location-service.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
+[0219](0219-the-compositor-s-privileged-interfaces.md),
+[0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md),
+[0227](0227-the-portal-front-end-is-atomos-s-own.md),
+[0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md)
+
+## Context
+
+The owner decided one permission model for every sensitive resource, apps
+and services alike: two ways to grant -- a prompt at the first use,
+remembered and changeable in Settings, and a fixed grant in the project
+file, built into the signed image and given by identity -- and never a
+grant read from anything a person's processes may write. One mechanism, one
+store, one code path; the standard interfaces stay, and no program is
+patched. An in-use indicator in the top bar, and an access history.
+
+**What the workspace holds on 2026-12-22, per resource** (develop
+`3f0965eb9`, and the worktrees in flight):
+
+| Resource | What exists | What is missing |
+|---|---|---|
+| Location | `atomos-location` (0201): `Watch(application, grant, ...)` trusts the grant its caller, the portal, names; `Uses()` for an indicator; callers by unit from `/etc/atomos/location` | No store, no prompt; the portal does not serve `Location` (M12.67); the shell reads no `Uses()`; services cannot call it |
+| Camera | The Camera app asks `org.freedesktop.portal.Camera` (0223); indicator decided from the PipeWire graph (0223 point 7, M22.93) | No Camera portal of atomos's (M22.44), no store, no indicator |
+| Microphone | The Sound Recorder and the Camera record through `pulsesrc` on pipewire-pulse | Nothing at all: every client of the person's PipeWire is unrestricted (desktop-quality SE-11) |
+| Screen | The compositor's `Screenshot` interface accepts the portal's unit alone and flashes each capture (0219, R22.37) | No consent, no ScreenCast (M22.44) |
+| Background, autostart | Nothing; the kit apps are restarted by their units | The Background portal (M22.45) |
+| Notifications | `atomos-notifications`, the app by its own word; Do Not Disturb; per-app switches decided (R21.2) in the daemon's own state | Not in any image; a second store if built as R21.2 says |
+| Bluetooth | Pairing at the person's word (0226, worktree bluetooth1) | Who of the person's programs may use BlueZ (M22.105) |
+| Devices | Nothing | The Usb portal (M22.45) |
+| Files | The Trash portal by descriptor (0227) | The document store (M22.43), the file chooser (M22.98) |
+| Secrets | The person's Secret Service in worktree secretservice (0242, proposed) waits for "the one store" | Per-app access |
+| Shortcuts | Nothing | GlobalShortcuts "with consent stored per app" (M22.82) |
+
+Five stores were on their way: the portal's (M22.98, "kept by the
+person's own service"), the notification daemon's switches (R21.2), the
+shortcuts' consent (M22.82), ScreenCast's restore tokens (M22.44) and the
+callers' lines of `/etc/atomos/location`. Three indicators were on their
+way, each from its own source: `Uses()`, the PipeWire graph, the
+compositor's flash.
+
+**Prior art, read at its source** (xdg-desktop-portal `main` 383383e,
+gnome-control-center and gnome-shell `main`, Android 15, iOS 18): the
+portal's permission store is a GVDB per table in the person's home
+(`$XDG_DATA_HOME/flatpak/db/<table>`), which every process of the person
+may write; it trusts a host process's id from a unit name the process may
+choose ("no security guarantees for host apps", `xdp-app-info-host.c`)
+and grants every host process every entitlement; the Device portal's
+microphone row is read by nothing since 1.19. GeoClue takes an app's
+`DesktopId` from the app. GNOME's Settings has no microphone page.
+KWallet removed its per-application list in 6.30 as "fundamentally not
+reliable". Android and iOS hold a grant to a code-signed identity in a
+store the app cannot write, ask once with "only this time", show an
+indicator, and keep seven days of history.
+
+## Decision
+
+### 1. The resources
+
+| Resource (`word`) | Android 15 / iOS 18 | Standard interface | Mediator |
+|---|---|---|---|
+| `location` | Location (fine / coarse); Location (precise toggle) | portal `Location`; `org.atomos.Location` for services | the portal; `atomos-location` |
+| `camera` | Camera; Camera | portal `Camera`, PipeWire | the portal, which sets the PipeWire client's node permissions |
+| `microphone` | Microphone; Microphone | PipeWire (pulse, native) | the PipeWire access agent of the permission service |
+| `screen` | MediaProjection; ReplayKit | portal `Screenshot`, `ScreenCast` | the portal, the compositor behind it (0219) |
+| `background` | background start, foreground services; Background App Refresh | portal `Background` | the portal |
+| `notifications` | POST_NOTIFICATIONS; Notifications | `org.freedesktop.Notifications`, `org.gtk.Notifications` | `atomos-notifications` |
+| `bluetooth` | Nearby devices; Bluetooth | BlueZ over D-Bus | the bus's policy for BlueZ (M22.105) |
+| `devices` (per device) | USB host permission; AccessorySetupKit | portal `Usb` | the portal |
+| `files` (per document) | Photos and videos (partial); Photos (limited) | document portal, file chooser | the document store (M22.43) |
+| `secrets` (per owner) | Keystore per app; keychain access groups | Secret Service, portal `Secret` | the person's Secret Service (0242) |
+| `shortcuts` | Accessibility (input); Input monitoring (macOS) | portal `GlobalShortcuts` | the portal |
+
+**Not resources here, and why.** Contacts, calendars, call log, phone,
+SMS, health, body sensors, activity recognition, HomeKit, focus, speech
+recognition and tracking: atomos has no service that holds them; one that
+comes adds its word. Local network (iOS 14, Android 16): an app's network
+is declared in its profile (Q-595), a fixed declaration, not consent.
+Wallpaper, inhibit, realtime (0253): no privacy at stake, refused only by
+the profile. The clipboard: Wayland gives it to the focused window alone,
+and it is emptied on lock (the owner, 2026-12-22 ~09:00). Admitting a new
+device to the machine is no app's grant: Q-594 and 0226 stand, and
+`devices` is an app's use of a device the machine already has.
+
+### 2. Two ways to grant, and no third
+
+- **The person's consent**, asked at the first use through the trusted
+  prompt (6): *Allow always*, *Only this time*, *Don't allow*, and for the
+  location a precise/approximate choice (iOS's "Precise" switch). Always
+  and never are kept in the person's table; only this time is held while
+  the app's instance runs, never written. Each is changed on the privacy
+  pages of Settings, per resource and per app or service.
+- **The project's grant**, for an app or a service the project file
+  declares: built into the signed image as `/etc/atomos/permissions`
+  (the whole root is the verity image, decision 0061), given by the
+  subject's identity, with no prompt. The project only grants; what it does
+  not grant a service does not have, and an app is asked for. A person's
+  word does not undo it: the privacy page shows it as the project's.
+
+**Never a grant from anything a person may write**: no unit file, no
+drop-in, no environment, no file in the home. A grant written into a
+person's unit is not read anywhere, because nothing reads a grant from a
+unit; the QEMU claim of M22.175 proves it on a running machine.
+
+### 3. Identity, by subject kind (`atomos_permissions::subject`)
+
+| Kind | Told by | Granted by |
+|---|---|---|
+| `app:<id>` | its sandbox: the unit the launcher starts it in, `app-atomos-<id>@<n>.service` in `app.slice` (0227, `atomos-peer`), never its word, never `.flatpak-info` or a Registry call | the project, or the person |
+| `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone; never asked |
+| `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name; a name systemd made up (`run-...`) is never remembered, and asked only this time | the person's consent alone |
+| `program:<path>` | a program the person runs outside a unit of their own -- a terminal's -- by its executable as the kernel names it, any bytes, written in systemd's escaped form (`\xNN` for every byte that is not printable ASCII, and for the space and the backslash, which the format's fields and the escape take): `T\xc3\xa9l\xc3\xa9chargements/rec` is asked and remembered like any other path | the person's consent alone |
+| `unlinked:<path>` | a program whose executable is no file's any more -- deleted since it started, or a `memfd` --, which the kernel names `<path> (deleted)`: nothing names it again, so it is held "only this time" alone and asked every time, never remembered | the person's consent alone, for the instance |
+
+A person's unit and program, linked or not, are told by what the person's
+processes may change -- a group the person may join, a name the person may
+give --, so the project's table cannot hold them (`Origin::Project`
+refuses), and the decision never gives them a project's grant.
+
+**The service tells the subject itself.** A mediator never names who asks:
+it hands the permission service the asking process's pidfd (a descriptor
+over the Varlink socket), and the service reads the subject from it with
+`atomos-peer` -- an app's unit, a system unit, a person's unit, a program's
+executable. A mediator names only the resource, the object and what is
+asked.
+
+### 4. One store, one format, one place (`atomos_permissions::table`, `history`)
+
+- **The format**: one grant a line, `<subject> <resource> <answer>` and
+  for a resource per object `<object>` -- `app:org.gnome.Maps location
+  approximate`, `app:org.example.Mail secrets allowed
+  app:org.example.Wallet`, the owner of secrets a subject the person's
+  table may hold;
+  the lines in key order and each key once, so a table has one text and is
+  written again byte for byte (fuzzed by `read_permissions_table`). The
+  same format holds the project's and each person's table; who may be in
+  which is checked at reading, not by trust in the writer.
+- **The place**: the project's in the image (`/etc/atomos/permissions`);
+  each person's in the permission service's own state directory,
+  `/var/lib/atomos-permissions/<uid>`, mode 0700, owned by the service's
+  user -- written whole (a new file, synced, renamed over) by that service
+  alone. The project's lies in `/etc`, which the verity image carries and
+  a tmpfs overlays (decision 0061): only root changes it on a running
+  machine, and a boot reads it again from the signed image.
+- **The history** beside it, `<uid>.history`: who had what, how much and
+  when, never what the resource gave; seven days, the uses of one key in
+  one minute one record with a count. A key keeps its newest 128 records
+  and the history the 128 keys used last, so a program that starts and
+  stops its stream thousands of times drops only its own oldest minutes,
+  never another's use of the morning.
+- **Not the GVDB permission store** of xdg-desktop-portal: it lives in the
+  person's home, writable by every process of the person; its tables are
+  strings no reader checks; and no program of the person's reads it on
+  atomos, whose portal front end is its own (0227).
+
+### 5. One decision (`atomos_permissions::decision`)
+
+In order, the first that answers deciding: the project's grant for an app
+or a service; a service the project did not grant is denied; the person's
+answer; only this time for the asking instance; else the person is asked.
+Nothing is given beyond what was asked -- an approximate request of a
+precise grant is approximate. **An approximate grant stays approximate**: a
+precise request of it is given the approximate position, and the person is
+not asked; the grant widens only in Settings, confirmed by the prompt
+there. iOS's temporary full-accuracy request is not built. Every mediator
+asks this decision, through
+the permission service, and none decides itself; the property tests hold
+its invariants over any tables.
+
+### 6. One service, one prompt (roadmap M22.174)
+
+- **`atomos-permissions`, a system service** (not a unit of the person's
+  manager, whose group the person may join, decision 0216), speaking
+  `org.atomos.Permissions` over Varlink (one protocol per layer), socket
+  activated: `Decide`, `Ask`, `Change`, `Uses`, `History`. The mediators
+  that may call it are named by the build in its settings and judged by
+  their unit through their pidfd, with R22.35 whole, whatever form the
+  owner chooses for them (question 3). A mediator in a unit of the
+  person's own manager is refused: any process of the person's could join
+  its group, call `Decide` for a granted subject or raise a prompt under
+  another's name. Which form the portal front end (decision 0227's user
+  unit, M22.107) and the person's Secret Service take -- system units with
+  `User=` (R22.51), or another the person's processes cannot join -- is
+  the owner's open question N2, and the service is built to judge either.
+- **The prompt is the compositor's trusted prompt** (R18.6), as the polkit
+  agent's is (0244): a program the compositor starts from its absolute path,
+  every output dimmed, the secure badge, the keyboard its alone, never in a
+  capture (R22.37), not shown while the session is locked. The service
+  knows it by the pidfd of the process the compositor started -- handed to
+  the service by the compositor, which the service judges by its unit --,
+  never by its scope, which a host tool may share (0227), and accepts a
+  reply only from the prompt it asked.
+- **Narrowing is anybody's, widening the person's**: a grant taken back --
+  to being asked again, to never, or a precise location to an approximate
+  one -- is accepted from any process of the
+  person -- Settings, the quick settings -- since it grants nothing
+  (`decision::narrowed`); a grant widened in Settings, and a denial lifted
+  to being asked again, are confirmed through the same trusted prompt. So
+  Settings, an app of the person's, never holds the power to grant, and
+  no program wears the person down with prompts once denied.
+- **Live revocation**: a grant taken back ends what it gives at once -- the
+  portal drops the PipeWire client's node permissions, the location
+  service ends the session, the Secret Service refuses the next call.
+
+### 7. In-use indicator and history
+
+The permission service is the one source of "in use": each mediator tells
+it when a granted use begins and ends -- for the camera and the
+microphone from the PipeWire graph, never the app's word (0223 point 7) --
+and the shell's top bar reads `Uses()`: an icon per resource in use, the
+apps behind it on hover, the screen's capture also flashing (R22.37). The
+history records each use's start, counted per minute (point 4); Settings
+shows seven days per resource and per app, as Android 15 and iOS 18 do.
+
+### 8. R22.35, annotated
+
+A person's own unit is granted by the person's consent alone, never by its
+name or its unit (the rule's text carries the annotation). A system service
+of the image keeps R22.35 whole.
+
+## Threat model
+
+The adversary is a malicious process running as the person.
+
+- **A confined app** (the case the model is for): it cannot write a table
+  (the project's is the image's, the person's the service's); it cannot
+  name another identity (its unit is the launcher's, and the sandbox gives
+  it no write to the person's control groups and no call to the service
+  manager, 0227); it cannot answer the prompt (the trusted prompt takes no
+  synthetic input -- the compositor serves no virtual-input protocol -- and
+  no client may draw over it); it reaches a resource only through its
+  mediator.
+- **An unconfined process of the person's** -- a terminal's program, a unit
+  the person wrote, malware the person ran: it cannot write a table, forge a
+  reply (the prompt runs in the session's scope, which is not delegated -- a
+  host tool may share it, so the service knows the prompt by its pidfd, not
+  its scope -- and Yama's ptrace scope, 1 on a desktop image (Q-577) and 2
+  elsewhere, keeps it from tracing anything but its own descendants: neither
+  the prompt nor the service), or hand a service an environment. What it
+  can, stated so: while the apps' control groups are delegated to the
+  person's manager it may move into a running app's unit and use that app's
+  grants (the owner's open question N2, which recommends apps in groups the
+  person cannot write); a grant to `unit:x` or `program:/p` reaches every
+  process the person runs under that name, so for those subjects consent is
+  a hurdle, not a boundary; and it reaches the microphone through the
+  person's unrestricted PipeWire socket until that socket is restricted
+  (question 2 below).
+- **A compromised mediator** gets what the subjects whose pidfds it holds
+  are granted -- it hands their resources on --, never another's: the
+  service tells the subject itself. It never widens a grant.
+- **A compromised system service** has its own grants, the project's.
+- **The disk offline**: whoever writes the disk writes any table; the
+  person's tables are as safe as the disk's encryption, and the project's
+  as the image's signature. The readers only refuse a table not in its one
+  form, so that an altered file is never misread (the fuzz targets'
+  roundtrip), not so that it is never altered.
+
+## Alternatives
+
+- **xdg-desktop-portal's permission store, as M22.98 planned it**: a store
+  every process of the person may write, which the owner's rule rules out.
+- **A store per resource**, as the five on their way: five formats, five
+  privacy pages, five ways to be wrong.
+- **The mediators deciding themselves from a shared library**, without a
+  service: the person's table must then be readable and writable by each
+  mediator, so by the person's own units -- the same hole.
+- **The project's grant overridable by the person**: Android's managed
+  devices keep an administrator's grant; a project that grants a kiosk's
+  app the camera means it.
+- **"Only this time" written with an expiry**: a file that says "until"
+  outlives a crash and a clock step; memory ends with the instance.
+- **GeoClue's or the portal's host app id**: the asker's word.
+
+## Consequences
+
+- Built now (M22.173): `atomos-permissions`, the model -- the vocabulary,
+  the table and history formats with their fuzz targets, the decision and
+  its property tests. Nothing calls it yet.
+- M22.174: the service, its prompt, the privacy pages, the build writing
+  `/etc/atomos/permissions` from the project file (question 1 below), and
+  the QEMU claims that a service the project grants has the location
+  without a prompt and that a grant written into a person's unit is
+  ignored.
+- M22.175: every mediator on the one decision -- the portal's `Location`,
+  `Camera`, `Screenshot`, `ScreenCast`, `Background`, `Usb` and
+  `GlobalShortcuts`, the location service (its `grant` taken from the
+  decision, its `Uses()` folded into the service's), the Secret Service,
+  the notification daemon (R21.2's switches become `notifications`
+  grants), the PipeWire access agent -- and the QEMU claims that a denied
+  app gets nothing and that a person's own unit is asked.
+- Rows that change, each amended where it stands: M22.98 keeps the
+  request and session objects and loses its store to this; M22.82's and
+  M22.44's consent and restore tokens are `shortcuts` and `screen` grants;
+  M22.93's camera indicator is one case of 7; M12.67's prompt is this
+  prompt; M22.81's location callers are the permission service's subjects;
+  M22.107's portal front end takes the unit form question 3 settles;
+  M12.65's and R21.2's per-app notification switches are `notifications`
+  grants in the one store, asked at first use.
+- Reversing it is replacing one crate and one service; the mediators each
+  ask one call.
+
+## Questions for the owner
+
+1. **The project file's spelling.** Q-030 and Q-193 decided a service's
+   positive `devices:` grant with one vocabulary (`gpu`, `audio`,
+   `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`), not yet built.
+   A service's location or camera is the same kind of thing said twice if
+   `permissions:` stands beside `devices:`. Recommended: one list per
+   service, the resources of 1 and Q-193's device words in it
+   (`permissions: [camera, location: approximate]`), `devices:` not built
+   under its own name. This changes Q-241 (a), which gives services `audio`
+   alone, "can record too", and keeps `microphone` and `camera` for the
+   browser: the services' words would be `audio` and `microphone` apart,
+   where the device files allow it, and `camera`.
+2. **The person's own programs and the microphone.** R18.4 keeps the
+   terminal fully usable, and the person's PipeWire socket is unrestricted
+   for host clients (SE-11). The owner's rule asks consent of a person's
+   own unit or process. Recommended: every client of the person's but the
+   session's own components (the shell, Settings' sound page) on the
+   restricted socket, so a terminal's `arecord` is asked once, like an app.
+3. **The unit form of the person's mediators** (tied to N2, the evening
+   list's 9.2). The portal front end (0227, M22.107) and the person's
+   Secret Service are units of the person's manager today, whose groups
+   any process of the person's may join -- so the service refuses them as
+   mediators. Recommended: system units with `User=` (R22.51), whose
+   groups the person's processes cannot join; whichever form the owner
+   chooses, the service judges the mediator by that unit, and the form
+   follows the answer to N2.

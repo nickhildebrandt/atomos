@@ -287,3 +287,15 @@ none.
   address. Neither is built: P-4 (no GNSS, 2026-12-20) stands until the
   owner lifts it, and no cell modem is supported (an open question for the
   owner, named in the block's report).
+
+## Amended 2026-12-22: the grant is the one permission service's
+
+The owner's permission model ([decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md))
+puts the location under one decision for every resource. The grant a
+`Watch` is served by is the permission service's decision for the
+application the portal tells, never a grant the caller names alone; a
+service of the image the project grants the location calls the service for
+itself, judged by its system unit (R22.35 whole) and granted by the
+project's table alone; and `Uses()` is told to the permission service,
+whose feed the top bar and the privacy pages read for every resource
+alike (roadmap M22.175).
