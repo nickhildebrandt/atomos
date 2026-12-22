@@ -348,9 +348,10 @@ impl Inner {
         }
     }
 
-    /// Says `text` to the journal.
+    /// Says `text` to the journal, from the line that calls it.
+    #[track_caller]
     fn say(&self, priority: Priority, text: &str) {
-        (self.settings.journal)(priority, text);
+        crate::authentication::say(&self.settings.journal, priority, text);
     }
 
     /// Whether `sender` is polkitd: its user the authority's, the bus's

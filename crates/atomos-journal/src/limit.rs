@@ -12,9 +12,10 @@
 //! journald's own limit, 10,000 entries in 30 seconds a service (the
 //! journal module), is the program's whole, and drops whatever comes after
 //! it, from any line; the line's limit is a tenth of it, so that one loop
-//! never exhausts journald's on its own. A burst a program means -- the
-//! keyring's line for each credential it hands out at boot, a record of who
-//! was given what -- passes whole on any machine atomos builds.
+//! never exhausts journald's on its own. An audit record -- a secret or a
+//! credential handed out or kept, a record of who was given what -- is no
+//! line's share and passes whole ([`crate::entry::Entry::audited`]): a
+//! client that asks often must not turn what it was given into a count.
 
 use std::collections::HashMap;
 use std::panic::Location;
