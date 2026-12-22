@@ -738,3 +738,117 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     let _ = sleeping.kill();
     let _ = sleeping.wait();
 }
+
+#[test]
+fn a_test_s_files_are_in_the_world_by_where_and_whose_never_by_what_they_hold() {
+    // Roadmap M3.151, decision 0277 §4, Q-146: the image says which test
+    // places what, where, with which mode and for whom -- and never the
+    // file's source or a byte of it, which `atomos test` reads from the
+    // configuration it has just read. The oracle: the world's format
+    // (`docs/boot/testd.md`), read back by its reader.
+    use atomos_config::expectations::wire::{Fixture, world, world_read};
+
+    let config = on(
+        "tests:\n  - name: shared\n    on: gw\n    command: [/bin/true]\n    files:\n      - \
+         from: tests/shared.csv\n        to: /srv/shared.csv\n",
+        "tests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      - from: \
+         ./readings.csv\n        to: /srv/import/readings.csv\n        mode: \"640\"\n        \
+         owner: www-data\n      - from: expected.csv\n        to: /srv/import/expected.csv\n",
+    )
+    .expect("a machine whose tests place files");
+    let written = world(&config);
+    assert!(
+        written.contains("fixture\ttests:imported\t/srv/import/readings.csv\t0640\twww-data\n"),
+        "{written}"
+    );
+    let read = world_read(&written).expect("read back");
+    assert_eq!(
+        read.fixtures,
+        [
+            Fixture {
+                claim: "tests:imported".to_owned(),
+                to: "/srv/import/readings.csv".to_owned(),
+                mode: Some(0o640),
+                owner: "www-data".to_owned(),
+            },
+            Fixture {
+                claim: "tests:imported".to_owned(),
+                to: "/srv/import/expected.csv".to_owned(),
+                mode: None,
+                owner: "root".to_owned(),
+            },
+            Fixture {
+                claim: "tests:shared".to_owned(),
+                to: "/srv/shared.csv".to_owned(),
+                mode: None,
+                owner: "root".to_owned(),
+            },
+        ]
+    );
+    // A line that is no fixture's: a mode that is none, and one that names
+    // a source and the file naming it, as no world does.
+    for (line, said) in [
+        (
+            "fixture\ttests:x\t/srv/x\tu+x\troot\n",
+            "line 1: \"u+x\" is no mode",
+        ),
+        (
+            "fixture\ttests:x\t/srv/x\t-\troot\tmachine\tx\n",
+            "line 1: a `fixture` line has 4 field(s) after its word, not 6",
+        ),
+    ] {
+        let refused = world_read(line).expect_err("refused").to_string();
+        assert!(refused.contains(said), "{refused}");
+    }
+}
+
+#[test]
+fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
+    // Q-146, roadmap M3.151 -- requirement: nothing of a test's sources
+    // ships, so where a source lies on the build machine changes no byte
+    // of what the image says. Technique: equivalence of two configurations
+    // that differ only in a test's file's source -- relative and absolute,
+    // the machine's file and the project's. Oracles: the two worlds, byte
+    // for byte; and the type the world is read into, destructured whole,
+    // which holds no field a source could be kept in.
+    use atomos_config::expectations::wire::{Fixture, world, world_read};
+
+    let of = |machine: &str, project: &str| {
+        let config = on(
+            &format!(
+                "tests:\n  - name: shared\n    on: gw\n    command: [/bin/true]\n    files:\n      \
+                 - from: {project}\n        to: /srv/shared.csv\n"
+            ),
+            &format!(
+                "tests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      - from: \
+                 {machine}\n        to: /srv/import/readings.csv\n        mode: \"0640\"\n"
+            ),
+        )
+        .expect("a machine whose tests place files");
+        world(&config)
+    };
+    let here = of("readings.csv", "tests/shared.csv");
+    let elsewhere = of("/home/someone/exports/token", "elsewhere/shared.csv");
+    assert_eq!(here.as_bytes(), elsewhere.as_bytes());
+    for written in [&here, &elsewhere] {
+        assert!(!written.contains("readings.csv\tmachine"), "{written}");
+        assert!(!written.contains("exports"), "{written}");
+        assert!(!written.contains("shared.csv\tproject"), "{written}");
+    }
+    let read = world_read(&here).expect("read back");
+    assert_eq!(read.fixtures.len(), 2);
+    for fixture in read.fixtures {
+        // Every field the type has: a source added to it fails to compile
+        // here.
+        let Fixture {
+            claim,
+            to,
+            mode,
+            owner,
+        } = fixture;
+        assert!(claim.starts_with("tests:"), "{claim}");
+        assert!(to.starts_with("/srv/"), "{to}");
+        assert!(mode.is_none() || mode == Some(0o640), "{mode:?}");
+        assert_eq!(owner, "root");
+    }
+}

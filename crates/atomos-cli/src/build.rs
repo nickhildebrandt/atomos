@@ -688,6 +688,10 @@ pub(crate) struct Made {
     pub(crate) record: PathBuf,
     /// Every entry of the cache the build used, in any of its places.
     pub(crate) cached: BTreeSet<Reference>,
+    /// Where each of its tests' files is read from (roadmap M3.151), as the
+    /// configuration the build read names it: what a test of it lays in the
+    /// test's layer, and which the image never holds (Q-146).
+    pub(crate) sources: Vec<atomos_config::inputs::TestSource>,
 }
 
 /// Keep a build's key material in `kept_in`: the machine's own, then the
@@ -923,7 +927,7 @@ pub(crate) fn build(
             &route,
         );
     }
-    Ok(Made::of(config, &named, (built, cached)).carrying(vaulted, output))
+    Ok(Made::of((config, place), &named, (built, cached)).carrying(vaulted, output))
 }
 
 impl Made {
@@ -937,10 +941,10 @@ impl Made {
         self
     }
 
-    /// What a build placed, named as `named` names the files of `config`,
-    /// and what it used of its cache.
+    /// What a build placed, named as `named` names the files of `config` --
+    /// the machine `place` describes -- and what it used of its cache.
     fn of(
-        config: &atomos_config::schema::Config,
+        (config, place): (&atomos_config::schema::Config, &Place),
         named: &placing::Named,
         (built, cached): (atomos_engine::build::Built, BTreeSet<Reference>),
     ) -> Self {
@@ -972,6 +976,7 @@ impl Made {
             lock: built.lock,
             record: named.record(),
             cached,
+            sources: atomos_config::inputs::test_sources(config, place.file(), place.project()),
         }
     }
 }
@@ -2027,15 +2032,36 @@ mod tests {
 
     #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
-        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
-            .expect("a configuration");
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "target: vm\ntests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      \
+             - from: readings.csv\n        to: /srv/import/readings.csv\n",
+        )
+        .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let place = crate::reading::Place::Machine {
+            project: std::path::PathBuf::from("office/atomos.project.yaml"),
+            name: "gw".to_owned(),
+            file: std::path::PathBuf::from("office/machines/gw.atomos.yaml"),
+        };
         let made = Made::of(
-            &config,
+            (&config, &place),
             &named,
             (built(), std::collections::BTreeSet::new()),
         );
         assert_eq!(made.uki, std::path::Path::new("out/gw.efi"));
+        // Its tests' files' sources, as the configuration it read names them
+        // (roadmap M3.151): beside the machine's own file.
+        assert_eq!(
+            made.sources,
+            [atomos_config::inputs::TestSource {
+                claim: "tests:imported".to_owned(),
+                to: "/srv/import/readings.csv".to_owned(),
+                directory: std::path::PathBuf::from("office/machines"),
+                from: "readings.csv".to_owned(),
+            }]
+        );
         assert_eq!(made.class, None);
         assert!(made.vault.is_none());
         let said: Vec<String> = made

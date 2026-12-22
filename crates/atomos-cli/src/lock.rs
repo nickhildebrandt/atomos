@@ -1108,6 +1108,7 @@ mod tests {
                     lock: left.clone(),
                     record: std::path::PathBuf::new(),
                     cached: std::collections::BTreeSet::new(),
+                    sources: Vec::new(),
                 })
             }
         };

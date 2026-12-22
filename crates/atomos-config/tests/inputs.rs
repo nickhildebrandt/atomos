@@ -52,7 +52,7 @@ fn check(config_path: &Path) -> Result<(), Error> {
     let display = config_path.display().to_string();
     let config = atomos_config::recommended::alone(&display, "gw", &source)
         .expect("levels one and two must pass first");
-    inputs::check(&config, config_path)
+    inputs::check(&config, config_path, None)
 }
 
 fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
@@ -532,5 +532,142 @@ fn a_private_file_in_a_tree_needs_a_declared_mode_unless_the_copy_leaves_it_out(
             .ends_with("site/.env is a file at 0600 on disk"),
         "{}",
         invalid.found
+    );
+}
+
+// --- a test's files (roadmap M3.151) ----------------------------------------
+//
+// Equivalence partitions of a test's file's source, held to the rules a
+// copy's source is held to: there, one file, and its mode declared where
+// Git's would widen what it withholds -- relative to the file that names the
+// test, the machine's or the project's.
+
+/// The test that imports a file from `from`, with `mode` where it is
+/// written.
+fn importing(from: &str, mode: &str) -> String {
+    format!(
+        "tests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      - from: \
+         {from}\n        to: /srv/import/readings.csv\n{mode}"
+    )
+}
+
+#[test]
+fn a_test_s_file_that_is_there_passes_and_one_that_is_not_fails_at_its_line() {
+    let ws = Workspace::new("test-file");
+    ws.write("readings.csv", "4,2\n");
+    ws.passes(&importing("./readings.csv", ""));
+    let invalid = expect_invalid_inputs(&ws.config(&importing("./readngs.csv", "")));
+    assert_eq!(invalid.field, "tests.files.from");
+    assert_eq!(invalid.location.line, 5);
+    assert_eq!(invalid.problem, "the source is not there");
+}
+
+#[test]
+fn a_test_s_file_is_one_file_and_says_its_mode_where_it_is_private() {
+    let ws = Workspace::new("test-file-kinds");
+    fs::create_dir(ws.path().join("readings")).expect("a directory");
+    ws.write("table.csv", "4,2\n");
+    std::os::unix::fs::symlink("table.csv", ws.path().join("linked.csv")).expect("a link");
+    // A directory, and a link to a regular file: the file named is laid as
+    // it is, and neither is one.
+    for named in ["readings", "linked.csv"] {
+        let invalid = expect_invalid_inputs(&ws.config(&importing(named, "")));
+        assert_eq!(invalid.field, "tests.files.from", "{named}");
+        assert_eq!(
+            invalid.problem, "a test's file whose source is no regular file",
+            "{named}"
+        );
+    }
+    ws.passes(&importing("table.csv", ""));
+    let private = ws.write("token", "secret-free\n");
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).expect("private");
+    let invalid = expect_invalid_inputs(&ws.config(&importing("token", "")));
+    assert_eq!(invalid.field, "tests.files.mode");
+    assert!(invalid.problem.contains("private on disk"), "{invalid:?}");
+    ws.passes(&importing("token", "        mode: \"0600\"\n"));
+}
+
+#[test]
+fn a_project_s_test_reads_its_files_beside_the_project_file() {
+    let ws = Workspace::new("test-file-project");
+    fs::create_dir(ws.path().join("machines")).expect("a directory");
+    fs::create_dir(ws.path().join("tests")).expect("a directory");
+    ws.write("tests/readings.csv", "4,2\n");
+    let project = ws.write(
+        "atomos.project.yaml",
+        "tests:\n  - name: imported\n    on: gw\n    command: [/bin/true]\n    files:\n      - \
+         from: tests/readings.csv\n        to: /srv/import/readings.csv\n",
+    );
+    let machine = ws.write("machines/gw.atomos.yaml", "");
+    let config = atomos_config::recommended::on(&fs::read_to_string(&project).expect("read"), "")
+        .expect("assembled");
+    inputs::check(&config, &machine, Some(&project)).expect("beside the project file");
+    // Read beside the machine's file, where the project does not name
+    // itself, it is not there.
+    let refused = inputs::check(&config, &machine, None).expect_err("not beside the machine");
+    assert_eq!(refused.field(), "tests.files.from");
+}
+
+#[test]
+fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
+    // Roadmap M3.151, Q-146 -- requirement: `atomos test` reads each test's
+    // file from the configuration it has just read, relative to the file
+    // that names the test, as the input check looks at it. Technique:
+    // equivalence partitions of who names the test -- the project, the
+    // machine, a machine's file named without a directory. Oracle: the
+    // directories `check` passes the same sources in.
+    let ws = Workspace::new("test-file-sources");
+    fs::create_dir(ws.path().join("machines")).expect("a directory");
+    let project = ws.write(
+        "atomos.project.yaml",
+        "tests:\n  - name: shared\n    on: gw\n    command: [/bin/true]\n    files:\n      - \
+         from: tests/shared.csv\n        to: /srv/shared.csv\n",
+    );
+    let machine_s = "tests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      - \
+                     from: ./readings.csv\n        to: /srv/import/readings.csv\n      - from: \
+                     /srv/exports/expected.csv\n        to: /srv/import/expected.csv\n        \
+                     mode: \"0600\"\n";
+    let machine = ws.write("machines/gw.atomos.yaml", machine_s);
+    let config =
+        atomos_config::recommended::on(&fs::read_to_string(&project).expect("read"), machine_s)
+            .expect("assembled");
+    let source = |claim: &str, to: &str, directory: &Path, from: &str| inputs::TestSource {
+        claim: claim.to_owned(),
+        to: to.to_owned(),
+        directory: directory.to_owned(),
+        from: from.to_owned(),
+    };
+    let beside_the_machine = ws.path().join("machines");
+    assert_eq!(
+        inputs::test_sources(&config, &machine, Some(&project)),
+        [
+            source(
+                "tests:imported",
+                "/srv/import/readings.csv",
+                &beside_the_machine,
+                "./readings.csv"
+            ),
+            source(
+                "tests:imported",
+                "/srv/import/expected.csv",
+                &beside_the_machine,
+                "/srv/exports/expected.csv"
+            ),
+            source(
+                "tests:shared",
+                "/srv/shared.csv",
+                ws.path(),
+                "tests/shared.csv"
+            ),
+        ]
+    );
+    // A machine's own file named without a directory, and no project: `.`.
+    let alone = inputs::test_sources(&config, Path::new("gw.atomos.yaml"), None);
+    assert_eq!(
+        alone
+            .iter()
+            .map(|source| source.directory.as_path())
+            .collect::<Vec<_>>(),
+        [Path::new("."); 3]
     );
 }

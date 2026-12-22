@@ -182,6 +182,22 @@ fn an_administrator(at: &std::path::Path) -> String {
     format!("\nadministrators:{administrators}")
 }
 
+/// Every file below `from` copied to the same place below `to`: a project's
+/// files, and the directories it keeps beside them -- the sources its
+/// tests place (roadmap M3.151) among them.
+fn every_file_copied(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("a directory for the project");
+    for entry in std::fs::read_dir(from).expect("the fixture") {
+        let path = entry.expect("an entry").path();
+        let copy = to.join(path.file_name().expect("a name"));
+        if path.is_dir() {
+            every_file_copied(&path, &copy);
+        } else {
+            std::fs::copy(&path, &copy).expect("copied");
+        }
+    }
+}
+
 /// The fixture project in `fixture` copied into `at`, every file of it,
 /// with `administrator` -- [`an_administrator`] -- admitted where one is
 /// given, as the acceptance tests admit theirs: the project's directory.
@@ -190,11 +206,7 @@ fn copied(
     at: &std::path::Path,
     administrator: Option<&str>,
 ) -> std::path::PathBuf {
-    std::fs::create_dir_all(at).expect("a directory for the project");
-    for entry in std::fs::read_dir(fixture).expect("the fixture") {
-        let path = entry.expect("an entry").path();
-        std::fs::copy(&path, at.join(path.file_name().expect("a name"))).expect("copied");
-    }
+    every_file_copied(fixture, at);
     if let Some(administrator) = administrator {
         let file = at.join("atomos.project.yaml");
         let project = std::fs::read_to_string(&file).expect("the project");

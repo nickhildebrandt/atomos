@@ -111,11 +111,19 @@ pub enum Kind {
     /// The receiver the machine ships its journal to (roadmap M7.5): its
     /// address, as the project's `telemetry.to` names it.
     Telemetry,
+    /// A file an operator's test places on the machine just before it is
+    /// asked, and removes after it (roadmap M3.151, decision 0277 §4): the
+    /// test's claim, the path it is placed at, its mode in octal or `-`
+    /// where the test writes none, and its owner. Neither its source nor
+    /// its contents are the world's (Q-146): `atomos test` reads the source
+    /// from the configuration it has just read and lays the contents in the
+    /// test's layer, below [`FIXTURES`].
+    Fixture,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Resolver,
         Self::Clock,
         Self::Page,
@@ -132,6 +140,7 @@ impl Kind {
         Self::Feed,
         Self::Hub,
         Self::Telemetry,
+        Self::Fixture,
     ];
 
     /// The word a line of the kind starts with.
@@ -154,6 +163,7 @@ impl Kind {
             Self::Feed => "feed",
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
+            Self::Fixture => "fixture",
         }
     }
 
@@ -164,7 +174,7 @@ impl Kind {
             Self::Clock | Self::Vault | Self::Telemetry => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
-            Self::Tunnel | Self::Mount => 4,
+            Self::Tunnel | Self::Mount | Self::Fixture => 4,
             Self::Page | Self::Hub => 5,
             Self::Dyndns => 6,
         }
@@ -338,6 +348,18 @@ pub fn unescape(field: &str) -> String {
 /// name holds a dash, and made by systemd as the first unit in it starts.
 pub const TEST_SLICE: &str = "atomos-test.slice";
 
+/// Where a test image carries the world's file -- the one `atomos test`
+/// reads out of the image's `.world` -- for the daemon on the machine: what
+/// it reads the files its operator's tests place from ([`Kind::Fixture`]).
+pub const WORLD: &str = "/usr/lib/atomos/world";
+
+/// The daemon's own directory of the files the operator's tests place
+/// (roadmap M3.151): each below it at the path it is placed at --
+/// `/srv/import/readings.csv` at
+/// `/usr/lib/atomos/fixtures/srv/import/readings.csv` -- with the mode it is
+/// placed with. Laid in the test's layer alone, never in what ships.
+pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -399,6 +421,30 @@ mod tests {
     }
 
     #[test]
+    fn a_test_s_file_is_its_claim_place_mode_and_owner_alone() {
+        // Roadmap M3.151, Q-146: four fields -- never the file's source,
+        // nor its contents.
+        assert_eq!(
+            read("fixture\ttests:imported\t/srv/import/readings.csv\t-\troot\n"),
+            Ok(vec![Line {
+                kind: Kind::Fixture,
+                fields: ["tests:imported", "/srv/import/readings.csv", "-", "root"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            }])
+        );
+        // A line that names a source and the file that names it is none.
+        assert_eq!(
+            read("fixture\ttests:imported\t/srv/x\t-\troot\tmachine\tx.csv\n"),
+            Err(Error::Fields {
+                line: 1,
+                kind: Kind::Fixture,
+                given: 6
+            })
+        );
+    }
+
+    #[test]
     fn a_line_of_no_kind_or_of_another_length_is_refused_where_it_is() {
         assert_eq!(read(""), Ok(Vec::new()));
         // An empty line holds nothing, and is counted.
@@ -454,7 +500,8 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub` or `telemetry`"
+             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry` or \
+             `fixture`"
         );
     }
 

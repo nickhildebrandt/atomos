@@ -1047,7 +1047,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
 }
 
 /// Which block, if any, already writes this path.
-fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
+pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
     let line = |s: Option<&atomos_yaml::Spanned<String>>| s.map(|v| v.defined.line());
 
     match path {

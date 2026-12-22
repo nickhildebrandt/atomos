@@ -40,18 +40,19 @@ use crate::schema::Config;
 ///
 /// `config_path` is the configuration file itself; relative sources resolve
 /// against its directory, because a configuration and the files it ships
-/// travel together.
+/// travel together. `project_path` is its project's file, where it is a
+/// machine of one: a test the project writes names its files' sources
+/// relative to that file (roadmap M3.151).
 ///
 /// # Errors
 ///
 /// Returns the first [`Error::Invalid`] found.
-pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
-    // A configuration named without a directory is in `.`, whose parent is the
-    // empty path rather than none -- and the empty path resolves to nothing.
-    let base = config_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+pub fn check(
+    config: &Config,
+    config_path: &Path,
+    project_path: Option<&Path>,
+) -> Result<(), Error> {
+    let base = directory_of(config_path);
     let display = config_path.display().to_string();
 
     for file in &config.files {
@@ -109,13 +110,129 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
         }
 
         if file.mode.is_none() {
-            undeclared(&display, location, file, &found)?;
+            undeclared(&display, location, (&file.from, "files.mode"), &found)?;
         }
         if file.is_recursive() {
             check_tree(&display, location, &resolved, file)?;
         }
     }
 
+    for test in &config.tests {
+        let named_in = named_in(test, config_path, project_path);
+        for file in &test.files {
+            placed(named_in, file)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// A test's file's source (roadmap M3.151), as `atomos test` reads it from
+/// the configuration it has just read: never from the image, whose world
+/// names the test's claim and the place alone, so that nothing of a test's
+/// sources ships (Q-146).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestSource {
+    /// The test's claim, `tests:<name>`.
+    pub claim: String,
+    /// The path on the machine it is placed at.
+    pub to: String,
+    /// The directory of the file that names the test, which `from` is
+    /// relative to.
+    pub directory: PathBuf,
+    /// Its source, as that file writes it.
+    pub from: String,
+}
+
+/// Every test's file's source of `config`, read from `config_path` -- the
+/// machine's own file -- and `project_path`, its project's, where it is a
+/// machine of one: as [`check`] looks at them.
+#[must_use]
+pub fn test_sources(
+    config: &Config,
+    config_path: &Path,
+    project_path: Option<&Path>,
+) -> Vec<TestSource> {
+    config
+        .tests
+        .iter()
+        .flat_map(|test| {
+            let directory = directory_of(named_in(test, config_path, project_path));
+            test.files.iter().map(move |file| TestSource {
+                claim: format!("tests:{}", test.name.value),
+                to: file.to.value.clone(),
+                directory: directory.to_owned(),
+                from: file.from.value.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The file that names `test`: its project's, `project_path`, for a test
+/// the project writes, and the machine's own, `config_path`, otherwise.
+fn named_in<'a>(
+    test: &crate::schema::operator_tests::Test,
+    config_path: &'a Path,
+    project_path: Option<&'a Path>,
+) -> &'a Path {
+    project_path
+        .filter(|_| test.in_the_project)
+        .unwrap_or(config_path)
+}
+
+/// The directory of the file `path`, which the sources it names are
+/// relative to: a file named without a directory is in `.`, whose parent is
+/// the empty path rather than none -- and the empty path resolves to
+/// nothing.
+fn directory_of(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+/// A test's file's source (roadmap M3.151), as a copy's is looked at: there,
+/// one file, and declaring its mode where Git's would widen what it
+/// withholds -- relative to `named_in`, the file that names it.
+fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Result<(), Error> {
+    let base = directory_of(named_in);
+    let display = named_in.display().to_string();
+    let resolved = resolve(base, &file.from.value);
+    let location = Location {
+        line: file.from.defined.line(),
+        column: file.from.defined.column(),
+    };
+    let found = Found::at(base, &resolved).map_err(|error| {
+        Invalid {
+            path: display.clone(),
+            location,
+            field: "tests.files.from".to_owned(),
+            problem: "the source is not there".to_owned(),
+            expected: "a readable file on the build machine".to_owned(),
+            found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
+            remedy: "paths are relative to the file that names the test. This is checked \
+                     before anything is built, so the build has not started"
+                .to_owned(),
+        }
+        .at()
+    })?;
+    // The file named itself, never followed: what `atomos test` lays.
+    if !found.copied.is_file() {
+        return Err(Invalid {
+            path: display,
+            location,
+            field: "tests.files.from".to_owned(),
+            problem: "a test's file whose source is no regular file".to_owned(),
+            expected: "a regular file: a test places one at a time, as it is".to_owned(),
+            found: format!("{}", resolved.display()),
+            remedy: "name the file itself -- not a directory, a link or a pipe -- and write an \
+                     entry of the test's `files` for each file it needs, each with its own `to`"
+                .to_owned(),
+        }
+        .at());
+    }
+    if file.mode.is_none() {
+        undeclared(&display, location, (&file.from, "tests.files.mode"), &found)?;
+    }
     Ok(())
 }
 
@@ -182,19 +299,19 @@ impl Found {
 fn undeclared(
     display: &str,
     location: Location,
-    file: &crate::schema::FileCopy,
+    (from, field): (&atomos_yaml::Spanned<String>, &str),
     found: &Found,
 ) -> Result<(), Error> {
     if !found.place.starts_with(&found.project) {
         return Err(Invalid {
             path: display.to_owned(),
             location,
-            field: "files.mode".to_owned(),
+            field: field.to_owned(),
             problem: "a source outside the project without a declared mode".to_owned(),
             expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
             found: format!(
                 "from: {:?} leads to {}, outside {}, and no `mode`",
-                file.from.value,
+                from.value,
                 found.place.display(),
                 found.project.display()
             ),
@@ -205,7 +322,7 @@ fn undeclared(
     match withheld(&found.copied) {
         Some(mode) => Err(private(
             display,
-            location,
+            (location, field),
             &found.place,
             &found.copied,
             mode,
@@ -247,7 +364,7 @@ fn withheld(metadata: &std::fs::Metadata) -> Option<u32> {
 /// The refusal of a source private on disk, copied without a declared mode.
 fn private(
     display: &str,
-    location: Location,
+    (location, field): (Location, &str),
     path: &Path,
     metadata: &std::fs::Metadata,
     mode: u32,
@@ -260,7 +377,7 @@ fn private(
     Invalid {
         path: display.to_owned(),
         location,
-        field: "files.mode".to_owned(),
+        field: field.to_owned(),
         problem: "a source private on disk without a declared mode".to_owned(),
         expected: "a `mode`, octal and quoted: \"0600\", \"0640\"".to_owned(),
         found: format!("{} is a {what} at {mode:04o} on disk", path.display()),
@@ -348,7 +465,13 @@ fn check_tree(
             if file.mode.is_none()
                 && let Some(mode) = withheld(&metadata)
             {
-                return Err(private(display, location, &child, &metadata, mode));
+                return Err(private(
+                    display,
+                    (location, "files.mode"),
+                    &child,
+                    &metadata,
+                    mode,
+                ));
             }
             if metadata.is_dir() {
                 pending.push(child);

@@ -142,7 +142,9 @@ fn armed(at: &Path) -> (PathBuf, String) {
         at,
         &atomos_engine::deliver::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
             atomos_engine::deliver::TestParts::default(),
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
