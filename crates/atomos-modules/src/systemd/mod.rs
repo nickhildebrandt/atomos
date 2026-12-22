@@ -37,6 +37,7 @@ mod mounts;
 pub mod person;
 mod sealing;
 mod session;
+mod targets;
 mod user;
 
 mod escaping;
@@ -66,6 +67,7 @@ pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
+pub use targets::{Target, target};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 

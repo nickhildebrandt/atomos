@@ -37,8 +37,10 @@ pub(super) const MEASUREMENT_SHELL: &str = "atomos/measurement/busybox";
 /// Of [`MODULES`], those that find the slot and read it through dm-verity:
 /// what an image's initramfs carries for its disks (decision 0061) -- the
 /// kernel's hash for programs among them, which `atomos-init` tells the slot
-/// by its verity partition's top block with (decision 0067).
-pub(super) const FOR_THE_DISKS: [&str; 7] = [
+/// by its verity partition's top block with (decision 0067), and efivarfs,
+/// through which it reads the entry systemd-boot started and so the version,
+/// as the build's `deliver` carries it.
+pub(super) const FOR_THE_DISKS: [&str; 8] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -46,6 +48,7 @@ pub(super) const FOR_THE_DISKS: [&str; 7] = [
     "lib/reed_solomon/reed_solomon.ko.xz",
     "crypto/af_alg.ko.xz",
     "crypto/algif_hash.ko.xz",
+    "fs/efivarfs/efivarfs.ko.xz",
 ];
 
 /// What an image's initramfs carries for its disks ([`FOR_THE_DISKS`]),

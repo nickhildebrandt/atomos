@@ -149,17 +149,37 @@ fn of_the_release(version: &str) -> bool {
     digits.parse::<u32>().ok() == Some(STUB_RELEASE)
 }
 
+/// The profile the system starts in, and the one profile whose PCR 11 an
+/// image's policy is signed for: the first, the default of systemd-boot and
+/// of the stub. Every other profile -- atomos Setup, [`SETUP_PROFILE`] --
+/// measures another PCR 11 and so opens nothing sealed to the signed
+/// policy.
+pub const SYSTEM_PROFILE: u32 = 0;
+
+/// The profile atomos Setup starts in (storage design §9.1, roadmap M8.24):
+/// the image's own system with a command line of its own.
+pub const SETUP_PROFILE: u32 = 1;
+
 /// PCR 11 as systemd's stub leaves it once it has measured `image`, a whole
-/// UKI: every section it measures, in its order, the name with its nought
-/// and then the section as it is loaded.
+/// UKI, started in its profile `profile`: every section it measures, in its
+/// order -- the profile's own where it carries one, its `.profile` among
+/// them, and the base's others ([`uki::carried_in`]) -- the name with its
+/// nought and then the section as it is loaded.
+///
+/// What systemd 257's stub measures of a profile into PCR 11. A profile
+/// other than the first leaves PCR 12 apart too -- systemd-boot measures
+/// the load options it hands the UKI, `@<n>`, and the stub the profile's
+/// number (measured on OVMF, decision 0260) -- so two profiles of one image
+/// are told apart twice.
 ///
 /// # Errors
 ///
-/// [`Error::Uki`] for a file whose sections cannot be read,
-/// [`Error::Stub`] for one whose stub is not systemd 257's, and
-/// [`Error::Padded`] for a measured section larger loaded than stored.
-pub fn measured(image: &[u8]) -> Result<[u8; 32], Error> {
-    let magic = uki::located(image, MAGIC)?;
+/// [`Error::Uki`] for a file whose sections cannot be read or that carries
+/// no such profile, [`Error::Stub`] for one whose stub is not systemd
+/// 257's, and [`Error::Padded`] for a measured section larger loaded than
+/// stored.
+pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
+    let magic = uki::located(image, MAGIC, profile)?;
     let version = magic.and_then(|magic| stub_version(magic.stored));
     if !version.is_some_and(of_the_release) {
         return Err(Error::Stub {
@@ -173,7 +193,9 @@ pub fn measured(image: &[u8]) -> Result<[u8; 32], Error> {
     let mut pcr = [0u8; 32];
     for word in MEASURED {
         // Empty loaded is not there: the stub's `PE_SECTION_VECTOR_IS_SET`.
-        let Some(section) = uki::located(image, word)?.filter(|section| section.loaded != 0) else {
+        let Some(section) =
+            uki::located(image, word, profile)?.filter(|section| section.loaded != 0)
+        else {
             continue;
         };
         if usize::try_from(section.loaded).ok() != Some(section.stored.len()) {
@@ -212,13 +234,13 @@ pub fn policy(value: &[u8; 32]) -> [u8; 32] {
 }
 
 /// The policy `image`, a whole UKI, is to be signed for: PCR 11's as the
-/// stub leaves it.
+/// stub leaves it in [`SYSTEM_PROFILE`], and in no other.
 ///
 /// # Errors
 ///
 /// As [`measured`].
 pub fn policy_of(image: &[u8]) -> Result<[u8; 32], Error> {
-    Ok(policy(&measured(image)?))
+    Ok(policy(&measured(image, SYSTEM_PROFILE)?))
 }
 
 /// The policy and the signature over it, by the key whose fingerprint
