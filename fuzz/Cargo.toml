@@ -349,6 +349,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
 # 2026-12-06.
 serde_json = "1.0.157"
+# The table of which of NetworkManager's secrets are which vault entries
+# (`read_secret_table`, decision 0032).
+atomos-keyring = { path = "../crates/atomos-keyring" }
 
 [[bin]]
 name = "check_machine"
@@ -1231,3 +1234,23 @@ path = "targets/decode_picture_png.rs"
 [[bin]]
 name = "read_ssh_host_certificate"
 path = "targets/read_ssh_host_certificate.rs"
+
+[[bin]]
+name = "read_verity_parameters"
+path = "targets/read_verity_parameters.rs"
+
+[[bin]]
+name = "read_secret_table"
+path = "targets/read_secret_table.rs"
+
+[[bin]]
+name = "read_build_record"
+path = "targets/read_build_record.rs"
+
+[[bin]]
+name = "read_administrator_list"
+path = "targets/read_administrator_list.rs"
+
+[[bin]]
+name = "read_early_key"
+path = "targets/read_early_key.rs"

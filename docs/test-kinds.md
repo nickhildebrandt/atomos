@@ -93,7 +93,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-init | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | no -- a type, a function and the journal's file format, held by their unit tests and by the programs that read and say through them | no -- the readers of the format, the vault's verifier and the shipper, hold it to any input through it | yes |
-| atomos-keyring | yes | yes | yes | no -- its readers are held by property tests, the vault's format by the vault's |
+| atomos-keyring | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
 | atomos-modules | yes | yes | yes | yes |

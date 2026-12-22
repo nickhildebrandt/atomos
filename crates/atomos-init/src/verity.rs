@@ -43,6 +43,17 @@ pub const MODULES: &[&str] = &[
 const ROOT_HASH: &str = "roothash";
 const OPTIONS: &str = "systemd.verity_root_options";
 
+/// The options atomos writes the same for every image
+/// (`atomos_image::verity::Verity::cmdline`), each required as written:
+/// format 1 without a superblock, SHA-256, blocks of 4096 bytes.
+const FIXED: [&str; 5] = [
+    "superblock=false",
+    "format=1",
+    "hash=sha256",
+    "data-block-size=4096",
+    "hash-block-size=4096",
+];
+
 /// A root partition's type, x86-64's -- `4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709`
 /// -- as a table stores it, its first three groups little-endian: what a
 /// slot's system partition is (the Discoverable Partitions Specification).
@@ -57,20 +68,18 @@ const ROOT_VERITY_TYPE: [u8; 16] = [
 ];
 
 /// How the root is read: the root hash, and the tree's and the parity's
-/// parameters.
+/// parameters. Made by [`read`] alone, so that each holds what the reader
+/// holds it to: a digest and a salt of 64 hexadecimal digits, an image whose
+/// sectors a `u64` counts, the tree at a whole block after the superblock,
+/// and the parity at a whole block at or after the tree's beginning -- and the
+/// table and the sectors made of it are numbers that never overflow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Root {
-    /// The root hash, as hexadecimal.
-    pub root_hash: String,
-    /// The salt, as hexadecimal.
-    pub salt: String,
-    /// How many blocks the image is.
-    pub data_blocks: u64,
-    /// Where the tree begins on its partition, in bytes.
-    pub hash_offset: u64,
-    /// The parity: its offset in bytes on the verity partition, and its
-    /// roots.
-    pub parity: (u64, u8),
+    hash: String,
+    salt: String,
+    data_blocks: u64,
+    hash_offset: u64,
+    parity: (u64, u8),
 }
 
 /// A command line that names a verified root and says it wrong.
@@ -133,22 +142,29 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
     };
     let options = words.get(OPTIONS).ok_or(Error::Missing(OPTIONS))?;
     let mut root = Root {
-        root_hash: digest(root_hash, "the root hash")?,
+        hash: digest(root_hash, "the root hash")?,
         salt: String::new(),
         data_blocks: 0,
         hash_offset: 0,
         parity: (0, 0),
     };
     let (mut fec_offset, mut fec_roots) = (None, None);
+    let mut fixed = [false; FIXED.len()];
     let number = |value: &str, what| value.parse::<u64>().map_err(|_| Error::Value(what));
     for option in options.split(',') {
+        if let Some(at) = FIXED.iter().position(|written| *written == option) {
+            fixed[at] = true;
+            continue;
+        }
         let (name, value) = option.split_once('=').unwrap_or((option, ""));
         match (name, value) {
-            ("superblock", "false")
-            | ("format", "1")
-            | ("hash", "sha256")
-            | ("data-block-size" | "hash-block-size", "4096") => {}
-            ("data-blocks", value) => root.data_blocks = number(value, "data-blocks")?,
+            // As many as the table's 512-byte sectors can count.
+            ("data-blocks", value) => {
+                root.data_blocks = number(value, "data-blocks")?;
+                if root.data_blocks.checked_mul(BLOCK / 512).is_none() {
+                    return Err(Error::Value("data-blocks"));
+                }
+            }
             ("hash-offset", value) => root.hash_offset = number(value, "hash-offset")?,
             ("salt", value) => root.salt = digest(value, "the salt")?,
             ("fec-offset", value) => fec_offset = Some(number(value, "fec-offset")?),
@@ -164,6 +180,12 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
             _ => return Err(Error::Option(option.to_owned())),
         }
     }
+    // Each of the options atomos always writes is said: where one is not,
+    // veritytab(5)'s default would describe another layout (`superblock=`
+    // is true by default), and a line atomos never writes is not read.
+    if let Some((written, _)) = FIXED.iter().zip(fixed).find(|(_, said)| !said) {
+        return Err(Error::Missing(written));
+    }
     if root.data_blocks == 0 {
         return Err(Error::Missing("data-blocks"));
     }
@@ -174,7 +196,14 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
         return Err(Error::Value("hash-offset"));
     }
     root.parity = match (fec_offset, fec_roots) {
-        (Some(offset), Some(roots)) if offset.is_multiple_of(BLOCK) => (offset, roots),
+        // At or after the tree's beginning: the tree ends where the parity
+        // begins, and an image of one block has a tree of none (its root
+        // hash is that block's digest).
+        (Some(offset), Some(roots))
+            if offset.is_multiple_of(BLOCK) && offset >= root.hash_offset =>
+        {
+            (offset, roots)
+        }
         (None, None) => return Err(Error::Missing("fec-offset and fec-roots")),
         _ => return Err(Error::Value("fec-offset and fec-roots")),
     };
@@ -182,12 +211,43 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
 }
 
 impl Root {
+    /// The root hash, as lower-case hexadecimal.
+    #[must_use]
+    pub fn root_hash(&self) -> &str {
+        &self.hash
+    }
+
+    /// The salt, as lower-case hexadecimal.
+    #[must_use]
+    pub fn salt(&self) -> &str {
+        &self.salt
+    }
+
+    /// How many blocks the image is.
+    #[must_use]
+    pub fn data_blocks(&self) -> u64 {
+        self.data_blocks
+    }
+
+    /// Where the tree begins on its partition, in bytes.
+    #[must_use]
+    pub fn hash_offset(&self) -> u64 {
+        self.hash_offset
+    }
+
+    /// The parity: its offset in bytes on the verity partition, and its
+    /// roots.
+    #[must_use]
+    pub fn parity(&self) -> (u64, u8) {
+        self.parity
+    }
+
     /// Whether `digest` is the root hash: the SHA-256 of the salt and the
     /// top block ([`Root::top`]) of the verity partition it was read from,
     /// as a slot holding this system has it.
     #[must_use]
     pub fn tops(&self, digest: &[u8; 32]) -> bool {
-        hex::encode(digest) == self.root_hash
+        hex::encode(digest) == self.hash
     }
 
     /// What is hashed to tell this system's slot: the salt, then `top`, the
@@ -214,14 +274,14 @@ impl Root {
         let start = self.hash_offset / BLOCK;
         let line = format!(
             "1 {data} {hash} {BLOCK} {BLOCK} {} {start} sha256 {} {}",
-            self.data_blocks, self.root_hash, self.salt
+            self.data_blocks, self.hash, self.salt
         );
         // The parity covers the image and the tree, which ends where it
         // begins.
         let (offset, roots) = self.parity;
         format!(
             "{line} 8 use_fec_from_device {hash} fec_roots {roots} fec_blocks {} fec_start {}",
-            self.data_blocks + offset / BLOCK - start,
+            self.data_blocks + (offset / BLOCK - start),
             offset / BLOCK
         )
     }
@@ -390,19 +450,19 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
     fn the_root_the_build_names_is_read_as_it_wrote_it() {
         let root = root();
         assert_eq!(
-            root.root_hash,
+            root.root_hash(),
             "3f0c7a0b5e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a29180f7e6d5c4b3"
         );
-        assert_eq!(root.data_blocks, 60_251);
-        assert_eq!(root.hash_offset, 4096);
-        assert_eq!(root.parity, (1_953_792, 2));
+        assert_eq!(root.data_blocks(), 60_251);
+        assert_eq!(root.hash_offset(), 4096);
+        assert_eq!(root.parity(), (1_953_792, 2));
         assert_eq!(root.sectors(), 60_251 * 8);
         // Its slot is told by the salt and the top block hashing to it.
         let top = root.top(b"the top block");
         assert_eq!(&top[..32], &[9; 32]);
         assert_eq!(&top[32..], b"the top block");
         let mut digest = [0u8; 32];
-        hex::decode_to_slice(&root.root_hash, &mut digest).expect("hexadecimal");
+        hex::decode_to_slice(root.root_hash(), &mut digest).expect("hexadecimal");
         assert!(root.tops(&digest));
         digest[0] ^= 1;
         assert!(!root.tops(&digest));
@@ -472,6 +532,15 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
             read(&without("systemd.verity_root_options")),
             Err(Error::Missing("systemd.verity_root_options"))
         );
+        // Each option atomos always writes is required: veritytab(5)'s
+        // default for a missing one describes another layout.
+        for fixed in super::FIXED {
+            assert_eq!(
+                read(&WRITTEN.replace(&format!("{fixed},"), "")),
+                Err(Error::Missing(fixed)),
+                "{fixed}"
+            );
+        }
         for (from, to) in [
             ("hash=sha256", "hash=sha1"),
             ("format=1", "format=0"),
@@ -519,6 +588,291 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
             read(&plain),
             Err(Error::Missing("fec-offset and fec-roots"))
         );
+    }
+
+    /// Boundary values of the two numbers the table is computed from
+    /// (decision 0061; dm-verity's table counts the image in 512-byte
+    /// sectors as a `u64`, and its parity covers the image and the tree,
+    /// which ends where the parity begins): the largest image a `u64` of
+    /// sectors counts is read, one block more is not; a parity at the
+    /// tree's beginning is refused, one block after it read.
+    #[test]
+    fn a_root_whose_table_could_not_be_counted_is_refused_at_its_bounds() {
+        let most = u64::MAX / (super::BLOCK / 512);
+        let with_blocks =
+            |blocks: u64| WRITTEN.replace("data-blocks=60251", &format!("data-blocks={blocks}"));
+        let largest = read(&with_blocks(most))
+            .expect("read")
+            .expect("a verified root");
+        assert_eq!(largest.sectors(), most * 8);
+        assert!(
+            largest
+                .table("d", "h")
+                .contains(&format!(" {most} 1 sha256 "))
+        );
+        assert_eq!(
+            read(&with_blocks(most + 1)),
+            Err(Error::Value("data-blocks"))
+        );
+        assert_eq!(
+            read(&with_blocks(u64::MAX)),
+            Err(Error::Value("data-blocks"))
+        );
+        let parity_at =
+            |offset: u64| WRITTEN.replace("fec-offset=1953792", &format!("fec-offset={offset}"));
+        assert_eq!(
+            read(&parity_at(0)),
+            Err(Error::Value("fec-offset and fec-roots")),
+            "a parity before the tree, at 4096"
+        );
+        // A parity at the tree's beginning: a tree of no block, as the
+        // build writes for an image of one block (its root hash is that
+        // block's digest).
+        let none = read(&parity_at(4096))
+            .expect("read")
+            .expect("a verified root");
+        assert!(
+            none.table("d", "h")
+                .ends_with("fec_blocks 60251 fec_start 1"),
+            "a tree of no block: {}",
+            none.table("d", "h")
+        );
+        let next = read(&parity_at(8192))
+            .expect("read")
+            .expect("a verified root");
+        assert!(
+            next.table("d", "h")
+                .ends_with("fec_blocks 60252 fec_start 2"),
+            "a tree of one block: {}",
+            next.table("d", "h")
+        );
+    }
+
+    /// The canonical words of `root`, in `veritytab(5)`'s spelling as
+    /// [`read`] reads them: what a line that read as `root` says again.
+    fn words_of(root: &Root) -> String {
+        format!(
+            "roothash={} systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
+             data-block-size=4096,hash-block-size=4096,data-blocks={},hash-offset={},salt={},\
+             fec-offset={},fec-roots={}",
+            root.root_hash(),
+            root.data_blocks(),
+            root.hash_offset(),
+            root.salt(),
+            root.parity().0,
+            root.parity().1
+        )
+    }
+
+    /// The parts a line naming a root is made of, each drawn from its
+    /// partition's valid values most of the time and otherwise from the
+    /// values at and past its bounds: the root hash and the salt, the
+    /// image's blocks, the tree's offset, the parity's offset as blocks
+    /// from the tree's (-1 to 3), its roots, the order the options are
+    /// written in, and which one is left out, if any.
+    #[derive(Debug, Clone)]
+    struct Parts {
+        hash: String,
+        salt: String,
+        data_blocks: u64,
+        hash_offset: u64,
+        parity_after: i8,
+        roots: u16,
+        order: Vec<usize>,
+        left_out: Option<usize>,
+    }
+
+    /// How many options [`Parts::line`] writes.
+    const OPTIONS_WRITTEN: usize = 11;
+
+    impl Parts {
+        fn fec_offset(&self) -> u64 {
+            let blocks = u64::from(self.parity_after.unsigned_abs()) * super::BLOCK;
+            if self.parity_after < 0 {
+                self.hash_offset.saturating_sub(blocks)
+            } else {
+                self.hash_offset.saturating_add(blocks)
+            }
+        }
+
+        /// The line, its options in [`Parts::order`] but the one left out.
+        fn line(&self) -> String {
+            let options = [
+                "superblock=false".to_owned(),
+                "format=1".to_owned(),
+                "hash=sha256".to_owned(),
+                "data-block-size=4096".to_owned(),
+                "hash-block-size=4096".to_owned(),
+                format!("data-blocks={}", self.data_blocks),
+                format!("hash-offset={}", self.hash_offset),
+                format!("salt={}", self.salt),
+                format!("fec-offset={}", self.fec_offset()),
+                format!("fec-roots={}", self.roots),
+                // Written twice: the last of a name is the one read.
+                format!("data-blocks={}", self.data_blocks),
+            ];
+            let written: Vec<&str> = self
+                .order
+                .iter()
+                .filter(|&&at| Some(at) != self.left_out)
+                .map(|&at| options[at].as_str())
+                .collect();
+            format!(
+                "quiet roothash={} systemd.verity_root_options={} console=ttyS0",
+                self.hash,
+                written.join(",")
+            )
+        }
+
+        /// What `veritytab(5)` and decision 0061 make of the parts, as
+        /// [`read`] is to answer: whether they name a root it reads.
+        fn names_a_root(&self) -> bool {
+            let hexadecimal =
+                |text: &str| text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+            let fec_offset = self.fec_offset();
+            // One of the two data-blocks may be left out, as the other says
+            // it; nothing else -- the fixed options are written by atomos
+            // for every image, and veritytab(5)'s defaults differ.
+            let kept = self.left_out.is_none_or(|at| at == 5 || at == 10);
+            kept && hexadecimal(&self.hash)
+                && hexadecimal(&self.salt)
+                && (1..=u64::MAX / 8).contains(&self.data_blocks)
+                && self.hash_offset > 0
+                && self.hash_offset.is_multiple_of(super::BLOCK)
+                && fec_offset >= self.hash_offset
+                && fec_offset.is_multiple_of(super::BLOCK)
+                && (2..=24).contains(&self.roots)
+        }
+    }
+
+    fn some_parts() -> impl proptest::strategy::Strategy<Value = Parts> {
+        use proptest::prelude::*;
+        let digest = prop_oneof![
+            4 => "[0-9a-f]{64}",
+            1 => "[0-9A-F]{64}",
+            1 => "[0-9a-fA-Fx]{62,66}",
+        ];
+        let blocks = prop_oneof![
+            4 => 1u64..1_000_000,
+            1 => Just(0u64),
+            1 => Just(u64::MAX / 8),
+            1 => Just(u64::MAX / 8 + 1),
+            1 => Just(u64::MAX),
+        ];
+        let offset = prop_oneof![
+            4 => (1u64..8).prop_map(|blocks| blocks * super::BLOCK),
+            1 => Just(0u64),
+            1 => Just(100u64),
+            1 => Just(u64::MAX / super::BLOCK * super::BLOCK),
+        ];
+        let roots =
+            prop_oneof![4 => 2u16..=24, 1 => Just(1u16), 1 => Just(25u16), 1 => Just(256u16)];
+        let order = Just((0..OPTIONS_WRITTEN).collect::<Vec<_>>()).prop_shuffle();
+        let left_out = prop_oneof![3 => Just(None), 1 => (0..OPTIONS_WRITTEN).prop_map(Some)];
+        (
+            digest.clone(),
+            digest,
+            blocks,
+            offset,
+            -1i8..=3,
+            roots,
+            order,
+            left_out,
+        )
+            .prop_map(
+                |(hash, salt, data_blocks, hash_offset, parity_after, roots, order, left_out)| {
+                    Parts {
+                        hash,
+                        salt,
+                        data_blocks,
+                        hash_offset,
+                        parity_after,
+                        roots,
+                        order,
+                        left_out,
+                    }
+                },
+            )
+    }
+
+    proptest::proptest! {
+        /// Round trip with the writer (decision 0061): whatever image the
+        /// build holds -- any digest, salt and sizes it can write -- the
+        /// words `atomos_image::verity::Verity::cmdline` writes read back as
+        /// that root among any other words, and its table's parity covers
+        /// the image and the tree.
+        #[test]
+        fn the_words_the_build_writes_read_back_as_its_root(
+            digest in proptest::array::uniform32(proptest::num::u8::ANY),
+            salt in proptest::array::uniform32(proptest::num::u8::ANY),
+            data_blocks in 1..=u64::MAX / 8,
+            hash_blocks in 0..u64::MAX / 4096,
+            before in "x[a-z.=]{0,12}",
+            after in "x[a-z.=]{0,12}",
+        ) {
+            let written = atomos_image::verity::Verity {
+                root: digest,
+                salt,
+                data_blocks,
+                hash_blocks,
+                parity_blocks: 0,
+            };
+            let line = format!("{before} {} {after}", written.cmdline());
+            let root = read(&line)
+                .map_err(|error| proptest::test_runner::TestCaseError::fail(atomos_error::said(&error)))?
+                .ok_or_else(|| proptest::test_runner::TestCaseError::fail("no root"))?;
+            proptest::prop_assert_eq!(root.root_hash(), written.root_hash());
+            proptest::prop_assert_eq!(root.salt(), hex::encode(salt));
+            proptest::prop_assert_eq!(root.data_blocks(), data_blocks);
+            proptest::prop_assert_eq!(root.hash_offset(), written.hash_offset());
+            proptest::prop_assert_eq!(
+                root.parity(),
+                (written.parity_offset(), u8::try_from(atomos_image::verity::ROOTS).unwrap_or(0))
+            );
+            let parity = format!(
+                "fec_blocks {} fec_start {}",
+                data_blocks + hash_blocks,
+                written.parity_offset() / super::BLOCK
+            );
+            proptest::prop_assert!(root.table("d", "h").ends_with(&parity));
+        }
+
+        /// Partitions of every part against `veritytab(5)` and decision
+        /// 0061 as the oracle, combined at random: a line names a root
+        /// exactly where every part is in its valid partition -- whatever
+        /// the options' order, a name said twice and one of the two left out --
+        /// and the root read is those parts, in lower case; its sectors and
+        /// table are counted without an overflow, the parity covering the
+        /// image and the tree, and its canonical words read as it again.
+        /// Anything else is refused, never a panic (§7; PID 1).
+        #[test]
+        fn a_line_names_a_root_exactly_where_each_part_is_in_its_partition(parts in some_parts()) {
+            let answer = read(&parts.line());
+            proptest::prop_assert_eq!(matches!(answer, Ok(Some(_))), parts.names_a_root(), "{:?}", answer);
+            if let Ok(Some(root)) = answer {
+                proptest::prop_assert_eq!(root.root_hash(), parts.hash.to_ascii_lowercase());
+                proptest::prop_assert_eq!(root.salt(), parts.salt.to_ascii_lowercase());
+                proptest::prop_assert_eq!(root.data_blocks(), parts.data_blocks);
+                proptest::prop_assert_eq!(root.hash_offset(), parts.hash_offset);
+                proptest::prop_assert_eq!(root.parity(), (parts.fec_offset(), u8::try_from(parts.roots).unwrap_or(0)));
+                proptest::prop_assert_eq!(
+                    Some(root.sectors()),
+                    root.data_blocks().checked_mul(super::BLOCK / 512)
+                );
+                let (offset, _) = root.parity();
+                let covered = root.data_blocks() + (offset - root.hash_offset()) / super::BLOCK;
+                let parity = format!("fec_blocks {covered} fec_start {}", offset / super::BLOCK);
+                proptest::prop_assert!(root.table("d", "h").ends_with(&parity));
+                proptest::prop_assert_eq!(read(&words_of(&root)), Ok(Some(root)));
+            }
+        }
+
+        /// Totality (§7; PID 1 never panics): any text at all is a root, no
+        /// root, or a refusal.
+        #[test]
+        fn any_text_is_read_without_a_panic(line in "\\PC*") {
+            let _ = read(&line);
+        }
     }
 
     #[test]

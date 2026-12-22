@@ -1,0 +1,1 @@
+0F4E3C2A-1B2C-8D3E-9F40-112233445566	external	pppoe	password	isp
