@@ -1033,6 +1033,5 @@ proptest! {
         let undo_again = sure(redone(&redo, &trash));
         prop_assert_eq!(contents(root.path()), after);
         prop_assert_eq!(undo_again, record);
-        writable(root.path());
     }
 }

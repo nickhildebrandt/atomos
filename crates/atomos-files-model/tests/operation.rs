@@ -35,8 +35,8 @@ use atomos_files_model::operation::{
 use proptest::prelude::*;
 
 use common::tree::{
-    Node, Shot, laid, lay_out, said, scratch, shot, small_tree, snapshot, temporaries, tops,
-    writable,
+    Node, Scratch, Shot, laid, lay_out, said, scratch, shot, small_tree, snapshot, temporaries,
+    tops,
 };
 
 /// Never cancelled.
@@ -91,11 +91,13 @@ fn special(path: &Path, kind: atomos_syscall::fs::FileType) {
 /// A folder of the system's temporary folder, a RAM disk of its own here:
 /// a file system other than the test's directory (§5d rule 31), so that a
 /// move into it is a move across file systems. Its trees are a few bytes.
-fn elsewhere() -> tempfile::TempDir {
-    let other = tempfile::Builder::new()
-        .prefix("files-across-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+fn elsewhere() -> Scratch {
+    let other = Scratch(
+        tempfile::Builder::new()
+            .prefix("files-across-")
+            .tempdir()
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    );
     let device = |path: &Path| {
         atomos_syscall::fs::stat(path)
             .map(|status| status.st_dev)
@@ -154,7 +156,6 @@ fn a_copy_is_identical_and_leaves_its_source_as_it_was() {
     assert_eq!(last.items, 10);
     assert_eq!((last.bytes, last.total_bytes), (20, 20));
     assert_eq!(temporaries(root.path()), [] as [std::path::PathBuf; 0]);
-    writable(root.path());
 }
 
 #[test]
@@ -511,7 +512,6 @@ fn a_move_renames_and_leaves_nothing_behind() {
     );
     assert!(!source.exists());
     assert_eq!(snapshot(&root.path().join("to/tree")), before);
-    writable(root.path());
 }
 
 #[test]
@@ -577,7 +577,6 @@ fn a_move_to_another_file_system_copies_then_removes_its_source() {
     let last = seen.last().copied().unwrap_or_default();
     assert_eq!((last.items, last.total_items), (11, 11));
     assert_eq!(temporaries(other.path()), [] as [std::path::PathBuf; 0]);
-    writable(other.path());
 }
 
 #[test]
@@ -611,8 +610,6 @@ fn a_move_to_another_file_system_whose_source_cannot_be_removed_stops_after_the_
         }]
     );
     assert_eq!(snapshot(&other.path().join("tree")), before);
-    writable(other.path());
-    writable(root.path());
 }
 
 #[test]
@@ -645,8 +642,6 @@ fn a_move_to_another_file_system_whose_empty_source_folder_cannot_be_removed_sto
     assert_eq!(path, source.join("ro/empty"));
     assert_eq!(outcome.placed[0].to, other.path().join("tree"));
     assert!(other.path().join("tree/ro/empty").is_dir());
-    writable(other.path());
-    writable(root.path());
 }
 
 #[test]
@@ -779,7 +774,6 @@ fn a_move_whose_source_cannot_go_stops_with_what_it_placed() {
     };
     assert_eq!(path, &root.path().join("a"));
     assert_eq!(source.kind(), std::io::ErrorKind::PermissionDenied);
-    writable(root.path());
 }
 
 #[test]
@@ -1170,7 +1164,6 @@ proptest! {
             prop_assert_eq!(to_after.get(path), Some(shot));
         }
         prop_assert!(temporaries(root.path()).is_empty());
-        writable(root.path());
     }
 
     #[test]
@@ -1199,7 +1192,6 @@ proptest! {
         for (path, shot) in &to_before {
             prop_assert_eq!(to_after.get(path), Some(shot));
         }
-        writable(root.path());
     }
 }
 
@@ -1235,7 +1227,6 @@ fn progress_counts_up_to_its_totals() {
             .ok(),
         Some(0o555)
     );
-    writable(root.path());
 }
 
 #[test]

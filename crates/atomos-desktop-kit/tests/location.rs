@@ -19,7 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar, ViewOptions};
@@ -101,6 +101,10 @@ fn main() -> ExitCode {
         Test::new(
             "a_query_set_from_outside_shows_in_the_entry",
             query_from_outside,
+        ),
+        Test::new(
+            "a_query_set_over_another_stays_the_bar_s_and_its_entry_s",
+            query_replaced,
         ),
         Test::new(
             "the_texts_are_the_app_s_once_in_its_window",
@@ -716,6 +720,41 @@ fn query_from_outside() {
         (search.text().as_str(), notified.get()),
         ("needle stack", 2)
     );
+}
+
+/// A query set from outside over another is the bar's and its entry's, at
+/// once and past GTK's delay. GTK replaces the entry's text by deleting it
+/// first, which it says at once, the new text only after its delay: taken
+/// for typing, the deletion would end the bar's query while the app's kept
+/// the new one, and the new text, said late, would bring back a query the
+/// app had ended since.
+fn query_replaced() {
+    let bar = PathBar::new();
+    let search = one_in::<gtk::SearchEntry>(&bar);
+    let agreed = |query: &str| {
+        assert_eq!(
+            (bar.query().as_str(), search.text().as_str()),
+            (query, query)
+        );
+    };
+    bar.set_query("first");
+    agreed("first");
+    let told = Rc::new(RefCell::new(Vec::new()));
+    bar.connect_query_notify({
+        let told = told.clone();
+        move |bar| told.borrow_mut().push(bar.query())
+    });
+    // Told once, of the new query alone: the empty text GTK passes through
+    // is no query of its own.
+    bar.set_query("second");
+    agreed("second");
+    assert_eq!(*told.borrow(), ["second"]);
+    // Ended before GTK's delay passed, the query stays ended past it.
+    bar.set_query("");
+    agreed("");
+    let past = Instant::now() + Duration::from_millis(u64::from(search.search_delay()) * 2);
+    iterate_until("GTK's delay passed", || Instant::now() >= past);
+    agreed("");
 }
 
 /// What a path bar and view options say: the search's tooltip and
