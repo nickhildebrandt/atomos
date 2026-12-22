@@ -485,47 +485,6 @@ fn hidden(upper: &Path, lower: &Path, relative: &str, gone: &mut Vec<String>) ->
     Ok(())
 }
 
-/// Take everything out of a directory, leaving the directory.
-///
-/// `remove_dir_all` on the directory a process is standing in is refused, and
-/// after `pivot_root` that is the only directory there is. Its contents, then:
-/// every file on every core, and the directories after them, deepest first, a
-/// level at a time -- a tree is tens of thousands of names, and taking them
-/// away one after another was as long as writing them ([measurement 0020]).
-///
-/// [measurement 0020]: ../../../../docs/measurements/0020-the-tree-on-every-core.md
-///
-/// # Errors
-///
-/// [`io::Error`] from the first thing that could not be taken away.
-pub(crate) fn empty(directory: &Path) -> io::Result<()> {
-    let mut files = Vec::new();
-    let mut directories: Vec<(usize, PathBuf)> = Vec::new();
-    let mut pending = vec![(1, directory.to_path_buf())];
-    while let Some((depth, here)) = pending.pop() {
-        for child in fs::read_dir(&here)? {
-            let child = child?;
-            // Not followed: a link is taken away as itself.
-            if child.file_type()?.is_dir() {
-                pending.push((depth + 1, child.path()));
-                directories.push((depth, child.path()));
-            } else {
-                files.push(child.path());
-            }
-        }
-    }
-    on_every_core(&files, |file| fs::remove_file(file))
-        .into_iter()
-        .collect::<io::Result<()>>()?;
-    directories.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
-    for level in directories.chunk_by(|(one, _), (other, _)| one == other) {
-        on_every_core(level, |(_, directory)| fs::remove_dir(directory))
-            .into_iter()
-            .collect::<io::Result<()>>()?;
-    }
-    Ok(())
-}
-
 /// An error, said about the image path it happened at: a tree is a hundred
 /// thousand paths, and "No such file or directory" alone does not say which.
 pub(super) fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
@@ -756,7 +715,7 @@ mod tests {
 
         use atomos_modulekit::rootfs::Owner;
 
-        use crate::sandbox::tree::{Belongs, belong, empty, on_every_core};
+        use crate::sandbox::tree::{Belongs, belong, on_every_core};
 
         #[test]
         #[should_panic(expected = "the second item")]
@@ -800,62 +759,6 @@ mod tests {
             assert_eq!(kept.expect("given"), 0o640);
             let said = refused.expect_err("no such namespace").to_string();
             assert!(said.starts_with("/file: "), "{said}");
-        }
-
-        #[test]
-        fn emptying_stops_at_the_first_thing_it_cannot_take_away() {
-            let temporary = tempfile::Builder::new()
-                .prefix("atomos-unemptied-")
-                .tempdir()
-                .expect("a directory of the test's own");
-            let at = temporary.path();
-            // A file in a directory nobody may change, and then a directory in
-            // one: each refused, and said.
-            for inside in ["file", "directory"] {
-                fs::create_dir_all(at.join("shut")).expect("directories");
-                if inside == "file" {
-                    fs::write(at.join("shut/file"), b"x").expect("a file");
-                } else {
-                    fs::create_dir(at.join("shut/directory")).expect("a directory");
-                }
-                fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o500))
-                    .expect("shut");
-                let emptied = empty(at);
-                fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o700))
-                    .expect("open again");
-                let _ = fs::remove_dir_all(at.join("shut"));
-                assert_eq!(
-                    emptied.expect_err(inside).kind(),
-                    std::io::ErrorKind::PermissionDenied,
-                    "{inside}"
-                );
-            }
-        }
-
-        #[test]
-        fn emptying_takes_everything_and_follows_no_link_out() {
-            let temporary = tempfile::Builder::new()
-                .prefix("atomos-empty-")
-                .tempdir()
-                .expect("a directory of the test's own");
-            let at = temporary.path();
-            let temporary_outside = tempfile::Builder::new()
-                .prefix("atomos-kept-")
-                .tempdir()
-                .expect("a directory outside");
-            let outside = temporary_outside.path();
-            fs::create_dir_all(at.join("usr/lib/deep/er")).expect("directories");
-            fs::write(outside.join("precious"), b"stays").expect("a file outside");
-            fs::write(at.join("usr/lib/deep/er/file"), b"x").expect("a file");
-            fs::write(at.join("top"), b"x").expect("a file");
-            std::os::unix::fs::symlink(outside, at.join("usr/elsewhere")).expect("a link out");
-            std::os::unix::fs::symlink("/nonexistent", at.join("dangling")).expect("a link");
-
-            empty(at).expect("emptied");
-            let left: Vec<_> = fs::read_dir(at).expect("still there").collect();
-            let kept = fs::read(outside.join("precious"));
-            assert!(left.is_empty(), "{left:?}");
-            assert_eq!(kept.expect("what a link pointed at"), b"stays");
         }
     }
 }
