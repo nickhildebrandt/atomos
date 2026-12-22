@@ -79,6 +79,29 @@ pub(crate) fn signing_keys(keys: &Path) {
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
+/// The state directory every `atomos` the tests start keeps its state in
+/// (`XDG_STATE_HOME`): the journal key atomos seals what it writes beside a
+/// file under (decision 0101), in a directory of the build's tests' own --
+/// never the home of the person or the gate running the tests, which
+/// another program may have made first, as the CI's driver once made
+/// `~/.local/state/atomos` at 0755 and every `atomos admin init` failed
+/// (roadmap M0.125). One for every test of the build: atomos makes it at
+/// 0700 and its key once, by `RENAME_NOREPLACE`, however many make it at
+/// once, and a test's commands share their key as one person's do -- a
+/// write one of them leaves behind is the next one's own, not foreign.
+pub(crate) fn state() -> std::path::PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-cli-state")
+}
+
+/// `atomos` started from `program` -- the tests' own, or a copy of it --
+/// with its state in [`state`]: the way a test starts it, so that none
+/// reads or writes the state of the person running the tests. A program a
+/// test drives while it runs, started by `Command::new` as
+/// ci/bounded-programs.tsv admits it, is handed [`state`] where it starts.
+pub(crate) fn atomos(program: impl AsRef<std::ffi::OsStr>) -> Run {
+    Run::new(program).env("XDG_STATE_HOME", state())
+}
+
 /// Where a test's administrator key is, in `at`: never the key of the
 /// person running the tests, in their home.
 pub(crate) fn administrator_key(at: &Path) -> std::path::PathBuf {
@@ -151,7 +174,7 @@ pub(crate) fn exited_in(
     typed: &[&str],
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
-    let mut run = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let mut run = atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
         .env("ATOMOS_ADMIN_KEY", key);

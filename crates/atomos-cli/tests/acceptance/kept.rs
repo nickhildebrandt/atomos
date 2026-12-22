@@ -10,7 +10,6 @@ use std::time::Duration;
 use atomos_qemu::machine::{Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -39,7 +38,7 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 /// What the project's vault in `project` holds as `entry`, revealed: a
 /// machine's own passphrase, which its hypervisor is handed.
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
-    let out = Run::new(crate::common::released::alone())
+    let out = crate::common::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
         .args([project])

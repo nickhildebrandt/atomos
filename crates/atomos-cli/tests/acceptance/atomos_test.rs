@@ -7,7 +7,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
@@ -178,7 +177,7 @@ pub(crate) fn atomos_test_run(
     keyed(image, arguments);
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
-    let out = Run::new(crate::common::released::alone())
+    let out = crate::common::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)
         .args(["test".as_ref(), image.as_os_str()])

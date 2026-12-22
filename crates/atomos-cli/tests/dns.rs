@@ -16,7 +16,6 @@ mod common;
 use std::path::Path;
 use std::process::Output;
 
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::summary::report_line;
@@ -25,7 +24,7 @@ use common::summary::report_line;
 const OFFICE: &str = "../../examples/office";
 
 fn asked_of_atomos(arguments: &[&str]) -> Output {
-    Run::new(env!("CARGO_BIN_EXE_atomos"))
+    common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(env!("CARGO_TARGET_TMPDIR"), "/dns-administrator/id_atomos"),

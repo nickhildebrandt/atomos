@@ -480,7 +480,7 @@ fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &st
 /// administrator's passphrase typed: the code it exited with, and what it
 /// said.
 fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i32>, String) {
-    let out = atomos_testkit::run::Run::new(crate::common::released::alone())
+    let out = crate::common::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["journal", "verify"])
         .args([at.join("pooled.atomos.yaml").as_os_str()])

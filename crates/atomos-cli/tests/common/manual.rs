@@ -336,13 +336,14 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     project
 }
 
-/// `program`, run as a reader of the manual runs it: in `directory`, with
-/// `home` the home, under a login of the reader's, with no key and no limit
-/// of the person running the tests, and what it says to standard output and
+/// `program`, an `atomos`, run as a reader of the manual runs it: in
+/// `directory`, with `home` the home -- its state, cache and configuration
+/// there too -- under a login of the reader's, with no key and no limit of
+/// the person running the tests, and what it says to standard output and
 /// standard error together, as a terminal shows them.
 #[must_use]
 pub(crate) fn reader(program: impl AsRef<std::ffi::OsStr>, directory: &Path, home: &Path) -> Run {
-    Run::new(program)
+    super::atomos(program)
         .current_dir(directory)
         .env("HOME", home)
         .env("USER", "reader")
@@ -350,5 +351,6 @@ pub(crate) fn reader(program: impl AsRef<std::ffi::OsStr>, directory: &Path, hom
         .env_remove("ATOMOS_CACHE_SIZE")
         .env_remove("XDG_CACHE_HOME")
         .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_STATE_HOME")
         .stderr_to_stdout()
 }

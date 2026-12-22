@@ -3,11 +3,15 @@
 //! What `atomos --version` says: the one line every atomos program says,
 //! through `atomos_version::Identity` (decision 0068).
 
-use atomos_testkit::run::Run;
+#[expect(
+    dead_code,
+    reason = "the one way a test starts atomos: this target asks only its version"
+)]
+mod common;
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(["--version"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -21,7 +25,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 
 #[test]
 fn the_short_flag_says_the_same_line() {
-    let short = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let short = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(["-V"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

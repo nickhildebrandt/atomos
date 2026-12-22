@@ -291,6 +291,7 @@ impl Publishing {
         ));
         let out = std::fs::File::create(&said).expect("where it says what it does");
         let mut child = std::process::Command::new(crate::common::released::alone())
+            .env("XDG_STATE_HOME", crate::common::state())
             .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
             .arg("publish")
             .arg(machine)
