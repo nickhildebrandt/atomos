@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys]
 ---
 
 # System Monitor
@@ -13,6 +14,14 @@ processes. It is a Rust port of GNOME System Monitor.
 The window has three pages -- **Resources**, **Processes** and **File
 Systems** -- chosen at the top of the window or with Alt+1, Alt+2 and Alt+3.
 It opens at the page it showed when it was last closed.
+
+{{#picture system-monitor-resources}}
+
+Like every app of the desktop, System Monitor takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture system-monitor-dark}}
 
 ## Resources
 
@@ -34,6 +43,8 @@ point a second:
 - **Disk**: what the disks read and write each second, and the totals since
   the computer started.
 
+{{#picture system-monitor-all-graphs}}
+
 The network graph counts the network interfaces that are a device of the
 machine, such as an Ethernet port or a Wi-Fi card. A VPN, a bridge, the
 interfaces of containers and virtual machines and the loopback interface
@@ -53,6 +64,8 @@ uses, its process ID, its memory, and how much it reads from and writes to
 disk each second. Click a column's heading to sort by it, and again to
 reverse the order. The list is updated every few seconds; the process you
 selected stays selected and in view.
+
+{{#picture system-monitor-processes}}
 
 The view options beside the main menu, shown on this page, choose which
 processes are listed. At first they are your own processes; the other
@@ -78,6 +91,8 @@ list shows the processes whose name, user or command line holds what you
 typed, in any case, or whose process ID it is. Escape closes the search
 and shows every process again.
 
+{{#picture system-monitor-search}}
+
 ### End, stop and continue a process
 
 Select one or more processes and choose **End Process** in the bar
@@ -95,6 +110,8 @@ key:
 each can lose data. Resume does not ask. Its key, Ctrl+C, resumes only
 while the list has the focus: in the search, Ctrl+C copies the text
 selected there, as everywhere else.
+
+{{#picture system-monitor-end-question}}
 
 Only your own processes can be ended, stopped or resumed: for a process of
 another user or of the system, the actions are not offered. System Monitor
@@ -117,6 +134,8 @@ of how full it is. File systems that hold no data of their own, such as
 `/proc` and the kernel's other virtual file systems, are left out. A file
 system whose space cannot be read, such as another user's mount, is left
 out too, without a warning.
+
+{{#picture system-monitor-file-systems}}
 
 ## Keys
 

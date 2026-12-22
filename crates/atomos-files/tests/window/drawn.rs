@@ -3,7 +3,8 @@
 //! The window as it is drawn and read: a folder in the grid and in the
 //! list, an empty folder, its dark, high-contrast and German pictures, its
 //! narrowest and widest sizes, the accessibility trees, the keyboard's walk
-//! through it, the shortcuts and about dialogs, the desktop's interaction
+//! through it, the shortcuts and about dialogs, a folder of pictures drawn
+//! as their thumbnails, the desktop's interaction
 //! patterns, the schema's enumerations, the templates' and documentation's
 //! form, and the command line.
 
@@ -36,6 +37,11 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
             keyboard_walk,
         ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
+        Test::new(
+            "the_shortcuts_dialog_is_drawn_over_the_window",
+            shortcuts_drawn,
+        ),
+        Test::new("pictures_are_drawn_as_their_thumbnails", thumbnails_drawn),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
         Test::new("the_high_contrast_style_is_drawn", high_contrast),
@@ -226,6 +232,46 @@ fn keyboard_walk() {
     let (_project, window) = pictured(View::List);
     walked(&window, "list");
     window.destroy();
+}
+
+/// The shortcuts dialog drawn over the window: the keys a person reads.
+fn shortcuts_drawn() {
+    let application = registered();
+    let (_project, window) = pictured(View::Grid);
+    application.activate_action("shortcuts", None);
+    let _shown: adw::Dialog = dialog(&window);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("shortcuts", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    dismissed(&window);
+    window.destroy();
+}
+
+/// A folder of pictures in the grid: each picture drawn as its thumbnail,
+/// in its own proportions, a text file beside them as its type's icon.
+fn thumbnails_drawn() {
+    let folder = glib::home_dir().join("Pictures");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for (name, width, height) in [
+        ("beach.png", 256, 192),
+        ("portrait.png", 192, 256),
+        ("square.png", 200, 200),
+    ] {
+        image(&folder.join(name), width, height);
+    }
+    let notes = folder.join("captions.txt");
+    std::fs::write(&notes, "The beach, a portrait, a square.\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    super::aged(&notes);
+    let window = window_at(Location::Folder(folder.clone()), |settings| {
+        let _ = settings.set_boolean(setting::SIDEBAR, true);
+        let _ = settings.set_enum(setting::VIEW, View::Grid.into_glib());
+    });
+    thumbnailed(&window);
+    compared(&window, "thumbnails", &folder);
+    window.destroy();
+    std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// Every accelerator the table sets is in the shortcuts dialog, and every

@@ -53,7 +53,7 @@ crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
-crates/atomos-manual-build/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
+crates/atomos-manual-build/src/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
 Img	GTK's GtkAccessibleRole::Img, the role of an image a screen reader describes, as gtk-rs names it
 crates/atomos-system-settings-model/src/panel.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization

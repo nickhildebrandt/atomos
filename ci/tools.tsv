@@ -55,6 +55,7 @@ package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	dbus-daemon	-	tests	the bus the atomos Desktop's UI tests register on (decision 0104)
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
+package	gsettings-desktop-schemas	-	tests	GNOME's settings schemas, whose `button-layout` places a window's buttons in the UI tests' reference pictures as in the session (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
 package	libglib2.0-bin	-	tests	glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104)

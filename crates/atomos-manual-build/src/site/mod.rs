@@ -22,7 +22,6 @@ mod facts;
 mod figures;
 mod mark;
 mod pages;
-mod pictures;
 mod release;
 mod serving;
 mod sources;
@@ -36,7 +35,10 @@ use std::path::{Path, PathBuf};
 use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
 
+use crate::pictures;
 use pages::object;
+
+pub(crate) use claims::{ROADMAP, Roadmap, roadmap};
 
 /// The site's sources, beneath the workspace.
 pub(crate) const SOURCE: &str = "site";
@@ -310,11 +312,12 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
     {
         let path = workspace.join(source);
         let bytes = std::fs::read(&path).map_err(failed("reading", &path))?;
-        let pixels = pictures::read(source, &bytes).map_err(|why| Error::Malformed {
-            path: path.clone(),
-            why,
-        })?;
-        let files = pictures::made(&pixels, &picture.widths);
+        let files = pictures::read(source, &bytes)
+            .and_then(|pixels| pictures::made(&pixels, &picture.widths))
+            .map_err(|why| Error::Malformed {
+                path: path.clone(),
+                why,
+            })?;
         made.insert(picture.id.clone(), files);
     }
     Ok(Inputs {
@@ -724,10 +727,10 @@ fn written(
     let mut sources = inputs.assets.clone();
     for (name, bytes) in [
         ("mark.svg", drawn.as_bytes().to_vec()),
-        ("card.png", mark::card(CARD.0, CARD.1)),
-        ("touch-icon.png", mark::icon(ICON)),
-        ("icon-192.png", mark::icon(192)),
-        ("icon-512.png", mark::icon(512)),
+        ("card.png", mark::card(CARD.0, CARD.1)?),
+        ("touch-icon.png", mark::icon(ICON)?),
+        ("icon-192.png", mark::icon(192)?),
+        ("icon-512.png", mark::icon(512)?),
     ] {
         sources.insert(name.to_owned(), bytes);
     }
@@ -1213,7 +1216,7 @@ fn written(
         ],
     )?;
     write(&public.join("manifest.webmanifest"), manifest.as_bytes())?;
-    write(&public.join("favicon.ico"), &mark::favicon(32))?;
+    write(&public.join("favicon.ico"), &mark::favicon(32)?)?;
 
     // What the server is told, in each common server's form.
     let manual_policy = pages::manual_policy(&inline);
@@ -1435,7 +1438,8 @@ pub(crate) mod tests {
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
-    use crate::site::{pictures, release, stylesheet};
+    use crate::pictures;
+    use crate::site::{release, stylesheet};
 
     /// `contents` written at `path` beneath `root`, its directories made.
     fn put(root: &Path, path: &str, contents: &str) {
@@ -1461,7 +1465,8 @@ pub(crate) mod tests {
                 width: 4,
                 height: 2,
                 rgba: [20, 40, 80, 255].repeat(8),
-            }),
+            })
+            .expect("a PNG"),
         )
         .expect("written");
     }
@@ -2348,7 +2353,8 @@ pub(crate) mod tests {
                 width: 500,
                 height: 500,
                 rgba: noise,
-            }),
+            })
+            .expect("a PNG"),
         )
         .expect("written");
         put(

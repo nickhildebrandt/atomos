@@ -15,12 +15,13 @@ use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::profile;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
-    Answers, BACK, FRONT, TESTED, act, closed, files, fresh_settings, opened, opened_with, part,
-    places, provider, running, said, scratch, streaming, toasted, until,
+    Answers, BACK, FRONT, TESTED, act, closed, files, fresh_settings, golden, opened, opened_with,
+    part, places, provider, running, said, scratch, streaming, toasted, until,
 };
 
 /// The tests of this module.
@@ -29,6 +30,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new("a_picture_is_a_new_jpeg_in_the_pictures_folder", picture),
         Test::new("a_back_camera_s_picture_is_turned_and_unmirrored", turned),
         Test::new("a_video_is_vp9_and_opus_in_webm_titled_by_its_name", video),
+        Test::new(
+            "a_recording_shows_its_time_and_a_stop_button",
+            recording_drawn,
+        ),
         Test::new(
             "a_window_closed_while_recording_finishes_the_video",
             closed_recording,
@@ -325,6 +330,43 @@ fn video() {
     assert_eq!(title.as_deref(), Some(name.as_str()));
     assert!(length >= 1000, "{length} ms");
     closed(&window);
+}
+
+/// A video as it starts: its time over the picture, the shutter a stop
+/// button and the modes out of reach, as a person sees them. The time is
+/// ticked by the second, so the picture and its tree are of the first
+/// second only where the time still reads 0:00 once both are taken; where
+/// a loaded machine's drawing outlasts that second, the video is finished
+/// and another started, three times at most.
+fn recording_drawn() {
+    const FIRST: &str = "0\u{2236}00";
+    let root = scratch("recording-drawn-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let label: gtk::Label = part(&window, "recording_label");
+    for attempt in 1..=3 {
+        started(&window);
+        assert_eq!(label.label(), FIRST);
+        picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let tree = accessibility::tree(&window);
+        let unnamed = accessibility::unnamed(&window);
+        let within = label.label() == FIRST;
+        act(&window, "win.shutter", None);
+        until("the video is finished", || window.state() == State::Viewing);
+        if within {
+            picture::compare(&drawn, &golden("recording", "window.png"))
+                .unwrap_or_else(|error| panic!("recording: {}", said(&error)));
+            accessibility::compare(&tree, &golden("recording", "tree.txt"))
+                .unwrap_or_else(|error| panic!("recording: {}", said(&error)));
+            assert_eq!(unnamed, Vec::<String>::new());
+            closed(&window);
+            return;
+        }
+        assert!(
+            attempt < 3,
+            "the drawing outlasted the recording's first second three times"
+        );
+    }
 }
 
 /// A window closed while it records waits for the video's end of stream,

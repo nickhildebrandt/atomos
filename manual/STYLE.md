@@ -36,6 +36,9 @@ area: networking      # where a guide or concept belongs; optional
 since: "0.2"          # the release the page first describes; optional
 status: planned       # only on a page not yet written
 listing: networking/vlan   # the project its transcripts run in; optional
+offscreen: [Keys]     # a desktop page's sections that show no picture
+awaiting:             # its sections whose picture a row still builds
+  Print: M22.44
 ---
 ```
 
@@ -298,11 +301,54 @@ Graphviz, 2.42.4-3; another version is refused. `ci/manual-layout.py`
 holds every label of every drawing to 4.5:1 on what it is set on, in each
 of mdBook's five themes.
 
+## Pictures
+
+A page of the desktop's chapter shows what it describes, as the tests draw
+it: a picture is a test's reference picture, a window test's golden
+(`crates/<crate>/tests/golden/<topic>/<name>.png`) or a QEMU test's
+screen (`.ppm.gz`), never a screenshot taken by hand.
+
+- **Its main view under its title.** A page of an app or of a part of the
+  desktop opens with its subject as a person first sees it, between the
+  paragraphs under the title and the first section.
+- **A picture in every section on screen.** A section that describes what
+  the window shows -- a page, a dialog, a state -- shows it. A section that
+  describes nothing on screen -- a table of keys, a command line, how it
+  works inside, what is still to come -- is named in the front matter,
+  `offscreen: [Keys, From a terminal]`, by its title. A section that
+  describes what a row of the roadmap is still to build -- a dialog drawn
+  by a part not built yet -- is named under `awaiting`, with that row;
+  the build refuses a row that is done, dropped or not in the roadmap.
+- **No golden yet?** Write the window test that draws that state, in the
+  app's `tests/window.rs`, its name the requirement it holds, and bless it
+  with `ATOMOS_BLESS=1`; then look at it.
+- **Named once, in `pictures.yaml`:**
+
+  ```yaml
+  - id: calculator-history
+    source: crates/atomos-calculator/tests/golden/history/wide.png
+    alt: "Calculator in a wide window: the history pane beside the buttons, ..."
+    caption: "Where the window is wide enough, the history stays open beside the buttons."
+  ```
+
+  The alt text says what the picture shows, for whoever cannot see it:
+  one line of 155 characters at most, no square bracket, never beginning
+  "Image of" or "Screenshot of", which the build refuses. The caption
+  says what to notice, in the section's context, and never repeats the
+  alt text. Both are prose of the manual, which Vale reads.
+- **Shown on its own line**, where the section needs it:
+  `{{#picture calculator-history}}`.
+- **Pinned to what it shows.** Run `cargo xtask manual pin` once the
+  words are read against the picture. When a test's golden changes, the
+  build names every picture of it: look at it, mend its words where they
+  no longer hold, and pin again, in the same commit as the golden.
+
 ## Building and checking
 
 ```console,ignore
 ci/manual-diagrams.sh             # the diagrams, from the repository's root
 cargo xtask manual build          # into target/manual/html
 cargo xtask manual check          # everything stage 2 asks
+cargo xtask manual pin            # the pictures' words read against them
 vale --config .vale.ini src       # the prose, from manual/
 ```

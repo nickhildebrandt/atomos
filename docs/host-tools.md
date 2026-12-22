@@ -52,6 +52,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
 | `dbus-daemon` | Debian 13's | tests | the bus the atomos Desktop's UI tests register on (decision 0104) |
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
+| `gsettings-desktop-schemas` | Debian 13's | tests | GNOME's settings schemas, whose `button-layout` places a window's buttons in the UI tests' reference pictures as in the session (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
 | `libglib2.0-bin` | Debian 13's | tests | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |

@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys]
 ---
 
 # Clocks
@@ -11,10 +12,22 @@ rewritten in Rust. A switcher at the top of the window, or at its bottom
 where the window is narrow, chooses one of its four sections, **World**,
 **Alarms**, **Stopwatch** and **Timer**.
 
+{{#picture clocks-world-clocks}}
+
+{{#picture clocks-narrow}}
+
+Like every app of the desktop, Clocks takes its light or dark style from
+the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture clocks-dark}}
+
 ## Add a world clock
 
 With no world clock, World shows the time of the machine itself and the
 day of the week, beside **Add World Clock**.
+
+{{#picture clocks-world-empty}}
 
 In World, press **Add World Clock**, or Ctrl+N, and type the name of a
 city. The places come from a table installed with the app, the cities of
@@ -25,9 +38,13 @@ another than yours, Yesterday or Tomorrow, and how far it is ahead or
 behind. Its colour follows
 the sun: day, twilight or night.
 
+{{#picture clocks-world-add}}
+
 Select a clock to see it large, with the times of sunrise and sunset
 there. Escape goes back to the list. The delete button of a row removes
 its clock.
+
+{{#picture clocks-world-large}}
 
 ## Set an alarm
 
@@ -40,11 +57,17 @@ In Alarms, press **Add Alarm**, or Ctrl+N, and set:
 - How long it rings, and how long a snooze lasts: 1, 5, 10, 15, 20 or 30
   minutes.
 
+{{#picture clocks-alarm-new}}
+
 Clocks refuses a second alarm that would ring at the same minute on some
 day. The switch of a row turns its alarm on and off; select a row to
 change the alarm. When an alarm rings, the window shows it with **Stop**
 and **Snooze**, and a notification says it too. An alarm that passed
 without ringing says it was missed.
+
+{{#picture clocks-alarm-list}}
+
+{{#picture clocks-alarm-ringing}}
 
 Alarms and timers ring whether Clocks runs or not. They are kept by the
 alarm service, a program of your session that starts with it, rings them
@@ -67,6 +90,8 @@ Ctrl+N, adds another, up to 100; several run at once. Each row shows the
 stopwatch's name, if it has one, its time and how many laps it took, with
 a **Lap** button and a **Start** or **Pause** button.
 
+{{#picture clocks-stopwatch-list}}
+
 Select a row to open the stopwatch's page: its time large, and under it
 **Lap**, or **Reset** while it is paused, and **Start** or **Pause**. Each
 lap shows its time and its difference from the lap before, slower in red
@@ -84,6 +109,8 @@ at most 10,000 laps. The menu of the page has:
   whatever its language.
 - **Delete**, which removes the stopwatch; **Undo** in the message that
   follows brings it back, still counting.
+
+{{#picture clocks-stopwatch-laps}}
 
 On the list, Escape pauses every running stopwatch. On a stopwatch's page,
 Escape pauses it, then resets it, then goes back to the list.
@@ -112,6 +139,10 @@ Escape pauses every running timer. The alarm service keeps the timers,
 running ones too: a timer goes on counting when Clocks quits, and across
 a restart of the machine by the clock's time.
 
+{{#picture clocks-timer-new}}
+
+{{#picture clocks-timer-list}}
+
 ## Time, zones and sleep
 
 Clocks follows the system's time zone database, the files of
@@ -119,6 +150,8 @@ Clocks follows the system's time zone database, the files of
 every clock follows at once, and an alarm set for 07:00 rings at 07:00 in
 the new zone. Whether times are shown in 12 or 24 hours is the system's
 setting, followed as it changes.
+
+{{#picture clocks-alarm-12h}}
 
 The stopwatches and the timers count on while the machine sleeps, so that
 they say the time that really passed: a timer that ends during sleep

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
-use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
 use gtk::prelude::*;
 
@@ -40,6 +40,10 @@ const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
+        Test::new(
+            "a_window_s_buttons_are_placed_by_the_session_s_setting",
+            buttons_placed,
+        ),
         Test::new("a_label_is_drawn_as_its_reference", label_drawn),
         Test::new("a_changed_label_differs_from_its_reference", label_changed),
         Test::new("a_reference_of_another_size_is_refused", other_size),
@@ -111,6 +115,22 @@ fn label(text: &str) -> gtk::gdk::Texture {
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
     drawn
+}
+
+/// GTK draws a title bar's buttons as GNOME's `button-layout` places them,
+/// the key the session's settings portal hands GTK, and not as GTK's own
+/// default, which shows minimise and maximise too.
+fn buttons_placed() {
+    let session = gtk::gio::Settings::new(harness::WINDOWS).string(harness::BUTTON_LAYOUT);
+    // gsettings-desktop-schemas' default, which no image overrides.
+    assert_eq!(session, "appmenu:close");
+    let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
+    assert_eq!(
+        gtk::Settings::for_display(&display)
+            .gtk_decoration_layout()
+            .as_deref(),
+        Some(session.as_str())
+    );
 }
 
 fn headless() {

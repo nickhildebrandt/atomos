@@ -134,6 +134,14 @@ pub enum Error {
     Gtk(#[source] gtk::glib::BoolError),
 }
 
+/// The settings schema of the session's windows, GNOME's, whose
+/// [`BUTTON_LAYOUT`] places a title bar's buttons.
+pub const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
+
+/// The key of [`WINDOWS`] that says which buttons a title bar shows, and on
+/// which side.
+pub const BUTTON_LAYOUT: &str = "button-layout";
+
 /// The tests of one target, and what they run with.
 #[derive(Debug)]
 pub struct Harness {
@@ -205,8 +213,16 @@ impl Harness {
             adw::init().map_err(Error::Gtk)?;
             // A test sees a widget where it ends up, not on its way there:
             // a dialog's opening, a page's sliding in, drawn at once.
+            // A window's buttons where the session puts them: there GTK
+            // takes the layout from the settings portal, which hands it
+            // GNOME's `button-layout`; here, with no portal, from the same
+            // key, so that a window's reference picture is the window a
+            // person sees (gsettings-desktop-schemas, ci/tools.tsv).
+            let layout = gtk::gio::Settings::new(WINDOWS).string(BUTTON_LAYOUT);
             for display in gtk::gdk::DisplayManager::get().list_displays() {
-                gtk::Settings::for_display(&display).set_gtk_enable_animations(false);
+                let settings = gtk::Settings::for_display(&display);
+                settings.set_gtk_enable_animations(false);
+                settings.set_gtk_decoration_layout(Some(&layout));
             }
             // GTK's thread is the main thread, and every test runs on it.
             arguments.test_threads = Some(1);

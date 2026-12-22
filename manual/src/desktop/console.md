@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys a program reads, The command line]
 ---
 
 # Console
@@ -9,6 +10,14 @@ Console is the terminal of the atomos Desktop: it runs your shell, and the
 programs you start from it, in tabs. It is a Rust port of GNOME Console
 51.0 on GTK 4, libadwaita and VTE, the terminal widget GNOME Console and
 GNOME Terminal draw with.
+
+{{#picture console-shell}}
+
+Like every app of the desktop, Console takes its light or dark style
+from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture console-dark}}
 
 ## Your shell, outside the app
 
@@ -48,6 +57,8 @@ service starts a shell only for Console's app unit, which the image
 installs with that confinement: until it does, Console says that the
 service refused, in the tab, and opens no shell.
 
+{{#picture console-refused}}
+
 ## Work in tabs
 
 | Keys | Action |
@@ -68,9 +79,13 @@ closes when its shell ends. A tab that ran a command given on the command
 line stays when the command ends, showing **Read Only**, so that you can
 read what it wrote.
 
+{{#picture console-ended}}
+
 Closing a tab or a window while a command still runs in it, such as an
 editor or a build, asks first and lists the commands. In a narrow window
 the tab bar gives way to the tab button, which shows all tabs.
+
+{{#picture console-close-tab}}
 
 ## What the window shows
 
@@ -96,6 +111,8 @@ program writes text that the window then shows, so Console reads every
 title, directory and link before it shows it: control characters and
 characters that turn text around are removed, and over-long text is cut.
 
+{{#picture console-privileged}}
+
 ## Copy, paste and links
 
 | Keys | Action |
@@ -111,6 +128,8 @@ and a line break is shown to you first, because a line break runs the
 command at once: read it, then press **Paste** or **Cancel**. Files
 dropped on the terminal are pasted as their paths, each quoted for the
 shell.
+
+{{#picture console-paste}}
 
 Ctrl and a click open a link: an address the program marks as a link, or
 text that looks like one -- a web or mail address, or a path given as
@@ -132,6 +151,8 @@ the mouse wheel change it too.
   scrolled off the screen are kept to scroll back to; 10000 at first.
 - **Terminal Bell**: whether the bell plays the alert sound, and whether it
   flashes the header bar.
+
+{{#picture console-preferences}}
 
 Console has no colour scheme of its own: it follows the desktop's light or
 dark style, with GNOME Console's palette.

@@ -170,6 +170,14 @@ fn window_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
     window
 }
 
+/// A window of Files at `place`, laid out for its picture: the sidebar
+/// shown, every other setting its default.
+fn pictured_at(place: Location) -> Window {
+    window_at(place, |chosen| {
+        let _ = chosen.set_boolean(settings::keys::SIDEBAR, true);
+    })
+}
+
 /// A window of Files over `folder`, its settings fresh.
 fn window_in(folder: &Path) -> Window {
     window_at(Location::Folder(folder.to_path_buf()), |_| ())

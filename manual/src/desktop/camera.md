@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys, What is not there yet]
 ---
 
 # Camera
@@ -8,6 +9,8 @@ area: desktop
 Camera takes pictures and videos with the cameras of your computer: a
 camera built into the screen, one on the back of a convertible device, or
 one plugged in by USB. It is a Rust port of GNOME Camera.
+
+{{#picture camera-cameras}}
 
 ## Allow the camera
 
@@ -18,6 +21,10 @@ nothing else of your sound and video. If you said no, the window says
 **Missing Camera Permission**; allow it in Settings. Where no camera is
 connected, the window says **No Camera Found**, and shows the camera as
 soon as you plug one in.
+
+{{#picture camera-refused}}
+
+{{#picture camera-absent}}
 
 ## Take a picture
 
@@ -30,6 +37,8 @@ your pictures folder, usually `~/Pictures/Camera`, as a JPEG file named
 after the moment it was taken, such as `Photo from 2026-12-21
 09-05-59.123456.jpeg`. A picture never replaces another file.
 
+{{#picture camera-viewfinder}}
+
 ## Record a video
 
 Choose the video mode with the second button at the bottom left, or press
@@ -40,6 +49,8 @@ videos folder, usually `~/Videos/Camera`, with the sound of the system's
 default microphone. Videos are WebM files of VP9 video and Opus sound,
 formats free of patent fees that every common player plays; the file's
 name is also the video's title.
+
+{{#picture camera-recording}}
 
 Closing the window while a video records ends the recording first and keeps
 the video.
@@ -52,6 +63,8 @@ starts; the first time, it opens the camera facing you. A camera that is
 mounted turned, as some convertible devices' are, is shown and recorded
 upright.
 
+{{#picture camera-back-camera}}
+
 ## When something goes wrong
 
 A picture or video that cannot be saved, such as one whose folder cannot be
@@ -59,6 +72,8 @@ made, is reported at the bottom of the window. A camera that stops working
 shows **Could not play camera stream**; plug it in again or choose another
 camera. Where the system's camera portal does not answer, the window says
 so; then no program can use the camera.
+
+{{#picture camera-failed}}
 
 ## Keys
 

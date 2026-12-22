@@ -1,6 +1,9 @@
 ---
 type: explanation
 area: desktop
+offscreen: [How the parts fit together, What is still to come, Related]
+awaiting:
+  Notifications: M14.50
 ---
 
 # The shell
@@ -10,14 +13,23 @@ screen, the activities overview, the dock and the window switcher. It is
 GNOME Shell's layout, rewritten in Rust on GTK 4, with one part left out:
 the grid of all apps. The dock holds every app instead.
 
+{{#picture shell-overview}}
+
 ## The top bar
 
 The bar runs along the top of every screen. At its left, **Activities**
 shows one dot for each workspace, the current one wider; clicking it, or
 the Super key, opens the overview. In its middle, the **clock** shows the
 day and the time, and follows the minute exactly, a change of the time or
-the time zone included. Clicking the clock opens the **date menu**: the month's calendar with today marked, a button for the months
-before and after, and the date written out in full.
+the time zone included.
+
+{{#picture shell-top-bar}}
+
+Clicking the clock opens the **date menu**: the month's calendar with
+today marked, a button for the months before and after, and the date
+written out in full.
+
+{{#picture shell-date-menu}}
 
 ## The activities overview
 
@@ -40,6 +52,8 @@ overview:
   dock is shown in the overview only; while you work in an app, it is out
   of the way.
 
+{{#picture shell-overview-search}}
+
 ## The window switcher
 
 Alt+Tab switches between apps, not between windows: a popup in the middle
@@ -47,6 +61,8 @@ of the screen shows one icon for each running app, most recently used
 first. Hold Alt and press Tab again to move along, Shift+Tab to move back;
 let go of Alt to switch. An app with several windows brings the one you
 used last.
+
+{{#picture shell-switcher}}
 
 ## Notifications
 

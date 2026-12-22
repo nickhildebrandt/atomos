@@ -62,7 +62,7 @@ use html5ever::tokenizer::{
     BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
 
-use super::Error;
+use super::{Error, directives};
 
 /// Where the sources are, beneath the manual's directory.
 pub(super) const SOURCES: &str = "diagrams";
@@ -75,9 +75,6 @@ pub(super) const RENDERED: &str = "manual/diagrams";
 /// Graphviz, its plugins and its arguments, which `ci/manual-diagrams.sh`
 /// reads and draws by, and which names each drawing with its source.
 pub(super) const RECIPE: &str = "diagrams.recipe";
-
-/// The line a page names a diagram with, before and after its name.
-const DIRECTIVE: (&str, &str) = ("{{#diagram ", "}}");
 
 /// The classes a source may give a node, an edge or a cluster, each a
 /// meaning the theme colours, with what the words say of it -- which the
@@ -1126,70 +1123,20 @@ fn overridden(text: &str, recipe: &str) -> Vec<String> {
     found
 }
 
-/// The fence a line of Markdown opens or closes a fenced code block with,
-/// as `CommonMark` reads one: three or more backticks or tildes, indented
-/// by three spaces at most; its character and its length.
-fn fence(line: &str) -> Option<(char, usize)> {
-    let indented = line.len() - line.trim_start_matches(' ').len();
-    let line = line.trim_start_matches(' ');
-    let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
-    let length = line.chars().take_while(|&c| c == mark).count();
-    (indented <= 3 && length >= 3).then_some((mark, length))
-}
-
 /// The page `content`, at `at`, with each line `{{#diagram <name>}}` made
 /// the figure of its diagram, each name put into `used`; and every diagram
 /// that cannot be drawn, or that the page names twice, whose figures would
-/// share their anchors -- its line left out, as it is said here. The line
-/// is the directive where it begins the line and is no part of a fenced
-/// code block: a page that shows the directive shows it as it is.
+/// share their anchors -- its line left out, as it is said here
+/// (`directives::replaced`).
 pub(super) fn inline(
     at: &str,
     content: &str,
     (root, rendered): (&Path, &Path),
     used: &mut BTreeSet<String>,
 ) -> (String, Vec<String>) {
-    let mut faults = Vec::new();
-    let mut named = BTreeSet::new();
-    let mut page = String::with_capacity(content.len());
-    let mut fenced: Option<(char, usize)> = None;
-    for line in content.split_inclusive('\n') {
-        let opened_or_closed = fence(line);
-        match (fenced, opened_or_closed) {
-            // A closing fence is of the opening's character, as long or
-            // longer, and says nothing after it.
-            (Some((mark, length)), Some((closing, at_least)))
-                if closing == mark
-                    && at_least >= length
-                    && line.trim().chars().all(|c| c == mark) =>
-            {
-                fenced = None;
-            }
-            (None, Some(opening)) => fenced = Some(opening),
-            _ => {}
-        }
-        let directive = (fenced.is_none() && opened_or_closed.is_none())
-            .then(|| line.trim_end())
-            .and_then(|line| line.strip_prefix(DIRECTIVE.0))
-            .and_then(|rest| rest.strip_suffix(DIRECTIVE.1))
-            .map(str::trim);
-        let Some(name) = directive else {
-            page.push_str(line);
-            continue;
-        };
-        if !named.insert(name.to_owned()) {
-            faults.push(format!(
-                "{at}: it shows the diagram {name} twice; a page shows a diagram once"
-            ));
-            continue;
-        }
-        used.insert(name.to_owned());
-        match diagram(root, rendered, name) {
-            Ok(drawing) => page.push_str(&drawing.figure),
-            Err(found) => faults.extend(found.into_iter().map(|fault| format!("{at}: {fault}"))),
-        }
-    }
-    (page, faults)
+    directives::replaced(at, content, "diagram", used, |name| {
+        diagram(root, rendered, name).map(|drawing| drawing.figure)
+    })
 }
 
 /// The diagram in words, as a page Vale reads: the caption as its title and
@@ -1211,8 +1158,8 @@ pub(crate) mod tests {
 
     use super::{
         CLASSES, Drawing, Error, Group, PEN_WIDTHS, RECIPE, SEQUENCE, SOURCES, Word, coordinates,
-        description, diagram, dot_words, drawn, escaped, extent, fence, inline, joined, known,
-        named, overridden, rendering, sorted_out, sources, worded,
+        description, diagram, dot_words, drawn, escaped, extent, inline, joined, known, named,
+        overridden, rendering, sorted_out, sources, worded,
     };
 
     /// What Graphviz 2.42 draws of
@@ -1969,20 +1916,6 @@ pub(crate) mod tests {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn a_fence_is_three_backticks_or_tildes_indented_three_spaces_at_most() {
-        assert_eq!(fence("```markdown\n"), Some(('`', 3)));
-        assert_eq!(fence("   ~~~~\n"), Some(('~', 4)));
-        assert_eq!(
-            fence("    ```\n"),
-            None,
-            "indented four: a code block's line"
-        );
-        assert_eq!(fence("``\n"), None);
-        assert_eq!(fence("text\n"), None);
-        assert_eq!(fence(""), None);
     }
 
     #[test]

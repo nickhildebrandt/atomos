@@ -40,6 +40,8 @@ session, each in a window of its own, and an app you close opens again
 two seconds later, so that every app is always within reach. Alt+Tab
 brings the next window to the front, and Shift+Alt+Tab the one before.
 
+{{#picture desktop-arranged}}
+
 ## What every app has
 
 Every app has a **main menu** in its header bar, the bar at the top of the
@@ -75,11 +77,17 @@ Every window works down to 360 by 294 pixels, the size of a phone's
 screen, and rearranges its contents at three widths, so that the same app
 fits a phone, a narrow window beside another and a whole screen.
 
+{{#picture desktop-narrowest}}
+
 ## The look comes from the system
 
 The colour scheme, light or dark, the high-contrast style and the accent
 colour are the system's settings. Every app follows them as they change,
 and no app has a setting of its own for them.
+
+{{#picture desktop-dark}}
+
+{{#picture desktop-high-contrast}}
 
 ## Related
 

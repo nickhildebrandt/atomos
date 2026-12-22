@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys]
 ---
 
 # Sound Recorder
@@ -9,6 +10,14 @@ Sound Recorder records sound from a microphone and plays the recordings
 back. It keeps a list of them, which you can search, rename, export and
 delete. It is a Rust port of GNOME Sound Recorder as its project continues
 it, under the name Vocalis.
+
+{{#picture sound-recorder-list}}
+
+Like every app of the desktop, Sound Recorder takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture sound-recorder-dark}}
 
 ## Record
 
@@ -24,6 +33,8 @@ itself, and logging off or shutting down says that a recording is in
 progress. The atomos Desktop's own session does not hold such requests
 yet; until it does, they hold nothing.
 
+{{#picture sound-recorder-recording}}
+
 A stopped recording is added to the list under the name `Recording 1`, or
 the next number that is free, and its row opens for you to name it. Type
 the name and press Enter, or Escape to keep the number. While you type, the
@@ -34,6 +45,8 @@ under the header bar says that no microphone is connected. The same
 reason shows when you point at **Record**. A machine with no sound service
 running cannot find a microphone at all, and the banner says that instead.
 Plug in a microphone and **Record** is enabled again, with no restart.
+
+{{#picture sound-recorder-no-microphone}}
 
 A recording that fails says so at the bottom of the window.
 
@@ -48,6 +61,8 @@ recording plays, Sound Recorder asks in the same way for the screen to
 stay on and the machine awake; closing the window stops the playback
 without asking.
 
+{{#picture sound-recorder-opened}}
+
 ## Find a recording
 
 Start typing anywhere in the window, press Ctrl+F, or press the
@@ -57,6 +72,8 @@ none does. Escape closes the search and shows every recording again. In a
 narrow window the magnifying glass is hidden; typing and Ctrl+F still
 search. Starting a recording closes the search, so the new recording
 shows in the list, ready to be named.
+
+{{#picture sound-recorder-no-results}}
 
 ## Rename, export and delete
 
@@ -69,6 +86,10 @@ shows in the list, ready to be named.
   notification at the bottom of the window offers **Undo** for a while;
   each undoes its own deletion, and the recording returns to its place in
   the list.
+
+{{#picture sound-recorder-rename}}
+
+{{#picture sound-recorder-deleted}}
 
 Closing the window while a recording runs ends the recording first and
 keeps it.
@@ -87,6 +108,8 @@ To keep them elsewhere, open Preferences and choose another folder under
 then shows the new folder. Recordings already made stay where they are,
 and so does a recording made while the folder changes.
 
+{{#picture sound-recorder-preferences-location}}
+
 ## Choose the microphone
 
 Preferences lists the microphones under **Microphone**. **System Default**
@@ -96,6 +119,8 @@ while it is unplugged, shown as "not connected": a recording then uses the
 system's default and says so, and the next one after you plug it in again
 uses it. **Input Level** shows how loud the chosen microphone hears you,
 while Preferences is open, and only then.
+
+{{#picture sound-recorder-preferences}}
 
 ## Choose the format and quality
 
@@ -122,6 +147,8 @@ microphone. A laptop's array of three or four microphones records one
 voice, so it records in mono. **Mono** and **Stereo** choose
 one way for every microphone. A change applies to the next recording;
 recordings already made keep their format.
+
+{{#picture sound-recorder-preferences-flac}}
 
 ## Keys
 

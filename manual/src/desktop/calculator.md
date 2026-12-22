@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys, From a terminal, How it computes]
 ---
 
 # Calculator
@@ -9,6 +10,14 @@ Calculator solves what you type or press, from a sum to a function of a
 complex number. It converts between units and between number bases, and
 holds the formulas of finance. It is GNOME Calculator 51.1, rewritten in
 Rust: the same modes, the same language of expressions and the same keys.
+
+{{#picture calculator-basic}}
+
+Like every app of the desktop, Calculator takes its light or dark style
+from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture calculator-dark}}
 
 ## The modes
 
@@ -27,6 +36,10 @@ scrolls into view:
 | Keyboard | No buttons: the display alone, for typing |
 | Conversion | Converts a value from one unit to another of the same kind |
 
+{{#picture calculator-advanced}}
+
+{{#picture calculator-short-window}}
+
 ## Calculate
 
 Type an expression, or press its buttons, and press Enter or the equals
@@ -35,6 +48,8 @@ the history keeps each expression with its result. Press
 Escape to clear the display. A result too large or too slow to compute in
 a moment is stopped and said, rather than left running, and Escape stops a
 calculation in progress too.
+
+{{#picture calculator-failure}}
 
 A percentage after a sum or a difference is a share of what it is added
 to: `200 + 10%` is 220, and `200 - 10%` is 180.
@@ -52,6 +67,8 @@ leaves the header bar, and F9 or a swipe from the window's edge opens the
 history. The Conversion mode has no display to reuse a result in, and so
 no history.
 
+{{#picture calculator-history}}
+
 - **Reuse a result**: click a row, or move to it and press Enter or
   Space. Its result goes into the display at the cursor, so that you
   can go on calculating with it.
@@ -65,6 +82,8 @@ no history.
   the search. Once the history holds more than eight calculations, the
   search field shows at its top by itself and stays there; Escape then
   clears what you typed.
+
+{{#picture calculator-history-narrowest}}
 
 Alt+Left and Alt+Right step through the earlier expressions in the
 display. Each window keeps its own history; the window you close last
@@ -84,6 +103,8 @@ parameters separated by `;`, and add a description after an `@`:
 functions in your own data folder, exactly as they are, from one start to
 the next.
 
+{{#picture calculator-variables}}
+
 ## Convert units and bases
 
 In any mode, a conversion is an expression: `1 inch in cm` is 2.54, and
@@ -93,6 +114,8 @@ field. The kinds are angle, length, area, volume, mass, speed, duration,
 frequency, temperature, energy, pressure, digital storage and number base.
 Each unit is defined by its exact factor, so a conversion such as inches
 to centimetres is exact, not rounded.
+
+{{#picture calculator-conversion}}
 
 Calculator does not convert currencies. Exchange rates change by the
 minute and would have to be fetched from a server, and an app of the
@@ -107,6 +130,8 @@ one bit at a time, and selecting a bit switches it. The word size, from 8
 to 64 bits, is set in Preferences. Further buttons insert a character's
 code, swap the order of the bytes and take the two's complement.
 
+{{#picture calculator-bits}}
+
 ## Set the result's format
 
 Preferences, in the main menu or with Ctrl+,, sets how a result is
@@ -120,6 +145,8 @@ written:
 | Group Digits | Separates thousands as your language does |
 | Angle Units | Radians, degrees or gradians for trigonometry; degrees at first |
 | Word Size | 8, 16, 32 or 64 bits, for the Programming mode; 64 at first |
+
+{{#picture calculator-preferences}}
 
 ## Keys
 

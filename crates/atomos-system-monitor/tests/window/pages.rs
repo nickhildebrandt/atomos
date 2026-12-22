@@ -2,9 +2,10 @@
 
 //! The three pages as a person and a screen reader meet them: drawn at
 //! the window's own size and at the smallest, in English, in German and in
-//! the dark and high-contrast styles; each named for a screen reader and
-//! reached by keyboard; and the window held to the rulebook's interaction
-//! patterns (§23).
+//! the dark and high-contrast styles; every graph in a tall window, the
+//! search with its matches and the question before ending a process; each
+//! named for a screen reader and reached by keyboard; and the window held
+//! to the rulebook's interaction patterns (§23).
 
 use std::path::Path;
 
@@ -14,9 +15,10 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
 use atomos_system_monitor::application::{self, PROGRAM};
 use atomos_system_monitor::keys;
+use atomos_system_monitor::process::Process;
 use atomos_system_monitor::window::Window;
 
-use super::{golden, registered, said, scripted_half_minute, settled, window};
+use super::{golden, registered, said, scripted_half_minute, settled, until, window};
 
 /// The tests of this module.
 pub(crate) fn pages_tests() -> Vec<Test> {
@@ -29,6 +31,9 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new("the_primary_menu_chooses_whose_processes", primary_menu),
         Test::new("a_window_without_a_source_stays_empty", sourceless),
+        Test::new("a_tall_window_draws_all_four_graphs", tall),
+        Test::new("the_search_is_drawn_with_the_processes_it_found", searched),
+        Test::new("the_question_before_ending_is_drawn", question),
     ]
 }
 
@@ -223,5 +228,50 @@ fn sourceless() {
     assert!(!window.is_reading());
     assert_eq!(window.processes_page().rows().len(), 0);
     assert_eq!(window.file_systems_page().rows().len(), 0);
+    window.destroy();
+}
+
+/// The Resources page in a window tall enough for every graph: the disks'
+/// below the network's, with its legend.
+fn tall() {
+    let window = scripted_half_minute();
+    window.set_default_size(800, 1000);
+    compared(&window, "resources", "tall");
+    window.destroy();
+}
+
+/// The Processes page searched for "fire": the search open over the list,
+/// and the one process it matches listed.
+fn searched() {
+    let window = scripted_half_minute();
+    WidgetExt::activate_action(&window, "win.search", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let page = window.processes_page();
+    page.search_entry().set_text("fire");
+    until("the search is applied", || {
+        page.rows().iter().map(Process::name).collect::<Vec<_>>() == ["firefox"]
+    });
+    compared(&window, "processes", "search");
+    window.destroy();
+}
+
+/// Ending Firefox asks first: the question names the process, over the
+/// list with Firefox selected and the bar of its actions under it.
+fn question() {
+    let window = scripted_half_minute();
+    WidgetExt::activate_action(&window, "win.show-page", Some(&"processes".to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.processes_page().select(0, true);
+    settled();
+    WidgetExt::activate_action(&window, "win.send-signal", Some(&"end".to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let heading = window
+        .visible_dialog()
+        .and_downcast::<adw::AlertDialog>()
+        .and_then(|dialog| dialog.heading());
+    assert_eq!(heading.as_deref(), Some("End firefox?"));
+    compared(&window, "processes", "ending");
     window.destroy();
 }

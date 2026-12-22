@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [From a terminal, What Files does not do yet]
 ---
 
 # Files
@@ -11,6 +12,14 @@ is GNOME Files 52.alpha, GNOME's file manager, rewritten in Rust. This
 first part of Files browses and manages files; disk usage, the drives'
 health, archives opened as folders, tabs and the network come in later
 parts (see [What Files does not do yet](#what-files-does-not-do-yet)).
+
+{{#picture files-grid}}
+
+Like every app of the desktop, Files takes its light or dark style from
+the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture files-dark}}
 
 ## The window
 
@@ -32,6 +41,8 @@ The window has two parts:
   between the grid and the list, and, while the sidebar is hidden, the
   main menu and the work in progress.
 
+{{#picture files-wide}}
+
 A narrow window rearranges itself, so that the same window works beside
 another one or on a phone's screen:
 
@@ -43,6 +54,8 @@ another one or on a phone's screen:
 - Narrower than about 400 pixels, **Back**, **Forward** and **New
   Folder** leave the header bar; Alt+Left, Alt+Right and Shift+Ctrl+N
   still do what they did.
+
+{{#picture files-narrowest}}
 
 The widths are counted in units that grow with the text size you set, so
 that large text moves them.
@@ -66,6 +79,8 @@ the same field with `/` or `~/` already typed. The field takes:
 | `file:///home/ana/My%20Files` | The folder that URI names on this computer |
 | `recent:///`, `starred:///` or `trash:///` | Recent, Starred or the Trash |
 
+{{#picture files-location}}
+
 A path is read as written: `..` takes out the folder before it, and a
 symbolic link in the path is not resolved first. A folder that is not
 there, or that you may not read, is said in the view itself, and Back
@@ -85,6 +100,8 @@ The button beside it switches between the **grid**, a grid of icons, and
 the **list**, a list with the size and date of each file; Ctrl+1 and
 Ctrl+2 choose the list and the grid. Files remembers these choices, and
 shows the next folder and the next window the same way.
+
+{{#picture files-list}}
 
 A file is hidden by three conventions, the same as in GNOME Files:
 
@@ -109,6 +126,8 @@ In **Recent**, **Starred**, the **Trash** and a search, the list has a
 A picture in PNG or JPEG format is shown by a small copy of itself, its
 thumbnail, instead of the icon of its type. A picture larger than 50
 megabytes keeps its icon.
+
+{{#picture files-thumbnails}}
 
 The size follows the freedesktop.org Thumbnail Managing Standard, which
 GNOME, KDE and other desktops share. It names four sizes, by the longest
@@ -163,6 +182,8 @@ bar becomes a search field. The view then lists the files whose names
 contain every word you type, in the folder you are in and every folder
 below it, whatever the case of the letters, each with the folder it is
 in. Escape ends the search and returns the folder.
+
+{{#picture files-search}}
 
 A search walks the folders one level at a time, nearest first, and lists
 what it finds as it goes. It follows no symbolic link into another
@@ -223,6 +244,8 @@ opened with the app its type has, such as an editor for a script,
 or Files says that no app is installed for its type. To run a program,
 start it from a terminal.
 
+{{#picture files-no-app}}
+
 Each file you open is added to your recent files, which **Recent** lists.
 
 Caveat: several files opened at once are asked of their app one by one,
@@ -237,6 +260,8 @@ are moved. **New Folder**, or Shift+Ctrl+N, makes a folder, and
 the name refuses a name with a `/`, the names `.` and `..`, a name longer
 than 255 bytes and a name already in the folder, and warns that a name
 starting with a dot hides the file.
+
+{{#picture files-rename}}
 
 Files never replaces a file. Where a name is taken in the folder a file
 goes to, the file gets a free name: `report (2).txt`, then
@@ -305,6 +330,8 @@ cannot be undone, and an undo of putting a file in the trash is no longer
 offered once the trash is emptied; an emptying that stopped short keeps
 it.
 
+{{#picture files-trash}}
+
 Caveats:
 
 - A file can be put in the trash only from the file system your home
@@ -325,6 +352,8 @@ things you did, for all its windows together:
 | Put in the trash | Restores those very files from the trash; a file the trash has since given another's place to is left alone |
 | Made a folder | Deletes the folder; one that holds files since, once you agree |
 
+{{#picture files-undo-copy}}
+
 Doing something new forgets what you could redo. Where a file is in the
 way, an undo does not replace it, and says so. An undo that fails says
 why and is forgotten, so that the next Ctrl+Z reaches what you did before
@@ -341,6 +370,8 @@ no indexer and keeps them in a file of its own,
 file when you rename or move it in Files. Only files in your home folder
 can be starred, as in GNOME Files.
 
+{{#picture files-starred}}
+
 **Recent** lists the files you opened recently, with Files or another
 app, from the list of recent files the apps of the desktop share.
 
@@ -350,6 +381,8 @@ Under the places, the sidebar lists the drives that are mounted where you
 reach them, such as USB sticks, memory cards and disks the system
 mounted for you, and file systems mounted below your home folder. Choose
 one to see its files. The list follows as drives come and go.
+
+{{#picture files-drive}}
 
 One caveat remains. Files cannot unmount or eject a drive yet, nor mount
 one that is not mounted.
@@ -369,6 +402,8 @@ indicator**:
   **Cancel** button each.
 - An operation appears once it has run for a second, so that short work
   never flickers past.
+
+{{#picture files-operations}}
 
 The window never freezes while work runs. Closing a window does not stop
 its work: you asked for those files, and stopping half way would leave
@@ -410,6 +445,8 @@ window open. Ctrl+Q quits, and cancels all the work still running.
 | ~ | Lets you type a place below your home folder |
 | Ctrl+F | Searches the folder and the folders below it |
 | Escape | Ends the search, or the typing of a place |
+
+{{#picture files-shortcuts}}
 
 Files has no Preferences yet: it remembers the choices of its views by
 itself.
