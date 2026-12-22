@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// atomos Setup and boot counting
+// (manual/src/concepts/updates-and-boot-assessment.md): a start of Setup,
+// the second entry of the version's one file, counted as a try and given
+// back before anything else runs (decision 0283).
+
+digraph "How atomos Setup gives back the try its start was counted as" {
+    trial [label="Version on trial\n+2-1, two tries left", class="accent"];
+    menu [label="An entry of the file started\nthe system, or Setup at the menu"];
+    counted [label="Boot loader renames it\n+1-2, one try fewer"];
+    init [label="atomos-init, before systemd\nSetup's kernel line?", class="check"];
+    back [label="Renamed back\n+2-1, every try kept", class="good"];
+    setup [label="Setup runs\nnot on trial, never marked good"];
+    system [label="The version's next start\ncounts its second try", class="good"];
+    own [label="The system's start\nthe version's own try"];
+
+    trial -> menu;
+    menu -> counted;
+    counted -> init [label="starts"];
+    init -> back [label="yes"];
+    init -> own [label="no"];
+    back -> setup;
+    setup -> system [label="restart"];
+}

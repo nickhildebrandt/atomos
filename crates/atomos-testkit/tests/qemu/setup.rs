@@ -152,7 +152,7 @@ fn setup_s_pcr_12() -> String {
 /// the build's own `signed_for` -- the system's profile and atomos
 /// Setup's, the policy's key in the base, `policy`'s signature the
 /// system's -- and signed for Secure Boot as a build signs it.
-fn every_image_s_uki(
+pub(super) fn every_image_s_uki(
     parts: &Parts,
     archive: &Initramfs,
     line: &str,

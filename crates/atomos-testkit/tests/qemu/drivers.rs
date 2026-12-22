@@ -58,7 +58,15 @@ pub(super) const FOR_THE_DISKS: [&str; 8] = [
 /// reads them: out of each module's `.modinfo`, what it depends on and the
 /// devices it is for.
 pub(super) fn disk_drivers(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    let named: BTreeMap<String, (String, ModuleInfo)> = FOR_THE_DISKS
+    drivers_of(parts, &FOR_THE_DISKS)
+}
+
+/// The modules `relatives` -- of [`MODULES`], each with every module it
+/// needs among them -- at their places below the kernel's module
+/// directory, with the `modules.dep` and `modules.alias` `depmod` would
+/// write for just them.
+pub(super) fn drivers_of(parts: &Parts, relatives: &[&str]) -> Vec<(String, Vec<u8>)> {
+    let named: BTreeMap<String, (String, ModuleInfo)> = relatives
         .iter()
         .map(|relative| {
             let file = relative.rsplit('/').next().unwrap_or(relative);
@@ -83,7 +91,7 @@ pub(super) fn disk_drivers(parts: &Parts) -> Vec<(String, Vec<u8>)> {
     let mut dependencies = String::new();
     let mut aliases = String::new();
     let mut out = Vec::new();
-    for relative in FOR_THE_DISKS {
+    for relative in relatives {
         let file = relative.rsplit('/').next().unwrap_or(relative);
         let name = file.trim_end_matches(".ko.xz").replace('-', "_");
         let (path, info) = &named[&name];

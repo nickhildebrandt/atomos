@@ -239,7 +239,7 @@ fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
     let mut given: Vec<Parameter<'_>> = parameters(effective)
         .filter(|found| !rescue(*found))
         .collect();
-    let setup = given.last() == Some(&(SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)));
+    let setup = asks_for_setup(effective);
     if setup {
         given.pop();
     }
@@ -392,6 +392,17 @@ pub fn asks_for_rescue(cmdline: &str) -> bool {
     parameters(cmdline).any(rescue)
 }
 
+/// Whether the kernel's line `cmdline` ends in atomos Setup's
+/// [`SETUP_PARAMETER`], `atomos.rescue` aside: read on its own, as
+/// [`asks_for_rescue`] is, for a boot that failed before [`read`] could
+/// hold the line -- a start of Setup is no try of the version even then
+/// (roadmap M8.32).
+#[must_use]
+pub fn asks_for_setup(cmdline: &str) -> bool {
+    parameters(cmdline).filter(|found| !rescue(*found)).last()
+        == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
+}
+
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
 fn parse_size(value: &str) -> Result<UpperSize, Error> {
     let refuse = |why| {
@@ -462,7 +473,10 @@ pub const INIT_CANDIDATES: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, UpperSize, read};
+    use super::{
+        DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, UpperSize, asks_for_setup,
+        read,
+    };
 
     /// The options of `line`, as an image's own line that the kernel was
     /// given as it is.
@@ -553,6 +567,12 @@ mod tests {
                 read(&image, &setup),
                 read(&image, &image).map(|options| Options { setup: true, ..options })
             );
+            let rescued = format!("{setup} atomos.rescue");
+            let followed = format!("{setup} quiet");
+            proptest::prop_assert!(asks_for_setup(&setup));
+            proptest::prop_assert!(asks_for_setup(&rescued));
+            proptest::prop_assert!(!asks_for_setup(&image));
+            proptest::prop_assert!(!asks_for_setup(&followed));
         }
 
         #[test]

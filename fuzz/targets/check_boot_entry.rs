@@ -27,7 +27,8 @@ fn exercise(data: &[u8]) {
         assert!(file.contains(&version.to_ascii_lowercase()));
     }
     if let Some(file) = atomos_init::slot::counted_file(data) {
-        assert!(!file.is_empty() && !file.contains(['\\', '/']));
+        assert!(!file.name.is_empty() && !file.name.contains(['\\', '/']));
+        assert!(!file.directory.contains('\\'));
     }
 }
 

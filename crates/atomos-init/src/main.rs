@@ -31,6 +31,7 @@
 #![warn(missing_docs)]
 
 mod machine_id;
+mod setup_try;
 mod sys;
 
 use std::fmt::Display;
@@ -77,9 +78,14 @@ fn main() {
         // On trial first: a version on trial falls back by itself, no
         // person there -- a shell, which waits for one, would hold it where
         // it stopped. `atomos.rescue` is a test image's (its own line asks
-        // for it), so a test takes the path a machine does.
-        let trial = on_trial();
+        // for it), so a test takes the path a machine does. atomos Setup's
+        // start is no try of the version, here as where it runs (roadmap
+        // M8.32): a person chose it, and sees why it stopped -- and that
+        // the try its start was counted as, not given back, stays counted.
+        let setup = wants_setup();
+        let trial = !setup && on_trial();
         report(&problem, rescue, trial);
+        setup_try::kept(setup);
         if trial {
             std::thread::sleep(RESTART_AFTER);
             sys::restart();
@@ -163,6 +169,13 @@ fn wants_rescue() -> bool {
     [command_line(), image_command_line()]
         .iter()
         .any(|line| line.as_ref().is_ok_and(|line| boot::asks_for_rescue(line)))
+}
+
+/// Whether the kernel's line is atomos Setup's ([`boot::asks_for_setup`]):
+/// read on its own, as [`wants_rescue`] reads its parameter, for a boot
+/// that failed before the line was held. A line that cannot be read is not.
+fn wants_setup() -> bool {
+    command_line().is_ok_and(|line| boot::asks_for_setup(&line))
 }
 
 /// The kernel command line, as [`boot::text`] reads it.
@@ -360,7 +373,10 @@ fn run() -> Result<(), Failure> {
     told_of_the_slot(&slot, (entry.as_deref(), &root_hash), run.is_ok());
     // Before systemd reads the units: on a boot that is counted, none stops
     // the machine (decision 0067).
-    if run.is_ok() && on_trial() {
+    // atomos Setup is no try of the version it starts from: the trial is
+    // the system's, and Setup gives back the try its start was counted as
+    // (roadmap M8.32).
+    if run.is_ok() && !options.setup && on_trial() {
         told_it_is_on_trial();
     }
     // Before systemd reads it and before the initramfs is freed: the image's
@@ -371,6 +387,9 @@ fn run() -> Result<(), Failure> {
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    // On the ESP just mounted, before systemd: atomos Setup's start gives
+    // back the boot-counting try systemd-boot took for it (roadmap M8.32).
+    setup_try::give_back(Path::new(MERGED), options.setup);
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
