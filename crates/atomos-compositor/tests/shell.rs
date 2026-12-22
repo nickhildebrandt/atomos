@@ -292,7 +292,8 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
 fn the_switcher(world: &mut World, application: &Window) {
     let application_id = application.surface.id().protocol_id();
     // The switcher's popup: its own size, centred, never focused; while it
-    // is shown it is told the entries, and no window is raised to preview.
+    // is shown it is told the entries, and the compositor draws none of
+    // its own.
     let (_switcher_guest, _popup) = component(world, ShellSurface::Switcher, 160, 60, 0xff80_8080);
     assert_eq!(
         part(world, ShellSurface::Switcher).location,
@@ -303,6 +304,18 @@ fn the_switcher(world: &mut World, application: &Window) {
     world.key(KEY_LEFTALT, true);
     world.key(KEY_TAB, true);
     world.key(KEY_TAB, false);
+    // Nothing is told until the popup shows, 150 ms on.
+    let early = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        !early
+            .iter()
+            .any(|change| matches!(change, ShellChange::Switcher { .. })),
+        "{early:?}"
+    );
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's popup",
+    );
     let changes = world.session.desktop_mut().take_shell_changes();
     let entries = changes.iter().find_map(|change| match change {
         ShellChange::Switcher { windows, chosen } => Some((windows.clone(), *chosen)),

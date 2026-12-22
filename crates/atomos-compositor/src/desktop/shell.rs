@@ -349,10 +349,7 @@ impl Desktop {
 
     /// What the shell is told of the switcher.
     pub(super) fn told_switcher(&self) -> ShellChange {
-        let (windows, chosen) = self.management.switcher.as_ref().map_or_else(
-            || (Vec::new(), 0),
-            |(windows, chosen)| (windows.clone(), *chosen),
-        );
+        let (windows, chosen) = self.switcher_entries();
         // The entries whose windows are still shown, and the choice among
         // them: as many as come before the entry chosen.
         let shown: Vec<(usize, WindowNumber)> = windows
@@ -391,21 +388,6 @@ impl Desktop {
             self.windows[index].told = Some(change.clone());
             self.record(change);
         }
-    }
-
-    /// The switcher's entries changed: `entries` and the index chosen, or
-    /// none once it no longer chooses.
-    pub fn set_switcher(
-        &mut self,
-        entries: Option<(Vec<wayland_server::backend::ObjectId>, usize)>,
-    ) {
-        self.management.switcher = entries;
-        let change = self.told_switcher();
-        self.record(change);
-        // While a switcher of the shell's shows the choice, no window is
-        // previewed above the others.
-        self.damaged = true;
-        self.pointer.stale = true;
     }
 }
 

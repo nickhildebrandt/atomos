@@ -984,19 +984,21 @@ impl<S: Screen> Session<S> {
             })
             .flatten()
             .chain(self.desktop.retired_deadline())
+            .chain(self.desktop.deadline())
             .chain(restart)
             .min()
     }
 
-    /// Does what is due at `now_us`: presents the frames whose time has
-    /// come, dispatches the frames the clocks ask for, head by head, reaps
-    /// the shell's components that ended and starts again those whose time
-    /// has come.
+    /// Does what is due at `now_us`: the desktop's own -- the switcher's
+    /// popup shown --, presents the frames whose time has come, dispatches
+    /// the frames the clocks ask for, head by head, reaps the shell's
+    /// components that ended and starts again those whose time has come.
     ///
     /// # Errors
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        self.desktop.advance(now_us);
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
         loop {
@@ -1032,6 +1034,10 @@ impl<S: Screen> Session<S> {
                 break;
             }
         }
+        // What the desktop still wants drawn -- an animation's next frame
+        // above all, which nothing else asks for -- is scheduled: each
+        // head's clock holds it until the frame in flight is shown.
+        self.want_frames(now_us);
         if let Some(shell) = &mut self.shell {
             if mem::take(&mut self.component_ended) {
                 shell.reap(now_us);
@@ -1151,7 +1157,7 @@ impl<S: Screen> Session<S> {
         // Animations and a capture's flash are drawn as they show when this
         // frame is presented.
         let presented_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
-        self.desktop.set_frame_time(presented_us);
+        self.desktop.set_frame_time(presented_us, interval_us);
         // A capture's flash starts in the first frame that draws it.
         if let Some(area) = self.flashing.take() {
             self.flash = Some(Flash::new(area, presented_us));

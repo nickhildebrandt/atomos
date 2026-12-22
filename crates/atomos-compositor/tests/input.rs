@@ -35,7 +35,7 @@ use common::keyboard::de;
 use common::logind::{
     Bus, FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with,
 };
-use common::world::{Window, World, drawn, id, location};
+use common::world::{Window, World, drawn, id, location, near};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -48,8 +48,12 @@ const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTALT: u32 = 56;
 const KEY_F2: u32 = 60;
 const KEY_F3: u32 = 61;
+const KEY_W: u32 = 17;
+const KEY_Q: u32 = 16;
+const KEY_UP: u32 = 103;
 const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
+const KEY_DOWN: u32 = 108;
 const KEY_DELETE: u32 = 111;
 const KEY_LEFTMETA: u32 = 125;
 const KEY_SPACE: u32 = 57;
@@ -424,8 +428,64 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     );
 }
 
+/// The switcher's list's colour, `#2e2e33`, and the chosen item's tile,
+/// white at 0.2 over it, as the screen reads them back.
+const LIST_READ: [u8; 4] = [46, 46, 51, 255];
+const SELECTED_READ: [u8; 4] = [88, 88, 92, 255];
+
+/// Waits for the switcher's popup, and a frame showing it.
+fn popup_shown(world: &mut World, surface: &WlSurface) {
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's popup",
+    );
+    drawn(world, surface);
+}
+
+/// Drives the session only at the deadlines it names while the switcher's
+/// popup shows, for at most 60 frames; answers, for each frame drawn, the
+/// opacity of the windows' pictures drawn translucent -- 1 where none is --
+/// and that of the popup's list, the largest rectangle of colour.
+fn fade_alone(world: &mut World) -> Vec<(f32, f32)> {
+    use atomos_compositor::desktop::Drawn;
+    use atomos_compositor::time::now_us;
+    let mut frames = Vec::new();
+    let mut last = world.session.desktop().frame_time_us();
+    while frames.len() < 60 && world.session.desktop().is_switcher_shown() {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
+        let mut pictures = 1.0_f32;
+        let mut largest = (0, 0.0_f32);
+        for drawn in desktop.visible(desktop.areas()[0]) {
+            match drawn {
+                Drawn::Texture { alpha, .. } => pictures = pictures.min(alpha),
+                Drawn::Fill { rect, colour } => {
+                    let area = rect.size.width * rect.size.height;
+                    if area > largest.0 {
+                        largest = (area, colour.alpha);
+                    }
+                }
+            }
+        }
+        frames.push((pictures, largest.1));
+    }
+    frames
+}
+
 #[test]
-fn alt_tab_previews_the_application_used_before_and_focuses_it_once_alt_is_let_go() {
+fn alt_tab_shows_its_popup_after_a_moment_and_focuses_the_choice_once_alt_is_let_go() {
     let (mut world, _seated) = seated();
     let [large, middling, small] = three(&mut world);
     world.key(KEY_LEFTALT, true);
@@ -441,15 +501,43 @@ fn alt_tab_previews_the_application_used_before_and_focuses_it_once_alt_is_let_g
         [format!("keyboard leave {}", id(&small.surface))],
         "the keyboard is the switcher's, and Tab is not heard"
     );
+    // At once, nothing shows: a quick Alt+Tab flashes nothing.
     drawn(&mut world, &small.surface);
+    assert!(!world.session.desktop().is_switcher_shown());
+    assert_eq!(world.pixel(160, 120), BLUE_READ, "the desktop as it was");
+    // A moment on, the popup: three applications on the dark list, the
+    // middling one chosen on its tile, each its window's picture. At
+    // 320x240 each item is a square of 62 with 6 round it: the second
+    // item's tile from (123, 83), its picture centred on the screen.
+    popup_shown(&mut world, &small.surface);
     assert_eq!(
         world.pixel(160, 120),
         GREEN_READ,
-        "the middling one shown on top"
+        "the middling one's picture"
+    );
+    assert!(
+        near(world.pixel(125, 85), SELECTED_READ),
+        "{:?}",
+        world.pixel(125, 85)
+    );
+    assert!(
+        near(world.pixel(213, 85), LIST_READ),
+        "{:?}",
+        world.pixel(213, 85)
+    );
+    assert!(
+        near(world.pixel(27, 73), LIST_READ),
+        "{:?}",
+        world.pixel(27, 73)
     );
     world.tap(KEY_TAB);
     drawn(&mut world, &small.surface);
-    assert_eq!(world.pixel(160, 120), RED_READ, "then the large one");
+    assert!(
+        near(world.pixel(213, 85), SELECTED_READ),
+        "then the large one"
+    );
+    assert!(near(world.pixel(125, 85), LIST_READ));
+    assert_eq!(world.pixel(250, 120), RED_READ, "its picture");
     assert_eq!(
         active(&world),
         Some(id(&small.surface)),
@@ -464,6 +552,22 @@ fn alt_tab_previews_the_application_used_before_and_focuses_it_once_alt_is_let_g
             format!("keyboard enter {} []", id(&large.surface)),
             "modifiers 0 0 0 0".to_owned()
         ]
+    );
+    // The popup fades out whole, its pictures with its list, as
+    // gnome-shell's `fadeAndDestroy` fades the popup's actor; then it is
+    // gone.
+    assert!(world.session.desktop().is_animating());
+    let fade = fade_alone(&mut world);
+    println!("the popup fading, each frame's pictures and list: {fade:?}");
+    assert!(
+        fade.iter().any(|(pictures, list)| *pictures > 0.0
+            && *pictures < 1.0
+            && (pictures - list).abs() < 0.01),
+        "{fade:?}"
+    );
+    world.until_session(
+        |session| !session.desktop().is_switcher_shown(),
+        "the popup faded out",
     );
     // Now the most recent: large, small, middling.
     let order: Vec<u32> = world
@@ -566,22 +670,197 @@ fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus(
         Some(id(&second.surface)),
         "round to the start"
     );
-    // Alt+Above_Tab goes between the application's windows alone, back
-    // with Shift, forward again with Above_Tab, not with Tab.
+    // Alt+Above_Tab starts among the application's windows, on its second;
+    // Above_Tab goes on among them, back with Shift.
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_GRAVE);
-    world.tap(KEY_TAB);
     world.key(KEY_LEFTALT, false);
     assert_eq!(active(&world), Some(id(&first.surface)));
     world.key(KEY_LEFTALT, true);
     world.key(KEY_LEFTSHIFT, true);
     world.tap(KEY_GRAVE);
     world.key(KEY_LEFTSHIFT, false);
+    // Shift+Alt+Above_Tab starts on the application's last window
+    // (`_initialSelection`, `switch-group-backward`).
+    let view = world.session.desktop().switcher().expect("a switch");
+    let windows = view.applications[view.application].len();
+    assert_eq!((windows, view.window), (2, Some(1)));
     world.tap(KEY_GRAVE);
     world.tap(KEY_GRAVE);
     world.key(KEY_LEFTALT, false);
     assert_eq!(active(&world), Some(id(&second.surface)));
-    let _ = other;
+    // Tab from among the windows goes on to the next application, as
+    // gnome-shell's switcher does.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_GRAVE);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&other.surface)));
+}
+
+#[test]
+fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() {
+    let (mut world, _seated) = seated();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&first.surface, 200, 160, RED);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&second.surface, 60, 60, BLUE);
+    let other = world.shown(120, 100, GREEN);
+    // The Text application is the one used before: two windows, an arrow
+    // under it.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    popup_shown(&mut world, &other.surface);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!((view.application, view.window), (1, None));
+    assert_eq!(view.applications[1].len(), 2);
+    // Down: its windows in a list below, the first chosen.
+    world.tap(KEY_DOWN);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!((view.application, view.window), (1, Some(0)));
+    drawn(&mut world, &other.surface);
+    // Right: its other window; Up: back to the applications.
+    world.tap(KEY_RIGHT);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(view.window, Some(1));
+    world.tap(KEY_UP);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(view.window, None);
+    world.tap(KEY_DOWN);
+    world.tap(KEY_RIGHT);
+    world.key(KEY_LEFTALT, false);
+    // The window chosen, not the application's most recent.
+    assert_eq!(active(&world), Some(id(&first.surface)));
+    // W among the windows asks the chosen one to close; the switch goes on.
+    let asked = world.told.closed;
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_GRAVE);
+    world.tap(KEY_W);
+    world.until(|told| told.closed > asked, "the window asked to close");
+    assert!(world.session.input_state().is_switching());
+    world.tap(KEY_ESC);
+    world.key(KEY_LEFTALT, false);
+    assert!(!world.session.input_state().is_switching());
+    assert_eq!(active(&world), Some(id(&first.surface)));
+}
+
+#[test]
+fn q_asks_every_window_of_the_application_chosen_to_close_and_its_end_gives_the_keyboard_back() {
+    let (mut world, _seated) = seated();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&first.surface, 200, 160, RED);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&second.surface, 60, 60, BLUE);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    assert!(world.session.input_state().is_switching());
+    popup_shown(&mut world, &first.surface);
+    // Q, as gnome-shell's switcher's: the application's every window is
+    // asked to close; the switch goes on until they are gone.
+    let asked = world.told.closed;
+    world.tap(KEY_Q);
+    world.until(
+        |told| told.closed == asked + 2,
+        "both windows asked to close",
+    );
+    for window in [&first, &second] {
+        window.toplevel.destroy();
+        window.xdg_surface.destroy();
+        window.surface.destroy();
+    }
+    // The switch ends with them; its popup fades out, as gnome-shell's
+    // does with nothing left in it.
+    world.until_session(
+        |session| session.desktop().switcher().is_none(),
+        "the switch ended with its windows",
+    );
+    world.until_session(
+        |session| !session.desktop().is_switcher_shown(),
+        "the popup faded out",
+    );
+    // The switch holds the keyboard no longer: a window shown now has it
+    // at once, Alt still held.
+    world.told.take_heard();
+    let third = world.shown(120, 100, GREEN);
+    let heard = keyboard(&mut world);
+    assert!(
+        heard
+            .iter()
+            .any(|line| line.starts_with(&format!("keyboard enter {} ", id(&third.surface)))),
+        "{heard:?}"
+    );
+    world.key(KEY_LEFTALT, false);
+    assert!(!world.session.input_state().is_switching());
+    world.told.take_heard();
+    world.tap(KEY_A);
+    let heard = keyboard(&mut world);
+    assert!(
+        heard.iter().any(|line| line == "key 30 pressed"),
+        "{heard:?}"
+    );
+    assert_eq!(active(&world), Some(id(&third.surface)));
+}
+
+#[test]
+fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_themselves() {
+    let (mut world, _seated) = seated();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&first.surface, 200, 160, RED);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&second.surface, 60, 60, BLUE);
+    let other = world.shown(120, 100, GREEN);
+    // Tab twice at once: the popup shows with the second key, before its
+    // delay ran out (`_showImmediately`).
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    assert!(!world.session.desktop().is_switcher_shown());
+    // Up among the applications changes nothing, and shows nothing.
+    world.tap(KEY_UP);
+    assert!(!world.session.desktop().is_switcher_shown());
+    world.tap(KEY_TAB);
+    assert!(world.session.desktop().is_switcher_shown());
+
+    // Back on the Text application, of two windows: half a second on, its
+    // windows show below with none of them chosen.
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTSHIFT, false);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(
+        (view.application, view.window, view.windows_shown),
+        (1, None, false)
+    );
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .switcher()
+                .is_some_and(|view| view.windows_shown)
+        },
+        "the application's windows shown by themselves",
+    );
+    drawn(&mut world, &other.surface);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(view.window, None);
+    // Up, they go and stay gone; Down chooses the first.
+    world.tap(KEY_DOWN);
+    world.tap(KEY_UP);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!((view.window, view.windows_shown), (None, false));
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&second.surface)));
+    // The switch made, there is no choice left to change.
+    let changed = world
+        .session
+        .desktop_mut()
+        .change_switcher(0, |_| unreachable!("no switch to change"));
+    assert!(!changed);
 }
 
 #[test]
@@ -1537,27 +1816,35 @@ fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
 }
 
 #[test]
-fn a_window_that_goes_while_the_switcher_shows_it_is_not_focused() {
+fn a_window_that_goes_while_the_switcher_chooses_it_gives_its_place_to_the_next() {
     let (mut world, _seated) = seated();
-    let [_, middling, small] = three(&mut world);
-    // Chosen, then gone: nothing is focused anew.
+    let [large, middling, small] = three(&mut world);
+    // Chosen, then gone: the application now in its place is chosen, as
+    // gnome-shell's switcher moves its choice (`_itemRemovedHandler`).
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_TAB);
     middling.toplevel.destroy();
     middling.xdg_surface.destroy();
     middling.surface.destroy();
     world.pump();
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(view.applications.len(), 2);
+    assert_eq!(view.application, 1);
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(id(&small.surface)));
-    // Chosen, then unmapped: neither. The most recent: large, small.
-    let large = world.shown(200, 160, RED);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    // Chosen, then unmapped: the same. The most recent: newest, large,
+    // small; the last chosen, then hidden, gives its place to the one
+    // before it.
+    let newest = world.shown(200, 160, RED);
     world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
     world.tap(KEY_TAB);
     small.surface.attach(None, 0, 0);
     small.surface.commit();
     world.pump();
     world.key(KEY_LEFTALT, false);
     assert_eq!(active(&world), Some(id(&large.surface)));
+    let _ = newest;
 }
 
 #[test]
