@@ -65,7 +65,11 @@ nothing, the same on every run with the same request on the same machine.
 A stage not yet written in Rust is one job, `bash ci/legacy.sh <stage>`,
 the shell script's stage as it always ran; the stages move into Rust slice
 by slice (roadmap M0.79 to M0.89), each shown to find what the script found
-before the script's part is deleted.
+before the script's part is deleted. Beside them run the driver's own jobs:
+the lint stage's rules, read from the index in the driver's process; the
+docbuild stage's doc tests, `cargo test --locked --doc --workspace`, a cargo
+the driver starts itself; and the replay stage's one job, which builds the
+fuzz targets and replays their corpora (below).
 
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
@@ -101,13 +105,14 @@ whatever the driver was started with (CONTRIBUTING §7), and every program
 the job starts -- cargo, each test, what a test starts -- inherits it: a
 test that asks the machine's systemd or polkit as an unprivileged user is
 refused at once rather than putting polkit's password prompt on the
-desktop. It is set in one place, the job environment the driver builds;
-every job is a stage of `ci/legacy.sh` or the rules, which run in the
-driver's own process and start no program. A test of the driver stands
+desktop. It is set in one place, the job environment the driver builds,
+which every program a job starts for its work is started with -- a stage
+of `ci/legacy.sh`, cargo, the fuzz targets the replay runs; the Git a job
+of the driver's own process reads the index with is the driver's. A test of the driver stands
 in a listening system bus and holds that a job never reaches it. contract, clippy,
 docbuild, affected, mechanism, flakes, effect and package build in cargo's
-target directory; coverage, fuzz and mutation each in one of their own; the
-rest build nothing. The release tier's coverage, which boots the machines
+target directory; coverage, replay (`fuzz/target`), fuzz (`fuzz/target-afl`)
+and mutation each in one of their own; the rest build nothing. The release tier's coverage, which boots the machines
 of `ci/coverage-machines.tsv`, and the flakes stage, which runs test
 programs a quarter of the processors at a time, each take the whole
 machine, as the acceptance tests do. A second target directory is never given to spare the wait:
@@ -138,7 +143,7 @@ its two bounds, sized from what the stages took on the build machines
 |---|---|---|
 | commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
 | unsafe, deps | 15 min | 30 min |
-| contract, clippy, docbuild | 30 min | 1 h |
+| contract, clippy, docbuild, replay | 30 min | 1 h |
 | package | 30 min | 2 h |
 | readme | 1 h | 2 h |
 | coverage | 1 h 15 min | 2 h |
@@ -165,7 +170,8 @@ the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
 `ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
 group is asked to end, TERM, and ended ten seconds later, KILL; the
 driver's own work on a thread, which cannot be ended safely, is given up
-on and ends with the driver. A program a job started in a group of its
+on and ends with the driver -- asked to end all the same, so that the
+replay ends the program it waits for. A program a job started in a group of its
 own -- `timeout` makes one for each acceptance test and for the test
 programs' runner -- is asked to end by the job's own trap, and what is
 left of it once the job ended is the reaper's to end as the run ends,
@@ -197,7 +203,10 @@ reaper's end -- then no process of the run is left to end the jobs, and
 they run on beneath the init process.
 
 **How a job came out.** A job the driver ended -- on a signal to the run,
-or after another job failed -- is cancelled; a job ended by any other
+or after another job failed -- is cancelled; the replay, a job of the
+driver's own process, is asked to end by a flag its waits for cargo and for
+the targets watch, ends the group of the program it waits for, and says it
+was cancelled; a job ended by any other
 signal, the kernel's out-of-memory killer or a person's `kill`, failed. A
 run in which a job was cancelled or never ran, with no signal and no
 failure, does not pass.
@@ -207,6 +216,52 @@ and `events.jsonl`, each job's start and end with its outcome; the newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone.
+
+## The stages
+
+`cargo xtask ci --list` says every stage, in the order a run starts them,
+and the tiers that run it -- the table of [CONTRIBUTING
+§10](../CONTRIBUTING.md#10-ci-and-quality-tooling) says what each does:
+
+```text
+stages, in execution order, and the tiers that run them:
+  commit       commit feature release
+  format       commit feature release
+  lint         commit feature release
+  unsafe       commit feature release
+  deps         commit feature release
+  secrets      commit feature release
+  docs         commit feature release
+  contract     feature release
+  clippy       feature release
+  docbuild     feature release
+  replay       feature release
+  affected     feature
+  mechanism    release
+  coverage     feature release
+  flakes       release
+  fuzz         none: the router's VM runs it, by its name
+  effect       release
+  package      release
+  readme       release
+  outstanding  release
+  measurements release
+  mutation     none: the router's VM runs it, by its name
+```
+
+Of the fuzz targets, the gates run the `replay` stage: every target built as
+cargo builds it, `--locked` against the fuzz workspace's own lock, and run
+once, through its standard-input entry point and without AFL, over every
+input its corpus holds in the index. A crash, an input past 20 s of the
+processor -- the kernel's `RLIMIT_CPU`, which util-linux's `prlimit(1)` sets
+for each target, with 4 GiB of address space (`RLIMIT_AS`), past which an
+allocation fails as a crash -- or past 120 s of the clock, a target without
+a committed corpus and a corpus of no target each fail it, said with how to
+run the input again. A target past a bound is not run on its later inputs --
+the finding says how many -- so that a loop every input drives it into costs
+the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
+router's, the `fuzz` stage, in no tier
+([decision 0059](decisions/0059-the-test-strategy.md)).
 
 ## The host's tools, checked first
 

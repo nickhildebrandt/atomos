@@ -331,8 +331,13 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         Stage::Unsafe | Stage::Deps => Bounds::new(minutes(15), minutes(30)),
         // The workspace compiled, cold on a new machine or after a sweep:
         // docbuild took 418 s after five runs of 100 s at most, and 904 s
-        // at most anywhere.
-        Stage::Contract | Stage::Clippy | Stage::Docbuild => Bounds::new(minutes(30), hours(1)),
+        // at most anywhere. The replay compiles the fuzz workspace and runs
+        // each committed input once, each bounded by its own
+        // (crate::replay): 3 min 18 s from nothing on a loaded build VM,
+        // 34 s built (2026-12-22).
+        Stage::Contract | Stage::Clippy | Stage::Docbuild | Stage::Replay => {
+            Bounds::new(minutes(30), hours(1))
+        }
         // The .deb built and installed in a machine of its own.
         Stage::Package => Bounds::new(minutes(30), hours(2)),
         // A new Debian 13 booted, and atomos built in it from the README.

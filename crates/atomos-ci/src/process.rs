@@ -26,7 +26,8 @@
 //!   ([`Started::wait`]); a job's from its stage's own runs
 //!   ([`crate::deadline`]), a program the driver runs for itself from what
 //!   it is for -- and on a signal the driver noted, which ends a wait at
-//!   once ([`Waited::Interrupted`]);
+//!   once ([`Waited::Interrupted`]), and where the job that started it is
+//!   asked to end ([`Program::until`], [`Waited::Stopped`]);
 //! - **an end learnt without reaping** (`waitid(2)` with `WNOWAIT`): until
 //!   the driver reaps a program, its ID -- its group's -- is no other
 //!   process's, so that what signals its group after it ended reaches its
@@ -45,6 +46,8 @@ use std::io::Read as _;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::process::{
@@ -107,8 +110,14 @@ fn of_the_runner(name: &OsStr) -> bool {
 /// How long a group asked to end has before it is ended.
 pub const GRACE: Duration = Duration::from_secs(10);
 
-/// How often a wait looks whether a program ended.
+/// How often a wait looks whether a program ended, at most.
 const LOOK: Duration = Duration::from_millis(20);
+
+/// How soon a wait looks again first: the pause doubles from it to
+/// [`LOOK`], so that a program of a few milliseconds -- a fuzz target on
+/// one input, 965 of them one after another -- is waited for about as long
+/// as it runs, not [`LOOK`] each.
+const FIRST_LOOK: Duration = Duration::from_millis(1);
 
 /// The mask of permissions every program of the run starts with: `022`, a
 /// file the run makes readable by all and written by its owner, whatever
@@ -126,6 +135,7 @@ pub struct Program {
     set: Vec<(OsString, OsString)>,
     removed: Vec<OsString>,
     input: Option<Vec<u8>>,
+    stop: Option<Arc<AtomicBool>>,
 }
 
 /// Why a program could not be started or waited for.
@@ -165,6 +175,12 @@ pub enum Error {
         /// The signal's number.
         signal: i32,
     },
+    /// The job that started it was asked to end while it ran, and ended it.
+    #[error("{program} was ended, as the job that started it was asked to end")]
+    Stopped {
+        /// The program, with its arguments.
+        program: String,
+    },
 }
 
 /// How a wait for a program ended.
@@ -176,6 +192,9 @@ pub enum Waited {
     Overran,
     /// The driver noted this signal while it ran, and ended it.
     Interrupted(i32),
+    /// The job that started it was asked to end while it ran, and ended
+    /// it.
+    Stopped,
 }
 
 /// How a program ended.
@@ -235,6 +254,7 @@ impl Program {
             set: Vec::new(),
             removed: Vec::new(),
             input: None,
+            stop: None,
         }
     }
 
@@ -243,6 +263,15 @@ impl Program {
     #[must_use]
     pub fn cargo() -> Self {
         Self::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+    }
+
+    /// Ended by [`Program::output`] once `stop` is set, as a job of the
+    /// driver's own is asked to end while the program runs: on another
+    /// job's failure, which sends the driver no signal.
+    #[must_use]
+    pub fn until(mut self, stop: Arc<AtomicBool>) -> Self {
+        self.stop = Some(stop);
+        self
     }
 
     /// What [`Program::output`] hands it on its standard input, which is
@@ -404,7 +433,7 @@ impl Program {
         let mut output = child.stdout.take().map(drained);
         let mut errors = child.stderr.take().map(drained);
         let mut started = Started::new(self.said(), child);
-        let waited_for = started.wait(within).map_err(waited)?;
+        let waited_for = started.wait(within, self.stop.as_deref()).map_err(waited)?;
         if let Some(writer) = writer {
             let _ = writer.join();
         }
@@ -420,6 +449,11 @@ impl Program {
                 return Err(Error::Interrupted {
                     program: self.said(),
                     signal,
+                });
+            }
+            Waited::Stopped => {
+                return Err(Error::Stopped {
+                    program: self.said(),
                 });
             }
         };
@@ -633,13 +667,15 @@ impl Started {
     }
 
     /// Waited for, to its end, held to its deadline `within` of its start
-    /// ([`Started::hold_to`]), or until the driver notes a signal: then its
-    /// group is asked to end, ended a [`GRACE`] later, and said so.
+    /// ([`Started::hold_to`]), until the driver notes a signal, or until
+    /// `stop` is set: then its group is asked to end, ended a [`GRACE`]
+    /// later, and said so.
     ///
     /// # Errors
     ///
     /// What the kernel answered a wait with.
-    pub fn wait(&mut self, within: Duration) -> std::io::Result<Waited> {
+    pub fn wait(&mut self, within: Duration, stop: Option<&AtomicBool>) -> std::io::Result<Waited> {
+        let mut pause = FIRST_LOOK;
         loop {
             if self.ended()? {
                 if self.overran() {
@@ -655,8 +691,13 @@ impl Started {
                 self.stop()?;
                 return Ok(Waited::Interrupted(signal.as_raw()));
             }
+            if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
+                self.stop()?;
+                return Ok(Waited::Stopped);
+            }
             self.hold_to(within)?;
-            std::thread::sleep(LOOK);
+            std::thread::sleep(pause);
+            pause = (pause * 2).min(LOOK);
         }
     }
 
@@ -931,7 +972,7 @@ mod tests {
         }
         assert!(left_in(group), "the deaf child outlived its leader");
         assert_eq!(
-            started.wait(Duration::ZERO).expect("waited"),
+            started.wait(Duration::ZERO, None).expect("waited"),
             Waited::Overran
         );
         let bound = Instant::now() + Timeout::Answer.duration();
@@ -1084,7 +1125,9 @@ mod tests {
             .start(&log, Some(&jobserver))
             .expect("started");
         assert_eq!(
-            started.wait(Timeout::Answer.duration()).expect("waited"),
+            started
+                .wait(Timeout::Answer.duration(), None)
+                .expect("waited"),
             Waited::Exited(Exit::Code(0))
         );
         let (bytes, end) = grown(&path, 0).expect("read");
@@ -1119,6 +1162,42 @@ mod tests {
             Program::new("/bin/true").run_in_place().expect("ran"),
             Exit::Code(0)
         );
+    }
+
+    /// Verifies: REQ-CI-12. Technique: state transition, the flag set before
+    /// and while the program runs. Oracle: specification (decision 0200, no job
+    /// outlives the run) -- the program's group is ended within the grace, and
+    /// said so.
+    #[test]
+    fn a_program_of_a_job_asked_to_end_is_ended_with_its_group() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let raised = Arc::clone(&stop);
+        let started = std::time::Instant::now();
+        let raising = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            raised.store(true, Ordering::SeqCst);
+        });
+        let error = Program::new("/bin/sh")
+            .args(["-c", "sleep 600 & sleep 600"])
+            .until(Arc::clone(&stop))
+            .output(Timeout::Start.duration())
+            .expect_err("stopped");
+        raising.join().expect("raised");
+        assert_eq!(
+            error.to_string(),
+            "/bin/sh -c sleep 600 & sleep 600 was ended, as the job that started it was asked to end"
+        );
+        assert!(started.elapsed() < Timeout::Start.duration());
+        // A flag that is never set changes nothing.
+        let said = Program::new("/bin/sh")
+            .args(["-c", "echo done"])
+            .until(Arc::new(AtomicBool::new(false)))
+            .output(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.output, b"done\n");
     }
 
     #[test]

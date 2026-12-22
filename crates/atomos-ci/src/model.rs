@@ -78,8 +78,13 @@ pub enum Stage {
     Contract,
     /// clippy, all features, every warning an error.
     Clippy,
-    /// rustdoc, every documented YAML example, every shown command output.
+    /// rustdoc, every documented YAML example, every shown command output,
+    /// and every crate's doc tests.
     Docbuild,
+    /// Every fuzz target built, and run once over every committed input of
+    /// its corpus: an ordinary regression test, never fuzzing (§7,
+    /// decision 0059).
+    Replay,
     /// The tests of the crates a block changed and of those depending on
     /// them.
     Affected,
@@ -90,7 +95,7 @@ pub enum Stage {
     /// The tests of what changed since the last release, 42 rounds under
     /// varied threads, zones, umasks and networks (measurement 0154).
     Flakes,
-    /// The fuzz targets, by the router's VM.
+    /// The fuzz targets' campaigns, by the router's VM.
     Fuzz,
     /// The acceptance tests, L3-L4, machines booted.
     Effect,
@@ -110,7 +115,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -121,6 +126,7 @@ impl Stage {
         Self::Contract,
         Self::Clippy,
         Self::Docbuild,
+        Self::Replay,
         Self::Affected,
         Self::Mechanism,
         Self::Coverage,
@@ -148,6 +154,7 @@ impl Stage {
             Self::Contract => "contract",
             Self::Clippy => "clippy",
             Self::Docbuild => "docbuild",
+            Self::Replay => "replay",
             Self::Affected => "affected",
             Self::Mechanism => "mechanism",
             Self::Coverage => "coverage",
@@ -162,8 +169,9 @@ impl Stage {
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets and the
-    /// mutants, which the router's VM runs by name around the clock.
+    /// The tiers that run the stage: none for the fuzz targets' campaigns
+    /// and the mutants, which the router's VM runs by name around the
+    /// clock; the gates replay the fuzz targets' corpora instead.
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -174,7 +182,7 @@ impl Stage {
             | Self::Deps
             | Self::Secrets
             | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
-            Self::Contract | Self::Clippy | Self::Docbuild | Self::Coverage => {
+            Self::Contract | Self::Clippy | Self::Docbuild | Self::Replay | Self::Coverage => {
                 &[Tier::Feature, Tier::Release]
             }
             Self::Affected => &[Tier::Feature],
@@ -296,16 +304,19 @@ mod tests {
             in_tier(Tier::Feature),
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "affected", "coverage"
+                "clippy", "docbuild", "replay", "affected", "coverage"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 18);
+        assert_eq!(in_tier(Tier::Release).len(), 19);
+        // The corpora are replayed in stages 2 and 3, and fuzzed in none.
+        assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
+        assert!(Stage::Replay.compiles());
     }
 
     #[test]

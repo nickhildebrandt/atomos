@@ -443,3 +443,4 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, whi
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
 crates/atomos-ci/src/task.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
+crates/atomos-ci/tests/replay.rs	Duration::from_secs(2)	the clock's bound a waiting fuzz target is to run past, handed to the replay: the subject of the test

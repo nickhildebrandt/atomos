@@ -66,3 +66,37 @@ fn each_tier_is_planned_to_the_machine_it_runs_on() {
         }
     }
 }
+
+/// The page that explains the CI.
+const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ci.md");
+
+/// `page` with the block of its section "The stages" -- the first `text`
+/// block after the heading -- holding `list`; none where it has no such
+/// block.
+fn with_list(page: &str, list: &str) -> Option<String> {
+    let section = page.find("\n## The stages\n")?;
+    let opened = section + page[section..].find("```text\n")? + "```text\n".len();
+    let closed = opened + page[opened..].find("```")?;
+    Some(format!("{}{list}{}", &page[..opened], &page[closed..]))
+}
+
+/// Verifies: REQ-CI-14. Technique: golden comparison of the page's block
+/// with `cargo xtask ci --list`'s text. Oracle: the model's stages and
+/// tiers (§8: every shown command output is the command's).
+#[test]
+fn the_page_shows_the_stages_as_the_driver_lists_them() {
+    let page = std::fs::read_to_string(PAGE).expect("docs/ci.md read");
+    let listed = plan::listed();
+    let written =
+        with_list(&page, &listed).expect("docs/ci.md has a text block under \"The stages\"");
+    if std::env::var_os("ATOMOS_BLESS").is_some() {
+        std::fs::write(PAGE, &written).expect("docs/ci.md written");
+    }
+    assert!(
+        std::fs::read_to_string(PAGE).expect("docs/ci.md read") == written,
+        "docs/ci.md does not show the stages as `cargo xtask ci --list` says them; write it with \
+         ATOMOS_BLESS=1 cargo test -p atomos-ci --test plan"
+    );
+    assert!(listed.contains("  replay       feature release\n"));
+    assert_eq!(with_list("## Another\n```text\nx```\n", "y"), None);
+}

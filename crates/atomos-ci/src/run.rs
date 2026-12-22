@@ -29,7 +29,7 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
@@ -180,8 +180,9 @@ impl std::fmt::Debug for Setting<'_> {
 enum Running {
     /// A program, in a group of its own.
     Program(Started),
-    /// Work of the driver's own, on a thread.
-    Thread(std::thread::JoinHandle<Outcome>),
+    /// Work of the driver's own, on a thread, and what asks it to end:
+    /// whatever programs it starts it ends with itself.
+    Thread(std::thread::JoinHandle<Outcome>, Arc<AtomicBool>),
 }
 
 /// A job while it runs, and what it is held to.
@@ -247,7 +248,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(slot)? else { continue };
+            let Some(done) = ended(&job.work, slot)? else {
+                continue;
+            };
             ledger.give(&job.need);
             let failed = done.outcome.failure().is_some();
             event(&mut events, job, "ended", Some(&done), None)?;
@@ -310,20 +313,27 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
         .collect())
 }
 
-/// Each running program held to its deadline, and asked to end where the
-/// run is `ending`.
+/// Each running program held to its deadline, and each running job asked to
+/// end where the run is `ending`.
 fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
     for slot in slots {
-        if let Some(Supervised {
-            running: Running::Program(started),
-            deadline,
-            ..
-        }) = &mut slot.running
-        {
-            started.hold_to(deadline.within)?;
-            if ending {
-                started.end();
+        match &mut slot.running {
+            Some(Supervised {
+                running: Running::Program(started),
+                deadline,
+                ..
+            }) => {
+                started.hold_to(deadline.within)?;
+                if ending {
+                    started.end();
+                }
             }
+            // The driver's own work ends what it started itself, once asked.
+            Some(Supervised {
+                running: Running::Thread(_, stop),
+                ..
+            }) if ending => stop.store(true, Ordering::SeqCst),
+            _ => {}
         }
     }
     Ok(())
@@ -332,9 +342,19 @@ fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
 /// A job started.
 fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Running> {
     let log = File::create(&slot.log)?;
+    let started = |program: Program| {
+        setting
+            .environment
+            .iter()
+            .fold(program, |program, (name, value)| program.env(name, value))
+            .start(&log, Some(setting.jobserver))
+            .map(Running::Program)
+            .map_err(std::io::Error::other)
+    };
+    let stop = Arc::new(AtomicBool::new(false));
     match &job.work {
-        Work::Legacy { arguments } => {
-            let mut program = Program::new("bash")
+        Work::Legacy { arguments } => started(
+            Program::new("bash")
                 .arg(setting.root.join("ci/legacy.sh"))
                 .arg(job.stage.word())
                 .args(arguments)
@@ -342,28 +362,37 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
                 .env("ATOMOS_CI_SKIPS", &slot.skips)
                 // The cores the ledger granted it, which a stage whose
                 // checks run side by side runs them on (decision 0144).
-                .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string());
-            for (name, value) in setting.environment {
-                program = program.env(name, value);
-            }
-            program
-                .start(&log, Some(setting.jobserver))
-                .map(Running::Program)
-                .map_err(std::io::Error::other)
+                .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
+        ),
+        Work::Cargo { arguments } => {
+            started(Program::cargo().args(arguments).current_dir(setting.root))
         }
         Work::Rules => {
             let root = setting.root.to_owned();
-            Ok(Running::Thread(std::thread::spawn(move || {
-                crate::rules::run(&root, log)
-            })))
+            Ok(Running::Thread(
+                std::thread::spawn(move || crate::rules::run(&root, log)),
+                stop,
+            ))
+        }
+        Work::Replay => {
+            let replay = crate::replay::Setting {
+                root: setting.root.to_owned(),
+                environment: setting.environment.to_vec(),
+                jobserver: setting.jobserver.clone(),
+                stop: Arc::clone(&stop),
+            };
+            Ok(Running::Thread(
+                std::thread::spawn(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
+                stop,
+            ))
         }
     }
 }
 
-/// How the job of `slot` ended, where it has since the last look: a
-/// program that ended, or the driver's own work that ended or ran past its
-/// deadline.
-fn ended(slot: &mut Slot) -> std::io::Result<Option<Done>> {
+/// How the job of `slot`, doing `work`, ended, where it has since the
+/// last look: a program that ended, or the driver's own work that ended or
+/// ran past its deadline.
+fn ended(work: &Work, slot: &mut Slot) -> std::io::Result<Option<Done>> {
     let finished = match &mut slot.running {
         None => false,
         Some(Supervised {
@@ -371,7 +400,7 @@ fn ended(slot: &mut Slot) -> std::io::Result<Option<Done>> {
             ..
         }) => started.ended()?,
         Some(Supervised {
-            running: Running::Thread(thread),
+            running: Running::Thread(thread, _),
             began,
             deadline,
             ..
@@ -407,13 +436,22 @@ fn ended(slot: &mut Slot) -> std::io::Result<Option<Done>> {
             if started.overran() {
                 overran(false)
             } else {
-                outcome_of(exit, &slot.skips, asked)
+                // Only a stage of the shell script says what it skipped.
+                let skips = matches!(work, Work::Legacy { .. }).then_some(slot.skips.as_path());
+                outcome_of(exit, skips, asked)
             }
         }
-        Running::Thread(thread) if thread.is_finished() => joined(thread.join()),
-        // The driver's own work cannot be ended safely (decision 0051): its
-        // thread is left to end with the driver, and the job failed.
-        Running::Thread(_) => overran(true),
+        // Its own outcome: work that was asked to end and ended says so
+        // itself (crate::replay), and a finding it made before stands.
+        Running::Thread(thread, _) if thread.is_finished() => joined(thread.join()),
+        // Past its deadline the driver's own work is asked to end, which
+        // ends what it started (crate::replay), but is not waited for: its
+        // thread is left to end with the driver (decision 0051), and the
+        // job failed.
+        Running::Thread(_, stop) => {
+            stop.store(true, Ordering::SeqCst);
+            overran(true)
+        }
     };
     Ok(Some(Done {
         outcome,
@@ -427,15 +465,16 @@ fn joined(ended: std::thread::Result<Outcome>) -> Outcome {
     ended.unwrap_or_else(|_| Outcome::Failed("the driver's own work panicked".to_owned()))
 }
 
-/// The outcome of a stage of the shell script that ended with `exit`, its
-/// skips said in `skips`, `asked` where the driver ended it before it had
+/// The outcome of a program of a job that ended with `exit` -- a stage of
+/// the shell script, its skips said in `skips`, or a program that skips
+/// nothing, given none -- `asked` where the driver ended it before it had
 /// ended of its own: then any end but a pass is the driver's, and
 /// cancelled; otherwise a signal is a failure, whoever sent it.
-fn outcome_of(exit: Exit, skips: &Path, asked: bool) -> Outcome {
-    match exit {
-        Exit::Code(0) => Outcome::Passed,
+fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
+    match (exit, skips) {
+        (Exit::Code(0), _) => Outcome::Passed,
         _ if asked => Outcome::Cancelled,
-        Exit::Code(2) => Outcome::Skipped(
+        (Exit::Code(2), Some(skips)) => Outcome::Skipped(
             std::fs::read_to_string(skips)
                 .unwrap_or_default()
                 .lines()
@@ -443,8 +482,8 @@ fn outcome_of(exit: Exit, skips: &Path, asked: bool) -> Outcome {
                 .map(str::to_owned)
                 .collect(),
         ),
-        Exit::Code(code) => Outcome::Failed(format!("it ended with status {code}")),
-        Exit::Signal(signal) => Outcome::Failed(format!(
+        (Exit::Code(code), _) => Outcome::Failed(format!("it ended with status {code}")),
+        (Exit::Signal(signal), _) => Outcome::Failed(format!(
             "it was ended by signal {signal}, which the driver did not send"
         )),
     }
@@ -619,7 +658,7 @@ fn event(
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::AtomicI32;
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
     use std::time::{Duration, Instant, SystemTime};
 
     use atomos_output::Output;
@@ -631,25 +670,34 @@ mod tests {
     };
     use crate::deadline::{Basis, Deadline};
     use crate::ledger::Tokens;
+    use crate::plan::Work;
     use crate::process::Exit;
 
     #[test]
     fn a_stage_s_status_is_its_outcome() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let skips = directory.path().join("skips");
-        assert_eq!(outcome_of(Exit::Code(0), &skips, false), Outcome::Passed);
         assert_eq!(
-            outcome_of(Exit::Code(2), &skips, false),
+            outcome_of(Exit::Code(0), Some(&skips), false),
+            Outcome::Passed
+        );
+        assert_eq!(
+            outcome_of(Exit::Code(2), Some(&skips), false),
             Outcome::Skipped(Vec::new())
         );
         std::fs::write(&skips, "no vale\n\nno dot\n").expect("written");
         assert_eq!(
-            outcome_of(Exit::Code(2), &skips, false),
+            outcome_of(Exit::Code(2), Some(&skips), false),
             Outcome::Skipped(vec!["no vale".to_owned(), "no dot".to_owned()])
         );
         assert_eq!(
-            outcome_of(Exit::Code(1), Path::new("/none"), false),
+            outcome_of(Exit::Code(1), Some(Path::new("/none")), false),
             Outcome::Failed("it ended with status 1".to_owned())
+        );
+        // cargo knows no skip: its status 2 is a failure like any other.
+        assert_eq!(
+            outcome_of(Exit::Code(2), None, false),
+            Outcome::Failed("it ended with status 2".to_owned())
         );
         assert_eq!(joined(Ok(Outcome::Passed)), Outcome::Passed);
         assert_eq!(
@@ -669,7 +717,7 @@ mod tests {
 
     #[test]
     fn a_job_is_cancelled_only_where_the_driver_ended_it() {
-        let skips = Path::new("/none");
+        let skips = Some(Path::new("/none"));
         // Ended by the driver: whatever it ended with but a pass.
         for exit in [
             Exit::Signal(15),
@@ -697,9 +745,10 @@ mod tests {
     }
 
     /// The slot of the driver's own work running on `thread` since
-    /// `began`, held to `deadline`.
+    /// `began`, held to `deadline`, asked to end by `stop`.
     fn on_a_thread(
         thread: std::thread::JoinHandle<Outcome>,
+        stop: Arc<AtomicBool>,
         began: Instant,
         deadline: Duration,
     ) -> Slot {
@@ -707,7 +756,7 @@ mod tests {
             log: PathBuf::from("/run/rules.log"),
             skips: PathBuf::from("/run/rules.skips"),
             running: Some(Supervised {
-                running: Running::Thread(thread),
+                running: Running::Thread(thread, stop),
                 tokens: Tokens::default(),
                 began,
                 at: SystemTime::now(),
@@ -723,9 +772,10 @@ mod tests {
 
     // Requirement: decision 0051, work in the driver's own process cannot
     // be ended safely: past its deadline it is given up on, and the job
-    // fails with the report. Technique: state transition (within its
-    // deadline, running; past it, given up on; ended in time, joined).
-    // Oracle: the decision's text.
+    // fails with the report -- asked to end all the same, so that what it
+    // started ends (crate::replay). Technique: state transition (within its
+    // deadline, running and not asked; past it, given up on and asked;
+    // ended in time, joined). Oracle: the decision's text.
     #[test]
     fn the_driver_s_own_work_past_its_deadline_is_given_up_on() {
         let (release, held) = std::sync::mpsc::channel::<()>();
@@ -733,18 +783,31 @@ mod tests {
             let _ = held.recv_timeout(Timeout::Answer.duration());
             Outcome::Passed
         });
-        let mut slot = on_a_thread(thread, Instant::now(), Timeout::Start.duration());
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut slot = on_a_thread(
+            thread,
+            Arc::clone(&stop),
+            Instant::now(),
+            Timeout::Start.duration(),
+        );
         assert_eq!(
-            ended(&mut slot).expect("looked"),
+            ended(&Work::Rules, &mut slot).expect("looked"),
             None,
             "within its deadline"
+        );
+        assert!(
+            !stop.load(Ordering::SeqCst),
+            "not asked within its deadline"
         );
         let Some(Supervised { began, .. }) = &mut slot.running else {
             panic!("still running");
         };
         *began -= Timeout::Start.duration();
-        let done = ended(&mut slot).expect("looked").expect("given up on");
+        let done = ended(&Work::Rules, &mut slot)
+            .expect("looked")
+            .expect("given up on");
         assert!(slot.running.is_none());
+        assert!(stop.load(Ordering::SeqCst), "asked to end what it started");
         let Outcome::Overran(overrun) = &done.outcome else {
             panic!("{:?}", done.outcome);
         };
@@ -768,8 +831,15 @@ mod tests {
         while !finished.is_finished() {
             std::thread::sleep(Duration::from_millis(1));
         }
-        let mut slot = on_a_thread(finished, Instant::now(), Duration::ZERO);
-        let done = ended(&mut slot).expect("looked").expect("ended");
+        let mut slot = on_a_thread(
+            finished,
+            Arc::new(AtomicBool::new(false)),
+            Instant::now(),
+            Duration::ZERO,
+        );
+        let done = ended(&Work::Rules, &mut slot)
+            .expect("looked")
+            .expect("ended");
         assert_eq!(done.outcome, Outcome::Passed);
     }
 

@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-19 jobs, started in this order as they fit:
+21 jobs, started in this order as they fit:
    1  commit/legacy        1 core, 0.25 GiB; the release tier runs it
                            bash ci/legacy.sh commit
    2  format/legacy        1 core, 0.25 GiB; the release tier runs it
@@ -24,21 +24,25 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                            bash ci/legacy.sh clippy
   11  docbuild/legacy      1 core, 8 GiB, builds in target; the release tier runs it
                            bash ci/legacy.sh docbuild
-  12  mechanism/legacy     1 core, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  12  docbuild/doctests    1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
+                           cargo test --locked --doc --workspace, started by the driver
+  13  replay/corpus        1 core, 8 GiB, builds in fuzz/target; the release tier runs it
+                           every fuzz target built, and run once over each committed input of its corpus, in the driver
+  14  mechanism/legacy     1 core, 16 GiB, the tests' turn, builds in target; the release tier runs it
                            bash ci/legacy.sh mechanism
-  13  coverage/legacy      64 cores, 128 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
+  15  coverage/legacy      64 cores, 128 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
                            bash ci/legacy.sh coverage
-  14  flakes/legacy        64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
+  16  flakes/legacy        64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
                            bash ci/legacy.sh flakes
-  15  effect/legacy        64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
+  17  effect/legacy        64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
                            bash ci/legacy.sh effect
-  16  package/legacy       1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
+  18  package/legacy       1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
                            bash ci/legacy.sh package
-  17  readme/legacy        1 core, 8 GiB, the tests' turn; the release tier runs it
+  19  readme/legacy        1 core, 8 GiB, the tests' turn; the release tier runs it
                            bash ci/legacy.sh readme
-  18  outstanding/legacy   1 core, 0.25 GiB; the release tier runs it
+  20  outstanding/legacy   1 core, 0.25 GiB; the release tier runs it
                            bash ci/legacy.sh outstanding
-  19  measurements/legacy  64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
+  21  measurements/legacy  64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
                            bash ci/legacy.sh measurements
 
 left out, not in the release tier:
