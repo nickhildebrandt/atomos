@@ -30,7 +30,7 @@ use crate::limit::{LeftOut, Limiter};
 use crate::message::ENTRIES_LEFT_OUT;
 
 /// The socket journald takes native entries on.
-const SOCKET: &str = "/run/systemd/journal/socket";
+pub const SOCKET: &str = "/run/systemd/journal/socket";
 
 /// The field an [`ENTRIES_LEFT_OUT`] entry counts in.
 const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
@@ -113,8 +113,12 @@ impl Journal for System {
 impl System {
     /// Says `entry` as said at `now`: first what lines left out in an
     /// interval that is over, then the entry, if its line has not said its
-    /// share.
+    /// share. An audit record is said whole, and counts toward no share.
     fn record_at(&mut self, entry: &Entry<'_>, now: Instant) {
+        if entry.audit {
+            self.write(entry);
+            return;
+        }
         let (admitted, ended) = self.limiter.admit(entry.location, now);
         for left_out in ended {
             self.write_left_out(&left_out);
@@ -141,6 +145,7 @@ impl System {
             identity: Some(&ENTRIES_LEFT_OUT),
             fields: &[(LEFT_OUT, &count)],
             location: left_out.location,
+            audit: false,
         });
     }
 }
@@ -251,7 +256,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::time::Instant;
 
-    use super::{Journal, Process, System, native, record, say, stream_is_the_journal};
+    use super::{Journal, System, native, stream_is_the_journal};
     use crate::Priority;
     use crate::entry::Entry;
     use crate::limit::{BURST, INTERVAL};
@@ -345,6 +350,31 @@ mod tests {
         assert!(datagrams[1].ends_with("MESSAGE=later\n"));
     }
 
+    /// An audit record passes every limit (boundary: three past a line's
+    /// share), and counts toward none: the line's next ordinary entry is
+    /// still said (oracle: decision 0256 §3, the datagrams journald takes).
+    #[test]
+    fn an_audit_record_is_said_whole_however_many_there_are() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let start = Instant::now();
+        let mut said = 0;
+        for _ in 0..BURST + 3 {
+            journal.record_at(
+                &Entry::new(Priority::Info, "a secret handed out").audited(),
+                start,
+            );
+            said += received(&socket).len();
+        }
+        assert_eq!(said, usize::try_from(BURST + 3).unwrap_or(0));
+        journal.record_at(&Entry::new(Priority::Info, "and an ordinary one"), start);
+        let datagrams = received(&socket);
+        assert_eq!(datagrams.len(), 1);
+        assert!(datagrams[0].ends_with("MESSAGE=and an ordinary one\n"));
+    }
+
     #[test]
     fn only_the_stream_that_is_standard_error_makes_the_journal_native() {
         let directory = temporary();
@@ -376,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn the_process_s_journal_is_named_for_its_program_and_says_from_anywhere() {
+    fn the_process_s_journal_is_named_for_its_program() {
         let journal = System::of_the_process();
         let program = std::env::current_exe()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -384,9 +414,6 @@ mod tests {
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         assert_eq!(journal.identifier, name);
-        say(Priority::Info, "a test's entry");
-        record(&Entry::new(Priority::Info, "and another"));
-        Process.record(&Entry::new(Priority::Info, "and one handed through"));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use atomos_hardware_harness::command::{self, Asked, WRONG};
 use atomos_hardware_harness::machine::Machine;
-use atomos_hardware_harness::{capture, claims, journal};
+use atomos_hardware_harness::{capture, claims};
 
 /// `record` said to `machine`'s journal and written out: the status the
 /// program ends with.
@@ -19,7 +19,7 @@ fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -
     ExitCode::from(command::answered(
         record,
         &mut std::io::stdout().lock(),
-        &machine.path(journal::SOCKET),
+        &machine.path(atomos_journal::SOCKET),
         &mut std::io::stderr(),
     ))
 }
