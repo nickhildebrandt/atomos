@@ -1,0 +1,54 @@
+[package]
+name = "atomos-archive-reader"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages"
+
+# The trace, the breakers and their controls, on the test binary as the
+# probe it starts: its `main` lays the reader's layers before anything else
+# when it is started as the probe, which a libtest harness, starting its
+# threads first, could not.
+[[test]]
+name = "confined"
+harness = false
+
+[dependencies]
+# tar and ZIP read by atomos's own readers (decision 0135).
+atomos-archive = { workspace = true }
+# The protocol the reader answers in, which the engine asks in.
+atomos-archive-manager-model = { workspace = true }
+# The layers the reader lays before it reads a byte of the archive, and
+# its list of system calls (decision 0139).
+atomos-confinement = { workspace = true }
+# What the reader says of a damaged archive, every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# The channel: a SOCK_SEQPACKET socket, each message one record.
+atomos-syscall = { workspace = true }
+# The compressions decoded, Debian's libraries each (decisions 0039 and
+# 0114): bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard
+# by libzstd -- here alone, never in the engine.
+bzip2 = { workspace = true }
+flate2 = { workspace = true }
+liblzma = { workspace = true }
+zstd = { workspace = true }
+
+[dev-dependencies]
+# How a helper ended, and the error number a call fails with.
+atomos-syscall-process = { workspace = true }
+# How long a test waits for a helper, and Debian's GNU tar, gzip, xz and
+# unzip, pinned and laid over the machine's in a namespace of the oracle
+# test's own (decision 0077; §5d rule 35).
+atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs (decision 0104).
+libtest-mimic = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

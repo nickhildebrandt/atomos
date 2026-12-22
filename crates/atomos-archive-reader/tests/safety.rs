@@ -8,10 +8,6 @@
 //! and a size the destination cannot hold is refused before a byte is
 //! written.
 
-#[expect(
-    dead_code,
-    reason = "the helpers of the other test targets, which this one does not need"
-)]
 mod common;
 
 use std::collections::BTreeMap;
@@ -368,7 +364,7 @@ fn an_archive_of_more_entries_than_the_limit_is_refused() {
         entries: 2,
         ..Limits::default()
     };
-    let result = reading::open(&path, &limits, &Control::new());
+    let result = reading::open(&common::reader(), &path, &limits, &Control::new());
     assert!(
         matches!(result, Err(Error::TooManyEntries { limit: 2 })),
         "{result:?}"

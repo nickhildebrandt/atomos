@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What holds for every input: a name read is safe and reads back the same,
-//! the order of names is a total order, a listing reaches every entry from
-//! its root, and every tree written as an archive reads back whole.
+//! the order of names is a total order, and a listing reaches every entry
+//! from its root. That every tree written as an archive reads back whole
+//! is the reader's (`crates/atomos-archive-reader/tests/properties.rs`):
+//! reading needs it.
 
 #[expect(
     dead_code,
@@ -11,17 +13,15 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::fs;
 
 use atomos_archive_manager_model::control::Limits;
 use atomos_archive_manager_model::entry::{Entry, EntryKind};
-use atomos_archive_manager_model::format::{Compression, Container, Format};
 use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::path::EntryPath;
 use proptest::prelude::*;
 
-use common::{created, opened, said, scratch};
+use common::said;
 
 /// A name of an archive's: components of letters, dots and slashes.
 fn name() -> impl Strategy<Value = String> {
@@ -103,49 +103,5 @@ proptest! {
             }
         }
         prop_assert_eq!(listing.contents(&[EntryPath::root()]), listing.all());
-    }
-
-    #[test]
-    fn every_tree_written_as_an_archive_reads_back_whole(
-        names in proptest::collection::btree_set("[a-d]{1,3}(/[a-d]{1,3}){0,2}", 1..6),
-        zip in any::<bool>(),
-    ) {
-        let root = scratch();
-        let source = root.path().join("in");
-        let mut written = BTreeSet::new();
-        for name in &names {
-            let path = source.join(name);
-            // A name that is a folder of another is left a folder.
-            if path.is_dir() || written.iter().any(|other: &String| name.starts_with(&format!("{other}/"))) {
-                continue;
-            }
-            if let Some(parent) = path.parent()
-                && fs::create_dir_all(parent).is_err() {
-                    continue;
-                }
-            if fs::write(&path, name.as_bytes()).is_ok() {
-                written.insert(name.clone());
-            }
-        }
-        let format = if zip {
-            Format { container: Container::Zip, compression: Compression::None }
-        } else {
-            Format { container: Container::Tar, compression: Compression::Zstd }
-        };
-        let path = root.path().join("archive");
-        let tops: Vec<_> = fs::read_dir(&source)
-            .unwrap_or_else(|error| panic!("{}", common::said(&error)))
-            .filter_map(Result::ok)
-            .map(|child| child.path())
-            .collect();
-        created(&path, format, &tops);
-        let archive = opened(&path);
-        let files: BTreeSet<String> = archive
-            .listing
-            .files()
-            .iter()
-            .map(|item| item.path.to_string())
-            .collect();
-        prop_assert_eq!(files, written);
     }
 }

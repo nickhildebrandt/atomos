@@ -20,6 +20,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::ledger::Ledger;
+use atomos_archive_manager_model::reading::Reader;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_gettext::Message;
@@ -32,6 +33,13 @@ use crate::new_archive::NewArchive;
 use crate::session::probe;
 use crate::settings::{SCHEMA, keys as setting};
 use crate::window::Window;
+
+/// Where the archive reader is installed, which parses every archive the
+/// Archive Manager opens in a confined process of its own (decision 0139:
+/// a helper is a program of the image's own, started by its absolute
+/// path, under `/usr/libexec/atomos` with every program another program
+/// starts).
+pub const READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
 
 /// The Archive Manager.
 pub static PROGRAM: Program = Program {
@@ -93,8 +101,16 @@ struct Launch {
 /// exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
+    run_with(&Reader::at(READER))
+}
+
+/// Runs the Archive Manager with the process's arguments, its archives
+/// read by `reader`, and returns its exit code: the program's run, with
+/// the installed reader, and its tests', with the reader they built.
+#[must_use]
+pub fn run_with(reader: &Reader) -> glib::ExitCode {
     translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application().run()
+    application(reader).run()
 }
 
 /// Binds the Archive Manager's messages to the catalogues under
@@ -110,14 +126,15 @@ pub fn translate_from(directory: &Path) {
     }
 }
 
-/// The Archive Manager's application, its options and actions in place:
-/// the one instance a launcher reaches on the bus, and asks to open
-/// archives (decision 0239), or a process apart for a batch, which ends
-/// with its work.
+/// The Archive Manager's application, its options and actions in place,
+/// its windows reading archives by `reader`: the one instance a launcher
+/// reaches on the bus, and asks to open archives (decision 0239), or a
+/// process apart for a batch, which ends with its work.
 #[must_use]
-pub fn application() -> adw::Application {
+pub fn application(reader: &Reader) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
     let launch = Rc::new(RefCell::new(Launch::default()));
+    let reader = reader.clone();
     options(&application);
     application.connect_handle_local_options(glib::clone!(
         #[strong]
@@ -127,14 +144,18 @@ pub fn application() -> adw::Application {
     application.connect_activate(glib::clone!(
         #[strong]
         launch,
-        move |application| activated(application, &launch.borrow(), &[])
+        #[strong]
+        reader,
+        move |application| activated(application, &launch.borrow(), &reader, &[])
     ));
     application.connect_open(glib::clone!(
         #[strong]
         launch,
+        #[strong]
+        reader,
         move |application, files, _| {
             let paths: Vec<PathBuf> = files.iter().filter_map(gio::File::path).collect();
-            activated(application, &launch.borrow(), &paths);
+            activated(application, &launch.borrow(), &reader, &paths);
         }
     ));
     application.connect_shutdown(|_| gio::Settings::sync());
@@ -259,31 +280,47 @@ fn local_options(
     ControlFlow::Continue(())
 }
 
-/// A window for what the command line or a launcher asked: the batch
-/// operation on `paths`, or each archive of `paths` in a window of its own,
-/// or, asked for none, the window shown last presented again -- as
-/// upstream's `fr_application_activate` presents a window it has -- or an
-/// empty one.
-fn activated(application: &adw::Application, launch: &Launch, paths: &[PathBuf]) {
+/// A window for what the command line or a launcher asked, reading
+/// archives by `reader`: the batch operation on `paths`, or each archive of
+/// `paths` in a window of its own -- the window that already shows or opens
+/// one presented again, so that an archive asked for twice is read by one
+/// reader -- or, asked for none, the window shown last presented again --
+/// as upstream's `fr_application_activate` presents a window it has -- or
+/// an empty one.
+fn activated(application: &adw::Application, launch: &Launch, reader: &Reader, paths: &[PathBuf]) {
     let Some(settings) = &launch.settings else {
         return;
     };
     if let Some(batch) = &launch.batch {
-        batch::run(application, settings, batch, paths);
+        batch::run(application, settings, reader, batch, paths);
         return;
     }
     if paths.is_empty() {
         match application.active_window() {
             Some(window) => window.present(),
-            None => Window::new(application, settings).present(),
+            None => Window::new(application, settings, reader).present(),
         }
         return;
     }
     for path in paths {
-        let window = Window::new(application, settings);
+        if let Some(window) = holding(application, path) {
+            window.present();
+            continue;
+        }
+        let window = Window::new(application, settings, reader);
         window.present();
         window.open(path);
     }
+}
+
+/// The window of `application` that shows, opens or starts the archive at
+/// `path`, if one does.
+fn holding(application: &adw::Application, path: &Path) -> Option<Window> {
+    application
+        .windows()
+        .into_iter()
+        .filter_map(|window| window.downcast::<Window>().ok())
+        .find(|window| window.session().holds(path))
 }
 
 /// The application's actions beyond the kit's: a new archive and opening
@@ -367,12 +404,12 @@ fn is_left(name: &std::ffi::OsStr) -> bool {
 }
 
 /// The window an archive is put in: `active` where it shows none, a new
-/// one otherwise.
+/// one otherwise, with `active`'s settings and reader.
 fn free_window(application: &adw::Application, active: &Window) -> Window {
     if !active.session().loaded() {
         return active.clone();
     }
-    let window = Window::new(application, &active.settings());
+    let window = Window::new(application, &active.settings(), &active.session().reader());
     window.present();
     window
 }

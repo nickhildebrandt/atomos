@@ -8,7 +8,7 @@
 //! megabyte was listed until memory ran out, and Stop killed the command it
 //! had started, leaving its half-written files behind.
 
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::error::Error;
@@ -124,36 +124,39 @@ impl Default for Limits {
     }
 }
 
-/// The size of the pieces data is copied in, between two checks of the
-/// cancel flag.
+/// The size of the pieces a file is read in where it is copied: the
+/// buffer of its reader, and so the most written between two checks of
+/// the cancel flag.
 pub const PIECE: usize = 64 * 1024;
 
-/// Copies `from` into `to` in pieces, counting each on `control` and
-/// stopping where it is cancelled, and at most `bound` bytes: a stream that
-/// says more than its header did is damaged. Returns the bytes copied.
+/// Copies `from` into `to` in the pieces `from` holds -- each written
+/// from its buffer, copied nowhere on the way -- counting each on
+/// `control` and stopping where it is cancelled, and at most `bound`
+/// bytes: a stream that says more than its header did is damaged. Returns
+/// the bytes copied.
 ///
 /// # Errors
 ///
 /// [`Error::Cancelled`] where the operation was stopped, and the error
 /// `reading` or `writing` makes of a failure of either side.
 pub fn copied(
-    from: &mut dyn Read,
+    from: &mut dyn BufRead,
     to: &mut dyn Write,
     bound: Option<u64>,
     control: &Control,
     reading: &dyn Fn(io::Error) -> Error,
     writing: &dyn Fn(io::Error) -> Error,
 ) -> Result<u64, Error> {
-    let mut piece = vec![0_u8; PIECE];
     let mut copied: u64 = 0;
     loop {
         control.checked()?;
-        let read = match from.read(&mut piece) {
-            Ok(0) => return Ok(copied),
-            Ok(read) => read,
+        let piece = match from.fill_buf() {
+            Ok([]) => return Ok(copied),
+            Ok(piece) => piece,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(reading(error)),
         };
+        let read = piece.len();
         let read_bytes = u64::try_from(read).unwrap_or(u64::MAX);
         copied = copied.saturating_add(read_bytes);
         if bound.is_some_and(|bound| copied > bound) {
@@ -162,14 +165,15 @@ pub fn copied(
                 "the entry holds more data than its header says",
             )));
         }
-        to.write_all(&piece[..read]).map_err(writing)?;
+        to.write_all(piece).map_err(writing)?;
+        from.consume(read);
         control.advance(read_bytes);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{self, Read};
+    use std::io::{self, BufRead, Read};
 
     use super::{Control, copied};
     use crate::error::Error;
@@ -184,13 +188,23 @@ mod tests {
 
     impl Read for Troubled {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-            if let Some(kind) = self.steps.pop() {
-                return Err(kind.into());
-            }
-            let count = self.data.len().min(buffer.len());
+            let count = self.fill_buf()?.len().min(buffer.len());
             buffer[..count].copy_from_slice(&self.data[..count]);
-            self.data = &self.data[count..];
+            self.consume(count);
             Ok(count)
+        }
+    }
+
+    impl BufRead for Troubled {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            match self.steps.pop() {
+                Some(kind) => Err(kind.into()),
+                None => Ok(self.data),
+            }
+        }
+
+        fn consume(&mut self, amount: usize) {
+            self.data = &self.data[amount..];
         }
     }
 

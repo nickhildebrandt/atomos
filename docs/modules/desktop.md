@@ -9,11 +9,14 @@ and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
 Recorder, Archive Manager and Settings -- with **the atomos Manual**, which every
 app's Help opens, and **the browser** it opens in, offline.
 
-- **The atomos Desktop's own programs and data** -- its internal programs
-  under `/usr/lib/atomos`, which a unit runs and no person starts by name
-  (`atomos-compositor`, the broker that wakes the machine, `atomos-wake`,
-  the Clocks' alarm service, `atomos-clocks-alarms`, and the Secret
-  Service, `atomos-secret-service`), each app at
+- **The atomos Desktop's own programs and data** -- its internal programs,
+  which no person starts by name: under `/usr/lib/atomos` those a unit
+  runs (`atomos-compositor`, the broker that wakes the machine,
+  `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, and
+  the Secret Service, `atomos-secret-service`), under `/usr/libexec/atomos`
+  the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
+  and the Archive Manager's archive reader, `atomos-archive-reader`), each
+  app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message
   catalogues, and their settings schemas, compiled, at

@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Archive Manager's engine, without a screen: the archive formats of
-//! GNOME's File Roller 44.8 that atomos reads and writes in its own process
-//! (`src/fr-init.c`'s table, `src/fr-archive-libarchive.c`'s work), the
-//! listing a window shows (`src/fr-window.c`'s folder and flat views), and
-//! extraction that never writes outside its destination.
+//! GNOME's File Roller 44.8 (`src/fr-init.c`'s table,
+//! `src/fr-archive-libarchive.c`'s work), the listing a window shows
+//! (`src/fr-window.c`'s folder and flat views), extraction that never
+//! writes outside its destination, and archives written.
 //!
-//! Upstream hands most formats to libarchive and the rest to some twenty
-//! command-line programs it starts. This engine starts nothing (the
-//! desktop's rulebook, R22.16): tar and ZIP are read and written by
-//! atomos's own memory-safe readers and writers, `atomos-archive` (decision
-//! 0135, in place of the crates decision 0114 took), and every codec, of
-//! the single compressed files too, is Debian's zlib, libbz2, liblzma or
-//! libzstd (decision 0114).
+//! Upstream hands most formats to libarchive in its own process and the
+//! rest to some twenty command-line programs it starts. This engine parses
+//! no archive in its process (decision 0114 as amended 2026-12-20): each
+//! open archive is read by a confined helper of its own,
+//! `atomos-archive-reader` (decision 0139), which answers in the messages
+//! of [`protocol`], and the engine checks every name, size and link it
+//! answers again ([`reading`]). What the engine writes it encodes itself
+//! ([`codec`], [`writing`]): tar and ZIP by atomos's own writers (decision
+//! 0135), every compression by Debian's zlib, libbz2, liblzma or libzstd
+//! (decision 0114) -- compressing its own data is no parsing of what it
+//! must not trust. The compressions it reaches through
+//! `atomos-archive-encoder` alone, an encoder of that crate's own, and on no
+//! compression's crate, so that no compression's decoder is a name it can
+//! reach; a ZIP entry it copies as it is stored by a record of the writer's
+//! with no read methods (`atomos_archive::zip::Stored`). Not yet held by
+//! construction: `atomos-archive`'s readers share the crate with the
+//! writers this engine needs, and this engine names none of them; their
+//! split into a crate of their own is the block `archivesplit`.
 //!
 //! Every operation is bounded and can be stopped: a [`control::Control`]
 //! carries the cancel flag the program pulls and the progress it shows, and
@@ -34,6 +45,7 @@ pub mod ledger;
 pub mod listing;
 pub mod naming;
 pub mod path;
+pub mod protocol;
 pub mod reading;
 pub mod sources;
 pub mod time;

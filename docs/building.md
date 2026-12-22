@@ -207,10 +207,12 @@ for every image with a desktop session, whose apps' Help opens it
 
 `release_desktop_programs` names the atomos Desktop's programs, each with
 the directory it goes in -- its internal programs
-(`atomos_config::schema::desktop::INTERNAL_PROGRAMS`: the compositor, the
-wake broker `atomos-wake`, the Clocks' alarm service `atomos-clocks-alarms`
-and the Secret Service `atomos-secret-service`) in `usr/lib/atomos`, and every app of the kit in
-`usr/bin` -- and the cargo profile it is built with: `release`, built the
+(`atomos_config::schema::desktop::INTERNAL_PROGRAMS`): those a unit starts
+(the compositor, the wake broker `atomos-wake`, the Clocks' alarm service
+`atomos-clocks-alarms` and the Secret Service `atomos-secret-service`) in
+`usr/lib/atomos`, the helpers apps start (Files's `atomos-files-thumbnailer`
+and the Archive Manager's `atomos-archive-reader`) in `usr/libexec/atomos`,
+and every app of the kit in `usr/bin` -- and the cargo profile it is built with: `release`, built the
 same way, for every one but the compositor, which is built with
 `release-compositor`, `release` that unwinds, so that a client whose
 request fails a handler is ended alone while every other client goes on

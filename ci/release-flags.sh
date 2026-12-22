@@ -164,7 +164,8 @@ release_manual() {
 # desktop's tree lays it in, and the cargo profile it is built with. Its
 # internal programs -- the compositor, the broker that wakes the machine,
 # the Clocks' alarm service and the Secret Service -- in usr/lib/atomos,
-# Files's thumbnailer in usr/libexec/atomos, and every app of the kit in
+# the helpers apps start -- Files's thumbnailer and the Archive Manager's
+# archive reader -- in usr/libexec/atomos, and every app of the kit in
 # usr/bin, as atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS
 # place them (atomos-manual-build's tests hold this list, and the
 # compositor's profile, to them). Every one with
@@ -175,8 +176,8 @@ release_manual() {
 # keeps release's abort. Those of release the effect stage builds and the
 # release step asks for again with the programs a release ships, with the
 # same flags; those of another profile release_desktop builds
-# (release_desktop_profiles). Never programs of /usr/lib/atomos on the
-# machine that builds, but what release_desktop gathers for the images.
+# (release_desktop_profiles). Never programs of /usr/lib/atomos or
+# /usr/libexec/atomos on the machine that builds, but what release_desktop gathers for the images.
 release_desktop_programs() {
     printf '%s\n' \
         'atomos-compositor usr/lib/atomos release-compositor' \
@@ -184,6 +185,7 @@ release_desktop_programs() {
         'atomos-clocks-alarms usr/lib/atomos release' \
         'atomos-secret-service usr/lib/atomos release' \
         'atomos-files-thumbnailer usr/libexec/atomos release' \
+        'atomos-archive-reader usr/libexec/atomos release' \
         'atomos-text-editor usr/bin release' \
         'atomos-calculator usr/bin release' \
         'atomos-clocks usr/bin release' \

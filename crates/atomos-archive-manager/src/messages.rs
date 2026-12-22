@@ -573,7 +573,11 @@ pub fn failure(error: &Error) -> String {
             _ => filled(UNREADABLE, &[&path(place)]),
         },
         Error::Unsupported { .. } => translated(NOT_SUPPORTED),
-        Error::Damaged { .. } => translated(DAMAGED),
+        // A reader that failed -- ended by its limits or its filter, silent
+        // past its deadline, out of turn -- failed on what the archive
+        // holds, as far as the person can tell: the archive is told as
+        // damaged, and the journal keeps how the reader failed.
+        Error::Damaged { .. } | Error::Reader { .. } => translated(DAMAGED),
         Error::Encrypted { entry } => filled(ENCRYPTED, &[entry]),
         Error::TooManyEntries { limit } => filled(TOO_MANY_ENTRIES, &[&limit.to_string()]),
         // What the system said decides what the person can do: free some
@@ -623,6 +627,7 @@ mod tests {
     use atomos_archive_manager_model::error::Error;
     use atomos_archive_manager_model::format::by_name;
     use atomos_archive_manager_model::path::{EntryPath, Refusal};
+    use atomos_archive_manager_model::reading::{self, QUIET};
 
     use super::{
         ARCHIVE_MANAGER, LOADING, OPEN, SKIPPED, all, counted, failure, filled, note, refused_name,
@@ -736,6 +741,30 @@ mod tests {
         for (error, words) in worded {
             assert_eq!(failure(&error), words, "{}", atomos_error::said(&error));
         }
+    }
+
+    /// A reader that failed is said as the archive damaged, whichever way
+    /// it failed: the person can do the same about either.
+    #[test]
+    fn a_reader_s_failure_is_said_as_a_damaged_archive() {
+        let path = PathBuf::from("/srv/project.zip");
+        let damaged = failure(&Error::Damaged {
+            path: path.clone(),
+            source: system(io::ErrorKind::InvalidData),
+        });
+        for source in [
+            reading::Failure::Deadline { quiet: QUIET },
+            reading::Failure::OutOfTurn {
+                said: "a listing before the format",
+            },
+        ] {
+            let error = Error::Reader {
+                path: path.clone(),
+                source,
+            };
+            assert_eq!(failure(&error), damaged, "{}", atomos_error::said(&error));
+        }
+        assert_eq!(damaged, "The archive is damaged.");
     }
 
     #[test]

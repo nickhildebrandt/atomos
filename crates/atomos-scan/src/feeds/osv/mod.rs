@@ -708,7 +708,7 @@ mod tests {
         for (count, refused) in [(ALL / LARGEST, false), (ALL / LARGEST + 1, true)] {
             let mut many = Writer::new(Cursor::new(Vec::new())).expect("a writer");
             for at in 0..count {
-                many.copy(&mut one, &largest[0], &format!("{at}.json"))
+                many.copy(&mut one, &largest[0].stored(), &format!("{at}.json"))
                     .expect("copied");
             }
             let bytes = many.finish().expect("finished").into_inner();
