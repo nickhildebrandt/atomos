@@ -71,7 +71,7 @@ fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
     // Decision 0133: a disk is laid out in its own logical sectors, of the
     // two sizes a disk that boots answers in -- given in bytes, as a person
     // reads them off `lsblk -o LOG-SEC`.
-    use atomos_cli::arguments::a_sector_size;
+    use atomos_cli::command_line::arguments::a_sector_size;
     use atomos_image::sector::Size;
     assert_eq!(a_sector_size("512"), Ok(Size::Bytes512));
     assert_eq!(a_sector_size("4096"), Ok(Size::Bytes4096));

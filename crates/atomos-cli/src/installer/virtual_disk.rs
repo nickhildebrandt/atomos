@@ -409,10 +409,10 @@ mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
 
-    use atomos_cli::arguments::Medium;
     use atomos_image::sector::Size;
     use atomos_output::Output;
 
+    use crate::command_line::arguments::Medium;
     use crate::install::finished::tests::a_build;
     use crate::testing::enrolling::tests::{a_system, an_image};
 
