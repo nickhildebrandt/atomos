@@ -39,6 +39,28 @@ pub(crate) fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path
     written
 }
 
+/// A shell function every oracle script is given: `namespaced NAME
+/// COMMAND...` starts `COMMAND` -- an `unshare` that holds namespaces of its
+/// own -- in the background and sets `NAME` to its process ID once its
+/// network namespace is no longer the script's.
+///
+/// `$!` names the process before it has unshared anything: a card moved
+/// `netns $!` at once lands in the script's own namespace, and the namespace
+/// meant to hold it later has no such card ("Cannot find device"), which a
+/// fixed pause only covers on an idle machine. Measured: of 200 holders
+/// started, all 200 were still in the starting shell's namespace when `$!`
+/// was read. So the function waits for the namespace itself, and says why
+/// when the holder ended or made none within 30 s.
+pub(crate) const NAMESPACED: &str = "namespaced() { namespaced_name=$1; shift; \
+\"$@\" & namespaced_pid=$!; namespaced_own=$(readlink /proc/$$/ns/net); \
+namespaced_until=$(( $(date +%s) + 30 )); \
+while :; do namespaced_now=$(readlink /proc/$namespaced_pid/ns/net) || \
+{ echo \"$namespaced_name: its namespaces' holder ended\"; return 1; }; \
+[ \"$namespaced_now\" = \"$namespaced_own\" ] || break; \
+[ $(date +%s) -lt $namespaced_until ] || \
+{ echo \"$namespaced_name: no network namespace of its own within 30 s\"; return 1; }; \
+sleep 0.01; done; eval \"$namespaced_name=$namespaced_pid\"; }";
+
 /// `script`, run by `sh` as root of a user, mount, network and process
 /// namespace of its own, `layers` -- the topmost first -- and Debian's
 /// programs the oracles ask laid over the machine's in one overlay a
@@ -60,7 +82,7 @@ pub(crate) fn contained(layers: &[&std::path::Path], script: &str) -> (bool, Str
             "-c",
         ])
         .arg(format!(
-            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {script}",
+            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {NAMESPACED}\n{script}",
             atomos_testkit::oracle::laid_over_with(layers)
         ))
         .output()

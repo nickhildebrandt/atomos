@@ -329,8 +329,8 @@ fn wired(members: &[(Config, Rootfs); 2]) -> String {
         let letter = ["a", "b"][index];
         let _ = write!(
             script,
-            "unshare --net --mount sh -c 'mount -t tmpfs tmpfs /run && mkdir /run/kea && sleep 600' & \
-             {letter}=$!\nsleep 0.3\n"
+            "namespaced {letter} unshare --net --mount sleep 600\n\
+             nsenter -t ${letter} -m sh -c 'mount -t tmpfs tmpfs /run && mkdir /run/kea'\n"
         );
         for network in ["lan", "voice"] {
             let shared = pair.on(network).expect("provided");
@@ -439,7 +439,7 @@ fn started(
         script,
         "printf '#!/bin/sh\\n[ \"$1\" = bound ] && echo \"$ip $serverid\" > {at}/$CLIENT.bound\\n\
          exit 0\\n' > {at}/bound && chmod 755 {at}/bound\n\
-         client() {{ unshare --net sleep 600 & eval client_$1=$!; sleep 0.3; \
+         client() {{ namespaced client_$1 unshare --net sleep 600 && \
          ip link add lan-$1 type veth peer name eth0 netns $(eval echo \\$client_$1) && \
          ip link set lan-$1 master lan-bridge up && \
          nsenter -t $(eval echo \\$client_$1) -n ip link set eth0 address $2 up; }}\n\

@@ -176,16 +176,18 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         let _ = write!(asked, "{}", held_broken_mended(claim, &berlin_up));
     }
     let script = format!(
-        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\n\
          mount -t tmpfs tmpfs /run && ip link set lo up && \
          printf '%s\\n' '{}' > /run/key && \
-         {{ unshare --net sleep 600 & }} && sleep 0.5 && there=$! && \
+         namespaced there unshare --net sleep 600 && \
          ip link add up-ber type veth peer name up-ham && ip link set up-ham netns $there && \
          ip address add 198.51.100.10/24 dev up-ber && ip link set up-ber up && \
          nsenter -t $there -n sh -c \"ip link set lo up && ip address add 198.51.100.20/24 dev \
          up-ham && ip link set up-ham up && printf '%s\\n' '{}' > /run/hamburg.key && \
          {hamburg_up}\" && {berlin_up} && sleep 2\n{asked}",
-        berlin.0, hamburg.0,
+        common::oracle::NAMESPACED,
+        berlin.0,
+        hamburg.0,
     );
     let out = std::process::Command::new("unshare")
         .args([
