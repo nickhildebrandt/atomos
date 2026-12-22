@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
+// 2.0 (ATTRIBUTION.md); changed for atomos: markupsafe's five entities, as
+// Jinja2 writes them.
 
 //! How `{{ }}` writes a value: as it is, or escaped for HTML inside an
 //! `{% autoescape %}` block -- markupsafe's five entities, as Jinja2 writes

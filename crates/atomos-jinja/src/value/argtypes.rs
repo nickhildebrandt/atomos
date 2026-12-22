@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `value::argtypes` by Armin Ronacher, under the Apache
+// License 2.0 (ATTRIBUTION.md); changed for atomos: the names of keyword
+// arguments copied out paid for in fuel.
 
 //! How a filter, a test or a function takes its arguments: the values it is
 //! called with turned into the Rust types it is written with -- an integer,

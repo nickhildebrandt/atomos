@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, whose
+// terms and origin this crate's ATTRIBUTION.md states; adopted and changed for
+// atomos as decision 0030 records.
 
 //! The Jinja2 template engine atomos renders with.
 //!

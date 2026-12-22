@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
+// 2.0 (ATTRIBUTION.md); changed for atomos: lines and words split where
+// Python's `str` splits them.
 
 //! Text taken apart as Python's `str` takes it: lines at every line break
 //! `str.splitlines()` knows, and words at runs of what Python calls space --
