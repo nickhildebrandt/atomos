@@ -1,6 +1,12 @@
 == /etc/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.service.
 # Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# pipewire-pulse.service serves a person: no system account's service manager -- root's,
+# nobody's -- starts it. A unit skipped for a condition is no failure.
+ConditionUser=!@system
+ConditionUser=!nobody
+
 [Service]
 # PipeWire's PulseAudio server, for programs that speak PulseAudio's protocol, on a
 # unix socket in the person's runtime directory, with no network.
@@ -37,9 +43,23 @@ SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
+== /etc/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of the user unit pipewire-pulse.socket.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# pipewire-pulse.socket serves a person: no system account's service manager -- root's,
+# nobody's -- starts it. A unit skipped for a condition is no failure.
+ConditionUser=!@system
+ConditionUser=!nobody
 == /etc/systemd/user/pipewire.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire.service.
 # Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# pipewire.service serves a person: no system account's service manager -- root's,
+# nobody's -- starts it. A unit skipped for a condition is no failure.
+ConditionUser=!@system
+ConditionUser=!nobody
+
 [Service]
 # PipeWire moves every stream of sound and video between the person's programs and
 # the devices, on unix sockets in the person's runtime directory, with no network.
@@ -76,8 +96,14 @@ RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
 == /etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the locks of the user unit pipewire.service.
+# Written by atomos: the hardening of the user unit pipewire.socket.
 # Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# pipewire.socket serves a person: no system account's service manager -- root's,
+# nobody's -- starts it. A unit skipped for a condition is no failure.
+ConditionUser=!@system
+ConditionUser=!nobody
+
 [Socket]
 # pipewire.service locks each of its sockets by a file beside it,
 # which it cannot make in its read-only runtime directory: made here,
@@ -86,6 +112,12 @@ ExecStartPre=/usr/bin/touch %t/pipewire-0.lock %t/pipewire-0-manager.lock
 == /etc/systemd/user/wireplumber.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit wireplumber.service.
 # Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# wireplumber.service serves a person: no system account's service manager -- root's,
+# nobody's -- starts it. A unit skipped for a condition is no failure.
+ConditionUser=!@system
+ConditionUser=!nobody
+
 [Service]
 # WirePlumber, PipeWire's session manager, finds the devices as udev announces them
 # (AF_NETLINK) and keeps the person's choices of devices and volumes in its state.

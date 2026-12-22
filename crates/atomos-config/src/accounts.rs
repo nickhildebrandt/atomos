@@ -41,6 +41,17 @@ pub const SERVICES: Range<u32> = 100..1000;
 /// what it left behind is that one's (systemd's own range, `UIDS-GIDS.md`).
 pub const OF_THE_MOMENT: RangeInclusive<u32> = 61_184..=65_519;
 
+/// The accounts that are no person's, each as systemd's `ConditionUser=`
+/// names them and with an account of them every image has, base-passwd's,
+/// to ask: `@system`, every id up to the system range's end -- root's 0 to
+/// Debian's `SYS_UID_MAX`, 999, where [`SERVICES`] are too -- asked of
+/// `daemon` (1); and `nobody`, whose 65534 lies above that range, so that
+/// systemd 257 does not count it a system account (`uid_is_system`,
+/// `src/basic/uid-classification.c`) and it is named on its own. Besides
+/// them a service manager runs as a person ([`PEOPLE`]); a user of the
+/// moment ([`OF_THE_MOMENT`]) never opens a session.
+pub const NO_PERSON: [(&str, &str); 2] = [("@system", "daemon"), ("nobody", "nobody")];
+
 /// What a unit of a user of the moment says, positively, where it reaches
 /// ZFS or may write a path beside its own directories: why it makes nothing
 /// that outlasts it (§12b). A key systemd reads past -- every key that starts
