@@ -68,10 +68,13 @@
 //! named pipe and on the sandbox's process at once, so a sandbox slow to
 //! start under load is waited for, and one that ends first is heard of.
 
+mod handoff;
 mod kept;
+mod security_modules;
 mod subordinate;
 mod system;
 pub(crate) mod tree;
+mod warden;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
@@ -85,7 +88,10 @@ use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
-use tree::empty;
+use self::handoff::{decoded, encoded, framed, handed, handed_on};
+use self::security_modules::{
+    APPARMOR_RESTRICTS, confine_the_programs, refusers, restricted_by_apparmor,
+};
 
 pub use kept::{Fingerprint, Staged, fold, stage, sync};
 pub use subordinate::Unready;
@@ -94,9 +100,10 @@ pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownersh
 /// What the two halves call the files they share.
 ///
 /// Everything owned by somebody who exists only inside a namespace is under
-/// [`ROOT`], so that one directory is what is cleared, from inside one: the
-/// tree kept from run to run, the upper layer and overlayfs's own directory,
-/// where they are seen as one, and what is staged for the tree.
+/// [`ROOT`], so that one directory is what is cleared, through a namespace
+/// ([`Sandbox::take_away`]): the tree kept from run to run, the upper layer and
+/// overlayfs's own directory, where they are seen as one, and what is staged
+/// for the tree.
 const ROOT: &str = "root";
 const BASE: &str = "base";
 const UPPER: &str = "upper";
@@ -397,6 +404,10 @@ pub struct Sandbox {
     /// until it has ended -- taken out before it is reaped: what a step past
     /// its limit ends (decision 0051).
     running: std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<u32>>>,
+    /// The warden of this sandbox's directory, from its first run on: what
+    /// takes the directory away once this sandbox is dropped or the build
+    /// is killed ([`warden`]).
+    warden: std::sync::Mutex<Option<Warden>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -422,76 +433,267 @@ fn own_name() -> std::ffi::OsString {
     std::env::args_os().next().unwrap_or_default()
 }
 
+/// A program the sandbox starts, laid out whole by the part that starts it:
+/// each of these is said at every start, and none is a default [`started`]
+/// chooses.
+///
+/// What a part of the sandbox lays on itself once it runs -- its namespaces,
+/// the signal it is sent as its parent ends (`PR_SET_PDEATHSIG`, which an
+/// `unshare` of a user namespace clears, and which a start could only lay
+/// in an unsafe `pre_exec`) -- is its own first act ([`inside`]); what is
+/// laid on it from outside is here.
+struct Start<'a> {
+    /// The file run.
+    program: &'a Path,
+    /// What it is called (`argv[0]`): the program's own name for this binary
+    /// again (`own_name`), which a list of processes shows.
+    name: std::ffi::OsString,
+    /// What follows its name. Never a command of the programs': those go on
+    /// a part's standard input (`handed_on`), out of every account's sight.
+    arguments: Vec<std::ffi::OsString>,
+    /// Its environment.
+    environment: Environment,
+    /// Where it stands.
+    directory: Directory<'a>,
+    /// The process group it is in.
+    group: Group,
+    /// Its standard input, output and error.
+    streams: Streams,
+}
+
+/// A started program's environment.
+enum Environment {
+    /// These variables and nothing else: what a build started in another
+    /// shell would otherwise differ by.
+    Only(Vec<(std::ffi::OsString, std::ffi::OsString)>),
+    /// This process's own -- a part of the sandbox's, already only what the
+    /// build gave it -- without `without`, and with `with` over it.
+    This {
+        without: Vec<&'static str>,
+        with: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    },
+}
+
+/// Where a started program stands.
+enum Directory<'a> {
+    /// Where the process that starts it stands.
+    TheStarters,
+    /// There.
+    At(&'a Path),
+}
+
+/// The process group a started program is in.
+enum Group {
+    /// The starter's: what stops that group -- a terminal's Ctrl-C,
+    /// `timeout(1)`, a harness's deadline -- stops it too.
+    TheStarters,
+    /// One of its own, which nothing sent to the starter's group reaches: the
+    /// warden, which outlives the build by its one job.
+    ItsOwn,
+}
+
+/// A started program's three standard streams.
+struct Streams {
+    input: Stdio,
+    output: Stdio,
+    errors: Stdio,
+}
+
+/// `start` started: the one place the sandbox starts a program -- this
+/// binary again as each part of a run and as the warden, `newuidmap` and
+/// `newgidmap`, and the programs a build runs inside -- every part of how
+/// said by its caller ([`Start`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox's one start of a program, each laid out whole by a Start in a confinement the sandbox lays itself (§3); no test's"
+)]
+fn started(start: Start<'_>) -> std::io::Result<std::process::Child> {
+    let mut command = Command::new(start.program);
+    command
+        .arg0(start.name)
+        .args(start.arguments)
+        .stdin(start.streams.input)
+        .stdout(start.streams.output)
+        .stderr(start.streams.errors);
+    match start.environment {
+        Environment::Only(variables) => {
+            command.env_clear().envs(variables);
+        }
+        Environment::This { without, with } => {
+            for variable in without {
+                command.env_remove(variable);
+            }
+            command.envs(with);
+        }
+    }
+    match start.directory {
+        Directory::TheStarters => {}
+        Directory::At(directory) => {
+            command.current_dir(directory);
+        }
+    }
+    match start.group {
+        Group::TheStarters => {}
+        Group::ItsOwn => {
+            command.process_group(0);
+        }
+    }
+    command.spawn()
+}
+
+/// A warden running: a process in a user namespace with the sandbox's ids,
+/// which takes `warded` away once [`Self::end`] -- or the end of the build --
+/// closes its standard input.
+///
+/// The build's half of the warden (`warden.rs` holds the warden's own): here,
+/// beside the sandbox's one start of a program, since holding the process it
+/// started is part of starting it.
+#[derive(Debug)]
+struct Warden {
+    /// The warden's process, its standard error still to be read.
+    child: std::process::Child,
+    /// The end of its standard input. Only this process holds it, opened
+    /// close-on-exec as every pipe the standard library makes, so no program
+    /// started since carries it: its end is this build's.
+    told: Option<std::process::ChildStdin>,
+    /// What it takes away.
+    warded: PathBuf,
+}
+
+impl Warden {
+    /// A warden of `warded`, started from `helper` under `name` with
+    /// `sentinel`, as the sandbox's parts are, and given the sandbox's ids.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] where it could not be started or given its
+    /// ids, saying what it said, and [`Error::Unready`] where this process
+    /// cannot map them.
+    fn start(
+        helper: &Path,
+        name: &std::ffi::OsStr,
+        sentinel: &std::ffi::OsStr,
+        warded: &Path,
+    ) -> Result<Self, Error> {
+        let mut child = started(Start {
+            program: helper,
+            name: name.to_owned(),
+            arguments: vec![sentinel.to_owned(), warded.into(), warden::WARD.into()],
+            environment: Environment::Only(
+                std::env::var_os(PROFILE)
+                    .map(|path| (PROFILE.into(), path))
+                    .into_iter()
+                    .collect(),
+            ),
+            directory: Directory::TheStarters,
+            // A process group of its own: what ends the build's group -- a
+            // terminal's Ctrl-C, `timeout(1)`, a harness's deadline, which
+            // sends `SIGKILL` to the whole group -- does not reach it.
+            group: Group::ItsOwn,
+            streams: Streams {
+                input: Stdio::piped(),
+                output: Stdio::piped(),
+                errors: Stdio::piped(),
+            },
+        })
+        .or_unavailable(format_args!("{} could not be started", helper.display()))?;
+        // Its standard output is this process's alone: the warden runs no
+        // program that could print there, so it says on it that it has a
+        // namespace, and nothing else.
+        let mapped = child.stdout.take().map_or(Ok(Mapping::Ended), |ready| {
+            map_the_ids(
+                &std::fs::File::from(std::os::fd::OwnedFd::from(ready)),
+                &child,
+            )
+        });
+        let mut told = child.stdin.take();
+        // Whatever happened, it waits for a byte.
+        let go: &[u8] = if matches!(mapped, Ok(Mapping::Mapped)) {
+            b"g"
+        } else {
+            b"n"
+        };
+        let spoken = told.as_mut().is_some_and(|pipe| pipe.write_all(go).is_ok());
+        let started = Self {
+            child,
+            told,
+            warded: warded.to_path_buf(),
+        };
+        match mapped {
+            Ok(Mapping::Mapped) if spoken => Ok(started),
+            // Ended before it said it had a namespace, or before it could
+            // be told to go on once it had its ids.
+            Ok(_) => {
+                let (status, said) = started.ended()?;
+                Err(Error::Unavailable {
+                    why: format!(
+                        "the sandbox's warden ended before it could be told to go on \
+                         ({status}): {}{said}",
+                        refusing_namespaces()
+                    ),
+                })
+            }
+            Err(error) => {
+                let _ = started.ended();
+                Err(error)
+            }
+        }
+    }
+
+    /// Let the warden go: it takes what it wards away and ends.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`], naming what it wards, with what it said of why it could
+    /// not.
+    fn end(self) -> Result<(), Error> {
+        let warded = self.warded.clone();
+        let (status, said) = self.ended()?;
+        if status.success() {
+            return Ok(());
+        }
+        Err(Error::Io {
+            path: warded.display().to_string(),
+            source: std::io::Error::other(format!(
+                "the warden could not take it away ({status}){said}"
+            )),
+        })
+    }
+
+    /// Its standard input closed, what it said read to its end, and how it
+    /// ended -- read before it is waited for, so that a warden with more to
+    /// say than a pipe holds is never waited for while it waits to say it.
+    fn ended(mut self) -> Result<(std::process::ExitStatus, String), Error> {
+        drop(self.told.take());
+        let said = self
+            .child
+            .stderr
+            .take()
+            .map_or_else(String::new, |mut stderr| {
+                let mut said = String::new();
+                let _ = stderr.read_to_string(&mut said);
+                said
+            });
+        let status = self
+            .child
+            .wait()
+            .or_unavailable("the warden could not be waited for")?;
+        let said = said.trim();
+        let said = if said.is_empty() {
+            String::new()
+        } else {
+            format!("; it said: {}", one_line(said))
+        };
+        Ok((status, said))
+    }
+}
+
 /// What tells the parts of the inside apart on their command lines: one,
 /// two or three of it after the work directory ([`inside`]). The commands
 /// themselves are never on a command line -- every account on the machine
 /// reads those in `/proc` -- but on each part's standard input
 /// ([`handed_on`]).
 pub(crate) const MARK: &str = ";;";
-
-/// The most bytes of commands a part of the inside reads from its standard
-/// input: far past any build's -- a step's commands are a few kilobytes --
-/// and made at once, never grown.
-const LONGEST_COMMANDS: usize = 16 << 20;
-
-/// The commands as they go to the inside on its standard input, and from
-/// each part of it to the next: JSON, a list of commands, each a list of
-/// its words. A secret, as it may carry one: written into a buffer made as
-/// long as JSON can make them -- each byte of a word escaped as at most six,
-/// with its quotes, commas and brackets -- which so never grows.
-fn encoded(commands: &[Vec<String>]) -> atomos_secret::Bytes {
-    let mut written =
-        atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
-    // A list of lists of strings: nothing in it can fail to serialise.
-    let _ = serde_json::to_writer(written.expose_secret_mut(), commands);
-    atomos_secret::bytes(written.expose_secret())
-}
-
-/// The most bytes JSON writes `commands` as: each byte of a word escaped as
-/// at most six (`\u0001`), its two quotes and a comma; each command's
-/// brackets and comma; the list's brackets.
-fn longest_encoding(commands: &[Vec<String>]) -> usize {
-    2 + commands
-        .iter()
-        .map(|command| 3 + command.iter().map(|word| 6 * word.len() + 3).sum::<usize>())
-        .sum::<usize>()
-}
-
-/// The commands this part of the inside was handed on its standard input,
-/// `from`, as [`encoded`] writes them: read to its end, at most
-/// [`LONGEST_COMMANDS`] bytes.
-fn handed(mut from: impl std::io::Read) -> Result<atomos_secret::Bytes, Error> {
-    atomos_secret::whole(&mut from, LONGEST_COMMANDS).map_err(|source| Error::Io {
-        path: "the commands on standard input".to_owned(),
-        source,
-    })
-}
-
-/// The commands `bytes` hold, as [`encoded`] writes them.
-fn decoded(bytes: &[u8]) -> Result<atomos_secret::SecretBox<Vec<Vec<String>>>, Error> {
-    serde_json::from_slice(bytes)
-        .map(|commands| atomos_secret::SecretBox::new(Box::new(commands)))
-        .map_err(|error| Error::Io {
-            path: "the commands on standard input".to_owned(),
-            source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
-        })
-}
-
-/// Start `command` -- the next part of the inside -- with `commands` on
-/// its standard input, and wait for it. A part that ends before it has
-/// read them all says how it ended, which says more than the pipe it left.
-fn handed_on(command: &mut Command, commands: &[u8]) -> std::io::Result<std::process::ExitStatus> {
-    let (reader, mut writer) = std::io::pipe()?;
-    let mut child = command.stdin(reader).spawn()?;
-    // Closed once written, which is the end of what the part reads.
-    let written = writer.write_all(commands);
-    drop(writer);
-    let status = child.wait()?;
-    if status.success() {
-        written?;
-    }
-    Ok(status)
-}
 
 impl Sandbox {
     /// A sandbox of its own, among the others in a directory, run by this
@@ -519,9 +721,10 @@ impl Sandbox {
     ///
     /// **What a build that was killed left behind is cleared here too**: every
     /// directory beside this one whose lock nobody holds belongs to a build
-    /// that no longer exists. Clearing it may take a namespace, because its
-    /// tree holds files owned by ids that only exist inside one — the same way
-    /// a run clears its own.
+    /// that no longer exists -- one killed together with its warden, or
+    /// whose warden is taking it away still. Clearing it may take a
+    /// namespace, because its tree holds files owned by ids that only exist
+    /// inside one, through the sandbox's warden (`warden.rs`).
     ///
     /// # Errors
     ///
@@ -559,6 +762,7 @@ impl Sandbox {
             _held: held,
             kept: std::sync::Mutex::new(None),
             running: std::sync::Arc::default(),
+            warden: std::sync::Mutex::new(None),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -596,17 +800,31 @@ impl Sandbox {
             if in_use(&path) {
                 continue;
             }
-            if std::fs::remove_dir_all(&path).is_ok() {
-                continue;
-            }
-            // Files only a namespace can remove. Moved to where this sandbox
-            // keeps its own tree, and cleared the way it clears that.
-            let root = self.work.join(ROOT);
-            std::fs::rename(&path, &root).map_err(|source| Error::Io {
-                path: path.display().to_string(),
-                source,
-            })?;
-            self.clear(&root)?;
+            self.take_away(&path)?;
+        }
+        Ok(())
+    }
+
+    /// `path` taken away, whichever of this sandbox's ids own what is in it,
+    /// through a namespace with them where it must be ([`warden`]).
+    fn take_away(&self, path: &Path) -> Result<(), Error> {
+        warden::take_away(path, &self.helper, &self.name, self.sentinel.as_ref())
+    }
+
+    /// This sandbox's directory warded, from now until the sandbox is
+    /// dropped or the build ends: a warden started where there is none yet.
+    fn warded(&self) -> Result<(), Error> {
+        let mut warden = self
+            .warden
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if warden.is_none() {
+            *warden = Some(Warden::start(
+                &self.helper,
+                &self.name,
+                self.sentinel.as_ref(),
+                &self.work,
+            )?);
         }
         Ok(())
     }
@@ -671,14 +889,6 @@ impl Sandbox {
     }
 
     /// Start the inside, give it its ids, and wait for it.
-    ///
-    /// With no commands it is a sandbox that does nothing, which is what
-    /// [`Self::clear`] wants: a namespace where the files a previous run left
-    /// behind belong to somebody this process can be.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
-    )]
     fn enter(
         &self,
         commands: &[Vec<String>],
@@ -694,17 +904,25 @@ impl Sandbox {
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
 
-        let mut child = Command::new(&self.helper)
-            .arg0(&self.name)
-            .arg(&self.sentinel)
-            .arg(&self.work)
+        let mut child = started(Start {
+            program: &self.helper,
+            name: self.name.clone(),
             // The commands are not on its command line, which every account
             // on the machine reads, but on its standard input, after the
             // byte that tells it to go on.
-            .env_clear()
-            .envs(environment)
-            .envs(std::env::var_os(PROFILE).map(|path| (PROFILE, path)))
-            .stdin(Stdio::piped())
+            arguments: vec![
+                self.sentinel.clone().into(),
+                self.work.clone().into_os_string(),
+            ],
+            environment: Environment::Only(
+                environment
+                    .iter()
+                    .map(|(name, value)| (name.into(), value.into()))
+                    .chain(std::env::var_os(PROFILE).map(|path| (PROFILE.into(), path)))
+                    .collect(),
+            ),
+            directory: Directory::TheStarters,
+            group: Group::TheStarters,
             // Read as it comes -- a pipe nobody drains is a program that stops
             // when it has written sixty-four kilobytes, which is what happened
             // the first time this ran. Two voices: the programs on standard
@@ -714,13 +932,16 @@ impl Sandbox {
             // a warning, or why it failed, which is the error. What dpkg says
             // is what a person working out a build wants; a person watching
             // one wants the plan going by (decision 0023).
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .or_unavailable(format_args!(
-                "{} could not be started",
-                Path::new(&self.name).display()
-            ))?;
+            streams: Streams {
+                input: Stdio::piped(),
+                output: Stdio::piped(),
+                errors: Stdio::piped(),
+            },
+        })
+        .or_unavailable(format_args!(
+            "{} could not be started",
+            Path::new(&self.name).display()
+        ))?;
         let listening = Said::listen(&mut child);
         let helper = child.id();
         self.running_now().insert(helper);
@@ -735,9 +956,12 @@ impl Sandbox {
         };
         // Then the commands: an inside told not to go on reads none of
         // them, and is gone, which is no failure of the telling.
-        let told = child.stdin.take().map(|mut pipe| {
+        // Held until the inside has ended, as every part holds the next
+        // one's ([`handed_on`]).
+        let mut pipe = child.stdin.take();
+        let told = pipe.as_mut().map(|pipe| {
             pipe.write_all(go)?;
-            pipe.write_all(encoded(commands).expose_secret())
+            framed(pipe, encoded(commands).expose_secret())
         });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -749,6 +973,7 @@ impl Sandbox {
         }) {}
         self.running_now().remove(&helper);
         let status = child.wait().map_err(at)?;
+        drop(pipe);
         let heard = listening.heard();
 
         match mapped {
@@ -792,34 +1017,6 @@ impl Sandbox {
         Err(why_it_failed(&inner, program, status, &heard))
     }
 
-    /// Take away what a previous run left, whoever it belongs to.
-    ///
-    /// The ordinary case is nothing at all: a sandbox removes its own tree
-    /// when it is finished, from inside, where it is root and can. What is
-    /// left after a build that was killed halfway is a tree full of files
-    /// owned by ids that only exist inside a namespace — and the only thing
-    /// that can remove those is another namespace, so that is what this does.
-    fn clear(&self, root: &Path) -> Result<(), Error> {
-        match std::fs::remove_dir_all(root) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(_) => {
-                // Nothing to run and nothing to run it with: what this needs
-                // is the namespace, not a program.
-                self.enter(&[], &BTreeMap::new())?;
-                std::fs::remove_dir_all(root).or_else(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        return Ok(());
-                    }
-                    Err(Error::Io {
-                        path: root.display().to_string(),
-                        source: error,
-                    })
-                })
-            }
-        }
-    }
-
     /// Run programs against the image, and make the image what they left.
     ///
     /// What comes back is what they changed -- the overlay's upper layer, the
@@ -841,6 +1038,9 @@ impl Sandbox {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
         subordinate::ready().map_err(Error::Unready)?;
+        // And warded before anything of the ids' is in it, so that a build
+        // killed from here on leaves no tree behind.
+        self.warded()?;
         let at = |source| Error::Io {
             path: self.work.display().to_string(),
             source,
@@ -865,7 +1065,7 @@ impl Sandbox {
             );
             manifest
         } else {
-            self.clear(&root)?;
+            self.take_away(&root)?;
             let _ = std::fs::remove_file(self.work.join(SYNC));
             materialise(image, &root.join(BASE)).map_err(at)?
         };
@@ -978,10 +1178,13 @@ impl std::io::Read for Waiting<'_> {
 }
 
 impl Drop for Sandbox {
-    /// The directory goes with the sandbox. Under the lock beside it, so that a
-    /// build starting now does not find it half gone and try to clear it too;
-    /// and best effort, because whatever is left is cleared by the next build
-    /// once this lock is released.
+    /// The directory goes with the sandbox: its warden, let go, takes it away,
+    /// as it would were the build killed; a sandbox that never ran has none,
+    /// and nothing in its directory of anybody's but the person building's.
+    /// Under the lock beside it, so that a build starting now does not find
+    /// it half gone and try to clear it too; and best effort, because
+    /// whatever is left is cleared by the next build once this lock is
+    /// released.
     fn drop(&mut self) {
         let Some(beside) = self.work.parent() else {
             return;
@@ -992,11 +1195,21 @@ impl Drop for Sandbox {
             .write(true)
             .open(beside.join(LOCK))
             .and_then(Locked::exclusive);
-        // The tree kept from run to run belongs to ids that exist only in a
-        // namespace: taken away from inside one, or it would be left for the
-        // next build to clear.
-        let _ = self.clear(&self.work.join(ROOT));
-        let _ = std::fs::remove_dir_all(&self.work);
+        let warden = self
+            .warden
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let taken = match warden {
+            Some(warden) => warden.end(),
+            None => self.take_away(&self.work),
+        };
+        if let Err(error) = taken {
+            tracing::debug!(
+                "the sandbox's directory was not taken away, and the next build clears it: {}",
+                said(&error)
+            );
+        }
         // `_held` is let go after this, by name, as it is dropped.
     }
 }
@@ -1132,10 +1345,6 @@ enum Mapping {
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
-)]
 fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Mapping, Error> {
     if !said_ready(ready, child)? {
         return Ok(Mapping::Ended);
@@ -1152,15 +1361,23 @@ fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Map
         (subordinate::NEWUIDMAP, ranges.uid()),
         (subordinate::NEWGIDMAP, ranges.gid()),
     ] {
-        let mapped = Command::new(program)
-            .arg(&pid)
-            .args(range.arguments())
-            .env_clear()
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .output()
-            .or_unavailable(format_args!("{program} could not be started"))?;
+        let mapped = started(Start {
+            program: Path::new(program),
+            name: program.into(),
+            arguments: std::iter::once(pid.clone().into())
+                .chain(range.arguments().into_iter().map(Into::into))
+                .collect(),
+            environment: Environment::Only(Vec::new()),
+            directory: Directory::TheStarters,
+            group: Group::TheStarters,
+            streams: Streams {
+                input: Stdio::null(),
+                output: Stdio::null(),
+                errors: Stdio::piped(),
+            },
+        })
+        .and_then(std::process::Child::wait_with_output)
+        .or_unavailable(format_args!("{program} could not be started"))?;
         if !mapped.status.success() {
             return Err(Error::Unavailable {
                 why: format!(
@@ -1217,7 +1434,11 @@ fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool
 /// make the programs a PID namespace of their own; and once more, as the
 /// first process of that, which runs them. The last three are told apart by
 /// one, two and three marks (`;;`), and nothing else is on their command
-/// lines: the commands come on each one's standard input.
+/// lines: the commands come on each one's standard input. And once besides
+/// for a sandbox, with `ward` instead of a mark and the directory it wards
+/// instead of the work directory, as its warden (`warden.rs`); and with
+/// `take-away` and a path, to take that path away as a sandbox takes its
+/// own, for a test's harness that links no sandbox.
 ///
 /// # Errors
 ///
@@ -1228,6 +1449,12 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // the sandbox is what a list of processes, the journal and the audit
     // log say. A name it cannot take changes nothing it does.
     let _named = atomos_syscall::thread::set_name(c"atomos-sandbox");
+    if arguments == [warden::WARD] {
+        return warden::ward(work);
+    }
+    if arguments == [warden::TAKE_AWAY] {
+        return warden::taken_away_here(work);
+    }
     if arguments.iter().any(|argument| argument != MARK) || arguments.len() > 3 {
         return Err(Error::Unavailable {
             why: "the sandbox takes its commands on its standard input, and nothing but its \
@@ -1241,17 +1468,20 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
             decoded(handed(std::io::stdin())?.expose_secret())?.expose_secret(),
         ),
         2 => launch(work, handed(std::io::stdin())?.expose_secret(), 3),
-        1 => first_process(work, handed(std::io::stdin())?.expose_secret()),
+        // Ended with the process above, which ends with the build -- set
+        // before it reads its commands, the first thing it does, and that
+        // process found still there once they are read ([`handed`]): one
+        // killed before is no signal, and this one ends on its pipe instead.
+        // As the first process of its PID namespace, everything in that, the
+        // programs' process and the programs, ends with it.
+        1 => ends_with_its_parent()
+            .and_then(|()| first_process(work, handed(std::io::stdin())?.expose_secret())),
         _ => namespaces(work),
     }
 }
 
 /// Make the namespaces, wait for the ids, and start the first process of the
 /// PID namespace — which is the one that runs anything.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
-)]
 fn namespaces(work: &Path) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
@@ -1266,7 +1496,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // their own: with the build machine's in sight, a script could read any
     // of them, the build included, and reach the machine's whole filesystem
     // through it -- the sandbox would be a directory, not a boundary (§15.5).
-    atomos_syscall::thread::unshare(
+    own_namespaces(
         atomos_syscall::thread::UnshareFlags::NEWUSER
             | atomos_syscall::thread::UnshareFlags::NEWNS
             | atomos_syscall::thread::UnshareFlags::NEWUTS
@@ -1276,19 +1506,31 @@ fn namespaces(work: &Path) -> Result<(), Error> {
             // build fetches what the programs install from, before they run,
             // and they reach nothing -- not the mirror, not the build machine.
             | atomos_syscall::thread::UnshareFlags::NEWNET,
-    )
-    .map_err(|error| Error::Unavailable {
-        why: format!(
-            "this process cannot have a namespace of its own: {}: {}",
-            said(&error),
-            refusing_namespaces()
-        ),
-    })?;
+    )?;
+    // Ended with the build: a build killed while its programs run would
+    // otherwise leave them running on, writing to a tree its warden is
+    // taking away. Before the build is told this process has a namespace,
+    // so before it can have handed over a command.
+    ends_with_its_parent()?;
 
     // Now the build can give this process its ids, and the named pipe the
     // build reads says so. Not a byte on standard output, because that
-    // belongs to whatever runs in here, and that prints.
-    std::fs::write(work.join(READY), b"u").map_err(at)?;
+    // belongs to whatever runs in here, and that prints. Opened without
+    // waiting for a reader: a build gone before this line is no reader, and
+    // this process ends saying so rather than waiting for one for ever.
+    std::fs::File::from(
+        atomos_syscall::fs::open(
+            work.join(READY),
+            atomos_syscall::fs::OFlags::WRONLY
+                | atomos_syscall::fs::OFlags::NONBLOCK
+                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .map_err(std::io::Error::from)
+        .map_err(at)?,
+    )
+    .write_all(b"u")
+    .map_err(at)?;
     let mut go = [0u8; 1];
     std::io::stdin().read_exact(&mut go).map_err(at)?;
     if go[0] != b'g' {
@@ -1316,11 +1558,22 @@ fn namespaces(work: &Path) -> Result<(), Error> {
         ))
     })?;
     let status = handed_on(
-        Command::new(THIS_PROGRAM)
-            .arg0(own_name())
-            .arg(sentinel)
-            .arg(work)
-            .arg(MARK),
+        |input| Start {
+            program: Path::new(THIS_PROGRAM),
+            name: own_name(),
+            arguments: vec![sentinel, work.as_os_str().to_owned(), MARK.into()],
+            environment: Environment::This {
+                without: Vec::new(),
+                with: Vec::new(),
+            },
+            directory: Directory::TheStarters,
+            group: Group::TheStarters,
+            streams: Streams {
+                input,
+                output: Stdio::inherit(),
+                errors: Stdio::inherit(),
+            },
+        },
         commands.expose_secret(),
     )
     .map_err(failed)?;
@@ -1345,19 +1598,6 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
         path: work.display().to_string(),
         source,
     };
-
-    // With nothing to run, this is a sandbox that exists to take away what a
-    // previous one left: files owned by ids that only exist in here, which
-    // nothing outside can remove. It is the whole of the job -- on every core,
-    // because a tree is tens of thousands of names, and here rather than in
-    // the process above, which made a PID namespace and can start no thread.
-    if decoded(commands)?.expose_secret().is_empty() {
-        let root = work.join(ROOT);
-        return match empty(&root).and_then(|()| std::fs::remove_dir(&root)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
-            _ => Ok(()),
-        };
-    }
 
     // Debian's own umask, not the builder's: what a maintainer script makes
     // -- debconf's working directory, a directory a package's script creates
@@ -1469,6 +1709,28 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     discard(&root).map_err(at)
 }
 
+/// This process given the namespaces `flags` names, of its own: refused,
+/// said with what on this machine may refuse it -- the sandbox's parts and
+/// its warden alike.
+fn own_namespaces(flags: atomos_syscall::thread::UnshareFlags) -> Result<(), Error> {
+    atomos_syscall::thread::unshare(flags).map_err(|error| Error::Unavailable {
+        why: format!(
+            "this process cannot have a namespace of its own: {}: {}",
+            said(&error),
+            refusing_namespaces()
+        ),
+    })
+}
+
+/// This process ended when the thread that started it ends: `SIGKILL`, the
+/// one signal nothing in it can note or ignore.
+fn ends_with_its_parent() -> Result<(), Error> {
+    atomos_syscall_process::process::set_parent_process_death_signal(Some(
+        atomos_syscall_process::process::Signal::KILL,
+    ))
+    .or_unavailable("the sandbox could not be made to end with the build")
+}
+
 /// Take away a run's upper layer and overlayfs's own directory, leaving the
 /// tree.
 fn discard(root: &Path) -> std::io::Result<()> {
@@ -1496,10 +1758,6 @@ fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
 /// Start this binary again as the part of the sandbox `marks` names, with the
 /// programs' `commands` on its standard input, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
-)]
 fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
     let failed = |error: std::io::Error| {
         unavailable("the sandbox could not start the programs' process", &error)
@@ -1513,21 +1771,45 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
             "this process was not started as the sandbox",
         ))
     })?;
-    let mut command = Command::new(THIS_PROGRAM);
-    command
-        .arg0(own_name())
-        .arg(sentinel)
-        .arg(work)
-        .args(std::iter::repeat_n(MARK, marks));
+    let mut environment = Environment::This {
+        without: Vec::new(),
+        with: Vec::new(),
+    };
     if marks == 3 {
-        command.env_remove(PROFILE);
-        // Where an instrumented build's programs' process writes its record
-        // instead: where it stands, in the sandbox's own `/dev`, into the
-        // directory of the record bound there.
-        #[cfg(coverage)]
-        command.envs(coverage::as_the_runner_writes_it().map(|path| (PROFILE, path)));
+        environment = Environment::This {
+            without: vec![PROFILE],
+            // Where an instrumented build's programs' process writes its
+            // record instead: where it stands, in the sandbox's own `/dev`,
+            // into the directory of the record bound there.
+            #[cfg(coverage)]
+            with: coverage::as_the_runner_writes_it()
+                .map(|path| (PROFILE.into(), path))
+                .into_iter()
+                .collect(),
+            #[cfg(not(coverage))]
+            with: Vec::new(),
+        };
     }
-    let status = handed_on(&mut command, commands).map_err(failed)?;
+    let status = handed_on(
+        |input| Start {
+            program: Path::new(THIS_PROGRAM),
+            name: own_name(),
+            arguments: std::iter::once(sentinel)
+                .chain([work.as_os_str().to_owned()])
+                .chain(std::iter::repeat_n(MARK.into(), marks))
+                .collect(),
+            environment,
+            directory: Directory::TheStarters,
+            group: Group::TheStarters,
+            streams: Streams {
+                input,
+                output: Stdio::inherit(),
+                errors: Stdio::inherit(),
+            },
+        },
+        commands,
+    )
+    .map_err(failed)?;
     if status.success() {
         Ok(())
     } else {
@@ -1746,10 +2028,6 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
-)]
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,
@@ -1774,29 +2052,38 @@ fn run_in_order(
             Some(answer) => Stdio::from(answer.try_clone().map_err(io("the answer"))?),
             None => Stdio::inherit(),
         };
-        let status = Command::new(&command[0])
-            .args(&command[1..])
+        let status = started(Start {
+            program: Path::new(&command[0]),
+            name: command[0].clone().into(),
+            arguments: command[1..].iter().map(Into::into).collect(),
             // An instrumented build's record is this process's, not theirs.
-            .env_remove(PROFILE)
-            .current_dir("/")
-            .stdout(output)
-            // Nothing in here has anything to read: a maintainer script that
-            // asks a question gets an answer immediately rather than waiting
-            // for one that is never coming.
-            .stdin(Stdio::null())
-            .stderr(errors)
-            .status()
-            .map_err(|error| {
-                // Written down like a status, so that the build says the
-                // program could not be started rather than that the sandbox
-                // never got as far as trying.
-                let status = format!("could not be started: {}", said(&error));
-                let _ = status_file.write_all(format!("{} {status}", command[0]).as_bytes());
-                Error::Refused {
-                    program: command[0].clone(),
-                    status,
-                }
-            })?;
+            environment: Environment::This {
+                without: vec![PROFILE],
+                with: Vec::new(),
+            },
+            directory: Directory::At(Path::new("/")),
+            group: Group::TheStarters,
+            streams: Streams {
+                // Nothing in here has anything to read: a maintainer script
+                // that asks a question gets an answer immediately rather than
+                // waiting for one that is never coming.
+                input: Stdio::null(),
+                output,
+                errors: errors.into(),
+            },
+        })
+        .and_then(|mut started| started.wait())
+        .map_err(|error| {
+            // Written down like a status, so that the build says the
+            // program could not be started rather than that the sandbox
+            // never got as far as trying.
+            let status = format!("could not be started: {}", said(&error));
+            let _ = status_file.write_all(format!("{} {status}", command[0]).as_bytes());
+            Error::Refused {
+                program: command[0].clone(),
+                status,
+            }
+        })?;
         if !status.success() {
             let _ = status_file.write_all(
                 format!("{} {}", command.join(" "), status)
@@ -2455,110 +2742,6 @@ fn refusing_namespaces() -> String {
     )
 }
 
-/// The causes worth naming, given whether `SELinux` enforces, this process's
-/// own label, whether it runs in a container and whether the kernel has
-/// Ubuntu's switch: the usual one first, then those this machine makes
-/// possible, each with where to look.
-fn refusers(
-    enforcing: Option<&str>,
-    label: Option<&str>,
-    container: bool,
-    restricting: bool,
-) -> String {
-    let mut said =
-        String::from("a kernel with unprivileged user namespaces turned off is the usual reason");
-    if container {
-        said.push_str(
-            "; this runs in a container, whose seccomp profile may refuse user namespaces \
-             (Docker's default one does, Podman's does not)",
-        );
-    }
-    if enforcing.map(str::trim) == Some("1") {
-        said.push_str(
-            "; SELinux enforces here, and a policy that refuses this program's domain a user \
-             namespace says so in the audit log (`ausearch -m avc -ts recent`)",
-        );
-    }
-    let label = label.map(|label| label.trim_end_matches(['\n', '\0']).trim());
-    match label.map(|label| label.split(" (").next().unwrap_or(label)) {
-        // SELinux's own labels are contexts, user:role:type:level.
-        Some(profile) if profile.contains(':') => {}
-        Some("unconfined" | "unprivileged_userns") | None if restricting => said.push_str(
-            "; AppArmor may restrict them here (Ubuntu): the profile atomos ships allows it one \
-             (docs/cli.md, \"Ubuntu\")",
-        ),
-        Some("unconfined" | "unprivileged_userns") | None => {}
-        Some(profile) => {
-            said.push_str("; this process runs under the AppArmor profile ");
-            said.push_str(profile);
-            said.push_str(", which has to allow it `userns`");
-        }
-    }
-    said
-}
-
-/// Ubuntu's switch (on by default from 24.04): an unconfined
-/// program may make a user namespace, but `AppArmor` takes every capability in
-/// it away unless the program's own profile allows it with `userns`.
-const APPARMOR_RESTRICTS: &str = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-
-/// Why `AppArmor` will not let this process have the sandbox, if it will not:
-/// given what the switch holds and this process's own `AppArmor` label.
-///
-/// A process under a profile of its own may have been given `userns` -- the
-/// profile atomos ships does exactly that -- and is let through; one that is
-/// unconfined, or already in the profile Ubuntu moves such processes into, is
-/// refused before anything starts, with the supported way out.
-fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<String> {
-    if switch.map(str::trim) != Some("1") {
-        return None;
-    }
-    let label = label.map_or("unconfined", |label| {
-        label.trim_end_matches(['\n', '\0']).trim()
-    });
-    let profile = label.split(" (").next().unwrap_or(label);
-    if profile != "unconfined" && profile != "unprivileged_userns" {
-        return None;
-    }
-    Some(format!(
-        "{APPARMOR_RESTRICTS} is 1 and atomos runs as {label:?}: AppArmor lets an unconfined \
-         program make a user namespace but takes every capability in it away, and the sandbox \
-         is one. The supported way is the AppArmor profile atomos ships, which allows it the \
-         user namespace and nothing else: install it as /etc/apparmor.d/atomos, with atomos at \
-         /usr/local/bin/atomos or /usr/bin/atomos, and load it with `apparmor_parser -r \
-         /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
-    ))
-}
-
-/// The profile the programs of a build run under where `AppArmor` confines
-/// atomos with the profile it ships (packaging/apparmor/atomos).
-const SANDBOXED: &str = "atomos-sandboxed";
-
-/// Where this thread runs under atomos's own profile -- its label, read from
-/// `current` -- ask for every program it starts to run under [`SANDBOXED`],
-/// by writing `exec` (`aa_change_onexec`). Every child it forks inherits the
-/// request. Elsewhere nothing is asked: unconfined, or under a profile of
-/// somebody else's, the programs are what this thread is. A profile that
-/// cannot be changed to -- the one shipped before it had two -- refuses the
-/// build, saying how to install the current one.
-fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
-    let label = std::fs::read_to_string(current).unwrap_or_default();
-    let profile = label.trim_end_matches(['\n', '\0']).trim();
-    let profile = profile.split(" (").next().unwrap_or(profile);
-    if profile != "atomos" {
-        return Ok(());
-    }
-    std::fs::write(exec, format!("exec {SANDBOXED}")).map_err(|error| Error::Unavailable {
-        why: format!(
-            "atomos runs under its AppArmor profile, and the programs it runs could not be put \
-             under {SANDBOXED}: {}. The profile installed is older than this atomos: \
-             install packaging/apparmor/atomos again as /etc/apparmor.d/atomos and load it with \
-             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")",
-            said(&error)
-        ),
-    })
-}
-
 #[cfg(test)]
 mod tests {
 
@@ -2578,65 +2761,6 @@ mod tests {
                 "{}",
                 atomos_error::said(&refused)
             );
-        }
-    }
-
-    #[test]
-    fn commands_go_in_as_they_come_out() {
-        /// A standard input that cannot be read.
-        struct Unreadable;
-        impl std::io::Read for Unreadable {
-            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::other("the pipe broke"))
-            }
-        }
-        let commands = vec![
-            vec!["/usr/bin/busybox".to_owned(), ";;".to_owned()],
-            Vec::new(),
-            vec!["a b\nc".to_owned()],
-        ];
-        assert_eq!(
-            *super::decoded(super::encoded(&commands).expose_secret())
-                .expect("read back")
-                .expose_secret(),
-            commands
-        );
-        let refused = super::decoded(b"[[1]]").expect_err("no words");
-        assert!(
-            atomos_error::said(&refused).contains("the commands on standard input"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        // What cannot be read of the standard input is said as such.
-        let refused = super::handed(Unreadable).expect_err("unread");
-        assert_eq!(
-            atomos_error::said(&refused),
-            "the sandbox at the commands on standard input: the pipe broke"
-        );
-        assert_eq!(
-            super::handed(&b"[]"[..]).expect("read").expose_secret(),
-            b"[]",
-            "and what can is read to its end"
-        );
-    }
-
-    proptest::proptest! {
-        /// The buffer the commands are written into is never grown: JSON's
-        /// own writing of any commands -- words of any character, control
-        /// characters escaped as six bytes among them -- is never longer
-        /// than [`super::longest_encoding`] says (a property test; the
-        /// oracle is `serde_json`'s output).
-        #[test]
-        fn any_commands_fit_the_buffer_made_for_them(
-            commands in proptest::collection::vec(
-                proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
-                0..4,
-            ),
-        ) {
-            let written = serde_json::to_vec(&commands).expect("written");
-            proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
-            let encoded = super::encoded(&commands);
-            proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }
     }
 
@@ -2697,9 +2821,7 @@ mod tests {
         );
     }
 
-    use super::{
-        confine_the_programs, refusers, restricted_by_apparmor, withhold_from_the_programs,
-    };
+    use super::withhold_from_the_programs;
 
     #[test]
     fn what_cannot_be_withheld_from_the_programs_stops_the_run_naming_it() {
@@ -2727,105 +2849,6 @@ mod tests {
         assert!(
             said.contains("the capabilities the namespace's root has"),
             "{said}"
-        );
-    }
-
-    #[test]
-    fn the_programs_are_put_under_the_sandboxed_profile_only_from_atomos_s_own() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-confine-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let dir = temporary.path();
-        let (current, exec) = (dir.join("current"), dir.join("exec"));
-        for (label, asked) in [
-            ("unconfined\n", false),
-            ("claude-desktop (unconfined)\n", false),
-            ("atomos-sandboxed (enforce)\n", false),
-            ("atomos (unconfined)\n", true),
-            ("atomos\0", true),
-        ] {
-            let _ = std::fs::remove_file(&exec);
-            std::fs::write(&current, label).expect("a label");
-            confine_the_programs(&current, &exec).expect(label);
-            assert_eq!(
-                std::fs::read_to_string(&exec).ok().as_deref(),
-                asked.then_some("exec atomos-sandboxed"),
-                "{label:?}"
-            );
-        }
-        // No label to read is no confinement.
-        confine_the_programs(&dir.join("none"), &exec).expect("unconfined");
-        // A profile that cannot be changed to refuses the build, with the way.
-        std::fs::write(&current, "atomos (unconfined)\n").expect("a label");
-        let said = confine_the_programs(&current, &dir.join("no/such/exec"))
-            .expect_err("refused")
-            .to_string();
-        assert!(said.contains("apparmor_parser -r"), "{said}");
-    }
-
-    #[test]
-    fn a_namespace_refused_names_what_on_this_machine_may_refuse_it() {
-        let plain = refusers(None, Some("unconfined\n"), false, false);
-        assert!(plain.starts_with("a kernel with unprivileged user namespaces turned off"));
-        assert!(
-            !plain.contains("SELinux") && !plain.contains("container"),
-            "{plain}"
-        );
-        let all = refusers(Some("1\n"), Some("snap.thing (enforce)\n"), true, true);
-        assert!(all.contains("Docker's default one does"), "{all}");
-        assert!(all.contains("ausearch -m avc"), "{all}");
-        assert!(all.contains("AppArmor profile snap.thing"), "{all}");
-        // An SELinux context is no AppArmor profile.
-        let selinux = refusers(
-            Some("1"),
-            Some("unconfined_u:unconfined_r:unconfined_t:s0"),
-            false,
-            false,
-        );
-        assert!(!selinux.contains("AppArmor"), "{selinux}");
-        // Ubuntu's switch, and atomos unconfined: the profile named.
-        let ubuntu = refusers(None, None, false, true);
-        assert!(ubuntu.contains("the profile atomos ships"), "{ubuntu}");
-        // And as this machine says it, where a mount is refused.
-        assert!(super::refusing_namespaces().starts_with("a kernel with unprivileged"));
-        assert!(
-            super::denied(atomos_syscall_process::Errno::ACCESS)
-                .contains("a kernel with unprivileged")
-        );
-        assert_eq!(super::denied(atomos_syscall_process::Errno::NOENT), "");
-    }
-
-    #[test]
-    fn apparmor_s_restriction_refuses_only_an_unconfined_atomos() {
-        // No switch (Debian, Fedora), or the switch off: nothing to say.
-        assert_eq!(restricted_by_apparmor(None, Some("unconfined\n")), None);
-        assert_eq!(
-            restricted_by_apparmor(Some("0\n"), Some("unconfined\n")),
-            None
-        );
-        // On, and atomos unconfined or already moved into Ubuntu's profile
-        // for such programs: refused, with the way out.
-        for label in [
-            "unconfined\n",
-            "unprivileged_userns (enforce)\n",
-            "unprivileged_userns\0",
-        ] {
-            let said = restricted_by_apparmor(Some("1\n"), Some(label)).expect(label);
-            assert!(said.contains("/etc/apparmor.d/atomos"), "{said}");
-            assert!(said.contains("apparmor_parser -r"), "{said}");
-        }
-        // No label to read is no AppArmor of its own for this process.
-        assert!(restricted_by_apparmor(Some("1"), None).is_some());
-        // Under a profile of its own -- the one atomos ships, or a site's --
-        // which may allow the namespace: let through.
-        assert_eq!(
-            restricted_by_apparmor(Some("1\n"), Some("atomos (unconfined)\n")),
-            None
-        );
-        assert_eq!(
-            restricted_by_apparmor(Some("1"), Some("claude-desktop (unconfined)")),
-            None
         );
     }
 

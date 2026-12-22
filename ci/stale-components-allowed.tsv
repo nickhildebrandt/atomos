@@ -55,7 +55,7 @@ crates/atomos-config/tests/spellings.rs	restic	sftp://restic@nas.example.com/srv
 crates/atomos-cryptography/src/policy.rs	client groups	client.oldest.word(), client.groups	a homonym: the key-exchange groups a TLS client offers
 crates/atomos-cryptography/src/tls/mod.rs	client groups	policy::TLS_CLIENT.groups	a homonym: the key-exchange groups a TLS client offers
 crates/atomos-cryptography/tests/policy.rs	client groups	policy::TLS_CLIENT.groups	a homonym: the key-exchange groups a TLS client offers
-crates/atomos-engine/src/sandbox/mod.rs	podman	(Docker's default one does, Podman's does not)	a comparison: which runtimes' seccomp profiles allow what the sandbox needs
+crates/atomos-engine/src/sandbox/security_modules.rs	podman	(Docker's default one does, Podman's does not)	a comparison: which runtimes' seccomp profiles allow what the sandbox needs
 crates/atomos-oci/src/reference.rs	podman	by Podman, Docker	a comparison: how an image's name is written by the common clients
 crates/atomos-oci/src/reference.rs	podman	as Podman and Docker write it	a comparison: how an image's name is written by the common clients
 crates/atomos-oci/src/reference.rs	podman	fn the_name_is_written_as_podman_writes_it()	a comparison: how an image's name is written by the common clients
