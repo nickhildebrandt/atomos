@@ -15,6 +15,7 @@ use atomos_cache::usage::Reference;
 use atomos_output::Output;
 
 use super::enrolling::Enrolled;
+use super::fixtures::Daemon;
 use super::{Asked, PROBER};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
@@ -102,7 +103,8 @@ pub(super) fn prober(
     .context("building the prober")?;
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
-    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), testd)?;
+    // The prober's own tests place no file.
+    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]))?;
     under_its_own(system, &fitted, &keys)
 }
 
@@ -487,20 +489,22 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
 /// SHA-256 -- never beside the image or in the project (Q-184): made again
-/// only when it is not there. Reached in the cache from the image file
-/// `image` it was made from, for as long as that file is what it was: an
-/// image built again leaves the test images of the one before unreached.
+/// only when it is not there. Named by the daemon `testd` and the files its
+/// tests place (roadmap M3.151) too: other files, another test image.
+/// Reached in the cache from the image file `image` it was made from, for as
+/// long as that file is what it was: an image built again leaves the test
+/// images of the one before unreached.
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
-    testd: &[u8],
+    testd: Daemon<'_>,
 ) -> Result<Vec<u8>> {
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
     let digest = hex::encode(atomos_engine::keys::digest(shipped));
     // Named by the daemon too: a newer daemon is a different test image.
-    let daemon = hex::encode(&atomos_engine::keys::digest(testd)[..8]);
+    let daemon = testd.named();
     let name = format!("{digest}-{daemon}{}", atomos_engine::store::TESTS_ENDING);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
@@ -512,7 +516,7 @@ pub(super) fn fitted_for_a_test(
     let path = directory.join(&name);
     let fitted = atomos_engine::deliver::tested(
         shipped,
-        testd,
+        &testd.engine(),
         atomos_engine::deliver::TestParts::default(),
     )
     .context("making the image a test boots from the one that ships")?;
@@ -1530,7 +1534,8 @@ mod tests {
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(root.join("tests").join(&name), b"made before").expect("kept");
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, shipped), testd).expect("kept"),
+            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]))
+                .expect("kept"),
             b"made before"
         );
     }

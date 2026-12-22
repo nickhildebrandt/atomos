@@ -291,7 +291,7 @@ impl Boot<'_> {
             .collect();
         atomos_engine::deliver::tested(
             &carried.image.uki,
-            self.testd,
+            &self.testd.engine(),
             atomos_engine::deliver::TestParts {
                 shadow: shadow.map(|shadow| shadow.written.as_str()),
                 breaking,
@@ -477,7 +477,7 @@ impl Boot<'_> {
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
-                    self.testd,
+                    self.testd.with(&neighbour.fixtures),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;

@@ -16,6 +16,7 @@ mod building;
 mod disturbing;
 pub(crate) mod enrolling;
 mod failing_over;
+pub(crate) mod fixtures;
 mod flooding;
 mod handing;
 mod impairment;
@@ -112,6 +113,10 @@ pub(crate) struct Asked<'a> {
     /// the prober stands for it rather than its being booted beside it
     /// (Q-454): the hub's keys.
     pub(crate) hub: Option<&'a atomos_vault::Vault>,
+    /// Where each file its tests place is read from, as the configuration
+    /// its build read names it (roadmap M3.151): none for an image tested
+    /// without it, whose tests' files are said not handed.
+    pub(crate) sources: Option<&'a [atomos_config::inputs::TestSource]>,
 }
 
 /// How the prober finds the machine under test on a network another machine
@@ -139,6 +144,9 @@ pub(crate) struct Neighbour {
     /// Whether it is another device of the class under test, which that one
     /// is to be told apart from.
     another: bool,
+    /// The files its tests place, read as its configuration names them
+    /// (roadmap M3.151).
+    fixtures: Vec<fixtures::Laid>,
     /// The firmware that trusts its db key, and the run's own key.
     enrolled: enrolling::Enrolled,
 }
@@ -473,6 +481,7 @@ impl Built {
                 class: self.made.class.is_some(),
             },
             hub,
+            sources: Some(&self.made.sources),
             ..*asked
         };
         let uki = &self.made.uki;
@@ -530,9 +539,11 @@ impl Built {
     /// It, as another machine of its project boots it beside one under test.
     fn beside(&self, name: &str) -> Result<Neighbour> {
         let uki = &self.made.uki;
+        let carried = carried(uki)?;
         Ok(Neighbour {
             name: name.to_owned(),
-            carried: carried(uki)?,
+            fixtures: fixtures::beside(&carried.world, &self.made.sources)?,
+            carried,
             path: uki.clone(),
             passphrase: self
                 .made
@@ -723,7 +734,9 @@ struct Boot<'a> {
     display: &'a str,
     carried: &'a Carried,
     root: &'a Path,
-    testd: &'a [u8],
+    /// The daemon laid over it, and the files its tests place (roadmap
+    /// M3.151).
+    testd: fixtures::Daemon<'a>,
     shadow: Option<&'a Shadow>,
     /// The prober: its disk, the UKI it is started from and its firmware.
     prober: Option<&'a building::Prober>,
@@ -1224,6 +1237,114 @@ mod tests {
             last.close(uki).expect("closed")
         };
         (uki_of, verity)
+    }
+
+    /// What a test is asked with where the command line says nothing: no
+    /// daemon, vault, keys or neighbours named, the breaking run asked for.
+    pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
+        super::Asked {
+            memory: None,
+            testd: None,
+            report: None,
+            vault: None,
+            opened: None,
+            asking,
+            breaking: true,
+            left_out: &[],
+            unbroken: &[],
+            borrowed: &[],
+            root: None,
+            building: crate::Where::default(),
+            neighbours: &[],
+            found: super::Found::default(),
+            hub: None,
+            sources: None,
+        }
+    }
+
+    #[test]
+    fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
+        // The vault a configuration's image carries is the one beside it:
+        // `--vault` names an image's, and is refused, naming both.
+        let asking = crate::vault::Asking::new(true);
+        let named = Path::new("/srv/vaults/other.vault");
+        let asked = super::Asked {
+            vault: Some(named),
+            ..asked_plainly(&asking)
+        };
+        let place = crate::reading::Place::File(Path::new("/srv/project/gw.atomos.yaml").into());
+        let refused = super::built_for_a_test(&place, &asked, &atomos_output::Output::new(false))
+            .map(drop)
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "--vault names the vault of an image; /srv/project/gw.atomos.yaml is a \
+                 configuration, whose vault is the one beside it, {}",
+                crate::vault::beside(Path::new("/srv/project/gw.atomos.yaml")).display()
+            )
+        );
+    }
+
+    #[test]
+    fn an_image_whose_world_names_a_test_s_file_it_cannot_read_is_refused() {
+        // Roadmap M3.151: a `fixture` line whose mode is no octal number is
+        // no world this program wrote, and the image is refused, saying so.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, _) = an_image_carrying(directory.path());
+        let path = directory.path().join("image.efi");
+        std::fs::write(
+            &path,
+            uki_of("fixture\ttests:imported\t/srv/a\tsix\troot\n"),
+        )
+        .expect("written");
+        let refused = super::carried(&path).map(drop).expect_err("refused");
+        let told = atomos_error::said(refused.as_ref());
+        assert!(told.contains("image.efi: its world, "), "{told}");
+    }
+
+    #[test]
+    fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boots() {
+        // Roadmap M3.151: a neighbour's tests place files read where the
+        // configuration its build read names them, as it boots; one gone
+        // since its build is refused, saying which and where it was to be
+        // placed.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, _) = an_image_carrying(directory.path());
+        let uki = directory.path().join("image.efi");
+        std::fs::write(
+            &uki,
+            uki_of("fixture\ttests:imported\t/srv/a.csv\t-\troot\n"),
+        )
+        .expect("written");
+        let built = super::Built {
+            file: directory.path().join("neighbour.atomos.yaml"),
+            run: directory.path().join("run"),
+            made: crate::build::Made {
+                uki,
+                warnings: Vec::new(),
+                vault: None,
+                class: None,
+                lock: None,
+                record: directory.path().join("record"),
+                cached: std::collections::BTreeSet::new(),
+                sources: vec![atomos_config::inputs::TestSource {
+                    claim: "tests:imported".to_owned(),
+                    to: "/srv/a.csv".to_owned(),
+                    directory: directory.path().to_owned(),
+                    from: "a.csv".to_owned(),
+                }],
+            },
+            vault: directory.path().join("vault"),
+            keys: directory.path().join("keys"),
+            root: directory.path().join("root"),
+        };
+        let refused = built.beside("neighbour").map(drop).expect_err("refused");
+        let told = atomos_error::said(refused.as_ref());
+        assert!(
+            told.contains("tests:imported: reading a.csv, which it places at /srv/a.csv"),
+            "{told}"
+        );
     }
 
     #[test]

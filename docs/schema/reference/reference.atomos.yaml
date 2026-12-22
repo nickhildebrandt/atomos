@@ -354,6 +354,25 @@ tests:
     # What the unit's line holds.
     contains: "ready to serve"
     timeout: 30s
+  - name: readings-are-imported
+    # A program that reads the file the test places.
+    command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]
+    # Files the test places on the machine just before it is asked, and
+    # removes after it: never in the image, laid in the test's own layer
+    # from the project. A place that is taken fails the test. Each of the
+    # `files` block's shape, of its four fields alone. Default: none.
+    files:
+      # The source, beside this file. Required.
+      - from: ./readings.csv
+        # Where it is placed, below /srv, /var/lib or /etc, never in the
+        # system. Required.
+        to: /srv/reports/readings.csv
+        # Its mode, octal and quoted. Default: Git's, 0644 or 0755.
+        mode: "0640"
+        # Its owner. Default: root.
+        owner: reports
+      - from: ./readings.csv
+        to: /srv/reports/expected.csv
   - name: motd-greets
     # A file is there.
     file: /etc/motd

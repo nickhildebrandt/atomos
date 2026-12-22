@@ -85,7 +85,16 @@ carried at all, so that nothing a test makes opens what a machine sealed
 ([below](#the-signed-pcr-policy)); and its initrd is the shipped one with
 the test's parts after it:
 the [assertion daemon](../boot/testd.md), the claims it reads — the ones the
-UKI carries — and the unit that starts it. Made again from the same image, it is
+UKI carries — and the unit that starts it; and the files the operator's tests
+place (roadmap M3.151), below the daemon's own directory,
+`/usr/lib/atomos/fixtures` -- root's alone, `0700` -- each at the path it is
+placed at and with its mode, which `atomos test` reads from the
+configuration it has just read and the daemon copies into
+place just before it asks each test ([a test's files](../boot/testd.md#a-tests-files)).
+The image that ships names them in its world by test, place, mode and owner,
+and never holds their sources or a byte of one (Q-146): the build never reads
+them. A test image made with them is kept in the cache
+under their digest besides. Made again from the same image, it is
 the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
 cache by the shipped image's digest.
 

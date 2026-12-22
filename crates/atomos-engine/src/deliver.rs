@@ -981,6 +981,44 @@ pub struct TestParts<'a> {
     pub aired: &'a [Aired<'a>],
 }
 
+/// The test daemon a test image is made with, and the files its operator's
+/// tests place (roadmap M3.151): laid in the test's layer, below the
+/// daemon's own directory, for the daemon to copy into place just before it
+/// asks each test.
+#[derive(Debug, Clone, Default)]
+pub struct Daemon<'a> {
+    /// The daemon's program.
+    pub program: &'a [u8],
+    /// The files its tests place.
+    pub fixtures: Vec<Fixture<'a>>,
+}
+
+impl<'a> Daemon<'a> {
+    /// The daemon `program`, of an image whose tests place no file.
+    #[must_use]
+    pub fn alone(program: &'a [u8]) -> Self {
+        Self {
+            program,
+            fixtures: Vec::new(),
+        }
+    }
+}
+
+/// A file an operator's test places (roadmap M3.151), as the test's layer
+/// carries it: at its path on the machine below
+/// [`atomos_test_world::FIXTURES`], with the mode it is placed with. Never in
+/// what ships: the build reads no such file, and only a test's layer holds
+/// one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fixture<'a> {
+    /// The absolute path on the machine it is placed at.
+    pub to: &'a str,
+    /// The mode it is placed with: the test's, or Git's.
+    pub mode: u32,
+    /// What it holds.
+    pub content: &'a [u8],
+}
+
 /// Where each slot's writer of a machine an administrator pushes versions
 /// to is told to say what it does on the console as well, which the
 /// harness reads: a serial line it cannot log in on.
@@ -1427,8 +1465,9 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 const NETWORKS: &str = "/usr/lib/atomos/networks";
 
 /// And what it expects of the world beyond its way out, which the
-/// prober stands for there.
-const WORLD: &str = "/usr/lib/atomos/world";
+/// prober stands for there -- and the files its operator's tests place,
+/// which the daemon reads there.
+const WORLD: &str = atomos_test_world::WORLD;
 
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
@@ -1655,7 +1694,7 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
-    shadow: Option<&str>,
+    (shadow, fixtures): (Option<&str>, &[Fixture<'_>]),
     (aired, update): (&[Aired<'_>], bool),
 ) -> Result<Initramfs, Error> {
     let unit = format!(
@@ -1748,7 +1787,30 @@ fn test_layer(
     for (path, mode, content) in radios(aired) {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
+    fixtures_laid(&mut layer, fixtures)?;
     Ok(layer)
+}
+
+/// The files the operator's tests place, laid in the test's layer `layer`
+/// below the daemon's own directory: copied into place by it just before
+/// each test is asked, never laid over the root at boot, where a pool's
+/// dataset mounted on the place would hide them. Root's alone, `0700`: no
+/// other account reads one before or after its test, or runs one whose mode
+/// says it may, from here.
+fn fixtures_laid(layer: &mut Initramfs, fixtures: &[Fixture<'_>]) -> Result<(), Error> {
+    layer.add(
+        &format!("{TEST_LAYER}{}", atomos_test_world::FIXTURES),
+        0o700,
+        Content::Directory,
+    )?;
+    for fixture in fixtures {
+        layer.add(
+            &format!("{TEST_LAYER}{}{}", atomos_test_world::FIXTURES, fixture.to),
+            fixture.mode,
+            Content::File(fixture.content.to_vec()),
+        )?;
+    }
+    Ok(())
 }
 
 /// What `image` carries in `section`. Every section is one each image this
@@ -1780,7 +1842,7 @@ fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
 ///
 /// [`Error::Uki`] for a file that is not a UKI this project made, and
 /// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
-pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<u8>, Error> {
+pub fn tested(shipped: &[u8], testd: &Daemon<'_>, parts: TestParts<'_>) -> Result<Vec<u8>, Error> {
     fitted(shipped, testd, parts, false)
 }
 
@@ -1793,7 +1855,7 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
 /// As [`tested`].
 pub fn tested_pushed_to(
     shipped: &[u8],
-    testd: &[u8],
+    testd: &Daemon<'_>,
     parts: TestParts<'_>,
 ) -> Result<Vec<u8>, Error> {
     fitted(shipped, testd, parts, true)
@@ -1802,7 +1864,7 @@ pub fn tested_pushed_to(
 /// [`tested`], taking its updates in a test where `update` says so.
 fn fitted(
     shipped: &[u8],
-    testd: &[u8],
+    testd: &Daemon<'_>,
     parts: TestParts<'_>,
     update: bool,
 ) -> Result<Vec<u8>, Error> {
@@ -1827,14 +1889,14 @@ fn fitted(
     );
     let breakers = text(Section::Breakers)?;
     let mut layer = test_layer(
-        testd,
+        testd.program,
         Testable {
             claims: text(Section::Claims)?,
             networks: text(Section::Networks)?,
             world: text(Section::World)?,
             breakers,
         },
-        parts.shadow,
+        (parts.shadow, &testd.fixtures),
         (parts.aired, update),
     )?;
     // The test's line over the image's own, where `atomos-init` reads it:

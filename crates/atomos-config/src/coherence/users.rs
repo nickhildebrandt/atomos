@@ -95,7 +95,7 @@ fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), 
 /// Whether the image has this user or group: one the configuration declares
 /// -- every account brings a group of its own name, which is a standard the
 /// account module carries -- or one Debian makes.
-fn has(config: &Config, kind: Kind, name: &str) -> bool {
+pub(super) fn has(config: &Config, kind: Kind, name: &str) -> bool {
     name == "root"
         || config.users.iter().any(|user| user.name.value == name)
         || accounts::maker(kind, name).is_some()
@@ -103,7 +103,7 @@ fn has(config: &Config, kind: Kind, name: &str) -> bool {
 
 /// What to say about a name the image does not have: the names nearest it,
 /// if any is near.
-fn meant(kind: Kind, name: &str) -> String {
+pub(super) fn meant(kind: Kind, name: &str) -> String {
     match accounts::nearest(kind, name).as_slice() {
         [] => String::new(),
         [one] => format!("`{one}` is a {} Debian has; ", kind.word()),

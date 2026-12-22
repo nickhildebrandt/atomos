@@ -200,6 +200,11 @@ row of each.
 | `tests.disk` | fact | none: a kind of test, one of which each test writes |
 | `tests.encrypted` | fact | none: a kind of test, one of which each test writes |
 | `tests.file` | fact | none: a kind of test, one of which each test writes |
+| `tests.files` | list | none: the test places no file |
+| `tests.files.from` | fact | Refused: the file the test places; nothing else says it |
+| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.owner` | fact | root |
+| `tests.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.free` | fact | none; beside `disk`, which needs it, refused without |
 | `tests.from` | fact | none; with a kind asked from outside, which needs it, refused without |
 | `tests.group` | fact | none: a kind of test, one of which each test writes |
@@ -420,6 +425,11 @@ row of each.
 | `tests.disk` | fact | none: a kind of test, one of which each test writes |
 | `tests.encrypted` | fact | none: a kind of test, one of which each test writes |
 | `tests.file` | fact | none: a kind of test, one of which each test writes |
+| `tests.files` | list | none: the test places no file |
+| `tests.files.from` | fact | Refused: the file the test places; nothing else says it |
+| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.owner` | fact | root |
+| `tests.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.free` | fact | none; beside `disk`, which needs it, refused without |
 | `tests.from` | fact | none; with a kind asked from outside, which needs it, refused without |
 | `tests.group` | fact | none: a kind of test, one of which each test writes |

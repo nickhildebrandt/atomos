@@ -53,7 +53,9 @@ use crate::error::{Error, Location};
 /// position goes in front with the file's name -- but for the keys offered
 /// where a key is unknown: a key that left the language is read only to be
 /// refused, and offered nowhere, and a near miss of one its block refuses
-/// says why it went (`schema::removed`).
+/// says why it went (`schema::removed`); a key of the `files` block written
+/// in a test's `files` says why a test's file has none
+/// (`schema::operator_tests::not_a_test_s`).
 ///
 /// The reader quotes no line around a mistake: any of them can be a secret
 /// written where a reference belongs, and a parse error goes to a terminal,
@@ -68,7 +70,9 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
         .copied()
         .collect::<Vec<_>>()
         .join(", ");
-    match crate::schema::removed::meant(field, expected) {
+    match crate::schema::removed::meant(field, expected)
+        .or_else(|| crate::schema::operator_tests::not_a_test_s(field, expected))
+    {
         Some(why) => format!("unknown field `{field}`, expected one of {offered}; {why}"),
         None => format!("unknown field `{field}`, expected one of {offered}"),
     }

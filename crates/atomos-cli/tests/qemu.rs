@@ -87,10 +87,10 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
-    held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held, names_in,
-    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
-    zfs_loaded_under_secure_boot,
+    atomos_test, atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended,
+    declined_for, held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held,
+    names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
+    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
     NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, it_handed_over,
@@ -127,8 +127,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
-    with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
+    BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PLACED, SAMPLED, UPLINKS,
+    UPLINKS_CLAIMS, with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
@@ -1551,7 +1551,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // key is trusted by nothing but this firmware.
     let fitted = atomos_engine::deliver::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        &atomos_engine::deliver::Daemon::alone(
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        ),
         atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
@@ -1930,6 +1932,56 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     assert_eq!(kept, 1, "the image made for the test, in the cache");
 
     tested_elsewhere_it_places_nothing(&at, &configuration);
+}
+
+#[test]
+fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
+    // Roadmap M3.151, decision 0277 section 4 -- requirement: a test's files
+    // are read where the configuration names them, laid in the test's own
+    // layer, and placed by the daemon just before each ask of the test,
+    // below a pool's dataset mounted after the root was laid, with their
+    // mode and owner; and taken away after it. Technique: an end-to-end test
+    // of `atomos test` on a machine built for it, whose test uses its file
+    // up -- an import that moves the readings into its store -- and is asked
+    // again after each disturbance. Oracles: the machine's own `sha256sum`,
+    // which finds each file whole at the place the test names as the test
+    // is asked, and `stat`, which finds the mode and owner written for it
+    // and root's group, at every ask; `test`, asked as the next test, which
+    // finds nothing left there, not even the directory made for the files;
+    // and what the run said it placed, from where, with which mode and
+    // owner.
+    let at = workspace("atomos-test-placed");
+    let project = at.join("placed");
+    std::fs::create_dir_all(project.join("tests")).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "placed.atomos.yaml",
+        "tests/readings.csv",
+        "tests/readings.sha256",
+    ] {
+        std::fs::copy(Path::new(PLACED).join(file), project.join(file)).expect("the fixture");
+    }
+    let (said, passed) = atomos_test(&project.join("placed.atomos.yaml"), &at);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    // And again after each disturbance -- every claim held again -- each
+    // ask of the import finding the readings the one before used up placed
+    // anew: a reset just after the files were taken away finds them gone,
+    // their removal written to the pool before it was said.
+    assert!(said.contains("Disturbing passed"), "{said}");
+    for test in ["readings-are-imported", "the-import-is-taken-away"] {
+        assert!(
+            said.contains(&format!("\u{2713} tests:{test} [")),
+            "tests:{test} did not hold:\n{said}"
+        );
+    }
+    for placed in [
+        "tests:readings-are-imported places /srv/import/readings.csv (0640, owned by readings), \
+         from tests/readings.csv",
+        "tests:readings-are-imported places /srv/import/readings.sha256 (0644, owned by root), \
+         from tests/readings.sha256",
+    ] {
+        assert!(said.contains(placed), "{placed}:\n{said}");
+    }
 }
 
 #[test]
@@ -2338,7 +2390,9 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         &at,
         &atomos_engine::deliver::tested(
             &std::fs::read(output(&at, "efi")).expect("the UKI"),
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
             atomos_engine::deliver::TestParts {
                 shadow: None,
                 breaking: true,

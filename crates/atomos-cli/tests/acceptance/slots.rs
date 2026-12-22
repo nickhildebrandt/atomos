@@ -487,7 +487,9 @@ fn version_built_braked(
         at,
         &fitting(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
             parts,
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),

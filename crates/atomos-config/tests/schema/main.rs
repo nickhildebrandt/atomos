@@ -28,6 +28,7 @@ mod ssh;
 mod storage;
 mod system;
 mod telemetry;
+mod test_files;
 mod time;
 mod users;
 mod variables;

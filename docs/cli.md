@@ -1806,6 +1806,29 @@ boots one.
 Which of the two a file is, is what it is: a configuration is text, and every
 image has a zero in its first bytes.
 
+### A test's files
+
+Where the configuration's [tests place files](schema/README.md#a-tests-files)
+(roadmap M3.151), the run reads each as the configuration it has just read
+names it -- relative to the file that names the test -- before anything boots, and says each, its mode and
+owner and its source, as a note of the machine's:
+
+```
+note: gw01.atomos.yaml: tests:readings-are-imported places /srv/import/readings.csv (0640, owned by readings), from readings.csv
+note: gw01.atomos.yaml: tests:readings-are-imported places /srv/import/readings.sha256 (0644, owned by root), from readings.sha256
+```
+
+They go into the test's layer alone, below the test daemon's directory, and
+the daemon copies each into place just before it asks its test and removes
+it after ([a test's files](boot/testd.md#a-tests-files)); the image that ships
+holds none of them. A test image made with them is kept in the cache under
+their digest besides the image's, so that a changed file is a new test image
+and the same files the same one. An image tested as it is, without its
+project, has no source to read: the run says each file not handed --
+`tests:readings-are-imported: /srv/import/readings.csv is not handed to the
+test, which reads a test's files from the project that names them: test the
+project, not its image` -- and the daemon fails each such test, saying why.
+
 ### A vault
 
 An image whose vault opens at boot — by its hypervisor, or by a person at its

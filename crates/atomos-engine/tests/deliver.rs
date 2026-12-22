@@ -77,8 +77,12 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
     let image = bootable(CAPABLE);
     let system = b"the system image";
     let shipped = uki(&image, system, false).expect("an image");
-    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let tested = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     let expected = held(system).verity;
     for uki in [&shipped, &tested] {
         let cmdline = String::from_utf8(
@@ -210,8 +214,12 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
     let shipped = uki(&image, b"x", false).expect("an image");
-    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let tested = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     let cmdline = |uki: &[u8]| {
         String::from_utf8(
             carried(uki, Section::Cmdline)
@@ -259,8 +267,12 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     assert!(cmdline(&virtual_machine).contains("console=tty0"));
     assert_eq!(
         cmdline(
-            &deliver::tested(&virtual_machine, b"a daemon", deliver::TestParts::default())
-                .expect("a test image")
+            &deliver::tested(
+                &virtual_machine,
+                &deliver::Daemon::alone(b"a daemon"),
+                deliver::TestParts::default()
+            )
+            .expect("a test image")
         ),
         tested
     );
@@ -275,8 +287,12 @@ fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
     // image, signed with it, in `.pcrsig`.
     let image = bootable(CAPABLE);
     let shipped = uki(&image, b"the root filesystem", true).expect("an image");
-    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let tested = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     let run = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
     let given = deliver::with_policy(&tested, &run).expect("given a policy");
     for section in Section::ALL {
@@ -342,8 +358,12 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     let image = bootable(CAPABLE);
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root filesystem", virtual_machine).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         for section in Section::ALL {
             if matches!(section, Section::Cmdline | Section::Initrd) {
                 continue;
@@ -396,14 +416,25 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
         // by the digest of the one it was made from.
         assert_eq!(
             atomos_engine::keys::digest(
-                &deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-                    .expect("again")
+                &deliver::tested(
+                    &shipped,
+                    &deliver::Daemon::alone(b"a daemon"),
+                    deliver::TestParts::default()
+                )
+                .expect("again")
             ),
             atomos_engine::keys::digest(&tested)
         );
     }
     // What is no UKI is refused, not fitted.
-    assert!(deliver::tested(b"#!/bin/sh", b"a daemon", deliver::TestParts::default()).is_err());
+    assert!(
+        deliver::tested(
+            b"#!/bin/sh",
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -416,8 +447,12 @@ fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -451,8 +486,12 @@ fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -483,8 +522,12 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -511,8 +554,12 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -543,8 +590,12 @@ fn a_resolver_asked_over_tls_is_trusted_from_the_world_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -615,8 +666,12 @@ fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
@@ -658,7 +713,7 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let tested = deliver::tested(
         &shipped,
-        b"a daemon",
+        &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
             shadow: None,
             breaking: false,
@@ -693,9 +748,9 @@ fn a_machine_pushed_to_has_its_writers_say_what_they_do_on_the_console_in_a_test
     let layer = |update| {
         let parts = deliver::TestParts::default();
         let tested = if update {
-            deliver::tested_pushed_to(&shipped, b"a daemon", parts)
+            deliver::tested_pushed_to(&shipped, &deliver::Daemon::alone(b"a daemon"), parts)
         } else {
-            deliver::tested(&shipped, b"a daemon", parts)
+            deliver::tested(&shipped, &deliver::Daemon::alone(b"a daemon"), parts)
         }
         .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
@@ -910,7 +965,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
     let after = |shadow: Option<&str>| {
         let tested = deliver::tested(
             &shipped,
-            b"a daemon",
+            &deliver::Daemon::alone(b"a daemon"),
             deliver::TestParts {
                 shadow,
                 breaking: false,
@@ -953,7 +1008,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     let shipped = uki(&image, b"x", false).expect("an image");
     let breaking = deliver::tested(
         &shipped,
-        b"a daemon",
+        &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
             shadow: None,
             breaking: true,
@@ -978,8 +1033,12 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     );
     assert!(after.contains("the breakers\n"));
     // Without it asked for: no breaking.
-    let asking = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let asking = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     assert!(
         !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
             .contains("atomos.break")
@@ -987,7 +1046,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     // The long run's short periods (Q-266): the word only where asked for.
     let short = deliver::tested(
         &shipped,
-        b"a daemon",
+        &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
             short: true,
             ..deliver::TestParts::default()
@@ -1060,7 +1119,11 @@ fn an_image_without_its_breakers_is_made_no_test_image() {
         carried(&without, Section::Breakers).is_err(),
         "none, as it was made"
     );
-    let refused = deliver::tested(&without, b"a daemon", deliver::TestParts::default());
+    let refused = deliver::tested(
+        &without,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    );
     let Err(refused) = refused else {
         panic!("a test image made of an image without `.breaks`");
     };
@@ -1083,7 +1146,7 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     // an image cut short after its stub, are said for what they are.
     let parts = deliver::TestParts::default;
     let laid = laid_out(&[0xff, 0xfe], Some(b""));
-    let refused = deliver::tested(&laid, b"a daemon", parts());
+    let refused = deliver::tested(&laid, &deliver::Daemon::alone(b"a daemon"), parts());
     assert!(
         matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
             if why == "its .claims section is not text"),
@@ -1092,7 +1155,7 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     let whole = laid_out(b"the claims\n", Some(b""));
     let stub = atomos_image::uki::stub_of(&whole).expect("its stub");
     let cut = whole.get(..=stub.len()).expect("longer than its stub");
-    let refused = deliver::tested(cut, b"a daemon", parts());
+    let refused = deliver::tested(cut, &deliver::Daemon::alone(b"a daemon"), parts());
     assert!(
         matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
             if why.contains("past the end of the file")),
@@ -1114,8 +1177,12 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"x", virtual_machine).expect("an image");
         assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
     }
 }
@@ -1132,8 +1199,12 @@ fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     let image = bootable(CAPABLE);
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root", virtual_machine).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-            .expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd");
         let line = |entries: &[(String, Vec<u8>)]| {
             entries
@@ -1546,6 +1617,16 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 /// Where a named file's bytes are in an uncompressed newc archive, and its name
 /// position among the entries.
 fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
+    moded_entries_of(archive)
+        .into_iter()
+        .map(|(name, _, bytes)| (name, bytes))
+        .collect()
+}
+
+/// Every entry of an uncompressed newc archive, read as the format's
+/// specification lays one out (`cpio(5)`, "New ASCII Format"): its name, its
+/// mode -- the type's bits and the permissions -- and its bytes.
+fn moded_entries_of(archive: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
     let mut out = Vec::new();
     let mut at = 0;
     while at + 110 <= archive.len() && &archive[at..at + 6] == b"070701" {
@@ -1557,17 +1638,141 @@ fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
             )
             .expect("a number")
         };
-        let (size, name_size) = (field(6), field(11));
+        let (mode, size, name_size) = (field(1), field(6), field(11));
         let name_at = at + 110;
         let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
         let data_at = (name_at + name_size).div_ceil(4) * 4;
         if name == "TRAILER!!!" {
             break;
         }
-        out.push((name, archive[data_at..data_at + size].to_vec()));
+        out.push((
+            name,
+            u32::try_from(mode).expect("a mode"),
+            archive[data_at..data_at + size].to_vec(),
+        ));
         at = (data_at + size).div_ceil(4) * 4;
     }
     out
+}
+
+#[test]
+fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
+    // Roadmap M3.151 by one example, beside the property below: a file one
+    // test places, in the test's layer at its place below the daemon's own
+    // directory -- root's alone -- with its mode and its bytes.
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let daemon = deliver::Daemon {
+        program: b"a daemon",
+        fixtures: vec![deliver::Fixture {
+            to: "/srv/import/readings.csv",
+            mode: 0o640,
+            content: b"sensor,celsius\n",
+        }],
+    };
+    let tested =
+        deliver::tested(&shipped, &daemon, deliver::TestParts::default()).expect("a test image");
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let laid = moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+    let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
+    assert!(
+        laid.contains(&(directory.clone(), 0o040_700, Vec::new())),
+        "{directory} is no directory of root's alone"
+    );
+    assert!(laid.contains(&(
+        format!("{directory}/srv/import/readings.csv"),
+        0o100_640,
+        b"sensor,celsius\n".to_vec()
+    )));
+}
+
+proptest::proptest! {
+    // Fewer than the tier's count: each case builds a test image whole and
+    // reads both archives back, and the sets of files it draws differ in
+    // count, depth and mode within the first few dozen.
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+
+    /// Roadmap M3.151, decision 0277 §4 and Q-146: the files an operator's
+    /// tests place are in the test's layer, each below the daemon's own
+    /// directory at the path it is placed at, with its mode and its bytes --
+    /// exactly those, no more -- and in no byte of the image that ships.
+    /// Technique: property-based, over generated sets of files; the oracle
+    /// is the two artefacts themselves, the test image's archive and the
+    /// shipped image, each read as `cpio(5)` and as bytes.
+    #[test]
+    fn a_test_s_files_are_in_its_layer_alone_each_with_its_mode(
+        files in proptest::collection::btree_map(
+            "/srv/[a-z]{1,8}(/[a-z]{1,8}){0,2}",
+            (proptest::collection::vec(proptest::prelude::any::<u8>(), 24..256), 0u32..0o10000),
+            0..5,
+        ),
+    ) {
+        let image = bootable(CAPABLE);
+        let shipped = uki(&image, b"the root filesystem", true).expect("an image");
+        // Contents no image could hold by chance: a marker, then the
+        // generated bytes.
+        let contents: Vec<(String, u32, Vec<u8>)> = files
+            .into_iter()
+            .map(|(to, (bytes, mode))| {
+                let mut content = b"atomos-m3.151-fixture:".to_vec();
+                content.extend(bytes);
+                (to, mode, content)
+            })
+            .collect();
+        let fixtures: Vec<deliver::Fixture<'_>> = contents
+            .iter()
+            .map(|(to, mode, content)| deliver::Fixture {
+                to,
+                mode: *mode,
+                content,
+            })
+            .collect();
+        // A path may be the directory of another: such a set is no test's.
+        let nested = contents.iter().any(|(to, _, _)| {
+            contents
+                .iter()
+                .any(|(other, _, _)| other.starts_with(&format!("{to}/")))
+        });
+        proptest::prop_assume!(!nested);
+        let daemon = deliver::Daemon {
+            program: b"a daemon",
+            fixtures,
+        };
+        let tested = deliver::tested(&shipped, &daemon, deliver::TestParts::default())
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let laid = carried(&tested, Section::Initrd).expect("an initrd");
+        proptest::prop_assert_eq!(&laid[..alone], carried(&shipped, Section::Initrd).expect("an initrd"));
+        let below = format!(
+            "{}{}/",
+            deliver::TEST_LAYER,
+            atomos_test_world::FIXTURES
+        );
+        let entries = moded_entries_of(&laid[alone..]);
+        // Their directory root's alone: a directory, 0700.
+        let directory = &below[..below.len() - 1];
+        let shut = entries
+            .iter()
+            .any(|(name, mode, _)| name == directory && *mode == 0o040_700);
+        proptest::prop_assert!(shut, "{} is no directory of root's alone", directory);
+        let found: Vec<(String, u32, Vec<u8>)> = entries
+            .into_iter()
+            .filter(|(name, mode, _)| name.starts_with(&below) && mode & 0o170_000 == 0o100_000)
+            .map(|(name, mode, bytes)| {
+                (format!("/{}", &name[below.len()..]), mode & 0o7777, bytes)
+            })
+            .collect();
+        let mut expected = contents.clone();
+        expected.sort();
+        let mut found = found;
+        found.sort();
+        proptest::prop_assert_eq!(found, expected);
+        for (to, _, content) in &contents {
+            proptest::prop_assert!(
+                !shipped.windows(content.len()).any(|window| window == content.as_slice()),
+                "{} is in the image that ships", to
+            );
+        }
+    }
 }
 
 /// The initrd section's bytes, out of an assembled image: the archive starts
@@ -1882,8 +2087,12 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     );
     // A test image's Setup has the test's line, and keeps it once the
     // run's own policy is signed into it.
-    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let tested = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     let tested_line =
         String::from_utf8(carried(&tested, Section::Cmdline).expect("a line").to_vec())
             .expect("text");
@@ -1975,8 +2184,12 @@ fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
         another.signed(&shipped),
         Err(atomos_engine::pcr_policy::Error::Mismatched)
     ));
-    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
-        .expect("a test image");
+    let tested = deliver::tested(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     assert!(matches!(
         common::policy_key().signed(&tested),
         Err(atomos_engine::pcr_policy::Error::Mismatched)
@@ -2578,8 +2791,12 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         "{line}"
     );
     assert_eq!(file("atomos/cmdline"), line);
-    let tested =
-        deliver::tested(&made, b"a daemon", deliver::TestParts::default()).expect("a test image");
+    let tested = deliver::tested(
+        &made,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts::default(),
+    )
+    .expect("a test image");
     let tested_line = std::str::from_utf8(carried(&tested, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
