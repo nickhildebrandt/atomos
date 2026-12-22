@@ -131,6 +131,7 @@ PrivatePIDs=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
@@ -288,6 +289,7 @@ Group=atomos-thin
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw

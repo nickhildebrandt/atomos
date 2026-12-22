@@ -444,6 +444,19 @@ the verdict without changing it), and leaves the answer as a mark
 The raise and the writer judge by the clock after their units' own wait for
 it (`clock_wait`), as before.
 
+*Note of 2026-12-22 (block `oneunitbuilder`):* `clock_wait`, and the raise's
+`MARKED_GOOD` condition with it, moved from `atomos_config::schema::update`
+into the updates module of `atomos-modules` (`updates::units`), which now
+writes the updater's units through the unit module; the engine writes none
+of them. Each check's fallback (`20-atomos-check-falls-back.conf`, below)
+is now `OnFailure=` in the check's own `10-atomos-boot-check.conf`, written
+by the unit module's `boot_critical` where the step that makes the check
+carries `falls back`; what a fallback does is unchanged. The minimum's read
+is made a check by the same module's `boot_verdict`: the same link and
+drop-in, and no restarts -- a version below the minimum stays below it, and
+a restart would wait for the clock again, past any start limit -- so that it
+falls back at once, as before.
+
 **Amended 2026-12-18 (block `fix/installation-clock`), nothing waits for a
 clock nothing can set:** whether anything can set a machine's clock is known
 when it is built -- a time server it has a way to, or on a virtual machine

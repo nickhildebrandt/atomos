@@ -15,10 +15,10 @@
 //!   where the project has one, and the velocity brake's limits it counts
 //!   what an update does to them by (decision 0097) -- the account its
 //!   receiver runs as, `atomos-receive`, the keyring's table that gives
-//!   the receiver the key its project made for the machine, and the
-//!   packages it needs; the build writes the program and its units beside
-//!   it, as it writes the keyring's, the writer being root, which the unit
-//!   module offers no service of. An administrator's `atomos publish`
+//!   the receiver the key its project made for the machine, the packages
+//!   it needs, the units that run it (`units`) through the unit module,
+//!   and the udev rules that link the slots; the build puts the program
+//!   beside them. An administrator's `atomos publish`
 //!   reaches the receiver over mutual TLS, with a certificate their key
 //!   issued for this machine's principal and no other; the receiver hands
 //!   the connection to the free slot's socket, and systemd starts that
@@ -53,8 +53,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, Published, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE,
-    RECOVERY, SETTINGS,
+    ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
+    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
+    TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -65,8 +66,10 @@ use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, DIRECTORY};
+use crate::systemd::{self, Carried, DIRECTORY, Failed};
 use crate::systemfile::{self, SystemFile};
+
+mod units;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "updates";
@@ -105,7 +108,7 @@ impl Module for Updates {
 
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered first.
-        &[apt::ID, systemfile::ID]
+        &[apt::ID, systemfile::ID, systemd::ID]
     }
 
     fn package_units(&self) -> &'static [&'static str] {
@@ -158,14 +161,21 @@ impl Module for Updates {
                 .with("receiver", receiver_entry(&config.name.value))
                 .writes(Place::path(RECEIVER_TABLE));
         }
-        Ok(vec![step])
+        let mut steps = vec![Failed::carried(step, config)];
+        if let Some(published) = published {
+            steps.push(units_step(config, published));
+        }
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if let Some(pushed) = step.inputs.get(PUSHED) {
+            return units_written(step, build, pushed == "pushed");
+        }
         // What the step declared it installs: the updater's libraries
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
-        systemd::boot_critical(build.image, CHECK)?;
+        systemd::boot_critical(build.image, CHECK, Failed::declared(step)?)?;
         let (Some(settings), Some(administrators), Some(brake)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -211,6 +221,126 @@ impl Module for Updates {
         }
         Ok(())
     }
+}
+
+/// The input of the step that writes the updater's units: `pushed` where
+/// versions are pushed to the machine, `taken` where they are taken by
+/// stick alone.
+const PUSHED: &str = "versions";
+
+/// The input whether something the machine reaches can set its clock
+/// ([`atomos_config::schema::time::settable`]): `settable` or `unsettable`.
+const SETTABLE: &str = "clock";
+
+/// The step that writes the updater's units (decisions 0067 and 0098), with
+/// the udev rules that link the slots and the drop-ins `atomos-init` lays
+/// over units on a counted boot, for a machine an administrator signs
+/// versions for.
+fn units_step(config: &Config, published: &Published) -> Step {
+    let pushed = config.receives_pushes();
+    let settable = atomos_config::schema::time::settable(config);
+    let mut step = Failed::carried(
+        Step::new(
+            ID,
+            "Write the units that run atomos-update",
+            crate::limits::WRITES,
+        ),
+        config,
+    )
+    .declared("administrators", published.at)
+    .with(PUSHED, if pushed { "pushed" } else { "taken" })
+    .with(SETTABLE, if settable { "settable" } else { "unsettable" })
+    .writes(Place::path(SLOT_RULES))
+    .writes(Place::path(ON_TRIAL))
+    .writes(Place::path(RESCUED_ON_TRIAL));
+    for service in units::services(pushed, settable) {
+        for place in systemd::written_by(&service) {
+            step = step.writes(place);
+        }
+    }
+    for place in systemd::written_by_deadline(units::fallback_deadline().service)
+        .into_iter()
+        .chain(systemd::made_a_boot_check(FLOOR))
+    {
+        step = step.writes(place);
+    }
+    step
+}
+
+/// What [`units_step`] writes: the updater's units, the fallback's
+/// deadline, the minimum's read made a check of the boot's assessment
+/// (decision 0078) -- whose failure for good falls back as every check's
+/// does -- the slots' udev rules, and the two drop-ins `atomos-init` lays
+/// over a unit that stops the machine, and over emergency and rescue mode,
+/// on a counted boot (decision 0067).
+fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
+    let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
+    for service in units::services(pushed, settable) {
+        systemd::install(build.image, &service)?;
+    }
+    systemd::deadline(build.image, &units::fallback_deadline())?;
+    // Its first verdict stands: a version below the minimum stays below it,
+    // and a restart would wait for the clock again, past any start limit.
+    systemd::boot_verdict(build.image, FLOOR, Failed::declared(step)?)?;
+    systemd::carried(
+        build.image,
+        &Carried {
+            path: ON_TRIAL,
+            because: &[
+                "A version on trial (decision 0067): a unit that stops the machine when it",
+                "fails starts it again instead, a try counted off, until systemd-boot starts",
+                "the version before -- the machine stops where that one fails.",
+            ],
+            success_restarts: false,
+            failure_restarts: true,
+            runs_at_most: None,
+        },
+    )?;
+    systemd::carried(
+        build.image,
+        &Carried {
+            path: RESCUED_ON_TRIAL,
+            because: &[
+                "A version on trial (decision 0067) in emergency or rescue mode starts the",
+                "machine again, a try counted off, rather than wait for a person.",
+            ],
+            success_restarts: true,
+            failure_restarts: true,
+            runs_at_most: Some(TRIAL_WINDOW),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SLOT_RULES.to_owned(),
+            contents: slot_rules(),
+            because: "updates: the slots linked by where they lie (decision 0067)".to_owned(),
+        },
+    )
+}
+
+/// The udev rules that link the two slots' partitions of the disk the
+/// machine started from under [`SLOT_LINKS`] by where they lie -- the
+/// names the writer's instances are allowed by. A partition's own name
+/// says the same, but so does that of any disk of atomos plugged in beside
+/// it: `atomos-update slot-of` says which a device is, of the disk the
+/// verified root reads alone, and is asked of the partitions of a root's
+/// and a root verity's type alone.
+fn slot_rules() -> String {
+    use atomos_image::gpt::Kind;
+    let (root, verity) = (
+        Kind::Root.guid().written(),
+        Kind::RootVerity.guid().written(),
+    );
+    let links = SLOT_LINKS.trim_start_matches("/dev/");
+    format!(
+        "ACTION==\"remove\", GOTO=\"atomos_slots_end\"\n\
+         SUBSYSTEM!=\"block\", GOTO=\"atomos_slots_end\"\n\
+         ENV{{DEVTYPE}}==\"partition\", ENV{{ID_PART_ENTRY_TYPE}}==\"{root}|{verity}\", \
+         IMPORT{{program}}=\"{PROGRAM} slot-of %k\"\n\
+         ENV{{ATOMOS_SLOT}}==\"?*\", SYMLINK+=\"{links}/$env{{ATOMOS_SLOT}}\"\n\
+         LABEL=\"atomos_slots_end\"\n"
+    )
 }
 
 /// What the build tells `atomos-update` of the machine: its project and its

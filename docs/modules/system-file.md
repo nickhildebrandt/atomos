@@ -21,18 +21,35 @@ What it decides, for every file it writes:
   are replaced on the next build — so somebody finding the file on a running
   machine knows that editing it is pointless and what to edit instead.
 - **A newline at the end**, added when the contents lack one.
+- **No unit.** A path in a directory systemd reads units from
+  (`atomos_config::schema::UNIT_DIRECTORIES`: `/etc/systemd/system`, its
+  `.control` and `.attached` siblings, `/usr/lib`, `/lib` and
+  `/usr/local/lib`'s `systemd/system`, and the system-wide directories of a
+  person's manager) is refused by `install`, `install_value`, `link` and
+  `replace`, naming the path, the unit module and the reason given. A file
+  there is a unit or a unit's drop-in, and a link there enables or masks
+  one -- systemd loads what it points at as a unit -- which only the
+  [unit module](systemd-unit.md) renders:
+  it writes through `install_unit`, the same header and the same
+  conventions, and that function takes a `systemd::Builder`, a value whose
+  one field is private to the unit module, so no other code can call it. A
+  unit in an image is the unit module's typed record rendered, or it is not
+  written; the oracle that holds the built images to that is the unit
+  module's ([its tests](systemd-unit.md#tests)).
 
 ## Parameters
 
 None. Nothing in the configuration says "write this system file", and the schema
 has no field for it ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)).
 The face other modules see is three functions
-([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)):
+([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)),
+and a fourth the unit module alone can call:
 
 | Function | What it writes | For |
 | --- | --- | --- |
-| `install(rootfs, &SystemFile)` | The header, then the contents | Every configuration file |
-| `install_value(rootfs, &SystemFile)` | The contents and nothing else | A file whose whole content is one value. `/etc/hostname` is the machine's name; a header there is two comment lines that `hostname` and a shell script would read as part of the name |
+| `install(rootfs, &SystemFile)` | The header, then the contents | Every configuration file outside the unit directories |
+| `install_value(rootfs, &SystemFile)` | The contents and nothing else | A file whose whole content is one value. `/etc/hostname` is the machine's name; a header there is two comment lines that `hostname` and a shell script would read as part of the name. Refused in the unit directories as `install` refuses them |
+| `install_unit(rootfs, &SystemFile, Builder)` (crate-private) | The header, then the contents, wherever the path is | A unit or a unit's drop-in, rendered by the [unit module](systemd-unit.md), the one holder of a `Builder` |
 | `link(rootfs, &SystemLink)` | A symbolic link, its target stored exactly as written | A setting that is a link: `/etc/localtime`, `/etc/vconsole.conf`, `/etc/default/locale` |
 
 `SystemFile` has three fields: `path` (absolute, inside the image), `contents`,

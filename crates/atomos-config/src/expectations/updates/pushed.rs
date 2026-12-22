@@ -89,10 +89,13 @@ use crate::schema::update::{
 /// And the writer's, beside its slot's devices: the real-time clock's, to
 /// read, among them, which systemd allows every unit whose device policy is
 /// closed and which it gives `ProtectClock=` -- the clock is its to read
-/// and no other's to set.
+/// and no other's to set. No socket of any family to open
+/// (`RestrictAddressFamilies=none`, said by `systemctl show --all` as an
+/// empty list, as the hardware's is): the connection it serves is handed
+/// in, and a socket of root's could reach systemd's private one (§12b).
 const WRITER_CONFINED: &[&str] = &[
     "PrivateNetwork=yes",
-    "RestrictAddressFamilies=AF_UNIX",
+    "RestrictAddressFamilies=",
     "DevicePolicy=closed",
     // What `ProtectClock=yes` allows by itself: reading the real-time
     // clock, never setting it.

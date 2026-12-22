@@ -71,9 +71,16 @@ dataset a configuration declares can have — mounted at `/var/log/journal`,
 `noexec` as well ([`journal`](journal.md)). And
 where the vault opens at boot, the first pool also holds the runtime vault:
 `<pool>/atomos-keyring`, mounted at `/var/lib/atomos-keyring/vault` for the
-keyring alone, `nodev`, `nosuid` and `noexec`, by a unit the build writes with
-the keyring's ([decision 0033](../decisions/0033-the-runtime-vault.md)). None
-of their mount points can be a configuration's.
+keyring alone, `nodev`, `nosuid` and `noexec`
+([decision 0033](../decisions/0033-the-runtime-vault.md)). This module writes
+its mount, as it writes every dataset's, through the
+[unit module](systemd-unit.md)'s `dataset`: the step that makes the pools
+carries the input `runtime vault` -- the pool, and `early` where the early
+key opens the dataset or `plain` -- makes `/var/lib/atomos-keyring` and the
+mount point root's alone (0700), and has the mount require and follow the
+pool's import and, where the input says `early`, `atomos-early-key.service`.
+The [keyring](keyring.md)'s unit wants the mount and starts after it, and
+requires nothing of it. None of their mount points can be a configuration's.
 
 **What the services keep** ([decision 0094](../decisions/0094-one-state-model.md)).
 The root is a verified image with a writable layer in memory over it, so what
@@ -437,7 +444,7 @@ opened the way the vault is.
   (`atomos_vault::EarlyKey`); where the TPM opens it, sealed by `systemd-creds`
   to the TPM under the same measurements as the vault's.
 - **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by
-  the build, confined as the keyring is — reads the property once the pool is
+  the [keyring](keyring.md) module, confined as the keyring is — reads the property once the pool is
   imported, opens it the way the vault opens (the passphrase asked once,
   asked again where it is wrong; the hypervisor's credential once), and gives
   the key to `atomos-early-key.service` alone, as the credential `key`
@@ -650,6 +657,7 @@ What was decided:
 | Every unit of root's the module writes — the creations, the imports, the key's — says `PrivatePIDs=yes`, and the image's audit holds them to it; one without it is what the audit refuses | `kill(-1)` from root reaches nothing |
 | `zed`'s drop-ins: its command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
+| The runtime vault, in the module's own tests (`src/storage.rs`): on a plain first pool its mount unit `What=<pool>/atomos-keyring` at `/var/lib/atomos-keyring/vault`, `nodev,nosuid,noexec`, requiring and after the import, enabled for `local-fs.target`, and both directories root's at 0700; on an encrypted one it requires and follows `atomos-early-key.service` as well; a value of the input without its pool refused, nothing written (`the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported`, `on_an_encrypted_pool_the_runtime_vault_waits_for_the_early_key_too`) | Q-128, Q-399: the keyring's place is there, root's, before it opens the vault |
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
 | A step the planner does not make — no pool, a pool said without its disks and layout, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds | Q-114: on any target, with nothing installed |

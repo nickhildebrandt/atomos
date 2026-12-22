@@ -57,7 +57,7 @@ use mounts::Mount;
 use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
-pub use files::{FileCopy, parse_mode};
+pub use files::{FileCopy, UNIT_DIRECTORIES, parse_mode};
 pub use packages::is_package_name;
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use system::Sleep;

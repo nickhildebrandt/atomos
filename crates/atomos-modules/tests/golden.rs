@@ -97,6 +97,69 @@ fn updates_writes_its_goldens() {
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
+#[test]
+fn keyring_writes_its_goldens() {
+    // A vault a person opens at the console, on a machine whose first pool
+    // is encrypted: the keyring, the early key's unit before the local
+    // filesystems, and the serial line's password agent (Q-115, Q-399).
+    let pooled = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+                  mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+                  path: /srv\n";
+    built(pooled).golden("keyring", "keyring/asked-on-an-encrypted-pool");
+    // The same machine whose hypervisor hands the passphrase in: no agent,
+    // the credential imported, a span for the derivation (decision 0031).
+    let mut handed = common::alone(pooled);
+    if let Some(vault) = handed.vault.as_mut() {
+        vault.value.unlock.value = atomos_config::schema::vault::Unlock::Hypervisor;
+    }
+    built_assembled(handed).golden("keyring", "keyring/handed-in-by-the-hypervisor");
+}
+
+/// Requirement: archreview-r3 -- every unit in a built image is the unit
+/// builder's, told by its own record rather than by the steps' record or a
+/// header, which any writer can give a file. Technique: error guessing -- a
+/// unit written beside the builder with its header and noted as a step's
+/// write, as a module writing the tree directly would leave it. Oracle: the
+/// builder's record ([`atomos_modules::systemd::placed_by_the_builder`]).
+#[test]
+#[should_panic(expected = "units in the image the unit builder did not place")]
+fn a_unit_written_beside_the_builder_fails_the_units_oracle_header_and_all() {
+    let mut virtual_machine = built("target: vm\n");
+    let path = "/etc/systemd/system/beside-the-builder.service";
+    virtual_machine
+        .image
+        .write(
+            path,
+            b"# Written by atomos: a unit no builder rendered.\n[Service]\nExecStart=/bin/true\n",
+            0o644,
+        )
+        .expect("written");
+    if let Some(last) = virtual_machine.report.wrote.last_mut() {
+        last.insert(path.trim_start_matches('/').to_owned());
+    }
+    virtual_machine.units_are_the_builders();
+}
+
+/// Requirement: archreview-r3 -- as above, for a link: systemd loads a link
+/// in a unit directory as the unit it points at, so a file kept elsewhere
+/// and linked into a target's `.wants` is a unit. Technique: error guessing
+/// -- such a link, noted as a step's write. Oracle: systemd.unit(5)'s load
+/// path and the builder's record.
+#[test]
+#[should_panic(expected = "units in the image the unit builder did not place")]
+fn a_link_into_a_unit_directory_beside_the_builder_fails_the_units_oracle() {
+    let mut virtual_machine = built("target: vm\n");
+    let link = "/etc/systemd/system/multi-user.target.wants/beside-the-builder.service";
+    virtual_machine
+        .image
+        .link(link, "/usr/lib/atomos/beside-the-builder.service")
+        .expect("linked");
+    if let Some(last) = virtual_machine.report.wrote.last_mut() {
+        last.insert(link.trim_start_matches('/').to_owned());
+    }
+    virtual_machine.units_are_the_builders();
+}
+
 /// A machine of a project that admits an administrator (decision 0098), on
 /// the network it provides, which the receiver answers on, its vault opened
 /// at boot to give the receiver its key, and the project's recovery key.
@@ -483,7 +546,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "it installs systemd's module of the name service switch",
     ),
     ("packages", "it installs what the configuration lists"),
-    ("keyring", "it installs the libraries atomos-keyring links"),
     (
         "zfs",
         "it installs the package it built, atomos-openzfs, and what it depends on",

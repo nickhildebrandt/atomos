@@ -1,0 +1,175 @@
+== /etc/systemd/system/atomos-ask-password-serial.service  file, 0644, 0:0
+# Written by atomos: the atomos-ask-password-serial service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ask for passwords on the serial line as well as the console
+ConditionKernelCommandLine=!console=ttyS0
+ConditionPathExists=/dev/ttyS0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0
+Restart=no
+# As root (§12b): this unit answers a question for a passphrase of a unit of root's, on the socket the question names.
+User=root
+Group=root
+X-AtomosMachinePIDs=it asks whether the process behind a question is still there, by the number the question gives
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/ttyS0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=atomos-keyring.service
+== /etc/systemd/system/atomos-early-unlock.service  file, 0644, 0:0
+# Written by atomos: the atomos-early-unlock service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's early key, which its vault needs first (Q-399)
+DefaultDependencies=no
+FailureAction=halt
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+Before=atomos-early-key.service
+
+[Service]
+Type=notify
+StandardError=journal+console
+ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
+ExecStart=/usr/lib/atomos/atomos-keyring early passphrase /run/atomos-early/sealed
+Restart=no
+TimeoutStartSec=infinity
+# As root (§12b): this unit opens the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
+User=root
+Group=root
+X-AtomosMachinePIDs=it reads which unit asks it for the early key from /proc/<pid>, the process the kernel names by its pidfd
+RuntimeDirectory=atomos-early
+RuntimeDirectoryMode=0700
+ReadWritePaths=/run/systemd/ask-password
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
+# Written by atomos: the atomos-keyring service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's vault and hold it
+FailureAction=halt
+Wants=var-lib-atomos\x2dkeyring-vault.mount
+After=var-lib-atomos\x2dkeyring-vault.mount
+Before=network-pre.target
+
+[Service]
+Type=notify
+StandardError=journal+console
+ExecStart=/usr/lib/atomos/atomos-keyring passphrase /var/lib/atomos-keyring/vault
+Restart=no
+TimeoutStartSec=infinity
+# As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
+User=root
+Group=root
+X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+RuntimeDirectory=atomos-keyring
+RuntimeDirectoryMode=0700
+ReadWritePaths=/run/systemd/ask-password -/var/lib/atomos-keyring/vault
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.service  link to ../atomos-ask-password-serial.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0

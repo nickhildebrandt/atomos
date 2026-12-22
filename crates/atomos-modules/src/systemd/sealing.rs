@@ -13,7 +13,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use super::{DIRECTORY, ID};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// What systemd opens at run time to reach a TPM, which Debian's systemd
 /// only suggests and so leaves out (`dlopen`, never linked): ESAPI, the
@@ -64,7 +64,7 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
             ),
         });
     }
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{PCR_BARRIER}.d/10-atomos.conf"),

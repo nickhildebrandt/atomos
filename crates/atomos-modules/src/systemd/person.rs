@@ -33,7 +33,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// Where the administrator's units of every person's service manager are.
 pub const DIRECTORY: &str = "/etc/systemd/user";
@@ -241,7 +241,7 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 /// Where the file or the link cannot be written in the image.
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{file}"),
@@ -250,11 +250,9 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
         },
     )?;
     if let Some(target) = unit.started_with() {
-        rootfs
-            .link(&link(target, unit), &format!("../{file}"))
-            .map_err(|source| {
-                Error::tree(super::ID, format!("starting {file} with {target}"), source)
-            })?;
+        super::link_unit(rootfs, &link(target, unit), &format!("../{file}")).map_err(|source| {
+            Error::tree(super::ID, format!("starting {file} with {target}"), source)
+        })?;
     }
     Ok(())
 }

@@ -51,6 +51,10 @@ pub const CARRIED: &str = "/usr/lib/atomos/vault";
 /// Where the image carries the keyring that opens the vault and holds it.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-keyring";
 
+/// The keyring's unit, which runs [`PROGRAM`] (Q-115): what a unit that
+/// asks it for a secret is ordered after.
+pub const KEYRING_UNIT: &str = "atomos-keyring.service";
+
 /// Where systemd asks the keyring for a unit's credential: what a unit's
 /// `LoadCredential=` names (Q-128, decision 0033).
 pub const GIVE: &str = "/run/atomos-keyring/give";

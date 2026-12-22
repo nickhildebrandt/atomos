@@ -1509,6 +1509,25 @@ mod tests {
         assert_eq!(kept(&taken), []);
         assert!(taken.packages.contains(&"debconf".to_owned()));
         assert!(image.entries().contains_key("usr/sbin/make-ssl-cert"));
+        // A unit runs a compiled program, no script: what reads like a line
+        // that sources a file in its bytes is no line a shell reads, and
+        // keeps nothing (execve(2): only "#!" names an interpreter).
+        let mut image = with_ssl_cert();
+        image
+            .write(
+                "/usr/sbin/make-ssl-cert",
+                b"\x7fELF\x02\x01\x01\n. /usr/share/debconf/confmodule\n",
+                0o755,
+            )
+            .expect("written");
+        unit(
+            &mut image,
+            "/etc/systemd/system/site-certificate.service",
+            "ExecStart=/usr/sbin/make-ssl-cert generate-default-snakeoil\n",
+        );
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(kept(&taken), []);
+        assert!(taken.packages.contains(&"debconf".to_owned()));
     }
 
     #[test]

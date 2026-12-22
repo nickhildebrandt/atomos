@@ -951,7 +951,11 @@ inherited from the workspace, each by the crate it is:
   `atomos install --beside` writes another system's ESP with it. The lower
   crate holds what both need, as `atomos-pools` reads a partition table by
   PID 1's reader; `atomos-init` never depends on the image crate but in its
-  tests.
+  tests. `atomos-modules` reads the commands the updater's units keep the
+  minimum version and the ledger's anchor in the TPM with, and the partition
+  types its udev rules link the slots by (decisions 0078, 0097) -- pure
+  functions and data -- so that the units the `updates` module writes and
+  the program they run are one description.
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
   table udev's `slot-of` reads the boot disk's with, the slots' names, and
   the reader of a UKI's command line, pure functions with no process and no
@@ -968,7 +972,9 @@ inherited from the workspace, each by the crate it is:
   the target or beside it, counts and decides by one function, and the
   command line signs what they check: `atomos-update` executes it on the
   machine, `atomos-config` reads a project's limits into it, `atomos-cli`
-  signs its approvals (decision 0097).
+  signs its approvals (decision 0097). `atomos-modules` reads where its
+  clock is kept and the commands that read it, which the updater's units
+  run -- one format between the units and the program.
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
@@ -1243,7 +1249,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-update`), the installer and the pools tell by it what carries a
   disk (`atomos-cli`, `atomos-pools`), the test daemon reads a machine with
   it to hold the updater's record to what the machine shows
-  (`atomos-testd`), and the updater carries none of the configuration's
+  (`atomos-testd`), the `updates` module of `atomos-modules` names where the
+  updater's units record the hardware, which the writer holds a version to,
+  and the updater carries none of the configuration's
   dependencies for it (§5d rule 28).
 - `atomos-removal` depends on nothing of this project. The command line
   takes a kept version and a test's run away whole by it, and `cargo
@@ -5800,12 +5808,18 @@ must own what it leaves runs as a service account of its own, made through
 the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
-module, each argued there and said in the unit it writes: today two, what
-makes a pool or a dataset, and what makes the journal's sealing key, which
-journald reads and nobody else may (Q-439). Root adds
-ownership and nothing else; its powers stay the capabilities it is granted,
-under the whole baseline, and it opens no socket of any family
-(`RestrictAddressFamilies=none`). systemd and D-Bus take any process of
+module, each argued there and said in the unit it writes: what makes a
+pool or a dataset, what makes the journal's sealing key, which journald
+reads and nobody else may (Q-439), what keeps the SSH host key sealed to
+the TPM, the keyring and its early half, which hold the vault's keys
+(Q-115, Q-399), systemd's password agent on the serial line, and the
+updater's units, whose slots, ESP, TPM and firmware variables are root's.
+Root adds ownership and nothing else; its powers stay the capabilities it
+is granted, under the whole baseline, and it opens no socket of any family
+(`RestrictAddressFamilies=none`) but where its case answers or asks over a
+local one and says why -- the keyring, its early half and the password
+agent, `AF_UNIX` alone, never the network. systemd and
+D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
 that unit's credentials up. **Root signals nobody**: each process of a unit
@@ -5814,19 +5828,32 @@ since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
 end, as the first of a PID namespace is given no signal it has no handler
 for. A unit of root's that needs the machine's process numbers says why
-(`X-AtomosMachinePIDs=`): the keyring, which finds who asks it in
-`/proc/<pid>`, and the serial line's password agent.
+(`X-AtomosMachinePIDs=`) in place of the namespace, and is the one kind of
+root that keeps running: the keyring and its early half, which find who
+asks them in `/proc/<pid>`, and the serial line's password agent -- each a
+case of the unit module's that writes the declaration itself (the rule of
+2026-12-14, roadmap M19.5).
 
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with a socket of any family; a user of the moment that
+named user; root with the network or netlink, or with a local socket its
+case gives no reason for; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or
-`split`, or `zfs create`, `clone` or `receive`. Units it never writes — the
-engine's own, the packages', and every drop-in over either — are asked by
+`split`, or `zfs create`, `clone` or `receive`. It is the one writer of a
+unit: the system-file module refuses every path in a directory systemd
+reads units from, and writes there only for a value the unit module alone
+can make, so that no module and not the engine holds unit text of its own
+(links there as well); every golden case's image is held, unit by unit and
+link by link, to a record only the unit module adds to. The module kit's
+own tree writers are not closed to those directories at compile time: a
+unit written through them is caught by that oracle, in the golden cases
+alone. Units it never writes — the packages', the units
+the engine adds to an image built for a test, and every drop-in over
+either — are asked by
 the build's audit of the finished image, which reads each service unit as
 systemd loads it, with every drop-in in order, and refuses: a unit with
 `DynamicUser=yes` that may write a path beside its own state, cache, log and
@@ -5840,7 +5867,8 @@ nothing of why; and a unit written for the machine that keeps the baseline
 without saying so (`X-AtomosWholeProc=`), which the unit module writes
 beside a granted exception of §15 that lifts `ProcSubset=` and nowhere else
 (decision 0099). The unit module writes `PrivatePIDs=yes` for every case of
-root and refuses root of a kind that keeps running; the claim
+root that does not declare the machine's process numbers, and refuses root
+of a kind that keeps running but for those that do; the claim
 `hardening:root_in_its_own_pids` asks systemd the same on the running
 machine. A
 configuration may not declare an account under a name atomos makes for

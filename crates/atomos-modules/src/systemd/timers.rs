@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What starts a service of atomos's own beside a target: a timer now and
+//! then, and a path unit at a request.
+
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::module::Error;
+use atomos_modulekit::rootfs::Rootfs;
+
+use super::{DIRECTORY, ID, doing};
+use crate::systemfile::SystemFile;
+
+/// A timer that starts a service of atomos's own now and then: a `.timer`
+/// unit beside the service's, enabled for `timers.target`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timer<'a> {
+    /// The service it starts, without `.service`; the timer has its name.
+    pub service: &'a str,
+    /// What it is for, one line.
+    pub description: &'a str,
+    /// When, as `OnCalendar=` says it: `monthly`, `daily`.
+    pub calendar: &'a str,
+    /// How far each start is put off at random, as systemd says a time span:
+    /// so that a fleet started at once does not do it at once.
+    pub spread: &'a str,
+}
+
+/// Write a timer for a service, and enable it for `timers.target`.
+///
+/// Persistent, so that a start missed while the machine was off is made up
+/// as it boots -- where systemd's record of the last one outlives a boot,
+/// which on atomos it does not yet (Q-293); with no record, a timer waits
+/// for its date.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a part that is not one line, or nothing;
+/// [`Error::Tree`], naming the unit.
+pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
+    if let Some(part) = [
+        timer.service,
+        timer.description,
+        timer.calendar,
+        timer.spread,
+    ]
+    .into_iter()
+    .find(|part| part.trim().is_empty() || part.contains(char::is_control) || part.contains('%'))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the timer of {}: {part:?} is not one line a unit says as it is",
+                timer.service
+            ),
+        });
+    }
+    let name = format!("{}.timer", timer.service);
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 \n\
+                 [Timer]\n\
+                 OnCalendar={}\n\
+                 RandomizedDelaySec={}\n\
+                 Persistent=yes\n\
+                 Unit={}.service\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=timers.target\n",
+                timer.description, timer.calendar, timer.spread, timer.service
+            ),
+            because: format!("when {} runs", timer.service),
+        },
+    )?;
+    super::link_unit(
+        rootfs,
+        &format!("{DIRECTORY}/timers.target.wants/{name}"),
+        &format!("../{name}"),
+    )
+    .map_err(doing(format!("enabling {name}")))
+}
+
+/// A path unit: a service started for as long as a request of another's
+/// is there, which the service takes away before it reads anything.
+///
+/// Level-triggered (`PathExists=`), never edge-triggered (`PathChanged=`):
+/// systemd watches no path of a path unit while the unit it starts runs,
+/// and checks its paths again as that unit ends. A request made while the
+/// service runs is still there then, and the service is started again; a
+/// file written while it ran would be missed until the next write
+/// (systemd.path(5), stage 3 at d03b39fa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Watch<'a> {
+    /// The service it starts, without `.service`; the path unit has its name.
+    pub service: &'a str,
+    /// What it is for, one line.
+    pub description: &'a str,
+    /// The request, a file whose being there starts the service
+    /// (`PathExists=`): at once where it is there as the path unit starts,
+    /// once it is made, and again as the service ends where it was made
+    /// again. The service's first step removes it, or it is started again
+    /// and again until systemd's start limit fails it.
+    pub file: &'a str,
+}
+
+/// Write a path unit for a service, started by a request
+/// ([`Watch::file`]), and enable it for `paths.target`.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a part that is not one line, or nothing, or a
+/// file that is not an absolute path; [`Error::Tree`], naming the unit.
+pub fn watch(rootfs: &mut Rootfs, watch: &Watch<'_>) -> Result<(), Error> {
+    if let Some(part) = [watch.service, watch.description, watch.file]
+        .into_iter()
+        .find(|part| {
+            part.trim().is_empty() || part.contains(char::is_control) || part.contains('%')
+        })
+        .or_else(|| {
+            (!watch.file.starts_with('/') || watch.file.contains(' ')).then_some(watch.file)
+        })
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the path unit of {}: {part:?} is not one line a unit says as it is",
+                watch.service
+            ),
+        });
+    }
+    let name = format!("{}.path", watch.service);
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 \n\
+                 [Path]\n\
+                 PathExists={}\n\
+                 Unit={}.service\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=paths.target\n",
+                watch.description, watch.file, watch.service
+            ),
+            because: format!("what starts {}", watch.service),
+        },
+    )?;
+    super::link_unit(
+        rootfs,
+        &format!("{DIRECTORY}/paths.target.wants/{name}"),
+        &format!("../{name}"),
+    )
+    .map_err(doing(format!("enabling {name}")))
+}
+
+/// A timer that starts a service of atomos's own once, a span after the
+/// timer itself started -- with the machine's default target, after what it
+/// waits for -- rather than at a date: a deadline a boot has to meet.
+/// Ordered by its own dependencies alone, so that the whole boot is not
+/// ordered after what it waits for, and stopped as the machine stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Deadline<'a> {
+    /// The service it starts, without `.service`; the timer has its name.
+    pub service: &'a str,
+    /// What it is for, one line.
+    pub description: &'a str,
+    /// The units the span counts from, beside the system's start
+    /// (`After=`): the keyring, which opens the vault.
+    pub after: &'a [&'a str],
+    /// The span, as systemd says one: `15min` (`OnActiveSec=`), met within
+    /// a minute (`AccuracySec=1min`).
+    pub span: &'a str,
+}
+
+/// Write a [`Deadline`], and enable it for `multi-user.target`: the boot's
+/// target, not the timers', which a deadline counted from the keyring is
+/// not to wait for.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a part that is not one line, or nothing; a
+/// unit it waits for, or the service it starts, that is no unit's name; a
+/// span systemd does not read as it is written; [`Error::Tree`], naming the
+/// unit.
+pub fn deadline(rootfs: &mut Rootfs, deadline: &Deadline<'_>) -> Result<(), Error> {
+    if let Some(part) = [deadline.service, deadline.description, deadline.span]
+        .into_iter()
+        .chain(deadline.after.iter().copied())
+        .find(|part| {
+            part.trim().is_empty() || part.contains(char::is_control) || part.contains('%')
+        })
+        .or_else(|| {
+            deadline
+                .after
+                .iter()
+                .copied()
+                .find(|unit| !unit.contains('.') || unit.contains(' '))
+        })
+        .or_else(|| (!super::sayable::is_unit_name(deadline.service)).then_some(deadline.service))
+        .or_else(|| (!super::sayable::is_span(deadline.span)).then_some(deadline.span))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the deadline of {}: {part:?} is not one line a unit says as it is",
+                deadline.service
+            ),
+        });
+    }
+    let name = format!("{}.timer", deadline.service);
+    let after: String = deadline.after.iter().flat_map(|unit| [" ", unit]).collect();
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 DefaultDependencies=no\n\
+                 Requires=sysinit.target\n\
+                 After=sysinit.target{after}\n\
+                 Conflicts=shutdown.target\n\
+                 Before=shutdown.target\n\
+                 \n\
+                 [Timer]\n\
+                 OnActiveSec={}\n\
+                 AccuracySec=1min\n\
+                 Unit={}.service\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=multi-user.target\n",
+                deadline.description, deadline.span, deadline.service
+            ),
+            because: format!("by when {} runs", deadline.service),
+        },
+    )?;
+    super::link_unit(
+        rootfs,
+        &format!("{DIRECTORY}/multi-user.target.wants/{name}"),
+        &format!("../{name}"),
+    )
+    .map_err(doing(format!("enabling {name}")))
+}
+
+/// What [`deadline`] writes for `service`: its timer and the link that
+/// enables it.
+#[must_use]
+pub fn written_by_deadline(service: &str) -> [Place; 2] {
+    let name = format!("{service}.timer");
+    [
+        Place::path(format!("{DIRECTORY}/{name}")),
+        Place::path(format!("{DIRECTORY}/multi-user.target.wants/{name}")),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    //! A deadline, held to systemd.timer(5) and systemd.unit(5): the timer
+    //! that starts a service once, a span after the boot's own start, and
+    //! what of it is refused.
+
+    use atomos_modulekit::effects::Place;
+    use atomos_modulekit::rootfs::{Content, Rootfs};
+
+    use super::{Deadline, deadline, written_by_deadline};
+
+    /// The deadline of `atomos-thing`, counted from the keyring as well.
+    fn after_the_keyring() -> Deadline<'static> {
+        Deadline {
+            service: "atomos-thing",
+            description: "Do the thing by now",
+            after: &["atomos-keyring.service", "local-fs.target"],
+            span: "15min",
+        }
+    }
+
+    /// Requirement: a deadline a boot has to meet, counted from the start
+    /// of what it waits for and enabled for the boot's own target.
+    /// Technique: one representative, its whole text compared. Oracle:
+    /// systemd.timer(5) -- `OnActiveSec=` counts from the timer's own
+    /// activation, `AccuracySec=`, `Unit=` -- and systemd.special(7)'s
+    /// ordering of a unit without default dependencies: after
+    /// `sysinit.target`, before and in conflict with `shutdown.target`.
+    #[test]
+    fn a_deadline_starts_its_service_once_a_span_after_it_and_is_enabled_for_the_boot() {
+        let mut rootfs = Rootfs::new();
+        deadline(&mut rootfs, &after_the_keyring()).expect("written");
+        let text = String::from_utf8(
+            rootfs
+                .read("/etc/systemd/system/atomos-thing.timer")
+                .expect("the timer")
+                .to_vec(),
+        )
+        .expect("text");
+        assert!(
+            text.starts_with("# Written by atomos: by when atomos-thing runs.\n"),
+            "{text}"
+        );
+        assert_eq!(
+            text.splitn(3, '\n').nth(2),
+            Some(
+                "[Unit]\nDescription=Do the thing by now\nDefaultDependencies=no\n\
+                 Requires=sysinit.target\n\
+                 After=sysinit.target atomos-keyring.service local-fs.target\n\
+                 Conflicts=shutdown.target\nBefore=shutdown.target\n\n\
+                 [Timer]\nOnActiveSec=15min\nAccuracySec=1min\nUnit=atomos-thing.service\n\n\
+                 [Install]\nWantedBy=multi-user.target\n"
+            )
+        );
+        assert_eq!(
+            rootfs
+                .entry("/etc/systemd/system/multi-user.target.wants/atomos-thing.timer")
+                .map(|entry| entry.content.clone()),
+            Some(Content::Symlink("../atomos-thing.timer".to_owned()))
+        );
+        assert_eq!(
+            written_by_deadline("atomos-thing"),
+            [
+                Place::path("/etc/systemd/system/atomos-thing.timer"),
+                Place::path("/etc/systemd/system/multi-user.target.wants/atomos-thing.timer"),
+            ]
+        );
+        // Counted from the system's start alone.
+        let mut rootfs = Rootfs::new();
+        deadline(
+            &mut rootfs,
+            &Deadline {
+                after: &[],
+                ..after_the_keyring()
+            },
+        )
+        .expect("written");
+        let text = rootfs
+            .read("/etc/systemd/system/atomos-thing.timer")
+            .expect("the timer");
+        assert!(
+            String::from_utf8_lossy(text).contains("\nAfter=sysinit.target\n"),
+            "{}",
+            String::from_utf8_lossy(text)
+        );
+    }
+
+    /// Requirement: a deadline says each part as it was given, or nothing
+    /// (section 12). Technique: equivalence partitioning of each part --
+    /// empty, blank, a control character, a specifier -- of a unit it waits
+    /// for: no type suffix, or a space -- of the service it starts: a space,
+    /// a slash, its type already on it -- and of the span: no span, nought.
+    /// Oracle: systemd.unit(5) -- a value is trimmed, `%` starts a
+    /// specifier, a line ends at a newline, a unit's name is of letters,
+    /// digits and `:-_.\\@` and carries its type after a dot; `After=` splits
+    /// at spaces -- and systemd.time(7) for a span.
+    #[test]
+    fn a_deadline_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
+        let base = after_the_keyring();
+        for (refused, named) in [
+            (
+                Deadline {
+                    service: "",
+                    ..base
+                },
+                "\"\"",
+            ),
+            (
+                Deadline {
+                    description: "  ",
+                    ..base
+                },
+                "\"  \"",
+            ),
+            (
+                Deadline {
+                    description: "a\nb",
+                    ..base
+                },
+                "\"a\\nb\"",
+            ),
+            (
+                Deadline {
+                    span: "15%min",
+                    ..base
+                },
+                "\"15%min\"",
+            ),
+            (
+                Deadline {
+                    after: &["a\tb.service"],
+                    ..base
+                },
+                "\"a\\tb.service\"",
+            ),
+            (
+                Deadline {
+                    after: &["keyring"],
+                    ..base
+                },
+                "\"keyring\"",
+            ),
+            (
+                Deadline {
+                    after: &["a.service b.service"],
+                    ..base
+                },
+                "\"a.service b.service\"",
+            ),
+            (
+                Deadline {
+                    service: "atomos thing",
+                    ..base
+                },
+                "\"atomos thing\"",
+            ),
+            (
+                Deadline {
+                    service: "../atomos-thing",
+                    ..base
+                },
+                "\"../atomos-thing\"",
+            ),
+            (
+                Deadline {
+                    service: "atomos-thing.service",
+                    ..base
+                },
+                "\"atomos-thing.service\"",
+            ),
+            (
+                Deadline {
+                    span: "soon",
+                    ..base
+                },
+                "\"soon\"",
+            ),
+            (
+                Deadline {
+                    span: "0min",
+                    ..base
+                },
+                "\"0min\"",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let said = deadline(&mut rootfs, &refused)
+                .expect_err("refused")
+                .to_string();
+            assert!(
+                said.contains("the deadline of ") && said.contains(named),
+                "{named}: {said}"
+            );
+            assert!(rootfs.changes().is_empty(), "{said}");
+        }
+    }
+}

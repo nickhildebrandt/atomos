@@ -355,3 +355,32 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
         assert!(said.contains(line), "{line:?}; it read:\n{said}");
     }
 }
+
+/// Requirement: Q-120 -- NetworkManager asks the keyring for a network's
+/// secrets, so it starts once the keyring holds the vault open; the keyring
+/// names no network unit of its own (decision 0031). Technique: equivalence
+/// partitioning -- a machine whose vault opens at boot, built through every
+/// module. Oracle: systemd.unit(5) -- a drop-in's `After=` orders the unit
+/// after the one it names and pulls nothing in, so a NetworkManager on a
+/// machine without a vault is not held back by a unit that is not there.
+#[test]
+fn networkmanager_starts_after_the_keyring_it_asks_for_secrets() {
+    let sandbox = Recording::default();
+    let image = common::build_on(PROJECT, MACHINE, &sandbox);
+    let drop_in = String::from_utf8(
+        image
+            .read("/etc/systemd/system/NetworkManager.service.d/20-atomos-keyring.conf")
+            .expect("NetworkManager is ordered after the keyring")
+            .to_vec(),
+    )
+    .expect("a text file");
+    let directives: Vec<&str> = drop_in
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        directives,
+        ["[Unit]", "After=atomos-keyring.service"],
+        "{drop_in}"
+    );
+}

@@ -97,6 +97,7 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
         ("/run/a thing", 0o666, "is not a path under /run"),
         ("/run/100%", 0o666, "is not a path under /run"),
         ("/run/a\\b", 0o666, "is not a path under /run"),
+        ("/run/../etc/thing", 0o666, "is not a path under /run"),
         ("/run/thing", 0o1777, "1777 is not a socket's mode"),
     ] {
         let refused = systemd::install(&mut Rootfs::new(), &listening_at(path, mode))

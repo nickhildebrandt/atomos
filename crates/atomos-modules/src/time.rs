@@ -247,9 +247,12 @@ impl Module for Time {
         // The clock of the machine that runs a network this one is on, asked
         // first, where it serves NTS (Q-243).
         let routers = atomos_config::schema::time::routers(config);
-        let step = apt::installing(
-            Step::new(ID, summary, crate::limits::INSTALLS),
-            [PACKAGE, AUTHORITIES],
+        let step = systemd::Failed::carried(
+            apt::installing(
+                Step::new(ID, summary, crate::limits::INSTALLS),
+                [PACKAGE, AUTHORITIES],
+            ),
+            config,
         )
         .with("served", served.join(" "))
         .with("servers", servers.join(" "))
@@ -281,7 +284,7 @@ impl Module for Time {
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         // The clock every certificate, signature and update is judged by
         // (Q-383).
-        systemd::boot_critical(build.image, UNIT)?;
+        systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)?;
         let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
         let hardened = if guest {
             &HARDENED_AS_A_GUEST

@@ -291,6 +291,30 @@ pub(crate) struct HardeningPlace {
     pub(crate) instead: Option<&'static str>,
 }
 
+/// Every directory systemd reads units from, in an image: the ones its own
+/// search path names, those that outrank `/etc/systemd/system` included --
+/// `system.control` is read before it, and `system.attached` holds portable
+/// services -- and the system-wide ones of a person's manager, those under
+/// `share` included, which it reads through `$XDG_DATA_DIRS`.
+///
+/// What a person's files may not reach into, and what the build's system-file
+/// writer refuses to everything but the unit builder: a unit in an image is
+/// the builder's typed record, rendered.
+pub const UNIT_DIRECTORIES: &[&str] = &[
+    "/etc/systemd/system",
+    "/etc/systemd/system.control",
+    "/etc/systemd/system.attached",
+    "/usr/local/lib/systemd/system",
+    "/usr/lib/systemd/system",
+    "/lib/systemd/system",
+    "/etc/systemd/user",
+    "/etc/xdg/systemd/user",
+    "/usr/local/lib/systemd/user",
+    "/usr/lib/systemd/user",
+    "/usr/local/share/systemd/user",
+    "/usr/share/systemd/user",
+];
+
 /// The directories, as a path is under them.
 const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
     (
@@ -331,21 +355,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
-        // Every directory systemd's own search path names, the ones that
-        // outrank `/etc/systemd/system` included: `system.control` is read
-        // before it, and `system.attached` holds portable services.
-        &[
-            "/etc/systemd/system",
-            "/etc/systemd/system.control",
-            "/etc/systemd/system.attached",
-            "/usr/local/lib/systemd/system",
-            "/usr/lib/systemd/system",
-            "/lib/systemd/system",
-            "/etc/systemd/user",
-            "/etc/xdg/systemd/user",
-            "/usr/local/lib/systemd/user",
-            "/usr/lib/systemd/user",
-        ],
+        UNIT_DIRECTORIES,
         HardeningPlace {
             place: "a directory systemd reads units from",
             read_by: "systemd starts what it finds there, so a unit is a service without the \

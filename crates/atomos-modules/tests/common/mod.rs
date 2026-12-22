@@ -649,9 +649,80 @@ impl Built {
     /// a difference is a failure, unless `ATOMOS_BLESS=1` says the new is the
     /// right one -- and then it is written, for a person to review as a diff.
     pub(crate) fn golden(&self, module: &str, case: &str) {
+        self.units_are_the_builders();
         let written = self.written_by(module);
         assert!(!written.is_empty(), "{module} wrote nothing for {case}");
         golden_text(module, case, &written);
+    }
+
+    /// The units the build put in the image, unit by unit, against the ones
+    /// the unit builder placed (archreview-r3): every file and every link the
+    /// build left in a directory systemd reads units from that the stand-in
+    /// image did not hold -- a link there is loaded as the unit it points at
+    /// -- is one the unit builder's own record holds, byte for byte
+    /// ([`atomos_modules::systemd::placed_by_the_builder`]), which no other
+    /// code adds to: not the steps' record of what they wrote, nor a header,
+    /// which any writer can put on a file. And every one a step wrote is in
+    /// the image, each file with the builder's header.
+    pub(crate) fn units_are_the_builders(&self) {
+        let in_units = |path: &str| {
+            atomos_config::schema::UNIT_DIRECTORIES
+                .iter()
+                .any(|directory| {
+                    path.strip_prefix(directory.trim_start_matches('/'))
+                        .is_some_and(|rest| rest.starts_with('/'))
+                })
+        };
+        let placed =
+            |entry: &Entry| matches!(entry.content, Content::File(_) | Content::Symlink(_));
+        let seeded = image();
+        let in_image: std::collections::BTreeSet<&str> = self
+            .image
+            .entries()
+            .iter()
+            .filter(|(path, entry)| {
+                in_units(path) && placed(entry) && seeded.entries().get(*path) != Some(*entry)
+            })
+            .map(|(path, _)| path.as_str())
+            .collect();
+        let not_the_builder_s: Vec<&str> = in_image
+            .iter()
+            .copied()
+            .filter(|path| {
+                !self.image.entries().get(*path).is_some_and(|entry| {
+                    atomos_modules::systemd::placed_by_the_builder(path, entry)
+                })
+            })
+            .collect();
+        assert!(
+            not_the_builder_s.is_empty(),
+            "units in the image the unit builder did not place: {not_the_builder_s:?}"
+        );
+        let written: std::collections::BTreeSet<&str> = self
+            .report
+            .wrote
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .filter(|path| in_units(path) && self.image.entries().get(*path).is_some_and(placed))
+            .collect();
+        assert_eq!(
+            in_image, written,
+            "the units in the image are not the ones the steps wrote"
+        );
+        for path in written {
+            if !matches!(
+                self.image.entries().get(path).map(|entry| &entry.content),
+                Some(Content::File(_))
+            ) {
+                continue;
+            }
+            let text = files::text(&self.image, &format!("/{path}"));
+            assert!(
+                text.starts_with("# Written by atomos: "),
+                "/{path} does not carry the unit builder's header:\n{text}"
+            );
+        }
     }
 }
 

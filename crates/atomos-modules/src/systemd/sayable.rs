@@ -11,6 +11,31 @@ use super::{
     families, unloadable,
 };
 
+/// A word of any command of a service's that holds a NUL byte, said, if
+/// any: where a program's argument ends, so that the unit would run another
+/// command than the one described.
+fn a_nul_in_its_commands(service: &Service) -> Option<String> {
+    service
+        .start_before
+        .iter()
+        .chain([&service.start])
+        .chain(&service.start_after)
+        .chain(&service.stop_after)
+        .chain([&service.reload])
+        .chain(
+            service
+                .commands
+                .iter()
+                .chain(&service.run_if)
+                .map(|command| &command.argv),
+        )
+        .flatten()
+        .find(|word| word.contains('\0'))
+        .map(|word| {
+            format!("the command word {word:?} holds a NUL byte, where a program's argument ends")
+        })
+}
+
 /// What in a service a unit file cannot say so that systemd reads it back as
 /// it was given, if anything.
 ///
@@ -24,20 +49,14 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_listening(service) {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_user(service) {
+    if let Some(problem) = unsayable_user(service).or_else(|| unsayable_commands(service)) {
         return Some(problem);
     }
-    let commands = service
-        .start_before
-        .iter()
-        .chain([&service.start])
-        .chain(&service.start_after)
-        .chain(&service.stop_after)
-        .chain([&service.reload]);
-    if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
-        return Some(format!(
-            "the command word {word:?} holds a NUL byte, where a program's argument ends"
-        ));
+    if let Some(problem) = unsayable_run(service) {
+        return Some(problem);
+    }
+    if let Some(problem) = a_nul_in_its_commands(service) {
+        return Some(problem);
     }
     for (name, value) in &service.environment {
         let mut characters = name.chars();
@@ -111,12 +130,147 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     )
 }
 
-/// What in a service's socket ([`Service::listening`]) a socket unit
-/// cannot say as it was given, if anything: a path outside `/run` or one a
-/// unit file would read otherwise, a mode no socket has.
+/// What in a service's commands beyond its program a unit cannot say, if
+/// anything: steps beside a program, or of a unit whose start is not its
+/// run; a command run outside the sandbox by anybody but root, whom `+`
+/// runs it as whatever the unit's user; and a command not named by its
+/// path.
+fn unsayable_commands(service: &Service) -> Option<String> {
+    let oneshot = matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held);
+    if !service.commands.is_empty() && (!service.start.is_empty() || !oneshot) {
+        return Some(
+            "it runs steps beside its program, or steps where its start is not its run: a \
+             oneshot runs its steps, and nothing else runs one"
+                .to_owned(),
+        );
+    }
+    let commands = || service.commands.iter().chain(&service.run_if);
+    if !matches!(service.user, User::Root(_)) && commands().any(|command| command.outside.is_some())
+    {
+        return Some(
+            "it runs a command outside the sandbox, which systemd runs as root whatever the \
+             unit's user: only a unit of root's does (§12b)"
+                .to_owned(),
+        );
+    }
+    if let Some(command) = commands().find(|command| {
+        command
+            .argv
+            .first()
+            .is_none_or(|program| !program.starts_with('/'))
+    }) {
+        return Some(format!(
+            "{:?} does not name its program by its path",
+            command.argv
+        ));
+    }
+    if service.start_patience.is_some() && oneshot {
+        return Some(
+            "its start is its run, which its time limit bounds: a patience of its start is \
+             for a unit whose start is not its run"
+                .to_owned(),
+        );
+    }
+    if let Some(super::Patience::Span(span)) = service.start_patience
+        && !is_span(span)
+    {
+        return Some(format!(
+            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+        ));
+    }
+    if service.pids == super::Pids::Own && !matches!(service.user, User::Fixed(_)) {
+        return Some(
+            "a PID namespace of its own is a service account's to ask for: a user of the \
+             moment shares its uid with nobody, and root's is its case's (§12b)"
+                .to_owned(),
+        );
+    }
+    if service.refused_status == Some(0) {
+        return Some("status 0 is a success already, and no refusal".to_owned());
+    }
+    service
+        .then_starts
+        .as_ref()
+        .filter(|template| {
+            template.is_empty()
+                || !template
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        })
+        .map(|template| format!("{template:?} is not a template's name"))
+}
+
+/// What of the `/run`, the boot's identifier and the directories a service
+/// sees a unit cannot say, if anything.
+fn unsayable_run(service: &Service) -> Option<String> {
+    if let Some(path) = service.own_run.iter().flatten().find(|shown| {
+        !shown.path.starts_with("/run/")
+            || shown
+                .path
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || c == '%' || c == '\\')
+    }) {
+        return Some(format!(
+            "{:?} is not a path of /run a unit can show as it is",
+            path.path
+        ));
+    }
+    if let Some(name) = &service.boot_in {
+        let mut characters = name.chars();
+        if !characters
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Some(format!(
+                "the environment variable {name:?} is not a name systemd sets: letters, digits \
+                 and `_`, not starting with a digit"
+            ));
+        }
+    }
+    if service.directories.private_runtime
+        && service.directories.group_access != super::GroupAccess::None
+    {
+        return Some(
+            "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
+        );
+    }
+    if let Some(name) = service
+        .imported_credentials
+        .iter()
+        .find(|name| name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/'))
+    {
+        return Some(format!("{name:?} is not a credential's name"));
+    }
+    None
+}
+
+/// What in a service's socket ([`Service::listening`], [`Service::accepting`])
+/// a socket unit cannot say as it was given, if anything: both at once, a
+/// service that accepts connections wanted by a target, a path outside
+/// `/run` or one a unit file would read otherwise, a mode no socket has, a
+/// limit no socket keeps.
 fn unsayable_listening(service: &Service) -> Option<String> {
+    if let Some(accepting) = &service.accepting {
+        if service.listening.is_some() {
+            return Some(
+                "it listens on one socket for itself and accepts connections on another: one \
+                 socket, one way"
+                    .to_owned(),
+            );
+        }
+        if !service.wanted_by.is_empty() {
+            return Some(
+                "it accepts connections, so it is a template started for each one by its \
+                 socket, and no target can want it"
+                    .to_owned(),
+            );
+        }
+        return accepting.unsayable();
+    }
     let listening = service.listening.as_ref()?;
     if !listening.path.starts_with("/run/")
+        || listening.path.split('/').any(|part| part == "..")
         || listening
             .path
             .chars()
@@ -216,20 +370,29 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // systemd takes any process of root's that reaches its private
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
-        // of any family is a way there.
-        User::Root(_) if families(service) != Network::None.families() => {
+        // of any family is a way there -- taken by the cases that answer or
+        // ask over a local one, and only those.
+        User::Root(case)
+            if families(service) != Network::None.families()
+                && !(case.local_sockets() && families(service) == Network::Unix.families()) =>
+        {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
-                 reaches no network, or the service runs as an account of its own (§12b)",
+                 reaches no network, and a local socket only where its case says why, or the \
+                 service runs as an account of its own (§12b)",
                 families(service)
             ));
         }
         // The first process of a PID namespace is given no signal it has no
         // handler for (pid_namespaces(7)): a program that keeps running and
         // handles none would be stopped only by `SIGKILL`, once systemd's
-        // patience ran out.
-        User::Root(_) if !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) => {
+        // patience ran out. A case among the machine's processes is no first
+        // of one.
+        User::Root(case)
+            if case.shares_processes().is_none()
+                && !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) =>
+        {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \
@@ -335,7 +498,14 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
         .chain([&service.start])
         .chain(&service.start_after)
         .chain(&service.stop_after)
-        .chain([&service.reload]);
+        .chain([&service.reload])
+        .chain(
+            service
+                .commands
+                .iter()
+                .chain(&service.run_if)
+                .map(|command| &command.argv),
+        );
     for command in commands {
         // A script this step wrote is read back as its own work, which is
         // no read of what it was given.
@@ -403,12 +573,28 @@ const SYSTEMD_FILES: u32 = 1024;
 
 /// Whether `time` is a span systemd reads as it is written: a number, not
 /// nought, and one unit of time.
-fn is_span(time: &str) -> bool {
+pub(super) fn is_span(time: &str) -> bool {
     let digits = time.bytes().take_while(u8::is_ascii_digit).count();
     let (number, unit) = time.split_at(digits);
     !number.is_empty()
         && number.bytes().any(|digit| digit != b'0')
         && matches!(unit, "s" | "min" | "h" | "d")
+}
+
+/// Whether `name` is a unit's name without its suffix as systemd takes
+/// one: letters, digits and `:-_.\\@`, and no suffix of a unit's kind
+/// already on it.
+pub(super) fn is_unit_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() < 240
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b":-_.\\@".contains(&b))
+        && ![
+            ".service", ".timer", ".socket", ".target", ".mount", ".path",
+        ]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
 }
 
 /// The first of a service's conditions a unit cannot say as it was given,

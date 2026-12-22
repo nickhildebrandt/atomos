@@ -1058,6 +1058,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
             validate: true,
             protected: true,
         },
+        atomos_modules::systemd::Failed::Said,
     ) else {
         panic!("a resolver that could not be installed is not a resolver");
     };
@@ -1102,6 +1103,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
                 validate: true,
                 protected: true,
             },
+            atomos_modules::systemd::Failed::Said,
         ) else {
             panic!("a directory where {path} goes is not that file");
         };

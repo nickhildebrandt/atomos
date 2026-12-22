@@ -31,7 +31,8 @@ fn every_library_the_keyring_links_comes_with_a_vault() {
         "networks:\n  - network: external\n    pppoe:\n      username: isp\n      password: \
          vault:isp\nvault:\n  unlock: passphrase\n",
     ));
-    assert_eq!(steps, 1);
+    // The libraries' step, and the units' that run the keyring.
+    assert_eq!(steps, 2);
     for package in atomos_modules::keyring::LINKS {
         assert!(
             asked.contains(&(*package).to_owned()),

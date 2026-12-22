@@ -61,7 +61,12 @@ unit names and tells systemd it is ready only then:
   opened at boot.
 
 **The unit is written by hand, as `atomos-testd`'s is**: the keyring runs as
-root (Q-120), and the unit module offers no root service, on purpose (§12). It
+root (Q-120), and the unit module offers no root service, on purpose (§12).
+*Amended 2026-12-22 (roadmap M4.103):* the unit module offers root services
+of a closed list of argued cases since M19.5, and the keyring's units are
+the keyring module's, written by it as `Root::Vault`, `Root::EarlyKey` and
+`Root::PasswordAgent`, confined as described here and by the baseline
+besides. It
 is confined by what it is written with — no capability, `AF_UNIX` alone, the
 file system read-only but for the one directory a question goes in, no new
 privileges, a system call filter, no core dump — ordered before NetworkManager,

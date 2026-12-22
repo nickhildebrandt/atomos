@@ -197,7 +197,11 @@ pub enum Resolution {
 /// # Errors
 ///
 /// [`Error::Tree`] naming the file, or whatever the package step said.
-pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<(), Error> {
+pub fn own_the_interfaces(
+    build: &mut Build<'_>,
+    backend: &Backend,
+    failed: systemd::Failed,
+) -> Result<(), Error> {
     let Backend {
         resolution,
         dials,
@@ -211,10 +215,33 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
-    systemd::boot_critical(build.image, UNIT)?;
+    systemd::boot_critical(build.image, UNIT, failed)?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
     systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
+    // It asks the keyring for a network's secrets (Q-120): after the
+    // keyring, where the machine has one -- nothing, where it has none.
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: UNIT,
+            name: "20-atomos-keyring",
+            because: &["NetworkManager asks the keyring for a network's secrets (Q-120)."],
+            description: None,
+            requires: &[],
+            after: &[atomos_config::schema::vault::KEYRING_UNIT],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+        },
+    )?;
     systemfile::install(
         build.image,
         &SystemFile {

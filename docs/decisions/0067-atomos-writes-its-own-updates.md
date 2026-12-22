@@ -30,6 +30,18 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 > was written, and atomos Setup gives back the try its start was counted
 > as.
 
+> **Amended 2026-12-22** (roadmap M4.103, its review): **the writer opens
+> no socket.** Below, the writer has "Unix sockets alone" for the fetcher's
+> socket, which 0098 took away with the fetcher's units: a version is pushed,
+> and the writer is handed the connection systemd accepted. Every unit of
+> root's the updater has is written with no socket of any family
+> (`RestrictAddressFamilies=none`) -- a socket of root's could reach
+> systemd's private one, where root is taken for an administrator, and
+> what they ask systemd or chrony they ask by a command outside the
+> sandbox. A writer of a fetched version, when a Management Server's
+> machines have one (M9.2), needs the fetcher's socket, argued for that
+> unit.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

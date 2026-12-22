@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The serial line's password agent (Q-115) under the confinement the unit
+//! builder gives it: root's case `PasswordAgent`, no capability, the line its
+//! one device, local sockets alone -- asked a question on a booted machine
+//! and answering it from the serial line.
+
+use std::time::Duration;
+
+use atomos_testkit::qemu::workspace;
+
+use crate::{
+    Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
+    enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
+    machine, plain, reported, root_logs_in, said_times, signing_keys, started_from, tail,
+    vault_secret, with_ssh_forwarded,
+};
+
+/// The agent's unit, as the keyring module writes it.
+const AGENT: &str = "atomos-ask-password-serial.service";
+
+/// What the test asks through systemd's password agents, once the agent is
+/// the one left that answers.
+const QUESTION: &str = "the question of the serial line agent";
+
+/// What is typed on the serial line in answer.
+const ANSWER: &str = "typed-on-the-serial-line";
+
+/// Requirement: Q-115 and §12b -- where the kernel's console is not the
+/// first serial line, the keyring's passphrase is asked on that line as
+/// well, by systemd's agent in its unit of root's: no capability, the line
+/// its one device, local sockets alone, a read-only system. Technique:
+/// scenario -- the passphrase machine booted, its passphrase typed, then the
+/// agent alone asked a question through systemd's password protocol and
+/// answered on the line. A test image's console is the serial line, where
+/// the agent's condition (`!console=ttyS0`) keeps it stopped, so its
+/// condition is lifted by a drop-in of the test's and the console's own
+/// agents stopped: what is exercised is its confinement, which the unit
+/// builder writes. Oracle: systemd's password agent protocol
+/// (systemd-ask-password(1)): the asking process is given what was typed,
+/// and the agent's unit is still active, so neither its sandbox nor its
+/// device policy refused the line, the question's socket or the asker's
+/// process.
+#[test]
+fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
+    let at = workspace("built-serial-agent");
+    let configuration = kept_in_its_project(&at, |fixture| {
+        edited(&fixture, "unlock: hypervisor", "unlock: passphrase")
+    });
+    // Its pool is OpenZFS's, whose module loads signed alone.
+    signing_keys(&at.join("keys"));
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(&at, "passphrase_kept");
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), &at),
+            &at,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                ..described(&at)
+            },
+        )
+    });
+    // Typed once the console's agent reads, as the asking machine's is.
+    let asking = "Starting password query on /dev/ttyS0";
+    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
+    assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
+    std::thread::sleep(Duration::from_secs(1));
+    machine.type_line(&own);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
+        "the vault was not opened by its passphrase:\n{}",
+        tail(&said)
+    );
+    every_claim_it_makes_about_itself(&said, &[], 20);
+
+    let key = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &key);
+    // The console's agents and any login on the line stopped, so that the
+    // serial line's agent is the one left that reads it; its condition
+    // lifted, and it started.
+    let (started, why) = logged_in_as(
+        "root",
+        port,
+        &key,
+        &format!(
+            "systemctl stop systemd-ask-password-console.path \
+             systemd-ask-password-console.service systemd-ask-password-wall.path \
+             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+             mkdir -p /run/systemd/system/{AGENT}.d && \
+             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
+             >/run/systemd/system/{AGENT}.d/10-test.conf && \
+             systemctl daemon-reload && systemctl start {AGENT} && \
+             systemctl is-active {AGENT} && \
+             systemd-run --unit=atomos-test-question --description=atomos-test-question \
+             --property=Type=oneshot --no-block \
+             /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
+             >/run/atomos-test-answer'"
+        ),
+    );
+    assert!(started, "the agent was not started:\n{why}");
+    let said = said_times(&machine, QUESTION, 1, Timeout::Boot.duration());
+    assert!(
+        said.contains(QUESTION),
+        "the agent did not ask on the serial line:\n{}",
+        tail(&said)
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    machine.type_line(ANSWER);
+    let until = std::time::Instant::now() + Timeout::Boot.duration();
+    let answered = loop {
+        let (_, answer) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
+        if answer.trim() == ANSWER || std::time::Instant::now() > until {
+            break answer;
+        }
+        // Not faster: the machine takes thirty logins a minute.
+        std::thread::sleep(Duration::from_secs(3));
+    };
+    assert_eq!(
+        answered.trim(),
+        ANSWER,
+        "the asker was not given what was typed:\n{}",
+        tail(&plain(&machine.said()))
+    );
+    let (active, state) = logged_in_as("root", port, &key, &format!("systemctl is-active {AGENT}"));
+    assert!(active, "the agent did not stay active: {state}");
+}

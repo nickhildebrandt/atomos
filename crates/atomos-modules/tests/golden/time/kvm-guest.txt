@@ -67,6 +67,7 @@ RuntimeDirectory=atomos-ptp-kvm
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 NoNewPrivileges=yes

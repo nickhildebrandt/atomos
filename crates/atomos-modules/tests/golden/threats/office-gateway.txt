@@ -109,6 +109,7 @@ ReadWritePaths=-/run/atomos-feeds
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
 NoNewPrivileges=yes
@@ -172,6 +173,7 @@ TasksMax=4
 TimeoutStartSec=5min
 
 # Decided by atomos, not by the service (§12).
+IPAddressDeny=any
 RestrictAddressFamilies=AF_NETLINK
 CapabilityBoundingSet=CAP_NET_ADMIN
 AmbientCapabilities=CAP_NET_ADMIN

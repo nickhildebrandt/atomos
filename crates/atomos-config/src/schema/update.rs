@@ -179,13 +179,9 @@ pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";
 /// trial and its boot did not complete: a try of it counted off each time,
 /// until systemd-boot starts the version before -- no person needed.
 /// Started by its timer for a boot that hangs, and at once by a check of
-/// the boot's assessment that failed ([`CHECK_FALLS_BACK`]).
+/// the boot's assessment that failed (the unit module's checks'
+/// `OnFailure=`).
 pub const FALLBACK: &str = "atomos-update-fallback.service";
-
-/// The drop-in, under each check of the boot's assessment, that starts
-/// [`FALLBACK`] where the check fails for good (`OnFailure=`): a version on
-/// trial falls back at once (decision 0078).
-pub const CHECK_FALLS_BACK: &str = "20-atomos-check-falls-back.conf";
 
 /// The timer that starts [`FALLBACK`], once, a while after the vault is
 /// open -- a person typing its passphrase may take any time.
@@ -263,80 +259,13 @@ pub const FLOOR_READ_COUNT_REFUSED: &str = "/run/atomos-update-floor/failed";
 /// See [`FLOOR_READ_COUNT_REFUSED`].
 pub const FLOOR_READ_RECORD_REFUSED: &str = "/run/atomos-update-floor/proven-failed";
 
-/// How [`RAISE`] waits for the clock before it raises the minimum, on a
-/// machine where something can set it (`settable`,
-/// [`crate::schema::time::settable`]): chrony asked whether it set the
-/// clock from a source it selected -- which `authselectmode require` makes
-/// one that proved who it is (the `time` module) -- with a second at most
-/// left to correct, as the minimum's unit asks it
-/// (`atomos_image::floor::clock_commands`), up to thirty times, ten seconds
-/// apart. Where it did not within those five minutes, that is said and the
-/// pass skipped, tried again at the timer's next or the next start: a
-/// manifest's day, an administrator's key's and the day of the version the
-/// minimum is raised to are judged against the clock. Where nothing the
-/// machine reaches can set it, chrony is asked once, and where it did not
-/// set the clock, [`CLOCK_NEVER_SET`] is said and the pass skipped: five
-/// minutes would delay that verdict and never change it. Outside the
-/// sandbox (+), whose `ProtectClock=` refuses even reading the kernel's
-/// state of the clock; never in the writer's unit, whose empty `/run` --
-/// which systemd mounts for a `+` command as well -- holds no socket of
-/// chrony's, the one way chronyc reaches it (`cmdport 0`).
-#[must_use]
-pub fn clock_wait(settable: bool) -> String {
-    let (tries, why) = if settable {
-        (
-            30,
-            "the clock is not set by a source that proved who it is after five minutes, so no \
-             version is judged by its day before the next pass"
-                .to_owned(),
-        )
-    } else {
-        (
-            1,
-            format!(
-                "{CLOCK_NEVER_SET}, so no version is judged by its day and its minimum is not \
-                 raised"
-            ),
-        )
-    };
-    format!(
-        "+/bin/sh -c '/usr/bin/chronyc -n waitsync {tries} 1 0 10 >/dev/null || \
-         {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}'"
-    )
-}
-
 /// What [`RAISE`] says where nothing the machine reaches can set its clock
 /// -- no time server it has a way to, and no hypervisor's clock
 /// ([`crate::schema::time::settable`]) -- and chrony, asked once, did not:
-/// the words the claims of the minimum hold such a machine to. No
-/// apostrophe: the unit carries them inside a single-quoted `sh -c`.
+/// the words the claims of the minimum hold such a machine to, said by the
+/// `updates` module's condition of [`RAISE`].
 pub const CLOCK_NEVER_SET: &str = "nothing this machine reaches can set its clock -- no time \
                                    server it has a way to, and no clock of a hypervisor";
-
-/// The condition [`RAISE`] runs on: the version that runs marked good, as
-/// `systemd-bless-boot` says -- on this boot, `good`, or before it, `clean`
-/// -- outside the sandbox (+), as it reads the firmware's variables and the
-/// ESP; a dollar doubled, as systemd reads one it is not to expand. Where
-/// it cannot say -- the ESP not mounted, the variables unread -- the unit
-/// fails, said at an alert's priority, rather than skip as on trial: a
-/// minimum never raised and nobody told would be no minimum.
-/// `SYSTEMD_RELAX_ESP_CHECKS=1` spares it the probe of the ESP's block
-/// device, which the unit's `DevicePolicy=closed` denies a `+` command as
-/// well -- the device cgroup holds the whole unit; the ESP is the one
-/// mounted at `/efi`.
-pub const MARKED_GOOD: &str = "+/bin/sh -c 'status=$$(SYSTEMD_RELAX_ESP_CHECKS=1 \
-                               /usr/lib/systemd/systemd-bless-boot status) && \
-                               [ -n \"$$status\" ] || { echo \"<1>atomos-update: \
-                               systemd-bless-boot could not say whether the version that runs \
-                               is marked good, so the minimum is not raised\" >&2; exit 255; }; \
-                               case \"$$status\" in good|clean) ;; *) exit 1;; esac'";
-
-/// The condition [`FALLBACK`] runs on: the boot counted, not marked since,
-/// and a version's UKI on the ESP keeping a try (`atomos-update trial`),
-/// outside the sandbox (+), as it reads the firmware's variables. Where
-/// none keeps one, a start again would start what has no try left, for
-/// ever: the machine stays where it is, said at the highest priority.
-pub const STILL_ON_TRIAL: &str = "+/usr/lib/atomos/atomos-update trial";
 
 /// What a unit of atomos's that stops the machine when it fails is given on
 /// a boot systemd-boot counts, under `/run/systemd/system/<unit>.d/`: a
@@ -402,65 +331,8 @@ pub struct RecoveryKey {
 mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
-    use super::{MARKED_GOOD, PROGRAM, STILL_ON_TRIAL, push_socket, pushed_at, writer};
+    use super::{push_socket, pushed_at, writer};
     use crate::project::read;
-
-    #[test]
-    fn the_fallback_asks_atomos_update_whether_a_try_is_left() {
-        assert_eq!(STILL_ON_TRIAL, format!("+{PROGRAM} trial"));
-    }
-
-    /// How [`MARKED_GOOD`] ends where `systemd-bless-boot status` says
-    /// `said` and exits `exit`: its exit status, and what it said on
-    /// standard error. Run as systemd runs it -- its dollars single -- with
-    /// a stand-in for `systemd-bless-boot`.
-    fn marked_good(said: &str, exit: u8) -> (Option<i32>, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let bless = directory.path().join("systemd-bless-boot");
-        atomos_testkit::executable::write(
-            &bless,
-            format!("#!/bin/sh\n[ \"$1\" = status ] || exit 9\nprintf '{said}'\nexit {exit}\n"),
-            0o755,
-        );
-        let script = MARKED_GOOD
-            .strip_prefix("+/bin/sh -c '")
-            .and_then(|script| script.strip_suffix('\''))
-            .expect("a shell's command")
-            .replace("$$", "$")
-            .replace(
-                "/usr/lib/systemd/systemd-bless-boot",
-                &bless.display().to_string(),
-            );
-        let out = std::process::Command::new("/bin/sh")
-            .args(["-c", &script])
-            .output()
-            .expect("sh runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    }
-
-    #[test]
-    #[ignore = "an oracle: needs a shell, and the mechanism stage runs it"]
-    fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
-        // Marked good on this boot, or never on trial: raised.
-        assert_eq!(marked_good("good\\n", 0), (Some(0), String::new()));
-        assert_eq!(marked_good("clean\\n", 0), (Some(0), String::new()));
-        // On trial, or marked bad: skipped, as a condition skips.
-        assert_eq!(marked_good("indeterminate\\n", 0), (Some(1), String::new()));
-        assert_eq!(marked_good("bad\\n", 0), (Some(1), String::new()));
-        // It could not say -- the ESP not found -- or said nothing: the unit
-        // failed, an alert said.
-        for (said, exit) in [("", 1), ("", 0), ("good\\n", 1)] {
-            let (status, alert) = marked_good(said, exit);
-            assert_eq!(status, Some(255), "{said:?} {exit}");
-            assert!(
-                alert.starts_with("<1>atomos-update: systemd-bless-boot could not say"),
-                "{alert}"
-            );
-        }
-    }
 
     /// A project of one machine, its one administrator `nick` -- admitted
     /// by himself where `admitted` says -- and `more` after it.

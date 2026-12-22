@@ -377,33 +377,36 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
 /// on — an absent slot is a planner that changed, and an empty one is a machine
 /// with nothing open.
 fn closing() -> atomos_modulekit::step::Step {
-    atomos_modulekit::step::Step::new(
-        "firewall",
-        "close everything",
-        atomos_modulekit::limit::Limit::minutes(1),
-    )
-    .with("openings", "")
-    .with("named_limits", "")
-    .with("guards", "")
-    .with("sets", "")
-    .with("ceiling_sets", "")
-    .with("limits", "")
-    .with("ceilings", "")
-    .with("forwarding", "")
-    .with("translation", "")
-    .with("arrival", "")
-    .with("early", "")
-    .with("early_output", "")
-    .with("ways_out", "")
-    .with("fragments", "")
-    .with("screened", "")
-    .with("objects", "")
-    .with("reputation", "")
-    .with("floor", "")
-    .with("blocked", "")
-    .with("connections", "fixed")
-    .with("tracking", "")
-    .with("handshakes", "")
+    // As the planner carries it: what a check of the boot's that fails for
+    // good does.
+    atomos_modules::systemd::Failed::Said
+        .carry(atomos_modulekit::step::Step::new(
+            "firewall",
+            "close everything",
+            atomos_modulekit::limit::Limit::minutes(1),
+        ))
+        .with("openings", "")
+        .with("named_limits", "")
+        .with("guards", "")
+        .with("sets", "")
+        .with("ceiling_sets", "")
+        .with("limits", "")
+        .with("ceilings", "")
+        .with("forwarding", "")
+        .with("translation", "")
+        .with("arrival", "")
+        .with("early", "")
+        .with("early_output", "")
+        .with("ways_out", "")
+        .with("fragments", "")
+        .with("screened", "")
+        .with("objects", "")
+        .with("reputation", "")
+        .with("floor", "")
+        .with("blocked", "")
+        .with("connections", "fixed")
+        .with("tracking", "")
+        .with("handshakes", "")
 }
 
 #[test]

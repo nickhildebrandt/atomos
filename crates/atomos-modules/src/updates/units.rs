@@ -1,0 +1,2107 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The units of `atomos-update` (decisions 0067, 0078, 0097, 0098, 0099),
+//! each written through the unit module under the baseline every unit of
+//! atomos's carries (§12): the receiver's socket an administrator's
+//! `atomos publish` reaches and the receiver it starts, each slot's socket
+//! the receiver hands a pushed version to and the writer it starts, the
+//! report's socket and its reporter, the clock's, the reboot and the
+//! velocity brake's clock -- where versions are pushed -- and on every
+//! machine an administrator signs versions for, the fallback and its
+//! deadline, the minimum's two and the hardware's. Those of root's run as
+//! the unit module's case [`Root::Update`]: each to its end, alone in a PID
+//! namespace of its own, with no capability and local sockets alone.
+
+use atomos_config::schema::update::{
+    BRAKE_CLOCK, CLOCK, CLOCK_NEVER_SET, CLOCK_TIMEOUT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
+    PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY,
+    REPORTED_AT, REPORTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+};
+use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
+use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
+
+use crate::systemd::{
+    Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Kind, Network, Outside, Pids,
+    Restart, Root, Service, Shown, Starts, Stopped, User,
+};
+
+/// Where `atomos-init` records the root hash the system was verified
+/// against (`atomos_init::slot::ROOT_HASH`, held equal to it by a test):
+/// shown the writer read-only, as what the manifest of the version that
+/// runs is held to (decision 0078).
+pub(super) const BOOTED: &str = "/run/atomos-init";
+
+/// The variable the velocity brake's clock is handed the boot's identifier
+/// in ([`Service::boot_in`]).
+const BOOT: &str = "ATOMOS_BOOT";
+
+/// How many connections the receiver takes at once, and how many from one
+/// address: a push and the reports an administrator's `atomos publish`
+/// asks while it waits are one connection each, one after the other, so
+/// four from one address leave room for a second administrator, a client
+/// whose last connection is still closing, and nothing an address alone
+/// can hold the rest of (§12, a limit counted per source).
+const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
+
+/// The memory one instance of the receiver may take: the program, OpenSSL
+/// and a piece of a file in flight are a few megabytes; a connection that
+/// makes it take more is cut, and no other's is.
+const RECEIVER_MEMORY: &str = "64M";
+
+/// The tasks one instance of the receiver may run: it runs one, and starts
+/// none.
+const RECEIVER_TASKS: u32 = 4;
+
+/// How long a push's writer and the receiver relaying it may run: a day,
+/// the free slot without a version meanwhile.
+const A_PUSH: &str = "1d";
+
+/// The updater's services where the machine `pushed` -- versions pushed,
+/// not taken by stick alone -- and each unit that asks chrony whether it set
+/// the clock waits for it where something can set it, `settable`
+/// ([`atomos_config::schema::time::settable`]), and asks once where nothing
+/// the machine reaches can: a wait would delay that verdict and never
+/// change it.
+pub(super) fn services(pushed: bool, settable: bool) -> Vec<Service> {
+    let mut services = Vec::new();
+    if pushed {
+        services.push(receiver());
+        services.extend(SLOTS.into_iter().map(slot_writer));
+        services.push(reboot());
+        services.push(brake_clock());
+        services.push(clock(settable));
+        services.push(reporter());
+    }
+    services.push(fallback());
+    services.push(floor(settable));
+    services.push(raise(settable));
+    services.push(hardware());
+    services
+}
+
+/// The fallback's deadline: the fallback started
+/// [`atomos_config::schema::update::TRIAL_WINDOW`] after the vault is open,
+/// for a boot that hangs (decision 0067).
+pub(super) fn fallback_deadline() -> Deadline<'static> {
+    Deadline {
+        service: name_of(FALLBACK_TIMER, ".timer"),
+        description: "Start a version on trial again whose boot did not complete",
+        after: &[KEYRING_UNIT],
+        span: TRIAL_WINDOW,
+    }
+}
+
+/// A unit's name without its `suffix`.
+fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
+    unit.strip_suffix(suffix).unwrap_or(unit)
+}
+
+/// A service of root's for the updater ([`Root::Update`]): a oneshot run to
+/// its end, never started again by itself, in a network namespace of its
+/// own and with no socket of any family to open. What it asks systemd,
+/// chrony or the boot loader it asks by a command run outside the sandbox
+/// (`+`), and a connection systemd accepted for it is handed in, never
+/// opened: a socket it could open would reach `/run/systemd/private`,
+/// where systemd takes root for an administrator.
+fn of_root(name: &str, description: &str) -> Service {
+    let mut service = Service::new(name_of(name, ".service"), description);
+    service.kind = Kind::Oneshot;
+    service.user = User::Root(Root::Update);
+    service.restart = Restart::Never;
+    service.network = Network::None;
+    service
+}
+
+/// A command run by `/bin/sh`.
+fn shell(script: &str) -> Command {
+    Command::of(&["/bin/sh", "-c", script])
+}
+
+/// What the units that reach the TPM share: its resource manager their one
+/// device -- `/dev/tpmrm0`, which Debian's `tpm-udev` gives the group `tss`
+/// (0660), opened as its member rather than by a capability that passes
+/// every file's mode -- named to `tpm2-tools`, leaving what they read in
+/// `directory` of `/run`, kept past their run for the writer, which is
+/// shown it read-only.
+fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
+    service
+        .environment
+        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
+    service.devices = vec![Device::Tpm];
+    service.groups = vec!["tss".to_owned()];
+    service.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
+    service.directories.runtime_preserved = true;
+    service
+}
+
+/// The receiver and its socket (decision 0098): on [`RECEIVE_PORT`], open
+/// on the networks `updates.reachable_from` says alone (the firewall's
+/// opening), as many at once as [`RECEIVER_CONNECTIONS`] says. The receiver
+/// runs as its account with no capability and none to gain, in a network
+/// namespace of its own -- the connection systemd accepted is the one it
+/// serves -- and a PID namespace of its own, so that one taken over before
+/// its handshake cannot signal another administrator's push away; opening
+/// local sockets alone, the push's and the report's, the one directory of
+/// `/run` it sees; given the key its project made for the machine by the
+/// keyring, in memory; and for a day at most, as long as a push is written.
+fn receiver() -> Service {
+    let (connections, per_source) = RECEIVER_CONNECTIONS;
+    let name = name_of(RECEIVER, "@.service");
+    let mut service = Service::new(
+        name,
+        "Receive what an administrator's atomos publish sends, over mutual TLS",
+    )
+    .running(&[PROGRAM, "receive"])
+    .reaching(Network::Unix);
+    service.accepting = Some(Accepting {
+        at: Address::Port {
+            port: RECEIVE_PORT,
+            per_source,
+        },
+        connections,
+        answers: Answers::InTheJournal,
+    });
+    service.user = User::Fixed(RECEIVE_ACCOUNT.to_owned());
+    service.pids = Pids::Own;
+    service.restart = Restart::Never;
+    // The key it answers with is the vault's, which the keyring gives.
+    service.after = vec![KEYRING_UNIT.to_owned()];
+    service.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
+    service.own_run = Some(vec![Shown {
+        path: SOCKETS.to_owned(),
+        needed: true,
+    }]);
+    service.limits.time = Some(A_PUSH.to_owned());
+    service.limits.memory = Some(RECEIVER_MEMORY.to_owned());
+    service.limits.tasks = Some(RECEIVER_TASKS);
+    service
+}
+
+/// The writer of a push into `slot` and its socket (decision 0098): each
+/// slot's own, rather than one template whose instance names the slot, as
+/// a socket's instances are named by the connection and each slot's are
+/// allowed its own two partitions alone. It reaches the receiver's account
+/// alone, which hands it an administrator's connection once it admitted it.
+///
+/// After the version that runs, where it was on trial, is marked good: the
+/// slot it would write is the one the machine falls back to -- the program
+/// holds it to that itself, by the UKI's name on the ESP. After the minimum
+/// version is read and raised, and chrony asked again whether it set the
+/// clock: what the writer judges a manifest and an administrator's key by.
+/// After the hardware the machine has is read again, which it holds a
+/// version to, and the boot and the TPM's clock for the velocity brake
+/// (decision 0097) -- wanted, not required: a push without them counts no
+/// time as gone, and says so. The machine started again into what it
+/// wrote by a unit that can ask systemd -- a refusal ends
+/// [`TAKE_REFUSED`], a success too, and starts nothing.
+///
+/// Root's, alone in a PID namespace of its own, killed at once at a stop,
+/// for a day at most; its slot's two partitions -- not the other slot's,
+/// nor the disk, whose table no update writes -- its one device, on a
+/// read-only `/dev`; of `/run` an empty one, with what the units before it
+/// left read-only; `/efi` the one path it writes.
+fn slot_writer(slot: &'static str) -> Service {
+    let name = name_of(&writer(slot), "@.service").to_owned();
+    let mut service = of_root(
+        &name,
+        &format!("Write a version an administrator pushes into slot {slot}"),
+    )
+    .running(&[PROGRAM, "take", slot]);
+    service.accepting = Some(Accepting {
+        at: Address::Path {
+            path: pushed_at(slot),
+            account: RECEIVE_ACCOUNT.to_owned(),
+        },
+        connections: 1,
+        answers: Answers::OverTheConnection,
+    });
+    service.wants = vec![
+        CLOCK.to_owned(),
+        HARDWARE.to_owned(),
+        BRAKE_CLOCK.to_owned(),
+    ];
+    service.after = [
+        "boot-complete.target",
+        "systemd-bless-boot.service",
+        FLOOR,
+        RAISE,
+        CLOCK,
+        HARDWARE,
+        BRAKE_CLOCK,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    service.then_starts = Some(name_of(REBOOT, "@.service").to_owned());
+    service.refused_status = Some(TAKE_REFUSED);
+    service.devices = vec![Device::Slot(slot)];
+    service.dev = DevSeen::ReadOnly;
+    service.stopped = Stopped::AtOnce;
+    service.own_run = Some(
+        [
+            atomos_image::floor::DIRECTORY,
+            atomos_image::floor::PUSH_CLOCK,
+            BOOTED,
+            HARDWARE_RECORDED,
+            atomos_brake::clock::DIRECTORY,
+        ]
+        .into_iter()
+        .map(|path| Shown {
+            path: path.to_owned(),
+            needed: false,
+        })
+        .collect(),
+    );
+    service.writable = vec!["/efi".to_owned()];
+    service.limits.time = Some(A_PUSH.to_owned());
+    service
+}
+
+/// The reboot each writer starts once it ends (decision 0098): the machine
+/// started again into what it wrote, where it wrote -- a writer that
+/// refused ended [`TAKE_REFUSED`], a success too. What it ended with is
+/// told the command of an `OnSuccess=` unit alone, not its conditions, and
+/// to one of its own alone, as the instance named for the writer's is.
+fn reboot() -> Service {
+    let mut service = of_root(
+        name_of(REBOOT, ".service"),
+        "Start this machine again into the version a push wrote",
+    );
+    service.commands = vec![
+        shell(
+            "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot \
+             --no-block",
+        )
+        .outside(Outside::AsksTheManager),
+    ];
+    service
+}
+
+/// The unit that reads the boot's identifier and the TPM's clock before
+/// each writer's pass, for the velocity brake (decision 0097), and keeps the
+/// ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): a
+/// oneshot that does not stay active, so that each writer started starts it
+/// again.
+///
+/// Its first command reads the clocks and never fails: a TPM that does not
+/// answer leaves the boot's identifier alone, which the writer reads as a
+/// clock of one boot. Its second, which may fail without failing the unit,
+/// reads the anchor where the TPM holds one, and the record of the count it
+/// was begun at beside it -- defining nothing -- asks the program what the
+/// ledger wants of it (`atomos-update brake anchor`) and does that: `begin`,
+/// the record reset, the counter defined and counted once, and the record
+/// filled with its count; a count, the record filled where it is not yet,
+/// and the counter raised to that count, one above the last, and read again;
+/// `none`, nothing ([`atomos_image::floor::first`]). No TPM device leaves the
+/// refusal recorded at once, rather than tried for. Up to seven steps of ten
+/// seconds' tries -- the counter and the record peeked; read, the record
+/// read, written and read again; raised -- each sleeping 15 s at most, and
+/// what reads them.
+fn brake_clock() -> Service {
+    use atomos_image::floor::{
+        ANCHOR_PATIENCE, COUNT, FAILED, PUBLIC, UNDEFINED, anchor_peek_commands,
+        anchor_raise_commands, anchor_read_commands,
+    };
+    let directory = atomos_brake::clock::DIRECTORY;
+    let anchor = atomos_brake::clock::ANCHOR;
+    let sense = atomos_brake::clock::sense_commands(directory, &format!("\"${BOOT}\""));
+    let read = anchor_read_commands(anchor, ANCHOR_PATIENCE);
+    let raise = anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE);
+    let anchored = format!(
+        "mkdir -p {anchor}; \
+         if [ ! -e /dev/tpmrm0 ]; then \
+         rm -f {anchor}/{PUBLIC} {anchor}/{COUNT} {anchor}/{UNDEFINED}; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >{anchor}/{FAILED}; \
+         exit 0; fi; \
+         {}; \
+         what=$({PROGRAM} brake anchor) || what=none; \
+         case \"$what\" in \
+         none) ;; \
+         begin) {read} ;; \
+         *) {read}; {raise} ;; \
+         esac",
+        anchor_peek_commands(anchor, ANCHOR_PATIENCE)
+    );
+    let mut service = reaching_the_tpm(
+        of_root(
+            BRAKE_CLOCK,
+            "Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity \
+             brake",
+        ),
+        directory,
+    );
+    service.after = vec!["tpm2.target".to_owned()];
+    service.boot_in = Some(BOOT.to_owned());
+    service.commands = vec![shell(&sense), shell(&anchored).may_fail()];
+    service.limits.time = Some("3min".to_owned());
+    service
+}
+
+/// The unit each push's writer wants and starts after ([`CLOCK`]): chrony
+/// asked outside the sandbox -- whose `ProtectClock=` refuses even reading
+/// the kernel's state of the clock -- for five minutes at most whether it
+/// set the clock from a source that proved who it is -- once, where nothing
+/// can set it (`settable`) -- the answer left where the writer reads it,
+/// and nothing else. Asked again for every push: it keeps nothing once it
+/// ended, but the directory it answers in.
+fn clock(settable: bool) -> Service {
+    use atomos_image::floor::{CLOCK_ASKED_EVERY, PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
+    let script = atomos_image::floor::clock_commands(
+        PUSH_CLOCK,
+        if settable { PUSH_CLOCK_PATIENCE } else { 0 },
+        CLOCK_ASKED_EVERY,
+    );
+    let mut service = of_root(
+        CLOCK,
+        "Ask chrony whether it set the clock a pushed version is judged by",
+    );
+    service.after = vec!["chrony.service".to_owned()];
+    service.directories.runtime = vec![PUSH_CLOCK.trim_start_matches("/run/").to_owned()];
+    service.directories.runtime_preserved = true;
+    service.commands = vec![shell(&script).outside(Outside::AsksTheClock)];
+    // Five minutes for the clock, and what is left of a minute.
+    service.limits.time = Some(format!("{CLOCK_TIMEOUT}s"));
+    service
+}
+
+/// The report's socket and the reporter it starts, one instance a
+/// connection: root, reading what the writer reads -- the ESP, the minimum
+/// and what `atomos-init` recorded -- and writing nothing, for a minute at
+/// most.
+fn reporter() -> Service {
+    let name = name_of(REPORTER, "@.service");
+    let mut service = of_root(
+        name,
+        "Say this machine's report: its version, proven or not, and its boot",
+    )
+    .running(&[PROGRAM, "report"]);
+    service.accepting = Some(Accepting {
+        at: Address::Path {
+            path: REPORTED_AT.to_owned(),
+            account: RECEIVE_ACCOUNT.to_owned(),
+        },
+        connections: 4,
+        answers: Answers::OverTheConnection,
+    });
+    service.after = vec![FLOOR.to_owned()];
+    service.own_run = Some(
+        [atomos_image::floor::DIRECTORY, BOOTED]
+            .into_iter()
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
+    service.limits.time = Some("1min".to_owned());
+    service
+}
+
+/// The unit that starts the machine again where the version that runs is
+/// on trial and its boot did not complete -- at once for a check that
+/// failed for good, the unit module's checks' `OnFailure=` -- and on
+/// trial and not marked good -- `systemd-bless-boot` marks it once
+/// `boot-complete.target` is reached, which a failed unit holds back -- and
+/// a version's UKI keeping a try: where none does, a start again starts
+/// what has no try left, for ever, and the machine stays, said. With
+/// `atomos-init` and its drop-in for a unit that stops the machine, a
+/// version that never completes a boot runs out of tries (decision 0067).
+fn fallback() -> Service {
+    let mut service = of_root(
+        FALLBACK,
+        "Start a version on trial again whose boot did not complete",
+    );
+    service.run_if = vec![Command::of(&[PROGRAM, "trial"]).outside(Outside::ReadsTheBootLoader)];
+    service.commands = vec![
+        Command::of(&["/usr/bin/systemctl", "reboot", "--no-block"])
+            .outside(Outside::AsksTheManager),
+    ];
+    service
+}
+
+/// What the minimum's units share (decision 0078): the TPM's, their
+/// directory [`atomos_image::floor::DIRECTORY`].
+fn of_the_minimum(name: &str, description: &str) -> Service {
+    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+}
+
+/// The unit that reads the minimum version from the TPM (decision 0078):
+/// the record of the last version proven made where the counter was never
+/// counted, the counter defined where the TPM has none, counted where it
+/// never was, and read, the record beside it -- what the TPM refused
+/// recorded; whether chrony set the clock, asked outside the sandbox, two
+/// minutes at most ([`atomos_image::floor::CLOCK_PATIENCE`]), once where
+/// nothing can set it (`settable`); the version that runs held to it, a
+/// version on trial falling back where it is not -- a check of
+/// `boot-complete.target`, after the TPM's device, a minute of tries
+/// ([`atomos_image::floor::READ_PATIENCE`]), staying active once it ran.
+fn floor(settable: bool) -> Service {
+    use atomos_image::floor::{CLOCK_ASKED_EVERY, CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
+    let mut service = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
+        .wanted_by("multi-user.target");
+    service.kind = Kind::Standing;
+    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
+    service.after = service.wants.clone();
+    service.before = vec!["boot-complete.target".to_owned()];
+    service.commands = vec![
+        shell(&atomos_image::floor::read_commands(
+            DIRECTORY,
+            READ_PATIENCE,
+        )),
+        shell(&atomos_image::floor::clock_commands(
+            DIRECTORY,
+            if settable { CLOCK_PATIENCE } else { 0 },
+            CLOCK_ASKED_EVERY,
+        ))
+        .outside(Outside::AsksTheClock),
+        Command::of(&[PROGRAM, "floor", "held"]),
+    ];
+    // A minute of tries, two minutes for the clock, and what reads them.
+    service.limits.time = Some("5min".to_owned());
+    service
+}
+
+/// The unit that raises the minimum version to the version marked good
+/// (decision 0078), the clock set -- five minutes for the clock, five of
+/// tries for the record and five for the counting, and five to spare: the
+/// record of the last version proven and marked good beside it first, in the
+/// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
+/// nothing else keeps it from one start to the next. Marked good on this
+/// boot, or never on trial: a version on trial raises nothing.
+///
+/// No default dependencies: `multi-user.target`, which wants it, would be
+/// ordered after it and so after `boot-complete.target` -- a cycle with
+/// `systemd-boot-check-no-failures`, after the default target, on every
+/// counted start. After `basic.target` through the minimum's read.
+fn raise(settable: bool) -> Service {
+    use atomos_image::floor::{DIRECTORY, RAISE_PATIENCE};
+    let mut service = of_the_minimum(
+        RAISE,
+        "Raise this machine's minimum version to the version marked good",
+    )
+    .wanted_by("multi-user.target");
+    service.early = true;
+    service.requires = vec![FLOOR.to_owned()];
+    service.after = vec![
+        FLOOR.to_owned(),
+        "boot-complete.target".to_owned(),
+        "systemd-bless-boot.service".to_owned(),
+    ];
+    service.conflicts = vec!["shutdown.target".to_owned()];
+    service.before = vec!["shutdown.target".to_owned()];
+    service.run_if = vec![
+        shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
+        shell(&clock_wait(settable)).outside(Outside::AsksTheClock),
+    ];
+    service.commands = vec![
+        Command::of(&[PROGRAM, "floor", "record"]),
+        shell(&atomos_image::floor::proven::record_commands(
+            DIRECTORY,
+            RAISE_PATIENCE,
+        )),
+        shell(&atomos_image::floor::raise_commands(
+            DIRECTORY,
+            &format!("{PROGRAM} floor raise"),
+            RAISE_PATIENCE,
+        )),
+        Command::of(&[PROGRAM, "floor", "held"]),
+    ];
+    service.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
+    service
+}
+
+/// The unit that reads the hardware the machine has and records it in
+/// [`atomos_hardware::inventory::RECORDED`] for the writer, which it is
+/// shown read-only, then holds it to what the version that runs needs
+/// (`atomos-update hardware`, decision 0099): the writer sees neither the
+/// machine's network interfaces, which its own network namespace hides,
+/// nor the inventory whole. At every start -- a reader's fault, or Secure
+/// Boot turned off, said at the highest priority on every machine, pushed
+/// to or not -- and again before each of the writer's instances, never
+/// held back by systemd's limit of five starts in ten seconds. After the
+/// minimum's unit, whose record names the version that runs; `ProcSubset=pid`
+/// kept, as the processor's capabilities are read with CPUID; in the
+/// machine's network namespace, whose interfaces it lists and never opens,
+/// with no socket at all.
+fn hardware() -> Service {
+    let mut service = of_root(
+        HARDWARE,
+        "Record the hardware this machine has, and hold it to the version that runs",
+    )
+    .running(&[PROGRAM, "hardware"])
+    .reaching(Network::Interfaces)
+    .wanted_by("multi-user.target");
+    service.after = vec![FLOOR.to_owned()];
+    service.starts = Starts::Unlimited;
+    service.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
+    service.directories.runtime_preserved = true;
+    service
+}
+
+/// The condition [`RAISE`] runs on: the version that runs marked good, as
+/// `systemd-bless-boot` says -- on this boot, `good`, or before it, `clean`
+/// -- outside the sandbox, as it reads the firmware's variables and the
+/// ESP. Where it cannot say -- the ESP not mounted, the variables unread --
+/// the unit fails, said at an alert's priority, rather than skip as on
+/// trial: a minimum never raised and nobody told would be no minimum.
+/// `SYSTEMD_RELAX_ESP_CHECKS=1` spares it the probe of the ESP's block
+/// device, which the unit's `DevicePolicy=closed` denies a `+` command as
+/// well -- the device cgroup holds the whole unit; the ESP is the one
+/// mounted at `/efi`.
+pub(super) const MARKED_GOOD: &str = "status=$(SYSTEMD_RELAX_ESP_CHECKS=1 \
+                           /usr/lib/systemd/systemd-bless-boot status) && \
+                           [ -n \"$status\" ] || { echo \"<1>atomos-update: \
+                           systemd-bless-boot could not say whether the version that runs \
+                           is marked good, so the minimum is not raised\" >&2; exit 255; }; \
+                           case \"$status\" in good|clean) ;; *) exit 1;; esac";
+
+/// The condition [`RAISE`] waits on beside [`MARKED_GOOD`]: chrony asked
+/// whether it set the clock from a source that proved who it is (the `time`
+/// module) -- with a second at most left to correct, as the minimum's unit
+/// asks it (`atomos_image::floor::clock_commands`), up to thirty times, ten
+/// seconds apart, where something can set it (`settable`). Where it did not
+/// within those five minutes, that is said and the pass skipped, tried
+/// again at the next start: a manifest's day, an administrator's key's and
+/// the day of the version the minimum is raised to are judged against the
+/// clock. Where nothing the machine reaches can set it, chrony is asked
+/// once, and where it did not set the clock, [`CLOCK_NEVER_SET`] is said
+/// and the pass skipped: five minutes would delay that verdict and never
+/// change it.
+pub(super) fn clock_wait(settable: bool) -> String {
+    let (tries, why) = if settable {
+        (
+            30,
+            "the clock is not set by a source that proved who it is after five minutes, so no \
+             version is judged by its day before the next pass"
+                .to_owned(),
+        )
+    } else {
+        (
+            1,
+            format!(
+                "{CLOCK_NEVER_SET}, so no version is judged by its day and its minimum is not \
+                 raised"
+            ),
+        )
+    };
+    format!(
+        "/usr/bin/chronyc -n waitsync {tries} 1 0 10 >/dev/null || \
+         {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    //! The units of `atomos-update` as the step that writes them leaves them
+    //! (decisions 0067, 0078, 0094, 0097, 0098, 0099), read back as systemd
+    //! reads a unit: each command line unquoted by systemd.service(5)'s rules
+    //! for command lines, each list by systemd.unit(5)'s, the confinement held
+    //! to the baseline of CONTRIBUTING section 12. The oracles that hand the
+    //! units to `systemd-analyze verify`, and the raise's condition to a shell,
+    //! are ignored here and run by the mechanism stage.
+
+    use std::collections::BTreeMap;
+
+    use atomos_config::schema::Config;
+    use atomos_config::schema::update::{
+        BRAKE_CLOCK, CLOCK, CLOCK_NEVER_SET, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL,
+        ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET,
+        REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+    };
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::rootfs::{Content, Rootfs};
+    use atomos_modulekit::sandbox::Refusing;
+    use atomos_modulekit::sources::Sources;
+    use atomos_modulekit::written::Written;
+
+    use crate::systemd::{BOOT_CHECK, DIRECTORY};
+    use crate::updates::units::{self, BOOTED, MARKED_GOOD, clock_wait};
+    use crate::updates::{PUSHED, Updates, units_step};
+
+    /// The baseline of CONTRIBUTING section 12, line by line, as every unit of
+    /// atomos's carries it.
+    const BASELINE: &[&str] = &[
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ProtectHome=yes",
+        "PrivateTmp=disconnected",
+        "TemporaryFileSystem=/dev/shm:mode=1777",
+        "ProtectProc=invisible",
+        "ProcSubset=pid",
+        "ProtectKernelTunables=yes",
+        "ProtectKernelModules=yes",
+        "ProtectKernelLogs=yes",
+        "ProtectControlGroups=yes",
+        "ProtectClock=yes",
+        "ProtectHostname=yes",
+        "RestrictSUIDSGID=yes",
+        "RemoveIPC=yes",
+        "RestrictRealtime=yes",
+        "RestrictNamespaces=yes",
+        "LockPersonality=yes",
+        "SystemCallArchitectures=native",
+        "SystemCallFilter=@system-service",
+        "SystemCallErrorNumber=EPERM",
+        "MemoryDenyWriteExecute=yes",
+        "UMask=0077",
+        "DevicePolicy=closed",
+    ];
+
+    /// `config` made a machine of a project that admits an administrator
+    /// (decision 0098), on a network the project runs -- its own, which it
+    /// provides -- its vault opened at boot and so giving the receiver its key,
+    /// and versions pushed to it from that network where `reachable`; taken by
+    /// stick alone, `updates.reachable_from: []`, where not.
+    fn pushed_to(config: &mut Config, reachable: bool) {
+        let provider = atomos_config::recommended::assembled(
+            atomos_config::project::FILE,
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+             10\nname: office\nmachines:\n  - name: gw\n    instances: one\n",
+            &[(
+                "gw",
+                "gw.atomos.yaml",
+                "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+            )],
+        )
+        .expect("it assembles")
+        .remove(0);
+        config.networks = provider.networks;
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
+        });
+        let written = atomos_config::project::machine(
+            "gw.atomos.yaml",
+            "vault:\n  unlock: passphrase\nupdates: { reachable_from: [lan] }\n",
+        )
+        .expect("it reads");
+        config.vault = written.vault;
+        config.updates = written.updates;
+        if !reachable {
+            let defined = config.name.defined;
+            config.updates = Some(atomos_yaml::Spanned::new(
+                atomos_config::schema::update::Updates {
+                    reachable_from: atomos_yaml::Spanned::new(Vec::new(), defined),
+                },
+                defined,
+            ));
+        }
+    }
+
+    /// The machine `gw`, signed for: a virtual machine -- whose hypervisor's
+    /// clock may set its clock, so that its units wait for chrony as long as
+    /// they may ([`atomos_config::schema::time::settable`]) -- where `settable`,
+    /// one whose one network is its own where not; pushed to where `pushed`.
+    fn machine(settable: bool, pushed: bool) -> Config {
+        let source = if settable { "target: vm\n" } else { "" };
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", source).expect("it reads");
+        pushed_to(&mut config, pushed);
+        assert_eq!(atomos_config::schema::time::settable(&config), settable);
+        assert_eq!(config.receives_pushes(), pushed);
+        config
+    }
+
+    /// What the step that writes the updater's units leaves for the machine
+    /// [`machine`] says, run as a build runs a step.
+    fn written(settable: bool, pushed: bool) -> Rootfs {
+        let config = machine(settable, pushed);
+        let step = units_step(&config, config.published.as_ref().expect("signed for"));
+        assert!(step.inputs.contains_key(PUSHED), "{:?}", step.inputs);
+        let mut image = Rootfs::new();
+        let (sources, written) = (Sources::new("."), Written::default());
+        Updates
+            .run(
+                &step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &sources,
+                    sandbox: &Refusing,
+                    written: &written,
+                },
+            )
+            .expect("written");
+        image
+    }
+
+    /// The file at `path` in `rootfs`, as text.
+    fn text(rootfs: &Rootfs, path: &str) -> String {
+        String::from_utf8(
+            rootfs
+                .read(path)
+                .unwrap_or_else(|| panic!("{path} is written"))
+                .to_vec(),
+        )
+        .expect("text")
+    }
+
+    /// The unit `name` in the units' directory, as text.
+    fn unit(rootfs: &Rootfs, name: &str) -> String {
+        text(rootfs, &format!("{DIRECTORY}/{name}"))
+    }
+
+    /// What is at `path`, unresolved.
+    fn link(rootfs: &Rootfs, path: &str) -> Option<Content> {
+        rootfs
+            .entries()
+            .get(&path[1..])
+            .map(|entry| entry.content.clone())
+    }
+
+    /// A link beside `file`, as `systemctl enable` makes one.
+    fn beside(file: &str) -> Content {
+        Content::Symlink(format!("../{file}"))
+    }
+
+    /// Whether `text` has `line`, whole.
+    fn has(text: &str, line: &str) -> bool {
+        text.lines().any(|written| written == line)
+    }
+
+    /// The units a list `directive` of `text` names, over all its lines:
+    /// systemd.unit(5) adds each line's to the ones before.
+    fn listed(text: &str, directive: &str) -> Vec<String> {
+        let key = format!("{directive}=");
+        text.lines()
+            .filter_map(|line| line.strip_prefix(key.as_str()))
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The values of `directive` in `text`, a line each.
+    fn values<'a>(text: &'a str, directive: &str) -> Vec<&'a str> {
+        let key = format!("{directive}=");
+        text.lines()
+            .filter_map(|line| line.strip_prefix(key.as_str()))
+            .collect()
+    }
+
+    /// The command lines of `directive` in `text`, each its prefixes and the
+    /// words the program receives.
+    fn commands(text: &str, directive: &str) -> Vec<(String, Vec<String>)> {
+        values(text, directive)
+            .into_iter()
+            .map(command_line)
+            .collect()
+    }
+
+    /// A command line as systemd.service(5) reads one: its prefixes (`-`,
+    /// `+`, `@`, `:`, `!`), then words split on spaces, a word in double or
+    /// single quotes taken whole, C escapes resolved, and `%%` and `$$` read
+    /// as one character each. A lone `%` or `$` -- a specifier or a variable
+    /// systemd would replace -- is no word written as it is meant, and fails.
+    fn command_line(line: &str) -> (String, Vec<String>) {
+        let rest = line.trim_start_matches(['-', '+', '@', ':', '!']);
+        let prefix = line[..line.len() - rest.len()].to_owned();
+        let mut chars = rest.chars().peekable();
+        let mut words = Vec::new();
+        loop {
+            while chars.next_if_eq(&' ').is_some() {}
+            let Some(first) = chars.peek().copied() else {
+                break;
+            };
+            let quote = matches!(first, '"' | '\'').then(|| {
+                chars.next();
+                first
+            });
+            let mut word = String::new();
+            loop {
+                match (chars.next(), quote) {
+                    (None | Some(' '), None) => break,
+                    (None, Some(_)) => panic!("a quote left open: {line}"),
+                    (Some(c), Some(open)) if c == open => {
+                        assert!(
+                            chars.peek().is_none_or(|next| *next == ' '),
+                            "a word goes on past its quote: {line}"
+                        );
+                        break;
+                    }
+                    (Some('\\'), _) => word.push(unescaped(chars.next(), line)),
+                    (Some(c @ ('$' | '%')), _) => {
+                        assert_eq!(chars.next(), Some(c), "a lone {c} systemd replaces: {line}");
+                        word.push(c);
+                    }
+                    (Some(c), _) => word.push(c),
+                }
+            }
+            words.push(word);
+        }
+        (prefix, words)
+    }
+
+    /// The character a C escape of systemd.service(5)'s names.
+    fn unescaped(escaped: Option<char>, line: &str) -> char {
+        match escaped {
+            Some(c @ ('\\' | '"' | '\'' | ';')) => c,
+            Some('n') => '\n',
+            Some('t') => '\t',
+            other => panic!("an escape this reader does not resolve, {other:?}: {line}"),
+        }
+    }
+
+    /// The words of a command, owned.
+    fn words(argv: &[&str]) -> Vec<String> {
+        argv.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// The words of `script` run by `/bin/sh`.
+    fn shell(script: &str) -> Vec<String> {
+        words(&["/bin/sh", "-c", script])
+    }
+
+    /// A command run as the unit is, inside its confinement.
+    fn inside(argv: Vec<String>) -> (String, Vec<String>) {
+        (String::new(), argv)
+    }
+
+    /// A command run outside the unit's confinement (`+`).
+    fn outside(argv: Vec<String>) -> (String, Vec<String>) {
+        ("+".to_owned(), argv)
+    }
+
+    /// That the unit `name`, `text`, is written by atomos and carries the
+    /// whole baseline, with no capability.
+    fn assert_confined(name: &str, text: &str) {
+        assert!(text.starts_with("# Written by atomos: "), "{name}:\n{text}");
+        for line in BASELINE.iter().chain(&["CapabilityBoundingSet="]) {
+            assert!(has(text, line), "{name} lacks {line}:\n{text}");
+        }
+        assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
+    }
+
+    /// Requirement: §12b -- a process of root's that reaches systemd's
+    /// private socket or D-Bus is taken for an administrator, so a unit of
+    /// root's may open a socket only where it answers or asks over one; none
+    /// of the updater's does inside its sandbox (it asks systemd, chrony and
+    /// the boot loader by commands outside it, and is handed its
+    /// connections). Technique: exhaustive over every service the updates
+    /// module writes, on each kind of machine (the clock settable or not,
+    /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
+    /// no socket of any family (`RestrictAddressFamilies=none`), and every
+    /// one but the hardware's, which lists the machine's interfaces, runs in
+    /// a network namespace of its own.
+    #[test]
+    fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
+        for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
+            let rootfs = written(settable, pushed);
+            let mut of_root = 0;
+            for (path, entry) in rootfs.entries() {
+                let Content::File(bytes) = &entry.content else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(bytes);
+                if !path.ends_with(".service") || !has(&text, "User=root") {
+                    continue;
+                }
+                of_root += 1;
+                assert!(
+                    has(&text, "RestrictAddressFamilies=none"),
+                    "/{path}:\n{text}"
+                );
+                assert_eq!(
+                    has(&text, "PrivateNetwork=yes"),
+                    !path.ends_with(HARDWARE),
+                    "/{path}:\n{text}"
+                );
+            }
+            // The writers of the two slots, the reboot, the report, the
+            // brake's clock, the clock, the fallback, the minimum's read and
+            // raise, and the hardware's, where the machine is pushed to.
+            assert!(
+                of_root >= if pushed { 10 } else { 1 },
+                "{of_root} units of root's, settable {settable}, pushed {pushed}"
+            );
+        }
+    }
+
+    /// Each slot's writer of a push, against the other's.
+    ///
+    /// Requirement: decision 0098 -- a push into a slot is written by a writer
+    /// of that slot's own, started for a connection its socket accepts, the
+    /// receiver's account's alone and one at a time; it reads the push and
+    /// answers over it, reaches its own slot's two partitions and nothing else,
+    /// runs nothing outside its sandbox, and starts the reboot as it succeeds.
+    /// Technique: equivalence partitioning over the two slots, each held to
+    /// the other's absence. Oracle: decision 0098, systemd.socket(5)
+    /// (`Accept=yes`, the socket's owner and mode), systemd.exec(5) (the
+    /// streams of a socket's instance) and systemd.unit(5) (`OnSuccess=`, with
+    /// `%p` and `%i`).
+    #[test]
+    fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
+        let rootfs = written(true, true);
+        for (slot, other) in [("a", "b"), ("b", "a")] {
+            let name = writer(slot);
+            let text = unit(&rootfs, &name);
+            assert_confined(&name, &text);
+            for line in [
+                "PrivateNetwork=yes",
+                "IPAddressDeny=any",
+                "RestrictAddressFamilies=none",
+            ] {
+                assert!(has(&text, line), "{line}:\n{text}");
+            }
+            let streams: Vec<&str> = text
+                .lines()
+                .filter(|line| line.starts_with("Standard"))
+                .collect();
+            assert_eq!(
+                streams,
+                [
+                    "StandardInput=socket",
+                    "StandardOutput=socket",
+                    "StandardError=journal"
+                ],
+                "{text}"
+            );
+            assert_eq!(
+                commands(&text, "ExecStart"),
+                [inside(words(&[PROGRAM, "take", slot]))]
+            );
+            assert!(commands(&text, "ExecCondition").is_empty(), "{text}");
+            // A refusal a success, as the program ends it.
+            assert!(has(&text, "SuccessExitStatus=3"), "{text}");
+            // Nothing of the writer's runs outside its sandbox: its /run is
+            // empty for every command of it (stage 3 at 0ee0371e).
+            assert!(has(&text, "TemporaryFileSystem=/run"), "{text}");
+            assert!(!text.contains("=+") && !text.contains("=-+"), "{text}");
+            assert!(!text.contains("# Outside the sandbox"), "{text}");
+            assert_eq!(
+                values(&text, "DeviceAllow"),
+                [
+                    format!("/dev/disk/atomos/{slot} rw"),
+                    format!("/dev/disk/atomos/{slot}-verity rw"),
+                ],
+                "{text}"
+            );
+            assert!(
+                !text.contains(&format!("/dev/disk/atomos/{other}")),
+                "{text}"
+            );
+            assert_eq!(
+                listed(&text, "OnSuccess"),
+                ["atomos-update-reboot@%p-%i.service"]
+            );
+            let socket = unit(&rootfs, &push_socket(slot));
+            let listens = format!("ListenStream=/run/atomos-update/push-{slot}");
+            for line in [
+                listens.as_str(),
+                "Accept=yes",
+                "SocketUser=atomos-receive",
+                "SocketGroup=atomos-receive",
+                "SocketMode=0600",
+                "DirectoryMode=0755",
+                "MaxConnections=1",
+                "WantedBy=sockets.target",
+            ] {
+                assert!(has(&socket, line), "{line}:\n{socket}");
+            }
+            assert_eq!(
+                link(
+                    &rootfs,
+                    &format!("{DIRECTORY}/sockets.target.wants/{}", push_socket(slot))
+                ),
+                Some(beside(&push_socket(slot)))
+            );
+        }
+    }
+
+    /// The receiver.
+    ///
+    /// Requirement: decision 0098 and the review of 2026-12-16, L4 -- a
+    /// connection on the receiver's port starts an instance of its own, as an
+    /// account with no capability, in a network namespace with no interface but
+    /// the loopback, a PID namespace of its own, of /run its sockets alone,
+    /// bounded in what it takes, given the key the project made for the machine
+    /// by the keyring; and a machine updated by stick alone listens for none.
+    /// Technique: specification-based checks of each directive, and the
+    /// boundary of `reachable_from: []`. Oracle: decision 0098, with
+    /// systemd.socket(5) (`MaxConnectionsPerSource=`) and systemd.exec(5)
+    /// (`LoadCredential=`, `PrivatePIDs=`, `TemporaryFileSystem=`).
+    #[test]
+    fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alone() {
+        let rootfs = written(true, true);
+        let socket = unit(&rootfs, RECEIVER_SOCKET);
+        assert!(
+            socket.contains(
+                "\nListenStream=7443\nAccept=yes\nMaxConnections=16\nMaxConnectionsPerSource=4\n"
+            ),
+            "{socket}"
+        );
+        assert_eq!(
+            link(
+                &rootfs,
+                &format!("{DIRECTORY}/sockets.target.wants/{RECEIVER_SOCKET}")
+            ),
+            Some(beside(RECEIVER_SOCKET))
+        );
+        let receiver = unit(&rootfs, RECEIVER);
+        assert_confined(RECEIVER, &receiver);
+        assert_eq!(
+            commands(&receiver, "ExecStart"),
+            [inside(words(&[PROGRAM, "receive"]))]
+        );
+        for line in [
+            "StandardInput=socket",
+            "StandardOutput=journal",
+            "User=atomos-receive",
+            "Group=atomos-receive",
+            "After=atomos-keyring.service",
+            "LoadCredential=receiver.key:/run/atomos-keyring/give",
+            "PrivateNetwork=yes",
+            "IPAddressDeny=any",
+            "RestrictAddressFamilies=AF_UNIX",
+            "PrivatePIDs=yes",
+            "TemporaryFileSystem=/run",
+            "BindReadOnlyPaths=/run/atomos-update",
+            "MemoryMax=64M",
+            "TasksMax=4",
+            "RuntimeMaxSec=1d",
+            "Restart=no",
+        ] {
+            assert!(has(&receiver, line), "{line}:\n{receiver}");
+        }
+        assert!(!receiver.contains("User=root"), "{receiver}");
+        let alone = written(true, false);
+        for gone in [RECEIVER, RECEIVER_SOCKET] {
+            assert!(
+                alone.read(&format!("{DIRECTORY}/{gone}")).is_none(),
+                "{gone}"
+            );
+        }
+    }
+
+    /// The reboot and the reporter.
+    ///
+    /// Requirement: decision 0098 -- the machine is started again after a write
+    /// alone, by a unit that reads what the writer ended with; the reporter
+    /// reads, as root, writes nothing and reaches no device, on a socket of the
+    /// receiving account's, a few connections at a time; and nothing asks for a
+    /// version by itself. Technique: specification-based checks, and the
+    /// absence of every unit the pull model had. Oracle: systemd.service(5)
+    /// (`$MONITOR_EXIT_STATUS` is given to the commands of an `OnSuccess=`
+    /// unit, not to its conditions) and decision 0098.
+    #[test]
+    fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
+        let rootfs = written(true, true);
+        let reboot = unit(&rootfs, REBOOT);
+        assert_confined(REBOOT, &reboot);
+        assert_eq!(
+            commands(&reboot, "ExecStart"),
+            [outside(shell(
+                "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
+            ))]
+        );
+        assert!(commands(&reboot, "ExecCondition").is_empty(), "{reboot}");
+        assert!(
+            has(
+                &reboot,
+                "# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches."
+            ),
+            "{reboot}"
+        );
+        let reporter = unit(&rootfs, REPORTER);
+        assert_confined(REPORTER, &reporter);
+        assert_eq!(
+            commands(&reporter, "ExecStart"),
+            [inside(words(&[PROGRAM, "report"]))]
+        );
+        for line in [
+            "StandardInput=socket",
+            "StandardOutput=socket",
+            "StandardError=journal",
+            "TemporaryFileSystem=/run",
+            "User=root",
+            "PrivatePIDs=yes",
+            "TimeoutStartSec=1min",
+        ] {
+            assert!(has(&reporter, line), "{line}:\n{reporter}");
+        }
+        for absent in [
+            "ReadWritePaths",
+            "DeviceAllow",
+            "BindReadOnlyPaths=/dev\n",
+            "=+",
+        ] {
+            assert!(!reporter.contains(absent), "{absent}:\n{reporter}");
+        }
+        let socket = unit(&rootfs, REPORT_SOCKET);
+        for line in [
+            "ListenStream=/run/atomos-update/report",
+            "Accept=yes",
+            "SocketUser=atomos-receive",
+            "MaxConnections=4",
+        ] {
+            assert!(has(&socket, line), "{line}:\n{socket}");
+        }
+        assert_eq!(
+            link(
+                &rootfs,
+                &format!("{DIRECTORY}/sockets.target.wants/{REPORT_SOCKET}")
+            ),
+            Some(beside(REPORT_SOCKET))
+        );
+        for gone in [
+            "atomos-update.timer",
+            "atomos-update.service",
+            "atomos-update-fetch.socket",
+            "atomos-update-fetch@.service",
+            "timers.target.wants/atomos-update.timer",
+        ] {
+            assert!(
+                link(&rootfs, &format!("{DIRECTORY}/{gone}")).is_none(),
+                "{gone}"
+            );
+        }
+    }
+
+    /// The slots' udev rules.
+    ///
+    /// Requirement: decision 0067 -- the slots' partitions are linked by where
+    /// they lie, udev asking the program of the partitions of a root's and a
+    /// root verity's type alone, under the names the writer is allowed by.
+    /// Technique: specification-based check of the two rules that decide.
+    /// Oracle: the Discoverable Partitions Specification's type GUIDs for an
+    /// x86-64 root and its verity, and udev(7) (`IMPORT{program}`, `$env{}`).
+    #[test]
+    fn the_slots_are_linked_by_rules_that_ask_the_program() {
+        let rules = text(&written(true, true), SLOT_RULES);
+        assert!(
+            rules.contains(
+                "ENV{DEVTYPE}==\"partition\", ENV{ID_PART_ENTRY_TYPE}==\"\
+                 4f68bce3-e8cd-4db1-96e7-fbcaf984b709|2c7357ed-ebd2-46d9-aec1-23d437ec2bf5\", \
+                 IMPORT{program}=\"/usr/lib/atomos/atomos-update slot-of %k\"\n"
+            ),
+            "{rules}"
+        );
+        assert!(
+            rules
+                .contains("ENV{ATOMOS_SLOT}==\"?*\", SYMLINK+=\"disk/atomos/$env{ATOMOS_SLOT}\"\n"),
+            "{rules}"
+        );
+        assert!(rules.starts_with("# Written by atomos: updates"), "{rules}");
+    }
+
+    /// The clock's unit a push asks.
+    ///
+    /// Requirement: decision 0098 -- chrony is asked outside the sandbox, after
+    /// chrony, again for every push, the mark left or taken away, and the unit
+    /// never fails: a clock not set is the writer's refusal, which the
+    /// administrator reads; the writer pulls in no time-sync target. Technique:
+    /// specification-based check of the one command and the directives around
+    /// it. Oracle: decision 0098 (five minutes, every five seconds) and
+    /// systemd.service(5) (`RemainAfterExit=` would keep a oneshot active and
+    /// unstarted).
+    #[test]
+    fn the_clock_s_unit_asks_chrony_again_for_every_push_and_never_fails() {
+        let rootfs = written(true, true);
+        let clock = unit(&rootfs, CLOCK);
+        assert_confined(CLOCK, &clock);
+        for line in [
+            "Type=oneshot",
+            "TimeoutStartSec=360s",
+            "After=chrony.service",
+            "RuntimeDirectory=atomos-update-clock",
+            "RuntimeDirectoryPreserve=yes",
+            "PrivateNetwork=yes",
+        ] {
+            assert!(has(&clock, line), "{line}:\n{clock}");
+        }
+        assert_eq!(
+            commands(&clock, "ExecStart"),
+            [outside(shell(
+                "rm -f /run/atomos-update-clock/synchronised; /usr/bin/chronyc -n waitsync 60 1 0 5 \
+                 >/dev/null 2>&1 && : >/run/atomos-update-clock/synchronised; exit 0"
+            ))]
+        );
+        assert!(!clock.contains("RemainAfterExit"), "{clock}");
+        let pushed = unit(&rootfs, &writer("a"));
+        assert!(
+            !pushed.contains("time-sync") && !pushed.contains("time-wait"),
+            "{pushed}"
+        );
+    }
+
+    /// What the writer waits for, and how it is held.
+    ///
+    /// Requirement: decisions 0078 and 0098 -- the writer starts after the
+    /// minimum is read and raised and the clock's unit asked chrony, wanting
+    /// the clock, the hardware and the velocity brake's clock without requiring
+    /// them, never held back by a unit failed since the version was marked
+    /// good; alone in a PID namespace, `/dev` read-only by a bind of its own,
+    /// stopped at once, a day at most, `/efi` the one path it writes.
+    /// Technique: specification-based checks of the lists and directives.
+    /// Oracle: decisions 0078 and 0098, systemd.unit(5) (`Wants=` against
+    /// `Requires=`), and stage 3 at 0ee0371e (a PID namespace mounts `/dev`
+    /// writable over `ReadOnlyPaths=/dev`).
+    #[test]
+    fn the_writer_waits_for_the_minimum_and_the_clock_and_stops_at_once() {
+        let rootfs = written(true, true);
+        let pushed = unit(&rootfs, &writer("a"));
+        assert!(listed(&pushed, "Requires").is_empty(), "{pushed}");
+        assert_eq!(listed(&pushed, "Wants"), [CLOCK, HARDWARE, BRAKE_CLOCK]);
+        assert_eq!(
+            listed(&pushed, "After"),
+            [
+                "boot-complete.target",
+                "systemd-bless-boot.service",
+                FLOOR,
+                RAISE,
+                CLOCK,
+                HARDWARE,
+                BRAKE_CLOCK
+            ]
+        );
+        for line in [
+            "BindReadOnlyPaths=-/run/atomos-update-clock",
+            "User=root",
+            "PrivatePIDs=yes",
+            "BindReadOnlyPaths=/dev",
+            "KillSignal=SIGKILL",
+            "TimeoutStartSec=1d",
+            "ReadWritePaths=/efi",
+        ] {
+            assert!(has(&pushed, line), "{line}:\n{pushed}");
+        }
+        assert!(!pushed.contains("\nReadOnlyPaths=/dev"), "{pushed}");
+        let waited = clock_wait(true);
+        assert!(
+            waited.starts_with("/usr/bin/chronyc -n waitsync 30 1 0 10 ")
+                && waited.contains("<5>atomos-update: the clock is not set")
+                && waited.ends_with("exit 1; }"),
+            "{waited}"
+        );
+    }
+
+    /// The fallback and its deadline.
+    ///
+    /// Requirement: decision 0067 -- a version on trial whose boot did not
+    /// complete within the trial window is started again, and nothing else is;
+    /// the window counted from when the vault is open, the boot not held back
+    /// for it; a unit that would stop the machine starts it again on trial,
+    /// and emergency and rescue mode do too within the window. Technique:
+    /// specification-based checks of the fallback, the timer and the two
+    /// drop-ins `atomos-init` lays. Oracle: decision 0067, systemd.timer(5)
+    /// (`OnActiveSec=`, `Unit=`, default dependencies) and systemd.unit(5)
+    /// (`FailureAction=`, `SuccessAction=`).
+    #[test]
+    fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
+        let rootfs = written(true, true);
+        let fallback = unit(&rootfs, FALLBACK);
+        assert_confined(FALLBACK, &fallback);
+        for line in [
+            "PrivateNetwork=yes",
+            "RestrictAddressFamilies=none",
+            "PrivatePIDs=yes",
+        ] {
+            assert!(has(&fallback, line), "{line}:\n{fallback}");
+        }
+        assert_eq!(
+            commands(&fallback, "ExecCondition"),
+            [outside(words(&[PROGRAM, "trial"]))]
+        );
+        assert_eq!(
+            commands(&fallback, "ExecStart"),
+            [outside(words(&[
+                "/usr/bin/systemctl",
+                "reboot",
+                "--no-block"
+            ]))]
+        );
+        // Every command of the reboot's and the fallback's runs outside the
+        // sandbox, and so none is given a /run of its own: systemd mounts it
+        // for those commands too.
+        for text in [&unit(&rootfs, REBOOT), &fallback] {
+            assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
+            for line in text.lines().filter(|line| line.starts_with("Exec")) {
+                assert!(line.contains("=+"), "{line}");
+            }
+        }
+        let timer = unit(&rootfs, FALLBACK_TIMER);
+        assert!(
+            timer.contains(
+                "\nDefaultDependencies=no\nRequires=sysinit.target\nAfter=sysinit.target \
+                 atomos-keyring.service\n"
+            ),
+            "{timer}"
+        );
+        for line in [
+            "OnActiveSec=15min",
+            "Unit=atomos-update-fallback.service",
+            "WantedBy=multi-user.target",
+        ] {
+            assert!(has(&timer, line), "{line}:\n{timer}");
+        }
+        assert_eq!(
+            link(
+                &rootfs,
+                &format!("{DIRECTORY}/multi-user.target.wants/{FALLBACK_TIMER}")
+            ),
+            Some(beside(FALLBACK_TIMER))
+        );
+        let on_trial = text(&rootfs, ON_TRIAL);
+        assert!(
+            on_trial.ends_with("\n[Unit]\nFailureAction=reboot\n"),
+            "{on_trial}"
+        );
+        let rescued = text(&rootfs, RESCUED_ON_TRIAL);
+        assert!(
+            rescued.ends_with(
+                "\n[Unit]\nSuccessAction=reboot\nFailureAction=reboot\n\n[Service]\n\
+                 RuntimeMaxSec=15min\n"
+            ),
+            "{rescued}"
+        );
+    }
+
+    /// The names `atomos-init`, the configuration's claims and the units share.
+    ///
+    /// Requirement: decisions 0067 and 0098 -- `atomos-init` lays the drop-ins
+    /// where the build carries them, over the units where the build writes
+    /// them, and records the root hash where the writer is shown it; each
+    /// socket starts the template the configuration names beside it. Technique:
+    /// equality of each name to the one its reader holds. Oracle: the readers'
+    /// own constants (`atomos_init::slot`) and systemd.socket(5) (a socket with
+    /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
+    #[test]
+    fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
+        assert_eq!(
+            format!("{BOOTED}/root-hash"),
+            format!("/{}", atomos_init::slot::ROOT_HASH)
+        );
+        assert_eq!(&DIRECTORY[1..], atomos_init::slot::UNITS);
+        assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
+        assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
+        assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
+        let accepting: Vec<(String, String)> = units::services(true, true)
+            .into_iter()
+            .filter(|service| service.accepting.is_some())
+            .map(|service| {
+                (
+                    format!("{}@.service", service.name),
+                    format!("{}.socket", service.name),
+                )
+            })
+            .collect();
+        let mut named = vec![(RECEIVER.to_owned(), RECEIVER_SOCKET.to_owned())];
+        named.extend(SLOTS.map(|slot| (writer(slot), push_socket(slot))));
+        named.push((REPORTER.to_owned(), REPORT_SOCKET.to_owned()));
+        assert_eq!(accepting, named);
+        let deadline = units::fallback_deadline();
+        assert_eq!(format!("{}.timer", deadline.service), FALLBACK_TIMER);
+        assert_eq!(format!("{}.service", deadline.service), FALLBACK);
+    }
+
+    /// What `systemd-analyze verify` says of `units`, each written by its
+    /// name into a directory of the test's own -- the lines that say a setting
+    /// it could not read, or a unit it would not start for one.
+    fn unread_settings(units: &[(String, String)]) -> Vec<String> {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let paths: Vec<std::path::PathBuf> = units
+            .iter()
+            .map(|(name, text)| {
+                let path = temporary.path().join(name);
+                std::fs::write(&path, text).expect("written");
+                path
+            })
+            .collect();
+        let argv = atomos_testkit::systemd::verify(&paths);
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .output()
+            .expect("systemd-analyze runs");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+        .lines()
+        .filter(|line| {
+            ["ignoring", "bad unit file setting", "fatal error"]
+                .iter()
+                .any(|said| line.contains(said))
+        })
+        .map(str::to_owned)
+        .collect()
+    }
+
+    /// The units that ask the clock, read by systemd.
+    ///
+    /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise and
+    /// the push's clock unit are loaded whole, whether something can set the
+    /// clock or not: a line systemd cannot read once left the raise a unit it
+    /// would not load, and so no raise at all. Technique: equivalence
+    /// partitioning over the clock settable and not, and a mutant -- a
+    /// misspelled directive -- that proves the check reads. Oracle:
+    /// `systemd-analyze verify`, systemd's own reader.
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
+        for settable in [true, false] {
+            let rootfs = written(settable, true);
+            let units: Vec<(String, String)> = [FLOOR, RAISE, CLOCK]
+                .into_iter()
+                .map(|name| (name.to_owned(), unit(&rootfs, name)))
+                .collect();
+            assert_eq!(unread_settings(&units), Vec::<String>::new(), "{settable}");
+        }
+        let rootfs = written(true, true);
+        let broken = [
+            (FLOOR.to_owned(), unit(&rootfs, FLOOR)),
+            (
+                RAISE.to_owned(),
+                unit(&rootfs, RAISE).replace("ExecCondition=", "ExecConditon="),
+            ),
+        ];
+        let said = unread_settings(&broken);
+        assert!(
+            said.iter()
+                .any(|line| line.contains(RAISE) && line.contains("ExecConditon")),
+            "{said:?}"
+        );
+    }
+
+    /// The drop-in laid over emergency and rescue mode, read by systemd.
+    ///
+    /// Requirement: decision 0067 -- a version on trial in emergency or rescue
+    /// mode starts the machine again within the trial window; laid as
+    /// `atomos-init` lays it over the units Debian's systemd ships, every word
+    /// of it read. Technique: the drop-in laid over both units, and a mutant
+    /// that proves the drop-in is read. Oracle: `systemd-analyze verify` over
+    /// Debian's own `emergency.service` and `rescue.service`.
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
+        let rescued = text(&written(true, true), RESCUED_ON_TRIAL);
+        let temporary = tempfile::tempdir().expect("a directory");
+        let directory = temporary.path();
+        let units: Vec<std::path::PathBuf> = atomos_init::slot::RESCUE_UNITS
+            .iter()
+            .map(|name| {
+                let unit = directory.join(name);
+                std::fs::copy(
+                    std::path::Path::new(atomos_testkit::systemd::VENDOR_UNITS).join(name),
+                    &unit,
+                )
+                .expect("Debian's unit");
+                let drop_ins = directory.join(format!("{name}.d"));
+                std::fs::create_dir_all(&drop_ins).expect("made");
+                std::fs::write(drop_ins.join(ON_TRIAL_NAMED), &rescued).expect("written");
+                unit
+            })
+            .collect();
+        let verified = |units: &[std::path::PathBuf]| {
+            let argv = atomos_testkit::systemd::verify(units);
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .output()
+                .expect("systemd-analyze runs");
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            )
+        };
+        let said = verified(&units);
+        assert!(said.trim().is_empty(), "systemd-analyze verify:\n{said}");
+        std::fs::write(
+            directory
+                .join(format!("{}.d", atomos_init::slot::RESCUE_UNITS[0]))
+                .join(ON_TRIAL_NAMED),
+            rescued.replace("SuccessAction", "SuccesAction"),
+        )
+        .expect("written");
+        assert!(verified(&units).contains("SuccesAction"));
+    }
+
+    /// The minimum's read, a check of the boot's assessment.
+    ///
+    /// Requirement: decision 0078 -- the read of the minimum is a check
+    /// `boot-complete.target` requires and is ordered after, whose failure for
+    /// good starts the fallback at once; the raise, after the target, is none;
+    /// and a machine nobody signs versions for has no units of the updater's,
+    /// and so no fallback to start. Technique: specification-based check of the
+    /// drop-in's `[Unit]` and the link, and the boundary of a machine nobody
+    /// signs for. Oracle: decision 0078 and systemd.unit(5) (`OnFailure=`,
+    /// `.requires/`).
+    #[test]
+    fn the_minimum_s_read_is_a_check_whose_failure_starts_the_fallback() {
+        let rootfs = written(true, true);
+        let drop_in = |unit: &str| {
+            rootfs
+                .read(&format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}"))
+                .map(|text| String::from_utf8(text.to_vec()).expect("text"))
+        };
+        let check = drop_in(FLOOR).expect("the minimum's read is a check");
+        let ordered: Vec<&str> = check
+            .lines()
+            .skip_while(|line| *line != "[Unit]")
+            .take_while(|line| !line.is_empty())
+            .collect();
+        for line in [
+            "Before=boot-complete.target",
+            "OnFailure=atomos-update-fallback.service",
+        ] {
+            assert!(ordered.contains(&line), "{line}:\n{check}");
+        }
+        assert_eq!(
+            rootfs
+                .entries()
+                .get(&format!("{}/{FLOOR}.d/{BOOT_CHECK}", &DIRECTORY[1..]))
+                .map(|entry| entry.mode),
+            Some(0o644)
+        );
+        let required = link(
+            &rootfs,
+            &format!("{DIRECTORY}/boot-complete.target.requires/{FLOOR}"),
+        );
+        let unit_file = format!("/{FLOOR}");
+        assert!(
+            matches!(&required, Some(Content::Symlink(target)) if target.ends_with(&unit_file)),
+            "{required:?}"
+        );
+        assert_eq!(drop_in(RAISE), None, "after the target, no check of it");
+        let unsigned =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let steps = Updates
+            .steps(&unsigned, &Generated::default())
+            .expect("planned");
+        assert!(
+            steps.iter().all(|step| !step.inputs.contains_key(PUSHED)),
+            "{steps:?}"
+        );
+    }
+
+    /// The velocity brake's clocks.
+    ///
+    /// Requirement: decision 0097 -- the writer reaches no TPM, so the boot and
+    /// the TPM's clock are read by a oneshot the writer wants, started again
+    /// before each pass, into a directory shown the writer read-only; its
+    /// second command, which may fail alone, keeps the ledger's anchor as the
+    /// program says. Technique: specification-based checks, the anchor's
+    /// commands compared with the ones `atomos_image::floor` writes. Oracle:
+    /// decision 0097, the commands `atomos_image::floor`'s own oracle holds to
+    /// a software TPM, and systemd.exec(5) (`%b`, the boot's identifier) and
+    /// systemd.service(5) (the `-` prefix).
+    #[test]
+    fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass() {
+        let rootfs = written(true, true);
+        let (clock, pushed) = (unit(&rootfs, BRAKE_CLOCK), unit(&rootfs, &writer("a")));
+        let directory = atomos_brake::clock::DIRECTORY;
+        assert!(
+            listed(&pushed, "Wants")
+                .iter()
+                .any(|unit| unit == BRAKE_CLOCK),
+            "{pushed}"
+        );
+        assert!(
+            listed(&pushed, "After")
+                .iter()
+                .any(|unit| unit == BRAKE_CLOCK),
+            "{pushed}"
+        );
+        assert!(
+            has(&pushed, &format!("BindReadOnlyPaths=-{directory}")),
+            "{pushed}"
+        );
+        assert!(!pushed.contains("tpmrm0") && !pushed.contains("SupplementaryGroups"));
+        let ran = commands(&clock, "ExecStart");
+        assert_eq!(ran.len(), 2, "{clock}");
+        assert!(has(&clock, "Environment=ATOMOS_BOOT=%b"), "{clock}");
+        assert_eq!(
+            ran[0],
+            inside(shell(&atomos_brake::clock::sense_commands(
+                directory,
+                "\"$ATOMOS_BOOT\""
+            )))
+        );
+        let anchor = atomos_brake::clock::ANCHOR;
+        let (peek, read, raise) = {
+            use atomos_image::floor::{
+                ANCHOR_PATIENCE, anchor_peek_commands, anchor_raise_commands, anchor_read_commands,
+            };
+            (
+                anchor_peek_commands(anchor, ANCHOR_PATIENCE),
+                anchor_read_commands(anchor, ANCHOR_PATIENCE),
+                anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE),
+            )
+        };
+        // The raise says "the velocity brake's ledger anchor", whose quote
+        // once ended the word systemd read (`sh: ledger: 3: Syntax error`):
+        // read back as systemd splits the line, the script is one word.
+        assert!(raise.contains("brake's ledger anchor"), "{raise}");
+        let (prefix, anchored) = &ran[1];
+        assert_eq!(prefix, "-");
+        assert_eq!(anchored[..2], ["/bin/sh", "-c"]);
+        assert!(
+            anchored[2].starts_with(&format!(
+                "mkdir -p {anchor}; if [ ! -e /dev/tpmrm0 ]; then "
+            )),
+            "{anchored:?}"
+        );
+        assert!(
+            anchored[2].ends_with(&format!(
+                "exit 0; fi; {peek}; what=$({PROGRAM} brake anchor) || what=none; case \"$what\" \
+                 in none) ;; begin) {read} ;; *) {read}; {raise} ;; esac"
+            )),
+            "{anchored:?}"
+        );
+        assert_confined(BRAKE_CLOCK, &clock);
+        assert!(!clock.contains("RemainAfterExit"), "{clock}");
+        for line in [
+            "Type=oneshot",
+            "After=tpm2.target",
+            "RuntimeDirectory=atomos-brake",
+            "RuntimeDirectoryPreserve=yes",
+            "DeviceAllow=/dev/tpmrm0 rw",
+            "SupplementaryGroups=tss",
+            "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
+            "PrivateNetwork=yes",
+            "PrivatePIDs=yes",
+            "TimeoutStartSec=3min",
+        ] {
+            assert!(has(&clock, line), "{line}:\n{clock}");
+        }
+        assert!(!clock.contains("=+") && !clock.contains("=-+"), "{clock}");
+    }
+
+    /// The record of the last version proven.
+    ///
+    /// Requirement: decision 0094 -- left by the program, written into the TPM
+    /// before the counter is raised, and nothing kept in `/var`, which is
+    /// memory; five minutes each for the record, the clock and the counter.
+    /// Technique: the raise's commands compared, in order, with the ones
+    /// `atomos_image::floor` writes. Oracle: decision 0094 and the commands
+    /// `atomos_image::floor`'s own oracle holds to a software TPM.
+    #[test]
+    fn the_record_of_the_last_version_proven_is_raised_before_the_minimum() {
+        let rootfs = written(true, true);
+        let (floor, raise) = (unit(&rootfs, FLOOR), unit(&rootfs, RAISE));
+        let directory = atomos_image::floor::DIRECTORY;
+        assert_eq!(
+            commands(&raise, "ExecStart"),
+            [
+                inside(words(&[PROGRAM, "floor", "record"])),
+                inside(shell(&atomos_image::floor::proven::record_commands(
+                    directory, 300
+                ))),
+                inside(shell(&atomos_image::floor::raise_commands(
+                    directory,
+                    "/usr/lib/atomos/atomos-update floor raise",
+                    300
+                ))),
+                inside(words(&[PROGRAM, "floor", "held"])),
+            ]
+        );
+        for text in [&floor, &raise] {
+            assert!(!text.contains("StateDirectory="), "{text}");
+        }
+        assert!(has(&raise, "TimeoutStartSec=1200s"), "{raise}");
+    }
+
+    /// The minimum's two units.
+    ///
+    /// Requirement: decision 0078 -- the counter read through tpm2-tools before
+    /// `boot-complete.target`, after the TPM's device, a minute of tries under
+    /// a deadline, chrony asked outside the sandbox between the read and the
+    /// program; raised once the version is marked good and the clock set, with
+    /// no default dependencies -- with them `multi-user.target`, which wants
+    /// it, would be ordered after it, a cycle with
+    /// `systemd-boot-check-no-failures` on a counted start. Technique:
+    /// specification-based checks, the commands compared with the ones
+    /// `atomos_image::floor` writes, and every `$` held doubled. Oracle:
+    /// decision 0078, `atomos_image::floor`'s commands, and systemd.service(5)
+    /// (`$` expanded in a command line, `ExecCondition=`).
+    #[test]
+    fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
+        let rootfs = written(true, true);
+        let (floor, raise) = (unit(&rootfs, FLOOR), unit(&rootfs, RAISE));
+        let directory = atomos_image::floor::DIRECTORY;
+        assert_eq!(
+            commands(&floor, "ExecStart"),
+            [
+                inside(shell(&atomos_image::floor::read_commands(directory, 60))),
+                outside(shell(&atomos_image::floor::clock_commands(
+                    directory, 120, 5
+                ))),
+                inside(words(&[PROGRAM, "floor", "held"])),
+            ]
+        );
+        for (name, text) in [(FLOOR, &floor), (RAISE, &raise)] {
+            assert_confined(name, text);
+            for line in [
+                "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
+                "RuntimeDirectory=atomos-update-floor",
+                "RuntimeDirectoryPreserve=yes",
+                "DeviceAllow=/dev/tpmrm0 rw",
+                "SupplementaryGroups=tss",
+                "PrivateNetwork=yes",
+                "RestrictAddressFamilies=none",
+                "User=root",
+                "PrivatePIDs=yes",
+                "WantedBy=multi-user.target",
+            ] {
+                assert!(has(text, line), "{line}:\n{text}");
+            }
+            assert!(!text.replace("$$", "").contains('$'), "{text}");
+            assert_eq!(
+                link(
+                    &rootfs,
+                    &format!("{DIRECTORY}/multi-user.target.wants/{name}")
+                ),
+                Some(beside(name))
+            );
+        }
+        assert_eq!(
+            listed(&floor, "Wants"),
+            ["tpm2.target", "dev-tpmrm0.device"]
+        );
+        assert_eq!(
+            listed(&floor, "After"),
+            ["tpm2.target", "dev-tpmrm0.device"]
+        );
+        assert_eq!(listed(&floor, "Before"), ["boot-complete.target"]);
+        for line in [
+            "Type=oneshot",
+            "RemainAfterExit=yes",
+            "TimeoutStartSec=5min",
+        ] {
+            assert!(has(&floor, line), "{line}:\n{floor}");
+        }
+        assert!(has(&raise, "DefaultDependencies=no"), "{raise}");
+        assert_eq!(listed(&raise, "Requires"), [FLOOR]);
+        assert_eq!(
+            listed(&raise, "After"),
+            [FLOOR, "boot-complete.target", "systemd-bless-boot.service"]
+        );
+        assert_eq!(listed(&raise, "Conflicts"), ["shutdown.target"]);
+        assert_eq!(listed(&raise, "Before"), ["shutdown.target"]);
+        assert_eq!(
+            commands(&raise, "ExecCondition"),
+            [
+                outside(shell(MARKED_GOOD)),
+                outside(shell(&clock_wait(true)))
+            ]
+        );
+        assert!(!raise.contains("waitsync 24"), "{raise}");
+    }
+
+    /// What the writer and the reporter judge by.
+    ///
+    /// Requirement: decision 0078 -- the writer judges by what the minimum's
+    /// units read, after them, shown it read-only, with what `atomos-init`
+    /// recorded of the system it verified, and never reaches the TPM; the
+    /// report says the same, after the read. Technique: specification-based
+    /// checks of the lists and the paths shown. Oracle: decision 0078 and
+    /// systemd.exec(5) (`BindReadOnlyPaths=` with `-`, a path that may be
+    /// missing).
+    #[test]
+    fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() {
+        let rootfs = written(true, true);
+        let (pushed, reporter) = (unit(&rootfs, &writer("b")), unit(&rootfs, REPORTER));
+        let after = listed(&pushed, "After");
+        for unit in [FLOOR, RAISE] {
+            assert!(
+                after.iter().any(|written| written == unit),
+                "{unit}: {pushed}"
+            );
+        }
+        assert_eq!(listed(&reporter, "After"), [FLOOR]);
+        let booted = format!("BindReadOnlyPaths=-{BOOTED}");
+        for text in [&pushed, &reporter] {
+            assert!(
+                has(text, "BindReadOnlyPaths=-/run/atomos-update-floor"),
+                "{text}"
+            );
+            assert!(has(text, &booted), "{text}");
+            assert!(!text.contains("tpmrm0"), "{text}");
+        }
+    }
+
+    /// A machine updated by stick alone.
+    ///
+    /// Requirement: decision 0098 -- `updates.reachable_from: []` keeps the
+    /// minimum read and raised, the fallback and its deadline, and the
+    /// hardware's record, and writes no socket, writer, clock, report or
+    /// reboot. Technique: boundary value -- the empty list -- against the
+    /// units a pushed machine has. Oracle: decision 0098.
+    #[test]
+    fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() {
+        let rootfs = written(true, false);
+        let units: Vec<&String> = rootfs
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with(&DIRECTORY[1..]))
+            .collect();
+        for kept in [FLOOR, RAISE, FALLBACK, FALLBACK_TIMER, HARDWARE] {
+            assert!(
+                units.iter().any(|path| path.ends_with(&format!("/{kept}"))),
+                "{kept}: {units:?}"
+            );
+        }
+        for absent in [
+            "push",
+            "report",
+            "receive",
+            "reboot",
+            CLOCK,
+            BRAKE_CLOCK,
+            "sockets.target",
+        ] {
+            assert!(
+                !units.iter().any(|path| path.contains(absent)),
+                "{absent}: {units:?}"
+            );
+        }
+    }
+
+    /// The counter the claims read.
+    ///
+    /// Requirement: decision 0078 -- the claims of the configuration, which
+    /// cannot reach `atomos-image`, read the TPM's index and epoch the units
+    /// keep, and the files the minimum's read leaves where it leaves them.
+    /// Technique: equality of each claimed constant to the counter's. Oracle:
+    /// `atomos_image::floor`, the counter's own definition.
+    #[test]
+    fn the_claim_reads_the_counter_the_units_keep() {
+        use atomos_config::schema::update as claimed;
+        use atomos_image::floor as kept;
+        assert_eq!(claimed::FLOOR_INDEX, kept::INDEX);
+        assert_eq!(claimed::PROVEN_INDEX, kept::proven::INDEX);
+        assert_eq!(claimed::FLOOR_EPOCH_DAY, kept::EPOCH_DAY);
+        for (claim, file) in [
+            (claimed::FLOOR_READ_COUNT, kept::COUNT),
+            (claimed::FLOOR_READ_RECORD, kept::proven::VALUE),
+            (claimed::FLOOR_READ_NO_RECORD, kept::proven::ABSENT),
+            (claimed::FLOOR_READ_RECORD_PUBLIC, kept::proven::PUBLIC),
+            (claimed::FLOOR_READ_COUNT_REFUSED, kept::FAILED),
+            (claimed::FLOOR_READ_RECORD_REFUSED, kept::proven::FAILED),
+        ] {
+            assert_eq!(claim, format!("{}/{file}", kept::DIRECTORY));
+        }
+    }
+
+    /// The hardware's record.
+    ///
+    /// Requirement: decision 0099 and the review of 2026-12-17, H4 -- the
+    /// hardware is read by a unit of its own, in the machine's network
+    /// namespace with no IP and the whole baseline kept, `ProcSubset=pid` among
+    /// it, on every machine, pushed to or not, never held back by systemd's
+    /// limit of starts; every writer wants it and reads its record read-only.
+    /// Technique: equivalence partitioning over pushed and not. Oracle:
+    /// decision 0099 and systemd.unit(5) (`StartLimitIntervalSec=0`).
+    #[test]
+    fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
+        for pushed in [false, true] {
+            let rootfs = written(true, pushed);
+            let hardware = unit(&rootfs, HARDWARE);
+            assert_confined(HARDWARE, &hardware);
+            assert_eq!(listed(&hardware, "After"), [FLOOR]);
+            assert_eq!(
+                commands(&hardware, "ExecStart"),
+                [inside(words(&[PROGRAM, "hardware"]))]
+            );
+            for line in [
+                "StartLimitIntervalSec=0",
+                "Type=oneshot",
+                "RuntimeDirectory=atomos-update-hardware",
+                "RuntimeDirectoryPreserve=yes",
+                "IPAddressDeny=any",
+                "PrivatePIDs=yes",
+                "WantedBy=multi-user.target",
+            ] {
+                assert!(has(&hardware, line), "{line}:\n{hardware}");
+            }
+            assert!(!hardware.contains("PrivateNetwork"), "{hardware}");
+            assert!(
+                values(&hardware, "RestrictAddressFamilies")
+                    .iter()
+                    .all(|families| !families.contains("AF_INET")),
+                "{hardware}"
+            );
+            if pushed {
+                let recorded = format!(
+                    "BindReadOnlyPaths=-{}",
+                    atomos_hardware::inventory::RECORDED
+                );
+                for slot in SLOTS {
+                    let text = unit(&rootfs, &writer(slot));
+                    assert!(listed(&text, "Wants").iter().any(|unit| unit == HARDWARE));
+                    assert!(listed(&text, "After").iter().any(|unit| unit == HARDWARE));
+                    assert!(has(&text, &recorded), "{text}");
+                }
+            }
+        }
+    }
+
+    /// A machine whose clock nothing can set.
+    ///
+    /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
+    /// set its clock: the minimum's read, the raise and each push's clock unit
+    /// ask chrony once, where a machine whose clock something can set waits;
+    /// every other file is the same, its patience the one difference.
+    /// Technique: differential comparison of the two images file by file.
+    /// Oracle: decision 0078 (two minutes, every five seconds; thirty tries ten
+    /// seconds apart) and [`CLOCK_NEVER_SET`], the claim's own words.
+    #[test]
+    fn a_machine_nothing_can_set_the_clock_of_asks_chrony_once_and_waits_for_nothing() {
+        let (waiting, asking) = (written(true, true), written(false, true));
+        let files = |rootfs: &Rootfs| -> BTreeMap<String, Content> {
+            rootfs
+                .entries()
+                .iter()
+                .map(|(path, entry)| (path.clone(), entry.content.clone()))
+                .collect()
+        };
+        let (waits, asks) = (files(&waiting), files(&asking));
+        assert_eq!(
+            waits.keys().collect::<Vec<_>>(),
+            asks.keys().collect::<Vec<_>>()
+        );
+        for (path, waited) in &waits {
+            let asks_the_clock = [FLOOR, RAISE, CLOCK]
+                .iter()
+                .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]));
+            assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
+        }
+        let floor = atomos_image::floor::DIRECTORY;
+        let push = atomos_image::floor::PUSH_CLOCK;
+        assert_eq!(
+            commands(&unit(&asking, FLOOR), "ExecStart")[1],
+            outside(shell(&atomos_image::floor::clock_commands(floor, 0, 5)))
+        );
+        assert_eq!(
+            commands(&unit(&asking, CLOCK), "ExecStart"),
+            [outside(shell(&atomos_image::floor::clock_commands(
+                push, 0, 5
+            )))]
+        );
+        let once = clock_wait(false);
+        assert_eq!(
+            commands(&unit(&asking, RAISE), "ExecCondition")[1],
+            outside(shell(&once))
+        );
+        assert!(
+            once.starts_with("/usr/bin/chronyc -n waitsync 1 1 0 10 ")
+                && once.contains(&format!(
+                    "<5>atomos-update: {CLOCK_NEVER_SET}, so no version is judged by its day and its \
+                     minimum is not raised"
+                ))
+                && once.ends_with("exit 1; }"),
+            "{once}"
+        );
+        assert!(atomos_image::floor::clock_commands(floor, 0, 5).contains("waitsync 1 1 0 5 "));
+    }
+
+    /// Every unit the updater's units pull in.
+    ///
+    /// Requirement: decision 0098 -- a unit required that the image does not
+    /// carry fails every start of the unit that requires it, as
+    /// `systemd-time-wait-sync` did, which ships in the timesyncd that chrony's
+    /// package conflicts with; ordering alone needs none. Technique: closure
+    /// check over every directive that pulls a unit in, the drop-ins' among
+    /// them. Oracle: systemd.unit(5) (`Requires=`, `Wants=`, `BindsTo=`,
+    /// `Requisite=`, `Upholds=`, `OnSuccess=`, `OnFailure=`, a template's
+    /// instance) and systemd.timer(5) (`Unit=`).
+    #[test]
+    fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s() {
+        let rootfs = written(true, true);
+        let under = format!("{}/", &DIRECTORY[1..]);
+        let files: Vec<(&str, String)> = rootfs
+            .entries()
+            .iter()
+            .filter_map(|(path, entry)| match &entry.content {
+                Content::File(bytes) => Some((
+                    path.strip_prefix(under.as_str())?,
+                    String::from_utf8(bytes.clone()).expect("text"),
+                )),
+                _ => None,
+            })
+            .collect();
+        let written: Vec<&str> = files
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !name.contains('/'))
+            .collect();
+        let systemd_s = ["sysinit.target", "tpm2.target", "dev-tpmrm0.device"];
+        let pulling = [
+            "Requires",
+            "Wants",
+            "BindsTo",
+            "Requisite",
+            "Upholds",
+            "OnSuccess",
+            "OnFailure",
+            "Unit",
+        ];
+        for (name, text) in &files {
+            for needed in pulling.iter().flat_map(|directive| listed(text, directive)) {
+                // An instance is its template's.
+                let file = match (needed.split_once('@'), needed.rsplit_once('.')) {
+                    (Some((template, _)), Some((_, kind))) => format!("{template}@.{kind}"),
+                    _ => needed.clone(),
+                };
+                assert!(
+                    written.contains(&file.as_str()) || systemd_s.contains(&file.as_str()),
+                    "{name} needs {needed}, which the image may not carry"
+                );
+            }
+        }
+    }
+
+    /// How [`MARKED_GOOD`] ends where `systemd-bless-boot status` says `said`
+    /// and exits `exit`: its exit status, and what it said on standard error.
+    /// Run as the raise's condition is run -- the script the unit hands
+    /// `/bin/sh` -- with a stand-in for `systemd-bless-boot`.
+    fn marked_good(said: &str, exit: u8) -> (Option<i32>, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let bless = directory.path().join("systemd-bless-boot");
+        atomos_testkit::executable::write(
+            &bless,
+            format!("#!/bin/sh\n[ \"$1\" = status ] || exit 9\nprintf '{said}'\nexit {exit}\n"),
+            0o755,
+        );
+        let script = MARKED_GOOD.replace(
+            "/usr/lib/systemd/systemd-bless-boot",
+            &bless.display().to_string(),
+        );
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .output()
+            .expect("sh runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    /// The raise's condition, run.
+    ///
+    /// Requirement: decision 0078 -- the minimum is raised for a version marked
+    /// good on this boot or never on trial, skipped on trial or marked bad, and
+    /// where `systemd-bless-boot` cannot say, the unit fails with an alert
+    /// rather than skip: a minimum never raised and nobody told would be no
+    /// minimum. Technique: equivalence partitioning over what
+    /// `systemd-bless-boot status` says and how it exits. Oracle:
+    /// systemd-bless-boot.service(8) (`good`, `bad`, `indeterminate`, `clean`)
+    /// and systemd.service(5) (`ExecCondition=`: 1 to 254 skip, 255 fails).
+    #[test]
+    #[ignore = "an oracle: needs a shell, and the mechanism stage runs it"]
+    fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
+        assert_eq!(marked_good("good\\n", 0), (Some(0), String::new()));
+        assert_eq!(marked_good("clean\\n", 0), (Some(0), String::new()));
+        assert_eq!(marked_good("indeterminate\\n", 0), (Some(1), String::new()));
+        assert_eq!(marked_good("bad\\n", 0), (Some(1), String::new()));
+        for (said, exit) in [("", 1), ("", 0), ("good\\n", 1)] {
+            let (status, alert) = marked_good(said, exit);
+            assert_eq!(status, Some(255), "{said:?} {exit}");
+            assert!(
+                alert.starts_with("<1>atomos-update: systemd-bless-boot could not say"),
+                "{alert}"
+            );
+        }
+    }
+}

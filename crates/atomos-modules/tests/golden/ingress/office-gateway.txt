@@ -73,6 +73,7 @@ TasksMax=4
 TimeoutStartSec=5min
 
 # Decided by atomos, not by the service (§12).
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 NoNewPrivileges=yes
@@ -143,6 +144,7 @@ TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
@@ -194,6 +196,7 @@ TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
 AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
@@ -264,6 +267,7 @@ MemoryMax=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
 AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
@@ -294,8 +298,8 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
-== /etc/systemd/system/boot-complete.target.requires/atomos-ingress-assessment.service  link to /etc/systemd/system/atomos-ingress-assessment.service, 0777, 0:0
-== /etc/systemd/system/boot-complete.target.requires/atomos-ingress.service  link to /etc/systemd/system/atomos-ingress.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/atomos-ingress-assessment.service  link to ../atomos-ingress-assessment.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/atomos-ingress.service  link to ../atomos-ingress.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/run-atomos\x2dingress-bpf.mount  link to ../run-atomos\x2dingress-bpf.mount, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-ingress-assessment.service  link to ../atomos-ingress-assessment.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-ingress.service  link to ../atomos-ingress.service, 0777, 0:0

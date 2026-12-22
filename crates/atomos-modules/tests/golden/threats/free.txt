@@ -97,6 +97,7 @@ ReadWritePaths=-/run/atomos-feeds
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
 NoNewPrivileges=yes

@@ -307,7 +307,6 @@ name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
- "atomos-brake",
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
@@ -747,12 +746,15 @@ name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
  "atomos-graph",
+ "atomos-hardware",
+ "atomos-image",
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-node",

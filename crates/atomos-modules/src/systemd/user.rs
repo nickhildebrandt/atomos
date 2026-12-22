@@ -7,8 +7,9 @@
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, Daemon, ID, unsayable_daemon};
-use crate::systemfile::{self, SystemFile};
+use super::drop_ins::unsayable_daemon;
+use super::{DIRECTORY, Daemon, ID};
+use crate::systemfile::SystemFile;
 
 /// A daemon a package ships, run as `user` rather than root: told its user,
 /// and the capabilities its hardening keeps ([`super::harden`]) handed to that user
@@ -41,7 +42,7 @@ pub fn run_as(rootfs: &mut Rootfs, daemon: &Daemon<'_>, user: &str) -> Result<()
         "[Service]\nUser={user}\nAmbientCapabilities=\nAmbientCapabilities={}\n",
         kept.join(" ")
     );
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}.d/91-atomos-user.conf", daemon.unit),

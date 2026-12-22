@@ -602,43 +602,46 @@ impl Module for Firewall {
         };
 
         Ok(vec![
-            apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE])
-                .with("early", early(config))
-                .with("early_output", early_output(config))
-                .with("ways_out", ways_out(config))
-                .with("fragments", fragments(config))
-                .with("screened", screened(config))
-                .with("objects", objects(config))
-                .with("reputation", reputation(config))
-                .with("floor", floor(config))
-                .with("blocked", blocked(config))
-                .with("handshakes", handshakes(config))
-                .with(
-                    "connections",
-                    filtering::connection_share(config)
-                        .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
-                )
-                .with("tracking", tracking(config))
-                .with("arrival", arrival(config))
-                .with("openings", written(config, &openings))
-                .with("guards", guards(config, &openings))
-                .with("sets", sets(config, &openings))
-                .with("ceiling_sets", ceiling_sets(config))
-                .with("ceilings", ceilings(config))
-                .with("named_limits", named_limits(config))
-                .with("limits", limits(config))
-                .with("forwarding", forwarding(config))
-                .with("translation", translation(config))
-                // What brings the networks up, which waits for the firewall:
-                // NetworkManager, on a machine that has a network at all.
-                .with(
-                    "network",
-                    if config.networks.is_empty() {
-                        NO_NETWORK
-                    } else {
-                        networkmanager::UNIT
-                    },
-                ),
+            systemd::Failed::carried(
+                apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
+                config,
+            )
+            .with("early", early(config))
+            .with("early_output", early_output(config))
+            .with("ways_out", ways_out(config))
+            .with("fragments", fragments(config))
+            .with("screened", screened(config))
+            .with("objects", objects(config))
+            .with("reputation", reputation(config))
+            .with("floor", floor(config))
+            .with("blocked", blocked(config))
+            .with("handshakes", handshakes(config))
+            .with(
+                "connections",
+                filtering::connection_share(config)
+                    .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
+            )
+            .with("tracking", tracking(config))
+            .with("arrival", arrival(config))
+            .with("openings", written(config, &openings))
+            .with("guards", guards(config, &openings))
+            .with("sets", sets(config, &openings))
+            .with("ceiling_sets", ceiling_sets(config))
+            .with("ceilings", ceilings(config))
+            .with("named_limits", named_limits(config))
+            .with("limits", limits(config))
+            .with("forwarding", forwarding(config))
+            .with("translation", translation(config))
+            // What brings the networks up, which waits for the firewall:
+            // NetworkManager, on a machine that has a network at all.
+            .with(
+                "network",
+                if config.networks.is_empty() {
+                    NO_NETWORK
+                } else {
+                    networkmanager::UNIT
+                },
+            ),
         ])
     }
 
@@ -722,7 +725,7 @@ impl Module for Firewall {
         // whose ruleset does not load is one with nothing in front of it
         // (Q-383).
         systemd::enable(build.image, UNIT, "multi-user.target")?;
-        systemd::boot_critical(build.image, UNIT)?;
+        systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)?;
 
         // And the network waits for it, and does not come up without it: a
         // ruleset that fails to load leaves the machine on no network, rather
