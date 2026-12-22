@@ -444,3 +444,114 @@ fn a_configuration_s_target_line_is_found_however_a_string_is_written() {
     assert!(!holds_a_configuration("    let target: Target = read();"));
     assert!(!holds_a_configuration("    // the target: a VM"));
 }
+
+/// What a machine is, as its files say it: whether it provides a network
+/// (`role: provider`), keeps its domain (`dyndns`), has a desktop session
+/// (`desktop`), and where it asks about names (Q-053).
+#[derive(Debug, PartialEq, Eq)]
+struct Facts {
+    provides_a_network: bool,
+    keeps_its_domain: bool,
+    has_a_desktop: bool,
+    asks: &'static str,
+}
+
+/// Where a machine asks about names, as a word of the table below.
+fn asks(config: &atomos_config::schema::Config) -> &'static str {
+    use atomos_config::schema::dns::{Forwarding, Resolution};
+    match config.resolution() {
+        Resolution::Local(Forwarding::Upstream(_)) => "itself, forwarding",
+        Resolution::Local(Forwarding::Alone) => "itself, alone",
+        Resolution::Assigned => "what its networks name",
+        Resolution::Absent => "nobody",
+    }
+}
+
+#[test]
+fn each_machine_s_derived_facts_are_what_its_files_say() {
+    // A table over the fixture machines, chosen so that each fact is true of
+    // one and false of another, and each way of asking about names is some
+    // machine's. The oracle is each machine's files, read by a person: the
+    // schema's definition of each fact -- never what the code answers.
+    let table = [
+        (
+            "office/gw01.atomos.yaml",
+            true,
+            false,
+            false,
+            "itself, forwarding",
+        ),
+        (
+            "office/files.atomos.yaml",
+            false,
+            false,
+            false,
+            "what its networks name",
+        ),
+        (
+            "studio/router.atomos.yaml",
+            true,
+            true,
+            false,
+            "itself, forwarding",
+        ),
+        (
+            "studio/files.atomos.yaml",
+            false,
+            false,
+            false,
+            "what its networks name",
+        ),
+        (
+            "lobby/kiosk01.atomos.yaml",
+            false,
+            false,
+            false,
+            "what its networks name",
+        ),
+        (
+            "laptop-desktop/laptop.atomos.yaml",
+            false,
+            false,
+            true,
+            "what its networks name",
+        ),
+        ("ci/runner.atomos.yaml", false, false, false, "nobody"),
+        (
+            "vaulted/vaulted.atomos.yaml",
+            true,
+            true,
+            false,
+            "itself, forwarding",
+        ),
+    ];
+    let every = common::configurations();
+    for (name, provides_a_network, keeps_its_domain, has_a_desktop, asked) in table {
+        let Some((_, config)) = every.iter().find(|(shown, _)| shown == name) else {
+            panic!("no fixture machine {name}");
+        };
+        assert_eq!(
+            Facts {
+                provides_a_network: config.provides_a_network(),
+                keeps_its_domain: config.keeps_its_domain(),
+                has_a_desktop: config.has_a_desktop(),
+                asks: asks(config),
+            },
+            Facts {
+                provides_a_network,
+                keeps_its_domain,
+                has_a_desktop,
+                asks: asked,
+            },
+            "{name}"
+        );
+    }
+    // A machine that serves networks and has no way out asks nobody beyond
+    // itself (Q-268).
+    let alone = common::projects::on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 20\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    )
+    .expect("the machine assembles");
+    assert_eq!(asks(&alone), "itself, alone");
+}

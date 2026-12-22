@@ -410,7 +410,7 @@ fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
     let mut unaddressed = config;
     for network in &mut unaddressed.networks {
         if network.name.value == "guests" {
-            network.address.value = "dhcp".to_owned();
+            network.address.value = atomos_config::schema::networks::Addressing::Dhcp;
         }
     }
     let step = step_of(&unaddressed);

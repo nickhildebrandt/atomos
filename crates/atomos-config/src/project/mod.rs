@@ -24,7 +24,9 @@ use serde::Deserialize;
 
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
-use crate::schema::networks::{Dhcp, Internet, Isolation, Network, Pppoe, Role, Wifi};
+use crate::schema::networks::{
+    Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Role, Wifi,
+};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
@@ -1990,7 +1992,7 @@ fn network(
     // its clients kept apart -- is the provider's alone; every machine on it
     // is on its VLAN, and joins its radio.
     let runs = attachment.provides();
-    let handed = address.value == "dhcp";
+    let handed = address.value == Addressing::Dhcp;
     let role = attachment.role();
     let address_derived = attachment.address.is_none();
     Ok(Network {
@@ -2146,16 +2148,31 @@ fn address(
     path: &str,
     attachment: &Attachment,
     many: bool,
-) -> Result<Spanned<String>, Error> {
+) -> Result<Spanned<Addressing>, Error> {
     if let Some(session) = &attachment.pppoe {
         return dialled(path, attachment, session, many);
     }
-    let prefix = declared
+    let range = declared
         .range
         .as_ref()
-        .and_then(|range| crate::schema::networks::parse_cidr(&range.value));
-    match (&attachment.address, prefix) {
-        (Some(written), _) if written.value == "pppoe" => Err(refused(
+        .and_then(|range| range.value.parse::<Fixed>().ok());
+    let Some(written) = &attachment.address else {
+        return Ok(match range {
+            Some(range) if attachment.provides() => {
+                let first = u32::from(range.host()).wrapping_add(1);
+                let defined = declared.range.as_ref().unwrap_or(&declared.name).defined;
+                Spanned::new(
+                    Addressing::Fixed(range.with_host(std::net::Ipv4Addr::from(first))),
+                    defined,
+                )
+            }
+            // Nothing derives one: the network hands it out, as every
+            // network somebody else runs does unless told otherwise.
+            _ => Spanned::new(Addressing::Dhcp, attachment.network.defined),
+        });
+    };
+    match (written.value.as_str(), range) {
+        ("pppoe", _) => Err(refused(
             path,
             at(written),
             "networks.address",
@@ -2167,7 +2184,8 @@ fn address(
             "a PPPoE session is said by its block alone: take `address` out, and write \
              `pppoe:` with the account the provider issued",
         )),
-        (Some(written), _) if many && written.value != "dhcp" => Err(refused(
+        ("dhcp", _) => Ok(Spanned::new(Addressing::Dhcp, written.defined)),
+        (_, _) if many => Err(refused(
             path,
             at(written),
             "networks.address",
@@ -2179,7 +2197,7 @@ fn address(
             "every device of a class is the same image: one fixed address would be every \
              device's",
         )),
-        (Some(written), Some(_)) if written.value.contains('/') => Err(refused(
+        (text, Some(_)) if text.contains('/') => Err(refused(
             path,
             at(written),
             "networks.address",
@@ -2190,22 +2208,24 @@ fn address(
             format!("{:?}", written.value),
             "the project says the network's range once",
         )),
-        (Some(written), Some((octets, length))) if written.value != "dhcp" => {
-            a_host_of(declared, path, written, (octets, length))?;
+        (text, Some(range)) => {
+            a_host_of(declared, path, written, range.cidr())?;
+            let host = crate::schema::networks::parse_octets(text).ok_or_else(|| {
+                crate::schema::networks::unreadable_address(
+                    path,
+                    written,
+                    &format!("{text}/{}", range.prefix()),
+                )
+            })?;
             Ok(Spanned::new(
-                format!("{}/{length}", written.value),
+                Addressing::Fixed(range.with_host(std::net::Ipv4Addr::from(host))),
                 written.defined,
             ))
         }
-        (Some(written), _) => Ok(written.clone()),
-        (None, Some((octets, length))) if attachment.provides() => {
-            let range = declared.range.as_ref().unwrap_or(&declared.name);
-            let first = std::net::Ipv4Addr::from(u32::from_be_bytes(octets).wrapping_add(1));
-            Ok(Spanned::new(format!("{first}/{length}"), range.defined))
-        }
-        // Nothing derives one: the network hands it out, as every network
-        // somebody else runs does unless told otherwise.
-        (None, _) => Ok(Spanned::new("dhcp".to_owned(), attachment.network.defined)),
+        (text, None) => text
+            .parse::<Fixed>()
+            .map(|fixed| Spanned::new(Addressing::Fixed(fixed), written.defined))
+            .map_err(|_| crate::schema::networks::unreadable_address(path, written, text)),
     }
 }
 
@@ -2218,7 +2238,7 @@ fn dialled(
     attachment: &Attachment,
     session: &Pppoe,
     many: bool,
-) -> Result<Spanned<String>, Error> {
+) -> Result<Spanned<Addressing>, Error> {
     if let Some(written) = &attachment.address {
         return Err(crate::error::Contradiction {
             path: path.to_owned(),
@@ -2254,7 +2274,7 @@ fn dialled(
              session in: make the machine that dials one of its own",
         ));
     }
-    Ok(Spanned::new("pppoe".to_owned(), session.username.defined))
+    Ok(Spanned::new(Addressing::Pppoe, session.username.defined))
 }
 
 /// Every machine of a project, assembled, and each that runs a network told

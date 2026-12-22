@@ -2,7 +2,8 @@
 
 ## Summary
 
-The one place a network this machine runs is answered names: NLnet Labs'
+The one place a network this machine runs is answered names, and the
+resolver a machine that runs one asks itself: NLnet Labs'
 Unbound, Debian 13's 1.26, validating every answer it passes on
 ([decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), which put it
 where dnsmasq was, and [M5.4](../planning/roadmap.md)). It is a base module
@@ -14,7 +15,7 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/unbound/unbound.conf` | A `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, its own user and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
+| `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, its own user and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
 | `/etc/default/unbound` | With `unbound.conf` | `ROOT_TRUST_ANCHOR_UPDATE=false` and `RESOLVCONF=false`: Debian's helper neither copies the root's keys into a file Unbound would track by RFC 5011 nor hands the resolver to resolvconf |
 | `/etc/unbound/openssl.cnf` and the drop-in `20-atomos-tls.conf` | the resolvers are asked over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
@@ -396,6 +397,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `local-zone: "<subdomain>.<domain>." static`, the subdomain the declared one or the network's name where it has a pool |
 | `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS |
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
+| `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no` |
 | `dns:over_tls`, `dns:tls_protocol` | L1 | Asked over TLS: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |

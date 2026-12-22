@@ -43,7 +43,6 @@ use std::net::Ipv4Addr;
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
-use crate::schema::networks::Role;
 
 /// The IPv4 ranges no sender on the internet has: every block of the IANA
 /// IPv4 Special-Purpose Address Registry (RFC 6890, as updated by RFC 8190)
@@ -377,10 +376,7 @@ pub fn translates_out_of(config: &Config, name: &str) -> bool {
 /// sixteenth of a gibibyte machine at the most (measurement 0097).
 #[must_use]
 pub fn connection_share(config: &Config) -> Option<u8> {
-    let serves = config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider);
+    let serves = config.provides_a_network();
     let reached = crate::openings::openings(config)
         .iter()
         .any(|opening| config.is_exposed(&opening.from));

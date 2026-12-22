@@ -40,7 +40,7 @@ use std::net::Ipv4Addr;
 use atomos_ingress::xdp::{Attachment, Protection};
 
 use crate::schema::Config;
-use crate::schema::networks::{Network, Role, mask, parse_cidr};
+use crate::schema::networks::{Fixed, Network, Role, mask};
 
 /// Each interface the program is attached to, in the networks' order, each
 /// numbered by its network's place among them all.
@@ -69,7 +69,11 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
             }
             // Kea's subnet: the check step refuses a served network whose
             // address is none, and DHCP is limited only where there is one.
-            let subnet = parse_cidr(&network.address.value)
+            let subnet = network
+                .address
+                .value
+                .fixed()
+                .map(Fixed::cidr)
                 .filter(|_| provides && network.dhcp.is_some())
                 .map(|(octets, prefix)| Ipv4Addr::from(u32::from_be_bytes(octets) & mask(prefix)));
             if subnet.is_some() {

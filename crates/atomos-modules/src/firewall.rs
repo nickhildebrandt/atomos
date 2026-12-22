@@ -1836,12 +1836,12 @@ struct Device {
 /// asked together: a packet for any address of this machine's but the
 /// network's is dropped. Broadcast stays on both, as everywhere.
 fn arrival(config: &Config) -> String {
-    let joined: Vec<(&str, String, &str, String)> = config
+    let joined: Vec<(&str, String, String, String)> = config
         .networks
         .iter()
         .filter_map(|network| {
             let tunnel = config.beside(network)?;
-            let address = network.address.value.split('/').next()?;
+            let address = network.address.value.fixed()?.host().to_string();
             let why = format!(
                 "{} and the WireGuard tunnel beside its wire are one network.",
                 network.name.value
@@ -1852,7 +1852,7 @@ fn arrival(config: &Config) -> String {
         // provides (Q-274): the two are asked together as well.
         .chain(config.links.iter().filter_map(|link| {
             let wire = link.sends.first()?;
-            let address = link.address.split('/').next()?;
+            let address = link.address.split('/').next()?.to_owned();
             let why = format!(
                 "{wire} and the link {} have this machine's address on {wire} alike.",
                 link.name

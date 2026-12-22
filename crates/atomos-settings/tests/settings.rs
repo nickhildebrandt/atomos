@@ -334,7 +334,17 @@ fn a_file_that_does_not_parse_says_where_and_nothing_more() {
 
 #[test]
 fn a_name_the_kernel_would_not_take_is_refused() {
-    for name in ["", "-gw", "gw-", "GW01", "gw01.office.example.com", "gw_01"] {
+    // And a name that starts with a digit, which DNS would take and no
+    // machine's configuration gives it.
+    for name in [
+        "",
+        "-gw",
+        "gw-",
+        "GW01",
+        "gw01.office.example.com",
+        "gw_01",
+        "1gw",
+    ] {
         let source = format!("hostname: \"{name}\"\n");
         let Err(error) = Settings::read(&source) else {
             panic!("{name:?} is not a hostname");

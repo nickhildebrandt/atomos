@@ -1320,7 +1320,7 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
 /// what atomos wrote, from the directory Unbound's configuration reads last.
 const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 
-/// The resolver of a machine that serves a network: Unbound's unit.
+/// The resolver of a machine that runs its own: Unbound's unit.
 const RESOLVER: &str = "unbound.service";
 
 /// A breaker that tells the resolver `lines` for a moment -- a fragment of

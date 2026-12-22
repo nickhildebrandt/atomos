@@ -75,7 +75,7 @@ accident — which is how ports get left open.
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode`, a fact required on every bond, as the switch it is plugged into is set to (`lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb` or `balance-alb`; decision 0100), and `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `proprietary` | `true` or `false` | **The project's**, written in every project: whether its images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521, [below](#what-is-not-free-one-consent)) |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's, DNS4EU's and Google's, and `tls_name` for any other, required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, the resolvers its own resolver asks, over TLS and every answer checked, whatever it is told by a network (the owner's answer of 2026-12-22, item 11.8); required beside a fixed address on a network nobody in the project runs that is its way out -- a server behind somebody else's router. The project's own names are asked of the project's machine that runs the network it is on. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's, DNS4EU's and Google's, and `tls_name` for any other, required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out |
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
@@ -1810,7 +1810,9 @@ checked on the machine itself, where the answer means something.
 
 ### And where the machine itself asks
 
-Not a field either, because it follows from the roles (Q-053):
+Not a field either, because it follows from the roles, the addresses and the
+`dns` block (Q-053), derived once -- `Config::resolution` -- and read by every
+place that acts on it:
 
 - A machine that **provides** a network runs the resolver, so it asks **itself**:
   `/etc/resolv.conf` says `nameserver 127.0.0.1`, Unbound listens on the loopback
@@ -1818,8 +1820,20 @@ Not a field either, because it follows from the roles (Q-053):
   not its to write. It is the one machine that should not have to ask somebody
   else's resolver — its own knows the names of the networks it serves, and the
   upstream knows none of them.
-- A machine that only **joins** networks has no resolver of its own, so it takes
-  what DHCP or PPPoE named, which is exactly what `NetworkManager` is for.
+- A machine that provides none and whose `dns` block names its resolvers --
+  on whatever network, however addressed -- asks **itself** as well: its
+  Unbound asks them as the block says, over TLS and every answer checked,
+  which a resolver handed to `NetworkManager` would be asked in the clear and
+  unchecked (the owner's answer of 2026-12-22, item 11.8, amending Q-053). The
+  project's own names -- the instance's domain, and the reverse zones of the
+  networks its machines run -- it asks of the machine that runs the network it
+  is on, which alone knows them.
+- A machine that only **joins** networks and has no `dns` block has no resolver of its own, so it takes
+  what DHCP or PPPoE named, or beside a fixed address on a network the
+  project's machine runs, that machine's address -- which is exactly what
+  `NetworkManager` is for.
+- One that holds fixed addresses on networks nobody here runs, none its way
+  out, and has no `dns` block is told no resolver, and asks nobody.
 
 The claim is a real lookup on the running machine in both cases — on a machine
 that only joins networks, of the configuration's `domain`, where it has one —
