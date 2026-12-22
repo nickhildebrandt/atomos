@@ -2033,7 +2033,12 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     with why, a list that only shrinks. **A test that needs something
     outside the machine** is behind the feature named for it — `network`,
     `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
-    `required-features` for a `harness = false` target. One that must
+    `required-features` for a `harness = false` target. A measurement that
+    asks services outside the host is behind `real-world` besides its
+    `#[ignore]`: a feature no gating stage runs, since a gate's verdict
+    never depends on the world outside (§7). clippy compiles it with every
+    feature; stage 3's `measurements` stage runs it, rather than a hand,
+    with `--ignored`, recorded and never failing the tier (§10). One that must
     reach a crate's private items — atomos-syscall's `kms` tests make the
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
@@ -2907,6 +2912,21 @@ Tests run in QEMU, with the image actually started and everything around it
 simulated. Unprivileged where that can be arranged — network namespaces are
 enough for much of it, and an unprivileged harness is one more thing a
 contributor does not have to be trusted with.
+
+**The world of a gate test is the test's own.** What a machine under test
+asks beyond its way out -- its resolvers, its time servers, its threat
+feeds -- is answered by the prober standing as the world (Q-144), never by
+the real one through QEMU's user network: a verdict that depends on how a
+service outside judges the address a cloud hands the host is no verdict
+(2026-12-21: Quad9 refused every query from one build machine's address,
+and the router's test failed there alone). The real world is measured
+instead -- a test ignored as a measurement behind the `real-world` feature
+(§5d rule 33), which no gating stage runs, and which stage 3's
+`measurements` stage runs and records without gating (§10): the real Quad9 over TLS is [measurement
+0176](docs/measurements/0176-dot-to-the-real-quad9.md). A user network
+that only carries a port forwarded for the test, on a machine with no
+network the internet is behind, asks no world; the tests that still claim
+the real world through one are roadmap M0.118's to move.
 
 The things outside the image are simulated by **our own software, written in
 Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
@@ -3878,6 +3898,7 @@ than after a QEMU boot, and the tiers that run each:
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
+| `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
 
 ### The advisory snapshot, a portable job
@@ -4149,7 +4170,7 @@ stage repeats the one below it over its own scope.
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
 decided on 2026-12-20, between about 21:40 and 22:19, that the about 45

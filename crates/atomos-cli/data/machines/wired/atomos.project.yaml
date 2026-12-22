@@ -14,7 +14,8 @@ sites:
     people: 10
 
 networks:
-  # The host's network, the router's way out.
+  # The router's way out: the prober's wire in its acceptance test, QEMU's
+  # user network in measurement 0176.
   - name: uplink
     internet: exposed
 

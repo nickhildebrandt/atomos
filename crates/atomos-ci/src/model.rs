@@ -100,6 +100,9 @@ pub enum Stage {
     Readme,
     /// What stage 3 asks for and is not built yet.
     Outstanding,
+    /// The measurements that ask services outside the host (§5d rule 33),
+    /// run and recorded, and never failing the tier.
+    Measurements,
     /// The mutants, by the router's VM.
     Mutation,
 }
@@ -107,7 +110,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -127,6 +130,7 @@ impl Stage {
         Self::Package,
         Self::Readme,
         Self::Outstanding,
+        Self::Measurements,
         Self::Mutation,
     ];
 
@@ -153,6 +157,7 @@ impl Stage {
             Self::Package => "package",
             Self::Readme => "readme",
             Self::Outstanding => "outstanding",
+            Self::Measurements => "measurements",
             Self::Mutation => "mutation",
         }
     }
@@ -178,7 +183,8 @@ impl Stage {
             | Self::Effect
             | Self::Package
             | Self::Readme
-            | Self::Outstanding => &[Tier::Release],
+            | Self::Outstanding
+            | Self::Measurements => &[Tier::Release],
             Self::Fuzz | Self::Mutation => &[],
         }
     }
@@ -293,8 +299,11 @@ mod tests {
                 "clippy", "docbuild", "affected", "coverage"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 17);
+        assert_eq!(in_tier(Tier::Release).len(), 18);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
+        // The measurements ask the world outside the host: stage 3's alone,
+        // and never a lower tier's gate (§5d rule 33).
+        assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
     }

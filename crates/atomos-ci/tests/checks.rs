@@ -42,8 +42,24 @@ fn words(line: &str) -> impl Iterator<Item = &str> {
 /// Each function of `script` defined at the start of a line, with the words
 /// of its body; a comment line says nothing it calls.
 fn functions(script: &str) -> BTreeMap<String, Vec<String>> {
+    bodies(script)
+        .into_iter()
+        .map(|(name, lines)| {
+            let words = lines
+                .iter()
+                .flat_map(|line| words(line))
+                .map(str::to_owned)
+                .collect();
+            (name, words)
+        })
+        .collect()
+}
+
+/// Each function of `script` defined at the start of a line, with the lines
+/// of its body but its comments.
+fn bodies(script: &str) -> BTreeMap<String, Vec<&str>> {
     let mut defined = BTreeMap::new();
-    let mut open: Option<(String, Vec<String>)> = None;
+    let mut open: Option<(String, Vec<&str>)> = None;
     for line in script.lines() {
         if let Some((_, body)) = open.as_mut() {
             if line == "}" {
@@ -51,7 +67,7 @@ fn functions(script: &str) -> BTreeMap<String, Vec<String>> {
                     defined.insert(name, body);
                 }
             } else if !line.trim_start().starts_with('#') {
-                body.extend(words(line).map(str::to_owned));
+                body.push(line);
             }
         } else if let Some(name) = line.strip_suffix("() {")
             && !name.is_empty()
@@ -222,4 +238,104 @@ checks_side_by_side() {
     // A stage with no function reaches nothing.
     assert!(sets["format"].is_empty());
     assert_eq!(written(&sets).lines().count(), Stage::ALL.len());
+}
+
+/// Whether `line` runs a test program, named by a variable, for its
+/// listing: `"$binary" --list`, `"${binary}" --list` or `$binary --list`,
+/// where a message that only names the command -- `"$binary --list ..."`,
+/// its quote opened before the variable and closed after the flag -- does
+/// not.
+fn lists_a_test_program(line: &str) -> bool {
+    line.match_indices(" --list").any(|(at, _)| {
+        let before = &line[..at];
+        let command = before
+            .rsplit(|character: char| character.is_whitespace() || "(|;&".contains(character))
+            .next()
+            .unwrap_or_default();
+        let unquoted = command
+            .strip_prefix('"')
+            .and_then(|command| command.strip_suffix('"'))
+            .unwrap_or(command);
+        let name = unquoted
+            .strip_prefix("${")
+            .and_then(|name| name.strip_suffix('}'))
+            .or_else(|| unquoted.strip_prefix('$'));
+        !unquoted.contains('"')
+            && name.is_some_and(|name| {
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+            })
+    })
+}
+
+/// §5d rule 33: an ignored test run by its name without `--ignored` is not
+/// run, and its program exits 0. A stage that lists a test program's tests
+/// and runs each by its name took an ignored one for passed, as the effect
+/// stage did until the hermeticdns review's finding 5 (2026-12-22): it
+/// listed with `--list` alone. So every stage lists through one function,
+/// `tests_to_run`, which hands both listings to the driver's `gating`
+/// ([`atomos_ci::listing`]), and no other function lists a program.
+#[test]
+fn every_stage_lists_a_test_program_through_the_driver_s_gating() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let listing: Vec<&str> = bodies
+        .iter()
+        .filter(|(_, lines)| lines.iter().any(|line| lists_a_test_program(line)))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        listing,
+        ["tests_to_run"],
+        "a function of ci/legacy.sh lists a test program's tests itself"
+    );
+    assert!(
+        bodies["tests_to_run"]
+            .iter()
+            .any(|line| line.contains("| \"$ATOMOS_CI_DRIVER\" gating ")),
+        "tests_to_run no longer hands the listing to the driver's gating"
+    );
+    for (name, lines) in &bodies {
+        for line in lines {
+            assert!(
+                !line.contains("run_acceptance")
+                    || !line.contains("--ignored")
+                    || name == "stage_measurements",
+                "{name} runs ignored tests, which only the measurements stage runs: {line}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_listing_is_told_from_a_message_that_names_one() {
+    assert!(lists_a_test_program(
+        "    mapfile -t tests < <(\"$binary\" --list --format terse 2>/dev/null)"
+    ));
+    assert!(lists_a_test_program(
+        "        listed=\"$(\"$binary\" --list --format terse | sed -n 's/: test$//p')\""
+    ));
+    assert!(!lists_a_test_program(
+        "        action \"$binary --list --format terse, and with --ignored, say why\""
+    ));
+    assert!(lists_a_test_program(
+        "    \"${binary}\" --list --format terse"
+    ));
+    assert!(lists_a_test_program(
+        "    out=$($binary --list --format terse)"
+    ));
+    assert!(lists_a_test_program("    true | $1 --list"));
+    assert!(!lists_a_test_program("    cargo xtask ci \"\" --list"));
+    assert!(!lists_a_test_program("    cargo xtask ci --list"));
+    assert!(!lists_a_test_program("    \"$binary\"--list"));
+    assert!(!lists_a_test_program("    true"));
+    let script = "\
+tests_to_run() {
+    # \"$1\" --list in a comment
+    \"$1\" --list --format terse | \"$ATOMOS_CI_DRIVER\" gating \"$ignored\"
+}
+";
+    assert_eq!(bodies(script)["tests_to_run"].len(), 1);
 }

@@ -48,7 +48,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme outstanding mutation)
+STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme outstanding measurements mutation)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -12534,10 +12534,13 @@ coverage_machines() {
             return 1
         fi
         read -ra names <<<"${chosen[$target]}"
-        listed="$("$binary" --list --format terse 2>/dev/null | sed -n 's/: test$//p')"
+        if ! listed="$(tests_to_run "$binary")"; then
+            fail "the machines' coverage: the tests of $target could not be listed"
+            return 1
+        fi
         for test in "${names[@]}"; do
             grep -Fxq -- "$test" <<<"$listed" || {
-                fail "ci/coverage-machines.tsv names $target::$test, which is no test of $target (§7)"
+                fail "ci/coverage-machines.tsv names $target::$test, which is no test of $target that runs: none, or an ignored one (§7)"
                 return 1
             }
         done
@@ -13182,7 +13185,9 @@ deadlines_of() {
 }
 
 # One acceptance test, as the effect stage runs it: in its crate's directory,
-# with its deadline, what it said in <results>/<test>.log, and how it came out
+# with its deadline -- an ignored one, a measurement, run with the
+# `--ignored` handed as $7, and what it prints kept, which is its record --
+# what it said in <results>/<test>.log, and how it came out
 # in <results>/<test>.done -- its status, its seconds, and the most memory it
 # held at once, in mebibytes: what its programs hold and what their machines'
 # memory is, never the page cache, which the kernel gives back. Measured in a
@@ -13199,7 +13204,7 @@ if [ "$5" = scoped ]; then
     done &
     sampler=$!
 fi
-timeout -k 60 "$6" "$2" --exact "$3" --test-threads=1 >"$4/$3.log" 2>&1
+timeout -k 60 "$6" "$2" --exact "$3" ${7:+"$7" --nocapture} --test-threads=1 >"$4/$3.log" 2>&1
 status=$?
 peak=-
 if [ -n "${sampler:-}" ]; then
@@ -13235,7 +13240,14 @@ needs_of() {
 # ACCEPTANCE_JOBS at a time at most, and only as many as the
 # memory holds by what each needs -- the next that fits, where the next in
 # order does not; one at least. MOST_AT_ONCE is the most that ran together.
+# With `--ignored` first, the tests are ignored ones, a measurement's, and
+# run as such.
 run_acceptance() {
+    local ignored=""
+    if [ "$1" = --ignored ]; then
+        ignored="$1"
+        shift
+    fi
     local dir="$1" binary="$2" results="$3" memory="$4" history="$5"
     shift 5
     local tests=("$@") scoped=unscoped
@@ -13279,12 +13291,12 @@ run_acceptance() {
                 (
                     unit="atomos-acceptance-$$-$index"
                     ATOMOS_TIER="$TIER" systemd-run --user --scope -q --unit="$unit" -- bash -c "$ONE_ACCEPTANCE_TEST" \
-                        _ "$dir" "$binary" "$test" "$results" scoped "${deadline[$test]}"
+                        _ "$dir" "$binary" "$test" "$results" scoped "${deadline[$test]}" "$ignored"
                     systemctl --user stop "$unit.scope" 2>/dev/null
                 ) &
             else
                 ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
-                    _ "$dir" "$binary" "$test" "$results" unscoped "${deadline[$test]}" &
+                    _ "$dir" "$binary" "$test" "$results" unscoped "${deadline[$test]}" "$ignored" &
             fi
             test_of[$!]="$test"
             used=$(( used + need[$test] ))
@@ -13300,6 +13312,25 @@ run_acceptance() {
         going=$((going - 1))
         unset 'test_of[$ended]'
     done
+}
+
+# The tests of the test program $1 a stage runs, one name a line: every
+# test it lists but those it ignores -- an ignored test run by its name
+# without --ignored is not run, and its program exits 0, so a test the
+# listing carries in was taken for passed (§5d rule 33) -- or, with
+# `--ignored` as $2, the ignored ones alone, which the measurements stage
+# runs with --ignored. Which they are is the driver's (`cargo xtask
+# gating`), the one reading of a program's listing; one that cannot be
+# read or made fails, never a run of no tests.
+tests_to_run() {
+    local ignored listed=1 gated=1
+    ignored="$(mktemp)" || return 1
+    if "$1" --list --ignored --format terse >"$ignored" 2>/dev/null; then
+        "$1" --list --format terse 2>/dev/null | "$ATOMOS_CI_DRIVER" gating ${2:+"$2"} "$ignored"
+        listed="${PIPESTATUS[0]}" gated="${PIPESTATUS[1]}"
+    fi
+    rm -f "$ignored"
+    [ "$listed" -eq 0 ] && [ "$gated" -eq 0 ]
 }
 
 # The acceptance tests of one target, ACCEPTANCE_JOBS at a time, each a
@@ -13333,8 +13364,13 @@ acceptance_tests() {
         fail "$what: cargo built no test program to run"
         return 1
     fi
-    local tests=()
-    mapfile -t tests < <("$binary" --list --format terse 2>/dev/null | sed -n 's/: test$//p')
+    local tests=() listing
+    if ! listing="$(tests_to_run "$binary")"; then
+        fail "$what: its tests could not be listed"
+        action "$binary --list --format terse, and with --ignored, say why"
+        return 1
+    fi
+    [ -n "$listing" ] && mapfile -t tests <<<"$listing"
     if [ ${#tests[@]} -eq 0 ]; then
         skip "$what: the qemu feature compiled nothing in"
         return 0
@@ -13491,6 +13527,100 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
     fi
     note "$what passed (${#tests[@]} tests)"
     return 0
+}
+
+# ---------------------------------------------------------------------------
+# Stage: measurements — what asks the world outside the host, kept, never gating
+# ---------------------------------------------------------------------------
+
+# The measurements that ask services outside the host (§5d rule 33): the
+# ignored tests of atomos-cli's acceptance target built with its
+# `real-world` feature, which no other stage builds them with -- DoT to the
+# real Quad9 among them (measurement 0176). Each is run as an acceptance test
+# is, by its name and with --ignored, in a scope of its own; what it said is
+# said here, in the run's log, and its time and how it came out are kept in
+# the history beside the acceptance tests'. A gate's verdict never depends on
+# the world outside the host (§7): a measurement that fails is said, as a
+# measurement's result, and fails nothing. What fails the stage is what is
+# the tree's own -- a target that does not build, a listing that cannot be
+# read -- or a run that never said how it came out, or that its program
+# never ran. The programs a release ships are built as the effect stage
+# builds them, with the same command: after it, cargo finds them built and
+# compiles nothing, and the release step's check that it compiles nothing
+# anew holds (ci/release-package.sh). Built with fewer packages, the
+# features cargo unifies would differ, and so would the bytes in
+# target/release -- so a run of this stage alone needs GTK as the effect
+# stage does.
+stage_measurements() {
+    if ! have_workspace; then skip "the measurements: no workspace yet"; return; fi
+    machine_host_ready "the measurements" || return
+    release_arguments "the measurements" || return
+    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
+         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
+        return
+    fi
+    local crate=atomos-cli name=qemu built binary
+    local what="the measurements of $crate/$name"
+    built="$(mktemp)"
+    if ! cargo test -p "$crate" --test "$name" --features "$crate/real-world" --no-run \
+         --message-format=json >"$built" 2>/dev/null; then
+        rm -f "$built"
+        fail "$what did not build"
+        action "cargo test -p $crate --test $name --features $crate/real-world --no-run says why"
+        return 1
+    fi
+    binary="$(grep -F '"kind":["test"]' "$built" | grep -F "\"name\":\"$name\"" \
+        | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+    rm -f "$built"
+    if [ -z "$binary" ] || [ ! -x "$binary" ]; then
+        fail "$what: cargo built no test program to run"
+        return 1
+    fi
+    local tests=() listing
+    if ! listing="$(tests_to_run "$binary" --ignored)"; then
+        fail "$what: its measurements could not be listed"
+        action "$binary --list --format terse, and with --ignored, say why"
+        return 1
+    fi
+    [ -n "$listing" ] && mapfile -t tests <<<"$listing"
+    if [ ${#tests[@]} -eq 0 ]; then
+        note "$what: none is written"
+        return 0
+    fi
+    local results history="$TIMES/measurements-$crate-$name.tsv"
+    mkdir -p "$REPO_ROOT/target/acceptance-results"
+    results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
+    acceptance_room
+    run_acceptance --ignored "$REPO_ROOT/crates/$crate" "$binary" "$results" \
+        "$TIMES/memory-measurements-$crate-$name.tsv" "$history" "${tests[@]}"
+    local test status seconds failed=0
+    for test in "${tests[@]}"; do
+        if ! read -r status seconds _ 2>/dev/null <"$results/$test.done" \
+            || ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+            fail "$what: $test did not say how it came out"
+            failed=$((failed + 1))
+            continue
+        fi
+        # Run, and not passed over: an ignored test asked for by its name
+        # without --ignored is not run, and its program exits 0, its
+        # summary counting it ignored.
+        if [ "$status" -eq 0 ] && ! grep -Eq '^test result: .* 0 ignored;' "$results/$test.log"; then
+            sed 's/^/          /' "$results/$test.log" >&2
+            fail "$what: $test was not run (its program's output above names no run of it)"
+            failed=$((failed + 1))
+            continue
+        fi
+        keep_time "$history" "$seconds" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
+        sed 's/^/          /' "$results/$test.log"
+        if [ "$status" -eq 0 ]; then
+            note "measured: $test, in $(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }') s"
+        else
+            printf '        %smeasured, and it failed (status %s, no gate): %s, in %s s -- what it said is above%s\n' \
+                "$YELLOW" "$status" "$test" "$(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }')" "$OFF"
+        fi
+    done
+    rm -rf "$results"
+    [ "$failed" -eq 0 ]
 }
 
 # ---------------------------------------------------------------------------
