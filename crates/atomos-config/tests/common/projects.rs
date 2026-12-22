@@ -42,3 +42,11 @@ pub(crate) fn on(blocks: &str, source: &str) -> Result<Config, Error> {
 pub(crate) fn project_of(blocks: &str) -> String {
     recommended::project_of(blocks)
 }
+
+/// The machine `name` of a project's `machines`, as assembled.
+pub(crate) fn named<'a>(machines: &'a [Config], name: &str) -> &'a Config {
+    machines
+        .iter()
+        .find(|machine| machine.name.value == name)
+        .unwrap_or_else(|| panic!("no machine {name}"))
+}

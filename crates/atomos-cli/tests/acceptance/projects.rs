@@ -11,6 +11,11 @@ use super::vaulted::admitted;
 /// docs/planning/the-project-test-world.md).
 pub(crate) const NEIGHBOURS: &str = "data/machines/neighbours";
 
+/// A router whose network's clients it keeps apart, the standard, and a
+/// file server on it at an address of its own that opens SSH to the network
+/// (Q-492; the coordinator's decision of 2026-12-22).
+pub(crate) const APART: &str = "data/machines/apart";
+
 /// A desk behind a router that goes out by an uplink (round 15,
 /// docs/planning/the-project-test-world.md).
 pub(crate) const BEHIND: &str = "data/machines/behind";

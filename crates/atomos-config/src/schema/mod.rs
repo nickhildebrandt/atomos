@@ -369,6 +369,15 @@ impl Config {
         !self.pools.is_empty()
     }
 
+    /// The wired networks this machine keeps the clients of apart (Q-492):
+    /// a `WireGuard` network of its own has no wire, and every packet of
+    /// its peers passes this machine already.
+    pub fn wires_kept_apart(&self) -> impl Iterator<Item = &Network> {
+        self.networks
+            .iter()
+            .filter(|network| network.keeps_clients_apart() && !self.is_tunnel(network))
+    }
+
     /// Whether `network` is a `WireGuard` network of its own: one an access
     /// joins that no wire carries, which is a network with no VLAN (Q-132).
     /// Its interface is the tunnel's, it is bound to no socket, and nothing

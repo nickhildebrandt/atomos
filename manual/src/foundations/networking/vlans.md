@@ -145,8 +145,20 @@ VLAN 7, or the provider's equipment ignores them.
   `tagged` facts; that is decided and not built yet, as
   [Bridges and the spanning tree](bridges-and-stp.md) describes.
 - Clients of a network atomos provides are kept apart from each other by
-  default, `isolation: clients`, and reach each other only through the
-  router, where its firewall sees them.
+  default, never written, and reach each other only through the router,
+  where its firewall sees them, and only on what a machine of the project
+  there opens to the network -- wherever what one sends another passes the
+  router. A frame the switch carries from one client straight to another
+  never reaches the router, so on a wire isolation depends on a switch that
+  keeps its client ports apart: protected ports, or an isolated port of a
+  private VLAN, the router's port promiscuous. The router would then answer
+  for every address of the network (RFC 3069's proxy ARP), so that a
+  client's traffic for a peer comes to it; it does so only once atomos
+  detects such a switch at run time, as behind any other switch the answer
+  would send a client's traffic one way through the router and the reply
+  back past it, and connections would hang. Until then every build says
+  so, `clients-isolated-on-a-wire`. `isolation: none` lets the clients reach
+  each other, a weakening acknowledged.
 
 ## Specifications
 
@@ -155,6 +167,9 @@ VLAN 7, or the provider's equipment ignores them.
   ports and, since its 2011 edition, the provider's outer tag of 802.1ad
 - [RFC 5517](https://www.rfc-editor.org/rfc/rfc5517), *Cisco Systems'
   Private VLANs*, the isolation of hosts within one VLAN
+- [RFC 3069](https://www.rfc-editor.org/rfc/rfc3069), *VLAN Aggregation
+  for Efficient IP Address Allocation*, the router's proxy ARP between the
+  hosts a switch keeps apart, which Linux's `proxy_arp_pvlan` implements
 - [Ethernet Bridging](https://www.kernel.org/doc/html/latest/networking/bridge.html),
   the Linux kernel's documentation of its bridge and its VLAN filtering
 

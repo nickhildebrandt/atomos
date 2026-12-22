@@ -1336,6 +1336,7 @@ fn check(check: &Check) -> Vec<String> {
             two("dhcp-flood-withstood", network, flood.written())
         }
         Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
+        Check::ReachedApart { network, port } => two("reached-apart", network, &port.written()),
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
@@ -2302,6 +2303,17 @@ mod tests {
     }
 
     #[test]
+    fn a_client_kept_apart_reaching_the_machine_is_its_network_and_then_the_port() {
+        assert!(
+            write(&[claim(Check::ReachedApart {
+                network: "lan".to_owned(),
+                port: crate::schema::firewall::Port::tcp(22),
+            })])
+            .ends_with("\treached-apart\tlan\ttcp/22\n")
+        );
+    }
+
+    #[test]
     fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         let port = crate::schema::firewall::Port::tcp(443);
         let line = |check: Check| write(&[claim(check)]);
@@ -2737,6 +2749,10 @@ mod tests {
                 network: String::new(),
                 address: String::new(),
                 answered: false,
+            },
+            Check::ReachedApart {
+                network: String::new(),
+                port: crate::schema::firewall::Port::tcp(0),
             },
             Check::FileMatchesSource {
                 path: String::new(),

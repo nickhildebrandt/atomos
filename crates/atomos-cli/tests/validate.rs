@@ -77,7 +77,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  328"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  329"), "{stdout}");
 }
 
 #[test]
@@ -1058,8 +1058,8 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
 
 #[test]
 fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_is_said() {
-    // `lan` keeps its clients apart, which the router raises at the
-    // project's line and the project acknowledges; its DNSSEC is the
+    // `lan` lets its clients reach each other, which the router raises at
+    // the project's line and the project acknowledges; its DNSSEC is the
     // router's line, which the project cannot answer for.
     let temporary = office_project("acknowledged");
     let at = temporary.path();
@@ -1067,10 +1067,10 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     std::fs::write(
         at.join("atomos.project.yaml"),
         format!(
-            "{}acknowledge:\n  - warning: clients-isolated-on-a-wire\n    subject: lan\n    because: the switch \
-             keeps every port of the VLAN apart\n  - warning: dns-without-dnssec\n    because: \
+            "{}acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: the phones \
+             of the VLAN call each other\n  - warning: dns-without-dnssec\n    because: \
              the provider's resolvers are trusted here\n",
-            project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: clients\n")
+            project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n")
         ),
     )
     .expect("written");
@@ -1093,11 +1093,11 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     // (decision 0154), once, and every machine's own said before it.
     let every = validated(&[], false);
     assert!(
-        every.contains("warning[clients-isolated-on-a-wire] acknowledged:"),
+        every.contains("warning[clients-not-isolated] acknowledged:"),
         "{every}"
     );
     assert!(
-        every.contains("keeps every port of the VLAN apart"),
+        every.contains("the phones of the VLAN call each other"),
         "{every}"
     );
     assert_eq!(
@@ -1114,7 +1114,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     // One machine cannot say what the others raise.
     let one = validated(&["gw"], true);
     assert!(
-        one.contains("warning[clients-isolated-on-a-wire] acknowledged:"),
+        one.contains("warning[clients-not-isolated] acknowledged:"),
         "{one}"
     );
     assert!(!one.contains("acknowledged-but-not-raised"), "{one}");

@@ -134,9 +134,6 @@ networks:
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    # `none` or `clients`: what its provider keeps apart -- nothing, its
-    # clients reaching each other through it, or its clients. Default: none.
-    isolation: clients
     dhcp: 192.168.20.100-192.168.20.250
     # What its clients send through the routes from it, together. Default:
     # none, not held.
@@ -191,6 +188,11 @@ networks:
   - name: vaduz-lan
     range: 192.168.30.0/24
     vlan: 30
+    # `none`: its clients reach each other through its provider, unfiltered
+    # -- a weakening, acknowledged below. Default: its clients kept apart,
+    # one reaching another only on what a machine of the project there
+    # opens to the network; never written.
+    isolation: none
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
@@ -375,18 +377,19 @@ tests:
     by: desk
 
 # Warnings raised at this file's lines, for any machine of the project, each
-# with why it is right anyway: the gateway provides `guests`, isolated here,
-# on a wire. What a machine's own lines raise its file acknowledges.
+# with why it is right anyway: the branch provides `vaduz-lan`, whose
+# clients reach each other here. What a machine's own lines raise its file
+# acknowledges.
 # Default: none.
 acknowledge:
   # The warning's identifier. Required.
-  - warning: clients-isolated-on-a-wire
+  - warning: clients-not-isolated
     # Which of its findings: the network, the pool, the account its entry
     # raises one for each of -- required where it has one, refused where it
     # has none.
-    subject: guests
+    subject: vaduz-lan
     # Why the configuration is right anyway, a sentence. Required.
-    because: the switch keeps every port of the guests' VLAN apart
+    because: the branch's desks print on the printer beside them, until it has a network of its own
   - warning: external-administrator
     subject: dora
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone

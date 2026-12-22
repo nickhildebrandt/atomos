@@ -349,6 +349,14 @@ pub fn network_limit(network: &str, way: Way) -> String {
     format!("network.{network}.{}", way.word())
 }
 
+/// The set each client of a network whose clients are kept apart is counted
+/// in where it sends another client what nothing lets through (Q-492): a
+/// lateral-movement signal, for the risk analysis and the monitoring.
+#[must_use]
+pub fn peer_attempts_set(network: &str) -> String {
+    format!("network.{network}.peer_attempts")
+}
+
 /// The set each client of a network that says its own ceilings has its
 /// forwarded connections counted in.
 #[must_use]

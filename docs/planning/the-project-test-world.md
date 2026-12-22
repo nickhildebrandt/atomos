@@ -72,8 +72,14 @@ with what each machine says, until a segment can be told its ports' modes.
    derivation answers it with. Built, for single machines on networks of
    their own making: the neighbours project -- a router and a desk on its
    network -- passes, every claim of each held with the other beside it
-   (`atomos_test_boots_a_project_s_machines_beside_each_other`). And the
-   world behind a router: on a neighbour's way out the image is not on, the
+   (`atomos_test_boots_a_project_s_machines_beside_each_other`). The apart
+   project -- a router whose network's clients it keeps apart (Q-492), and a
+   file server at an address of its own that opens SSH there -- has the
+   prober, taking the latest answer for a neighbour as Windows and macOS
+   do, reach the server with the router beside it, every byte it sends
+   acknowledged
+   (`a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside`).
+   And the world behind a router: on a neighbour's way out the image is not on, the
    prober has a card of its own and stands as the world there, as it does
    behind a machine tested alone, answering the neighbours' resolvers and
    clocks as well as the image's -- so a desk asks its names and its clock
