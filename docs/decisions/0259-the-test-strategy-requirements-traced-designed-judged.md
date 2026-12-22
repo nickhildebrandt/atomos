@@ -5,15 +5,16 @@ framework within the owner's brief (voice, about 10:30: "everything tested
 the way it professionally, academically, scientifically belongs"; about
 10:35: every quality characteristic, in depth; the coordinator's additions
 of about 10:40; 11:25: the specification is the structural memory of every
-decision, old ones and amendments included; about 13:58: construction
-instead of absence checks, section 14; at intake, the coordinator:
+decision, old ones and amendments included; 05:29 CET, which the
+coordinator's note gives as 13:58: construction instead of absence
+checks, section 14; at intake, the coordinator:
 one registry of bare ids, the trace form `Verifies: <id>`, and the
 desktop rulebook's R-ids as the desktop's requirement ids, section 1),
 phase 1 of three: the
 framework is written, the specification of requirements and the audit of
 every test (phase 2, roadmap M0.129, M0.130) and the gates (phase 3, M0.131
 to M0.133) are not built yet. **Three questions are the owner's** (Q-642,
-Q-553, Q-554), and the
+Q-643, Q-644), and the
 framework is built on the recommended answer to each ([below](#the-owners-questions)) ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
@@ -21,10 +22,14 @@ added to 0059's stages; sanitizer runs and bounded proofs would join
 fuzzing and mutation outside the stages; endurance is Q-266's long run
 (M0.78), its resources judged by their slope, on a build VM as Q-516 has
 every machine booted; and §5c's guard that what is removed stays
-removed (roadmap M1.8), which section 14 reverses · **Measured:**
+removed (roadmap M1.8), which section 14 reverses, subject to the
+owner's confirmation (his list's item 1.1; [0279](0279-the-rules-and-checks-of-the-test-strategy.md)) · **Measured:**
 [0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md) ·
-**Paragraphs:** §5c, §7, §7a (new), §10 · roadmap M0.128 to M0.142,
-M0.155 · [the
+**Part:** [0279](0279-the-rules-and-checks-of-the-test-strategy.md),
+the rules and checks that hold the project's standards: one registry of
+ids, check classes, budgets and expiring debt (the coordinator, R8-4:
+this record is the parent of verification) · **Paragraphs:** §5c, §7,
+§7a (new), §10 · roadmap M0.128 to M0.142, M0.155 · [the
 escape ledger](../escapes.md)
 
 ## Context
@@ -295,6 +300,11 @@ Measured with Rust 1.100.1 (measurement 0182) and read at the sources:
 ## Decision
 
 The rules are CONTRIBUTING §7a; this is what they establish and why.
+What a requirement or a test is held to here, the CI's own rules and
+checks are held to by this record's part,
+[0279](0279-the-rules-and-checks-of-the-test-strategy.md): the one
+registry of ids that both trace into, the classes a check may have, the
+budgets and the debt that expires.
 §7a is a floor beneath which no part falls, on top of §7: every kind of
 test §7 and the module contract require stays required.
 
@@ -332,8 +342,9 @@ area name would collide with.
 **One registry of ids** (amended 2026-12-22 at intake, the coordinator's
 decision of 14:30 and archreview-r10 R10-14). The specification is one
 book of ids among several that the one registry (roadmap M0.2) knows:
-the specification's pages (`REQ-SEC-1`), the standards (`STD-SEC-32`,
-`CLI-004`) and the desktop rulebook (`R22.35`). Every id is bare -- no
+the specification's pages (`REQ-SEC-1`), the standards (`STD-SEC-32`),
+the books' rules (`CLI-004`, `API-306`) and the desktop rulebook
+(`R22.35`). Every id is bare -- no
 book prefix -- and unique across the registry, which refuses an id with
 a prefix, an id no book defines and an id two books define. **The
 desktop rulebook's R-ids are the desktop's requirement ids.** A rule of
@@ -501,7 +512,7 @@ not model, a flaky test passed over, a gate that did not run), the gate
 that would have caught it and the gate added, in the same block. The
 strategy's own measure is escapes per month by class.
 
-### 9. Flaky tests (proposed: the owner's question Q-553)
+### 9. Flaky tests (proposed: the owner's question Q-643)
 
 §7's rule stands: a flaky test -- one that passes now and then -- is a
 defect, mended at its cause, never retried until it passes. Proposed: a
@@ -567,7 +578,7 @@ its steps. Mutation testing tests the tests.
 | M0.131 | Phase 3a: the traceability check in `atomos-ci`, with breakers and a list of untraced tests that only shrinks |
 | M0.132 | Phase 3b: coverage by integrity level -- regions for critical code, from llvm-cov's export |
 | M0.133 | Phase 3c: mutation thresholds by integrity level in the router's runs |
-| M0.134 | The quarantine with its statistics (Q-553) |
+| M0.134 | The quarantine with its statistics (Q-643) |
 | M0.135 | AddressSanitizer runs on the stable `-gnuasan` target (Q-642) |
 | M0.136 | Crash consistency: an update's and the vault's writes recorded and replayed at every flush |
 | M0.137 | Performance regressions judged by statistics |
@@ -598,18 +609,19 @@ its steps. Mutation testing tests the tests.
 
 ### 14. Construction before absence checks
 
-The owner (2026-12-22, about 13:58): "Why should I check that something
-is not added? That's exactly what I criticised." A check that something
-is absent -- a scan for a forbidden spelling, a search proving a thing
-gone, a test asserting a past defect's exact symptom -- verifies nothing
-that the thing *is*: it holds one known wrong spelling of a fault, misses
-every other, and grows with each incident. §7a rule 17 therefore has the
-wrong state made impossible by construction -- one shared component, a
-type, a dependency removed, a generated file; where the forbidden item
-is the standard library's or a dependency's, a refusal at compile time
-by its resolved path, and for a dependency or a feature, cargo-deny over
-the resolved graph -- and the tests state positively what the component
-does. Two kinds stay, because neither is the pattern the owner rejects:
+The owner (2026-12-22, 05:29 CET; the coordinator's note says 13:58):
+"Why should I check that something is not added? That's exactly what I
+criticised." A check that something is absent -- a scan for a forbidden
+spelling, a search proving a thing gone, a test asserting a past
+defect's exact symptom -- verifies nothing that the thing *is*: it holds
+one known wrong spelling of a fault, misses every other, and grows with
+each incident. §7a rule 17 therefore has the wrong state made impossible
+by construction -- one shared component, a type, a dependency removed, a
+generated file; where the forbidden item is the standard library's or a
+dependency's, a refusal at compile time by its resolved path, and for a
+dependency or a feature, cargo-deny over the resolved graph -- and the
+tests state positively what the component does. Two kinds stay, because
+neither is the pattern the owner rejects:
 
 - an absence that is the requirement itself, a security or supply-chain
   invariant, written as an unwanted behaviour refused or as a whole
@@ -640,7 +652,8 @@ commit, contract, lint, deps, docs, docbuild, coverage and unsafe stages:
   `wrappers` and `[[bans.features]]`, a type or a narrower interface;
 - 12 are mixed;
 - 1 guards former names: §5c's "what is removed stays removed" (roadmap
-  M1.8), which this section reverses. The configuration reader's
+  M1.8), which this section reverses, subject to the owner's
+  confirmation (his list's item 1.1). The configuration reader's
   refusal of a removed key, naming its decision, is not such a guard
   and stays: it states what the reader tells an operator.
 
@@ -709,12 +722,12 @@ conversion yields a positive requirement or a security invariant of it.
    Kani admitted as an analysis tool on the router's VM alone, in no
    stage, its harnesses under `#[cfg(kani)]` (M0.140). Otherwise: no
    sanitizers, and exhaustive enumeration in place of proofs.
-2. **Q-553, the quarantine** (section 9). A quarantined test fails no gate for up
+2. **Q-643, the quarantine** (section 9). A quarantined test fails no gate for up
    to fourteen days, while it still runs, is counted and makes the run
    exit 2. Recommended: yes, replacing the informal lists. Otherwise: the
    `flakes` stage and every gate keep failing on a known flaky test until
    it is mended, as today.
-3. **Q-554, contrast as a measured ratio.** The rulebook's R11.6 holds contrast
+3. **Q-644, contrast as a measured ratio.** The rulebook's R11.6 holds contrast
    through Adwaita's named colours and a high-contrast and a dark
    reference picture (R1.5: what GTK and libadwaita give, tested). WCAG
    2.2 asks 4.5:1 for text and 3:1 for controls (1.4.3, 1.4.11), which

@@ -3440,7 +3440,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    **One registry of ids.** Every id a test may name is bare -- no book
    prefix -- and unique across the one registry of ids (roadmap M0.2),
    which knows each book that defines ids: the specification's pages
-   (`REQ-SEC-1`), the standards (`STD-SEC-32`, `CLI-004`) and the desktop
+   (`REQ-SEC-1`), the standards (`STD-SEC-32`), the books' rules
+   (`CLI-004`, `API-306`) and the desktop
    rulebook (`R22.35`). The registry refuses an id with a book's prefix,
    an id no book defines, and an id two books define. **The desktop
    rulebook's R-ids are the desktop's requirement ids**: a rule of the
@@ -3653,7 +3654,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     escapes per month by class.
 15. **A flaky test -- one that passes now and then -- is mended at its
     cause, never retried** (§7). *Proposed, the owner's to decide
-    (decision 0259, Q-553), and built by M0.134; until then §10's
+    (decision 0259, Q-643), and built by M0.134; until then §10's
     `flakes` stage and every gate fail on it as they do:* until it is
     mended it is in quarantine, a row of `ci/quarantine.tsv` with the
     test, the roadmap row that mends it, its failures and runs as
