@@ -4,11 +4,11 @@
 //! file back (§7: every parser boundary; decision 0206): bounded as a
 //! forecast is, its position a cell's centre, its date an HTTP date.
 //!
-//! What reads is written again and reads back as itself; its askers
-//! forgotten a day after the last of them asked, none is named, and what
-//! is left reads back as itself too.
+//! What reads is written again and reads back as itself, and names nothing
+//! but its forecast and the date MET gave it: a forecast is its person's by
+//! where it is kept, never by what it says.
 
-use atomos_forecasts::cache::{ASKED_FOR, read};
+use atomos_forecasts::cache::read;
 
 /// One run: read the input as a cell's file.
 fn exercise(data: &[u8]) {
@@ -16,16 +16,12 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert!(kept.cell().is_some());
-    assert_eq!(read(&kept.json()).ok().as_ref(), Some(&kept));
-    let latest = kept.askers.iter().map(|asker| asker.at).max().unwrap_or(0);
-    let mut forgotten = kept.clone();
-    let day_on = latest.saturating_add(ASKED_FOR);
-    forgotten.forget(day_on);
-    assert!(forgotten.askers.is_empty() || latest > i64::MAX - ASKED_FOR);
-    for asker in &kept.askers {
-        assert!(!forgotten.asked_by(asker.uid, day_on) || latest > i64::MAX - ASKED_FOR);
-    }
-    assert_eq!(read(&forgotten.json()).ok().as_ref(), Some(&forgotten));
+    let written = kept.json();
+    assert_eq!(read(&written).ok().as_ref(), Some(&kept));
+    let Ok(serde_json::Value::Object(fields)) = serde_json::from_slice(&written) else {
+        panic!("a kept forecast is written as an object");
+    };
+    assert!(fields.keys().all(|key| key == "forecast" || key == "modified"));
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

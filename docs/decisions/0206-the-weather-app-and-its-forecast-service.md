@@ -9,6 +9,52 @@ standard SearchProvider2 -- and the rule "one protocol per layer" of
 ~23:17) · **Paragraphs:** §3, §4, §5, §7, §11, §14 ·
 [porting specification](../desktop/ports/weather.md)
 
+> **Amended 2026-12-22** (block weathercache; decided by the coordinator
+> under the owner's rule "best by default": privacy is never weakened
+> for a saving): **each person's forecasts are that person's own.** The
+> cache as first decided was one for the machine, and a forecast another
+> user had fetched was given from it: its `fetched` ("Updated 20 minutes
+> ago") told the caller that someone of the machine had asked for that
+> place and when, an answer from the cache came back faster than one
+> from MET and so told the same without any content, and a cell's wait
+> after another user's failure answered `Unavailable`. Point 4 accepted
+> these as "the network's state, not a list of what a person looked at".
+> They are not: on a machine of two or three people, "someone asked for
+> Lyon 20 minutes ago" names the person. Now the service keeps each
+> person's forecasts in a directory of that person's own in its cache
+> directory, named by the uid and the account's name, and never reads one
+> person's for another;
+> a request in flight is shared only by one person's calls for one cell,
+> a cell's wait after a failure is the person's who asked, and the
+> hour's counts are per person and cell. What another person sees, and
+> what its calls make the service do, is the same whether or not someone
+> asked before -- held by a differential test, and each request to MET
+> goes on a connection of its own, none kept warm by one person's
+> request for another's, whose TLS key is agreed anew: atomos's client
+> resumes no session MET gave an earlier connection. With nothing to hide
+> from `Held` any more, it
+> reads the caller's own file and nothing else, and counts and writes
+> nothing. **What is given up** (measurement
+> [0190](../measurements/0190-what-one-forecast-cache-for-the-machine-saved.md)):
+> with N people asking for one cell within a forecast's lifetime, MET is
+> asked N times instead of once -- N-1 requests of about 7 KB each per
+> forecast lifetime of 5 to 32 minutes -- and the second person's first
+> look takes a request to MET (144 ms from an Azure VM in Sweden, the
+> median of ten, on a connection of its own) instead of an answer from
+> the cache (1.7 ms); a connection of its own for each request costs
+> nothing these numbers can tell apart. On a desktop of one person
+> nothing changes. **What remains** is the machine's resolver: its cache
+> of `api.met.no` answers a lookup sooner within the record's lifetime
+> after any person's request, and so can tell another that someone of the
+> machine asked MET for some forecast a moment before -- never which
+> place, as every cell is the one name. The journal says a file of the
+> cache by its role and the kind of fault alone, its error having no
+> field that could hold a name, a user or a cell; a person's directory is
+> keyed by the account as well as its number and taken away at the
+> first start after the account is gone (point 2). The points below are
+> amended in place; what they said before is in the history of this
+> file.
+
 ## Context
 
 GNOME Weather 50.0 is a GJS program over libgweather 4. libgweather asks
@@ -59,40 +105,89 @@ desktop and its apps on D-Bus.
    `CacheDirectory=atomos-forecasts`. Every call is its caller's user's,
    read from the socket's peer credentials. Its methods:
    - `Forecast(latitude, longitude)`: the forecast of the cell the
-     position falls in, fetched when the one held has expired;
-   - `Held(latitude, longitude)`: the one held, never fetched, `NotHeld`
-     where none is: what a search asks, so that nothing leaves the machine
-     while a person types. A held forecast is told only to the users who
-     asked it with `Forecast` within the last day (up to 16 a cell), so
-     that `Held` tells no one where another person of the machine looked.
-     Who asked for each cell is known in memory -- read from the cells'
-     files at the start and kept in step with every write of one -- so
-     that `Held` for a user who did not ask opens no file, marks none and
-     writes nothing: neither its answer, nor how long it takes, nor a
-     file's time says whether anyone else asked. `Held` counts against the
-     caller's 40 cells an hour as `Forecast` does (point 4), so that it
-     probes no more cells than a user is given.
+     position falls in, fetched when the one held for the caller has
+     expired;
+   - `Held(latitude, longitude)`: the one held for the caller, never
+     fetched, `NotHeld` where none is: what a search asks, so that nothing
+     leaves the machine while a person types. It reads the caller's own
+     file of the cell and nothing else, and marks, counts and writes
+     nothing.
 
-   **What it keeps of a person, and for how long.** A cell's file names
-   the users who asked for it, each with when it last asked: for a day
-   after that, which a search needs to describe the places a person looked
-   at today, and then the user is forgotten -- never told the cell again,
-   and taken out of the file at the service's next start, which the unit
+   **Each person's own** (amended 2026-12-22). What the service holds for
+   a person is in a directory of that person's alone in its cache
+   directory, named by the uid and the account's name
+   (`1000-alice/59.92,10.76.json`), and a call reads and writes its
+   caller's directory and no other. A cell another person
+   asked for a minute ago is fetched for the caller as if nobody had: no
+   answer, no `fetched`, no time an answer takes and no wait after a
+   failure says what another person of the machine asked for. Concurrent
+   calls of one person for one cell make one request; two people's, two.
+   Each request goes on a connection of its own, and none is kept for
+   the next: a connection left open by one person's request would answer
+   another's sooner, and so tell that someone had just asked. Nor is a TLS
+   session resumed: atomos's client (atomos-cryptography's, OpenSSL's)
+   hands no session a connection was given to the one after it, so that
+   each handshake agrees its key anew, and MET cannot link one person's
+   request to another's by the ticket it issued -- held against a server
+   that issues tickets and resumes a client that offers one back. What
+   remains is the machine's resolver: its cache of `api.met.no` answers
+   sooner within the record's lifetime after any request, and so tells
+   that the machine asked MET for some forecast a moment before, never
+   for which place.
+
+   **A person is an account and its number together.** The accounts are
+   the image's `/etc/passwd`, which the build alone writes and a new
+   version alone changes, at a boot, and the service reads them at each
+   start. An account's number is derived from its name (Q-125), so within
+   a run no account goes and no number passes to another; across versions
+   a number can -- an account removed leaves it to one whose name led
+   there too and that had the next free number until then -- and so the
+   directory is named by the account's name as well, the one stable
+   identity an image's account has (it has no userdb UUID, and no
+   Identity id until Identity's Unix client gives the desktop its
+   accounts, when that id takes the name's place). Each start takes away,
+   whole, every directory no account of the machine has: an account
+   removed, or a number another account has now. The remaining window is
+   from the boot into the version without the account to the service's
+   first start, at most the hour of the timer, in which the files are on
+   the disk, readable by the service alone, and answered to nobody, since
+   no account has their name. One case the name cannot tell apart: an
+   account removed and its name given to another person by a later
+   version, booted before the service started once in between -- that
+   is, a version that ran less than the timer's hour -- leaves the new
+   account the old one's forecasts, for at most the day and six hours
+   they live. A caller no line of `/etc/passwd` names -- a service's user
+   of the moment, whose number systemd hands the next such service within
+   the same run -- has nothing held, and so nothing that would keep its
+   requests to MET's `Expires`: its `Forecast` is `TooMany`, its share of
+   MET's requests none, and nothing is written for it. Accounts that
+   cannot be read end the start before it sweeps, which would otherwise
+   take every person's forecasts away.
+
+   **What it keeps of a person, and for how long.** A person's forecast of
+   a cell is kept for a day after the person last asked for it with
+   `Forecast` -- the file's time of modification, which `Held` never sets
+   -- which a search needs to describe the places a person looked at
+   today, and is then taken away -- never answered again, and gone from
+   the disk at the service's next start, which the unit
    `atomos-forecasts.timer` makes every hour (and at boot for an hour
    missed), and a run of the service ends after an hour at most, so that
-   a user leaves the disk within the hour after its day also on a machine
-   where nobody opens the Weather again, and on one where it is never
-   idle; the sweep runs before a start serves, so that no call writes
-   beside it. The state keeps each cell given to a user -- by `Forecast`
-   or `Held` -- and each cell asked of MET, for an hour, which the bounds
-   of point 4 count; a cell's wait after a failure until an hour after it
-   is over; and, after a start that found it unreadable, the hour until
-   which nothing is given (point 4). A cell's
-   forecast is kept until seven days after the cell was last asked. The
+   a person leaves the disk within the hour after its day also on a
+   machine where nobody opens the Weather again, and on one where it is
+   never idle; a person's directory left empty goes with it. The sweep
+   runs before a start serves, so that no call writes beside it. The
+   state keeps each cell asked of MET for a person, for an hour, which the
+   bounds of point 4 count; a person's wait for a cell after a failure
+   until an hour after it is over; and, after a start that found it
+   unreadable, the hour until which MET is asked nothing (point 4). The
    journal names no cell and no user -- what MET answered and how long the
-   service waits, and a cell's file only when it cannot be read or
-   written, by its path -- so that it is no history of the places asked
-   for. The socket unit and the manual say all of it, as written here.
+   service waits, and a file of the cache that cannot be read or written
+   by its role and the kind of the fault alone ("a person's forecast could
+   not be read or written: permission denied") -- so that it is no history
+   of the places asked for. That is by construction: the cache's error has
+   a field for the role and one for the kind, and none for a file's name,
+   a user or a cell. The socket unit and the manual say all of it, as
+   written here.
 
    A forecast is MET's, typed and bounded: the cell's position and
    altitude, the model run's time, when it was fetched and until when it
@@ -124,13 +219,13 @@ desktop and its apps on D-Bus.
      that a clock running wrong neither asks early nor keeps a forecast
      for days -- at least 60 s, at most six hours, and 30 minutes when MET
      gives no `Expires`. A request after it carries `If-Modified-Since`
-     with the `Last-Modified` held, and a 304 extends what is held. A
-     cell another user asks while it is current is answered from what is
-     held.
-   - A 429 stops every request for 10 minutes, a 403 for an hour; a cell
-     whose request failed -- the network, a 5xx -- waits 60 s, doubled at
-     each failure up to 30 minutes, and an answer that does not read waits
-     out its lifetime. All of it is kept in the cache directory, so that a
+     with the `Last-Modified` held for the caller, and a 304 extends what
+     is held. A cell another person holds is never answered from what that
+     person holds.
+   - A 429 stops every request for 10 minutes, a 403 for an hour; a
+     person's cell whose request failed -- the network, a 5xx -- waits
+     60 s, doubled at each failure up to 30 minutes, and an answer that
+     does not read waits out its lifetime. All of it is kept in the cache directory, so that a
      restart lifts none of it; a 203 (a deprecated product) is said to the
      journal once a day and read.
    - **The limits fail closed.** The state they are judged by is in
@@ -138,23 +233,24 @@ desktop and its apps on D-Bus.
      change a call makes before MET is asked is kept before MET is asked,
      and where it cannot be kept the call is `Unavailable` with the cause
      `state`. A start that finds the state unreadable says so, leaves the
-     file as it is, and gives no cell and asks MET nothing for an hour,
-     which it keeps: never a state of nothing, which would lift every
-     limit. An hour is what the hour's lists and MET's longest pause (a
+     file as it is, and asks MET nothing for an hour, which it keeps:
+     never a state of nothing, which would lift every limit; what is held
+     is answered all the same. An hour is what the hour's lists and MET's longest pause (a
      403) remember, so the hour restores every limit but a cell's wait
      after a failure, which may end sooner -- one of the network's is at
      most half an hour, one after an answer that does not read at most six
      hours. Refusing until an operator acts was the other choice: it
      would make a damaged file a lasting outage of the Weather on a
-     machine nobody administers, for a gain of at most those waits.
-     `Held`'s counts are written with the next write, and at the latest at
-     the end of the run, so that `Held` writes nothing of its own.
-   - At most 60 distinct cells asked of MET in an hour, and 40 distinct
-     cells -- asked of MET, given from what is held, or asked with `Held`
-     -- to one user, at
-     most 256 in all, `TooMany` beyond: no local program can make the
-     machine a scanner of MET's grid, nor one user exhaust the others'
-     share.
+     machine nobody administers, for a gain of at most those waits. A
+     change whose write failed stays in memory and is written with the
+     next, and at the latest at the end of the run.
+   - At most 60 cells asked of MET in an hour, each person's counted
+     apart, and 40 distinct cells for one person, `TooMany` beyond: no
+     local program can make the machine a scanner of MET's grid, nor one
+     user exhaust the others' share. A cell counted for another person is
+     not the caller's, so that whether one is counted says nothing of
+     another's asking; what is shared is the hour's total, a count that
+     names no cell.
    - A moment kept further ahead than it can be -- a forecast expiring
      later than six hours from now, a wait or MET's pause ending later
      than the longest one begun now, a cell counted after now -- is of a
@@ -164,25 +260,35 @@ desktop and its apps on D-Bus.
      underscores, at most 64 bytes), never by a list, so that a code MET
      adds costs no forecast; the model reads one it does not know as an
      unknown sky.
-   - At most 256 cells held, the least recently asked removed first, and
-     none older than seven days.
-   A failure with a forecast held answers the users who asked it with the
-   held one, whose `expires` in the past says it is not current; with none
-   held it is `Unavailable` with its cause (network, throttled, refused,
+   - At most 64 cells held for a person -- as many places as the Weather
+     keeps -- the least recently asked removed first. No person's cells
+     are removed for another's. Across persons the disk is bounded by the
+     requests: a file's day begins anew only with a request, or with an
+     answer from it while current -- at most six hours after a request
+     -- so that a file lives at most a day and six hours after its last
+     request, and no forecast answered was fetched longer ago than that;
+     with 60 requests an hour at most 1,800 files are held. A `Forecast`
+     answered from what is held because MET could not be asked marks
+     nothing, and one answered while current marks the file only where it
+     was last marked a minute ago or longer, so that a caller asking in a
+     loop writes nothing; its day ends less than a minute early.
+   A failure with a forecast held for the caller answers with the held
+   one, whose `expires` in the past says it is not current; with none held
+   it is `Unavailable` with its cause (network, throttled, refused,
    malformed, or state where the service could not keep its own).
 
-   Two traces of another user's asking remain, and are accepted, each
-   bounded by the 40 cells a user is given an hour, which counts a cell
-   before either is told: a cell another user asked while it is current
-   is given with that request's `fetched`, which the Weather shows as
-   "Updated 20 minutes ago" and so says that someone asked the cell 20
-   minutes ago; and a cell waiting after a failure answers `Unavailable`,
-   which says that someone asked it within the last half hour, or six
-   hours after an answer that could not be read. Hiding the
-   first would cost MET a request per user per cell, against its terms'
-   spirit of one request per cell; hiding the second would ask MET again
-   during a failure. Both are the network's state, not a list of what a
-   person looked at, and neither tells who asked.
+   No trace of another person's asking remains (amended 2026-12-22; this
+   point first accepted two, a cell given with another person's `fetched`
+   and a cell waiting after another person's failure, to save MET a
+   request per person and cell). What one person can learn of the others
+   is the network's alone: that MET asked the machine to wait, which names
+   no cell, and, by asking 60 cells in an hour, how many the others were
+   asked for, never which. Beyond it, what every process that serves
+   several people shares: the machine's processor and disk, and the
+   service's one lock on its state, so that a call made while another
+   person's call writes the state waits the milliseconds of that write --
+   which says that someone uses the service at that moment, never what
+   for.
 
 5. **The app reaches no network.** Its forecasts come from the service's
    socket, its current position from the desktop portal's `Location`
@@ -241,10 +347,11 @@ desktop and its apps on D-Bus.
 
 ## Consequences
 
-- One process holds the network right for the weather; the app, its search
-  provider and every person's sessions share one cache, so that a
-  machine's forecasts cost MET one request per cell per lifetime MET gives
-  it (about half an hour).
+- One process holds the network right for the weather; a person's app,
+  its search provider and the person's sessions share that person's
+  forecasts, so that a person's forecasts cost MET one request per cell
+  per lifetime MET gives it (about half an hour), and two people of one
+  machine looking at one place cost two (amended 2026-12-22).
 - MET's answer has one reader, the service's, fuzzed
   (`read_forecasts_answer`); the service's own answer has one reader in the
   model, fuzzed (`read_weather_forecast`).
@@ -261,8 +368,29 @@ desktop and its apps on D-Bus.
 - **The app fetching for itself, as libgweather does**: a network right
   in every person's app process, no cache shared across people, requests
   at every start, and the search provider's requests while typing.
-- **A session service per person**: one request per person per cell, and
-  the network right in every session; the owner chose one system service.
+- **A session service per person**: the network right in every session;
+  the owner chose one system service. Its one request per person and
+  cell, which the service first saved, it now makes too, for privacy.
+- **One cache for the machine** (this decision as first written): one
+  request per cell for every person, given up because the answer, its
+  time and a wait after a failure told one person what another asked for
+  (amended 2026-12-22).
+- **A person's directory named by the uid alone** (as first amended):
+  a number passes to another account across versions, and a user of the
+  moment's to the next service within a run, so that the next holder
+  would be answered from the one before's forecasts; a sweep by number
+  cannot tell the two apart. The account's name with the number can
+  (amended 2026-12-22).
+- **A fresh agent for each fetch, or resumption turned off in it**, to
+  keep MET from linking one person's connection to another's: needless,
+  as atomos's TLS client resumes no session at all -- each connection
+  already agrees its key anew, which measurement 0190's series B timed.
+- **Each person's forecasts in the person's own home**: the service runs
+  as a `DynamicUser` with `ProtectHome=yes` and writes no home, and the
+  app, which would keep them there, is no place to keep MET's terms -- a
+  program of the person's could ask at will. The person's own directory
+  in the service's cache keeps them apart as well, under the service's
+  limits.
 - **D-Bus on the system bus for the service**: the protocol rule gives a
   system service atomos defines Varlink alone.
 - **MET's `compact` product**: half the size, without the percentiles,

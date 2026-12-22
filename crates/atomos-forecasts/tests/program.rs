@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_forecasts::cache::{self, Asker, Kept};
+use atomos_forecasts::cache::{HELD_FOR, Kept};
 use atomos_forecasts::forecast::{Forecast, Step};
 use atomos_forecasts::interface::{DESCRIPTION, INTERFACE};
 use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, serve};
@@ -305,7 +305,8 @@ fn connections_past_a_user_s_bound_are_answered_too_many_and_closed() {
 #[test]
 fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let said = Said::default();
-    assert_eq!(run(None, None, SERVING, &said.journal()), 1);
+    let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
+    assert_eq!(run(None, (None, passwd), SERVING, &said.journal()), 1);
     assert_eq!(
         said.lines(),
         "<3>atomos-forecasts: it is started by its socket alone, and systemd handed it none\n"
@@ -318,7 +319,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     assert_eq!(
         run(
             Some(UnixListener::bind(&socket).expect("the socket")),
-            None,
+            (None, passwd),
             SERVING,
             &said.journal()
         ),
@@ -329,17 +330,33 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         "<3>atomos-forecasts: it keeps its forecasts in the cache directory systemd names, and \
          systemd named none (CACHE_DIRECTORY)\n"
     );
-    // Handed both, it first forgets a user who asked over a day ago, then
-    // serves -- what is held, which asks MET nothing -- and ends once
-    // idle.
+    // Handed both, it first takes away a forecast its person last asked
+    // for a day ago, and the person's directory left empty, then serves --
+    // what is held, which asks MET nothing -- and ends once idle. The
+    // person is this test's user, whom the kernel names as the peer.
     std::fs::remove_file(&socket).expect("removed");
-    let listener = UnixListener::bind(&socket).expect("the socket");
-    let mut client = Client::connect(&socket, 1 << 16).expect("a client");
     let cache = directory.path().join("cache");
     std::fs::create_dir(&cache).expect("made");
-    let file = cache.join(oslo().file_name());
+    let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&cache).expect("its owner"));
+    // The machine's accounts, as this test says them: its user, and no
+    // other -- a byte of no UTF-8 in its comment spoiling nothing but the
+    // comment. The directory of the number another account had before,
+    // and the directory of an account removed, are taken away whole.
+    let passwd = directory.path().join("passwd");
+    let mut line = format!("tester:x:{uid}:{uid}:").into_bytes();
+    line.extend_from_slice(b"\xff:/:/bin/false\n");
+    std::fs::write(&passwd, line).expect("written");
+    let before = cache.join(format!("{uid}-before"));
+    let removed = cache.join(format!("{}-removed", uid.wrapping_add(1)));
+    for gone in [&before, &removed] {
+        std::fs::create_dir(gone).expect("made");
+        std::fs::write(gone.join(oslo().file_name()), b"{}").expect("written");
+    }
+    let person = cache.join(format!("{uid}-tester"));
+    std::fs::create_dir(&person).expect("made");
+    let file = person.join(oslo().file_name());
     let now = atomos_forecasts::time::since_1970(std::time::SystemTime::now());
-    let named = Kept {
+    let kept = Kept {
         forecast: Forecast {
             latitude: oslo().latitude(),
             longitude: oslo().longitude(),
@@ -354,17 +371,50 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
             }],
         },
         modified: None,
-        askers: vec![Asker { uid: 1_000, at: 0 }],
     };
-    std::fs::write(&file, named.json()).expect("written");
+    std::fs::write(&file, kept.json()).expect("written");
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|written| written.set_modified(atomos_forecasts::time::at(now - HELD_FOR - 60)))
+        .expect("its time");
+    let unreadable = directory.path().join("no-passwd");
+    let said = Said::default();
+    assert_eq!(
+        run(
+            Some(UnixListener::bind(&socket).expect("the socket")),
+            (Some(cache.clone()), &unreadable),
+            SERVING,
+            &said.journal()
+        ),
+        1
+    );
+    assert_eq!(
+        said.lines(),
+        format!(
+            "<3>atomos-forecasts: it holds forecasts for the persons of the machine's accounts, \
+             and {} could not be read: entity not found\n",
+            unreadable.display()
+        )
+    );
+    // Accounts it could not read end it before it sweeps: nothing is taken.
+    for kept in [&before, &removed, &person] {
+        assert!(kept.join(oslo().file_name()).exists());
+    }
+    std::fs::remove_file(&socket).expect("removed");
+    let listener = UnixListener::bind(&socket).expect("the socket");
+    let mut client = Client::connect(&socket, 1 << 16).expect("a client");
     let journal = Said::default().journal();
-    let running = std::thread::spawn(move || run(Some(listener), Some(cache), SERVING, &journal));
+    let running =
+        std::thread::spawn(move || run(Some(listener), (Some(cache), &passwd), SERVING, &journal));
     let reply = asked(&mut client, &precise("Held"));
     assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
     drop(client);
     assert_eq!(running.join().expect("ran"), 0);
-    let swept = cache::read(&std::fs::read(&file).expect("the cell's file")).expect("read");
-    assert_eq!(swept.askers, []);
+    assert!(!file.exists());
+    assert!(!person.exists());
+    assert!(!before.exists());
+    assert!(!removed.exists());
 }
 
 #[test]

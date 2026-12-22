@@ -17,12 +17,11 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
 use std::thread::JoinHandle;
 
-use atomos_forecasts::cache::Cache;
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
 
-use common::{MODIFIED, Moved, NOW, PATH, Said, oslo, oslo_answer, packed};
+use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
 /// A request as the server heard it: its line, and its headers by their
 /// names in lower case.
@@ -190,7 +189,7 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
     let (said, clock) = (Said::default(), Moved::new());
     let service_of = |base: &str| {
         Service::new(
-            Cache::new(directory.path().to_owned()),
+            cache_in(directory.path()),
             fetcher(base),
             clock.clock(),
             said.journal(),
@@ -264,7 +263,7 @@ fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
         b"{}".to_vec(),
     );
     let service = Service::new(
-        Cache::new(directory.path().to_owned()),
+        cache_in(directory.path()),
         fetcher(&base),
         clock.clock(),
         said.journal(),

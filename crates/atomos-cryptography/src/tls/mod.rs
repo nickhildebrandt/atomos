@@ -399,6 +399,15 @@ impl<S> Stream<S> {
     pub fn get_mut(&mut self) -> &mut S {
         self.0.get_mut()
     }
+
+    /// Whether its handshake resumed a session an earlier connection was
+    /// given, rather than agreeing a key anew: a connection a server could
+    /// link to that earlier one. A [`Client`]'s never does -- no session it
+    /// was given is handed to a connection after it.
+    #[must_use]
+    pub fn resumed(&self) -> bool {
+        self.0.ssl().session_reused()
+    }
 }
 
 impl<S: Read + Write> Stream<S> {

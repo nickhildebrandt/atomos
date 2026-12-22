@@ -68,7 +68,7 @@ pub enum Cause {
     /// MET's answer was no forecast.
     Malformed,
     /// The service could not read or keep its own state, which its limits
-    /// are kept in: it gives no cell and asks MET nothing until it can.
+    /// are kept in: it asks MET nothing until it can.
     State,
 }
 

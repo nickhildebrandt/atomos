@@ -7,8 +7,8 @@
 //! **Each start sweeps the cache first** ([`Service::new`]), before any
 //! call is accepted, so that nothing writes beside the sweep; the hourly
 //! timer and the longest run make a start at least once an hour. **Each
-//! end keeps the state** ([`Service::stopped`]), with the counts of `Held`,
-//! which writes nothing of its own.
+//! end keeps the state** ([`Service::stopped`]) where a change of it could
+//! not be kept when it was made.
 //!
 //! **One thread waits for connections**, in poll(2), on the socket alone;
 //! with none open it waits at most what is left of [`IDLE`] since the last
@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -42,6 +42,7 @@ use atomos_varlink::connection::{self, Connection, Descriptors, Filled};
 use atomos_varlink::message::Message;
 use atomos_varlink::service::Info;
 
+use crate::accounts::Accounts;
 use crate::cache::Cache;
 use crate::fetch::Fetcher;
 use crate::interface::{self, LONGEST};
@@ -56,8 +57,8 @@ pub const SOCKET_UNIT: &str = include_str!("../data/atomos-forecasts.socket");
 /// the hardening baseline of every atomos unit and the network.
 pub const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
 
-/// The timer unit that starts it hourly, so that a user who last asked a
-/// day ago is taken out of the cache's files within the hour after.
+/// The timer unit that starts it hourly, so that a forecast a person last
+/// asked for a day ago is taken away within the hour after.
 pub const TIMER_UNIT: &str = include_str!("../data/atomos-forecasts.timer");
 
 /// How long the program waits for a connection before it ends.
@@ -110,13 +111,15 @@ pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixL
 }
 
 /// The program, on `listener`, with its cache in `cache` (systemd's
-/// `CACHE_DIRECTORY`), ended once nobody connected for `idle` ([`IDLE`]
-/// on a machine): the exit status. It asks MET itself, by the machine's
-/// clock.
+/// `CACHE_DIRECTORY`) for the persons of the accounts `passwd` holds
+/// ([`crate::accounts::PASSWD`] on a machine), ended once nobody connected
+/// for `idle` ([`IDLE`] on a machine): the exit status. It asks MET itself,
+/// by the machine's clock. Accounts that cannot be read end it before it
+/// sweeps: read as none, they would take every person's forecasts away.
 #[must_use]
 pub fn run(
     listener: Option<UnixListener>,
-    cache: Option<PathBuf>,
+    (cache, passwd): (Option<PathBuf>, &Path),
     serving: Serving,
     journal: &Journal,
 ) -> u8 {
@@ -135,8 +138,24 @@ pub fn run(
         );
         return 1;
     };
+    // Read lossily: a byte of no UTF-8 spoils its line alone.
+    let accounts = match std::fs::read(passwd) {
+        Ok(passwd) => Accounts::read(&String::from_utf8_lossy(&passwd)),
+        Err(why) => {
+            journal.say(
+                Priority::Error,
+                format!(
+                    "it holds forecasts for the persons of the machine's accounts, and {} could \
+                     not be read: {}",
+                    passwd.display(),
+                    why.kind()
+                ),
+            );
+            return 1;
+        }
+    };
     let service = Service::new(
-        Cache::new(cache),
+        Cache::new(cache, accounts),
         Fetcher::met(),
         machine_clock(),
         journal.clone(),
@@ -473,6 +492,7 @@ mod tests {
     use atomos_varlink::connection::{Connection, Descriptors};
 
     use super::{CONNECTIONS, CONNECTIONS_A_USER, Opened, Over, admit, answered, sent};
+    use crate::accounts::Accounts;
     use crate::cache::Cache;
     use crate::fetch::{Fetcher, configuration};
     use crate::journal::Journal;
@@ -512,7 +532,10 @@ mod tests {
         let read = Arc::new(AtomicUsize::new(0));
         let counting = Arc::clone(&read);
         let service = Service::new(
-            Cache::new(directory.to_owned()),
+            Cache::new(
+                directory.to_owned(),
+                Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+            ),
             Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1"),
             Arc::new(move || {
                 counting.fetch_add(1, Ordering::SeqCst);

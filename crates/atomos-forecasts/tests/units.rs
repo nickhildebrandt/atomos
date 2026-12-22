@@ -4,11 +4,12 @@
 //! socket at the interface's path that every person's apps may reach, and
 //! the service under a user of the moment with its cache directory and the
 //! baseline of every atomos unit, and the timer that starts it hourly to
-//! forget the users who asked a day ago -- and systemd's own verifier
+//! take away the forecasts each person last asked for a day ago -- and
+//! systemd's own verifier
 //! finding all three valid, with the program built as the one they start
 //! (§7).
 
-use atomos_forecasts::cache::ASKED_FOR;
+use atomos_forecasts::cache::HELD_FOR;
 use atomos_forecasts::interface::SOCKET;
 use atomos_forecasts::program::{SERVICE_UNIT, SOCKET_UNIT, TIMER_UNIT};
 use atomos_testkit::run::Run;
@@ -87,20 +88,21 @@ fn the_service_may_start_a_thread_and_a_lookup_for_each_connection_and_more() {
 }
 
 #[test]
-fn the_timer_starts_the_service_each_hour_within_a_day_of_forgetting() {
+fn the_timer_starts_the_service_each_hour_within_a_person_s_day() {
     // The timer is the service's own name, so that it starts the service
-    // whose start forgets.
+    // whose start sweeps.
     assert!(has(TIMER_UNIT, "OnCalendar=hourly"));
     assert!(has(TIMER_UNIT, "WantedBy=timers.target"));
     assert!(!TIMER_UNIT.contains("Unit="));
     assert!(has(TIMER_UNIT, "Persistent=true"));
-    // An hour is well within the day a user stays named.
-    const { assert!(3_600 < ASKED_FOR) };
+    // An hour is well within the day a person's forecasts are kept.
+    const { assert!(3_600 < HELD_FOR) };
     // The socket's description says what is kept, never that nothing is.
     assert!(!SOCKET_UNIT.contains("holds nothing"));
     for kept in [
-        "for a day after it",
-        "until seven days after the cell was",
+        "each person's forecasts apart",
+        "for a day after the person last asked",
+        "never read for another",
         "for an hour",
         "names no cell and no user",
     ] {
