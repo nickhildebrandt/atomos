@@ -32,14 +32,8 @@
 //! keep out: it routes every message by the sender's unique name, which no
 //! client chooses.
 
+use atomos_openssl::secret_service as primitives;
 use atomos_secret::SecretBox;
-use atomos_secret::Zeroize;
-use openssl::bn::BigNum;
-use openssl::cipher::Cipher;
-use openssl::cipher_ctx::CipherCtx;
-use openssl::derive::Deriver;
-use openssl::dh::Dh;
-use openssl::pkey::{PKey, Private};
 
 use crate::{derive, random};
 
@@ -52,12 +46,6 @@ pub const GROUP: usize = 128;
 
 /// How long an IV is, in bytes: AES's block.
 pub const IV: usize = 16;
-
-/// How long the transfer key is, in bytes: AES-128's.
-const KEY: usize = 16;
-
-/// The group's length as OpenSSL takes it.
-const GROUP_I32: i32 = 128;
 
 /// Why no key was agreed, or no secret encrypted.
 #[derive(Debug, thiserror::Error)]
@@ -80,8 +68,8 @@ pub enum Error {
     },
 }
 
-impl From<openssl::error::ErrorStack> for Error {
-    fn from(stack: openssl::error::ErrorStack) -> Self {
+impl From<atomos_openssl::error::ErrorStack> for Error {
+    fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
         Self::Library { why: stack.into() }
     }
 }
@@ -100,28 +88,16 @@ pub struct Undecrypted;
 
 /// One side's key pair of one exchange: made for one session and dropped
 /// with it.
+#[derive(Debug)]
 pub struct Exchange {
-    pair: PKey<Private>,
-}
-
-impl std::fmt::Debug for Exchange {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Exchange(withheld)")
-    }
+    pair: primitives::Exchange,
 }
 
 /// The key a session's secrets are encrypted under, wiped when it goes and
 /// never printed.
 #[derive(Debug)]
 pub struct TransferKey {
-    key: SecretBox<[u8; KEY]>,
-}
-
-/// The group: RFC 2409's second Oakley group and its generator, 2.
-fn group() -> Result<Dh<openssl::pkey::Params>, Error> {
-    let prime = BigNum::get_rfc2409_prime_1024()?;
-    let generator = BigNum::from_u32(2)?;
-    Ok(Dh::from_pqg(prime, None, generator)?)
+    key: SecretBox<[u8; primitives::KEY]>,
 }
 
 impl Exchange {
@@ -132,7 +108,7 @@ impl Exchange {
     /// [`Error::Library`] where OpenSSL could not make one.
     pub fn new() -> Result<Self, Error> {
         Ok(Self {
-            pair: PKey::from_dh(group()?.generate_key()?)?,
+            pair: primitives::Exchange::new()?,
         })
     }
 
@@ -142,7 +118,7 @@ impl Exchange {
     ///
     /// [`Error::Library`] where OpenSSL could not write it.
     pub fn public(&self) -> Result<Vec<u8>, Error> {
-        Ok(self.pair.dh()?.public_key().to_vec_padded(GROUP_I32)?)
+        Ok(self.pair.public()?)
     }
 
     /// The transfer key agreed with the peer whose public value is `peer`.
@@ -152,32 +128,14 @@ impl Exchange {
     /// [`Error::Public`] for a value that is no key of the group, and
     /// [`Error::Library`] where OpenSSL refused.
     pub fn agree(&self, peer: &[u8]) -> Result<TransferKey, Error> {
-        let refused = || Error::Public { length: peer.len() };
-        if peer.len() > GROUP {
-            return Err(refused());
+        // The shared secret as the group's 128 bytes, leading zeros kept:
+        // what the specification derives from.
+        let mut shared = SecretBox::new(Box::new([0_u8; GROUP]));
+        if !self.pair.agree(peer, shared.expose_secret_mut())? {
+            return Err(Error::Public { length: peer.len() });
         }
-        let value = BigNum::from_slice(peer)?;
-        let mut highest = BigNum::get_rfc2409_prime_1024()?;
-        highest.sub_word(1)?;
-        // 2 <= value <= p - 2: below p - 1, and above 1.
-        if value <= BigNum::from_u32(1)? || value >= highest {
-            return Err(refused());
-        }
-        let theirs = PKey::from_dh(group()?.set_public_key(value)?)?;
-        let mut deriver = Deriver::new(&self.pair)?;
-        deriver.set_peer(&theirs)?;
-        // OpenSSL derives the shared secret without its leading zeros, and
-        // says how long it is -- `Dh::compute_key` of the `openssl` crate
-        // does not, and hands a shorter secret on with zeros after it; the
-        // specification derives from the group's 128 bytes.
-        let mut shared = deriver.derive_to_vec()?;
-        let mut padded = SecretBox::new(Box::new([0_u8; GROUP]));
-        // No longer than the group's prime, which OpenSSL holds it to.
-        let length = shared.len().min(GROUP);
-        padded.expose_secret_mut()[GROUP - length..].copy_from_slice(&shared[..length]);
-        shared.zeroize();
-        let mut key = SecretBox::new(Box::new([0_u8; KEY]));
-        derive::subkey(padded.expose_secret(), b"", key.expose_secret_mut())?;
+        let mut key = SecretBox::new(Box::new([0_u8; primitives::KEY]));
+        derive::subkey(shared.expose_secret(), b"", key.expose_secret_mut())?;
         Ok(TransferKey { key })
     }
 }
@@ -197,16 +155,7 @@ impl TransferKey {
 
     /// `plain` encrypted under `iv`.
     fn encrypted(&self, iv: &[u8; IV], plain: &[u8]) -> Result<Vec<u8>, Error> {
-        let mut context = CipherCtx::new()?;
-        context.encrypt_init(
-            Some(Cipher::aes_128_cbc()),
-            Some(self.key.expose_secret()),
-            Some(iv),
-        )?;
-        let mut out = Vec::with_capacity(plain.len() + IV);
-        context.cipher_update_vec(plain, &mut out)?;
-        context.cipher_final_vec(&mut out)?;
-        Ok(out)
+        Ok(primitives::encrypt(self.key.expose_secret(), iv, plain)?)
     }
 
     /// What `sealed` was, encrypted under `iv`.
@@ -216,34 +165,29 @@ impl TransferKey {
     /// [`Undecrypted`], whatever kept it so: an IV that is not 16 bytes, a
     /// length that is no whole number of blocks, a padding that is none.
     pub fn decrypt(&self, iv: &[u8], sealed: &[u8]) -> Result<SecretBox<Vec<u8>>, Undecrypted> {
-        if iv.len() != IV || sealed.is_empty() || !sealed.len().is_multiple_of(IV) {
+        let iv = <&[u8; IV]>::try_from(iv).map_err(|_| Undecrypted)?;
+        if sealed.is_empty() || !sealed.len().is_multiple_of(IV) {
             return Err(Undecrypted);
         }
         // Opened into the box it is kept in, room made first, so that no
         // grown vector leaves a copy behind.
         let mut plain = SecretBox::new(Box::new(Vec::with_capacity(sealed.len() + IV)));
-        let opened = (|| {
-            let mut context = CipherCtx::new()?;
-            context.decrypt_init(
-                Some(Cipher::aes_128_cbc()),
-                Some(self.key.expose_secret()),
-                Some(iv),
-            )?;
-            let out = plain.expose_secret_mut();
-            context.cipher_update_vec(sealed, out)?;
-            context.cipher_final_vec(out)?;
-            Ok::<_, openssl::error::ErrorStack>(())
-        })();
-        opened.map_err(|_| Undecrypted)?;
+        primitives::decrypt(
+            self.key.expose_secret(),
+            iv,
+            sealed,
+            plain.expose_secret_mut(),
+        )
+        .map_err(|_| Undecrypted)?;
         Ok(plain)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use openssl::pkey::PKey;
+    use atomos_openssl::secret_service as primitives;
 
-    use super::{Error, Exchange, GROUP, IV, Undecrypted, group};
+    use super::{Error, Exchange, GROUP, IV, Undecrypted};
 
     /// The provider's private exponent of the known answers, computed once
     /// with Python's own integers, `hmac` and the `cryptography` package's
@@ -273,34 +217,27 @@ mod tests {
          082219eb025bdcf900fa614dc3dd3fa3629fdfcd5e206e971e314d28181bad5c\
          f704241df427c327a077718b480cf982947b6762e5ae3d7f49271d585e70eb03";
 
-    /// The group's prime and a private exponent's public value, for the known
-    /// answers: `2^private mod p`.
+    /// RFC 2409's second Oakley group's prime, `2^1024 - 2^960 - 1 +
+    /// 2^64 * (floor(2^894 pi) + 129093)`, as the RFC writes it.
+    const PRIME: &str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74\
+                         020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f1437\
+                         4fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7ed\
+                         ee386bfb5a899fa5ae9f24117c4b1fe649286651ece65381ffffffffffffffff";
+
+    /// The exchange of a known private exponent, for the known answers.
     fn exchange_of(private: &[u8]) -> Exchange {
-        let prime = openssl::bn::BigNum::get_rfc2409_prime_1024().expect("the prime");
-        let exponent = openssl::bn::BigNum::from_slice(private).expect("the exponent");
-        let mut public = openssl::bn::BigNum::new().expect("a number");
-        let mut context = openssl::bn::BigNumContext::new().expect("a context");
-        public
-            .mod_exp(
-                &openssl::bn::BigNum::from_u32(2).expect("two"),
-                &exponent,
-                &prime,
-                &mut context,
-            )
-            .expect("the public value");
         Exchange {
-            pair: PKey::from_dh(
-                group()
-                    .expect("the group")
-                    .set_key(public, exponent)
-                    .expect("the pair"),
-            )
-            .expect("a key"),
+            pair: primitives::Exchange::of_private(private).expect("the pair"),
         }
     }
 
     fn bytes(text: &str) -> Vec<u8> {
         hex::decode(text).expect("hexadecimal")
+    }
+
+    #[test]
+    fn the_lengths_said_are_the_binding_s() {
+        assert_eq!((GROUP, IV), (primitives::GROUP, primitives::IV));
     }
 
     #[test]
@@ -362,15 +299,16 @@ mod tests {
         // Nothing encrypted twice is the same bytes: a fresh IV each time.
         let (other_iv, other) = ours.encrypt(b"a password").expect("encrypted");
         assert_ne!((iv, sealed), (other_iv, other));
-        assert_eq!(format!("{provider:?}"), "Exchange(withheld)");
+        assert_eq!(
+            format!("{provider:?}"),
+            "Exchange { pair: Exchange(withheld) }"
+        );
     }
 
     #[test]
     fn a_public_value_outside_the_group_s_large_subgroup_is_refused() {
         let provider = Exchange::new().expect("a pair");
-        let mut prime = openssl::bn::BigNum::get_rfc2409_prime_1024()
-            .expect("prime")
-            .to_vec();
+        let mut prime = bytes(PRIME);
         let mut minus_one = prime.clone();
         minus_one[GROUP - 1] -= 1;
         let mut minus_two = prime.clone();
@@ -442,13 +380,13 @@ mod tests {
 
     #[test]
     fn every_refusal_says_what_refused() {
-        let library = Error::from(openssl::error::ErrorStack::get()).to_string();
+        let library = Error::from(atomos_openssl::error::ErrorStack::get()).to_string();
         assert!(
             library.starts_with("OpenSSL refused the transfer: "),
             "{library}"
         );
         let underived = Error::from(crate::derive::Underived {
-            why: openssl::error::ErrorStack::get().into(),
+            why: atomos_openssl::error::ErrorStack::get().into(),
         })
         .to_string();
         assert!(

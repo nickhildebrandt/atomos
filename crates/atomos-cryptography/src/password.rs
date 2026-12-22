@@ -188,8 +188,7 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
     // binding offers only as `unsafe` code (section 3).
     let mut derived = Ok(());
     let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-        derived = openssl::kdf::argon2id(
-            None,
+        derived = atomos_openssl::kdf::argon2id(
             passphrase.expose_secret().as_bytes(),
             salt,
             None,

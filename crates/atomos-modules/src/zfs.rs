@@ -1201,7 +1201,7 @@ mod tests {
             KEY_SHA256
         );
         assert_eq!(
-            hex::encode_upper(openssl::sha::sha1(&framed)),
+            hex::encode_upper(atomos_cryptography::digest::sha1_fingerprint(&framed)),
             "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"
         );
     }

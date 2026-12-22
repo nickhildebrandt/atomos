@@ -2,8 +2,9 @@
 
 //! The vault's key, encrypted to one administrator's public key: age's
 //! construction for an SSH Ed25519 recipient (age-encryption.org/v1,
-//! `ssh-ed25519`), with OpenSSL's X25519, HKDF-SHA-256 and
-//! ChaCha20-Poly1305 (decision 0060).
+//! `ssh-ed25519`), which `atomos-cryptography` makes ([`age`], decision
+//! 0060) -- X25519, HKDF-SHA-256 and ChaCha20-Poly1305 -- under the vault's
+//! own label.
 //!
 //! An ephemeral X25519 key agrees a secret with the point the
 //! administrator's key maps to; that secret is tweaked by one derived from
@@ -12,13 +13,15 @@
 //! public points, encrypts the vault's key. Only the holder of the private
 //! half agrees the same secret.
 
+use atomos_cryptography::age;
 use atomos_secret::SecretBox;
-use openssl::derive::Deriver;
-use openssl::pkey::{Id, PKey, Private};
-use openssl::symm::Cipher;
 
 use super::key::{PrivateKey, PublicKey};
 use super::{Error, unusable};
+
+/// The vault's key, encrypted to one administrator: the ephemeral X25519
+/// key's public point, and the vault's key encrypted with its tag.
+pub(crate) use atomos_cryptography::age::Stanza;
 
 /// What every derivation of a stanza is made under, so that it is no key
 /// another use of the same secret could give.
@@ -27,17 +30,8 @@ const LABEL: &[u8] = b"atomos vault recipient ssh-ed25519";
 /// How long the vault's key is, in bytes.
 pub(crate) const KEY: usize = 32;
 
-/// How long ChaCha20-Poly1305's tag is.
-const TAG: usize = 16;
-
-/// The vault's key, encrypted to one administrator.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stanza {
-    /// The ephemeral X25519 key's public point.
-    pub(crate) share: Vec<u8>,
-    /// The vault's key, encrypted, and its tag.
-    pub(crate) body: Vec<u8>,
-}
+/// What wrapping the vault's key to an administrator could not do.
+const WRAPPING: &str = "the vault's key could not be encrypted to an administrator";
 
 /// `key`, encrypted to `recipient`.
 pub(crate) fn wrap(recipient: &PublicKey, key: &SecretBox<[u8; KEY]>) -> Result<Stanza, Error> {
@@ -46,52 +40,29 @@ pub(crate) fn wrap(recipient: &PublicKey, key: &SecretBox<[u8; KEY]>) -> Result<
 
 /// `plain`, encrypted to `recipient`: what [`wrap`] does with a key.
 fn wrapped(recipient: &PublicKey, plain: &[u8]) -> Result<Stanza, Error> {
-    let point = recipient.recipient()?;
-    let wrapped = (|| {
-        let ephemeral = PKey::generate_x25519()?;
-        let share = ephemeral.raw_public_key()?;
-        let shared = agreed(&ephemeral, &point)?;
-        let wrapping = wrapping_key(recipient, &shared, &share, &point)?;
-        let mut tag = [0u8; TAG];
-        let mut body = openssl::symm::encrypt_aead(
-            Cipher::chacha20_poly1305(),
-            wrapping.expose_secret(),
-            Some(&[0u8; 12]),
-            &[],
-            plain,
-            &mut tag,
-        )?;
-        body.extend_from_slice(&tag);
-        Ok::<_, openssl::error::ErrorStack>(Stanza { share, body })
-    })();
-    wrapped.map_err(unusable(
-        "the vault's key could not be encrypted to an administrator",
-    ))
+    let key = atomos_cryptography::key::PublicKey::ed25519(recipient.raw())
+        .map_err(unusable(WRAPPING))?;
+    age::wrap(&key, LABEL, plain).map_err(unwrappable)
+}
+
+/// Why nothing was wrapped to an administrator's key, in the vault's
+/// words: bytes that are no point are the key's fault, anything else the
+/// machine's.
+fn unwrappable(error: age::Error) -> Error {
+    match error {
+        age::Error::NoPoint => Error::Key {
+            why: "its bytes are no point of the curve".to_owned(),
+        },
+        other => Error::Unusable {
+            what: format!("{WRAPPING}: {}", atomos_error::said(&other)),
+        },
+    }
 }
 
 /// The vault's key out of `stanza`, with `holder`'s private key; nothing
 /// where it does not open -- another key's, or one changed.
 pub(crate) fn unwrap(holder: &PrivateKey, stanza: &Stanza) -> Option<SecretBox<[u8; KEY]>> {
-    let own = holder.recipient().ok()?;
-    let public = holder.public().ok()?;
-    let (body, tag) = stanza
-        .body
-        .split_at_checked(stanza.body.len().checked_sub(TAG)?)?;
-    let opened = (|| {
-        let point = own.raw_public_key()?;
-        let shared = agreed(&own, &stanza.share)?;
-        let wrapping = wrapping_key(&public, &shared, &stanza.share, &point)?;
-        openssl::symm::decrypt_aead(
-            Cipher::chacha20_poly1305(),
-            wrapping.expose_secret(),
-            Some(&[0u8; 12]),
-            &[],
-            body,
-            tag,
-        )
-    })()
-    .ok()?;
-    let opened = SecretBox::new(Box::new(opened));
+    let opened = age::unwrap(holder.key(), LABEL, stanza)?;
     let mut key = SecretBox::new(Box::new([0u8; KEY]));
     if opened.expose_secret().len() != KEY {
         return None;
@@ -101,59 +72,13 @@ pub(crate) fn unwrap(holder: &PrivateKey, stanza: &Stanza) -> Option<SecretBox<[
     Some(key)
 }
 
-/// The secret `own` agrees with the X25519 point `theirs`.
-fn agreed(
-    own: &PKey<Private>,
-    theirs: &[u8],
-) -> Result<SecretBox<Vec<u8>>, openssl::error::ErrorStack> {
-    let theirs = PKey::public_key_from_raw_bytes(theirs, Id::X25519)?;
-    let mut deriver = Deriver::new(own)?;
-    deriver.set_peer(&theirs)?;
-    Ok(SecretBox::new(Box::new(deriver.derive_to_vec()?)))
-}
-
-/// The key a stanza is encrypted with: the agreed secret tweaked by the SSH
-/// key, then HKDF over it, salted with the ephemeral point and the
-/// recipient's.
-fn wrapping_key(
-    recipient: &PublicKey,
-    shared: &SecretBox<Vec<u8>>,
-    share: &[u8],
-    point: &[u8],
-) -> Result<SecretBox<[u8; KEY]>, openssl::error::ErrorStack> {
-    let mut tweak = SecretBox::new(Box::new([0u8; KEY]));
-    openssl::kdf::hkdf(
-        openssl::md::Md::sha256(),
-        &[],
-        Some(&recipient.blob()),
-        Some(LABEL),
-        openssl::kdf::HkdfMode::ExtractAndExpand,
-        None,
-        tweak.expose_secret_mut(),
-    )?;
-    let tweak = PKey::private_key_from_raw_bytes(tweak.expose_secret(), Id::X25519)?;
-    let tweaked = agreed(&tweak, shared.expose_secret())?;
-    let mut salt = share.to_vec();
-    salt.extend_from_slice(point);
-    let mut key = SecretBox::new(Box::new([0u8; KEY]));
-    openssl::kdf::hkdf(
-        openssl::md::Md::sha256(),
-        tweaked.expose_secret(),
-        Some(&salt),
-        Some(LABEL),
-        openssl::kdf::HkdfMode::ExtractAndExpand,
-        None,
-        key.expose_secret_mut(),
-    )?;
-    Ok(key)
-}
-
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::age;
     use atomos_secret::SecretBox;
 
-    use super::{KEY, Stanza, unwrap, wrap, wrapped};
-    use crate::administrator::PrivateKey;
+    use super::{KEY, Stanza, unwrap, unwrappable, wrap, wrapped};
+    use crate::administrator::{Error, PrivateKey, PublicKey};
 
     #[test]
     fn the_key_wrapped_to_an_administrator_opens_with_theirs_alone() {
@@ -189,18 +114,30 @@ mod tests {
             body: stanza.body[..10].to_vec(),
         };
         assert!(unwrap(&holder, &cut).is_none());
-        let empty = Stanza {
-            share: stanza.share.clone(),
-            body: Vec::new(),
-        };
-        assert!(unwrap(&holder, &empty).is_none());
-        let no_point = Stanza {
-            share: vec![0; 3],
-            body: stanza.body,
-        };
-        assert!(unwrap(&holder, &no_point).is_none());
         // What opens and is not a key of the vault's length is no key.
         let short = wrapped(&holder.public().expect("public"), &[1; 16]).expect("wrapped");
         assert!(unwrap(&holder, &short).is_none());
+    }
+
+    #[test]
+    fn a_key_whose_bytes_are_no_point_is_said_to_be_the_key_s_fault() {
+        // y = 1, the neutral point, maps to no X25519 point.
+        let neutral = PublicKey::read(
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        )
+        .expect("a key line");
+        let refused = wrapped(&neutral, &[1; KEY]).expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Key { why } if why == "its bytes are no point of the curve"),
+            "{refused:?}"
+        );
+        // Anything else the cryptography refuses is the machine's.
+        let said = unwrappable(age::Error::NotEd25519);
+        assert!(
+            matches!(&said, Error::Unusable { what } if what
+                == "the vault's key could not be encrypted to an administrator: the key is not an \
+                    Ed25519 key"),
+            "{said:?}"
+        );
     }
 }

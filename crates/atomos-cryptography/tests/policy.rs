@@ -224,7 +224,9 @@ fn a_held_row_is_held_by_this_crate_alone() {
     // Randomness, the password derivation and the seal are held only if no
     // other crate of the workspace calls OpenSSL for them: what a row of
     // `ci/cryptography-dependents.tsv` does is the rows' to end, and none
-    // of them may do this.
+    // of them may do this. `atomos-openssl` is the binding that defines
+    // these calls, and no crate but this one may depend on it (decision
+    // 0261), so it is not searched.
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
     let mut found = Vec::new();
     let mut stack = vec![crates];
@@ -236,7 +238,14 @@ fn a_held_row_is_held_by_this_crate_alone() {
                 .and_then(|name| name.to_str())
                 .unwrap_or_default();
             if path.is_dir() {
-                if name != "target" && name != "atomos-cryptography" && name != "fixtures" {
+                if ![
+                    "target",
+                    "atomos-cryptography",
+                    "atomos-openssl",
+                    "fixtures",
+                ]
+                .contains(&name)
+                {
                     stack.push(path);
                 }
             } else if path.extension().is_some_and(|extension| extension == "rs") {
@@ -245,7 +254,6 @@ fn a_held_row_is_held_by_this_crate_alone() {
                     "rand_bytes(",
                     "rand_priv_bytes(",
                     "kdf::argon2id(",
-                    "Cipher::fetch(",
                     "aes_256_gcm_siv(",
                 ] {
                     if text.contains(call) {

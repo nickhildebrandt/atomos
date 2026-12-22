@@ -82,7 +82,11 @@ Three facts shape the design:
    OpenSSL (appendix) and caught that the `openssl` crate's
    `Dh::compute_key` hands a shorter secret on with zeros after it, which
    would have made one session in 256 disagree with every client -- the
-   key is derived through OpenSSL's `EVP_PKEY_derive` instead.
+   key is derived through OpenSSL's `EVP_PKEY_derive` instead, asked for
+   the group's full length (`EVP_PKEY_CTX_set_dh_pad`). Since decision
+   0261 the group and the cipher are reached through
+   `atomos_openssl::secret_service` alone, which takes no group and no
+   cipher of a caller's.
 
    **How R22.58 holds: the owner's decision (c), 2026-12-22.** The
    boundary is the bus broker's policy -- no process of the person

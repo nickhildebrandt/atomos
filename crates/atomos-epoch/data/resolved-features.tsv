@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	9803219e7419a13d
+inputs	53609851ba079867
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -49,7 +49,7 @@ workspace	atomos-console 0.1.0	-
 workspace	atomos-console-host 0.1.0	-
 workspace	atomos-console-model 0.1.0	-
 workspace	atomos-crc 0.1.0	-
-workspace	atomos-cryptography 0.1.0	-
+workspace	atomos-cryptography 0.1.0	audit
 workspace	atomos-cyclonedx 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
@@ -108,6 +108,7 @@ workspace	atomos-node 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
+workspace	atomos-openssl 0.1.0	-
 workspace	atomos-output 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
@@ -225,8 +226,6 @@ workspace	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxid
 workspace	fnv 1.0.7	default,std
 workspace	foldhash 0.2.0	-
 workspace	font-awesome-as-a-crate 0.3.1	-
-workspace	foreign-types 0.3.2	-
-workspace	foreign-types-shared 0.1.1	-
 workspace	futures-channel 0.3.34	alloc,default,std
 workspace	futures-core 0.3.34	alloc,default,std
 workspace	futures-executor 0.3.34	default,std
@@ -328,9 +327,6 @@ workspace	num-traits 0.2.19	default,i128,std
 workspace	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 workspace	once_cell 1.21.4	alloc,default,race,std
-workspace	openssl 0.10.81	default
-workspace	openssl-macros 0.1.1	-
-workspace	openssl-sys 0.9.117	-
 workspace	option-operations 0.6.1	default,std
 workspace	pango 0.22.9	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
@@ -491,7 +487,7 @@ workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
 workspace-tests	atomos-crc 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	-
+workspace-tests	atomos-cryptography 0.1.0	audit
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
@@ -550,6 +546,7 @@ workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
+workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
@@ -668,8 +665,6 @@ workspace-tests	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,mini
 workspace-tests	fnv 1.0.7	default,std
 workspace-tests	foldhash 0.2.0	-
 workspace-tests	font-awesome-as-a-crate 0.3.1	-
-workspace-tests	foreign-types 0.3.2	-
-workspace-tests	foreign-types-shared 0.1.1	-
 workspace-tests	futures-channel 0.3.34	alloc,default,std
 workspace-tests	futures-core 0.3.34	alloc,default,std
 workspace-tests	futures-executor 0.3.34	default,std
@@ -771,9 +766,6 @@ workspace-tests	num-traits 0.2.19	default,i128,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace-tests	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 workspace-tests	once_cell 1.21.4	alloc,default,race,std
-workspace-tests	openssl 0.10.81	default
-workspace-tests	openssl-macros 0.1.1	-
-workspace-tests	openssl-sys 0.9.117	-
 workspace-tests	option-operations 0.6.1	default,std
 workspace-tests	pango 0.22.9	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace-tests	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
@@ -935,6 +927,7 @@ atomos-cli	atomos-mounts 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
+atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
@@ -976,8 +969,6 @@ atomos-cli	equivalent 1.0.3	-
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-cli	foldhash 0.2.0	-
-atomos-cli	foreign-types 0.3.2	-
-atomos-cli	foreign-types-shared 0.1.1	-
 atomos-cli	hashbrown 0.17.2	default-hasher,equivalent
 atomos-cli	heck 0.5.0	-
 atomos-cli	hex 0.4.3	alloc,default,std
@@ -997,9 +988,6 @@ atomos-cli	log 0.4.34	-
 atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
-atomos-cli	openssl 0.10.81	default
-atomos-cli	openssl-macros 0.1.1	-
-atomos-cli	openssl-sys 0.9.117	-
 atomos-cli	percent-encoding 2.3.2	alloc,default,std
 atomos-cli	pin-project-lite 0.2.19	-
 atomos-cli	pkg-config 0.3.34	-
@@ -1014,7 +1002,7 @@ atomos-cli	serde_json 1.0.157	default,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
-atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
+atomos-cli	syn 2.0.119	clone-impls,derive,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
@@ -1077,6 +1065,7 @@ atomos-manual-build	atomos-mounts 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
+atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
@@ -1140,8 +1129,6 @@ atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-manual-build	fnv 1.0.7	default,std
 atomos-manual-build	foldhash 0.2.0	-
 atomos-manual-build	font-awesome-as-a-crate 0.3.1	-
-atomos-manual-build	foreign-types 0.3.2	-
-atomos-manual-build	foreign-types-shared 0.1.1	-
 atomos-manual-build	getrandom 0.4.3	-
 atomos-manual-build	handlebars 6.4.4	default
 atomos-manual-build	hashbrown 0.17.2	default-hasher,equivalent
@@ -1181,9 +1168,6 @@ atomos-manual-build	num-order 1.2.0	default
 atomos-manual-build	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 atomos-manual-build	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-manual-build	once_cell 1.21.4	alloc,default,race,std
-atomos-manual-build	openssl 0.10.81	default
-atomos-manual-build	openssl-macros 0.1.1	-
-atomos-manual-build	openssl-sys 0.9.117	-
 atomos-manual-build	parking_lot 0.12.5	default
 atomos-manual-build	parking_lot_core 0.9.12	-
 atomos-manual-build	percent-encoding 2.3.2	alloc,default,std

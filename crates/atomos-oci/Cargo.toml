@@ -17,7 +17,9 @@ atomos-archive = { workspace = true }
 # the cache's own lock, which a collection takes part in: one holder of a
 # file's names, the scheduler or the collection, never both.
 atomos-cache = { workspace = true }
-# Every blob is held to its SHA-256 digest: the policy's (decision 0074).
+# Every blob is held to its SHA-256 digest: the policy's (decision 0074);
+# and the registry a test stands for, its TLS server as the policy says
+# one speaks, under a certificate of its own.
 atomos-cryptography = { workspace = true }
 # An error reported or made text is said whole, every cause under it (§5d
 # rule 39): the fetcher's words for a transfer that went wrong.
@@ -57,8 +59,6 @@ atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7);
 # and a port held where nothing listens.
 atomos-testkit = { workspace = true }
-# The registry a test stands for, over TLS with a certificate of its own.
-openssl = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

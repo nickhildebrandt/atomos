@@ -5,8 +5,8 @@
 //! section 6) requires every implementation to have. atomos's own integrity
 //! is an AEAD or a signature; this is for the protocols that fix it.
 
-use openssl::pkey::{PKey, Private};
-use openssl::sign::Signer;
+use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::sign::Signer;
 
 use crate::policy;
 use crate::secret;
@@ -118,9 +118,9 @@ mod tests {
         let key = Key::new(&bytes(b"a shared secret")).expect("a key");
         assert_eq!(format!("{key:?}"), "Key { .. }");
         let said = Refused {
-            why: openssl::error::ErrorStack::get().into(),
+            why: atomos_openssl::error::ErrorStack::get().into(),
         }
         .to_string();
-        assert_eq!(said, openssl::error::ErrorStack::get().to_string());
+        assert_eq!(said, atomos_openssl::error::ErrorStack::get().to_string());
     }
 }

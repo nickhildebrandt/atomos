@@ -11,6 +11,8 @@ mod common;
 use std::sync::{Arc, RwLock, mpsc};
 use std::time::{Duration, SystemTime};
 
+use atomos_cryptography::certificate::{self, Certificate};
+use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
@@ -142,12 +144,12 @@ fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
 }
 
 /// The intermediate given now, and its key.
-fn given(issued: &RwLock<Issued>) -> (openssl::x509::X509, Vec<u8>) {
+fn given(issued: &RwLock<Issued>) -> (Certificate, Vec<u8>) {
     let issued = issued.read().expect("not poisoned");
     let certificate = issued.get(SERVERS_CERTIFICATE).expect("given");
     let key = issued.get(SERVERS_KEY).expect("given");
     (
-        openssl::x509::X509::from_pem(certificate.expose_secret()).expect("a certificate"),
+        Certificate::read_pem(certificate.expose_secret()).expect("a certificate"),
         key.expose_secret().clone(),
     )
 }
@@ -193,23 +195,29 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     );
     let (second, second_key) = given(&issued);
     assert_ne!(second_key, first_key, "a new key");
-    assert!(second.not_after() > first.not_after(), "lasting longer");
+    assert!(
+        second.not_after().expect("its end") > first.not_after().expect("its end"),
+        "lasting longer"
+    );
     let second_ends = issued.read().expect("read").validity().expect("valid");
     assert!(second_ends.ends > first_ends.ends);
     assert_eq!(second_ends.root_ends, root.ends().expect("its end"));
-    assert!(
-        second
-            .verify(
-                &openssl::x509::X509::from_pem(root.certificate().expect("pem").as_bytes())
-                    .expect("the root")
-                    .public_key()
-                    .expect("its key")
-            )
-            .expect("checked"),
-        "issued by the root"
-    );
-    let key = openssl::pkey::PKey::private_key_from_pem(&second_key).expect("a key");
-    assert!(second.public_key().expect("its key").public_eq(&key));
+    // Issued by the root, and chaining to it, on the day it was issued.
+    let anchor =
+        Certificate::read_pem(root.certificate().expect("pem").as_bytes()).expect("the root");
+    let day = after(made, 336)
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    certificate::verify(
+        &second,
+        &[],
+        &[anchor],
+        Some(i64::try_from(day).expect("in range")),
+    )
+    .expect("issued by the root");
+    let key = PrivateKey::read_pem(&second_key).expect("a key");
+    assert!(second.certifies(&key));
 
     // The next day, with systemd there: the unit given the intermediate
     // restarted, and none other -- not the one given the root's certificate
@@ -430,8 +438,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     assert_eq!(second.begins, seconds(set) - 60 * 60);
     let (certificate, _) = given(&issued);
     assert!(
-        certificate.not_before()
-            < openssl::asn1::Asn1Time::from_unix(seconds(set)).expect("a time"),
+        certificate.not_before().expect("its start") < seconds(set),
         "what is given is valid by the clock as it is"
     );
 
@@ -470,7 +477,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     );
     // The one there is is given on, unchanged.
     let (still, still_key) = given(&issued);
-    assert_eq!(still.to_der().expect("der"), first.to_der().expect("der"));
+    assert_eq!(still.der().expect("der"), first.der().expect("der"));
     assert_eq!(still_key, first_key);
 }
 
