@@ -235,3 +235,23 @@ fn a_pointer_is_moved_and_a_drag_made_as_an_absolute_pointing_device_does() {
     assert_eq!(commands[10], moved(6758, 9830));
     assert_eq!(commands[18..], [moved(4710, 16383), button(false)]);
 }
+
+#[test]
+fn a_key_is_held_down_and_let_go_as_its_own_events() {
+    let fake = Fake::start("held");
+    let mut qmp = monitor::Qmp::connect(&fake.socket).expect("QMP");
+    screen::hold(&mut qmp, "alt", true).expect("held");
+    screen::hold(&mut qmp, "alt", false).expect("let go");
+    let key = |down: bool| {
+        format!(
+            r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"key","data":{{"down":{down},"key":{{"type":"qcode","data":"alt"}}}}}}]}}}}"#
+        )
+    };
+    assert_eq!(fake.commands(), [key(true), key(false)]);
+    // A name with more than a key in it is refused before QEMU is asked.
+    assert!(screen::hold(&mut qmp, "alt\"}", true).is_err());
+    assert_eq!(fake.commands(), Vec::<String>::new());
+    // One QEMU refuses is said.
+    assert!(screen::hold(&mut qmp, "nosuchcard", true).is_err());
+    assert_eq!(fake.commands().len(), 1);
+}
