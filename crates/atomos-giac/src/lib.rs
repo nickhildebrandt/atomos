@@ -36,7 +36,7 @@
 //! sent(atomos_giac::Giac::open());
 //! ```
 //!
-//! ```no_run
+//! ```
 //! use atomos_giac::{Giac, Input};
 //!
 //! let mut giac = Giac::open()?;
