@@ -96,6 +96,7 @@ members = [
     "crates/atomos-weather",
     "crates/atomos-wake",
     "crates/atomos-graph",
+    "crates/atomos-composition",
     "crates/atomos-location",
     "crates/atomos-peer",
     "crates/atomos-polkit-agent-model",

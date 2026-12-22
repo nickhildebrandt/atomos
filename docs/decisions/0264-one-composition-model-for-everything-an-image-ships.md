@@ -1,0 +1,282 @@
+# 0264 -- One composition model for everything an image ships
+
+**Date:** 2026-12-22 · **Status:** proposed (research `depmodel`, the
+owner's voice of 2026-12-22 ~12:00: "one solid dependency model for
+everything an image ships ... derived from roots, verified against the
+built image, the SBOM from the same graph, no static lists"); its
+questions Q1 (Recommends of packages a person names) and Q2 (the
+granularity, below) open with the owner; the vocabulary and the record
+built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
+**Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
+(proposed; not yet on develop, its build row roadmap M3.136), point 5 --
+an owned object beside the interfaces, one table of
+namespaces, a file's owner and its writer apart, a resource's provenance an
+attribute; written in below · **Amends:** 0039 (one sentence), 0064 (one
+consequence) · **Extends:** 0056's package path to atomos's own programs ·
+**Builds on:** 0159, 0077, 0091, 0154, 0162
+
+## Context
+
+What goes into an image is decided today by some fifty hand-written lists
+in about thirty files. Debian's package graph is rebuilt five times and
+dpkg's status read by five parsers; atomos's own programs are laid as loose
+files beside dpkg, their libraries listed by hand in seven modules and
+checked only afterwards; the set of atomos's programs is written six times.
+The image's bill of materials names the package tooling the build removed
+and leaves out atomos's own programs, the Desktop, the Manual and the
+initramfs (the research's §2; the bill's first correction is 10-sbomtruth).
+
+The research (`depmodel-report.md`, with an inventory, a prior-art survey
+and a lab of seven trixie roots, its ELF reader checked against readelf on
+5,543 files) found that file-level reachability cannot decide membership:
+even the fullest rule -- every executable a root, every `.note.dlopen`,
+every plugin directory -- leaves 50 packages and 88 MB of a desktop
+unreached, most of them data (fonts, icons, tzdata, schemas), and tools
+that trim by traces break 2 of 7 and 14 of 22 programs in two studies.
+Debian's own metadata -- relations, `Provides`, the Contents index, the
+`Gstreamer-*` fields -- is the backbone; ELF, notes and the plugin
+registries are sources of edges and checks.
+
+## Decision
+
+1. **Every build makes one composition graph** on `atomos-graph` (0159):
+   **components** -- Debian packages, packages atomos builds (its own
+   programs and recipes' outputs), the resources modules declare (0275),
+   build products, crates, and identified foreign components (0162, with
+   M15.69) --, **interfaces** a need names and providers meet (sonames,
+   paths, package names real or virtual, plugin slots, `.note.dlopen`
+   features, kernel modules, firmware files, units, D-Bus names, accounts
+   and groups), **owned objects** one resource decides (0275), **files**,
+   and the **artefacts** and **roots of intent** above them. Every edge
+   says its derivation and its evidence.
+2. **Each artefact -- system, initramfs, UKI, disk, VM, test and container
+   image -- is the closure of its roots.** Roots are intent: Debian's
+   Essential and required set without the package tooling, the machine's
+   module instances, the project's `packages:`, Desktop, Manual, kernel
+   and consented firmware categories. Below a root nothing is listed by
+   hand; a definition a decision owns -- the tooling (0064), blocked kernel
+   modules (Q-519), OpenZFS's leave-outs (Q-598), the boot storage drivers
+   -- is written once, with its decision.
+3. **Membership is at component granularity** (Q-519 as amended on
+   2026-12-20; Q2 asks the owner to confirm): Debian packages stay whole,
+   and file-level selection is only in what atomos assembles itself (the
+   initramfs, scratch container images).
+4. **Edges are derived**, one deriver for each source: the signed index
+   (relations by Debian Policy 7.2's four strengths, `Provides`, the
+   package's own name, `Gstreamer-*`), the Contents index, owners' file
+   lists, ELF `DT_NEEDED`, `PT_INTERP` and `.note.dlopen`, `#!`, units'
+   `Exec*`, the plugin registries, `modules.dep` and `softdep`, the one
+   reading of the crate graph, the module registry, and typed needs.
+   Recommends and Suggests are recorded and followed only by policy
+   (§15.5); Q1 asks whether a package a person names brings its direct
+   Recommends.
+5. **Removal:** the run closure is kept by all four strengths (0064 point
+   2); what only the build phase reaches leaves.
+6. **Every artefact is checked before it is packed**; every QEMU claim's
+   trace of code loads stays inside the graph; traces verify, never decide.
+7. **Each artefact's bill of materials is written from the graph**: members
+   as components, the build tooling under `formulation`, dependencies with
+   their evidence, `compositions` complete only after the checks.
+
+### The vocabulary, as decision 0275 point 5 amends it
+
+- **(a) An owned object is a node kind of its own beside the
+  interfaces.** An interface is a group of providers a need is met by
+  (`HasMember`, one of n); an owned object is what one resource decides
+  exclusively, or what an owner composes from contributions others give it
+  (0275 point 4: the accounts databases, the firewall's ruleset, a unit's
+  drop-ins). The record built now holds exclusive claims, one claimant
+  each; contributions join with roadmap M3.136. **One table** names, for
+  each namespace, which it is:
+
+  | Namespace | Interface | Owned object |
+  |---|---|---|
+  | `path` | yes: a program, a file needed | yes: the file a resource decides |
+  | `key` (`path#key`) | -- | yes |
+  | `soname`, `slot`, `feature`, `firmware`, `package` | yes | -- |
+  | `unit`, `dbus`, `kmod`, `account`, `group` | yes | yes |
+  | `uid`, `gid`, `sysctl`, `cmdline`, `alternative`, `tmpfiles`, `listen` | -- | yes |
+
+  **`package` is an interface only**, never an owned object, and there is
+  no package resource. A package is shared: two modules that both want
+  libc6 agree, where two exclusive claims would contradict each other. A
+  module that wants a package needs `interface:package:<name>`, which the
+  package installed meets. This amends 0275 point 1, which lists
+  `package:` among the namespaces a resource claims, and point 2's package
+  resource kind. *At intake:* the primitives block (roadmap M3.136) takes
+  0275 points 1 and 2 with this amendment.
+
+- **(b) A file's owner and its writer are two facts.** Its owner is what
+  ships it -- a package's list, a resource, a build product -- by one
+  `contains` edge, so the bill of materials stays true; its writer, at
+  most one besides the owner, is the resource that decides its content
+  over a package's (`replaces`; §11c's one writer, Q-099): only a file
+  Debian's or atomos's own package ships has a writer; a build product's
+  or a resource's file has none.
+- **(c) A resource is the "module output" component**: its realised paths
+  and claimed objects are `contains` edges, its needs `requires` edges.
+- **(d) A resource's provenance** -- the module instances that declared
+  it, the outermost first -- is an attribute of its node, never a
+  `built-from` edge, which stays the build's pedigree the bill reads.
+
+**One vocabulary crate** holds both decisions' words, `atomos-composition`
+(M15.60, and M3.136's resources in it): no second graph.
+
+**The grammar of edges** says, for each derivation, which edges it may draw,
+and the record refuses any other. Two sources that draw one edge keep the
+first reason in the order of the derivations below (0159's rule), which
+puts what Debian declares before what a reader observed. "Package" is
+Debian's or atomos's own; an interface is named by its namespace:
+
+| Derivation | From | Relation | To |
+|---|---|---|---|
+| `package`, `provides` (the index) | interface `package` | has-member | package |
+| `pre-depends`, `depends` | package | requires | interface `package` |
+| `recommends`, `suggests` | package | wants | interface `package` |
+| `gstreamer` (`Gstreamer-*`) | interface `slot` | has-member | package |
+| `contents` (the Contents index) | interface `path`, `soname`, `firmware`, `kmod` | has-member | Debian package |
+| `listed` (an owner's list) | package | contains | file |
+| | interface `path`, `soname`, `firmware`, `kmod`, `unit`, `dbus` | has-member | package |
+| `accounts` (decision 0026's tables) | interface `account`, `group` | has-member | interface `package` |
+| `realised` (0275 point 5 (c)) | resource | contains | file, owned object |
+| | interface `path`, `unit`, `dbus`, `account`, `group` | has-member | resource |
+| `product` | build product | contains | file |
+| | interface `path`, `soname` | has-member | build product |
+| `trigger` | build product | built-from | package |
+| `crate` | atomos's own package | built-from | crate |
+| `nesting` | artefact | contains | artefact |
+| `root` | artefact | contains | root of intent |
+| | root of intent | requires | any interface, atomos's own package, resource, build product |
+| `module` | root of intent | requires, wants | root of intent |
+| `typed-need` | root of intent, package, resource, build product | requires, wants | any interface |
+| `needed` (`DT_NEEDED`) | file | requires | interface `soname` |
+| `interpreter`, `shebang`, `exec` | file | requires | interface `path` |
+| `note-required` | file | requires | interface `soname`, `feature` |
+| `note-recommended`, `note-suggested` | file | wants | interface `soname`, `feature` |
+| every `note-*` | interface `feature` | has-member | interface `soname` (its alternatives, UAPI.12: one meets it) |
+| `registry` | file | requires, wants | interface `slot` |
+| | interface `slot` | has-member | package |
+| `kernel-dependency` | file | requires | interface `kmod` |
+| `softdep` | file | wants | interface `kmod` |
+| `undeclared` (evidence required) | file | requires, wants | interface `soname`, `path`, `slot` |
+| `observed` (evidence required) | package | requires | interface `package` |
+
+Every reason handed to the record is held to the grammar, also one the
+graph does not keep because another reason for the same edge sorts before
+it: whether a deriver's mistake is caught never depends on the order of
+the derivations.
+
+**The accounts and groups Debian makes** are read from decision 0026's
+own tables, never listed a second time: base-passwd's `passwd.master` and
+`group.master`, whose accounts the package `base-passwd` provides, and
+`package-accounts.tab`, each account and group a package creates with the
+packages that create it. The derivation `accounts` draws
+`interface:account:<name>` or `interface:group:<name>` `has-member`
+`interface:package:<package>` -- the table names packages, not versions,
+and the package installed meets its package interface --, so several
+packages that create one name are several members of one interface. A
+module that needs such an account states a need on it; a resource for an
+account or group Debian makes is refused (C-COMPOSITION-8, class C).
+
+An interface with members is a group one of them meets; one without is a
+node the checks report.
+
+**The record** is the graph in atomos-graph's canonical form (M3.108) and
+its nodes' attributes (a file's kind and writer, a resource's provenance, a
+digest), one text, read back only from exactly that text; its SHA-256 names
+one composition and enters the build's record (Q-328). It holds by
+construction one owner for every file, one claimant for every owned object
+and the object every resource is identified by, no resource for an account
+or group Debian makes, a writer that claims the path it writes over a
+package's file, and a claimed path's file shipped or written by its
+claimant.
+
+### The checks, by their finding identifiers
+
+The research's C1-C6 are named, in code, by their entries of decision
+0154's catalogue; the identifiers below are reserved here and registered in
+the catalogue by the row that raises them, M15.67, each with its rule
+identifier (decision 0279's `C-COMPOSITION-n` -- 0279 proposed, not yet
+on develop -- held by the rule registry when it lands) and its class:
+
+| Research | Finding identifier | Kind (0154) | Rule | Class |
+|---|---|---|---|---|
+| C1 ownership | -- (by construction: the record refuses an unowned or twice-owned file) | refused | C-COMPOSITION-1 | C |
+| C2 reason | -- (by construction: membership is the closure) | refused | C-COMPOSITION-2 | C |
+| C3 linkage in the artefact | `requirement-unresolved` | held | C-COMPOSITION-3 | P |
+| C4 strict edges, atomos-made | `edge-undeclared` | held | C-COMPOSITION-4 | P |
+| C5 typed needs | `need-unprovided` | held | C-COMPOSITION-5 | P |
+| C6 decided invariants | `invariant-broken` | held | C-COMPOSITION-6 | S |
+| the grammar, its evidence, the groups | -- (by construction) | refused | C-COMPOSITION-7 | C |
+| one claimant for each object; a resource's own object; a claimed path's file; no resource for an account Debian makes | -- (by construction) | refused | C-COMPOSITION-8 | C |
+| writers (over a package's file), provenance, attributes | -- (by construction) | refused | C-COMPOSITION-9 | C |
+| every node's own text | -- (by construction) | refused | C-COMPOSITION-10 | C |
+
+The record's refusals name their rule and their class in code
+(`Error::rule`, `Error::class`).
+
+### Left
+
+- **Changing an account Debian makes** -- whether and how a module may
+  change one (its shell, its home, its groups) -- is left open with the
+  owner's evening items 5.6 and 5.10; until then a module only needs it.
+- **Q1** (Recommends of packages a person names, evening item 15.1) and
+  **Q2** (the granularity, evening item 15.2) stay open with the owner as
+  above; nothing built here depends on their answers.
+
+C6's `packages:tooling_absent` is restated positively when it moves onto
+the record: the image's packages are exactly the run closure, rather than
+"these are absent" (the owner, 2026-12-22 05:29).
+
+## Not chosen
+
+- **File-level reachability over Debian's content** (the lab: 50
+  packages, 88 MB unreached on a desktop, most of it data).
+- **Membership derived from traces** (2 of 7 and 14 of 22 failures).
+- **apt or an external solver on the build path**; a CDCL solver before a
+  lock raise needs one.
+- **SPDX beside CycloneDX** (0046).
+- **Selecting GStreamer's packages from the apps' allow-lists** (the owner,
+  2026-12-22 ~07:45: every codec ships); the `Gstreamer-*` fields check
+  them.
+- **A new relation in atomos-graph** for owner and writer: the writer is an
+  attribute that holds at most one value by its type, so "one writer" needs
+  no check, and closures over `contains` stay membership.
+- **Each source's own evidence on one edge**: the graph keeps one reason for
+  one edge; the derivations' order keeps the declared one.
+
+## Consequences
+
+- **0039, one sentence:** "each program's module asks for its libraries'
+  packages" becomes "each program's packages are derived from the
+  program" (M15.64).
+- **0064, one consequence:** the bill lists the tooling under
+  `formulation`, never `components`; points 2, 3, 6, 7 and 8 stand, as
+  edges and queries.
+- **0056's package path** carries atomos's own programs (M15.64, with
+  0045's builder wired).
+- **The one dpkg-status reader** the research put in M15.60 is decision
+  0264's consumer of `debianformats`' crate, where Debian's formats are
+  read once; the composition never reads dpkg's files itself.
+- Reversing it means restoring the lists; no compatibility is kept before
+  1.0.
+
+## What checks it
+
+`atomos-composition`'s tests: every node's text both ways against the
+table of its documentation, every refusal of a text; the one table of
+namespaces against the node kinds; the grammar held, over every derivation,
+kind and relation, to the table of the grammar above written as data, and
+to every reason handed over in either order; decision 0026's tables read
+whole against their documented forms, every name with a provider, needs on
+an account base-passwd makes, a group three packages create and a name no
+one makes (only the last unmet), and a resource for one refused; the record's
+golden text, its digest against `sha256sum`, every refusal of the builder
+and of the reader; the property that a composition -- packages, files,
+sonames, module instances, resources with their claims in every namespace
+of objects, writers and provenance, interfaces of every namespace -- has
+one record whatever order it was handed over in and reads back as itself,
+and that whatever the reader accepts is written back as the bytes it
+read. `atomos-graph`'s tests
+of its canonical form, likewise. The fuzz targets `read_graph` and
+`read_composition`.

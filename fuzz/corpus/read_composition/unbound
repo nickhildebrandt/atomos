@@ -1,0 +1,50 @@
+atomos-composition 1
+graph 820
+atomos-graph 1
+nodes 14
+0	artefact:system
+0	intent:base
+0	intent:module:networks
+0	intent:module:unbound
+0	component:debian:libc6_2.41-12_amd64
+0	component:debian:unbound_1.22.0-2_amd64
+0	component:resource:file:path:/etc/unbound/unbound.conf
+1	interface:soname:libc.so.6
+1	interface:package:libc6
+1	interface:package:unbound
+0	object:path:/etc/unbound/unbound.conf
+0	file:system:/etc/unbound/unbound.conf
+0	file:system:/usr/lib/x86_64-linux-gnu/libc.so.6
+0	file:system:/usr/sbin/unbound
+reasons 8
+package
+depends: libc6 (>= 2.38)
+contents
+listed
+realised
+root
+module
+needed
+edges 15
+0	contains	1	5
+0	contains	3	5
+1	requires	8	5
+3	requires	2	6
+3	requires	6	5
+3	requires	9	5
+4	contains	12	3
+5	requires	8	1
+5	contains	11	3
+5	contains	13	3
+6	contains	10	4
+7	has-member	4	2
+8	has-member	4	0
+9	has-member	5	0
+13	requires	7	7
+attributes 6
+6	provenance	2 3
+11	kind	data
+11	writer	6
+12	kind	shared-object
+12	sha256	a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+13	kind	executable
