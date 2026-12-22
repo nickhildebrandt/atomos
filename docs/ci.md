@@ -159,10 +159,13 @@ stages and why, in the same change.
 ## Times, kept and judged
 
 Each stage's time, each acceptance test's and each test step's are kept
-under `$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where it is
+under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is
 unset), outside the build directory that a sweep or `cargo clean` empties,
 under the machine's host name -- a host renamed starts afresh -- and under
-the tier that ran. A time is held to what it took
+the tier that ran. The directory is the CI's own, made at `0700` before
+any job runs; it is never in atomos's `$XDG_STATE_HOME/atomos/`, whose
+key directory atomos refuses at any other mode (decision 0101, roadmap
+M0.125). A time is held to what it took
 before on the same machine in the same tier, in its logarithm: its level
 the median of its last twenty passing runs, its spread a robust one never
 below the machine's own; six spreads above and a minute over fails, three

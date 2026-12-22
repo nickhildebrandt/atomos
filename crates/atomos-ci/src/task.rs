@@ -110,7 +110,7 @@ fn usage() -> String {
          \x20 compares with (default: main), how many rounds it runs (default: 42), and the rows\n\
          \x20 of ci/flakes.py its rounds take, by number (default: all six)\n\
          ATOMOS_CI_CORES: the cores a run may use (default: the machine's, at most CARGO_BUILD_JOBS)\n\
-         ATOMOS_CI_HISTORY: where the times are kept (default: $XDG_STATE_HOME/atomos/ci/<machine>)\n\n\
+         ATOMOS_CI_HISTORY: where the times are kept (default: $XDG_STATE_HOME/atomos-ci/<machine>)\n\n\
          exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
         plan::listed()
     )
@@ -390,6 +390,7 @@ fn pipeline(
         return Ok(ExitCode::FAILURE);
     }
     let history = Places::from_environment().directory(&plan.machine.key)?;
+    history::made(&history)?;
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from);

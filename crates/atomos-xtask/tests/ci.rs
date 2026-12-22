@@ -67,6 +67,11 @@ try:
 except OSError as error:
     print("system bus: refused at " + address + ": " + error.strerror)' ;;
 esac
+case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
+    # Times of its own kept as ci/legacy.sh keeps an acceptance test's,
+    # its directory made at the mask the job runs with where it is not yet.
+    mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
+esac
 case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
 case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
 exit 0
@@ -294,6 +299,60 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
     assert_eq!(events.lines().count(), 4, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
+}
+
+#[test]
+fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_in_atomos_s() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new(TOOLS);
+    let home = fixture.directory.path().join("home");
+    std::fs::create_dir(&home).expect("a fresh home");
+    let said = Said::from(
+        fixture
+            .command(&["ci", "format"])
+            .current_dir(fixture.root())
+            .env_remove("ATOMOS_CI_HISTORY")
+            .env_remove("XDG_STATE_HOME")
+            .env("HOME", &home)
+            .env("ATOMOS_FIXTURE_KEEPS", "format")
+            .output()
+            .expect("ran"),
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    // The state directory holds the CI's directory alone: atomos's own,
+    // `atomos`, is left for atomos to make at 0700 (decision 0101), which
+    // it refuses where it finds it of any other mode.
+    let state = home.join(".local/state");
+    let names: Vec<_> = std::fs::read_dir(&state)
+        .expect("the state directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(names, ["atomos-ci"]);
+    let machines: Vec<PathBuf> = std::fs::read_dir(state.join("atomos-ci"))
+        .expect("the CI's directory")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert_eq!(machines.len(), 1, "one machine: {machines:?}");
+    let kept = std::fs::read_to_string(machines[0].join("stages.tsv")).expect("the stages' times");
+    assert!(kept.ends_with("\tok\tformat\n"), "{kept}");
+    // The stage's own times went where the driver made the directory before
+    // it ran: every directory at 0700, none at the jobs' mask.
+    let its_own = std::fs::read_to_string(machines[0].join("acceptance-commit.tsv"))
+        .expect("the stage's own times");
+    assert_eq!(its_own, "1\tcommit\ta\t1.0\tok\tformat\n");
+    for made in [
+        &home.join(".local"),
+        &state,
+        &state.join("atomos-ci"),
+        &machines[0],
+    ] {
+        let mode = std::fs::symlink_metadata(made)
+            .expect("there")
+            .permissions()
+            .mode()
+            & 0o7777;
+        assert_eq!(mode, 0o700, "{}", made.display());
+    }
 }
 
 #[test]
@@ -551,7 +610,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
 #[test]
 fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     let fixture = Fixture::new(TOOLS);
-    let cases: [(&[(&str, &str)], &str); 5] = [
+    let cases: [(&[(&str, &str)], &str); 6] = [
         (
             &[("ATOMOS_FIXTURE_SILENT", "1")],
             "could not be held for the run: no answer from ci/build-sweep.py hold",
@@ -571,6 +630,10 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
         (
             &[("ATOMOS_CI_CORES", "0")],
             "ATOMOS_CI_CORES=0 is no number of cores",
+        ),
+        (
+            &[("ATOMOS_CI_HISTORY", "/dev/null/history")],
+            "the history /dev/null/history could not be written",
         ),
     ];
     for (environment, why) in cases {

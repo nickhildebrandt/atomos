@@ -3940,9 +3940,13 @@ row above it that agree with each other move its level, and are said
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept outside
 the build directory, which a sweep or `cargo clean` empties, under
-`$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where it is not
+`$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is not
 set, `ATOMOS_CI_HISTORY` where named), a line a run, by a key of the
-machine's host name -- a host renamed starts afresh -- and
+machine's host name (a host renamed starts afresh), in a directory of the
+CI's own, made at `0700` before any job runs, as the XDG specification
+asks, beside atomos's `$XDG_STATE_HOME/atomos/` and never in it, since two
+programs whose state asks different protection share no directory (roadmap
+M0.125); and
 under the tier that ran: the one `--tier` names, or else the cheapest that
 runs every stage the run named, so that a stage of stage 2 named alone is
 held to stage 2's times and never to stage 1's.
@@ -3995,7 +3999,7 @@ an affected run under its crates, and coverage's breaker apart from
 coverage's run. Each program's, with the cores it kept busy and how it came
 out, is kept twice: in the tree's `programs.tsv` beside it, which its
 deadlines are taken from, and in the machine's own history,
-`$XDG_STATE_HOME/atomos/ci/<machine>/programs.tsv`, beside the stages'
+`$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, beside the stages'
 times the CI's driver keeps there (the XDG base directories' state
 directory, `~/.local/state` by default; decision 0200), which every tree
 gated on the machine reads and adds to, under a lock, and which orders the

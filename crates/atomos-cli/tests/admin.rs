@@ -982,6 +982,77 @@ fn typed(key: &RecoveryKey) -> String {
         .join(" ")
 }
 
+/// `atomos admin init ada` in a project of its own, as a person whose home
+/// is `home` and who names no state directory: whether it founded the
+/// project, and what it said.
+fn founded_at_home(name: &str, home: &Path) -> (bool, String) {
+    let at = project_with(name, "");
+    let (code, said) = common::exited_in(
+        &at,
+        &common::administrator_key(&at),
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+        &[("HOME", Some(home)), ("XDG_STATE_HOME", None)],
+    );
+    (code == Some(0), said)
+}
+
+/// The permissions of `path`, as `ls -l` shows them in octal.
+fn mode_of(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::symlink_metadata(path)
+        .expect("there")
+        .permissions()
+        .mode()
+        & 0o7777
+}
+
+#[test]
+fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_directory_made_open()
+{
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    // Another program's state, made at 0700 before atomos ever ran, beside
+    // atomos's directory -- where the CI's driver keeps its times (roadmap
+    // M0.125; that the driver keeps them there and nowhere else is
+    // atomos-xtask's test on a fresh home). atomos, its state in the home
+    // as a person's is, founds the project and leaves the other alone.
+    let home = Workspace::new("fresh-home");
+    let state = home.join(".local/state");
+    let ci = state.join("atomos-ci/machine");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&ci)
+        .expect("the CI's directory");
+    std::fs::write(
+        ci.join("stages.tsv"),
+        "1766000000\tcommit\ta\t1.0\tok\tformat\n",
+    )
+    .expect("its times");
+    let (ok, said) = founded_at_home("fresh-home-founded", &home);
+    assert!(ok, "{said}");
+    assert_eq!(mode_of(&state.join("atomos")), 0o700);
+    assert_eq!(mode_of(&state.join("atomos/journal.key")), 0o600);
+    assert_eq!(
+        std::fs::read_to_string(ci.join("stages.tsv")).expect("still there"),
+        "1766000000\tcommit\ta\t1.0\tok\tformat\n",
+        "the CI's times are not atomos's to touch"
+    );
+    // atomos's own directory made first by another program, at 0755, as
+    // the CI's driver made it before M0.125: refused, and nothing founded.
+    let shared = Workspace::new("shared-home");
+    let theirs = shared.join(".local/state/atomos");
+    std::fs::create_dir_all(theirs.join("ci")).expect("made by another program");
+    std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).expect("set");
+    let (ok, said) = founded_at_home("shared-home-refused", &shared);
+    assert!(!ok, "{said}");
+    assert!(says_whole(&said, &theirs.display().to_string()), "{said}");
+    assert!(
+        says_whole(&said, "its mode is 0755, where it is to be 0700"),
+        "{said}"
+    );
+}
+
 #[test]
 fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowhere() {
     let at = Workspace::new("recovery-init");
