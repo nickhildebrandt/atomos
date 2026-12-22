@@ -33,6 +33,8 @@ use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::position::Position;
 use sourceview5::prelude::*;
 
+#[path = "window/announcement.rs"]
+mod announcement;
 #[path = "window/dialogs.rs"]
 mod dialogs;
 #[path = "window/documents.rs"]

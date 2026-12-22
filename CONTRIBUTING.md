@@ -2285,13 +2285,19 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     `dbus-daemon`'s address (`atomos_testkit::bus`), a unit's `READY=1` --
     or, where it says nothing, when the kernel accepts a connection to it
     (`atomos_testkit::accepting::accepts`), never when its socket's file is
-    there: the file is made at `bind(2)`, and a client before `listen(2)`
-    is refused, as the keyring's tests were under load. What a program
-    writes on a terminal is read between marks it prints itself, made so
-    that the terminal's echo of the typed line cannot show them (the
-    shell's own arithmetic, `end-$((N))`), never by where a prompt falls:
-    a prompt comes before or after a line's echo as the shell is quick or
-    slow (measurement 0170). The `flakes` stage of stage 3 runs the tests under varied
+    there: the file is made at `bind(2)`, and a client before `listen(2)` is
+    refused, as the keyring's tests were under load. A GLib program a test
+    starts is called on the bus only once it has said it is there -- a
+    well-known name it took, or a signal it sent, such as its actions'
+    `org.gtk.Actions.Changed` -- never as soon as the bus lists its unique
+    name: the bus lists it at its `Hello`, before GLib has ended the
+    connection's start, and GLib answers a call in between with a critical
+    message and no answer (measurement 0183). What a program writes on a
+    terminal is read between marks it prints itself, made so that the
+    terminal's echo of the typed line cannot show them (the shell's own
+    arithmetic, `end-$((N))`), never by where a prompt falls: a prompt comes
+    before or after a line's echo as the shell is quick or slow (measurement
+    0170). The `flakes` stage of stage 3 runs the tests under varied
     threads, zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
 45. **A performance budget in a gate is counted in what the code
@@ -4341,7 +4347,7 @@ overcommitted: §5d rule 35 counts a program's work on its own time, not the
 clock, so such a bound is mended to count what the program does, never
 lengthened by a guess. A failure the stage names is mended at its cause,
 never by a retry, a pause or a longer wait (§5d rule 44). The flakes it
-found and that are not mended yet each have a roadmap row (M0.105 to
+found and that are not mended yet each have a roadmap row (M0.106 to
 M0.110); until they land, the stage fails whenever their crates are in its
 scope.
 
