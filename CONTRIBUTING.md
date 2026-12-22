@@ -149,7 +149,7 @@ module that cannot do its job without `unsafe`:
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-13) it relies on; and Linux-PAM, the
+  naming the preconditions (SC-1 to SC-17) it relies on; and Linux-PAM, the
   login daemon's binding (desktop-quality DQ-12: in this crate, whose scope
   is the kernel and the C library, rather than a fifth exception), its
   library declared by hand and its preconditions PAM-1 to PAM-5, the
@@ -178,7 +178,7 @@ module that cannot do its job without `unsafe`:
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
   its functions makes one foreign call and nothing else, and each `SAFETY:`
-  comment names the preconditions (GR-1 to GR-12) it relies on.
+  comment names the preconditions (GR-1 to GR-16) it relies on.
 - `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
@@ -224,7 +224,20 @@ In those five modules:
   A comment that restates the call is not a justification.
 - **No `unsafe` without a test that pins the precondition.** If the precondition
   is "the file descriptor is open and points to a kernel module", there is a
-  test that fails when it is not.
+  test that fails when it is not. (C-UNSAFE-2) The module's documentation
+  defines each precondition once, an item `- **SC-2** ...` of an id that is
+  its crate's own; every `// SAFETY:` comment names at least one of its
+  crate's, and none it does not define; and every precondition is held by a
+  `#[test]` function of its crate whose documentation says so in a
+  paragraph of its own, `Verifies: SC-2` -- the one line by which every test
+  says what it proves (decision 0259, in flight) -- and that is not ignored;
+  a precondition no running test can hold yet is a row of
+  `ci/unpinned-preconditions.tsv`, a list of exceptions: its crate, its id,
+  the decision or question it stands on, its last day and its roadmap row,
+  which the lists' rule holds (C-LISTS-1). A SAFETY comment reaches a test through the precondition
+  it names: a test deleted, or renamed away from its `Verifies:`, leaves its
+  precondition found. The conformance rule `C-UNSAFE-2` holds all three in
+  stage 1 ([decision 0286](docs/decisions/0286-source-form-named-errors-and-tested-preconditions.md)).
 
 ### C libraries may be linked. External commands may not be called.
 
@@ -1908,7 +1921,11 @@ rule.
    `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
    `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
-   Style Guide's "Cargo.toml conventions" says. `publish = false` is
+   Style Guide's "Cargo.toml conventions" says (C-FORM-1): in `[package]`
+   `name` and `version` first, `description` last, the rest version-sorted
+   between; in every other table -- an inline one, whose `features`
+   stands before its `workspace`, and each `[[test]]` -- every key
+   version-sorted, the guide's "Sorting" (`v8` before `v16`). `publish = false` is
    inherited from `[workspace.package]`. A crate's `description` is its
    sentence in the §5 table, word for word.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
@@ -1945,7 +1962,10 @@ rule.
 table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 `atomos-desktop-testkit` for none, so that it fails either harness anywhere
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
-fails a table of dependencies out of the order of their names.
+fails a table of dependencies out of the order of their names. Stage 1's
+conformance rule `C-FORM-1` (decision 0286) reads every member manifest as
+Cargo does, each key with its place, and fails a table whose keys stand out
+of rule 2's order, naming the order it computes.
 For rule 4, the `deps` stage's `check_published_or_adopted`
 (`ci/published-or-adopted.py`) parses both manifests and every
 configuration Cargo reads beneath the root, and fails a `[patch]` or
@@ -1973,8 +1993,12 @@ passes it.
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds.
 6. **A crate root says, in this order**: its `//!`, the `unsafe` attribute of
-   §3, `#![warn(missing_docs)]`. The levels themselves live in
-   `[workspace.lints]`, the one place they are set.
+   §3, then what else applies to the whole crate (a test target's
+   `#![cfg(feature = ...)]`) (C-FORM-2). Lint levels live in
+   `[workspace.lints]`, the one place they are set -- `missing_docs` among
+   them, which every member inherits through `[lints] workspace = true` --
+   so a crate root sets no level but §3's; a lint is suppressed on its item
+   (rule 23).
 7. **What a library compiles in is in its `data/`.** Nothing but Rust is under
    `src/`. A crate reads nothing from another crate's `src/` or `tests/`. A
    fact a script under `ci/` needs as well is read by the script from there,
@@ -1991,6 +2015,10 @@ non-Rust file under `src/`, a path that reaches into another crate's
 `src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
 only shrinks: four files that read another crate's source as source), and a
 `fn` or a `const` two build scripts both define (`check_shared_helpers`).
+Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
+-- a library's, a program's, a build script and each test, bench and example
+target -- and fails one whose attributes stand out of rule 6's order, and a
+lint level a root sets but §3's.
 
 ### Modules and files
 
@@ -2096,7 +2124,17 @@ review holds it.
     which says its cause once (§6) — but in `atomos-jinja`, which depends on
     nothing at all (decision 0030) and writes its one `impl Error` by hand,
     listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
-    type outside `atomos-cli` and test code. There is no `type Result` alias.
+    type outside `atomos-cli` and test code. There is no `type Result` alias:
+    a `Result` in a signature the workspace writes names its error, both its
+    parameters -- `Result<Vec<u8>, io::Error>`, not `io::Result<Vec<u8>>`;
+    `Result<(), fmt::Error>` in a helper a formatter calls -- so that the
+    error a function returns is read where it returns it, one spelling for
+    one type (C-ERROR-1). anyhow's alias is no exception: `atomos-cli`
+    writes `Result<T, Error>` with anyhow's `Error` imported. A foreign
+    trait's implementation writes the signature its trait gave it
+    (`fmt::Display::fmt` returns `fmt::Result`); the workspace's own traits
+    are written in one form, declaration and implementations alike; test
+    code is not held.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with
     its reason; §3's five `allow(unsafe_code)` stay as §3 words them.
@@ -2129,7 +2167,11 @@ review holds it.
     `common`.
 
 **Enforcement:** `clippy::allow_attributes` and
-`clippy::allow_attributes_without_reason` at `deny`; `contract` fails a
+`clippy::allow_attributes_without_reason` at `deny`; stage 1's conformance
+rule `C-ERROR-1` (decision 0286) fails a `Result` of fewer or more than two
+parameters in a signature of a function, an inherent method or a trait's
+method outside the tests, and in an implementation of the workspace's own
+trait, naming the form that says its error; `contract` fails a
 `Result<…, String>` or `Result<…, &'static str>` in non-test library code
 against `ci/string-errors.tsv`, which only shrinks, an error variant whose
 message prints its source, `#[non_exhaustive]`, `#[macro_use]` and an
@@ -3935,7 +3977,7 @@ the brain; §8a binds the manual.
   A schema field not mentioned in the documentation breaks the build. An
   example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
-  `#![warn(missing_docs)]` is an error in CI.
+  `missing_docs`, set in `[workspace.lints]` (§5d rule 6), is an error in CI.
 - **An index's id names one row**: a question's `Q-<n>`, a decision's and
   a measurement's number in its index, a roadmap row's `M<n>.<m>` -- each
   the first cell of its row, and the roadmap read up to its table of what

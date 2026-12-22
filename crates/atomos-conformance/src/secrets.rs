@@ -42,7 +42,7 @@ use syn::parse::Parser as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Sources};
 
 /// The paragraph of [`PRINTED`].
 const PRINTED_PARAGRAPH: &str = "§5d.48";
@@ -94,7 +94,11 @@ pub(crate) const PRINTED: Rule = Rule {
     paragraph: PRINTED_PARAGRAPH,
     holds: "no secret printed: no derived Debug prints a field that holds a secret as plain \
             text or bytes",
+    // A security invariant (measurement 0182, in flight): a secret is never
+    // printed, the property itself, not a symptom of one incident.
+    class: Class::Security,
     places: PLACES,
+    reads_rust: |_, path| is_production(path),
     check: printed,
     breakers: &[
         Case {
@@ -249,44 +253,30 @@ pub(crate) const PRINTED: Rule = Rule {
 
 /// Every field of a derived `Debug` in the code of the crates, outside the
 /// tests, that would print a secret.
-fn printed(tree: &Tree) -> Vec<Finding> {
-    judged(tree, PRINTED_PARAGRAPH, &[], |file| {
+fn printed(sources: &Sources<'_>) -> Vec<Finding> {
+    judged(sources, &PRINTED, |file| {
         let mut reader = Printed { places: Vec::new() };
         reader.visit_file(file);
         reader.places
     })
 }
 
-/// What `judge` finds in each file of the crates' code under [`PLACES`] but
-/// those under `exempt`, as findings of `paragraph`; a file that cannot be
-/// read is one.
-fn judged(
-    tree: &Tree,
-    paragraph: &'static str,
-    exempt: &[&str],
-    judge: fn(&syn::File) -> Vec<Place>,
-) -> Vec<Finding> {
+/// What `judge` finds in each file `rule` reads, as findings of `rule`; a
+/// file that cannot be read is said once, where the sources are read.
+fn judged(sources: &Sources<'_>, rule: &Rule, judge: fn(&syn::File) -> Vec<Place>) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (path, bytes) in tree.under(PLACES) {
-        if !is_production(path) || exempt.iter().any(|place| path.starts_with(place)) {
-            continue;
-        }
-        match syntax::read(path, bytes, paragraph) {
-            Err(finding) => findings.push(finding),
-            Ok(file) => {
-                findings.extend(
-                    judge(&file)
-                        .into_iter()
-                        .map(|(line, column, message)| Finding {
-                            path: path.to_owned(),
-                            line,
-                            column,
-                            rule: paragraph,
-                            message,
-                        }),
-                );
-            }
-        }
+    for (path, file) in sources.read_by(rule) {
+        findings.extend(
+            judge(file)
+                .into_iter()
+                .map(|(line, column, message)| Finding {
+                    path: path.to_owned(),
+                    line,
+                    column,
+                    rule: rule.paragraph,
+                    message,
+                }),
+        );
     }
     findings
 }
@@ -589,7 +579,7 @@ mod tests {
     fn found(rule: &Rule, path: &str, text: &str) -> Vec<(usize, usize, String)> {
         let mut tree = Tree::new();
         tree.insert(path, text);
-        (rule.check)(&tree)
+        crate::check(&[*rule], &tree)
             .into_iter()
             .map(|finding| (finding.line, finding.column, finding.message))
             .collect()
@@ -611,7 +601,7 @@ mod tests {
     #[test]
     fn a_finding_of_each_rule_names_its_place_and_what_to_do() {
         let said = |rule: &Rule, case: usize| -> Vec<String> {
-            (rule.check)(&rule.breakers[case].tree())
+            crate::check(&[*rule], &rule.breakers[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -678,7 +668,7 @@ mod tests {
         assert_eq!(breakers.len(), FOUND_FOR.len());
         for ((rule, breaker), (name, starts)) in breakers.into_iter().zip(FOUND_FOR) {
             assert_eq!(breaker.name, *name);
-            let found = (rule.check)(&breaker.tree());
+            let found = crate::check(&[*rule], &breaker.tree());
             assert!(
                 !found.is_empty()
                     && found

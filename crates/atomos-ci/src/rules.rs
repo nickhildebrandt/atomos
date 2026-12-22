@@ -88,7 +88,12 @@ fn judged(root: &Path, named: Option<&str>, today: Day) -> (Vec<String>, Outcome
         findings.len()
     ));
     for rule in rules {
-        lines.push(format!("        {}: {}", rule.paragraph, rule.holds));
+        lines.push(format!(
+            "        {} ({}): {}",
+            rule.paragraph,
+            rule.class.letter(),
+            rule.holds
+        ));
     }
     lines.push(format!(
         "        {} rule(s) over the change: {} file(s) of the index against {} of {base}",
@@ -297,6 +302,17 @@ mod tests {
         assert!(
             said.iter()
                 .any(|line| line.starts_with("        C-LISTS-2 (B): ")),
+            "{said:?}"
+        );
+        // Each rule is said with its class (decision 0279, in flight):
+        // §15.15's is a security invariant, the source form's a positive
+        // one.
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("        \u{a7}15.15 (S): "))
+                && said
+                    .iter()
+                    .any(|line| line.starts_with("        C-FORM-1 (P): ")),
             "{said:?}"
         );
         assert!(

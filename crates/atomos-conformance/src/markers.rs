@@ -13,7 +13,7 @@
 //! goes on after a space, or with `<<<CONFLICT`, is a marker. `=======`
 //! alone is not read as one: it underlines a heading in Markdown.
 
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Sources};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§9";
@@ -36,7 +36,8 @@ fn is_marker(line: &[u8]) -> bool {
 }
 
 /// Every line of the tree that is a conflict's marker.
-fn check(tree: &Tree) -> Vec<Finding> {
+fn check(sources: &Sources<'_>) -> Vec<Finding> {
+    let tree = sources.tree();
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(PLACES).filter(|(_, bytes)| !bytes.contains(&0)) {
         for (number, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
@@ -65,7 +66,11 @@ const PLACES: &[&str] = &[""];
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "no file holds a conflict's marker",
+    // It says what a committed text file is: no line of it one of Git's
+    // markers, exactly as Git writes them.
+    class: Class::Positive,
     places: PLACES,
+    reads_rust: |_, _| false,
     check,
     breakers: &[
         Case {

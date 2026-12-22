@@ -30,7 +30,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Sources};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§5d.49";
@@ -190,7 +190,8 @@ fn moving_lines(text: &str) -> Vec<usize> {
 }
 
 /// Every place in the crates' code and stylesheets that moves by itself.
-fn check(tree: &Tree) -> Vec<Finding> {
+fn check(sources: &Sources<'_>) -> Vec<Finding> {
+    let tree = sources.tree();
     let finding = |path: &str, (line, column, message): Place| Finding {
         path: path.to_owned(),
         line,
@@ -204,14 +205,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         if is_production(path) {
-            match syntax::read(path, bytes, PARAGRAPH) {
-                Err(unread) => findings.push(unread),
-                Ok(file) => {
-                    let mut reader = Reader { places: Vec::new() };
-                    reader.visit_file(&file);
-                    findings.extend(reader.places.into_iter().map(|place| finding(path, place)));
-                }
-            }
+            // A source that could not be read is said once, where the
+            // sources are read.
+            let Some(file) = sources.rust(path) else {
+                continue;
+            };
+            let mut reader = Reader { places: Vec::new() };
+            reader.visit_file(file);
+            findings.extend(reader.places.into_iter().map(|place| finding(path, place)));
         } else if std::path::Path::new(path)
             .extension()
             .is_some_and(|extension| extension == "css")
@@ -251,7 +252,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "the desktop moves by one duration and two curves, atomos-motion's alone",
+    // It holds the code to the construction -- one leaf crate with the
+    // motion -- so that a second cannot come back.
+    class: Class::Construction,
     places: PLACES,
+    reads_rust: |_, path| {
+        is_production(path) && !THE_MOTION.iter().any(|place| path.starts_with(place))
+    },
     check,
     breakers: &[
         Case {
@@ -389,7 +396,7 @@ mod tests {
     fn a_stylesheet_that_is_no_text_is_found() {
         let mut tree = Tree::new();
         tree.insert("crates/atomos-alpha/data/style.css", vec![0xff, 0xfe]);
-        let found = (RULE.check)(&tree);
+        let found = crate::check(&[RULE], &tree);
         assert_eq!(found.len(), 1);
         assert_eq!(
             found[0].message,
@@ -399,7 +406,7 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = crate::check(&[RULE], &RULE.breakers[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -408,7 +415,7 @@ mod tests {
                  atomos_motion's duration and curves (decision 0257) (§5d.49)"
             ]
         );
-        let found = (RULE.check)(&RULE.breakers[6].tree());
+        let found = crate::check(&[RULE], &RULE.breakers[6].tree());
         assert_eq!(
             found.iter().map(|finding| finding.line).collect::<Vec<_>>(),
             [4]

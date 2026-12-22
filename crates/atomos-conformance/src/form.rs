@@ -1,0 +1,815 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! STD-UNI-13, one source form: what a member manifest and a crate root
+//! look like, each computed from what they hold and compared with how they
+//! are written.
+//!
+//! - **C-FORM-1** (§5d rule 2): the keys of every table of a member
+//!   manifest stand in the order the Rust Style Guide's "Cargo.toml
+//!   conventions" give them -- `[package]` with `name` and `version` first,
+//!   `description` last and every other key between, version-sorted; every
+//!   other table, an inline one and each table of an array of tables
+//!   among them, version-sorted. The order of the sections, and of the names
+//!   a table of dependencies lists, is the shape rule's of §5d rule 2 (the
+//!   `deps` stage), one rule for each property; this rule reads the tables
+//!   inside them.
+//! - **C-FORM-2** (§5d rule 6): a crate root says its `//!` first, then the
+//!   `unsafe_code` attribute of §3, then whatever else applies to the whole
+//!   crate (a test target's `cfg`); no other lint level, which is set in
+//!   `[workspace.lints]`, the one place for levels, and a suppression is an
+//!   item's `#[expect]` (rule 23). Which `unsafe_code` level a crate
+//!   carries is §3's rule.
+//!
+//! Each finding says the order the rule computed, so that it is mended by
+//! writing what it says.
+
+use std::cmp::Ordering;
+
+use crate::syntax::{self, within_crate};
+use crate::{Case, Class, Finding, Rule, Sources};
+
+/// C-FORM-1's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
+/// §5d rule 2.
+const MANIFESTS_ID: &str = "C-FORM-1";
+
+/// C-FORM-2's stable id, which CONTRIBUTING writes beside §5d rule 6.
+const ROOTS_ID: &str = "C-FORM-2";
+
+/// Where the members are.
+const PLACES: &[&str] = &["crates/"];
+
+/// The Rust Style Guide's version sorting of two names ("Sorting"): runs of
+/// ASCII digits compared by their value, the first run whose leading zeros
+/// differ deciding between names alike but for them, more zeros first;
+/// every other character by itself, `_` right after the space and before
+/// every other, and a character that is not lowercase before one that is.
+fn version_order(left: &str, right: &str) -> Ordering {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    let (mut at_left, mut at_right) = (0, 0);
+    let mut zeros = Ordering::Equal;
+    while at_left < left.len() && at_right < right.len() {
+        let (one, other) = (left[at_left], right[at_right]);
+        if one.is_ascii_digit() && other.is_ascii_digit() {
+            let end_left = digits_end(left, at_left);
+            let end_right = digits_end(right, at_right);
+            let (run_left, run_right) = (&left[at_left..end_left], &right[at_right..end_right]);
+            let (value_left, value_right) = (unpadded(run_left), unpadded(run_right));
+            let by_value = value_left
+                .len()
+                .cmp(&value_right.len())
+                .then_with(|| value_left.cmp(value_right));
+            if by_value != Ordering::Equal {
+                return by_value;
+            }
+            if zeros == Ordering::Equal {
+                // More leading zeros sort first.
+                zeros = run_right.len().cmp(&run_left.len());
+            }
+            (at_left, at_right) = (end_left, end_right);
+            continue;
+        }
+        let by_character = character_rank(one).cmp(&character_rank(other));
+        if by_character != Ordering::Equal {
+            return by_character;
+        }
+        at_left += 1;
+        at_right += 1;
+    }
+    (left.len() - at_left)
+        .cmp(&(right.len() - at_right))
+        .then(zeros)
+}
+
+/// Where the run of digits starting at `start` ends.
+fn digits_end(text: &[u8], start: usize) -> usize {
+    text[start..]
+        .iter()
+        .position(|byte| !byte.is_ascii_digit())
+        .map_or(text.len(), |length| start + length)
+}
+
+/// A run of digits without its leading zeros.
+fn unpadded(run: &[u8]) -> &[u8] {
+    let first = run
+        .iter()
+        .position(|digit| *digit != b'0')
+        .unwrap_or(run.len());
+    &run[first..]
+}
+
+/// A byte's place in the version sorting: the space, then `_`, then every
+/// byte that is no lowercase letter, then the lowercase letters, each kind
+/// in the order of the bytes. A byte of a character beyond ASCII is no
+/// lowercase letter, so such a character sorts before them; a key of
+/// Cargo's is ASCII.
+fn character_rank(byte: u8) -> (u8, u8) {
+    let kind = match byte {
+        b' ' => 0,
+        b'_' => 1,
+        b'a'..=b'z' => 3,
+        _ => 2,
+    };
+    (kind, byte)
+}
+
+/// Whether `path` is a member's manifest: `crates/<name>/Cargo.toml`.
+fn is_member_manifest(path: &str) -> bool {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(name, file)| !name.is_empty() && file == "Cargo.toml")
+}
+
+/// A finding of a manifest at `at`, its byte offset in `text`.
+fn manifest_finding(path: &str, text: &str, at: usize, message: String) -> Finding {
+    let before = &text[..at.min(text.len())];
+    let line = before.matches('\n').count() + 1;
+    let column = before
+        .rfind('\n')
+        .map_or(before.chars().count(), |newline| {
+            before[newline + 1..].chars().count()
+        })
+        + 1;
+    Finding {
+        path: path.to_owned(),
+        line,
+        column,
+        rule: MANIFESTS_ID,
+        message,
+    }
+}
+
+/// A table of a manifest, for the rule: what it is called in a message,
+/// and whether it is `[package]`.
+struct Table<'a> {
+    /// Its name as a message says it: `package`, `dependencies.syn`,
+    /// `test[2]`.
+    name: String,
+    /// Its entries, each key with its place.
+    entries: &'a toml::de::DeTable<'a>,
+    /// Whether its keys are its own wherever they stand: an inline table
+    /// is written whole in one place; a table of a header is not, since a
+    /// later header (`[package.metadata.deb]`) adds a key to it from there.
+    inline: bool,
+}
+
+/// Whether the key at `at` of `text` is written in a header -- on a line
+/// that starts with `[` -- rather than in its table's body.
+fn in_header(text: &str, at: usize) -> bool {
+    let start = text[..at.min(text.len())]
+        .rfind('\n')
+        .map_or(0, |newline| newline + 1);
+    text[start..].trim_start().starts_with('[')
+}
+
+/// The canonical order of `keys`, the keys of a table: `[package]`'s, or
+/// any other's.
+fn canonical<'a>(keys: &[&'a str], package: bool) -> Vec<&'a str> {
+    let mut sorted = keys.to_vec();
+    sorted.sort_by(|left, right| {
+        let rank = |key: &str| match (package, key) {
+            (true, "name") => 0,
+            (true, "version") => 1,
+            (true, "description") => 3,
+            _ => 2,
+        };
+        rank(left)
+            .cmp(&rank(right))
+            .then_with(|| version_order(left, right))
+    });
+    sorted
+}
+
+/// The findings of `table` and every table inside it, of the manifest
+/// `path` whose text is `text`. `named` says whether its own keys are
+/// names another rule orders (a table of dependencies), whose values are
+/// read all the same.
+fn read_table(path: &str, text: &str, table: &Table<'_>, named: bool, found: &mut Vec<Finding>) {
+    let mut own: Vec<(usize, &str)> = table
+        .entries
+        .iter()
+        .map(|(key, _)| (key.span().start, key.get_ref().as_ref()))
+        .filter(|(at, _)| table.inline || !in_header(text, *at))
+        .collect();
+    own.sort_unstable();
+    let written: Vec<&str> = own.iter().map(|(_, key)| *key).collect();
+    let wanted = canonical(&written, table.name == "package");
+    if !named
+        && written != wanted
+        && let Some((at, _)) = own
+            .iter()
+            .zip(&wanted)
+            .find(|((_, key), want)| key != *want)
+            .map(|(entry, _)| *entry)
+    {
+        let sorting = if table.name == "package" {
+            "name and version first, description last, the rest version-sorted"
+        } else {
+            "version-sorted"
+        };
+        found.push(manifest_finding(
+            path,
+            text,
+            at,
+            format!(
+                "the keys of {} stand as {}; one source form writes them {} ({sorting}: the \
+                 Rust Style Guide's Cargo.toml conventions, §5d rule 2)",
+                table.name,
+                written.join(", "),
+                wanted.join(", ")
+            ),
+        ));
+    }
+    for (key, value) in table.entries {
+        let name = if table.name.is_empty() {
+            key.get_ref().to_string()
+        } else {
+            format!("{}.{}", table.name, key.get_ref())
+        };
+        let top = table.name.is_empty();
+        read_value(path, text, &name, value, top, found);
+    }
+}
+
+/// The findings of the tables in `value`, named `name`; `top` where it is
+/// a section of the manifest itself.
+fn read_value(
+    path: &str,
+    text: &str,
+    name: &str,
+    value: &toml::Spanned<toml::de::DeValue<'_>>,
+    top: bool,
+    found: &mut Vec<Finding>,
+) {
+    match value.get_ref() {
+        toml::de::DeValue::Table(entries) => {
+            let inline = text
+                .get(value.span().start..)
+                .is_some_and(|rest| rest.starts_with('{'));
+            let named = top
+                && matches!(
+                    name,
+                    "dependencies" | "dev-dependencies" | "build-dependencies"
+                );
+            read_table(
+                path,
+                text,
+                &Table {
+                    name: name.to_owned(),
+                    entries,
+                    inline,
+                },
+                named,
+                found,
+            );
+        }
+        toml::de::DeValue::Array(values) => {
+            for (index, each) in values.into_iter().enumerate() {
+                read_value(
+                    path,
+                    text,
+                    &format!("{name}[{}]", index + 1),
+                    each,
+                    false,
+                    found,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+/// C-FORM-1: every member manifest's keys in their canonical order.
+fn manifests(sources: &Sources<'_>) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for (path, bytes) in sources.tree().under(PLACES) {
+        if !is_member_manifest(path) {
+            continue;
+        }
+        let unread = |why: String| Finding {
+            path: path.to_owned(),
+            line: 0,
+            column: 0,
+            rule: MANIFESTS_ID,
+            message: format!("is no manifest the rule can read ({why}); Cargo refuses it too"),
+        };
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            found.push(unread("no UTF-8".to_owned()));
+            continue;
+        };
+        match toml::de::DeTable::parse(text) {
+            Ok(document) => read_table(
+                path,
+                text,
+                &Table {
+                    name: String::new(),
+                    entries: document.get_ref(),
+                    inline: false,
+                },
+                true,
+                &mut found,
+            ),
+            Err(error) => found.push(unread(error.message().to_owned())),
+        }
+    }
+    found
+}
+
+/// What an inner attribute of a crate root is, in the order a root says
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Said {
+    /// Its `//!`.
+    Documentation,
+    /// §3's `unsafe_code` attribute.
+    Unsafe,
+    /// Anything else that applies to the whole crate: a test target's
+    /// `cfg`.
+    Other,
+}
+
+/// The lint levels an attribute may set.
+const LEVELS: &[&str] = &["allow", "warn", "deny", "forbid", "expect"];
+
+/// Whether the attribute `meta` sets a lint level, directly or under a
+/// `cfg_attr`; and if so, whether `unsafe_code` is all it sets one for.
+fn level(meta: &syn::Meta) -> Option<bool> {
+    let path = meta.path();
+    if path.is_ident("cfg_attr") {
+        let syn::Meta::List(list) = meta else {
+            return None;
+        };
+        let nested = list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .ok()?;
+        // A cfg_attr's attributes follow its predicate; any one that sets
+        // a level makes it a level.
+        return nested
+            .iter()
+            .skip(1)
+            .filter_map(level)
+            .reduce(|one, other| one && other);
+    }
+    if !LEVELS.iter().any(|name| path.is_ident(name)) {
+        return None;
+    }
+    let only_unsafe = match meta {
+        syn::Meta::List(list) => list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .is_ok_and(|lints| {
+                !lints.is_empty() && lints.iter().all(|lint| lint.path().is_ident("unsafe_code"))
+            }),
+        _ => false,
+    };
+    Some(only_unsafe)
+}
+
+/// Whether `path` is a crate root Cargo compiles: a library's or a
+/// program's, a build script, or a target Cargo finds by itself under
+/// `tests/`, `benches/`, `examples/` or `src/bin/` -- a file there, or a
+/// directory's `main.rs`.
+fn is_root(path: &str) -> bool {
+    if !path.starts_with("crates/") {
+        return false;
+    }
+    let within = within_crate(path);
+    if matches!(within, "src/lib.rs" | "src/main.rs" | "build.rs") {
+        return true;
+    }
+    ["tests/", "benches/", "examples/", "src/bin/"]
+        .iter()
+        .any(|kind| {
+            within
+                .strip_prefix(kind)
+                .is_some_and(|target| match target.split_once('/') {
+                    None => std::path::Path::new(target)
+                        .extension()
+                        .is_some_and(|extension| extension == "rs"),
+                    Some((directory, file)) => !directory.is_empty() && file == "main.rs",
+                })
+        })
+}
+
+/// C-FORM-2: every crate root says its `//!`, its `unsafe_code`
+/// attribute and the rest in that order, and sets no other lint level.
+fn roots(sources: &Sources<'_>) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for (path, file) in sources.read_by(&ROOTS) {
+        let mut said = Vec::new();
+        for attribute in &file.attrs {
+            let (line, column) = syntax::place(attribute.pound_token.span);
+            let kind = if attribute.path().is_ident("doc") {
+                Said::Documentation
+            } else {
+                match level(&attribute.meta) {
+                    Some(true) => Said::Unsafe,
+                    Some(false) => {
+                        found.push(Finding {
+                            path: path.to_owned(),
+                            line,
+                            column,
+                            rule: ROOTS_ID,
+                            message: "sets a lint level for the whole crate: levels are set in \
+                                      [workspace.lints], the one place for them, and a lint is \
+                                      suppressed on its item with #[expect(lint, reason = ...)] \
+                                      (§5d rules 6 and 23); only §3's unsafe_code attribute \
+                                      stands at a crate root"
+                                .to_owned(),
+                        });
+                        continue;
+                    }
+                    None => Said::Other,
+                }
+            };
+            said.push((kind, line, column));
+        }
+        if let Some(window) = said.windows(2).find(|pair| pair[1].0 < pair[0].0) {
+            let (_, line, column) = window[1];
+            found.push(Finding {
+                path: path.to_owned(),
+                line,
+                column,
+                rule: ROOTS_ID,
+                message: "stands out of a crate root's order: its //! first, then §3's \
+                          unsafe_code attribute, then the rest that applies to the whole crate \
+                          (§5d rule 6)"
+                    .to_owned(),
+            });
+        }
+    }
+    found
+}
+
+/// C-FORM-1.
+pub(crate) const MANIFESTS: Rule = Rule {
+    paragraph: MANIFESTS_ID,
+    holds: "every member manifest's keys stand in the Rust Style Guide's order: [package]'s name, \
+            version, the rest version-sorted, description; every other table version-sorted",
+    class: Class::Positive,
+    places: PLACES,
+    reads_rust: |_, _| false,
+    check: manifests,
+    breakers: &[
+        Case {
+            name: "package's description before a key",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\nversion.workspace = true\ndescription = \"A.\"\nedition.workspace = true\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "package's version before its name",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nversion.workspace = true\nname = \"atomos-a\"\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "an inline table of a dependency out of order",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[dependencies]\nsyn = { workspace = true, features = [\"full\"] }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a test target's keys out of order",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[[test]]\nname = \"a\"\npath = \"tests/a.rs\"\n\n[[test]]\nname = \"b\"\nharness = false\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "features by a number's digits rather than its value",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[features]\nv16 = []\nv8 = []\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a manifest that is no TOML",
+            files: &[("crates/atomos-a/Cargo.toml", "[package\n")],
+            links: &[],
+        },
+        Case {
+            name: "a manifest holding a control character",
+            files: &[("crates/atomos-a/Cargo.toml", "name = \"\u{0}\"\n")],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "the canonical form, a header adding to package after its body",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\nversion.workspace = true\nedition.workspace = true\n\
+                 homepage = \"https://example.org/\"\ndescription = \"A.\"\n\n\
+                 [package.metadata.deb]\nassets = []\ndepends = \"\"\n\n\
+                 [[test]]\nharness = false\nname = \"b\"\n\n\
+                 [dependencies]\nzeta = { workspace = true }\nalpha = { features = [\"x\"], workspace = true }\n\n\
+                 [features]\nv8 = []\nv16 = []\nx86_64 = []\n\n[lints]\nworkspace = true\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a manifest that is no member's",
+            files: &[
+                (
+                    "crates/atomos-a/data/Cargo.toml",
+                    "[package]\nversion = \"1\"\nname = \"x\"\n",
+                ),
+                (
+                    "crates/Cargo.toml",
+                    "[package]\nversion = \"1\"\nname = \"x\"\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+};
+
+/// C-FORM-2.
+pub(crate) const ROOTS: Rule = Rule {
+    paragraph: ROOTS_ID,
+    holds: "every crate root says its //!, then §3's unsafe_code attribute, then the rest, and \
+            sets no other lint level",
+    class: Class::Positive,
+    places: PLACES,
+    reads_rust: |_, path| is_root(path),
+    check: roots,
+    breakers: &[
+        Case {
+            name: "a lint level beside the unsafe_code attribute",
+            files: &[(
+                "crates/atomos-a/src/lib.rs",
+                "//! A.\n\n#![forbid(unsafe_code)]\n#![warn(missing_docs)]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a lint level under a cfg_attr in a test target",
+            files: &[(
+                "crates/atomos-a/tests/a.rs",
+                "//! A.\n\n#![cfg_attr(unix, allow(dead_code))]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the unsafe_code attribute together with another lint",
+            files: &[(
+                "crates/atomos-a/src/main.rs",
+                "//! A.\n\n#![deny(unsafe_code, missing_docs)]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the unsafe_code attribute before the crate's documentation",
+            files: &[(
+                "crates/atomos-a/src/lib.rs",
+                "#![forbid(unsafe_code)]\n//! A.\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a cfg before the documentation of a build script",
+            files: &[(
+                "crates/atomos-a/build.rs",
+                "#![cfg(unix)]\n//! A.\nfn main() {}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a lint level in a test target's directory of modules",
+            files: &[(
+                "crates/atomos-a/tests/a/main.rs",
+                "//! A.\n\n#![expect(dead_code, reason = \"a helper\")]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a root that is no Rust",
+            files: &[("crates/atomos-a/benches/a.rs", "fn (")],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "every kind of root in its order",
+            files: &[
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "//! A.\n//! More.\n\n#![forbid(unsafe_code)]\n",
+                ),
+                (
+                    "crates/atomos-a/src/main.rs",
+                    "//! A.\n\n#![deny(unsafe_code)]\nfn main() {}\n",
+                ),
+                (
+                    "crates/atomos-a/tests/a.rs",
+                    "//! A.\n\n#![cfg(feature = \"qemu\")]\n",
+                ),
+                ("crates/atomos-a/examples/a.rs", "//! A.\nfn main() {}\n"),
+                ("crates/atomos-a/build.rs", "//! A.\nfn main() {}\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a lint level in a module that is no root",
+            files: &[
+                (
+                    "crates/atomos-a/src/raw.rs",
+                    "#![expect(dead_code, reason = \"a module of no root\")]\n//! A.\n",
+                ),
+                (
+                    "crates/atomos-a/tests/common/mod.rs",
+                    "#![allow(dead_code, reason = \"a helper not every test uses\")]\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+};
+
+#[cfg(test)]
+mod tests {
+    use std::cmp::Ordering;
+
+    use proptest::prelude::*;
+
+    use super::{canonical, is_member_manifest, is_root, version_order};
+
+    /// The Rust Style Guide's own example of version sorting ("Sorting"),
+    /// in its order: the specification the order is held to.
+    const THE_GUIDE_S_ORDER: &[&str] = &[
+        "_ZYXW", "_abcd", "A2", "ABCD", "Z_YXW", "ZY_XW", "ZY_XW", "ZYXW", "ZYXW_", "a1", "abcd",
+        "u_zzz", "u8", "u16", "u32", "u64", "u128", "u256", "ua", "usize", "uz", "v000", "v00",
+        "v0", "v0s", "v00t", "v0u", "v001", "v01", "v1", "v009", "v09", "v9", "v010", "v10",
+        "w005s09t", "w5s009t", "x64", "x86", "x86_32", "x86_64", "x86_128", "x87", "zyxw",
+    ];
+
+    #[test]
+    fn version_sorting_orders_the_style_guide_s_example_as_the_guide_does() {
+        // Technique: specification-based, the guide's own list as the
+        // oracle; every pair, not only neighbours.
+        for (at, left) in THE_GUIDE_S_ORDER.iter().enumerate() {
+            for (other, right) in THE_GUIDE_S_ORDER.iter().enumerate() {
+                let expected = if left == right {
+                    Ordering::Equal
+                } else {
+                    at.cmp(&other)
+                };
+                assert_eq!(
+                    version_order(left, right),
+                    expected,
+                    "{left} against {right}"
+                );
+            }
+        }
+        // The guide's one character before `_`: the space.
+        assert_eq!(version_order("a b", "a_b"), Ordering::Less);
+    }
+
+    #[test]
+    fn a_manifest_or_an_attribute_the_rule_cannot_read_is_said() {
+        // Technique: error guessing at each reader's refusal; oracle: a
+        // manifest Cargo cannot read is a finding, an attribute that sets
+        // a level in a form no level takes is still a level, and one that
+        // is no level is the crate's own.
+        let mut tree = crate::Tree::new();
+        tree.insert("crates/atomos-a/Cargo.toml", vec![0xff, 0xfe]);
+        let found = crate::check(&[super::MANIFESTS], &tree);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            found[0].message,
+            "is no manifest the rule can read (no UTF-8); Cargo refuses it too"
+        );
+        let level = |source: &str| {
+            let file = syn::parse_file(source).expect("a file");
+            super::level(&file.attrs[0].meta)
+        };
+        assert_eq!(level("#![allow]"), Some(false), "a level of no lint");
+        assert_eq!(level("#![deny(unsafe_code)]"), Some(true));
+        assert_eq!(level("#![cfg_attr]"), None, "a cfg_attr of nothing");
+        assert_eq!(
+            level("#![cfg_attr(unix = )]"),
+            None,
+            "a cfg_attr no reader takes"
+        );
+        assert_eq!(
+            level("#![cfg_attr(unix, doc = \"x\")]"),
+            None,
+            "no level under it"
+        );
+        assert_eq!(level("#![cfg_attr(unix, forbid(unsafe_code))]"), Some(true));
+        assert_eq!(
+            level("#![cfg_attr(unix, deny(unsafe_code), allow(dead_code))]"),
+            Some(false),
+            "a level beside the unsafe_code one under one cfg_attr"
+        );
+    }
+
+    #[test]
+    fn package_s_name_and_version_lead_and_its_description_ends() {
+        // Technique: partition -- package's keys of each rank, and another
+        // table's same keys, which sort by version alone.
+        let keys = [
+            "description",
+            "rust-version",
+            "version",
+            "edition",
+            "name",
+            "license",
+        ];
+        assert_eq!(
+            canonical(&keys, true),
+            [
+                "name",
+                "version",
+                "edition",
+                "license",
+                "rust-version",
+                "description"
+            ]
+        );
+        assert_eq!(
+            canonical(&keys, false),
+            [
+                "description",
+                "edition",
+                "license",
+                "name",
+                "rust-version",
+                "version"
+            ]
+        );
+    }
+
+    #[test]
+    fn members_and_roots_are_the_files_cargo_compiles_as_such() {
+        // Technique: boundary -- each place one directory off.
+        assert!(is_member_manifest("crates/atomos-a/Cargo.toml"));
+        assert!(!is_member_manifest("crates/Cargo.toml"));
+        assert!(!is_member_manifest("crates//Cargo.toml"));
+        assert!(!is_member_manifest("crates/atomos-a/data/Cargo.toml"));
+        assert!(!is_member_manifest("fuzz/Cargo.toml"));
+        for root in [
+            "crates/atomos-a/src/lib.rs",
+            "crates/atomos-a/src/main.rs",
+            "crates/atomos-a/build.rs",
+            "crates/atomos-a/tests/a.rs",
+            "crates/atomos-a/benches/a.rs",
+            "crates/atomos-a/examples/a.rs",
+        ] {
+            assert!(is_root(root), "{root}");
+        }
+        for root in [
+            "crates/atomos-a/tests/a/main.rs",
+            "crates/atomos-a/benches/a/main.rs",
+            "crates/atomos-a/examples/a/main.rs",
+            "crates/atomos-a/src/bin/a.rs",
+            "crates/atomos-a/src/bin/a/main.rs",
+        ] {
+            assert!(is_root(root), "a directory's main.rs or a binary: {root}");
+        }
+        for module in [
+            "crates/atomos-a/src/raw.rs",
+            "crates/atomos-a/tests/common/mod.rs",
+            "crates/atomos-a/tests/a/mod.rs",
+            "crates/atomos-a/tests//main.rs",
+            "crates/atomos-a/tests/a/b/main.rs",
+            "crates/atomos-a/tests/a.txt",
+            "fuzz/targets/a.rs",
+            "crates/atomos-a/src/bin/a/lib.rs",
+        ] {
+            assert!(!is_root(module), "{module}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn version_sorting_is_a_total_order(
+            one in "[a-c_0-9A]{0,6}",
+            two in "[a-c_0-9A]{0,6}",
+            three in "[a-c_0-9A]{0,6}",
+        ) {
+            // Technique: property -- antisymmetry, reflexivity, and
+            // transitivity over names of the characters the order treats
+            // apart; equality only for equal names.
+            prop_assert_eq!(version_order(&one, &one), Ordering::Equal);
+            prop_assert_eq!(version_order(&one, &two), version_order(&two, &one).reverse());
+            prop_assert_eq!(version_order(&one, &two) == Ordering::Equal, one == two);
+            if version_order(&one, &two) != Ordering::Greater
+                && version_order(&two, &three) != Ordering::Greater
+            {
+                prop_assert_ne!(version_order(&one, &three), Ordering::Greater);
+            }
+        }
+    }
+}

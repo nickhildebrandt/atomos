@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Sources, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§15.15";
@@ -111,7 +111,11 @@ fn starting(named: &str) -> String {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "in the workspace's own tasks, only atomos_ci::process starts a program",
+    // A security invariant (measurement 0182): no unaudited way to start a
+    // program, the property of §3 itself.
+    class: Class::Security,
     places: PLACES,
+    reads_rust,
     check,
     breakers: &[
         Case {
@@ -514,7 +518,8 @@ pub(crate) const RULE: Rule = Rule {
 /// Every place in the four crates' code, outside their tests and the one
 /// module, that names a way to start a program, and every way the compiler
 /// takes code the rule does not read.
-fn check(tree: &Tree) -> Vec<Finding> {
+fn check(sources: &Sources<'_>) -> Vec<Finding> {
+    let tree = sources.tree();
     let mut findings: Vec<Finding> = tree
         .links_under(PLACES)
         .filter(|link| {
@@ -539,40 +544,38 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .map(|(path, _)| path)
         .filter(|path| *path != THE_MODULE && is_production(path))
         .collect();
-    for (path, bytes) in tree.under(PLACES) {
-        if path == THE_MODULE || !is_production(path) {
-            continue;
-        }
-        match syntax::read(path, bytes, PARAGRAPH) {
-            Err(finding) => findings.push(finding),
-            Ok(file) => {
-                let mut reader = Reader {
-                    file: path,
-                    readable: &readable,
-                    inline: 0,
-                    aliases: BTreeMap::new(),
-                    glob: false,
-                    foreign_glob: false,
-                    places: Vec::new(),
-                };
-                reader.imports(&file.items);
-                reader.visit_file(&file);
-                findings.extend(
-                    reader
-                        .places
-                        .into_iter()
-                        .map(|(line, column, message)| Finding {
-                            path: path.to_owned(),
-                            line,
-                            column,
-                            rule: PARAGRAPH,
-                            message,
-                        }),
-                );
-            }
-        }
+    for (path, file) in sources.read_by(&RULE) {
+        let mut reader = Reader {
+            file: path,
+            readable: &readable,
+            inline: 0,
+            aliases: BTreeMap::new(),
+            glob: false,
+            foreign_glob: false,
+            places: Vec::new(),
+        };
+        reader.imports(&file.items);
+        reader.visit_file(file);
+        findings.extend(
+            reader
+                .places
+                .into_iter()
+                .map(|(line, column, message)| Finding {
+                    path: path.to_owned(),
+                    line,
+                    column,
+                    rule: PARAGRAPH,
+                    message,
+                }),
+        );
     }
     findings
+}
+
+/// Whether the rule reads the file at `path` as Rust: the four crates'
+/// code outside their tests and the one module.
+fn reads_rust(_: &Tree, path: &str) -> bool {
+    path != THE_MODULE && is_production(path)
 }
 
 /// Where `target`, a path written in the file at `file`, leads from its
@@ -979,7 +982,7 @@ mod tests {
 
     #[test]
     fn a_finding_names_its_place_and_what_it_names() {
-        let found = (RULE.check)(&RULE.breakers[1].tree());
+        let found = crate::check(&[RULE], &RULE.breakers[1].tree());
         let said: Vec<String> = found.iter().map(ToString::to_string).collect();
         assert_eq!(
             said,
@@ -1008,7 +1011,7 @@ mod tests {
              fn l() { ::std::process::Command::new(\"x\"); }\n\
              union V { a: u8 }\n",
         );
-        let found: Vec<(usize, usize)> = (RULE.check)(&tree)
+        let found: Vec<(usize, usize)> = crate::check(&[RULE], &tree)
             .iter()
             .map(|finding| (finding.line, finding.column))
             .collect();
@@ -1024,7 +1027,7 @@ mod tests {
             "crates/atomos-ci/src/a.rs",
             "use process;\nuse self::x as x;\nextern crate core as c;\nfn f() { process::Exit; x::y; c::z; }\nmod m { use std::process::Command as D; }",
         );
-        let found = (RULE.check)(&tree);
+        let found = crate::check(&[RULE], &tree);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].line, 5);
     }
@@ -1130,7 +1133,7 @@ mod tests {
     #[test]
     fn each_breaker_is_found_for_what_it_breaks_not_for_being_unread() {
         for breaker in RULE.breakers {
-            let found = (RULE.check)(&breaker.tree());
+            let found = crate::check(&[RULE], &breaker.tree());
             let unread = found
                 .iter()
                 .any(|finding| finding.message.starts_with("is no Rust the rule can read"));
@@ -1144,7 +1147,7 @@ mod tests {
         assert_eq!(RULE.breakers.len(), 11 + FOUND_FOR.len());
         for (breaker, (name, starts)) in RULE.breakers[11..].iter().zip(FOUND_FOR) {
             assert_eq!(breaker.name, *name);
-            let found = (RULE.check)(&breaker.tree());
+            let found = crate::check(&[RULE], &breaker.tree());
             assert!(
                 found
                     .iter()
@@ -1162,7 +1165,7 @@ mod tests {
             "fn f() {}\n  #[path = \"x.txt\"] mod x;\nfn g() { m!(include!(\"y\")); }\n",
         );
         tree.insert_link("crates/atomos-ci/build.rs");
-        let found: Vec<(String, usize, usize)> = (RULE.check)(&tree)
+        let found: Vec<(String, usize, usize)> = crate::check(&[RULE], &tree)
             .into_iter()
             .map(|finding| (finding.path, finding.line, finding.column))
             .collect();

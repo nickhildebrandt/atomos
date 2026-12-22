@@ -4,20 +4,30 @@
 //! (`atomos-conformance`, decision 0200): its bytes parsed as Rust, its
 //! syntax tree visited by every rule, and a file that is no Rust the rules
 //! can read a finding of its own. Whoever changes the checkout writes it.
-//! Whatever it is, the rules answer with findings, each in that file, and
-//! never stop.
+//! The same bytes stand as a member's manifest, its crate root and its
+//! `raw` module too, so that every rule reads them (decision 0286): the
+//! manifests' keys, a root's attributes, a precondition's definition and
+//! its `SAFETY:` comments. Whatever they are, the rules answer with
+//! findings, each in one of those files, and never stop.
 
 use atomos_conformance::{RULES, Tree, check};
 
-/// The file the input is: one the rules read.
-const PATH: &str = "crates/atomos-ci/src/fuzzed.rs";
+/// The files the input is, each one a rule reads.
+const PATHS: &[&str] = &[
+    "crates/atomos-ci/src/fuzzed.rs",
+    "crates/atomos-fuzzed/Cargo.toml",
+    "crates/atomos-fuzzed/src/lib.rs",
+    "crates/atomos-fuzzed/src/raw.rs",
+];
 
-/// One run: the input as the one file of a tree, and every rule asked.
+/// One run: the input as each file of a tree, and every rule asked.
 fn exercise(data: &[u8]) {
     let mut tree = Tree::new();
-    tree.insert(PATH, data);
+    for path in PATHS {
+        tree.insert(*path, data);
+    }
     for finding in check(RULES, &tree) {
-        assert_eq!(finding.path, PATH, "{finding}");
+        assert!(PATHS.contains(&finding.path.as_str()), "{finding}");
     }
 }
 

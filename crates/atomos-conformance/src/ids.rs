@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Sources};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§8";
@@ -98,7 +98,8 @@ fn id_of(index: &Index, line: &str) -> Option<String> {
 }
 
 /// Every row of an index whose id an earlier row has.
-fn check(tree: &Tree) -> Vec<Finding> {
+fn check(sources: &Sources<'_>) -> Vec<Finding> {
+    let tree = sources.tree();
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
         let Some(index) = INDICES.iter().find(|index| index.path == path) else {
@@ -139,7 +140,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "every id of an index names one row",
+    // It says what an index is: each id the first cell of one row.
+    class: Class::Positive,
     places: PLACES,
+    reads_rust: |_, _| false,
     check,
     breakers: &[
         Case {

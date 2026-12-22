@@ -35,6 +35,14 @@
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
+//! - **C-FORM-1** (§5d rule 2), a member manifest's keys in the Rust Style
+//!   Guide's order ([`form`](self));
+//! - **C-FORM-2** (§5d rule 6), a crate root's attributes in their order,
+//!   and no lint level but §3's ([`form`](self));
+//! - **C-ERROR-1** (§5d rule 22), every `Result` in a signature names its
+//!   error ([`errors`](self));
+//! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
+//!   a running test ([`preconditions`](self));
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -50,14 +58,16 @@
 //!   only fall but by the owner's grant ([`lists`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod change;
 mod day;
+mod errors;
+mod form;
 mod ids;
 pub mod lists;
 mod markers;
 mod motion;
+mod preconditions;
 mod programs;
 mod secrets;
 pub mod syntax;
@@ -113,6 +123,16 @@ impl Tree {
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
     }
 
+    /// Whether a file of the tree lies under `place`, found without
+    /// reading the others.
+    #[must_use]
+    pub fn holds_under(&self, place: &str) -> bool {
+        self.files
+            .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
+            .next()
+            .is_some_and(|(path, _)| path.starts_with(place))
+    }
+
     /// How many files and links the tree holds.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -123,6 +143,76 @@ impl Tree {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.files.is_empty() && self.links.is_empty()
+    }
+}
+
+/// The tree as the rules read it: its files, and each Rust file a rule
+/// reads, parsed once for all of them -- so that a file the parser cannot
+/// read is one finding, not one for every rule that reads it.
+pub struct Sources<'t> {
+    tree: &'t Tree,
+    syntax: BTreeMap<&'t str, syn::File>,
+}
+
+impl<'t> Sources<'t> {
+    /// `tree` with every file a rule of `rules` reads as Rust parsed, once;
+    /// beside it, a finding for each file that cannot be read, of the
+    /// first of `rules` that reads it.
+    fn read(rules: &[Rule], tree: &'t Tree) -> (Self, Vec<Finding>) {
+        let mut syntax = BTreeMap::new();
+        let mut unread = BTreeMap::new();
+        for rule in rules {
+            for (path, bytes) in tree.under(rule.places) {
+                if syntax.contains_key(path)
+                    || unread.contains_key(path)
+                    || !(rule.reads_rust)(tree, path)
+                {
+                    continue;
+                }
+                match syntax::read(path, bytes, rule.paragraph) {
+                    Ok(file) => {
+                        syntax.insert(path, file);
+                    }
+                    Err(finding) => {
+                        unread.insert(path, finding);
+                    }
+                }
+            }
+        }
+        (Self { tree, syntax }, unread.into_values().collect())
+    }
+
+    /// The tree.
+    #[must_use]
+    pub fn tree(&self) -> &'t Tree {
+        self.tree
+    }
+
+    /// The syntax of the Rust file at `path`; none where no rule reads it
+    /// as Rust, or it could not be read, which is said once already.
+    #[must_use]
+    pub fn rust(&self, path: &str) -> Option<&syn::File> {
+        self.syntax.get(path)
+    }
+
+    /// Every Rust file `rule` reads -- under its places, and one it reads as
+    /// Rust, not one another rule does -- with its syntax, in the order of
+    /// their paths; none that could not be read.
+    pub fn read_by<'s>(&'s self, rule: &'s Rule) -> impl Iterator<Item = (&'t str, &'s syn::File)> {
+        self.tree
+            .under(rule.places)
+            .filter(|(path, _)| (rule.reads_rust)(self.tree, path))
+            .filter_map(|(path, _)| self.rust(path).map(|file| (path, file)))
+    }
+}
+
+impl fmt::Debug for Sources<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Sources")
+            .field("tree", self.tree)
+            .field("parsed", &self.syntax.keys().collect::<Vec<_>>())
+            .finish()
     }
 }
 
@@ -214,16 +304,24 @@ impl Class {
 /// A rule of the repository.
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
-    /// The paragraph of CONTRIBUTING.md it holds, which names it: `§15.15`.
+    /// The paragraph of CONTRIBUTING.md it holds, which names it: `§15.15`;
+    /// or, for a rule that has one, its stable id of decision 0279 (in
+    /// flight), which
+    /// CONTRIBUTING writes beside the rule's paragraph: `C-FORM-1`.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
+    /// What kind of check it is.
+    pub class: Class,
     /// The places it reads, as [`Tree::under`] takes them: the driver
     /// reads these from the index, and no more. The empty place is every
     /// file of the tree.
     pub places: &'static [&'static str],
+    /// Whether it reads the file at a path of its places as Rust, in the
+    /// tree: the file is parsed once for every rule that does.
+    pub reads_rust: fn(&Tree, &str) -> bool,
     /// The rule itself: every place in the tree that breaks it.
-    pub check: fn(&Tree) -> Vec<Finding>,
+    pub check: fn(&Sources<'_>) -> Vec<Finding>,
     /// Trees that break it, each of which it must find.
     pub breakers: &'static [Case],
     /// Trees that keep it, each of which it must pass.
@@ -236,6 +334,10 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     ids::RULE,
     markers::RULE,
+    form::MANIFESTS,
+    form::ROOTS,
+    errors::RULE,
+    preconditions::RULE,
     programs::RULE,
 ];
 
@@ -255,7 +357,8 @@ pub fn check(rules: &[Rule], tree: &Tree) -> Vec<Finding> {
 /// will not give one so large, on the caller's, as deep as that goes.
 fn checked(rules: &[Rule], tree: &Tree, stack: usize) -> Vec<Finding> {
     let all = || {
-        let mut findings: Vec<Finding> = rules.iter().flat_map(|rule| (rule.check)(tree)).collect();
+        let (sources, mut findings) = Sources::read(rules, tree);
+        findings.extend(rules.iter().flat_map(|rule| (rule.check)(&sources)));
         findings.sort();
         findings.dedup();
         findings
@@ -293,7 +396,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Case, Finding, RULES, Rule, Tree};
+    use super::{Case, Class, Finding, RULES, Rule, Sources, Tree};
 
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
@@ -308,7 +411,7 @@ mod tests {
             assert!(!rule.passers.is_empty(), "{}: no passer", rule.paragraph);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.paragraph);
             for breaker in rule.breakers {
-                let found = (rule.check)(&breaker.tree());
+                let found = super::check(&[*rule], &breaker.tree());
                 assert!(
                     !found.is_empty() && found.iter().all(|finding| finding.rule == rule.paragraph),
                     "{}: the breaker '{}' is not found: {found:?}",
@@ -331,7 +434,7 @@ mod tests {
             }
             for passer in rule.passers {
                 assert_eq!(
-                    (rule.check)(&passer.tree()),
+                    super::check(&[*rule], &passer.tree()),
                     [],
                     "{}: the passer '{}' is found",
                     rule.paragraph,
@@ -343,8 +446,10 @@ mod tests {
 
     /// A rule that finds every file under `ours/`, for the registry's own
     /// tests.
-    fn every_file(tree: &Tree) -> Vec<Finding> {
-        tree.under(&["ours/"])
+    fn every_file(sources: &Sources<'_>) -> Vec<Finding> {
+        sources
+            .tree()
+            .under(&["ours/"])
             .map(|(path, _)| Finding {
                 path: path.to_owned(),
                 line: 0,
@@ -358,7 +463,9 @@ mod tests {
     const EVERY_FILE: Rule = Rule {
         paragraph: "§0",
         holds: "no file under ours/",
+        class: Class::Positive,
         places: &["ours/", "also/"],
+        reads_rust: |_, _| false,
         check: every_file,
         breakers: &[Case {
             name: "a file under ours",
@@ -371,6 +478,23 @@ mod tests {
             links: &["theirs/link"],
         }],
     };
+
+    #[test]
+    fn every_class_has_the_letter_decision_0279_gives_it() {
+        // Technique: specification-based, every variant; oracle: decision
+        // 0279's table of classes.
+        let letters: String = [
+            Class::Positive,
+            Class::Construction,
+            Class::TestRegistry,
+            Class::Budget,
+            Class::Security,
+        ]
+        .into_iter()
+        .map(Class::letter)
+        .collect();
+        assert_eq!(letters, "PCTBS");
+    }
 
     #[test]
     fn the_findings_of_every_rule_come_in_order_once_each() {
@@ -403,11 +527,54 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_file_no_rule_can_read_is_one_finding_however_many_rules_read_it() {
+        // Technique: error guessing at one root cause that five rules
+        // read -- a crate root of an exception crate, which the secrets,
+        // the motion, the source form, the errors and the preconditions
+        // rules all read as Rust; oracle: one finding per root cause, of the first
+        // rule in their order that reads it.
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-a/src/lib.rs", "fn (");
+        tree.insert("crates/atomos-a/src/raw.rs", "//! - **SC-1** A.\n");
+        let readers: Vec<&str> = RULES
+            .iter()
+            .filter(|rule| {
+                tree.under(rule.places)
+                    .any(|(path, _)| path == "crates/atomos-a/src/lib.rs")
+                    && (rule.reads_rust)(&tree, "crates/atomos-a/src/lib.rs")
+            })
+            .map(|rule| rule.paragraph)
+            .collect();
+        assert_eq!(
+            readers,
+            ["§5d.48", "§5d.49", "C-FORM-2", "C-ERROR-1", "C-UNSAFE-2"]
+        );
+        let unread: Vec<Finding> = super::check(RULES, &tree)
+            .into_iter()
+            .filter(|finding| finding.path == "crates/atomos-a/src/lib.rs")
+            .collect();
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        assert_eq!(unread[0].rule, "§5d.48");
+        assert!(
+            unread[0]
+                .message
+                .starts_with("is no Rust the rule can read (")
+        );
+        assert!(tree.holds_under("crates/atomos-a/src/") && !tree.holds_under("crates/atomos-b/"));
+        let (sources, _) = Sources::read(RULES, &tree);
+        assert!(sources.rust("crates/atomos-a/src/raw.rs").is_some());
+        assert!(sources.rust("crates/atomos-a/src/lib.rs").is_none());
+        assert!(format!("{sources:?}").contains("\"crates/atomos-a/src/raw.rs\""));
+    }
+
     /// A rule that cannot hold: it panics.
     const PANICKING: Rule = Rule {
         paragraph: "§0",
         holds: "nothing",
+        class: Class::Security,
         places: &["ours/"],
+        reads_rust: |_, _| false,
         check: |_| panic!("the rule's own"),
         breakers: &[],
         passers: &[],
@@ -454,11 +621,34 @@ mod tests {
             text in ".{0,400}",
             bytes in proptest::collection::vec(any::<u8>(), 0..200),
         ) {
+            // Technique: property over arbitrary text and bytes, each as
+            // a source, a member's manifest, a crate root and a raw module,
+            // so that every rule reads it; oracle: every finding is of a
+            // file the input is, and no rule panics.
             let mut tree = Tree::new();
+            let places = [
+                "crates/atomos-ci/src/",
+                "crates/atomos-a/Cargo.toml",
+                "crates/atomos-a/src/lib.rs",
+                "crates/atomos-a/src/raw.rs",
+                "crates/atomos-b/Cargo.toml",
+                "crates/atomos-b/src/main.rs",
+                "crates/atomos-b/src/raw/mod.rs",
+            ];
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
-            tree.insert("crates/atomos-ci/src/bytes.rs", bytes);
+            tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
+            for path in &places[1..4] {
+                tree.insert(*path, text.as_bytes());
+            }
+            for path in &places[4..] {
+                tree.insert(*path, bytes.clone());
+            }
             for finding in super::check(RULES, &tree) {
-                prop_assert!(finding.path.starts_with("crates/atomos-ci/src/"));
+                prop_assert!(
+                    places.iter().any(|place| finding.path.starts_with(place)),
+                    "{}",
+                    finding
+                );
             }
         }
     }
