@@ -132,7 +132,7 @@ pub fn shell(
         // binary-only upload's `+b9` is not, and the C library it links
         // statically.
         source: Some(source(
-            Some(entry.source.as_str()).filter(|named| !named.is_empty()),
+            entry.source.as_ref().map(crate::index::Source::named),
             PACKAGE,
             version,
         )),

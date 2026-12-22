@@ -1,0 +1,23 @@
+[package]
+name = "atomos-debian"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# dpkg started as the oracle of the order of versions, with no bus of the
+# machine's (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
+# Every format written and read back, and any text read without a panic
+# (§7); the order of versions held to the laws of an order.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

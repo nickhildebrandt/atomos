@@ -807,7 +807,7 @@ fn as_their_packages_say(
         );
     };
     let every: std::collections::BTreeSet<String> = tree.entries().keys().cloned().collect();
-    let installed = atomos_engine::integrity::installed(tree);
+    let installed = atomos_engine::integrity::installed(tree).expect("dpkg's database reads");
     let new = installed
         .iter()
         .filter(|(package, version)| given.get(*package) != Some(*version))
@@ -869,8 +869,9 @@ fn what_owners_debian_gives(
     let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = supplied;
     // What the root had, which the build was given rather than
     // fetched as packages.
-    let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone())
-        .map_or_default(|base| atomos_engine::integrity::installed(&base));
+    let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone()).map_or_default(|base| {
+        atomos_engine::integrity::installed(&base).expect("dpkg's database reads")
+    });
     let tree = match install_of(entries, sandbox, &["dbus", "chrony", "man-db", "fping"]) {
         Ok(tree) => tree,
         Err(error) => {

@@ -24,7 +24,7 @@ impl Index {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let keyring = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../atomos-engine/data/debian-archive-keyring.pgp");
+            .join("data/debian-archive-keyring.pgp");
         for directory in ["state/lists/partial", "cache/archives/partial", "parts"] {
             std::fs::create_dir_all(root.path().join(directory)).expect("apt's directories");
         }

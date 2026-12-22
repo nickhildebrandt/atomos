@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 use atomos_engine::openpgp::{Keyring, verify};
 
 /// Debian's keyring, as the base image ships it.
-const DEBIAN: &[u8] = include_bytes!("../../crates/atomos-engine/data/debian-archive-keyring.pgp");
+const DEBIAN: &[u8] = include_bytes!("../../crates/atomos-modules/data/debian-archive-keyring.pgp");
 
 /// One run: the message, at a moment Debian's keys hold.
 fn exercise(data: &[u8]) {

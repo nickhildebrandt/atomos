@@ -1,0 +1,8 @@
+Package: curl
+Version: 8.14.1-2
+Depends: libc6 (>= 2.34),
+ libcurl4t64 (= 8.14.1-2)
+Description: command line tool for transferring data with URL syntax
+ curl is a command line tool for transferring data.
+ .
+ It supports DICT, FILE, FTP and HTTP.

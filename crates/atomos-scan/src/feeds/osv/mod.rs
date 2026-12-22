@@ -367,7 +367,7 @@ mod tests {
       ]}"#;
 
     fn dpkg(one: &str, other: &str) -> std::cmp::Ordering {
-        atomos_engine::version::compare(one, other)
+        atomos_debian::version::compare(one, other)
     }
 
     /// Where `version`, a package of the ecosystem's own, stands against

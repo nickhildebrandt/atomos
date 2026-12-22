@@ -79,6 +79,7 @@ use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use atomos_config::schema::Config;
+use atomos_debian::status;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -118,9 +119,6 @@ const KEYRING: &[u8] = include_bytes!("../data/debian-archive-keyring.pgp");
 
 /// dpkg, from the image, by its absolute path.
 const DPKG: &str = "/usr/bin/dpkg";
-
-/// dpkg's database of what is installed.
-const STATUS: &str = "/var/lib/dpkg/status";
 
 /// Where the sandbox hands the packages over, as dpkg is given them: the
 /// build's own copy of each ([`atomos_modulekit::sandbox::Sandbox::archives`]).
@@ -408,7 +406,7 @@ impl Package {
     /// empty one first among them: what the caller derived it from is wrong,
     /// and the build stops there, naming it.
     pub fn named(name: &str) -> Result<Self, Error> {
-        if atomos_config::schema::is_package_name(name) {
+        if atomos_debian::name::allowed(name) {
             return Ok(Self(name.to_owned()));
         }
         Err(Error::Unsupported {
@@ -499,7 +497,7 @@ pub fn installing<Name: Into<String>>(
         "etc/shadow",
         "etc/gshadow",
         "usr/lib/os-release",
-        "var/lib/dpkg/status",
+        status::RELATIVE,
     ]
     .into_iter()
     .fold(step.writes_anything().installs(packages), |step, path| {
@@ -772,11 +770,11 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     };
     // dpkg's database, empty, where there is none yet -- before the root's
     // first run, as debootstrap begins one: no package ships it.
-    if !build.image.exists(STATUS) {
+    if !build.image.exists(status::PATH) {
         build
             .image
-            .write(STATUS, b"", 0o644)
-            .map_err(|source| Error::tree(ID, format!("writing {STATUS}"), source))?;
+            .write(status::PATH, b"", 0o644)
+            .map_err(|source| Error::tree(ID, format!("writing {}", status::PATH), source))?;
     }
     // What starts a unit before the install: what a module or the root
     // decided, which stays.

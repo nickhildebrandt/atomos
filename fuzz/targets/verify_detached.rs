@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 use atomos_engine::openpgp::{Keyring, verify_detached};
 
 /// Debian's keyring, as the base image ships it.
-const DEBIAN: &[u8] = include_bytes!("../../crates/atomos-engine/data/debian-archive-keyring.pgp");
+const DEBIAN: &[u8] = include_bytes!("../../crates/atomos-modules/data/debian-archive-keyring.pgp");
 
 /// What Debian signed, detached: trixie-updates' `Release`.
 const RELEASE: &[u8] =

@@ -46,7 +46,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_engine::version::compare;
+use atomos_debian::version::compare;
 
 use crate::bill::{Bill, Relation};
 use crate::feeds::epss::Scores;
