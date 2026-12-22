@@ -20,11 +20,37 @@ that runs offline.
     advisory-snapshot.py check     the copy's path on standard output, and
                                    exit 0, where it is current; why not and
                                    exit 1 otherwise
-    advisory-snapshot.py refresh   fetch the database anew, then stamp it
+    advisory-snapshot.py refresh [<checkout>]
+                                   fetch the database anew and stamp it,
+                                   then the index entries the yanked check
+                                   reads
+    advisory-snapshot.py refresh --adopted <lock> <channel>
+                                   the same, with the crates of <lock> (as
+                                   `ci/adopted.py lock` writes it) and the
+                                   Rust release <channel> in place of a
+                                   checkout's: for a machine's own account,
+                                   handed them as data
     advisory-snapshot.py install   the job, for this user: the script copied
                                    to ~/.local/libexec/atomos, the units of
                                    ci/jobs/ to ~/.config/systemd/user, the
                                    timer started
+
+The yanked check of the versions adopted code follows (`cargo audit` of
+`ci/adopted.py lock`, decision 0125) reads crates.io's index entries of
+crates no fetch of the workspace's brings. The refresh keeps them too, in a
+cargo home of their own beside the database (`atomos-index`, whose `registry`
+the deps stage links into a cargo home of the run's own, where cargo audit
+takes its lock), fetched by cargo audit itself, so that they are in the form
+it reads. Which crates: those of every checkout a refresh was given, by
+name (`atomos-index.lock`, a union: a crate's entry holds all its versions);
+the timer, which has no checkout, refreshes the crates last recorded. cargo
+audit names the index's directory after cargo's version, so it runs with the
+Rust release the checkout pins (`rust-toolchain.toml`), recorded in the same
+file for the timer, which runs where rustup names no default. The database
+is stamped before the index entries are fetched: entries that cannot be
+fetched fail the refresh, and leave the advisories current all the same.
+One refresh at a time (`.atomos-refresh.lock`, waited for at most 30
+minutes): a sweep of one would remove the entries of another.
 
 Every command first answers its fixed cases (FIXED below); a case answered
 wrongly fails the command, so that a judgement that cannot refuse is found
@@ -32,13 +58,17 @@ before it is trusted.
 """
 
 import datetime
+import fcntl
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import tomllib
 
 # How long a refreshed copy is current.
 LIFETIME = datetime.timedelta(hours=24)
@@ -50,6 +80,16 @@ STAMP = "atomos-refreshed"
 # The name `cargo deny` gives a database's copy: the URL's last part and a
 # hash of it.
 COPY = "advisory-db-"
+# The cargo home holding the index entries the yanked check reads, a link to
+# the refresh's newest; the crates it holds, as a Cargo.lock.
+INDEX = "atomos-index"
+INDEX_LOCK = "atomos-index.lock"
+# The Rust release the entries are fetched with, the recorded lock's first
+# line.
+TOOLCHAIN = re.compile(r'^# toolchain = "([0-9]+\.[0-9]+\.[0-9]+)"$', re.M)
+# One refresh at a time, and how long the next waits for it.
+REFRESH_LOCK = ".atomos-refresh.lock"
+REFRESH_WAIT = 1800
 
 
 def place(environment):
@@ -114,9 +154,68 @@ FIXED = [
 ]
 
 
+def packages(text):
+    """A Cargo.lock's packages: {name: (version, source, checksum)}."""
+    found, name, fields = {}, None, {}
+    for line in text.splitlines() + ["[[package]]"]:
+        line = line.strip()
+        if line == "[[package]]":
+            if name is not None:
+                found[name] = (fields.get("version"), fields.get("source"), fields.get("checksum"))
+            name, fields = None, {}
+            continue
+        key, _, value = line.partition(" = ")
+        if key in ("name", "version", "source", "checksum") and value.startswith('"'):
+            value = value.strip('"')
+            if key == "name":
+                name = value
+            else:
+                fields[key] = value
+    return found
+
+
+def merged(recorded, given):
+    """The crates whose index entries a refresh keeps: those recorded and
+    those of the lock given, by name, the given one's version where both
+    name a crate; as a Cargo.lock, in the order of the names."""
+    crates = {**packages(recorded), **packages(given)}
+    lines = ["version = 4"]
+    for name in sorted(crates):
+        version, source, checksum = crates[name]
+        lines += ["", "[[package]]", f'name = "{name}"', f'version = "{version}"']
+        if source:
+            lines.append(f'source = "{source}"')
+        if checksum:
+            lines.append(f'checksum = "{checksum}"')
+    return "\n".join(lines) + "\n"
+
+
+CRATES = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+# (recorded, given, the names kept, and the version kept of the last)
+MERGES = [
+    ("", f'version = 4\n\n[[package]]\nname = "rug"\nversion = "1.28.0"\n{CRATES}\n', ["rug"], "1.28.0"),
+    (
+        f'version = 4\n\n[[package]]\nname = "rug"\nversion = "1.27.0"\n{CRATES}\n',
+        f'version = 4\n\n[[package]]\nname = "calloop"\nversion = "0.14.3"\n{CRATES}\n',
+        ["calloop", "rug"],
+        "1.27.0",
+    ),
+    (
+        f'version = 4\n\n[[package]]\nname = "rug"\nversion = "1.27.0"\n{CRATES}\n',
+        f'version = 4\n\n[[package]]\nname = "rug"\nversion = "1.28.0"\n{CRATES}\n',
+        ["rug"],
+        "1.28.0",
+    ),
+]
+
+
 def wrongly_answered():
-    """What of FIXED is answered wrongly now."""
+    """What of FIXED and MERGES is answered wrongly now."""
     wrong = []
+    for recorded, given, names, version in MERGES:
+        kept = packages(merged(recorded, given))
+        if sorted(kept) != names or kept[names[-1]][0] != version:
+            wrong.append(f"FAIL\tadvisory-snapshot.py merges {names} as {kept}")
     for stamp, copies, current, said in FIXED:
         got = judged(stamp, copies, NOW)
         if got[0] != current or not got[1].startswith(said):
@@ -156,12 +255,30 @@ def check(where, now):
     return 0
 
 
-def refresh(where):
-    """The `refresh` command: `cargo-deny fetch db` into `where`, from a crate
-    of its own -- the fetch needs a manifest, and the job needs no checkout
-    -- then the stamp, written whole or not at all. cargo-deny's own binary,
-    not `cargo deny`: the fetch reads no metadata, and a machine whose rustup
+def refresh(where, given=None, toolchain=None):
+    """The `refresh` command, one at a time: `cargo-deny fetch db` into
+    `where`, from a crate of its own -- the fetch needs a manifest, and the
+    job needs no checkout -- then the stamp, written whole or not at all,
+    then the index entries (`refresh_index`). cargo-deny's own binary, not
+    `cargo deny`: the fetch reads no metadata, and a machine whose rustup
     names no default toolchain has no `cargo` outside a checkout."""
+    where.mkdir(parents=True, exist_ok=True)
+    with open(where / REFRESH_LOCK, "a", encoding="utf-8") as lock:
+        waited = time.monotonic()
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() - waited > REFRESH_WAIT:
+                    print(f"another refresh held {where / REFRESH_LOCK} for {REFRESH_WAIT} s", file=sys.stderr)
+                    return 1
+                time.sleep(1)
+        return refreshed(where, given, toolchain)
+
+
+def refreshed(where, given, toolchain):
+    """`refresh`'s work, its lock held."""
     with tempfile.TemporaryDirectory(prefix="atomos-advisories-") as scratch:
         crate = pathlib.Path(scratch)
         (crate / "src").mkdir()
@@ -200,7 +317,96 @@ def refresh(where):
     written.write_text(now.isoformat().replace("+00:00", "Z") + "\n", encoding="utf-8")
     os.replace(written, where / STAMP)
     print(f"the advisory snapshot refreshed at {now.isoformat()} ({where / copies[0]})")
+    return refresh_index(where, where / copies[0], given, toolchain)
+
+
+def refresh_index(where, database, given, toolchain):
+    """The index entries the yanked check reads, fetched anew by `cargo
+    audit` with the Rust release recorded into a cargo home of their own,
+    then made `INDEX` -- a link replaced whole, so that a reader sees the
+    old entries or the new -- for the crates of `INDEX_LOCK`, merged first
+    with the crates and the release `given` and `toolchain` name, where a
+    checkout or a lock gave them."""
+    recorded = where / INDEX_LOCK
+    old = recorded.read_text(encoding="utf-8") if recorded.exists() else ""
+    if given is not None:
+        found = TOOLCHAIN.search(old)
+        new = merged(old, given)
+        named = toolchain or (found.group(1) if found else None)
+        if named:
+            new = f'# toolchain = "{named}"\n' + new
+        if new != old:
+            written = where / f".{INDEX_LOCK}.{os.getpid()}"
+            written.write_text(new, encoding="utf-8")
+            os.replace(written, recorded)
+            old = new
+    crates = packages(old)
+    if not crates:
+        print(
+            f"no crate's index entries are kept yet ({recorded}): refresh once with a checkout",
+            file=sys.stderr,
+        )
+        return 0
+    if shutil.which("cargo-audit") is None:
+        print("cargo-audit is not installed: cargo xtask setup installs it", file=sys.stderr)
+        return 1
+    found = TOOLCHAIN.search(old)
+    if found is None:
+        print(f"{recorded} names no Rust release to fetch with: refresh once with a checkout", file=sys.stderr)
+        return 1
+    home = pathlib.Path(tempfile.mkdtemp(prefix=f".{INDEX}-", dir=where))
+    fetched = subprocess.run(
+        ["cargo-audit", "audit", "--db", str(database), "--file", str(recorded)],
+        env={**os.environ, "CARGO_HOME": str(home), "RUSTUP_TOOLCHAIN": found.group(1)},
+        capture_output=True, text=True, check=False,
+    )
+    missing = [
+        name for name in crates
+        if not any(home.glob(f"registry/index/*/.cache/**/{name}"))
+    ]
+    if missing:
+        print(
+            f"the index entries of {', '.join(missing)} could not be fetched "
+            f"(cargo audit: {fetched.stderr.strip()[-400:]})",
+            file=sys.stderr,
+        )
+        shutil.rmtree(home, ignore_errors=True)
+        return 1
+    home.chmod(0o755)
+    link = where / f".{INDEX}.{os.getpid()}"
+    link.symlink_to(home.name)
+    previous = (where / INDEX).resolve() if (where / INDEX).is_symlink() else None
+    os.replace(link, where / INDEX)
+    # The one before is kept for a reader that may still be in it; older go.
+    for stale in where.glob(f".{INDEX}-*"):
+        if stale.is_dir() and stale.resolve() not in (home.resolve(), previous):
+            shutil.rmtree(stale, ignore_errors=True)
+    print(f"the index entries of {len(crates)} crate(s) refreshed ({where / INDEX})")
     return 0
+
+
+def pinned(checkout):
+    """What a checkout gives a refresh: the versions its adopted code
+    follows, as `ci/adopted.py lock` writes them, and the Rust release its
+    `rust-toolchain.toml` pins; (None, None) said where either cannot be
+    read, and the refresh then keeps what it recorded."""
+    given = subprocess.run(
+        [sys.executable, "-I", str(checkout / "ci" / "adopted.py"), "lock", str(checkout)],
+        capture_output=True, text=True, check=False,
+    )
+    pins = checkout / "rust-toolchain.toml"
+    try:
+        channel = tomllib.loads(pins.read_text(encoding="utf-8"))["toolchain"]["channel"]
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        channel = None
+    if given.returncode != 0 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(channel)):
+        print(
+            f"{checkout} gives no adopted crates or no Rust release "
+            f"({given.stderr.strip() or pins}): the crates recorded are refreshed",
+            file=sys.stderr,
+        )
+        return None, None
+    return given.stdout, channel
 
 
 def install(repository):
@@ -240,9 +446,19 @@ def main(arguments):
         return check(where, datetime.datetime.now(datetime.timezone.utc))
     if arguments == ["refresh"]:
         return refresh(where)
+    if len(arguments) == 2 and arguments[0] == "refresh":
+        return refresh(where, *pinned(pathlib.Path(arguments[1]).resolve()))
+    if len(arguments) == 4 and arguments[:2] == ["refresh", "--adopted"]:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", arguments[3]):
+            print(f"{arguments[3]!r} is no Rust release", file=sys.stderr)
+            return 2
+        return refresh(where, pathlib.Path(arguments[2]).read_text(encoding="utf-8"), arguments[3])
     if arguments == ["install"]:
         return install(pathlib.Path(__file__).resolve().parent.parent)
-    print("usage: advisory-snapshot.py check | refresh | install", file=sys.stderr)
+    print(
+        "usage: advisory-snapshot.py check | refresh [<checkout> | --adopted <lock> <channel>] | install",
+        file=sys.stderr,
+    )
     return 2
 
 

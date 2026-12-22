@@ -208,7 +208,8 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // The package is made of the effect stage's programs, read from
         // the target directory, and its witness compiled in a checkout of
         // its own (ci/package-check.sh); the README's way builds on a
-        // machine of its own (ci/readme-install.sh).
+        // machine of its own (ci/readme-install.sh), and a gate host's
+        // slots are made on another (ci/slots-install.sh).
         Stage::Package => Need {
             memory: 8 * GIB,
             ..tests
