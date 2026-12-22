@@ -2,9 +2,10 @@
 
 //! The shell's three components on a headless display: the top bar and its
 //! date menu, the overview with its search, captions and dock, and the
-//! window switcher, as a person and a screen reader meet them; the
-//! protocol's client against the compositor's own server; and the command
-//! line through the built binary.
+//! window switcher, as a person and a screen reader meet them; what apps
+//! provide them, from fakes on the test's bus; the protocol's client
+//! against the compositor's own server; and the command line through the
+//! built binary.
 //!
 //! The apps are the fixture's desktop entries (`tests/fixtures/data`), the
 //! machine's own hidden by the harness; the clock stands at Tuesday, 5
@@ -39,6 +40,8 @@ mod overview;
 mod panel;
 #[path = "window/protocol.rs"]
 mod protocol;
+#[path = "window/providers.rs"]
+mod providers;
 #[path = "window/switcher.rs"]
 mod switcher;
 #[path = "window/translations.rs"]
@@ -54,6 +57,7 @@ fn main() -> ExitCode {
     tests.extend(translations::translations_tests());
     tests.extend(conformance::conformance_tests());
     tests.extend(launching::launching_tests());
+    tests.extend(providers::providers_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(fixture("data"))

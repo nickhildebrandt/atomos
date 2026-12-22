@@ -3,13 +3,21 @@
 //! The service as a `GApplication` of the session bus (decision 0138):
 //! named `de.ts13.atomos.Clocks.Alarms`, started by the bus or with the
 //! session, serving its interface ([`atomos_clocks_interface::interface`]) from the moment
-//! it holds its name, held while anything is pending or rings, and gone
-//! [`IDLE`] after nothing is.
+//! it holds its name, held while anything is pending or rings or a paused
+//! timer stands in the shell's top bar, and gone [`IDLE`] after nothing
+//! is.
 //!
 //! It is the application its notifications come from, so their buttons
 //! are its actions -- `stop-alarm` and `snooze-alarm`, each taking the
 //! alarm's identifier -- which the notification server calls on it, and
 //! which starts it where it is not running.
+//!
+//! It is the shell's provider of live items too (decision 0262): every
+//! timer that runs or is paused and every alarm that rings, served at the
+//! application's object path as `de.ts13.atomos.Shell.LiveItems1` and said
+//! again after every change ([`crate::live`]); their buttons are its
+//! actions as well, the timers' `pause-timer`, `start-timer` and
+//! `reset-timer` among them.
 //!
 //! **What stands in for the notification server** (the atomos Desktop's
 //! notification daemon, roadmap M22.12, is not built yet): an alarm's
@@ -28,14 +36,16 @@ use std::rc::Rc;
 
 use atomos_clocks_interface::interface::{self, Call};
 use atomos_journal::Priority;
+use atomos_shell_interface::interface::Interface;
+use atomos_shell_interface::serving::Served;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
 use crate::bell::{Bell, Sink};
 use crate::clocks::Clocks;
 use crate::engine::{self, Engine, Outside};
-use crate::journal;
 use crate::wake::Waker;
+use crate::{journal, live};
 
 /// The name a notification server owns on the session bus (the freedesktop
 /// Desktop Notifications Specification).
@@ -120,9 +130,13 @@ impl Service {
             }
         };
         let _ = imp.engine.set(engine);
+        self.lived();
         for (name, call) in [
             (engine::STOP_ACTION, Call::StopAlarm as fn(String) -> Call),
             (engine::SNOOZE_ACTION, Call::SnoozeAlarm),
+            (live::PAUSE_ACTION, Call::PauseTimer),
+            (live::START_ACTION, Call::StartTimer),
+            (live::RESET_ACTION, Call::ResetTimer),
         ] {
             let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
             let service = self.downgrade();
@@ -135,7 +149,10 @@ impl Service {
                 if let Err((_, why)) = service.called(call(id.to_owned())) {
                     journal::say(
                         Priority::Warning,
-                        &format!("a notification's button could not be carried out: {why}"),
+                        &format!(
+                            "a button of a notification or a live item could not be carried \
+                             out: {why}"
+                        ),
                     );
                 }
             });
@@ -151,8 +168,14 @@ impl Service {
         self.imp().held.replace(None);
     }
 
-    /// Serves the interface on `connection`.
-    fn served(&self, connection: &gio::DBusConnection) -> Result<(), glib::Error> {
+    /// Serves the interface on `connection`, and the live items at the
+    /// application's own `object_path`, where its
+    /// `org.freedesktop.Application` is (decision 0262).
+    fn served(
+        &self,
+        connection: &gio::DBusConnection,
+        object_path: &str,
+    ) -> Result<(), glib::Error> {
         let info = interface::info()?;
         // Held by the registration, which the service withdraws as it shuts
         // down: the service outlives every call the bus hands it.
@@ -168,7 +191,24 @@ impl Service {
         let imp = self.imp();
         imp.connection.replace(Some(connection.clone()));
         imp.registration.replace(Some(registration));
+        imp.live.replace(Some(Served::on(
+            connection,
+            object_path,
+            Interface::LiveItems,
+        )?));
         Ok(())
+    }
+
+    /// Says the live items anew, from the schedule as it is: where the
+    /// engine has started and the items are served.
+    fn lived(&self) {
+        if let (Some(engine), Some(served)) = (self.engine(), self.imp().live.borrow().as_ref()) {
+            journal::failed_if(
+                served.set(live::items(&engine.schedule())).map(drop),
+                Priority::Warning,
+                "the live items could not be said",
+            );
+        }
     }
 
     /// Opens the Clocks for a ringing alarm where no notification server
@@ -254,6 +294,7 @@ impl Outside for Reached {
         let Some(service) = self.service.upgrade() else {
             return;
         };
+        service.lived();
         let Some(connection) = service.imp().connection.borrow().clone() else {
             return;
         };

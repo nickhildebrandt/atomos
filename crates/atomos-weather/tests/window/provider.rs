@@ -31,12 +31,16 @@ pub(crate) fn provider_tests() -> Vec<Test> {
         test("the_provider_opens_a_place_and_a_search", activated),
         test("every_method_is_read_to_its_arguments", calls),
         test("the_provider_is_served_once", served_once),
+        test(
+            "the_provider_is_served_at_the_application_s_path",
+            at_the_application_s_path,
+        ),
         test("unreadable_places_answer_failed", unreadable),
     ]
 }
 
 /// A connection of the test's own to the private bus.
-fn shell() -> gio::DBusConnection {
+pub(crate) fn shell() -> gio::DBusConnection {
     let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     gio::DBusConnection::for_address_sync(
@@ -95,6 +99,30 @@ fn strings(answer: &glib::Variant) -> Vec<String> {
     )
 }
 
+/// Runs the main context until the forecast service has been asked
+/// nothing new for a fifth of a second -- the date menu's own asking
+/// (`Held`), which a change of the places or of the current location sets
+/// off, done -- and then forgets what it was asked, so that what follows
+/// is the search's alone.
+fn quiet() {
+    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+    let mut seen = fake().seen().len();
+    let mut still = std::time::Instant::now();
+    while still.elapsed() < std::time::Duration::from_millis(200) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the date menu kept asking"
+        );
+        settled();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let now = fake().seen().len();
+        if now != seen {
+            (seen, still) = (now, std::time::Instant::now());
+        }
+    }
+    fake().answer(Answer::CURRENT, Answer::CURRENT);
+}
+
 /// The provider's results: a place kept by its name, its state or its
 /// country, a keyword alone, the narrower search; nothing fetched.
 fn results() {
@@ -105,6 +133,7 @@ fn results() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     registered();
     let shell = shell();
+    quiet();
     let initial = |terms: &[&str]| {
         strings(&asked(
             &shell,
@@ -140,6 +169,7 @@ fn metas() {
     in_oslo("hourly");
     registered();
     let shell = shell();
+    quiet();
     let identifiers = vec![
         format!("place:{OSLO}"),
         "nothing".to_owned(),
@@ -243,7 +273,7 @@ fn activated() {
         assert_eq!(metas.len(), 1);
         metas[0]["name"].str().map(str::to_owned)
     };
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    quiet();
     assert_eq!(meta(&shell).as_deref(), Some("Current Location"));
     assert_eq!(fake().seen(), Vec::<String>::new());
     // The current location, known to the window, is a result, described
@@ -254,7 +284,7 @@ fn activated() {
     }));
     until("the current location's forecast", || !window.busy());
     assert!(matches!(window.location(), Location::Located(..)));
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    quiet();
     assert_eq!(meta(&shell).as_deref(), Some("Oslo"));
     assert_eq!(fake().positions(), [(59.95, 10.8)]);
     settings
@@ -437,4 +467,22 @@ fn unreadable() {
         let _ = own.close_sync(gio::Cancellable::NONE);
     }
     let _ = shell.close_sync(gio::Cancellable::NONE);
+}
+
+/// The provider is served where the application's
+/// `org.freedesktop.Application` is, as the Desktop Entry Specification
+/// asks of an interface the entry declares by `Implements=`, and the entry
+/// declares it (decision 0262).
+fn at_the_application_s_path() {
+    assert_eq!(OBJECT, atomos_desktop_kit::launch::object_path(SCHEMA));
+    let entry = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/de.ts13.atomos.Weather.desktop.in"
+    ))
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(
+        entry.lines().any(|line| line
+            == "Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.Shell.DateMenu1;"),
+        "the entry declares the provider"
+    );
 }

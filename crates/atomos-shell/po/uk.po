@@ -16,6 +16,9 @@ msgstr "Попередній місяць"
 msgid "Next month"
 msgstr "Наступний місяць"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Огляд"
 
@@ -27,6 +30,9 @@ msgstr "Вікна"
 
 msgid "Search"
 msgstr "Пошук"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Нічого не знайдено"
@@ -41,6 +47,9 @@ msgstr "Верхня панель"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Діяльність"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

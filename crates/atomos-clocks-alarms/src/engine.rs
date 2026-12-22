@@ -11,8 +11,8 @@
 //! changed -- or a command of the interface. Each ends in `settled`: what
 //! came is rung and said, the schedule is kept and said to its clients
 //! whole where it changed, the clocks and the wake are set again, and the
-//! service is held while anything is pending or rings, so that it exits
-//! only when idle.
+//! service is held while anything is pending or rings or a paused timer
+//! stands in the shell's top bar, so that it exits only when idle.
 //!
 //! What lies outside -- the notifications, the signal to the clients, the
 //! hold on the application -- is reached through [`Outside`], so that a
@@ -35,6 +35,7 @@ use atomos_journal::Priority;
 
 use crate::bell::Bell;
 use crate::clocks::{Clocks, Fired};
+use crate::live;
 use crate::wake::Waker;
 use crate::{journal, messages, store};
 
@@ -491,10 +492,15 @@ impl Engine {
         }
     }
 
-    /// Holds the service while anything is pending or rings, and lets it
-    /// go once nothing is.
+    /// Holds the service while anything is pending or rings, or a paused
+    /// timer stands in the shell's top bar -- a provider with a live item
+    /// keeps itself on the bus while the item lives (decision 0262) --, and
+    /// lets it go once nothing is.
     fn hold(&self) {
-        let held = !self.schedule.borrow().is_idle() || self.bell.is_ringing();
+        let schedule = self.schedule.borrow();
+        let held =
+            !schedule.is_idle() || self.bell.is_ringing() || !live::items(&schedule).is_empty();
+        drop(schedule);
         if self.held.replace(held) != held {
             self.outside.hold(held);
         }

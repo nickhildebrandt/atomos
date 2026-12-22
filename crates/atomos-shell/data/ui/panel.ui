@@ -3,7 +3,8 @@
 <!-- The top bar: gnome-shell's Panel (js/ui/panel.js, main at 9f080c59):
      at the left the Activities button with the workspace indicator, in the
      middle the clock, which opens the date menu, at the right the system
-     area, empty until the quick settings come. -->
+     area: the providers' live items (decision 0262), and the quick
+     settings once they come. -->
 <interface domain="atomos-shell">
   <template class="AtomosShellPanel" parent="GtkWindow">
     <property name="decorated">false</property>
@@ -70,6 +71,28 @@
             <style>
               <class name="system-area"/>
             </style>
+            <child>
+              <object class="GtkFlowBox" id="live">
+                <property name="selection-mode">none</property>
+                <property name="max-children-per-line">16</property>
+                <property name="min-children-per-line">16</property>
+                <property name="homogeneous">false</property>
+                <property name="valign">center</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Live Items</property>
+                </accessibility>
+                <binding name="visible">
+                  <lookup name="has-live-items" type="AtomosShellProvided">
+                    <lookup name="provided" type="AtomosShellState">
+                      <lookup name="state">AtomosShellPanel</lookup>
+                    </lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="live-items"/>
+                </style>
+              </object>
+            </child>
           </object>
         </property>
       </object>

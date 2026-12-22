@@ -16,6 +16,9 @@ msgstr ""
 msgid "Next month"
 msgstr ""
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Oversikt"
 
@@ -27,6 +30,9 @@ msgstr "Vindauge"
 
 msgid "Search"
 msgstr "Søk"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "Toppanel"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Aktivitetar"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

@@ -56,12 +56,13 @@ fn places(application: &adw::Application) -> Vec<Location> {
     shown
 }
 
-/// Before the command line is read, an activation and a new window open
-/// nothing: the settings are not open yet.
+/// Before the command line is read, an activation, a new window and a
+/// search open nothing: the settings are not open yet.
 fn before_the_command_line() {
     let application = registered();
     application.activate();
     application.activate_action("new-window", None);
+    application.activate_action("search", Some(&"notes".to_variant()));
     settled();
     assert_eq!(windows(&application), [] as [Window; 0]);
 }

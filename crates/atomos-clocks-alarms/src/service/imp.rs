@@ -6,6 +6,7 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use atomos_journal::Priority;
+use atomos_shell_interface::serving::Served;
 use gio::subclass::prelude::*;
 
 use super::Setup;
@@ -24,6 +25,8 @@ pub struct Service {
     pub(super) connection: RefCell<Option<gio::DBusConnection>>,
     /// The interface's registration on that connection.
     pub(super) registration: RefCell<Option<gio::RegistrationId>>,
+    /// The live items, served on that connection (decision 0262).
+    pub(super) live: RefCell<Option<Served>>,
     /// The hold on the application while anything is pending or rings.
     pub(super) held: RefCell<Option<gio::ApplicationHoldGuard>>,
     /// Whether it failed to start.
@@ -55,6 +58,7 @@ impl ApplicationImpl for Service {
         // The interface is withdrawn here rather than in `dbus_unregister`,
         // which GApplication also calls as it is finalised, when it can no
         // longer be reached as an object.
+        self.live.take();
         if let Some(connection) = self.connection.take()
             && let Some(registration) = self.registration.take()
         {
@@ -74,6 +78,6 @@ impl ApplicationImpl for Service {
         object_path: &str,
     ) -> Result<(), glib::Error> {
         self.parent_dbus_register(connection, object_path)?;
-        self.obj().served(connection)
+        self.obj().served(connection, object_path)
     }
 }

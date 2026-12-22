@@ -28,6 +28,10 @@ atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39), and the
 # journal's priorities.
 atomos-journal = { workspace = true }
+# The shell's live items, served on the service's connection, and what an
+# item is (decision 0262).
+atomos-shell-interface = { workspace = true }
+atomos-shell-model = { workspace = true }
 # The kernel's clocks: the wall clock's timer that a setting of the time
 # cancels, the boot clock's, and the socket the wake is asked over.
 atomos-syscall = { workspace = true }

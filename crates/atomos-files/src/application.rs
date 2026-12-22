@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The application: what Files is, its command line, its actions beyond the
-//! kit's, and its windows (GNOME Files 52.alpha's
-//! `src/nautilus-application.c`).
+//! kit's -- a new window, and a window searching the home folder, which the
+//! shell's search opens --, its search provider and its windows (GNOME
+//! Files 52.alpha's `src/nautilus-application.c`).
 //!
 //! One process serves every window, as upstream's: a second start hands
 //! its folders to the first over the session bus. A folder named on the
@@ -25,6 +26,7 @@ use atomos_journal::Priority;
 use crate::history::History;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
+use crate::search_provider;
 use crate::settings::SCHEMA;
 use crate::window::Window;
 
@@ -156,6 +158,8 @@ pub fn application(machine: &Machine) -> adw::Application {
             launch,
             #[strong]
             history,
+            #[strong]
+            machine,
             move |application: &adw::Application, _, _| {
                 let launch = launch.borrow();
                 let Some(settings) = launch.settings.as_ref() else {
@@ -172,7 +176,46 @@ pub fn application(machine: &Machine) -> adw::Application {
             }
         ))
         .build();
-    application.add_action_entries([new_window]);
+    let search = gio::ActionEntry::builder(search_provider::SEARCH)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate(glib::clone!(
+            #[strong]
+            launch,
+            #[strong]
+            history,
+            #[strong]
+            machine,
+            move |application: &adw::Application, _, parameter| {
+                let launch = launch.borrow();
+                let (Some(settings), Some(text)) = (
+                    launch.settings.as_ref(),
+                    parameter.and_then(glib::Variant::str),
+                ) else {
+                    return;
+                };
+                let window = Window::new(
+                    application,
+                    settings,
+                    &history,
+                    &machine,
+                    Location::Folder(glib::home_dir()),
+                );
+                window.browser().set_query(text);
+                window.present();
+            }
+        ))
+        .build();
+    application.add_action_entries([new_window, search]);
+    // The shell's search, served from the start, so that a search asked
+    // of Files while it runs is answered (decision 0262); starting Files
+    // by the bus to ask waits for its bus file (M22.134).
+    application.connect_startup(|application| {
+        let _ = search_provider::registered(
+            application.dbus_connection().as_ref(),
+            application,
+            &glib::home_dir(),
+        );
+    });
     application.connect_shutdown(|_| gio::Settings::sync());
     application
 }

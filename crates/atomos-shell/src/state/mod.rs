@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The shell's `ViewModel` (the rulebook, R4.2): what the compositor told,
-//! the apps installed, their launcher entries and the search, as properties
+//! the apps installed, their launcher entries, the search and what the
+//! providers give ([`crate::provided`]), as properties
 //! and list models the three components' templates bind to; and the
 //! commands they give, as requests to the compositor or launches.
 //!
@@ -173,7 +174,6 @@ impl State {
         } else {
             Vec::new()
         };
-        let none = searching && found.is_empty();
         imp.results.remove_all();
         imp.results.extend_from_slice(&found);
         if imp.searching.replace(searching) != searching {
@@ -181,6 +181,17 @@ impl State {
             imp.windows_shown.set(!searching);
             self.notify_windows_shown();
         }
+        imp.provided.search(text);
+        self.found_again();
+    }
+
+    /// Whether the search found nothing, decided again: a text searched,
+    /// and neither an app nor a provider's section found for it.
+    fn found_again(&self) {
+        let imp = self.imp();
+        let none = imp.searching.get()
+            && imp.results.n_items() == 0
+            && imp.provided.sections().n_items() == 0;
         if imp.no_results.replace(none) != none {
             self.notify_no_results();
         }

@@ -48,6 +48,40 @@ first. Hold Alt and press Tab again to move along, Shift+Tab to move back;
 let go of Alt to switch. An app with several windows brings the one you
 used last.
 
+## What the apps add
+
+Apps can add to the shell, each in one place made for it:
+
+- **Live items** in the top bar, right of the clock: a timer of the Clocks
+  that runs, a stopwatch, an alarm that rings, and the next alarm with the
+  time it rings at. Each shows its icon and its time, which the shell
+  counts itself; a click opens its buttons -- pause,
+  resume, reset, stop, snooze -- which the app carries out, so that a timer
+  paused in the top bar is paused in the Clocks too.
+- **Entries in the date menu**, under the month: the Clocks' world clocks,
+  each its city and its time, and the weather of the place Weather shows.
+  The menu shows what it was told last at once, and asks the apps again
+  as it opens.
+- **Search results** in the overview, under the apps: the Files' files
+  whose names match, and the Weather's places, each app's results under
+  its name and icon. Click a result to open it in its app; click the
+  app's name to open the app's own search with what you typed. An app
+  that does not answer within a second is left out of that search.
+
+Only the apps installed with the system can add to the shell: an app
+installed in your home cannot place anything in the top bar or among the
+results. The shell asks no app that is not running for its live items --
+an app with something running stays running -- and nothing is asked over
+and over: an app says when its items change.
+
+```text
+  the Clocks, Weather, Files ...           the shell
+  (each declares what it adds        --->  top bar: live items
+   in its desktop entry)              <--- date menu: asks as it opens
+                                      <--- overview: asks as you type
+  a button pressed in the shell       ---> the app carries it out
+```
+
 ## Notifications
 
 Apps send notifications to a daemon of their own, `atomos-notifications`,

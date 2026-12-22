@@ -16,6 +16,9 @@ msgstr "Өткен ай"
 msgid "Next month"
 msgstr "Келесі ай"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Шолу"
 
@@ -27,6 +30,9 @@ msgstr "Терезелер"
 
 msgid "Search"
 msgstr "Іздеу"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Нәтижелер жоқ"
@@ -41,6 +47,9 @@ msgstr "Үстідегі панель"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Көрініс"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

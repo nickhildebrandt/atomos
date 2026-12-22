@@ -70,7 +70,10 @@ impl StopwatchFace {
         self.store().connect_items_changed(glib::clone!(
             #[weak(rename_to = face)]
             self,
-            move |_, _, _, _| face.listed()
+            move |_, _, _, _| {
+                face.listed();
+                face.emit_by_name::<()>("stopwatches-changed", &[]);
+            }
         ));
         self.listed();
     }
@@ -327,10 +330,25 @@ impl StopwatchFace {
             .collect()
     }
 
-    /// A stopwatch changed: they are written once the changes settle.
+    /// A stopwatch changed: they are written once the changes settle, and
+    /// said at once.
     fn changed(&self) {
         self.imp().dirty.set(true);
         self.schedule();
+        self.emit_by_name::<()>("stopwatches-changed", &[]);
+    }
+
+    /// Calls `then` whenever a stopwatch is added, taken away or changed:
+    /// what the shell is told of them (decision 0262).
+    pub fn connect_stopwatches_changed<F: Fn(&Self) + 'static>(
+        &self,
+        then: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "stopwatches-changed",
+            false,
+            glib::closure_local!(move |face: &Self| then(face)),
+        )
     }
 
     /// Writes the stopwatches once the changes settle, where they are kept

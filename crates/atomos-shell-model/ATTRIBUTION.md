@@ -25,6 +25,11 @@ Ported, by module:
   `js/ui/workspaceThumbnail.js`'s threshold for showing the strip.
 - `text`: the messages of the above, with their upstream contexts and
   translator notes.
+- `provided`: `js/ui/search.js` -- a provider's terms narrowing the last
+  (`_isSubSearch`), five results a provider's section
+  (`MAX_LIST_SEARCH_RESULTS_ROWS`) -- and `js/ui/remoteSearch.js`'s
+  reading of `GetResultMetas`; the live items and the date menu's entries,
+  read within their bounds, are atomos's own (decision 0262).
 - `desktop`: the client's half of the compositor's private protocol
   (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`), atomos's own.
 

@@ -128,8 +128,8 @@ are kept as `app.show-place` (`s`, a result identifier) and
 - `atomos-weather`: window tests on the harness (every view and dialog
   built, keys pressed, reference pictures in English, German, dark, high
   contrast, large text and at 360x294; accessibility trees; conformance),
-  the search provider over the private bus, the translations, the
-  command line.
+  the search provider and the date menu's entry over the private bus, the
+  translations, the command line.
 - Fuzz: `read_forecasts_answer`, `read_forecasts_call`,
   `read_forecasts_kept`, `read_forecasts_state`, `read_weather_forecast`,
   `read_places_table`.
@@ -151,11 +151,19 @@ details, the source line).
   Every value is MET's forecast now.
 - **The background service** of the search provider: the app itself serves
   the provider, D-Bus-activated; the separate process fetched every kept
-  place at each search session.
+  place at each search session. The provider is served at the
+  application's own path, `/de/ts13/atomos/Weather`, and declared by the
+  desktop entry's `Implements=` (decision 0262), not by upstream's
+  `.search-provider.ini`.
 - **The temperature-unit menu** (D1): units are the system's (R23.10).
-- **`org.gnome.Shell.WeatherIntegration`**: atomos's shell reads the
-  forecast service and the app's places once it exists; upstream forced
-  `AutomaticLocation` to true (gw#384, gw#425). Deferred to the shell rows.
+- **`org.gnome.Shell.WeatherIntegration`**: upstream's shell ran
+  libgweather itself, told the app's places by it, and forced
+  `AutomaticLocation` to true (gw#384, gw#425). Replaced by the app's own
+  date-menu entry (`de.ts13.atomos.Shell.DateMenu1`, decision 0262,
+  `src/date_menu.rs`): the place the app shows -- its `shown` setting,
+  else the current location while the window knows it, else the first
+  place kept -- described by the forecast held (`Held`, never a request),
+  a click showing it; the shell reads no setting of the Weather's.
 - **OpenWeatherMap** (upstream's unused fallback, without a key).
 
 ## 9. Improvement list

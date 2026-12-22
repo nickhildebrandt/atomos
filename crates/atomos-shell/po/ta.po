@@ -16,6 +16,9 @@ msgstr "முந்தைய மாதம்"
 msgid "Next month"
 msgstr "அடுத்த மாதம்"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "மேலோட்டம்"
 
@@ -27,6 +30,9 @@ msgstr "சாளரங்கள்"
 
 msgid "Search"
 msgstr "தேடு"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "மேல் பட்டை"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "செயல்பாடுகள்"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

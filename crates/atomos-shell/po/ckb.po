@@ -16,6 +16,9 @@ msgstr "مانگی پێشوو"
 msgid "Next month"
 msgstr "مانگی داهاتوو"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "پوختە"
 
@@ -27,6 +30,9 @@ msgstr "پەنجەرەکان"
 
 msgid "Search"
 msgstr "گەڕان"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "توڵی سەرەوە"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "چالاکییەکان"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

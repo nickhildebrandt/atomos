@@ -36,6 +36,16 @@ pub fn failed(priority: Priority, what: &str, error: &dyn std::error::Error) {
     say(priority, &failure(what, error));
 }
 
+/// Says the error of `result` to the journal at `priority`, after `what`
+/// failed ([`failed`]); a success says nothing. For a call whose failure the
+/// app only reports -- a signal to the shell not sent on a connection gone
+/// -- and that no test can make fail on a working machine.
+pub fn failed_if<T, E: std::error::Error>(result: Result<T, E>, priority: Priority, what: &str) {
+    if let Err(error) = result {
+        failed(priority, what, &error);
+    }
+}
+
 /// What [`failed`] says: `what`, and the error with every cause under it.
 fn failure(what: &str, error: &dyn std::error::Error) -> String {
     format!("{what}: {}", atomos_error::said(error))
@@ -45,7 +55,7 @@ fn failure(what: &str, error: &dyn std::error::Error) -> String {
 mod tests {
     use atomos_journal::Priority;
 
-    use super::{failed, failure, lines, say, written};
+    use super::{failed, failed_if, failure, lines, say, written};
 
     #[test]
     fn each_line_of_a_text_is_a_journal_line_of_its_priority() {
@@ -80,5 +90,15 @@ mod tests {
         // standard error, which the runner keeps.
         say(Priority::Info, "started");
         failed(Priority::Warning, "the app could not start", &error);
+        failed_if(
+            Ok::<bool, Unopened>(true),
+            Priority::Warning,
+            "nothing failed",
+        );
+        failed_if(
+            Err::<bool, Unopened>(error),
+            Priority::Warning,
+            "the change could not be said",
+        );
     }
 }

@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use atomos_clocks_alarms::bell::{Bell, Sink};
 use atomos_clocks_alarms::clocks::Clocks;
 use atomos_clocks_alarms::engine::{self, Engine, Outside};
+use atomos_clocks_alarms::live;
 use atomos_clocks_alarms::service::{Service, Setup};
 use atomos_clocks_alarms::store;
 use atomos_clocks_alarms::wake::{self, Waker};
@@ -33,6 +34,8 @@ use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
+use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
 use gio::prelude::*;
 
@@ -150,6 +153,10 @@ fn service_tests() -> Vec<Test> {
         Test::new(
             "an_alarm_whose_sound_is_silence_never_takes_the_bell",
             an_alarm_whose_sound_is_silence_never_takes_the_bell,
+        ),
+        Test::new(
+            "the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items",
+            the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items,
         ),
         Test::new(
             "the_service_answers_its_interface_and_notifies_on_the_bus",
@@ -467,6 +474,11 @@ fn a_timer_ends_once_rings_once_and_lets_the_service_go() {
     );
     engine.clocks().pass(30 * SECOND);
     carried(&engine, Call::PauseTimer(TIMER.to_owned()));
+    assert_eq!(
+        recorded.taken(),
+        vec![Happened::Changed(0, 1)],
+        "paused, still held: its live item stands in the top bar"
+    );
     engine.clocks().pass(10 * MINUTE);
     assert!(!engine.is_ringing(), "a paused timer does not end");
     carried(&engine, Call::StartTimer(TIMER.to_owned()));
@@ -1377,6 +1389,125 @@ fn asked(
     );
     until(method, Timeout::Answer, || answer.borrow().is_some());
     answer.take().unwrap_or_else(|| panic!("{method} answered"))
+}
+
+/// The live items the service at `name` serves at its object path `path`,
+/// asked over `connection` as the shell asks them.
+fn live_items(connection: &gio::DBusConnection, name: &str, path: &str) -> Vec<Item> {
+    let answer = Rc::new(RefCell::new(None));
+    let kept = answer.clone();
+    connection.call(
+        Some(name),
+        path,
+        LIVE_ITEMS,
+        GET_ITEMS,
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        i32::try_from(Timeout::Answer.duration().as_millis()).unwrap_or(i32::MAX),
+        gio::Cancellable::NONE,
+        move |result| {
+            kept.replace(Some(result));
+        },
+    );
+    until(GET_ITEMS, Timeout::Answer, || answer.borrow().is_some());
+    let answered = answer
+        .take()
+        .unwrap_or_else(|| panic!("answered"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_shell_interface::items::read(&answered.child_value(0))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items() {
+    let connection = bus();
+    let name = "de.ts13.atomos.Clocks.Alarms.Live";
+    let path = "/de/ts13/atomos/Clocks/Alarms/Live";
+    let service = Service::new(
+        name,
+        Setup {
+            clocks: fixed(),
+            sink: Sink::Silent,
+            wake: None,
+            file: None,
+        },
+    );
+    service
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let said_items = Rc::new(RefCell::new(0_usize));
+    let kept = said_items.clone();
+    let subscription = connection.subscribe_to_signal(
+        Some(name),
+        Some(LIVE_ITEMS),
+        Some(ITEMS_CHANGED),
+        Some(path),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| *kept.borrow_mut() += 1,
+    );
+    assert!(
+        live_items(&connection, name, path).is_empty(),
+        "nothing runs"
+    );
+    let engine = service.engine().unwrap_or_else(|| panic!("started"));
+    // A timer started: its item counts down to its end on the boot clock.
+    carried(&engine, Call::SetTimer(timer_record(90)));
+    carried(&engine, Call::StartTimer(TIMER.to_owned()));
+    until(ITEMS_CHANGED, Timeout::Answer, || *said_items.borrow() > 0);
+    let started = live_items(&connection, name, path);
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert_eq!(started[0].title, "Tea");
+    let end = i64::try_from((SINCE_BOOT + 90 * SECOND).as_nanos()).unwrap_or(i64::MAX);
+    assert_eq!(started[0].time, Some(Time::CountsDownTo(end)));
+    // Its Pause, as the shell runs it: the service's own action.
+    let pause = &started[0].buttons[0].action;
+    assert_eq!(pause.name, live::PAUSE_ACTION);
+    service.activate_action(
+        &pause.name,
+        pause.target.as_ref().map(ToVariant::to_variant).as_ref(),
+    );
+    assert_eq!(engine.schedule().timers()[0].state(), timer::State::Paused);
+    let paused = live_items(&connection, name, path);
+    assert_eq!(paused[0].time, Some(Time::StandsAt(90_000_000_000)));
+    assert_eq!(paused[0].buttons[0].action.name, live::START_ACTION);
+    service.activate_action(live::START_ACTION, Some(&TIMER.to_variant()));
+    assert_eq!(engine.schedule().timers()[0].state(), timer::State::Running);
+    service.activate_action(live::RESET_ACTION, Some(&TIMER.to_variant()));
+    assert_eq!(engine.schedule().timers()[0].state(), timer::State::Stopped);
+    assert!(
+        live_items(&connection, name, path).is_empty(),
+        "a reset timer"
+    );
+    // An action on no timer changes nothing, and is said to the journal.
+    service.activate_action(live::PAUSE_ACTION, Some(&ALARM.to_variant()));
+    assert_eq!(engine.schedule().timers()[0].state(), timer::State::Stopped);
+    // An alarm that rings: urgent, with Stop and Snooze.
+    carried(&engine, Call::SetAlarm(alarm_record("bird")));
+    engine.clocks().pass(MINUTE);
+    let ringing = live_items(&connection, name, path);
+    assert_eq!(ringing.len(), 1, "{ringing:?}");
+    assert!(ringing[0].urgent);
+    assert_eq!(ringing[0].buttons[0].action.name, engine::STOP_ACTION);
+    carried(&engine, Call::StopAlarm(ALARM.to_owned()));
+    // Stopped, the daily alarm is the next one: the moment it rings again,
+    // a time of day, with no buttons.
+    let next = live_items(&connection, name, path);
+    let ring = engine.schedule().alarms()[0]
+        .ring_time()
+        .unwrap_or_else(|| panic!("on"));
+    assert_eq!(next.len(), 1, "{next:?}");
+    assert_eq!(next[0].id, format!("next-alarm-{ALARM}"));
+    assert_eq!(next[0].time, Some(Time::At(ring.as_second())));
+    assert!(!next[0].urgent);
+    assert_eq!(next[0].buttons, []);
+    assert!(*said_items.borrow() >= 4, "each change said");
+    drop(subscription);
+    // Shut down as the program's run ends it, so that the interface's path
+    // is free for the test after it; not finalised while it is registered,
+    // as the program does not finalise it either (`src/main.rs`).
+    service.emit_by_name::<()>("shutdown", &[]);
+    std::mem::forget(service);
 }
 
 fn the_service_answers_its_interface_and_notifies_on_the_bus() {

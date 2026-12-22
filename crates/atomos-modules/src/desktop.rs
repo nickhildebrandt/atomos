@@ -580,7 +580,10 @@ pub fn clocks_bus_file() -> String {
 }
 
 /// The alarm service's desktop entry: hidden from every list, there so
-/// that its notifications carry the Clocks' name and icon.
+/// that its notifications carry the Clocks' name and icon, and so that the
+/// shell knows it for the provider of the timers' and the alarms' live
+/// items it is (`Implements=`, decision 0262; the interface's name written
+/// again here, as §11 has the Apache side write the GPL side's names).
 #[must_use]
 pub fn alarms_entry() -> String {
     format!(
@@ -590,7 +593,8 @@ pub fn alarms_entry() -> String {
          Icon={CLOCKS}\n\
          Exec={ALARMS}\n\
          NoDisplay=true\n\
-         X-GNOME-UsesNotifications=true\n"
+         X-GNOME-UsesNotifications=true\n\
+         Implements=de.ts13.atomos.Shell.LiveItems1;\n"
     )
 }
 
@@ -659,7 +663,8 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         (
             ALARMS_ENTRY,
             alarms_entry(),
-            "the name and icon of the alarm service's notifications (desktop)",
+            "the name and icon of the alarm service's notifications, and its live items in the \
+             shell (desktop)",
         ),
     ] {
         systemfile::install(

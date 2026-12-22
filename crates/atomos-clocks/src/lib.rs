@@ -37,6 +37,7 @@ pub mod location_row;
 pub mod messages;
 pub mod panel;
 pub mod places;
+pub mod provider;
 pub mod resources;
 pub mod ringing_panel;
 pub mod settings;

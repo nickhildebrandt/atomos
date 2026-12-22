@@ -1,0 +1,35 @@
+[package]
+name = "atomos-shell-interface"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the atomos Desktop's shell and its providers share: the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, and a provider's list served on its connection"
+
+# A list served and asked over the harness's private bus, on the main
+# context's one thread (decision 0104).
+[[test]]
+name = "serving"
+harness = false
+
+[dependencies]
+# The items' meaning and bounds (decision 0262).
+atomos-shell-model = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+
+[dev-dependencies]
+# The private bus a test serves a list on (§7: no test reaches the
+# machine's buses).
+atomos-desktop-testkit = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# How long a test waits for the main loop (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Any item the engine reads, written and read back.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

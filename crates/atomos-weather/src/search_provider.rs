@@ -44,9 +44,12 @@ use crate::window::Location;
 /// The interface.
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 
-/// The provider's object, as `data/de.ts13.atomos.Weather.search-provider.ini`
-/// names it.
-pub const OBJECT: &str = "/de/ts13/atomos/Weather/SearchProvider";
+/// The provider's object: the application's own path, where its
+/// `org.freedesktop.Application` is, as the Desktop Entry Specification
+/// asks of an interface the desktop entry declares by `Implements=`
+/// (decision 0262). The date menu's entry is served there too
+/// ([`crate::date_menu`]).
+pub const OBJECT: &str = "/de/ts13/atomos/Weather";
 
 /// The interface's introspection, GNOME Shell's
 /// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`.
@@ -420,17 +423,7 @@ impl Wanted {
 /// forecast the service holds for it as its description and picture,
 /// waited for `Held`'s deadline at most together.
 async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, glib::Variant>> {
-    let service: Service = sources.forecasts.clone();
-    let positions: Vec<_> = wanted.iter().map(|wanted| wanted.at).collect();
-    let deadline = Instant::now() + Method::Held.deadline();
-    let held: Vec<Option<Forecast>> = gio::spawn_blocking(move || {
-        positions
-            .into_iter()
-            .map(|at| service.ask(Method::Held, at?, deadline).ok())
-            .collect()
-    })
-    .await
-    .unwrap_or_default();
+    let held = held(sources, wanted.iter().map(|wanted| wanted.at).collect()).await;
     let now = sources.clock.now();
     let units = locale::units();
     wanted
@@ -457,4 +450,22 @@ async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, gl
             meta
         })
         .collect()
+}
+
+/// The forecast the service holds for each of `positions`, in its order --
+/// none for a position that is none or whose forecast is not held --
+/// asked with `Held` alone, never `Forecast`, and waited for `Held`'s
+/// deadline at most, together: what a search's descriptions and the date
+/// menu's entry say.
+pub async fn held(sources: &Sources, positions: Vec<Option<Coordinates>>) -> Vec<Option<Forecast>> {
+    let service: Service = sources.forecasts.clone();
+    let deadline = Instant::now() + Method::Held.deadline();
+    gio::spawn_blocking(move || {
+        positions
+            .into_iter()
+            .map(|at| service.ask(Method::Held, at?, deadline).ok())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }

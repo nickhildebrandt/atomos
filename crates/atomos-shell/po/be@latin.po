@@ -16,6 +16,9 @@ msgstr "Papiaredni miesiac"
 msgid "Next month"
 msgstr "Nastupny miesiac"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Ahlad"
 
@@ -27,6 +30,9 @@ msgstr "Vokny"
 
 msgid "Search"
 msgstr "Pošuk"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Ničoha nie znojdziena"
@@ -41,6 +47,9 @@ msgstr "Vierchniaja panel"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Dziejnasć"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

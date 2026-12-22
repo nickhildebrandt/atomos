@@ -11,6 +11,9 @@ Icon=de.ts13.atomos.Weather
 Terminal=false
 Type=Application
 DBusActivatable=true
+# The shell's search and its date menu, served at the application's path
+# (decision 0262).
+Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.Shell.DateMenu1;
 StartupNotify=true
 Categories=GTK;Utility;
 X-Purism-FormFactor=Workstation;Mobile;

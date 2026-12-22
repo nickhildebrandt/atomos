@@ -1,0 +1,26 @@
+Window AtomosShellPanel [named]
+  Generic GtkCenterBox
+    ToggleButton GtkToggleButton [named]
+      Presentation AtomosShellWorkspaceDots
+    Button GtkMenuButton
+      ToggleButton GtkToggleButton
+        Generic GtkBox
+          Group GtkGizmo
+            Label GtkLabel "Mar 5\u{2002}09\u{2236}41" [named]
+    Generic GtkBox
+      Grid GtkFlowBox [named]
+        GridCell GtkFlowBoxChild
+          Button GtkMenuButton [named]
+            ToggleButton GtkToggleButton
+              Generic GtkBox
+                Group GtkGizmo
+                  Generic GtkBox
+                    Img GtkImage
+                    Label GtkLabel "1:30" [named]
+        GridCell GtkFlowBoxChild
+          Button GtkMenuButton [named]
+            ToggleButton GtkToggleButton
+              Generic GtkBox
+                Group GtkGizmo
+                  Generic GtkBox
+                    Label GtkLabel "Wake up" [named]

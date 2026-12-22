@@ -6,13 +6,14 @@ use std::cell::{Cell, RefCell};
 
 use atomos_shell_model::desktop::Desktop;
 use atomos_shell_model::launcher::Launchers;
-use glib::prelude::*;
+use gio::prelude::*;
 use glib::subclass::prelude::*;
 
 use super::{Installed, Sink};
 use crate::app_item::AppItem;
 use crate::caption_item::CaptionItem;
 use crate::launcher_entry::Listening;
+use crate::provided::Provided;
 use crate::workspace_item::WorkspaceItem;
 
 /// The state's subclass.
@@ -58,6 +59,9 @@ pub struct State {
     /// The workspaces.
     #[property(get)]
     pub(super) workspaces: gio::ListStore,
+    /// What the providers give the shell (decision 0262).
+    #[property(get)]
+    pub(super) provided: Provided,
     /// The desktop as the compositor last told it.
     pub(super) desktop: RefCell<Desktop>,
     /// The apps installed, with their icons.
@@ -90,6 +94,7 @@ impl Default for State {
             captions: gio::ListStore::new::<CaptionItem>(),
             results: gio::ListStore::new::<AppItem>(),
             workspaces: gio::ListStore::new::<WorkspaceItem>(),
+            provided: Provided::new(),
             desktop: RefCell::default(),
             installed: RefCell::default(),
             favourites: RefCell::default(),
@@ -118,4 +123,15 @@ impl ObjectSubclass for State {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for State {}
+impl ObjectImpl for State {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // The providers' sections come as they answer: whether the search
+        // found nothing is decided again with each.
+        self.provided.sections().connect_items_changed(glib::clone!(
+            #[weak(rename_to = state)]
+            self.obj(),
+            move |_, _, _, _| state.found_again()
+        ));
+    }
+}

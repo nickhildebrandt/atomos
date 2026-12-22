@@ -1,0 +1,895 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What apps provide the shell (decision 0262), as a person meets it: the
+//! providers the fixture's desktop entries declare by `Implements=` -- the
+//! Clocks live items, date-menu entries and a search, the Files a search --
+//! each played by a fake of the testkit's that owns the app's name on the
+//! test's bus and serves the interfaces there, recording the actions the
+//! shell runs. The test's bus starts no app: a provider that is not
+//! played answers nothing, as a hung or missing one does.
+
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::harness::Test;
+use atomos_shell::application;
+use atomos_shell::connection::Request;
+use atomos_shell::date_menu::{self, DateMenu, OPEN_ENTRY};
+use atomos_shell::overview::{LAUNCH_SEARCH, OPEN_RESULT, Overview};
+use atomos_shell::panel::{self, RUN_LIVE_ACTION};
+use atomos_shell::provided::Provided;
+use atomos_shell::provided_item::ProvidedItem;
+use atomos_shell::providers::{self, Declared};
+use atomos_shell::role::Role;
+use atomos_shell::search_section::SearchSection;
+use atomos_shell::state::State;
+use atomos_shell::wall_clock;
+use atomos_shell_interface::interface::Interface;
+use atomos_shell_interface::serving::Served;
+use atomos_shell_model::clock::Format;
+use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, Time};
+
+use crate::launching::bus;
+use crate::panel::{opened, panel};
+use crate::{descendants, looks, registered, said, settled, state, test, texts, until};
+
+pub(crate) fn providers_tests() -> Vec<Test> {
+    vec![
+        test(
+            "providers::the_providers_are_the_image_s_entries_that_declare_a_kind",
+            the_providers_are_the_image_s_entries_that_declare_a_kind,
+        ),
+        test(
+            "providers::a_running_provider_s_live_items_show_in_the_top_bar",
+            a_running_provider_s_live_items_show_in_the_top_bar,
+        ),
+        test(
+            "providers::the_date_menu_asks_its_providers_as_it_opens",
+            the_date_menu_asks_its_providers_as_it_opens,
+        ),
+        test(
+            "providers::the_overview_shows_each_provider_s_results_under_the_apps",
+            the_overview_shows_each_provider_s_results_under_the_apps,
+        ),
+        test(
+            "providers::a_section_answering_last_takes_its_provider_s_place",
+            a_section_answering_last_takes_its_provider_s_place,
+        ),
+        test(
+            "providers::a_late_or_unreadable_answer_is_passed_over",
+            a_late_or_unreadable_answer_is_passed_over,
+        ),
+        test(
+            "providers::without_a_bus_or_a_provider_nothing_is_asked",
+            without_a_bus_or_a_provider_nothing_is_asked,
+        ),
+        test(
+            "providers::each_component_reaches_the_providers_its_own_way",
+            each_component_reaches_the_providers_its_own_way,
+        ),
+    ]
+}
+
+/// The Clocks' name on the bus, and their path.
+const CLOCKS: &str = "test.atomos.Clocks";
+
+/// The Clocks' object path.
+const CLOCKS_PATH: &str = "/test/atomos/Clocks";
+
+/// The Files' name on the bus.
+const FILES: &str = "test.atomos.Files";
+
+/// The Files' object path.
+const FILES_PATH: &str = "/test/atomos/Files";
+
+/// A second, in nanoseconds.
+const SECOND: i64 = 1_000_000_000;
+
+/// The boot clock the tests stand at: 1,000 seconds since boot.
+fn boot() -> i64 {
+    1_000 * SECOND
+}
+
+/// A directory that holds none of the fixture's entries: the person's own.
+fn elsewhere() -> &'static Path {
+    Path::new("/nonexistent/atomos-person")
+}
+
+/// The providers the fixture declares.
+fn declared() -> Vec<Declared> {
+    providers::declared(elsewhere())
+}
+
+/// The fake app named `name`, serving on the test's bus.
+fn played(name: &str) -> App {
+    App::served(name).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// `interface` served at `path` of `app`.
+fn serving(app: &App, path: &str, interface: Interface, items: Vec<Item>) -> Served {
+    let served = Served::on(app.connection(), path, interface)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    served
+        .set(items)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    served
+}
+
+/// A button of `label` running `name` with `target`.
+fn button(label: &str, name: &str, target: &str) -> Button {
+    Button {
+        label: label.to_owned(),
+        action: Action {
+            name: name.to_owned(),
+            target: Some(target.to_owned()),
+        },
+    }
+}
+
+/// A running timer of 90 seconds left, with its two buttons.
+fn timer() -> Item {
+    Item {
+        id: "t1".to_owned(),
+        title: "Eggs".to_owned(),
+        icon: Some("alarm-symbolic".to_owned()),
+        time: Some(Time::CountsDownTo(boot() + 90 * SECOND)),
+        buttons: vec![
+            button("Pause", "pause-timer", "t1"),
+            button("Reset", "reset-timer", "t1"),
+        ],
+        ..Item::default()
+    }
+}
+
+/// A ringing alarm, with neither a time nor an icon.
+fn ringing() -> Item {
+    Item {
+        id: "a1".to_owned(),
+        title: "Wake up".to_owned(),
+        urgent: true,
+        buttons: vec![button("Stop", "stop-alarm", "a1")],
+        ..Item::default()
+    }
+}
+
+/// The world clock of Berlin and the weather of Oslo.
+fn entries() -> Vec<Item> {
+    vec![
+        Item {
+            id: "berlin".to_owned(),
+            title: "Berlin".to_owned(),
+            subtitle: Some("Germany".to_owned()),
+            time: Some(Time::Zone("Europe/Berlin".to_owned())),
+            ..Item::default()
+        },
+        Item {
+            id: "place:oslo".to_owned(),
+            title: "Oslo".to_owned(),
+            subtitle: Some("Clear sky, 14 \u{b0}C".to_owned()),
+            icon: Some("weather-clear-symbolic".to_owned()),
+            action: Some(Action {
+                name: "show-place".to_owned(),
+                target: Some("place:oslo".to_owned()),
+            }),
+            ..Item::default()
+        },
+        Item {
+            id: "nowhere".to_owned(),
+            title: "Nowhere".to_owned(),
+            time: Some(Time::Zone("Nowhere/Atlantis".to_owned())),
+            ..Item::default()
+        },
+    ]
+}
+
+/// The texts of a list's items.
+fn item_texts(list: &gio::ListStore) -> Vec<(String, String)> {
+    list.iter::<ProvidedItem>()
+        .flatten()
+        .map(|item| (item.title(), item.text()))
+        .collect()
+}
+
+fn the_providers_are_the_image_s_entries_that_declare_a_kind() {
+    let found: Vec<(String, String, Vec<Kind>)> = declared()
+        .into_iter()
+        .map(|provider| {
+            (
+                provider.bus_name.clone(),
+                provider.path.clone(),
+                provider.kinds.iter().copied().collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                CLOCKS.to_owned(),
+                CLOCKS_PATH.to_owned(),
+                vec![Kind::Search, Kind::LiveItems, Kind::DateMenu]
+            ),
+            (FILES.to_owned(), FILES_PATH.to_owned(), vec![Kind::Search]),
+        ]
+    );
+    let clocks = declared().remove(0);
+    assert!(clocks.provides(Kind::DateMenu) && !clocks.provides(Kind::Media));
+    assert_eq!(clocks.name, "Clocks");
+    // An entry in the person's own directory declares nothing: every
+    // fixture lies beneath the fixture's data.
+    assert_eq!(providers::declared(&crate::fixture("data")).len(), 0);
+    // An entry that declares no kind of the shell's is no provider.
+    let music = gio_unix::DesktopAppInfo::new("test.atomos.Music.desktop")
+        .unwrap_or_else(|| panic!("no Music"));
+    assert!(Declared::of(music.upcast_ref(), elsewhere()).is_none());
+}
+
+fn a_running_provider_s_live_items_show_in_the_top_bar() {
+    let (state, _) = state();
+    let provided = state.provided();
+    provided.set_boot_clock(boot);
+    let clocks = played(CLOCKS);
+    let live = serving(
+        &clocks,
+        CLOCKS_PATH,
+        Interface::LiveItems,
+        vec![timer(), ringing()],
+    );
+    // The Clocks run before the shell follows them: their items are asked
+    // as their name is found owned.
+    provided.follow(&bus(), declared());
+    let (panel, _, _) = panel(&state);
+    until("the live items shown", || {
+        provided.live_items().n_items() == 2
+    });
+    assert!(provided.has_live_items());
+    assert_eq!(
+        item_texts(&provided.live_items()),
+        [
+            ("Eggs".to_owned(), "1:30".to_owned()),
+            ("Wake up".to_owned(), String::new())
+        ]
+    );
+    looks(&panel, "panel-live");
+    // A change is said, and shown: the timer paused at 75 seconds.
+    let paused = Item {
+        time: Some(Time::StandsAt(75 * SECOND)),
+        buttons: vec![button("Start", "start-timer", "t1")],
+        ..timer()
+    };
+    live.set(vec![paused])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the paused timer shown", || {
+        item_texts(&provided.live_items()) == [("Eggs".to_owned(), "1:15".to_owned())]
+    });
+    // Its button runs the Clocks' own action, with the timer's identifier.
+    panel
+        .activate_action(RUN_LIVE_ACTION, Some(&(0_u32, 0_u32).to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the action run", || {
+        clocks.actions() == [("start-timer".to_owned(), Some("t1".to_owned()))]
+    });
+    // A position or a button no longer there runs nothing.
+    panel::run_live_action(&provided, 7, 0);
+    panel::run_live_action(&provided, 0, 7);
+    settled();
+    assert_eq!(clocks.actions().len(), 1);
+    // A refusal is said to the journal, and changes nothing shown.
+    clocks.refuse(true);
+    panel::run_live_action(&provided, 0, 0);
+    until("the refused action asked", || clocks.actions().len() == 2);
+    assert_eq!(provided.live_items().n_items(), 1);
+    // The Clocks leave the bus: their items go with them.
+    drop(live);
+    drop(clocks);
+    until("the live items gone", || {
+        provided.live_items().n_items() == 0
+    });
+    assert!(!provided.has_live_items());
+    // Anything but an item gets an empty child.
+    let widget = panel::live_item(&glib::Object::new::<glib::Object>(), 0);
+    assert!(
+        widget
+            .downcast_ref::<gtk::FlowBoxChild>()
+            .is_some_and(|child| child.child().is_none())
+    );
+}
+
+fn the_date_menu_asks_its_providers_as_it_opens() {
+    let (state, _) = state();
+    let provided = state.provided();
+    provided.set_boot_clock(boot);
+    let clocks = played(CLOCKS);
+    let menu_items = serving(&clocks, CLOCKS_PATH, Interface::DateMenu, Vec::new());
+    provided.follow(&bus(), declared());
+    let (panel, clock, _) = panel(&state);
+    settled();
+    assert_eq!(
+        provided.date_entries().n_items(),
+        0,
+        "nothing is asked before it opens"
+    );
+    menu_items
+        .set(entries())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let menu = opened(&panel);
+    until("the entries shown", || {
+        provided.date_entries().n_items() == 3
+    });
+    assert!(provided.has_date_entries());
+    // A clock's time is its zone's, in the top bar's format; a zone the
+    // system does not know shows none.
+    assert_eq!(
+        item_texts(&provided.date_entries()),
+        [
+            ("Berlin".to_owned(), "09\u{2236}41".to_owned()),
+            ("Oslo".to_owned(), String::new()),
+            ("Nowhere".to_owned(), String::new()),
+        ]
+    );
+    let window = crate::panel::menu_window(&menu);
+    looks(&window, "date-menu-entries");
+    clock.set_format(Format {
+        twelve_hours: true,
+        ..Format::default()
+    });
+    assert_eq!(item_texts(&provided.date_entries())[0].1, "9\u{2236}41 AM");
+    // The next alarm's moment is shown as the time of day it rings at, in
+    // the person's zone and format.
+    provided.set_items(
+        Kind::LiveItems,
+        CLOCKS,
+        vec![Item {
+            id: "next".to_owned(),
+            title: "Alarm".to_owned(),
+            time: Some(Time::At(clock.timestamp().as_second() + 19 * 60)),
+            ..Item::default()
+        }],
+    );
+    assert_eq!(
+        item_texts(&provided.live_items()),
+        [("Alarm".to_owned(), "10\u{2236}00 AM".to_owned())]
+    );
+    // The weather's row runs its own action; the clock's has none to run.
+    menu.activate_action(OPEN_ENTRY, Some(&1_u32.to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the place shown", || {
+        clocks.actions() == [("show-place".to_owned(), Some("place:oslo".to_owned()))]
+    });
+    date_menu::open_entry(&provided, 0);
+    date_menu::open_entry(&provided, 9);
+    settled();
+    assert_eq!(clocks.actions().len(), 1);
+    // The Clocks leave: what they said last is kept for the next opening.
+    drop(menu_items);
+    drop(clocks);
+    provided.refresh_date_menu();
+    settled();
+    assert_eq!(provided.date_entries().n_items(), 3);
+    // Told an empty list, the menu holds no entry.
+    provided.set_items(Kind::DateMenu, CLOCKS, Vec::new());
+    assert!(!provided.has_date_entries());
+    // Anything but an item gets an empty row.
+    let row = date_menu::entry(&glib::Object::new::<glib::Object>(), None);
+    assert!(
+        row.downcast_ref::<gtk::ListBoxRow>()
+            .is_some_and(|row| row.child().is_none())
+    );
+    window.close();
+}
+
+/// The fake search provider's introspection: GNOME Shell's
+/// `org.gnome.Shell.SearchProvider2`.
+const SEARCH_XML: &str = r#"<node>
+  <interface name="org.gnome.Shell.SearchProvider2">
+    <method name="GetInitialResultSet">
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="as" name="results" direction="out"/>
+    </method>
+    <method name="GetSubsearchResultSet">
+      <arg type="as" name="previous_results" direction="in"/>
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="as" name="results" direction="out"/>
+    </method>
+    <method name="GetResultMetas">
+      <arg type="as" name="identifiers" direction="in"/>
+      <arg type="aa{sv}" name="metas" direction="out"/>
+    </method>
+    <method name="ActivateResult">
+      <arg type="s" name="identifier" direction="in"/>
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="u" name="timestamp" direction="in"/>
+    </method>
+    <method name="LaunchSearch">
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="u" name="timestamp" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// The files the fake search provider finds: each name it holds that
+/// contains every term.
+const FOUND: [&str; 7] = [
+    "notes.txt",
+    "notebook.odt",
+    "north.png",
+    "nothing.md",
+    "nougat.txt",
+    "novel.odt",
+    "nowhere.txt",
+];
+
+/// Each call the fake search provider was made: its method and the first
+/// argument as text.
+type Calls = Rc<RefCell<Vec<(String, String)>>>;
+
+/// A search provider at `path` of `app`, answering from [`FOUND`]; the
+/// term `broken` it describes with a list of another type.
+fn searching(app: &App, path: &str) -> Calls {
+    let calls: Calls = Rc::default();
+    let node =
+        gio::DBusNodeInfo::for_xml(SEARCH_XML).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let interface = node
+        .lookup_interface("org.gnome.Shell.SearchProvider2")
+        .unwrap_or_else(|| panic!("no interface"));
+    let recorded = calls.clone();
+    let _registration = app
+        .connection()
+        .register_object(path, &interface)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            let first = parameters.child_value(0);
+            recorded
+                .borrow_mut()
+                .push((method.to_owned(), first.print(false).to_string()));
+            match method {
+                "GetInitialResultSet" | "GetSubsearchResultSet" => {
+                    let terms: Vec<String> = parameters
+                        .child_value(parameters.n_children() - 1)
+                        .get()
+                        .unwrap_or_default();
+                    let found: Vec<String> = FOUND
+                        .iter()
+                        .filter(|name| terms.iter().all(|term| name.contains(term.as_str())))
+                        .map(|name| format!("file:///home/ada/{name}"))
+                        .chain(
+                            terms
+                                .iter()
+                                .filter(|term| *term == "broken")
+                                .map(Clone::clone),
+                        )
+                        .collect();
+                    invocation.return_value(Some(&(found,).to_variant()));
+                }
+                "GetResultMetas" => {
+                    let identifiers: Vec<String> = first.get().unwrap_or_default();
+                    if identifiers.iter().any(|id| id == "broken") {
+                        let nameless = glib::VariantDict::new(None);
+                        nameless.insert("name", "broken");
+                        invocation.return_value(Some(&glib::Variant::tuple_from_iter([
+                            glib::Variant::array_from_iter_with_type(
+                                glib::VariantTy::VARDICT,
+                                [nameless.end()],
+                            ),
+                        ])));
+                        return;
+                    }
+                    let metas: Vec<glib::Variant> = identifiers
+                        .iter()
+                        .map(|id| {
+                            let meta = glib::VariantDict::new(None);
+                            meta.insert("id", id.as_str());
+                            meta.insert("name", id.rsplit('/').next().unwrap_or_default());
+                            meta.insert("description", "~");
+                            meta.insert("gicon", ". GThemedIcon text-x-generic");
+                            meta.end()
+                        })
+                        .collect();
+                    invocation.return_value(Some(&glib::Variant::tuple_from_iter([
+                        glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas),
+                    ])));
+                }
+                _ => invocation.return_value(None),
+            }
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    calls
+}
+
+/// The names of the results of `provided`'s sections.
+fn found(provided: &Provided) -> Vec<(String, Vec<String>)> {
+    provided
+        .sections()
+        .iter::<SearchSection>()
+        .flatten()
+        .map(|section| {
+            (
+                section.name(),
+                section
+                    .results()
+                    .iter::<ProvidedItem>()
+                    .flatten()
+                    .map(|result| result.title())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+fn the_overview_shows_each_provider_s_results_under_the_apps() {
+    let (state, asked) = state();
+    let provided = state.provided();
+    let files = played(FILES);
+    let calls = searching(&files, FILES_PATH);
+    // The Clocks declare a search, and are not there: they show nothing.
+    provided.reach_on(&bus(), declared());
+    let overview = Overview::new(&registered(), &state);
+    overview.set_default_size(1024, 640);
+    overview.present();
+    state.search("no");
+    until("the Files' section", || provided.sections().n_items() == 1);
+    assert_eq!(
+        found(&provided),
+        [(
+            "Files".to_owned(),
+            vec![
+                "notes.txt".to_owned(),
+                "notebook.odt".to_owned(),
+                "north.png".to_owned(),
+                "nothing.md".to_owned(),
+                "nougat.txt".to_owned(),
+            ]
+        )]
+    );
+    assert!(!state.no_results());
+    looks(&overview, "overview-providers");
+    // A narrower query asks within the last results.
+    state.search("not");
+    until("the narrower section", || {
+        found(&provided)
+            .first()
+            .is_some_and(|(_, names)| names.len() == 3)
+    });
+    let methods: Vec<String> = calls
+        .borrow()
+        .iter()
+        .map(|(method, _)| method.clone())
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "GetInitialResultSet",
+            "GetResultMetas",
+            "GetSubsearchResultSet",
+            "GetResultMetas"
+        ]
+    );
+    // A result is opened in its provider, and the overview left.
+    overview
+        .activate_action(OPEN_RESULT, Some(&(0_u32, 1_u32).to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the result opened", || {
+        calls
+            .borrow()
+            .last()
+            .is_some_and(|(method, _)| method == "ActivateResult")
+    });
+    assert_eq!(
+        calls.borrow().last().map(|(_, first)| first.clone()),
+        Some("'file:///home/ada/notebook.odt'".to_owned())
+    );
+    assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
+    // The provider's heading opens its own search of the terms.
+    overview
+        .activate_action(LAUNCH_SEARCH, Some(&0_u32.to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the search launched", || {
+        calls
+            .borrow()
+            .last()
+            .is_some_and(|(method, _)| method == "LaunchSearch")
+    });
+    assert_eq!(
+        calls.borrow().last().map(|(_, first)| first.clone()),
+        Some("['not']".to_owned())
+    );
+    // A section or a result no longer shown opens nothing.
+    let before = calls.borrow().len();
+    overview.open_result(4, None);
+    overview.open_result(0, Some(9));
+    settled();
+    assert_eq!(calls.borrow().len(), before);
+    // Nothing found anywhere: no section, and the search says so.
+    state.search("zzz");
+    until("the search's answer", || calls.borrow().len() > before);
+    settled();
+    assert_eq!(provided.sections().n_items(), 0);
+    assert!(state.no_results());
+    // An empty text asks nobody, and forgets the last query.
+    let before = calls.borrow().len();
+    state.search("");
+    settled();
+    assert_eq!(calls.borrow().len(), before);
+    assert_eq!(provided.sections().n_items(), 0);
+    overview.close();
+    drop(files);
+}
+
+/// A search provider at `path` of `app` that holds each search it is
+/// asked, for the test to answer, and describes each result by its
+/// identifier.
+fn holding(app: &App, path: &str) -> Rc<RefCell<Vec<gio::DBusMethodInvocation>>> {
+    let held: Rc<RefCell<Vec<gio::DBusMethodInvocation>>> = Rc::default();
+    let node =
+        gio::DBusNodeInfo::for_xml(SEARCH_XML).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let interface = node
+        .lookup_interface("org.gnome.Shell.SearchProvider2")
+        .unwrap_or_else(|| panic!("no interface"));
+    let holder = held.clone();
+    let _registration = app
+        .connection()
+        .register_object(path, &interface)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            if method == "GetResultMetas" {
+                let identifiers: Vec<String> = parameters.child_value(0).get().unwrap_or_default();
+                let metas = identifiers.iter().map(|id| {
+                    let meta = glib::VariantDict::new(None);
+                    meta.insert("id", id.as_str());
+                    meta.insert("name", id.as_str());
+                    meta.end()
+                });
+                invocation.return_value(Some(&glib::Variant::tuple_from_iter([
+                    glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas),
+                ])));
+            } else {
+                holder.borrow_mut().push(invocation);
+            }
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    held
+}
+
+/// A result's row as shown: its texts, and the section and result its
+/// action opens.
+type Shown = (Vec<String>, Option<(u32, u32)>);
+
+/// The Clocks come before the Files in the providers' order; when the
+/// Files answer first and the Clocks last, the Clocks' section goes
+/// before the Files', and every row opens a result of its own section.
+fn a_section_answering_last_takes_its_provider_s_place() {
+    let (state, _) = state();
+    let provided = state.provided();
+    let files = played(FILES);
+    let calls = searching(&files, FILES_PATH);
+    let clocks = played(CLOCKS);
+    let held = holding(&clocks, CLOCKS_PATH);
+    provided.reach_on(&bus(), declared());
+    let overview = Overview::new(&registered(), &state);
+    overview.set_default_size(1024, 640);
+    overview.present();
+    state.search("north");
+    until("the Files' section", || provided.sections().n_items() == 1);
+    until("the Clocks asked", || !held.borrow().is_empty());
+    let asked = held.borrow_mut().remove(0);
+    asked.return_value(Some(&(vec!["North Pole"],).to_variant()));
+    until("both sections", || provided.sections().n_items() == 2);
+    assert_eq!(
+        found(&provided),
+        [
+            ("Clocks".to_owned(), vec!["North Pole".to_owned()]),
+            ("Files".to_owned(), vec!["north.png".to_owned()]),
+        ]
+    );
+    settled();
+    let rows: Vec<Shown> = descendants(overview.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
+        .filter(|row| row.action_name().as_deref() == Some(OPEN_RESULT))
+        .map(|row| {
+            (
+                texts(&row),
+                row.action_target_value().and_then(|target| target.get()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (vec!["North Pole".to_owned()], Some((0, 0))),
+            (vec!["north.png".to_owned(), "~".to_owned()], Some((1, 0))),
+        ]
+    );
+    overview
+        .activate_action(OPEN_RESULT, Some(&(1_u32, 0_u32).to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the Files' result opened", || {
+        calls
+            .borrow()
+            .last()
+            .is_some_and(|(method, _)| method == "ActivateResult")
+    });
+    // The Clocks refuse to open theirs: said to the journal, and nothing
+    // more is asked of them.
+    overview
+        .activate_action(OPEN_RESULT, Some(&(0_u32, 0_u32).to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the Clocks asked to open", || !held.borrow().is_empty());
+    let refused = held.borrow_mut().remove(0);
+    assert_eq!(refused.method_name(), "ActivateResult");
+    refused.return_dbus_error("org.freedesktop.DBus.Error.Failed", "not now");
+    settled();
+    assert!(held.borrow().is_empty());
+    overview.close();
+    drop((files, clocks));
+}
+
+/// An introspection of the live items whose `GetItems` answers nothing,
+/// as a provider of another make may describe it.
+const ANSWERING_NOTHING: &str = r#"<node>
+  <interface name="de.ts13.atomos.Shell.LiveItems1">
+    <method name="GetItems"/>
+  </interface>
+</node>"#;
+
+/// A provider at `path` of `app` whose answers do not read: its live
+/// items none at all, its date menu's an entry without its identifier.
+fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
+    [Interface::LiveItems, Interface::DateMenu]
+        .into_iter()
+        .map(|interface| {
+            let info = if interface == Interface::LiveItems {
+                gio::DBusNodeInfo::for_xml(ANSWERING_NOTHING)
+                    .ok()
+                    .and_then(|node| node.lookup_interface(interface.word()))
+                    .unwrap_or_else(|| panic!("no interface"))
+            } else {
+                interface
+                    .info()
+                    .unwrap_or_else(|error| panic!("{}", said(&error)))
+            };
+            app.connection()
+                .register_object(path, &info)
+                .method_call(move |_, _, _, _, _, _, invocation| {
+                    if interface == Interface::LiveItems {
+                        invocation.return_value(None);
+                    } else {
+                        let entry = glib::VariantDict::new(None);
+                        entry.insert("title", "Nowhere");
+                        invocation.return_value(Some(&glib::Variant::tuple_from_iter([
+                            glib::Variant::array_from_iter_with_type(
+                                glib::VariantTy::VARDICT,
+                                [entry.end()],
+                            ),
+                        ])));
+                    }
+                })
+                .build()
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+        })
+        .collect()
+}
+
+fn a_late_or_unreadable_answer_is_passed_over() {
+    let (state, _) = state();
+    let provided = state.provided();
+    let files = played(FILES);
+    let calls = searching(&files, FILES_PATH);
+    let clocks = played(CLOCKS);
+    let _registrations = unreadable(&clocks, CLOCKS_PATH);
+    // Live items answered with nothing, and entries without their
+    // identifiers: neither is taken.
+    provided.follow(&bus(), declared());
+    provided.refresh_date_menu();
+    settled();
+    assert_eq!(provided.live_items().n_items(), 0);
+    assert_eq!(provided.date_entries().n_items(), 0);
+    // A query typed on before the first is answered: the first's answer
+    // comes, and is passed over.
+    state.search("nov");
+    state.search("nowh");
+    until("both asked", || calls.borrow().len() >= 2);
+    until("the newer section", || {
+        found(&provided) == [("Files".to_owned(), vec!["nowhere.txt".to_owned()])]
+    });
+    settled();
+    assert_eq!(provided.sections().n_items(), 1);
+    // Descriptions without their identifiers show nothing.
+    state.search("broken");
+    until("the descriptions asked", || {
+        calls
+            .borrow()
+            .iter()
+            .any(|(method, first)| method == "GetResultMetas" && first.contains("broken"))
+    });
+    settled();
+    assert_eq!(provided.sections().n_items(), 0);
+    // Items that do not read are passed over, those held kept.
+    provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
+    provided.told(Kind::LiveItems, CLOCKS, &("not a list",).to_variant());
+    provided.told(Kind::LiveItems, CLOCKS, &().to_variant());
+    assert_eq!(provided.live_items().n_items(), 1);
+    provided.told(
+        Kind::LiveItems,
+        CLOCKS,
+        &glib::Variant::tuple_from_iter([atomos_shell_interface::items::written(&[])]),
+    );
+    assert_eq!(provided.live_items().n_items(), 0);
+    drop(files);
+}
+
+fn without_a_bus_or_a_provider_nothing_is_asked() {
+    let provided = Provided::new();
+    provided.search("anything");
+    provided.refresh_date_menu();
+    settled();
+    assert_eq!(provided.sections().n_items(), 0);
+    assert_eq!(provided.date_entries().n_items(), 0);
+    // An item of a provider not reached runs nothing, and one without an
+    // action of its own neither.
+    provided.set_items(Kind::DateMenu, CLOCKS, entries());
+    date_menu::open_entry(&provided, 1);
+    date_menu::open_entry(&provided, 0);
+    let section = SearchSection::of(
+        &providers::declared(elsewhere()).remove(1),
+        &["no".to_owned()],
+        &[Meta {
+            id: "file:///home/ada/notes.txt".to_owned(),
+            name: "notes.txt".to_owned(),
+            ..Meta::default()
+        }],
+    );
+    provided.open_result(&section, None);
+    settled();
+    assert_eq!(section.terms(), ["no"]);
+    assert_eq!(section.results().n_items(), 1);
+    // A date menu made without a panel shows the entries it is handed.
+    let menu = DateMenu::new(&crate::panel::calendar(&crate::panel::clock()), &provided);
+    assert_eq!(menu.provided(), provided);
+    // A section of no icon is headed by its name alone.
+    let bare = glib::Object::builder::<SearchSection>()
+        .property("provider", FILES)
+        .property("name", "Files")
+        .build();
+    let row = atomos_shell::overview::section(bare.upcast_ref(), 0);
+    assert!(
+        row.downcast_ref::<gtk::ListBoxRow>()
+            .is_some_and(|row| row.child().is_some())
+    );
+    // Anything but a section gets an empty row.
+    let row = atomos_shell::overview::section(&glib::Object::new::<glib::Object>(), 0);
+    assert!(
+        row.downcast_ref::<gtk::ListBoxRow>()
+            .is_some_and(|row| row.child().is_none())
+    );
+    // A count running when the model goes takes its wake with it.
+    let counting = Provided::new();
+    counting.set_boot_clock(boot);
+    counting.reach_on(&bus(), declared());
+    counting.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
+    assert_eq!(counting.live_items().n_items(), 1);
+    drop(counting);
+    settled();
+}
+
+fn each_component_reaches_the_providers_its_own_way() {
+    let (state, _) = state();
+    application::providers_on(&state, Role::Switcher, Ok(bus()));
+    assert_eq!(state.provided().providers().len(), 2);
+    application::providers_on(&state, Role::Panel, Ok(bus()));
+    assert_eq!(state.provided().providers().len(), 2);
+    application::providers_on(
+        &State::new(),
+        Role::Overview,
+        Err(glib::Error::new(gio::IOErrorEnum::NotConnected, "no bus")),
+    );
+    // The program's own components reach the bus by themselves.
+    let started = application::start(&registered(), Role::Overview, None);
+    until("the overview's providers", || {
+        started.provided().providers().len() == 2
+    });
+    let _ = wall_clock::format_of(None);
+}

@@ -16,6 +16,9 @@ msgstr "Ankstesnis mėnuo"
 msgid "Next month"
 msgstr "Kitas mėnuo"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Apžvalga"
 
@@ -27,6 +30,9 @@ msgstr "Langai"
 
 msgid "Search"
 msgstr "Ieškoti"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Nerasta atitikmenų"
@@ -41,6 +47,9 @@ msgstr "Viršutinė juosta"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Apžvalga"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

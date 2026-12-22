@@ -174,7 +174,38 @@ impl App {
             })
             .collect()
     }
+
+    /// The name and the string target, where it has one, of each
+    /// `ActivateAction` it was asked, in order: an action a notification's
+    /// button or a shell's provider ran.
+    #[must_use]
+    pub fn actions(&self) -> Vec<(String, Option<String>)> {
+        self.asked
+            .borrow()
+            .iter()
+            .filter(|(method, _)| method == ACTIVATE_ACTION)
+            .map(|(_, parameters)| {
+                let target = parameters
+                    .child_value(1)
+                    .iter()
+                    .next()
+                    .and_then(|target| target.as_variant())
+                    .and_then(|target| target.str().map(str::to_owned));
+                (parameters.child_value(0).get().unwrap_or_default(), target)
+            })
+            .collect()
+    }
+
+    /// The connection it serves on: a test serves another interface of
+    /// the app's on it, as the app would on its own.
+    #[must_use]
+    pub const fn connection(&self) -> &gio::DBusConnection {
+        &self.connection
+    }
 }
+
+/// The method that runs an action of the app.
+const ACTIVATE_ACTION: &str = "ActivateAction";
 
 impl Drop for App {
     fn drop(&mut self) {

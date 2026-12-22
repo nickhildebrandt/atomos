@@ -94,6 +94,18 @@ impl StopwatchItem {
         Some(self.imp().stopwatch.borrow().elapsed(now))
     }
 
+    /// The nanosecond since boot its count would have been nought, by the
+    /// clock: what the shell counts up from while it runs (decision 0262),
+    /// before the boot's start where the count was begun in an earlier
+    /// one; none where the kernel would not say the time since boot.
+    #[must_use]
+    pub fn counted_from(&self) -> Option<i64> {
+        let now = self.now()?;
+        let elapsed = self.imp().stopwatch.borrow().elapsed(now);
+        let nanoseconds = |span: Duration| i64::try_from(span.as_nanos()).unwrap_or(i64::MAX);
+        Some(nanoseconds(now).saturating_sub(nanoseconds(elapsed)))
+    }
+
     /// Its laps, the oldest first.
     #[must_use]
     pub fn laps(&self) -> Vec<Lap> {
@@ -139,6 +151,22 @@ impl StopwatchItem {
             self.primary();
         }
         running
+    }
+
+    /// Starts it again where it is paused: a live item's Start in the
+    /// shell (decision 0262).
+    pub fn resume(&self) {
+        if self.state() == State::Stopped {
+            self.primary();
+        }
+    }
+
+    /// Back to zero where it is paused: a live item's Reset in the shell
+    /// (decision 0262).
+    pub fn clear(&self) {
+        if self.state() == State::Stopped {
+            self.reset();
+        }
     }
 
     /// Lap while it runs, Reset while it is paused.

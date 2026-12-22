@@ -4,11 +4,14 @@
 //! events keeps the desktop within its bounds and applies nothing before
 //! `done`; any launcher update keeps its values in range, and a sender
 //! leaving the bus drops exactly the entries it last updated; every month's
-//! grid is six whole weeks of days in a row around it.
+//! grid is six whole weeks of days in a row around it; any list a provider
+//! sends is read within its bounds or refused whole, and a count's time
+//! never runs backwards.
 
 use atomos_shell_model::calendar;
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::launcher::{COUNT, Entry, Launchers, Value};
+use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
 
@@ -161,4 +164,89 @@ proptest! {
         prop_assert_eq!(grid.days.iter().filter(|day| day.today).count(), 1);
         prop_assert!(grid.weeks.iter().all(|week| (1..=53).contains(week)));
     }
+
+    #[test]
+    fn any_list_a_provider_sends_is_read_within_its_bounds_or_refused_whole(
+        list in proptest::collection::vec(
+            proptest::collection::vec((key(), provided_value()), 0..8),
+            0..20,
+        )
+    ) {
+        if let Ok(items) = provided::read(&list) {
+            prop_assert!(items.len() <= ITEMS);
+            prop_assert_eq!(items.len(), list.len());
+            for item in &items {
+                prop_assert!(!item.id.is_empty());
+                for action in item.buttons.iter().map(|button| &button.action).chain(item.action.as_ref()) {
+                    let read = Action::read(&action.detailed());
+                    prop_assert_eq!(read.as_ref(), Ok(action));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_running_count_never_runs_backwards_and_a_countdown_never_up(
+        moment in -1_000_000_000_000_i64..1_000_000_000_000,
+        earlier in 0_i64..100_000_000_000,
+        later in 0_i64..100_000_000_000,
+    ) {
+        let (first, second) = (earlier.min(later), earlier.max(later));
+        for (time, rising) in [(Time::CountsUpFrom(moment), true), (Time::CountsDownTo(moment), false)] {
+            let item = Item { id: "a".to_owned(), time: Some(time), ..Item::default() };
+            let (before, after) = (item.counted(first), item.counted(second));
+            prop_assert!(before.is_some() && after.is_some());
+            if rising {
+                prop_assert!(before <= after);
+            } else {
+                prop_assert!(before >= after);
+            }
+        }
+    }
+}
+
+/// A key of an item, of a description, or of none.
+fn key() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("id"),
+        Just("title"),
+        Just("subtitle"),
+        Just("icon"),
+        Just("counts-down-to"),
+        Just("counts-up-from"),
+        Just("stands-at"),
+        Just("zone"),
+        Just("at"),
+        Just("urgent"),
+        Just("action"),
+        Just("buttons"),
+        Just("other"),
+    ]
+    .prop_map(str::to_owned)
+}
+
+/// A value of any of the types an item's dictionary holds.
+fn provided_value() -> impl Strategy<Value = provided::Value> {
+    prop_oneof![
+        prop_oneof![
+            ".{0,6}".prop_map(String::from),
+            Just("app.pause-timer::t1".to_owned()),
+            Just("Europe/Berlin".to_owned()),
+        ]
+        .prop_map(provided::Value::Text),
+        any::<i64>().prop_map(provided::Value::Integer),
+        any::<bool>().prop_map(provided::Value::Boolean),
+        proptest::collection::vec(
+            (
+                ".{0,4}",
+                prop_oneof![
+                    Just("app.stop-alarm::a".to_owned()),
+                    ".{0,6}".prop_map(String::from)
+                ]
+            ),
+            0..5
+        )
+        .prop_map(provided::Value::Pairs),
+        Just(provided::Value::Other),
+    ]
 }

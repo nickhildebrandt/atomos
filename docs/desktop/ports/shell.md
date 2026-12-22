@@ -34,6 +34,9 @@ switcher's state -- and carries the shell's requests back.
 | `js/ui/overviewControls.js`, `workspacesView.js` | `overview` (template `overview.ui`): the window is transparent and takes input only where its widgets are; the windows themselves are the compositor's, laid into the area the overview sends (`set_overview_areas`) |
 | `js/ui/windowPreview.js` | the captions: the app's icon and the title under each slot the compositor tells, overlapping by 0.7 of the icon as upstream |
 | `js/ui/search.js`, the app provider | `State::search`: `g_desktop_app_info_search`, eight results, started as the dock's apps are |
+| `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
+| (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.Shell.DateMenu1`), each zone's time drawn by the shell |
+| (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.Shell.LiveItems1`), each a menu of its app's buttons |
 | `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-desktop-kit::launch`, the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
 | `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
@@ -67,9 +70,20 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   the centre. The date menu: the weekday and date, the month with its
   arrows, the six-week grid, the week numbers where
   `org.gnome.desktop.calendar show-weekdate` says so.
+- The top bar's live items, right of the clock: each the icon and the
+  time its app's provider tells -- a count down or up drawn by the shell
+  from an instant on the boot clock, woken once a second only while one
+  runs, or the time of day of a moment, the next alarm's -- and a menu of
+  its app's buttons (pause, resume, reset, stop, snooze), each an
+  application action the app runs.
+- The date menu's entries under the month: each provider's world clocks
+  and weather, asked as the menu opens; a zone's time drawn by the shell in
+  the person's 12- or 24-hour format.
 - The overview: the search entry, the workspace strip, the middle area
   (the compositor's windows with their captions, or the results while
-  searching, or "No results"), the dock. Escape clears the search, then
+  searching -- the apps, then each provider's section, its icon and name
+  over five results, in the providers' order --, or "No results"), the
+  dock. Escape clears the search, then
   leaves the overview; Enter launches the first result.
 - The switcher: a row of icons and the chosen entry's name, as upstream's
   `AppSwitcherPopup` draws it.
@@ -136,11 +150,13 @@ component whose connection ends says so to the journal and quits.
 
 ## 6. Tests
 
-- `atomos-shell-model`: 34 unit tests and four property tests (any events
+- `atomos-shell-model`: 59 unit tests and six property tests (any events
   keep the desktop in bounds; any update keeps the launcher entries in
-  range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it).
+  range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it; any list a provider
+  sends is read within its bounds or refused whole; a running count never
+  runs backwards, a countdown never up).
 - `atomos-shell`: 14 unit tests (the role, the launcher signal's reading,
-  the system clock's timer and zone, the protocol's generated code); 43
+  the system clock's timer and zone, the protocol's generated code); 50
   window tests on the harness's headless display -- the switcher, the
   overview and its strip's threshold, the top bar and date menu, the
   protocol against the compositor's own server and spoken by hand, the
@@ -153,7 +169,11 @@ component whose connection ends says so to the journal and quits.
   app not on the bus with the token withdrawn, a refusal through the
   overview, no bus, and an entry not activatable -- the fixture's
   Terminal, listed by GIO -- neither in the dock nor in the search nor
-  started); six translation tests. Seven
+  started), and the providers against fake providers on the test's bus
+  (the declared entries alone, a live item's count and its buttons run as
+  the app's actions, the date menu asked as it opens, the overview's
+  sections narrowed and opened, a late or unreadable answer passed over,
+  no bus, each component's way); six translation tests. Ten
   reference pictures with their accessibility trees (`tests/golden/`).
 - Fuzz targets: `drive_shell_desktop` (any events against the model's
   client) and `drive_launcher_entries` (any run of launcher updates and
@@ -167,8 +187,10 @@ The catalogues are gnome-shell's and gnome-desktop's own, taken from Debian
 13's compiled catalogues (`gnome-shell-common` 48.7,
 `libgnome-desktop-4-2t64` 44.1), merged into the domain `atomos-shell`
 with its template: 91 languages, of which 45 translate every message
-(`LINGUAS`). The one message of the shell's own, "Workspace %d", is
-gnome-shell's too, and translated where gnome-shell's catalogue has it.
+(`LINGUAS`). Of the shell's own messages, "Workspace %d" is gnome-shell's
+too, and translated where gnome-shell's catalogue has it; the accessible
+names of the providers' lists -- "Live Items", "World Clocks and Weather",
+"Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
 
 ## 8. Dropped, and why
 
@@ -176,10 +198,16 @@ gnome-shell's too, and translated where gnome-shell's catalogue has it.
   owner, 2026-12-20).
 - Window thumbnails and workspace thumbnails: the compositor draws the
   windows in the overview; the strip shows one tile per workspace.
-- The search providers over D-Bus (Files, Settings, Calculator): a later
-  slice; the apps are searched.
+- The search providers' `.ini` files under `gnome-shell/search-providers`:
+  a provider is declared by its desktop entry's `Implements=`, the Desktop
+  Entry Specification's own key, and the image's data directories alone
+  are read (decision 0262). Settings' and the Calculator's providers are
+  later slices (M22.52).
+- The world clocks and weather read from the apps' settings by the shell
+  (upstream's `WorldClocksSection`, `WeatherSection`): the apps tell their
+  entries themselves (decision 0262).
 - The top bar's system menu and quick settings, the notification list in
-  the date menu, the world clocks and weather in it: later slices.
+  the date menu, the media controls (MPRIS, M22.79): later slices.
 - Upstream's events in the calendar (Evolution Data Server): none on the
   atomos Desktop; the days are not interactive, as upstream's are only with
   an event source.

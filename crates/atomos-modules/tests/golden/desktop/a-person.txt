@@ -294,7 +294,7 @@ WantedBy=graphical-session.target
 == /etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
 == /etc/systemd/user/graphical-session.target.wants/atomos-secret-service.service  link to ../atomos-secret-service.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
-# Written by atomos: the name and icon of the alarm service's notifications (desktop).
+# Written by atomos: the name and icon of the alarm service's notifications, and its live items in the shell (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
 [Desktop Entry]
 Type=Application
@@ -303,6 +303,7 @@ Icon=de.ts13.atomos.Clocks
 Exec=/usr/lib/atomos/atomos-clocks-alarms
 NoDisplay=true
 X-GNOME-UsesNotifications=true
+Implements=de.ts13.atomos.Shell.LiveItems1;
 == /usr/share/applications/mimeapps.list  file, 0644, 0:0
 # Written by atomos: what a page opens in on the desktop session (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

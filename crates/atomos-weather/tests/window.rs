@@ -5,8 +5,9 @@
 //! banner, the popover of a day's parts, as a person and a screen reader
 //! meet them; the places kept, shown and removed; the forecast service as
 //! a fake one answers on a socket of the tests' own; the current location
-//! as a fake portal says it; the search provider as the shell asks it; the
-//! settings, the translations and the command line.
+//! as a fake portal says it; the search provider and the date menu's entry
+//! as the shell asks them; the settings, the translations and the command
+//! line.
 //!
 //! Every test runs on a fixed clock: Monday, 21 December 2026, 11:00 UTC,
 //! noon in Oslo, the forecast the fake service answers fetched five minutes
@@ -34,6 +35,8 @@ use jiff::Timestamp;
 mod application_run;
 #[path = "window/behaviour.rs"]
 mod behaviour;
+#[path = "window/date_menu.rs"]
+mod date_menu;
 #[path = "window/portal.rs"]
 mod portal;
 #[path = "window/provider.rs"]
@@ -49,6 +52,7 @@ fn main() -> ExitCode {
     tests.extend(behaviour::behaviour_tests());
     tests.extend(portal::portal_tests());
     tests.extend(provider::provider_tests());
+    tests.extend(date_menu::date_menu_tests());
     tests.extend(application_run::application_tests());
     tests.extend(views::last_tests());
     Harness::new(tests)

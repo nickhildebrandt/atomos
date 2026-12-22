@@ -126,6 +126,9 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
         "Name=Clocks\n",
         "Icon=de.ts13.atomos.Clocks\n",
         "NoDisplay=true\n",
+        // The shell's provider of the timers' and the alarms' live items
+        // (decision 0262).
+        "Implements=de.ts13.atomos.Shell.LiveItems1;\n",
     ] {
         assert!(entry.contains(line), "{line:?} in {entry}");
     }

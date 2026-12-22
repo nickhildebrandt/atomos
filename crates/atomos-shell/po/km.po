@@ -16,6 +16,9 @@ msgstr "ខែ​មុន"
 msgid "Next month"
 msgstr "ខែ​បន្ទាប់"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "ទិដ្ឋភាព​ទូទៅ"
 
@@ -27,6 +30,9 @@ msgstr "វីនដូ"
 
 msgid "Search"
 msgstr "ស្វែងរក"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "របារ​កំពូល"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "សកម្មភាព"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

@@ -16,6 +16,9 @@ msgstr "Iepriekšējais mēnesis"
 msgid "Next month"
 msgstr "Nākamais mēnesis"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Pārskats"
 
@@ -27,6 +30,9 @@ msgstr "Logi"
 
 msgid "Search"
 msgstr "Meklēt"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Nav rezultātu"
@@ -41,6 +47,9 @@ msgstr "Augšējā josla"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Aktivitātes"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

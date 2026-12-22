@@ -3,8 +3,10 @@
 //! The top bar: gnome-shell's `Panel` (`js/ui/panel.js`, main at
 //! 9f080c59) -- the Activities button with the workspace indicator, which
 //! opens and leaves the overview (`panel.toggle-overview`); the clock,
-//! which opens the date menu; and the system area at the right, empty
-//! until the quick settings are ported. The compositor gives it the
+//! which opens the date menu; and the system area at the right: the
+//! providers' live items (decision 0262) -- a running timer, a stopwatch,
+//! a ringing alarm, each its icon and its time, its buttons in a popover
+//! -- and the quick settings once they are ported. The compositor gives it the
 //! output's width and keeps the windows below its height.
 
 mod imp;
@@ -13,6 +15,8 @@ use glib::subclass::prelude::*;
 use gtk::prelude::*;
 
 use crate::calendar::Calendar;
+use crate::provided::Provided;
+use crate::provided_item::ProvidedItem;
 use crate::state::State;
 use crate::wall_clock::WallClock;
 
@@ -64,5 +68,88 @@ impl Panel {
     #[must_use]
     pub fn dots(&self) -> crate::workspace_dots::WorkspaceDots {
         self.imp().dots.get()
+    }
+}
+
+/// The action a live item's button runs: its item's position in the list
+/// and the button's, `(uu)`.
+pub const RUN_LIVE_ACTION: &str = "panel.run-live-action";
+
+/// The widget of a live item at `position`: a button with its icon and its
+/// time -- its title where it has no time -- which opens a menu headed by
+/// its title of a row for each of its buttons, each running
+/// [`RUN_LIVE_ACTION`]. The list holds nothing but [`ProvidedItem`]s; an
+/// object of another type gets an empty child rather than a panic.
+#[must_use]
+pub fn live_item(item: &glib::Object, position: u32) -> gtk::Widget {
+    let Some(item) = item.downcast_ref::<ProvidedItem>() else {
+        return gtk::FlowBoxChild::new().upcast();
+    };
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    if let Some(icon) = item.icon() {
+        content.append(&gtk::Image::from_gicon(&icon));
+    }
+    // A title shown in place of a time is cut short: the bar is no place
+    // for an app's long name.
+    let label = gtk::Label::builder()
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(20)
+        .build();
+    item.bind_property("text", &label, "label")
+        .transform_to(|binding, text: String| {
+            let item = binding.source()?.downcast::<ProvidedItem>().ok()?;
+            Some(if text.is_empty() { item.title() } else { text })
+        })
+        .sync_create()
+        .build();
+    label.add_css_class("numeric");
+    content.append(&label);
+    let section = gio::Menu::new();
+    for (index, held) in (0_u32..).zip(item.item().buttons) {
+        let row = gio::MenuItem::new(Some(&held.label), None);
+        row.set_action_and_target_value(
+            Some(RUN_LIVE_ACTION),
+            Some(&(position, index).to_variant()),
+        );
+        section.append_item(&row);
+    }
+    let menu = gio::Menu::new();
+    menu.append_section(Some(&item.title()), &section);
+    let mut classes = vec!["panel-button", "live-item"];
+    if item.urgent() {
+        classes.push("urgent");
+    }
+    let button = gtk::MenuButton::builder()
+        .child(&content)
+        .always_show_arrow(false)
+        .tooltip_text(item.title())
+        .css_classes(classes)
+        .menu_model(&menu)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&item.title())]);
+    gtk::FlowBoxChild::builder()
+        .child(&button)
+        .focusable(false)
+        .build()
+        .upcast()
+}
+
+/// Runs the button `index` of the live item at `position` in `provided`:
+/// [`RUN_LIVE_ACTION`]'s handler. A position or a button no longer there --
+/// the list changed under an open menu -- runs nothing.
+pub fn run_live_action(provided: &Provided, position: u32, index: u32) {
+    let Some(item) = provided
+        .live_items()
+        .item(position)
+        .and_downcast::<ProvidedItem>()
+    else {
+        return;
+    };
+    let held = item.item();
+    if let Some(button) = usize::try_from(index)
+        .ok()
+        .and_then(|index| held.buttons.get(index))
+    {
+        provided.activate(&item, Some(&button.action));
     }
 }

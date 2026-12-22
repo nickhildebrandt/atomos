@@ -18,6 +18,9 @@
 //! - [`calendar`] the date menu's month, [`clock`] the top bar clock's
 //!   format, [`workspaces`] the Activities button's dots and whether the
 //!   overview shows its strip;
+//! - [`provided`] what apps provide the shell -- the kinds a desktop
+//!   entry declares, live items and date-menu entries, the search's results
+//!   (decision 0262);
 //! - [`text`] every message the engine names, gnome-shell's and
 //!   gnome-desktop's own.
 //!
@@ -33,6 +36,7 @@ pub mod clock;
 pub mod desktop;
 pub mod dock;
 pub mod launcher;
+pub mod provided;
 pub mod text;
 pub mod workspaces;
 

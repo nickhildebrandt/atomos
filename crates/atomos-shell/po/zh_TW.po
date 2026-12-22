@@ -16,6 +16,9 @@ msgstr "上個月"
 msgid "Next month"
 msgstr "下個月"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "概覽"
 
@@ -27,6 +30,9 @@ msgstr "視窗"
 
 msgid "Search"
 msgstr "搜尋"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "沒有結果"
@@ -41,6 +47,9 @@ msgstr "頂端列"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "概覽"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

@@ -23,8 +23,30 @@ pub const TIME_IS_UP: Message = Message::new("Time is up!");
 /// The body of the notification of a timer that ended.
 pub const TIMER_FINISHED: Message = Message::new("Timer countdown finished");
 
-/// Every message of the service, in the order a template lists them.
-pub const ALL: [Message; 5] = [ALARM, STOP, SNOOZE, TIME_IS_UP, TIMER_FINISHED];
+/// The button of a running timer's live item in the shell's top bar
+/// (decision 0262): upstream's rows' Pause, which the template lists from
+/// the Clocks' interface definitions.
+pub const PAUSE: Message = Message::new("Pause");
+/// The button of a paused timer's live item that starts it again: the
+/// stopwatch row's Start.
+pub const START: Message = Message::new("Start");
+/// The button of a timer's live item that resets it: the timer row's
+/// Reset.
+pub const RESET: Message = Message::new("Reset");
+
+/// Every message of the service, in the order a template lists them; the
+/// last three the template holds already, from the Clocks' interface
+/// definitions, where upstream wrote them.
+pub const ALL: [Message; 8] = [
+    ALARM,
+    STOP,
+    SNOOZE,
+    TIME_IS_UP,
+    TIMER_FINISHED,
+    PAUSE,
+    START,
+    RESET,
+];
 
 #[cfg(test)]
 mod tests {

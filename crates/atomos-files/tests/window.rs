@@ -38,6 +38,8 @@ mod browsing;
 mod drawn;
 #[path = "window/operations.rs"]
 mod operations;
+#[path = "window/provider.rs"]
+mod provider;
 
 /// The thumbnailer's name: this program, started under it, is the
 /// thumbnailer.
@@ -54,6 +56,9 @@ fn main() -> ExitCode {
     tests.extend(browsing::browsing_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
+    // After the command line's one run, whose settings a window the
+    // provider opens is made with.
+    tests.extend(provider::provider_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))

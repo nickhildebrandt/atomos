@@ -36,6 +36,10 @@ atomos-journal = { workspace = true }
 # The places a world clock is chosen from, their names' catalogue and the
 # sun's light and day at one (decision 0206).
 atomos-places = { workspace = true }
+# The shell's live items and date-menu entries, served on the application's
+# connection, and what an item is (decision 0262).
+atomos-shell-interface = { workspace = true }
+atomos-shell-model = { workspace = true }
 # The clocks' timers: timerfd on CLOCK_REALTIME with TFD_TIMER_CANCEL_ON_SET
 # for the wall clock (rules R21.1, R22.4) and on CLOCK_BOOTTIME for the
 # countdowns, which go on while the machine sleeps; and in a test, the

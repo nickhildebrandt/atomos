@@ -46,6 +46,8 @@ mod application_run;
 mod faces;
 #[path = "window/interaction.rs"]
 mod interaction;
+#[path = "window/provider.rs"]
+mod provider;
 #[path = "window/stopwatch.rs"]
 mod stopwatch;
 #[path = "window/timers.rs"]
@@ -59,6 +61,9 @@ fn main() -> ExitCode {
     tests.extend(interaction::interaction_tests());
     tests.extend(world::tests());
     tests.extend(alarms::alarm_tests());
+    // Before the stopwatches' and timers' tests, whose windows stay open:
+    // these close every window of the application first.
+    tests.extend(provider::provider_tests());
     tests.extend(stopwatch::stopwatch_tests());
     tests.extend(timers::timer_tests());
     tests.extend(application_run::application_tests());

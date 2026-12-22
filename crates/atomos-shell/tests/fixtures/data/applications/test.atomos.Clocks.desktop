@@ -6,3 +6,4 @@ Exec=/usr/bin/true
 DBusActivatable=true
 Icon=computer
 Keywords=time;timer;alarm;
+Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.Shell.LiveItems1;de.ts13.atomos.Shell.DateMenu1;org.freedesktop.ImageAcquire;

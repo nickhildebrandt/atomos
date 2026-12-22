@@ -16,6 +16,9 @@ msgstr "Ayyur yezrin"
 msgid "Next month"
 msgstr "Ayyur d-itteddun"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Agzul"
 
@@ -27,6 +30,9 @@ msgstr "Isfuyla"
 
 msgid "Search"
 msgstr "Nadi"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Ulac igmaḍ"
@@ -41,6 +47,9 @@ msgstr "Afeggag n ufella"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Irmuden"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

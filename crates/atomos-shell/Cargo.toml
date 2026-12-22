@@ -26,6 +26,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# The providers' interfaces, their items read from GVariants (decision
+# 0262).
+atomos-shell-interface = { workspace = true }
 # The engine: the protocol's state, the dock's items, the launcher entries,
 # the calendar and the clock's format, without a screen.
 atomos-shell-model = { workspace = true }
