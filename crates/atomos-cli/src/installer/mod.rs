@@ -2,8 +2,8 @@
 
 //! `atomos installer write`: the project's installer medium, onto a stick or
 //! a disk, or into a file standing for one ([decision 0133], Q-324) -- or a
-//! virtual machine's disk, into a file in the format its hypervisor takes
-//! ([`virtual_disk`], decision 0141).
+//! virtual machine's disk, into a file as the one raw image every hypervisor
+//! imports ([`virtual_disk`], decision 0141, Q-427).
 //!
 //! Every delivery goes through the installer, which lays a disk out for the
 //! disk it is written onto: an installation's disks (`atomos install`), the
@@ -108,13 +108,13 @@ fn write(
     let (project, machines) = match delivered(config)? {
         Delivered::Medium(project, machines) => (project, machines),
         Delivered::Virtual(machine) => {
-            // The format its ending names, before the destination is opened:
-            // a device's name -- which ends in none -- is refused as no file
-            // of a disk image, never asked root for.
-            let format = virtual_disk::format_of(destination, &machine.name)?;
+            // Named as a raw disk's file, before the destination is opened:
+            // a device's name -- which is none -- is refused as no raw
+            // disk's file, never asked root for.
+            virtual_disk::named(destination, &machine.name)?;
             let onto = Onto::opened(destination, files)?;
             return virtual_disk::write(
-                (onto, destination, format),
+                (onto, destination),
                 &machine,
                 (images.unwrap_or(Path::new(".")), keys),
                 yes,
@@ -257,22 +257,21 @@ struct Installed {
 }
 
 /// A medium's destination, `destination`, held to its ending: a medium is a
-/// raw disk, so a file named for a disk image's format is `.img` or `.raw`
-/// -- or ends in none of theirs, as a device's name does (decision 0141).
+/// raw disk, so it is never named for another disk image's format
+/// ([`atomos_image::raw::named_for_another`], decision 0141).
 ///
 /// # Errors
 ///
 /// A file named for another format, said before anything is opened.
 fn raw_or_none(destination: &Path) -> Result<()> {
-    use atomos_image::format::Format;
-    match Format::of(destination) {
-        Some(format) if format != Format::Raw => anyhow::bail!(
-            "{} ends as a {format}'s file, and a medium is a raw disk: a hypervisor or qemu-img \
-             would read it as no {format} -- name it with .img or .raw, or name a virtual \
-             machine to write its disk in that format -- nothing has been written",
+    match atomos_image::raw::named_for_another(destination) {
+        Some(format) => anyhow::bail!(
+            "{} ends as a {format} disk image's file, and a medium is a raw disk: a hypervisor \
+             or qemu-img would read it as no {format} -- name it with .img or .raw -- nothing \
+             has been written",
             destination.display()
         ),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -320,8 +319,8 @@ fn delivered(config: Option<&Path>) -> Result<Delivered> {
     if machines.is_empty() {
         anyhow::bail!(
             "{} installs no machine from a medium: each of its machines is a virtual machine, \
-             whose disk is written by naming it -- `atomos installer write <file>.qcow2 \
-             <machine>`, the file's ending its hypervisor's format (decision 0141)",
+             whose disk is written by naming it -- `atomos installer write <machine>.img \
+             <machine>`, the one raw image every hypervisor imports (decision 0141)",
             project.display()
         );
     }
@@ -982,7 +981,7 @@ mod tests {
         ));
         assert!(
             said.contains("installs no machine from a medium")
-                && said.contains("`atomos installer write <file>.qcow2 <machine>`"),
+                && said.contains("`atomos installer write <machine>.img <machine>`"),
             "{said}"
         );
         assert!(!medium.exists(), "nothing written");
@@ -1092,12 +1091,12 @@ mod tests {
 
     #[test]
     fn a_medium_is_never_written_into_a_file_named_for_another_format() {
-        // Decision 0141: the ending names a disk image's format, and a
-        // medium is a raw disk -- a `.qcow2` holding one is read as no qcow2.
+        // Decision 0141: a medium is a raw disk -- a `.qcow2` holding one is
+        // read as no qcow2.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         an_office_built(at);
-        for ending in ["qcow2", "vmdk", "vhd", "QCOW2"] {
+        for ending in ["qcow2", "vmdk", "vhd", "vhdx", "vdi", "QCOW2"] {
             let file = at.join(format!("medium.{ending}"));
             let said = refused(written_into(at, &file, None, Some(at.join("keys"))));
             assert!(

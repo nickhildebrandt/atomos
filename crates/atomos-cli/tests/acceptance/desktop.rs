@@ -19,7 +19,9 @@ use atomos_wayland::{clients, quota};
 
 use super::alarms::CALL;
 use super::booted::tail;
-use super::building::{built_with_its_desktop, enrolled_firmware, signing_keys, started_from};
+use super::building::{
+    built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
@@ -65,9 +67,8 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
     });
     looked_up_by_nobody(at);
     signing_keys(&at.join("keys"));
-    let disk = built_with_its_desktop(at, &configuration.display().to_string());
-    let file = at.join("desktop.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    built_with_its_desktop(at, &configuration.display().to_string());
+    its_raw_disk(at);
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),

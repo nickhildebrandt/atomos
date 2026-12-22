@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What `atomos test <image>` reads an image it is handed with (§7: every
-//! parser boundary; M0.17): the format -- a UKI, raw, a fixed VHD, qcow2, a
-//! stream-optimised VMDK -- then the GPT for the ESP, then FAT32 for the boot
-//! file; and what systemd's stub would measure of the bytes as a UKI, which
+//! parser boundary; M0.17): the format -- a UKI, raw, qcow2, or a VMDK
+//! descriptor, which holds no disk -- then the GPT for the ESP, then FAT32
+//! for the boot file; and what systemd's stub would measure of the bytes as a UKI, which
 //! reads its section table (decision 0065). The image may be anyone's: each
 //! reading ends in the UKI or in an error, never in a panic, a loop or an
 //! allocation the file asked for -- and so are its profiles, each measured

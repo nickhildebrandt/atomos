@@ -3,20 +3,21 @@
 //! A disk as what is on it: how large it is, and the few pieces of it that hold
 //! anything.
 //!
-//! Every disk format the installer writes (Q-085, decision 0141) describes
-//! the same disk -- the GUID partition table, the ESP with the UKI on it, the
-//! slots, and empty partitions -- and most of that disk is nothing: an ESP
-//! of a gibibyte holds a UKI and its tables, a pool's partition holds
-//! nothing at all until the machine creates its pool on it at its first
-//! start. So the disk is described as its pieces, and each format
-//! decides how to say that the rest is zeroes: `qcow2` and `vmdk` do not store
-//! it, a `raw` or `vhd` file leaves it as a hole the filesystem does not store
+//! A disk this project writes -- the raw image the installer writes for a
+//! virtual machine (decision 0141 as amended, Q-427), or the qcow2 `atomos
+//! test` starts a machine from -- is the GUID partition table, the ESP with
+//! the UKI on it, the slots, and empty partitions, and most of it is
+//! nothing: an ESP of a gibibyte holds a UKI and its tables, a pool's
+//! partition holds nothing at all until the machine creates its pool on it
+//! at its first start. So the disk is described as its pieces, and each
+//! format decides how to say that the rest is zeroes: `qcow2` does not store
+//! it, and a `raw` file leaves it as a hole the filesystem does not store
 //! either.
 
 use std::io::{Seek, Write};
 
 /// The unit the disk image formats count a disk's size and their own
-/// structures in: 512 bytes, in qcow2, VMDK, VHD and a raw file alike,
+/// structures in: 512 bytes, in qcow2, a raw file and a VMDK descriptor alike,
 /// whatever the logical sector of the disk inside them is
 /// ([`crate::sector::Size`]) -- a hypervisor is told that apart from the
 /// file.

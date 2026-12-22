@@ -217,8 +217,8 @@ pub(crate) fn install(
     if config.target.value == atomos_config::schema::Target::Vm {
         anyhow::bail!(
             "{name} is a virtual machine, which is installed onto no disk: its disk is written \
-             into a file in its hypervisor's format -- `atomos installer write {name}.qcow2 {}` \
-             -- and nothing has been built or written",
+             into a file as the one raw image every hypervisor imports -- `atomos installer \
+             write {name}.img {}` -- and nothing has been built or written",
             place.file().display()
         );
     }
@@ -1881,7 +1881,7 @@ mod tests {
         );
         assert!(
             refused.contains("gw is a virtual machine, which is installed onto no disk")
-                && refused.contains("atomos installer write gw.qcow2")
+                && refused.contains("atomos installer write gw.img")
                 && refused.contains("nothing has been built or written"),
             "{refused}"
         );

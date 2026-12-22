@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The vm target end to end (Q-070, Q-071, decision 0141): a configuration
-//! built, its disk written by the installer in each format and sector
-//! size, and a hypervisor starting the machine from it.
+//! built, its disk written by the installer as the one raw image every
+//! hypervisor imports, in each sector size, and a hypervisor starting the
+//! machine from it.
 
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, plain, workspace};
@@ -12,18 +13,18 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
 };
 use crate::acceptance::building::{
-    build_from, created_on_its_member, enrolled_firmware, signing_keys, started_from,
+    build_from, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use crate::acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, broken_again, empty_disk, filesystem,
-    in_its_project, smartd_watches_both, the_watchdog_is_kept, written_in_each_format_and_booted,
+    in_its_project, smartd_watches_both, the_watchdog_is_kept, written_raw_and_booted,
 };
 
 #[test]
 fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // The vm target end to end (Q-070, Q-071, decision 0141): the
     // configuration is built, the installer writes its disk from the build
-    // into one qcow2 file, and a hypervisor with nothing but that file on a
+    // into one raw file, and a hypervisor with nothing but that file on a
     // virtio disk starts it -- firmware, partition table, ESP, UKI, kernel,
     // systemd -- and the machine answers its own claims, including its
     // console.
@@ -70,10 +71,8 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
     signing_keys(&at.join("keys"));
-    let disk = build_from(&at, &configuration.display().to_string());
-    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
-    let file = at.join("runner.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    build_from(&at, &configuration.display().to_string());
+    let file = its_raw_disk(&at);
 
     let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
     let beside = [
@@ -141,25 +140,26 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
 }
 
 #[test]
-fn a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots() {
-    // Decision 0141, M8.28: the disk a hypervisor takes, written by `atomos
-    // installer write` from the build in each format -- qcow2, vmdk, vhd,
-    // raw -- told by the file's ending, in the 512-byte sectors a hypervisor
-    // presents a disk in unless told otherwise; each read back by QEMU, and
-    // a machine started from each.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats"),
+fn a_virtual_machine_s_raw_disk_the_installer_wrote_boots() {
+    // Decision 0141 as amended (Q-427), M8.28, M11.12: the one image every
+    // hypervisor takes, written by `atomos installer write` from the build
+    // as a sparse raw disk, in the 512-byte sectors a hypervisor presents a
+    // disk in unless told otherwise, with the descriptor VMware reads it
+    // through beside it; read through that descriptor by QEMU, and a machine
+    // started from it.
+    written_raw_and_booted(
+        &workspace("vm-disk-raw"),
         atomos_image::sector::Size::Bytes512,
     );
 }
 
 #[test]
-fn a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots() {
+fn a_virtual_machine_s_raw_disk_of_4096_byte_sectors_boots() {
     // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
     // (`--sector-size 4096`) for a hypervisor told to present the disk in
     // them, and presented so.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats-4kn"),
+    written_raw_and_booted(
+        &workspace("vm-disk-raw-4kn"),
         atomos_image::sector::Size::Bytes4096,
     );
 }

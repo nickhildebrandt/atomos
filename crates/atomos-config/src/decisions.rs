@@ -1143,8 +1143,8 @@ fn output(config: &Config) -> Decision {
             ),
             Target::Vm => format!(
                 "`target: vm`, line {line}: a virtual machine boots its UKI, which the installer \
-                 lays onto its disk in the format its hypervisor takes, told by the file's \
-                 ending (`atomos installer write <file> <machine>`)"
+                 lays onto its disk, the one raw image every hypervisor imports (`atomos \
+                 installer write <file>.img <machine>`)"
             ),
         },
     }

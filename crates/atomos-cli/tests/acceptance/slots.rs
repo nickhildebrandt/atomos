@@ -954,13 +954,13 @@ fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size)
 }
 
 /// The disk of the build in `first`, of `version`, as `atomos installer
-/// write` writes the virtual machine's into `at/installed.qcow2`, laid out
+/// write` writes the virtual machine's into `at/installed.img`, laid out
 /// in `sector` sectors (decision 0141) -- and over it, as `atomos test`
 /// starts a disk, its ESP again with the test image `fitted` in place of
 /// the build's UKI, proven by a manifest signed for it in place of the
 /// build's: what a machine there starts from, as one disk.
 fn installed(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
-    let written = at.join("installed.qcow2");
+    let written = at.join("installed.img");
     let said = installer_written(
         first,
         (&first.join("flipped.atomos.yaml"), "flipped"),

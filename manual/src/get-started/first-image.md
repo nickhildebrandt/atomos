@@ -17,17 +17,18 @@ it compares.
 
 You build a project called `first-image` with one machine of the same name.
 The machine is a virtual machine: atomos builds its image, and the installer
-writes its disk from the image in QEMU's format. It has a British keyboard and
-British English at its console. It has no
-network of its own and keeps nothing between boots, which makes it the
-smallest machine atomos builds.
+writes its disk from the image as one file every hypervisor imports. It has a
+British keyboard and British English at its console. It has no network of its
+own and keeps nothing between boots, which makes it the smallest machine
+atomos builds.
 
 At the end, you have the following:
 
 - A project directory that holds the configuration, the project's vault and
   the keys that sign the machine's image.
 - The machine's image, its system signed for Secure Boot.
-- `first-image.qcow2`, the machine's disk, written from the image.
+- `first-image.img`, the machine's disk, written from the image, and
+  `first-image.vmdk` beside it.
 - A test report: every claim the configuration implies, each asked of the
   running machine.
 
@@ -223,14 +224,17 @@ are:
 
 <!-- stage 3: writing the disk reads the build of step 5, which stage 3 makes; stage 3 follows the page and writes it -->
 ```console,ignore
-$ atomos installer write first-image.qcow2 first-image.atomos.yaml
+$ atomos installer write first-image.img first-image.atomos.yaml
 ...
 ```
 
-The file's ending names the format a hypervisor takes: `.qcow2` for QEMU and
-Proxmox, `.vmdk` for VMware and VirtualBox, `.vhd` for Hyper-V and Azure,
-and `.img` or `.raw` for the raw disk every one of them imports. The
-installer checks every file of the build against its record, and the boot
+The disk is one image for every hypervisor: a raw disk, byte for byte, that
+QEMU, libvirt and Proxmox import as it is. The file holds only what is
+written on the disk; the rest is a hole that takes no room on your disk.
+Beside it, the installer writes `first-image.vmdk`, a few lines of text
+through which VMware is to read the same file. No VMware product has read
+it yet: that test is still to come (roadmap M11.7), and until then VMware
+support is unverified. Name the file with `.img` or `.raw`. The installer checks every file of the build against its record, and the boot
 image against the project's Secure Boot certificate, before it writes
 anything. Then it lays the disk out: the boot image on its EFI System
 Partition, the system in its first slot, and the second slot empty for the
@@ -244,7 +248,7 @@ Start the image in QEMU and ask it every claim it carries:
 
 <!-- stage 3: a test starts the image in QEMU, which only stage 3 does; stage 3 follows the page and starts it -->
 ```console,ignore
-$ atomos test first-image.qcow2 --keys atomos.project.keys/first-image
+$ atomos test first-image.img --keys atomos.project.keys/first-image
 ...
 ```
 
@@ -273,7 +277,7 @@ with its answer. A claim that does not hold fails the test and says why.
   line and column of a mistake.
 - `atomos build` makes a signed image, with a record of every input.
 - `atomos installer write` writes a virtual machine's disk from the image,
-  in the format its file's ending names.
+  one file every hypervisor imports.
 - `atomos test` proves that the running machine does what the configuration
   says.
 

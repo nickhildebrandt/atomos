@@ -1,7 +1,8 @@
 # A pipeline runner: a virtual machine. Its build is the UKI and its system;
-# its disk is written from them by the installer, in the format the file's
-# ending names -- `atomos installer write runner.qcow2 runner.atomos.yaml`,
-# or .vmdk, .vhd, .img (decision 0141).
+# its disk is written from them by the installer as the one raw image every
+# hypervisor imports -- `atomos installer write runner.img runner.atomos.yaml`,
+# VMware to read it through runner.vmdk beside it (decision 0141, Q-427; not
+# yet run on VMware: roadmap M11.7).
 #
 # The disk: the UKI on its EFI System Partition, the system in slot A held by
 # dm-verity (B for updates), a partition per pool. With a pool it remembers
