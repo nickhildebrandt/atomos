@@ -54,6 +54,11 @@ atomos-yaml = { workspace = true }
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+# The record of what a run of `atomos test` saw of the surface, read and
+# written as JSON (`coverage::record`, draft decision 0277 §9) -- and, in the
+# tests, any YAML read into one type by the configuration's reader: the
+# editor's second judge, beside its own reading (tests/edit.rs).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -64,9 +69,6 @@ atomos-config = { workspace = true, features = ["recommended"] }
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
 proptest = { workspace = true }
-# Any YAML read into one type by the configuration's reader: the editor's
-# second judge, beside its own reading (tests/edit.rs).
-serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

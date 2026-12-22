@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_output::{Output, Summary};
 
+use super::connections::Windows;
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
 use super::{ANSWERING, BREAKING, Carried, PROBING, STANDING, qemu, report};
@@ -91,7 +92,9 @@ pub(super) fn broken_by(
     // it asks, once they were asked as at the first boot.
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
-            let asked = route.run(step, || asked_once(output, prober, &image_said, None))?;
+            let asked = route.run(step, || {
+                asked_once(output, prober, &image_said, (None, &mut Windows::default()))
+            })?;
             prober_said + &asked
         }
         _ => prober_said,
@@ -321,4 +324,29 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
         }
     }
     summary
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::super::report::Broken;
+
+    #[test]
+    fn a_claim_asked_not_to_be_broken_is_answered_so_and_any_other_is_broken() {
+        // Technique: equivalence partitioning over a claim -- one
+        // `--unbroken` names, one it does not. Oracle: Q-239's
+        // `--unbroken`, whose selector the answer names, and the breaking
+        // asked of every other claim.
+        let unbroken = BTreeMap::from([("base:a/one".to_owned(), "base:a".to_owned())]);
+        let broken = || Ok(Broken::Failed);
+        assert_eq!(
+            super::unless_unbroken(&unbroken, "base:a/one", broken).expect("answered"),
+            Broken::None("answered, and not broken in this run: --unbroken base:a".to_owned())
+        );
+        assert_eq!(
+            super::unless_unbroken(&unbroken, "base:b/two", broken).expect("broken"),
+            Broken::Failed
+        );
+    }
 }

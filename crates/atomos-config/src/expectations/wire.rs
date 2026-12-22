@@ -1060,6 +1060,12 @@ fn level(level: Level) -> &'static str {
     }
 }
 
+/// A claim's kind and its fields, as the file the daemon reads writes them
+/// (unescaped): what the surface's coverage reads a check's words from.
+pub(crate) fn fields(of: &Check) -> Vec<String> {
+    check(of)
+}
+
 /// The kind and its fields.
 ///
 /// Exhaustive on purpose: a check added to the enumeration and not here is a

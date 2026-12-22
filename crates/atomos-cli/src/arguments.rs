@@ -338,9 +338,10 @@ pub enum Command {
         testd: Option<PathBuf>,
 
         /// A report of the test for a CI to read, as `atomos test` writes
-        /// one. Refused without `--test`.
+        /// one -- `junit=<file>` or `coverage=<file>`, each format once,
+        /// the flag given again for another. Refused without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
-        report: Option<Report>,
+        report: Vec<Report>,
 
         /// What the test leaves out -- the breaking run, a disturbance, or
         /// claims -- as `atomos test` is told it. Refused without `--test`.
@@ -582,6 +583,14 @@ pub enum Command {
         what: Machine,
     },
 
+    /// How much of the surface the project declared its own tests reach
+    /// (draft decision 0277 §9).
+    Coverage {
+        /// What to do.
+        #[command(subcommand)]
+        what: Coverages,
+    },
+
     /// Ask what a machine's resolver refuses as a DNS threat, and why
     /// (decision 0089).
     Dns {
@@ -589,6 +598,54 @@ pub enum Command {
         #[command(subcommand)]
         what: Refusals,
     },
+}
+
+/// What can be asked of the coverage of a project's surface.
+#[derive(Debug, Subcommand)]
+pub enum Coverages {
+    /// Show each part of the surface a machine declares for its own
+    /// software, and what asks it.
+    ///
+    /// The surface is each service's ports, each by every network that
+    /// reaches it, its unit, the paths it reads and the datasets that hold
+    /// them. Beside each part, the claims atomos derives that ask it, and
+    /// the project's own tests that do: by what each asks -- a port from its
+    /// network, a page by its URL's port, a unit's or a path's name -- and,
+    /// with `--record`, by what a run saw: the tests in whose time the port
+    /// took a connection.
+    ///
+    /// For each part no test of the project's reaches, a test to copy is
+    /// written to standard output: every part atomos knows filled, and the
+    /// one only you know left open -- `<page>`, `<file>` -- which `atomos
+    /// validate` refuses until it is written. A test that asks exactly what
+    /// a derived claim asks is said beside the claim, as information. Reads
+    /// the configuration and the record, and writes nothing.
+    ///
+    /// Examples:
+    ///
+    /// $ atomos coverage show
+    ///
+    /// $ atomos coverage show -m sensor01 --record run.json
+    Show(CoverageShowArguments),
+}
+
+/// What `atomos coverage show` is told.
+#[derive(Debug, clap::Args)]
+pub struct CoverageShowArguments {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// A machine of the project, by its name: the coverage of it alone.
+    /// Given again for each; every machine of the project where none is.
+    #[arg(short, long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
+
+    /// What a run of `atomos test` saw, as its `--report coverage=<file>`
+    /// wrote it: the tests in whose time each port took a connection.
+    #[arg(long, value_name = "FILE")]
+    pub record: Option<PathBuf>,
 }
 
 /// What can be asked of a machine's DNS threat protection.
@@ -1253,10 +1310,14 @@ pub struct TestArguments {
     #[arg(long)]
     pub testd: Option<PathBuf>,
 
-    /// A report of the test for a CI to read: `junit=<file>` writes
-    /// JUnit's XML to that file, whether every claim held or not.
+    /// A report of the test for a CI to read, written whether every claim
+    /// held or not: `junit=<file>` writes JUnit's XML to that file;
+    /// `coverage=<file>` what the run saw of the machine's surface -- each
+    /// port of its that took a connection while a test of the project's was
+    /// asked -- for `atomos coverage show --record`. Given again for
+    /// another format; each format once.
     #[arg(long, value_name = "FORMAT=FILE")]
-    pub report: Option<Report>,
+    pub report: Vec<Report>,
 
     /// Leave out what the test does to the machine once every claim held
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
@@ -1633,6 +1694,22 @@ pub enum Pins {
 pub enum Report {
     /// JUnit's XML, which a CI reads.
     Junit(PathBuf),
+    /// What the run saw of the machine's surface -- each port of its that
+    /// took a connection while a test of the project's was asked -- as JSON,
+    /// which `atomos coverage show --record` reads beside the configuration
+    /// (draft decision 0277 §9).
+    Coverage(PathBuf),
+}
+
+impl Report {
+    /// The format's name, as `--report` writes it before the `=`.
+    #[must_use]
+    pub fn format(&self) -> &'static str {
+        match self {
+            Self::Junit(_) => "junit",
+            Self::Coverage(_) => "coverage",
+        }
+    }
 }
 
 impl std::str::FromStr for Report {
@@ -1641,9 +1718,11 @@ impl std::str::FromStr for Report {
     fn from_str(text: &str) -> std::result::Result<Self, String> {
         match text.split_once('=') {
             Some(("junit", file)) if !file.is_empty() => Ok(Self::Junit(PathBuf::from(file))),
+            Some(("coverage", file)) if !file.is_empty() => Ok(Self::Coverage(PathBuf::from(file))),
             _ => Err(format!(
-                "{text:?} is no report: there is one, junit=<file>, JUnit's XML written to that \
-                 file"
+                "{text:?} is no report: there are two, junit=<file>, JUnit's XML, and \
+                 coverage=<file>, what the run saw of the machine's surface -- each written to \
+                 that file"
             )),
         }
     }

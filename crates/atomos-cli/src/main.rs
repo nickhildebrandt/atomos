@@ -25,6 +25,7 @@ mod approve;
 mod brake;
 mod build;
 mod cache;
+mod coverage;
 mod derived;
 mod device;
 mod direct;
@@ -139,6 +140,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
+        Command::Coverage { what } => coverage::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },
@@ -323,7 +325,7 @@ fn build_and_test(
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (report, left_out): (
-        Option<&atomos_cli::arguments::Report>,
+        &[atomos_cli::arguments::Report],
         &[atomos_cli::arguments::LeftOut],
     ),
     asking: &vault::Asking,
@@ -404,6 +406,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
     let reading::Located {
         places, reminders, ..
     } = reading::located(file.as_deref())?;
+    testing::begun(&arguments.report)?;
     let tested = tested(&places, arguments, &asking, output);
     reading::remind(output, &reminders);
     tested
@@ -444,7 +447,7 @@ fn tested(
     let asked = testing::Asked {
         memory: *memory,
         testd: testd.as_ref(),
-        report: report.as_ref(),
+        report,
         vault: vault.as_deref(),
         opened: None,
         root: keys.as_deref(),
@@ -711,6 +714,9 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
     let asking = vault::Asking::new(yes);
+    if *for_a_test {
+        testing::begun(report)?;
+    }
     // What the project derives, made before the first machine is
     // built: none is built before the root it trusts is there.
     if places.len() > 1 {
@@ -749,7 +755,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
             } else {
                 Wanted::WhatShips
             },
-            (report.as_ref(), leave_out),
+            (report, leave_out),
             &asking,
             output,
         )
@@ -994,7 +1000,7 @@ mod tests {
 
     use atomos_cli::arguments::a_cache_size;
 
-    use super::{built, cache_root, cache_under};
+    use super::{built, cache_root, cache_under, render};
 
     #[test]
     fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {
@@ -1020,6 +1026,25 @@ mod tests {
         assert!(root.ends_with("target/cache"));
         let absolute = std::path::PathBuf::from("/var/cache/atomos");
         assert_eq!(cache_root(Some(&absolute)).expect("found"), absolute);
+    }
+
+    #[test]
+    fn a_configuration_is_rendered_and_one_that_is_not_there_refused_by_its_name() {
+        // Technique: equivalence partitioning over `atomos render`'s file:
+        // one that is there, with nothing to resolve, and one that is not.
+        // Oracle: the command's documented outcome (docs/cli.md, `atomos
+        // render`) and the file named in the refusal.
+        let directory = tempfile::tempdir().expect("a directory");
+        let there = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&there, "hostname: gw\n").expect("written");
+        render(&there).expect("rendered");
+        let absent = directory.path().join("absent.atomos.yaml");
+        let refused = render(&absent).expect_err("refused");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with(&format!("cannot read {}: ", absent.display())),
+            "{refused}"
+        );
     }
 
     #[test]

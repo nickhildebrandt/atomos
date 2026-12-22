@@ -21,6 +21,7 @@ pub mod caveats;
 pub mod choices;
 mod coherence;
 pub mod country;
+pub mod coverage;
 pub mod debian;
 pub mod decisions;
 pub mod edit;

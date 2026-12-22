@@ -45,6 +45,10 @@ mod sealed;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
+// A run's record of the ports its project's tests connected to, read by
+// `atomos coverage show` (draft decision 0277 §9).
+#[path = "qemu/covered.rs"]
+mod covered;
 
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]

@@ -13,6 +13,7 @@
 mod booting;
 mod breaking;
 mod building;
+mod connections;
 mod disturbing;
 pub(crate) mod enrolling;
 mod failing_over;
@@ -69,7 +70,7 @@ pub(crate) struct Asked<'a> {
     /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
     /// A report of the test for something else to read.
-    pub(crate) report: Option<&'a Report>,
+    pub(crate) report: &'a [Report],
     /// For an image whose vault opens at boot, the vault it was built with,
     /// which the test opens a copy of (Q-170); and how its passphrase is had.
     pub(crate) vault: Option<&'a Path>,
@@ -292,6 +293,24 @@ impl Carried {
         )
     }
 
+    /// Its host name, as it claims to have written it -- where it has one
+    /// of its own: a class's device makes its own at boot (Q-273).
+    fn host_name(&self) -> Option<String> {
+        self.claims
+            .lines()
+            .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+                [
+                    "system:hostname/file",
+                    _,
+                    _,
+                    "file-equals",
+                    "/etc/hostname",
+                    name,
+                ] => Some(name.to_owned()),
+                _ => None,
+            })
+    }
+
     /// What of the world the test stands up the image depends on, with
     /// `neighbours` beside it: the networks one of them runs are theirs.
     fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
@@ -324,6 +343,36 @@ struct Shadow {
     passphrase: SecretBox<str>,
     way: Unlock,
     vault: atomos_vault::Vault,
+}
+
+/// The reports `reports` asks for, each format once, and every coverage
+/// record among them begun empty: what the command's runs write into it,
+/// machine by machine, is all it holds afterwards -- never what an earlier
+/// command saw.
+///
+/// # Errors
+///
+/// A format asked for twice, or a record that cannot be written.
+pub(crate) fn begun(reports: &[Report]) -> Result<()> {
+    for (index, report) in reports.iter().enumerate() {
+        let format = report.format();
+        if reports[..index]
+            .iter()
+            .any(|earlier| earlier.format() == format)
+        {
+            bail!("--report {format}= is given twice: a run writes each format once, to one file");
+        }
+    }
+    for report in reports {
+        if let Report::Coverage(file) = report {
+            building::whole(
+                file,
+                &atomos_config::coverage::record::Record::default().json(),
+            )
+            .with_context(|| format!("writing the coverage record {}", file.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Test the image at `path`.
@@ -1132,10 +1181,106 @@ mod tests {
             "junit=out/report.xml".parse(),
             Ok(Report::Junit("out/report.xml".into()))
         );
-        for refused in ["junit", "junit=", "json=x.json", "report.xml"] {
-            let why = refused.parse::<Report>().expect_err("refused");
-            assert!(why.contains("junit=<file>"), "{refused}: {why}");
+        assert_eq!(
+            "coverage=out/coverage.json".parse(),
+            Ok(Report::Coverage("out/coverage.json".into()))
+        );
+        // Given again for another format: one run writes both.
+        let parsed = <atomos_cli::arguments::Cli as clap::Parser>::try_parse_from([
+            "atomos",
+            "test",
+            "--report",
+            "junit=out/report.xml",
+            "--report",
+            "coverage=out/coverage.json",
+            "gw.atomos.yaml",
+        ])
+        .expect("parsed");
+        let atomos_cli::arguments::Command::Test(test) = parsed.command else {
+            panic!("not `atomos test`: {:?}", parsed.command);
+        };
+        assert_eq!(
+            test.report,
+            [
+                Report::Junit("out/report.xml".into()),
+                Report::Coverage("out/coverage.json".into())
+            ]
+        );
+        // Its format by the name it is written with.
+        for written in ["junit=out/report.xml", "coverage=out/coverage.json"] {
+            let report: Report = written.parse().expect("a report");
+            assert_eq!(Some(report.format()), written.split('=').next());
         }
+        for refused in ["junit", "junit=", "coverage=", "json=x.json", "report.xml"] {
+            let why = refused.parse::<Report>().expect_err("refused");
+            assert!(
+                why.contains("junit=<file>") && why.contains("coverage=<file>"),
+                "{refused}: {why}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_coverage_record_is_begun_empty_for_each_command_that_asks_for_one() {
+        // Technique: equivalence partitioning over the reports asked: none,
+        // JUnit, a coverage record over an earlier one beside JUnit, a
+        // format asked twice, and a record in no directory. Oracle: the
+        // record's documented empty form (atomos_config::coverage::record),
+        // `--report`'s rule of each format once, and the file named in the
+        // error.
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("coverage.json");
+        let junit = Report::Junit(directory.path().join("junit.xml"));
+        std::fs::write(&file, "an earlier command's").expect("written");
+        super::begun(&[]).expect("nothing asked");
+        super::begun(std::slice::from_ref(&junit)).expect("a JUnit report");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "an earlier command's"
+        );
+        super::begun(&[junit.clone(), Report::Coverage(file.clone())]).expect("begun");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "{\n  \"connections\": []\n}\n"
+        );
+        let twice = super::begun(&[
+            Report::Coverage(file.clone()),
+            junit.clone(),
+            Report::Coverage(directory.path().join("other.json")),
+        ])
+        .expect_err("twice");
+        assert_eq!(
+            atomos_error::said(twice.as_ref()),
+            "--report coverage= is given twice: a run writes each format once, to one file"
+        );
+        let nowhere = directory.path().join("absent").join("coverage.json");
+        let refused = super::begun(&[Report::Coverage(nowhere.clone())]).expect_err("refused");
+        assert!(atomos_error::said(refused.as_ref()).starts_with(&format!(
+            "writing the coverage record {}: ",
+            nowhere.display()
+        )));
+    }
+
+    #[test]
+    fn a_machine_is_named_by_the_host_name_its_image_claims_to_write() {
+        // Technique: equivalence partitioning over the image's claims: the
+        // file's claim among others, a class's device's, whose name is made
+        // at boot and is a command's, and none. Oracle: the claims' wire
+        // form (atomos_config::expectations::wire), `file-equals` with the
+        // path and its content.
+        let named = wired(
+            "",
+            "base:microcode/revision\t2\tbase\tfile-contains\t/proc/cpuinfo\tmicrocode\n\
+             system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n",
+            Vec::new(),
+        );
+        assert_eq!(named.host_name().as_deref(), Some("gw"));
+        let device = wired(
+            "",
+            "system:hostname/file\t3\tname:3\tcommand-succeeds\tsh\t-c\ttest\n",
+            Vec::new(),
+        );
+        assert_eq!(device.host_name(), None);
     }
 
     #[test]

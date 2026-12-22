@@ -68,6 +68,39 @@ project's file holds tests between its machines, each saying which machine
 it is a test of with `on`. Both are asked by [`atomos
 test`](test-an-image.md) like every other claim.
 
+## See what your tests reach
+
+`atomos coverage show` lists the surface each machine declares for its own
+software -- each service's ports by every network that reaches it, its unit,
+the paths it reads and the datasets that hold them -- and beside each part
+the claims atomos derives and the tests of yours that ask it. atomos asks
+that a service runs, is confined and is reached only where you declared it;
+what it answers is yours to test. For each part no test of yours reaches,
+the command prints a test to copy under `tests:`, with every field atomos
+knows filled in and the one only you know left as a word in angle brackets:
+
+```text
+tests:
+  # <page>: the page that shows intranet answers as it should on tcp/80 from servers
+  - name: intranet-servers-tcp-80
+    http: http://intranet.studio.example.com/<page>
+    from: servers
+```
+
+Write the path of a page that shows the service works in place of
+`<page>`, and add `contains` with what the page holds. `atomos validate`
+refuses the test until you do.
+
+A port that serves something other than pages is proposed a page all the
+same, and the comment says so: change the kind to what asks its protocol.
+
+To count what a run saw as well, write a record with `atomos test --report
+coverage=run.json` and read it with `atomos coverage show --record
+run.json`: a port that took a connection while one of your tests was asked
+counts as reached by that test. A test that asks exactly what a derived
+claim asks is said as a note, `test-repeats-a-claim`, and counts for
+nothing: the claim asks it already, and the test can go.
+
 ## Verify
 
 `atomos validate` refuses a test it cannot ask -- a command reading the

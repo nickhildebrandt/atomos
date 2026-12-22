@@ -16,6 +16,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_config::expectations::OPERATORS_TEST;
+
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
@@ -207,17 +209,14 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     })
 }
 
-/// How the id of each of the operator's own tests begins (Q-186).
-const OPERATORS: &str = "tests:";
-
 /// Whether the claim `id` is one of the operator's own tests.
 pub(crate) fn operators(id: &str) -> bool {
-    id.starts_with(OPERATORS)
+    id.starts_with(OPERATORS_TEST)
 }
 
 /// Whether a claims file holds any of the operator's own tests.
 pub(crate) fn tests_in(claims: &str) -> bool {
-    claims.lines().any(|line| line.starts_with(OPERATORS))
+    claims.lines().any(|line| line.starts_with(OPERATORS_TEST))
 }
 
 /// The operator's own tests the image's daemon left to the prober: each it
@@ -225,7 +224,10 @@ pub(crate) fn tests_in(claims: &str) -> bool {
 pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     let mut left: Vec<String> = Vec::new();
     for (id, _, said) in said.lines().filter_map(|line| one(line, "TESTD ")) {
-        if id.starts_with(OPERATORS) && matches!(said, Said::Elsewhere(_)) && !left.contains(&id) {
+        if id.starts_with(OPERATORS_TEST)
+            && matches!(said, Said::Elsewhere(_))
+            && !left.contains(&id)
+        {
             left.push(id);
         }
     }

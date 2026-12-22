@@ -33,11 +33,21 @@ pub(crate) struct Packet {
     pub(crate) at: f64,
     /// The hardware address it came from.
     pub(crate) from_card: [u8; 6],
+    /// The hardware address it went to.
+    pub(crate) to_card: [u8; 6],
     pub(crate) protocol: Transport,
     pub(crate) source: (Ipv4Addr, u16),
     pub(crate) destination: (Ipv4Addr, u16),
     /// For TCP, whether it opens a conversation: SYN without ACK.
     pub(crate) opens: bool,
+    /// For TCP, whether it takes one: SYN with ACK, a listener's answer to
+    /// a SYN (RFC 9293 section 3.5).
+    pub(crate) accepts: bool,
+    /// The VLAN it is tagged with, where it is (IEEE 802.1Q's VID).
+    pub(crate) vlan: Option<u16>,
+    /// Where its record begins in the capture's file: the order QEMU wrote
+    /// it in, which a run's moments are told apart by without a clock.
+    pub(crate) at_byte: usize,
     /// Whether it crossed in a PPPoE session, whose address its source's is.
     pub(crate) in_session: bool,
     /// The first bytes of what it carries.
@@ -93,22 +103,22 @@ pub(crate) fn read(capture: &[u8], into: &mut Capture) -> Result<(), String> {
     if word(&header[20..24]) != 1 {
         return Err("a capture of something other than Ethernet".to_owned());
     }
-    let mut rest = &capture[24..];
-    while rest.len() >= 16 {
+    let mut at_byte = 24;
+    while let Some(record) = capture.get(at_byte..at_byte + 16) {
         let (seconds, micros, kept) = (
-            f64::from(word(&rest[..4])),
-            f64::from(word(&rest[4..8])),
-            word(&rest[8..12]) as usize,
+            f64::from(word(&record[..4])),
+            f64::from(word(&record[4..8])),
+            word(&record[8..12]) as usize,
         );
-        let Some(frame) = rest.get(16..16 + kept) else {
+        let Some(frame) = capture.get(at_byte + 16..at_byte + 16 + kept) else {
             break;
         };
-        if let Some(packet) = packet(seconds + micros / 1e6, frame) {
+        if let Some(packet) = packet((seconds + micros / 1e6, at_byte), frame) {
             into.packets.push(packet);
         } else if let Some(claim) = claimed(frame) {
             into.claimed.push(claim);
         }
-        rest = &rest[16 + kept..];
+        at_byte += 16 + kept;
     }
     Ok(())
 }
@@ -128,13 +138,17 @@ fn claimed(frame: &[u8]) -> Option<([u8; 6], Ipv4Addr)> {
     Some((card, address.into()))
 }
 
-/// One Ethernet frame, where it carries IPv4 TCP or UDP.
-fn packet(at: f64, frame: &[u8]) -> Option<Packet> {
+/// One Ethernet frame, where it carries IPv4 TCP or UDP: crossed `at`, its
+/// record at `at_byte` of its file.
+fn packet((at, at_byte): (f64, usize), frame: &[u8]) -> Option<Packet> {
+    let to_card: [u8; 6] = frame.get(..6)?.try_into().ok()?;
     let from_card: [u8; 6] = frame.get(6..12)?.try_into().ok()?;
     let mut kind = u16::from_be_bytes(frame.get(12..14)?.try_into().ok()?);
     let mut at_ip = 14;
+    let mut vlan = None;
     // A VLAN's tag, and a PPPoE session's header and PPP's protocol.
     if kind == 0x8100 {
+        vlan = Some(u16::from_be_bytes(frame.get(14..16)?.try_into().ok()?) & 0x0fff);
         kind = u16::from_be_bytes(frame.get(16..18)?.try_into().ok()?);
         at_ip = 18;
     }
@@ -163,23 +177,32 @@ fn packet(at: f64, frame: &[u8]) -> Option<Packet> {
         u16::from_be_bytes(segment.get(..2)?.try_into().ok()?),
         u16::from_be_bytes(segment.get(2..4)?.try_into().ok()?),
     );
-    let (opens, carried, after) = match protocol {
+    let ((opens, accepts), carried, after) = match protocol {
         Transport::Tcp => {
             let offset = usize::from(segment.get(12)? >> 4) * 4;
             let flags = segment.get(13)?;
-            let opens = flags & 0x02 != 0 && flags & 0x10 == 0;
-            (opens, total.checked_sub(header + offset)?, offset)
+            let syn = flags & 0x02 != 0;
+            let ack = flags & 0x10 != 0;
+            (
+                (syn && !ack, syn && ack),
+                total.checked_sub(header + offset)?,
+                offset,
+            )
         }
-        Transport::Udp => (false, total.checked_sub(header + 8)?, 8),
+        Transport::Udp => ((false, false), total.checked_sub(header + 8)?, 8),
     };
     let payload = segment.get(after..).unwrap_or_default();
     Some(Packet {
         at,
         from_card,
+        to_card,
         protocol,
         source: (source, ports.0),
         destination: (destination, ports.1),
         opens,
+        accepts,
+        vlan,
+        at_byte,
         in_session,
         payload: payload[..payload.len().min(carried)].to_vec(),
     })

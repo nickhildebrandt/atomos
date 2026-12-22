@@ -11,6 +11,7 @@ use anyhow::{Result, bail};
 use atomos_output::{Outcome, Output};
 
 use super::breaking::A_TEST;
+use super::connections::Windows;
 use super::report::{Answer, Broken};
 use super::running::WIRES;
 use super::{Carried, Told, qemu, report};
@@ -30,12 +31,13 @@ pub(super) fn operators_step(
 /// The operator's tests the image's daemon left to the prober (Q-186),
 /// asked on the prober's line once each -- now that the machine has answered
 /// for itself, which is when it has come up: the lines the prober answered
-/// them with, each told as it comes.
+/// them with, each told as it comes, and where the captures of the
+/// machine's cards stood around each kept in `windows`.
 pub(super) fn asked_once(
     output: &Output,
     prober: &mut qemu::Running,
     image_said: &str,
-    counting: Option<&Counting>,
+    (counting, windows): (Option<&Counting>, &mut Windows),
 ) -> Result<String> {
     let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
     if let Some(counting) = counting {
@@ -43,8 +45,10 @@ pub(super) fn asked_once(
     }
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
-        let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
-            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+        let line = windows.around(&id, || {
+            prober.told(&format!("ask {id}"), A_TEST, |line| {
+                report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            })
         })?;
         said.push_str(&line);
         said.push('\n');
@@ -219,6 +223,8 @@ pub(super) fn last_said(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
         // Round 15's 3.2: each claim told with how many of how many it is,
@@ -251,5 +257,27 @@ mod tests {
              TESTD broken failed a:two [a:2]\n",
         );
         assert_eq!(counting.told.get(), 3);
+    }
+
+    #[test]
+    fn the_machines_answer_every_claim_but_those_left_out_and_those_the_run_answers() {
+        // Technique: equivalence partitioning over a claim -- one a machine
+        // answers, one left out, the wires' that the run answers from its
+        // captures, and a file the build wrote. Oracle: round 15's 3.2, the
+        // count `answered_by_the_machines` documents.
+        let claims = format!(
+            "base:a/one\t1\tbase\tfile-contains\t/etc/a\ta\n\
+             base:a/two\t2\tbase\tfile-contains\t/etc/b\tb\n\
+             {}\t3\tbase\tcaptured\n\
+             base:a/three\t4\tbase\tartefact\tbill.json\n",
+            super::WIRES
+        );
+        let carried = super::super::tests::wired("", &claims, Vec::new());
+        let left = BTreeMap::from([("base:a/two".to_owned(), "--leave-out base:a/two".to_owned())]);
+        assert_eq!(super::answered_by_the_machines(&carried, &left), 1);
+        assert_eq!(
+            super::answered_by_the_machines(&carried, &BTreeMap::new()),
+            2
+        );
     }
 }

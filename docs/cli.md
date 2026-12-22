@@ -1349,7 +1349,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
-| `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
+| `--report <format>=<file>` | A report of the test, `junit=<file>` or `coverage=<file>`, as [`atomos test`](#atomos-test-file) writes it; given again for the other format, each once; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
@@ -1695,7 +1695,12 @@ junit=<file>` the whole of it is written as JUnit's XML for a CI to read —
 a case per claim, named by its id, which stays the same from one run to the
 next; a failure with why and where it was declared; a claim not asked or not
 built skipped, saying which. The report is written whether the test passed or
-not, whole or not at all.
+not, whole or not at all. `--report coverage=<file>` writes what the
+run saw of the surface each machine declares, which [`atomos coverage
+show --record`](#atomos-coverage-show) reads: each port that took a
+connection while one of the project's tests was asked, by the test. The flag
+is given again for each format a run is to write, each format once: a CI that
+reads JUnit and keeps the record runs the test once.
 
 **The UKI a build wrote, or a disk the installer wrote**, on this machine or
 another: a virtual machine's disk in any of its four formats and either sector
@@ -2035,7 +2040,7 @@ that is removed.
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
-| `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
+| `--report <format>=<file>` | `junit=<file>`, JUnit's XML of every claim and its answer, for a CI to read; `coverage=<file>`, the ports that took a connection while a test of the project's was asked, for [`atomos coverage show --record`](#atomos-coverage-show). Given again for the other format, each once |
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
@@ -2077,6 +2082,128 @@ machine of keys of its own, never the project's: it starts on firmware that
 enrols its own db certificate, which signed its systemd-boot, and a run key
 of its own, which signs the test image it starts. An image made for a test
 already is started as it is, and boots only where its build signed it.
+
+## `atomos coverage show`
+
+How much of the surface a machine declares for its own software the
+project's own tests reach (draft decision 0277 §9, roadmap M3.154): each service's
+ports, each by every network its `reachable_from` names, its unit, the paths
+it `reads`, and the datasets of the machine's pools those paths are on --
+the deepest that holds a path, as the kernel resolves a path to a mount, and
+any below one. Beside each part, the claims atomos derives that ask it --
+that the unit runs and is confined, that the port is reached from where it
+is declared -- and the project's tests that do, by what each asks: a port
+from its network, a page by its URL's port, a name by a resolver's
+`udp/53`, the time by a clock's `udp/123`, a unit's or a path's name among
+the words a test says, a path at or below the declared one. What atomos
+derives asks that the service is there and kept apart; what it answers only
+its author knows, which is what the count is of: a test that asks exactly
+what a derived claim asks is said beside the claim, as information
+([`test-repeats-a-claim`](warnings/test-repeats-a-claim.md)), and counts
+for nothing.
+
+For each part no test of the project's reaches, a test to copy is the
+command's answer, on standard output: every field atomos knows filled --
+the name, the kind, the machine's name and its domain, the port, the network
+-- and the one only its author knows left open, `<page>`, `<name>` or
+`<file>`, which [`atomos validate`](#atomos-validate-config) refuses in the
+field it is written in until it is written. A TCP port is proposed a page,
+over HTTPS on 443, over HTTP on any other -- on a port but 80, where it
+serves HTTP, which only its author knows. Some parts have none, and say why:
+a port over UDP but a resolver's, whose answer no other kind asks from a
+network; a unit, whose behaviour no kind asks yet; a dataset that holds a
+path the service reads, which the path's test reaches as well.
+
+```
+$ atomos coverage show -p examples/studio -m intranet
+Show what asks the surface of examples/studio/intranet.atomos.yaml · 4 steps
+ ✓ [1/4] Read configuration and resolve variables                                              [..] s
+ ✓ [2/4] Check schema and coherence                                                            [..] s
+ ✓ [3/4] Check build inputs on this machine                                                    [..] s
+ ✓ [4/4] Check secret references against the vault                                             [..] s
+┌─ The surface of intranet ────────────────────────────────────────────────────────────────────────┐
+│ File     examples/studio/intranet.atomos.yaml                                                    │
+│ Reached  1 of 3 parts by the project's own tests, by what they ask -- a run's record adds what   │
+│          it saw (--record)                                                                       │
+├─ The service intranet ───────────────────────────────────────────────────────────────────────────┤
+│ tcp/80 from servers        atomos's claims: firewall:answers/servers,                            │
+│                            services:reachable/intranet/servers/tcp/80; the project's tests:      │
+│                            tests:intranet-answers-in-time                                        │
+│ the unit intranet.service  atomos's claims: services:enabled/intranet,                           │
+│                            services:running/intranet, services:command/intranet,                 │
+│                            services:confined/intranet, services:reads/intranet/srv/intranet; the │
+│                            project's tests: none; nothing proposed: no kind of test asks what a  │
+│                            unit does yet: its behaviour shows at its ports and in its files, and │
+│                            what it logs with `journal` (roadmap M3.150)                          │
+│ the path /srv/intranet     atomos's claims: files:present/srv/intranet,                          │
+│                            files:directory/srv/intranet, files:tree/srv/intranet,                │
+│                            services:reads/intranet/srv/intranet; the project's tests: none;      │
+│                            proposed: intranet-reads                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+# intranet: tests to copy under tests:, each with the part only you know to write
+tests:
+  # <file>: a file intranet reads under /srv/intranet
+  - name: intranet-reads
+    file: /srv/intranet/<file>
+```
+
+The project is `-p`, its file or its directory, the one in the working
+directory where none is given; `-m` names a machine of it, given again for
+each, every machine where none is -- the project and its machines are the
+scope, the coverage what is shown, by the standard verb `show` (the
+command-line standard of roadmap M3.40: CLI-010, CLI-022, CLI-023). It
+reads the configuration and the record and changes nothing. The noun is
+the kind of thing shown, as the standard's CLI-003 asks: the project's
+coverage of its surface, which the roadmap (M0.30) names and `--json` is to
+give as its result type -- no block of the configuration, which declares
+the surface and the tests, and coverage is what relates the two. It is not
+yet a row of the standard's closed list of nouns, which it joins once that
+list is the repository's.
+
+**What a run saw**, with `--record <file>`: what `atomos test --report
+coverage=<file>` wrote --
+
+```json
+{
+  "connections": [
+    {
+      "machine": "served",
+      "test": "tests:answers-in-time",
+      "network": "lan",
+      "port": "tcp/8080"
+    }
+  ]
+}
+```
+
+-- each port of a machine, by its host name, that took a connection while a
+test of the project's was asked, and the network it took it on. A port a
+run saw so is reached by that test, whatever the test names; a connection of
+a test the machine no longer has, or of one that repeats a derived claim, is
+said and counts for nothing, and so is a record that names none of the
+machines shown -- a host name a machine's settings gave it, which this
+command does not read. The record is the command's: begun empty as `atomos
+test` or `atomos build --test` starts, each machine's connections added as
+its run ends.
+
+The run reads them from the captures of the machine's cards ([what crossed
+the wires](#what-crossed-the-wires)) at its end, before a run that passed
+takes them away; nothing is kept longer for it. A test's time is told by
+where each capture stood before it was asked and once it was answered, not
+by a clock: QEMU writes each frame to the capture as it passes the card,
+before the frame reaches the switch, so every frame of a connection the test
+made lies between the two. A port took a connection where the machine
+answered the prober's SYN with SYN and ACK from it (RFC 9293), or, over
+UDP, answered a datagram the prober sent it first -- each to the prober's
+card, from an address the machine's card claims to ARP: what a router only
+forwards from another network, and what a machine asks of its own accord,
+is no connection of its. Only what the prober asks has a time of its own: a
+test the machine's daemon asks reaches the surface by what it names alone,
+and one another machine of the project asks (`by`) is that machine's claim,
+which no machine's surface counts yet. A run that keeps no capture -- an
+image that claims nothing of what crosses its wires -- says so, and so does
+a class's device, whose name is made at boot: the record holds nothing of
+either.
 
 ## `atomos installer write <destination> [config]`
 
