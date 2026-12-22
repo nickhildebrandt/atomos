@@ -2,8 +2,9 @@
 
 //! Whether a person is logged in, as logind keeps it in
 //! `/run/systemd/users/<uid>`: its `STATE=` line, which is what sd-login's
-//! `sd_uid_get_state(3)` reads and nothing else. logind marks the file's
-//! other lines its own business; the state is read alone.
+//! `sd_uid_get_state(3)` reads, and the person's display session, its
+//! `DISPLAY=` line, which `sd_uid_get_display(3)` reads. logind marks the
+//! file's other lines its own business; they are not read.
 
 /// A person's state, as `sd_uid_get_state(3)` names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,9 +86,30 @@ pub fn read(text: &str) -> Result<State, Error> {
         })
 }
 
+/// The person's display session, as logind's record of the person names
+/// it: the session polkitd hands a request of the person's to where the
+/// process asking is in no session of its own (`sd_uid_get_display(3)`).
+/// None where the record names none.
+#[must_use]
+pub fn display(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("DISPLAY="))
+        .filter(|id| !id.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Error, State, read};
+    use super::{Error, State, display, read};
+
+    #[test]
+    fn the_display_session_is_read_where_the_record_names_one() {
+        assert_eq!(
+            display("NAME=ada\nSTATE=active\nDISPLAY=4\nSESSIONS=4 3\n"),
+            Some("4")
+        );
+        assert_eq!(display("NAME=ada\nSTATE=online\n"), None);
+        assert_eq!(display("DISPLAY=\n"), None);
+    }
 
     #[test]
     fn the_state_line_is_read_and_only_it() {

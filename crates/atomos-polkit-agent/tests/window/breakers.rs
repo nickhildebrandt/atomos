@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The breakers of the agent's security claims (decision 0244): each
+//! drives the attack the claim is about and holds the agent to its
+//! refusal.
+//!
+//! - Only polkitd is answered: a caller that is not the bus's owner of
+//!   polkitd's name, or is that owner as another user than polkitd's, is
+//!   refused, and no dialog is shown.
+//! - A request for another session is refused: a subject in another of the
+//!   person's sessions, another person's, the system's, one whose group
+//!   does not read or that ended, one polkitd did not name, and a process
+//!   of the person's manager while another session is their display
+//!   session.
+//! - A password never appears on the bus or in the journal: a monitor
+//!   copies every message of the bus through a wrong and a right answer,
+//!   and neither answer is in any message or any line the journal was
+//!   told -- while the monitor did see the request, so it was watching.
+
+use atomos_desktop_testkit::harness::Test;
+use atomos_polkit_agent::interface;
+use glib::prelude::*;
+
+use crate::fakes::{
+    self, ENDED, IN_MANAGER, IN_OTHER_SESSION, IN_SESSION, Identity, Monitor, OF_ANOTHER_PERSON,
+    OF_THE_SYSTEM, Script, UNPLACED, uid,
+};
+use crate::{Rig, answer, answered, settled, until};
+
+/// The helper of the breakers.
+const RIGHT: Script = Script::Password {
+    right: "Tr0ub4dor&3-right",
+    info: None,
+    error: None,
+};
+
+pub(crate) fn breaker_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "breaker_a_request_from_anyone_but_polkitd_is_refused",
+            breaker_a_request_from_anyone_but_polkitd_is_refused,
+        ),
+        Test::new(
+            "breaker_a_request_from_polkitd_s_name_as_another_user_is_refused",
+            breaker_a_request_from_polkitd_s_name_as_another_user_is_refused,
+        ),
+        Test::new(
+            "breaker_a_request_for_another_session_is_refused",
+            breaker_a_request_for_another_session_is_refused,
+        ),
+        Test::new(
+            "breaker_a_password_never_appears_on_the_bus_or_in_the_journal",
+            breaker_a_password_never_appears_on_the_bus_or_in_the_journal,
+        ),
+        Test::new(
+            "a_request_the_model_refuses_is_refused",
+            a_request_the_model_refuses_is_refused,
+        ),
+    ]
+}
+
+/// Holds `answer` to a refusal, and the agent to showing nothing.
+fn refused(rig: &Rig, what: &str, answer: &fakes::Answer) {
+    assert_eq!(
+        answered(what, answer),
+        Err(interface::FAILED.to_owned()),
+        "{what}"
+    );
+    settled();
+    assert!(rig.agent.shown().is_none(), "{what}: no dialog is shown");
+    assert_eq!(rig.agent.waiting(), 0, "{what}: nothing waits");
+}
+
+fn breaker_a_request_from_anyone_but_polkitd_is_refused() {
+    let rig = Rig::new(RIGHT);
+    let intruder = fakes::connection();
+    let begin = fakes::begin_arguments("1-in", Some(IN_SESSION), &[Identity::User(uid())]);
+    let reply = fakes::call(&intruder, &rig.name, "BeginAuthentication", &begin);
+    refused(&rig, "an intruder's request", &reply);
+    let reply = fakes::call(
+        &intruder,
+        &rig.name,
+        "CancelAuthentication",
+        &("1-in",).to_variant(),
+    );
+    refused(&rig, "an intruder's withdrawal", &reply);
+    // With polkitd gone, nobody owns its name: its old connection is
+    // nobody's either.
+    rig.polkitd.release();
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "1-gone",
+        Some(IN_SESSION),
+        &[Identity::User(uid())],
+    );
+    refused(&rig, "a request after polkitd let its name go", &reply);
+    assert!(rig.helper.heard().is_empty(), "the helper was never asked");
+    assert!(
+        rig.said
+            .lines()
+            .iter()
+            .any(|line| line.contains("only polkitd may ask the agent")),
+        "{:?}",
+        rig.said.lines()
+    );
+}
+
+fn breaker_a_request_from_polkitd_s_name_as_another_user_is_refused() {
+    // polkitd's name, owned by a connection of the test's user, where the
+    // agent takes polkitd to run as root's account, or as an account the
+    // database does not have.
+    for authority in ["root", "polkitd"] {
+        let rig = Rig::with(RIGHT, authority);
+        let reply = rig
+            .polkitd
+            .begin(&rig.name, "2-x", Some(IN_SESSION), &[Identity::User(uid())]);
+        refused(&rig, "a request of polkitd's name as another user", &reply);
+    }
+}
+
+fn breaker_a_request_for_another_session_is_refused() {
+    let rig = Rig::new(RIGHT);
+    for (subject, what) in [
+        (Some(IN_OTHER_SESSION), "a subject of another session"),
+        (Some(OF_ANOTHER_PERSON), "another person's subject"),
+        (Some(OF_THE_SYSTEM), "a system service"),
+        (Some(UNPLACED), "a subject whose groups do not read"),
+        (Some(ENDED), "a subject that ended"),
+        (None, "a request that names no subject"),
+    ] {
+        let reply = rig
+            .polkitd
+            .begin(&rig.name, "3-x", subject, &[Identity::User(uid())]);
+        refused(&rig, what, &reply);
+    }
+    // The person's manager's process, while another session is their
+    // display session, and while logind keeps no record of the person.
+    rig.world.display("8");
+    let reply = rig
+        .polkitd
+        .begin(&rig.name, "3-y", Some(IN_MANAGER), &[Identity::User(uid())]);
+    refused(
+        &rig,
+        "a manager's subject while another session is displayed",
+        &reply,
+    );
+    let record = rig.world.places().peer.users.join(uid().to_string());
+    std::fs::remove_file(&record).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let reply = rig
+        .polkitd
+        .begin(&rig.name, "3-z", Some(IN_MANAGER), &[Identity::User(uid())]);
+    refused(
+        &rig,
+        "a manager's subject while logind names no display",
+        &reply,
+    );
+    assert!(rig.helper.heard().is_empty(), "the helper was never asked");
+    assert!(
+        rig.said.lines().iter().any(|line| line.contains(&format!(
+            "process {IN_OTHER_SESSION} is not of this session"
+        ))),
+        "{:?}",
+        rig.said.lines()
+    );
+}
+
+fn breaker_a_password_never_appears_on_the_bus_or_in_the_journal() {
+    const WRONG: &str = "wr0ng-Passw0rd!x";
+    const RIGHT_ANSWER: &str = "Tr0ub4dor&3-right";
+    let monitor = Monitor::start();
+    let rig = Rig::new(RIGHT);
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "4-cookie",
+        Some(IN_SESSION),
+        &[Identity::User(uid())],
+    );
+    let dialog = rig.asked();
+    answer(&dialog, WRONG);
+    until("the helper is asked again", || {
+        rig.helper.heard().len() == 2
+    });
+    let dialog = rig.asked();
+    answer(&dialog, RIGHT_ANSWER);
+    assert_eq!(answered("polkitd is answered", &reply), Ok(()));
+    let heard = rig.helper.heard();
+    assert_eq!(heard[0].answers, [WRONG], "the helper heard the answers");
+    assert_eq!(heard[1].answers, [RIGHT_ANSWER]);
+    let agent = rig.agent.clone();
+    let _ = crate::waited(
+        "the agent unregisters",
+        async move { agent.unregister().await },
+    );
+    settled();
+    let seen = monitor.seen();
+    let contains = |haystack: &[u8], needle: &str| {
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    };
+    assert!(
+        seen.iter().any(|message| contains(message, "4-cookie")),
+        "the monitor saw the request, so it watched: {} messages",
+        seen.len()
+    );
+    for password in [WRONG, RIGHT_ANSWER] {
+        assert!(
+            !seen.iter().any(|message| contains(message, password)),
+            "an answer is on the bus"
+        );
+        assert!(
+            !rig.said.lines().iter().any(|line| line.contains(password)),
+            "an answer is in the journal"
+        );
+    }
+    assert!(
+        !rig.said.lines().is_empty(),
+        "the journal was told what happened"
+    );
+}
+
+fn a_request_the_model_refuses_is_refused() {
+    let rig = Rig::new(RIGHT);
+    for (identities, what) in [
+        (vec![Identity::Group(27)], "a request with no user"),
+        (
+            vec![Identity::User(54_321)],
+            "a request of users with no account here",
+        ),
+    ] {
+        let reply = rig
+            .polkitd
+            .begin(&rig.name, "5-x", Some(IN_SESSION), &identities);
+        refused(&rig, what, &reply);
+    }
+    let reply = rig
+        .polkitd
+        .begin(&rig.name, "", Some(IN_SESSION), &[Identity::User(uid())]);
+    refused(&rig, "a request with an empty cookie", &reply);
+    assert!(
+        rig.said
+            .lines()
+            .iter()
+            .any(|line| line.contains("no user offered has an account here")),
+        "{:?}",
+        rig.said.lines()
+    );
+}

@@ -1,0 +1,45 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: 3.14\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2026-10-10 23:08+0000\n"
+"PO-Revision-Date: 2026-10-12 14:24+0100\n"
+"Last-Translator: Hugo Carvalho <hugokarvalho@hotmail.com>\n"
+"Language-Team: Português <https://l10n.gnome.org/teams/pt/>\n"
+"Language: pt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.4.2\n"
+"X-Project-Style: gnome\n"
+"X-Language: pt_PT\n"
+"X-Source-Language: C\n"
+
+msgid "Authentication Required"
+msgstr "Necessária autenticação"
+
+msgid "Administrator"
+msgstr "Administrador"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Authenticate"
+msgstr "Autenticar"
+
+msgid "Password"
+msgstr "Palavra-passe"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Não funcionou. Tente novamente."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "Identidade"

@@ -1,0 +1,44 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-shell master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2025-09-13 16:44+0000\n"
+"PO-Revision-Date: 2025-09-14 09:14+0200\n"
+"Last-Translator: Kristjan SCHMIDT <kristjan.schmidt@googlemail.com>\n"
+"Language-Team: Esperanto <gnome-eo-list@gnome.org>\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+"X-Generator: Gtranslator 48.0\n"
+"X-DamnedLies-Scope: partial\n"
+"X-Project-Style: gnome\n"
+
+msgid "Authentication Required"
+msgstr "Aŭtentigo bezonata"
+
+msgid "Administrator"
+msgstr "Administranto"
+
+msgid "Cancel"
+msgstr "Nuligi"
+
+msgid "Authenticate"
+msgstr "Aŭtentigi"
+
+msgid "Password"
+msgstr "Pasvorto"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Pardonon, tio ne funkciis. Bonvolu provi denove."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "Identeco"

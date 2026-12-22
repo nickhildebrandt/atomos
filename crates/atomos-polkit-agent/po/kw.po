@@ -1,0 +1,48 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-shell main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2026-10-29 11:02+0000\n"
+"PO-Revision-Date: 2026-11-09 00:12+0000\n"
+"Last-Translator: Flynn Peck <cirilla@tuta.io>\n"
+"Language-Team: Cornish\n"
+"Language: kw\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-DL-VCS-Web: https://gitlab.gnome.org/GNOME/gnome-shell/\n"
+"X-DL-Lang: kw\n"
+"X-DL-Module: gnome-shell\n"
+"X-DL-Branch: main\n"
+"X-DL-Domain: po\n"
+"X-DL-State: Translating\n"
+"X-Generator: Gtranslator 51.0\n"
+
+msgid "Authentication Required"
+msgstr "Omgelmyans a Res"
+
+msgid "Administrator"
+msgstr "Menystrer"
+
+msgid "Cancel"
+msgstr "Hedhi"
+
+msgid "Authenticate"
+msgstr "Omgelmi"
+
+msgid "Password"
+msgstr "Ger-tremena"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Soweth, ny oberys henna. Assayewgh arta mar pleg."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "Honanieth"

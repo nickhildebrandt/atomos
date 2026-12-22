@@ -1,0 +1,43 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: video-subtitles master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2025-10-14 14:46+0000\n"
+"PO-Revision-Date: 2025-10-14 17:25+0200\n"
+"Last-Translator: Fabio T. <f.t.public@gmail.com>\n"
+"Language-Team: Friulian <f.t.public@gmail.com>\n"
+"Language: fur\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Editor: HaiPO 2.1 beta\n"
+"X-Generator: Poedit 3.4.4\n"
+
+msgid "Authentication Required"
+msgstr "Autenticazion Necessarie"
+
+msgid "Administrator"
+msgstr "Aministradôr"
+
+msgid "Cancel"
+msgstr "Anule"
+
+msgid "Authenticate"
+msgstr "Autentiche"
+
+msgid "Password"
+msgstr "Password"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Mi displâs, no je lade drete. Prove di gnûf."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "Identitât"

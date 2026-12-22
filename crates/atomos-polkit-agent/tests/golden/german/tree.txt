@@ -1,0 +1,33 @@
+Window GtkWindow [named]
+  Dialog AtomosPolkitAgentDialog [named]
+    Generic AdwBreakpointBin
+      Generic GtkBox
+        Generic GtkBox
+          Label GtkLabel "Anmeldung erforderlich" [named]
+          Label GtkLabel "Zum Einh\u{e4}ngen von Backup (/dev/sdb1) ist eine Legitimierung erforderlich" [named]
+        Generic GtkBox
+          Img AdwAvatar [named]
+            Presentation AdwGizmo
+              Presentation GtkLabel "S"
+          ComboBox GtkDropDown [named]
+            ToggleButton GtkToggleButton
+              Generic GtkBox
+                Generic GtkStack
+                  TabPanel GtkStackPage
+                  TabPanel GtkStackPage
+                    Generic GtkListItemWidget
+                      Generic GtkBox
+                        Label GtkLabel "Systemverwalter" [named]
+                Presentation GtkBuiltinIcon
+        Generic GtkBox
+          TextBox GtkPasswordEntry "" [named]
+            None GtkText ""
+              Label GtkLabel "Passwort" [named]
+            Alert GtkImage
+            Img GtkImage
+          Label GtkLabel "Das hat leider nicht funktioniert. Bitte versuchen Sie es erneut." [named]
+        Generic GtkBox
+          Button GtkButton "Abbrechen" [named]
+            Label GtkLabel "Abbrechen" [named]
+          Button GtkButton "Anmelden" [named]
+            Label GtkLabel "Anmelden" [named]

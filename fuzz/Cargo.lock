@@ -420,6 +420,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pgwire",
+ "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools",
  "atomos-power",
@@ -741,6 +742,14 @@ dependencies = [
 name = "atomos-pgwire"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-polkit-agent-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
  "thiserror",
 ]
 

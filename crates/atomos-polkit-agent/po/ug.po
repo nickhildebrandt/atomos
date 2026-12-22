@@ -1,0 +1,42 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-shell\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2026-08-05 15:06+0000\n"
+"PO-Revision-Date: 2026-08-17 19:23-0400\n"
+"Last-Translator: Abduqadir Abliz <sahranbay@gmail.com>\n"
+"Language-Team: Uyghur Computer Science Association <UKIJ@yahoogroups.com>\n"
+"Language: ug\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.9\n"
+
+msgid "Authentication Required"
+msgstr "كىملىك دەلىللەش زۆرۈر"
+
+msgid "Administrator"
+msgstr "باشقۇرغۇچى"
+
+msgid "Cancel"
+msgstr "ۋاز كەچ"
+
+msgid "Authenticate"
+msgstr "كىملىك دەلىللەش"
+
+msgid "Password"
+msgstr "ئىم"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "كەچۈرۈڭ، ئىشلىمىدى. قايتا سىناڭ."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "كىملىك"

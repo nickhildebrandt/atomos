@@ -1,0 +1,58 @@
+[package]
+name = "atomos-polkit-agent"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked"
+
+# The agent on a bus of the test's own, its polkitd and its helper the
+# test's, its dialog on a headless display: GTK on one thread, the
+# harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The desktop's journal line, its stylesheet and the domain the dialog is
+# translated in, as every program of the atomos Desktop has them.
+atomos-desktop-kit = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type and its one printf-style filler.
+atomos-gettext = { workspace = true }
+# The journal's priorities.
+atomos-journal = { workspace = true }
+# The agent's own session as logind keeps it, found the one way a process
+# of a session is found (decision 0216).
+atomos-peer = { workspace = true }
+# The helper's protocol, a request judged, the identities named, a process
+# placed and the conversation, without a screen.
+atomos-polkit-agent-model = { workspace = true }
+# The agent's own user, which polkitd registers it for.
+atomos-syscall = { workspace = true }
+# The signals that end the agent.
+atomos-syscall-process = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+# The end the service manager asks for, on GLib's main loop.
+glib-unix = { workspace = true }
+gtk = { workspace = true }
+thiserror = { workspace = true }
+# An answer cleared from memory once it is written to the helper.
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the window tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
