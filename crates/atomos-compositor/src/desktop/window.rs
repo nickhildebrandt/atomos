@@ -126,8 +126,8 @@ pub(super) struct Management {
     pub(super) numbered: u32,
     /// How the shell's components' clients are told apart.
     pub(super) classify: Option<Classify>,
-    /// The switcher's entries and the index chosen, while it chooses.
-    pub(super) switcher: Option<(Vec<ObjectId>, usize)>,
+    /// The switcher's popup, while it chooses or fades out.
+    pub(super) switcher: Option<super::switcher::Popup>,
     /// The predicted presentation time of the frame being drawn, in
     /// microseconds of `CLOCK_MONOTONIC`: what animations are drawn at.
     pub(super) frame_us: i64,
@@ -139,6 +139,9 @@ pub(super) struct Management {
     /// The work area the windows were last laid out for; the output's
     /// before any bar was shown.
     pub(super) work: Option<Rectangle<Logical>>,
+    /// Whether the person asked for reduced motion: every animation of the
+    /// shell's takes no time (`enable-animations` off).
+    pub(super) reduced_motion: bool,
 }
 
 /// What dropping a dragged window would make of it.

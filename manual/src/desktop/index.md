@@ -39,7 +39,9 @@ machine where only that person can.
 There is no dock or app overview yet either. Every app starts with the
 session, each in a window of its own, and an app you close opens again
 two seconds later, so that every app is always within reach. Alt+Tab
-brings the next window to the front, and Shift+Alt+Tab the one before.
+switches between the apps, the Super key shows every window side by side,
+and Escape or Super again leaves that view; [the shell](shell.md)
+describes both.
 
 ## Camera, microphone, location and the screen
 
