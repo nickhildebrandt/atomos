@@ -1247,6 +1247,18 @@ name = "check_conformance"
 path = "targets/check_conformance.rs"
 
 [[bin]]
+name = "scan_secrets"
+path = "targets/scan_secrets.rs"
+
+[[bin]]
+name = "judge_commit_message"
+path = "targets/judge_commit_message.rs"
+
+[[bin]]
+name = "read_allowed_skips"
+path = "targets/read_allowed_skips.rs"
+
+[[bin]]
 name = "read_frame_trace"
 path = "targets/read_frame_trace.rs"
 

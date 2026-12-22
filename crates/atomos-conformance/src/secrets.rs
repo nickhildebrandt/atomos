@@ -42,7 +42,7 @@ use syn::parse::Parser as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph of [`PRINTED`].
 const PRINTED_PARAGRAPH: &str = "§5d.48";
@@ -94,6 +94,10 @@ pub(crate) const PRINTED: Rule = Rule {
     paragraph: PRINTED_PARAGRAPH,
     holds: "no secret printed: no derived Debug prints a field that holds a secret as plain \
             text or bytes",
+    // A security invariant (decision 0279): no secret printed by a
+    // derived `Debug`, the property of §5d.48 itself.
+    class: Class::Security,
+    set: Set::Lint,
     places: PLACES,
     check: printed,
     breakers: &[

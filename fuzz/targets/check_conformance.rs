@@ -1,23 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A file of the CI's own crates as the repository's rules read it
-//! (`atomos-conformance`, decision 0200): its bytes parsed as Rust, its
-//! syntax tree visited by every rule, and a file that is no Rust the rules
-//! can read a finding of its own. Whoever changes the checkout writes it.
-//! Whatever it is, the rules answer with findings, each in that file, and
-//! never stop.
+//! A file as the repository's rules read it (`atomos-conformance`, decision
+//! 0200): a Rust source of the CI's own crates -- its bytes parsed as Rust,
+//! its syntax tree visited by every rule, and a file that is no Rust the
+//! rules can read a finding of its own -- the gtk-rs macros' list, and a
+//! module's page, read as CommonMark by the docs rules. Whoever changes the
+//! checkout writes them. Whatever they are, the rules answer with findings,
+//! each in a file of the tree or at a place of the docs rules it does not
+//! hold (D8), and never stop.
+//!
+//! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
+//! token at the start of the file, so what the order rules make of a
+//! token's place -- a blank line between two imports, a derive's column --
+//! is not what they make of it in a run; their unit tests and properties
+//! hold that, and this target that no input ends a rule.
 
-use atomos_conformance::{RULES, Tree, check};
+use atomos_conformance::{RULES, Set, Tree, check};
 
-/// The file the input is: one the rules read.
-const PATH: &str = "crates/atomos-ci/src/fuzzed.rs";
+/// The files the input is: each one the rules read.
+const PATHS: [&str; 3] = [
+    "crates/atomos-ci/src/fuzzed.rs",
+    "ci/gtk-macros.tsv",
+    "docs/modules/fuzzed.md",
+];
 
-/// One run: the input as the one file of a tree, and every rule asked.
+/// One run: the input as each file of a tree, and every rule asked.
 fn exercise(data: &[u8]) {
     let mut tree = Tree::new();
-    tree.insert(PATH, data);
+    for path in PATHS {
+        tree.insert(path, data);
+    }
     for finding in check(RULES, &tree) {
-        assert_eq!(finding.path, PATH, "{finding}");
+        let absent = RULES
+            .iter()
+            .filter(|rule| rule.set == Set::Docs)
+            .any(|rule| {
+                rule.places
+                    .iter()
+                    .any(|place| !place.is_empty() && finding.path.starts_with(place))
+            });
+        assert!(
+            PATHS.contains(&finding.path.as_str()) || absent || finding.path.starts_with("crates/"),
+            "{finding}"
+        );
     }
 }
 

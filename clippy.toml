@@ -42,3 +42,15 @@ disallowed-methods = [
 disallowed-types = [
     { path = "glib::object::SendWeakRef", reason = "a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)", allow-invalid = true },
 ]
+
+# A warning of atomos's own is an entry of the warnings catalogue, returned
+# to the command and said once at the end (decision 0042, CONTRIBUTING
+# §6a); a warning logged where it happens would not be in that overview.
+# So the macro that logs one is refused at compile time by its resolved
+# path, however it is imported -- in place of the docs stage's scan for its
+# spelling (decision 0259 §14, measurement 0182 §5). atomos-output's own
+# tests log one as another crate's library would, each with its `expect`.
+disallowed-macros = [
+    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
+    { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
+]

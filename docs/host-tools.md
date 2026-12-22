@@ -21,6 +21,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
 | `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
+| `coreutils` | Debian 13's | secrets | the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | compile | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links |
 | `libgtk-4-dev` | Debian 13's | workspace | GTK 4, which the atomos Desktop is built on (decision 0104) |

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The checks each stage runs, now that the driver runs the stages (decision
-//! 0200). Every stage the driver plans a job of `ci/legacy.sh` for runs the
-//! stage's function, `stage_<name>`; the checks that function
-//! reaches -- called, or handed to `checks_side_by_side` -- are held to
-//! `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
+//! 0200). A stage not yet ported is a job of `ci/legacy.sh`, which runs the
+//! stage's function, `stage_<name>`; the checks that function reaches --
+//! called, or handed to `checks_side_by_side` -- and those a slice ported
+//! into the driver's own jobs, by the shell's names ([`PORTED`]), are held
+//! to `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
 //! (`flakes_rounds`, `skip`): what can fail a stage, by either name.
 //!
@@ -24,7 +25,7 @@ use std::path::PathBuf;
 
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
-use atomos_ci::plan::{self, Asked, GIB, Work};
+use atomos_ci::plan::{self, Asked, GIB, Job, Work};
 
 /// The checks the driver's jobs run that the shell at f5c315f82 did not,
 /// each with its stage: the rules added with the driver (decision 0200).
@@ -32,6 +33,26 @@ const ADDED: &[(&str, &str)] = &[
     // §5d rule 34's names of property tests, which coverage skips by name
     // and a twin of the same name would be skipped with.
     ("coverage", "check_property_names"),
+];
+
+/// The checks a slice of decision 0200 ported out of the shell into the
+/// driver's own jobs, each with its stage, its name in the shell, the job
+/// that runs it now and the rule of `atomos-conformance` that holds it --
+/// empty for a job of the driver's that is no rule. Slice CI-3 (M0.82):
+/// stage 1.
+const PORTED: &[(&str, &str, &str, &str)] = &[
+    ("commit", "check_block_commits", "messages", ""),
+    ("commit", "check_dropped_languages", "messages", ""),
+    ("commit", "check_one_commit_message", "messages", ""),
+    ("docs", "check_api_standard", "rules", "Q-355"),
+    ("docs", "check_cut_to_atomos", "rules", "\u{a7}12e"),
+    ("docs", "check_database_standards", "rules", "\u{a7}12g"),
+    ("docs", "check_links", "rules", "\u{a7}8"),
+    ("docs", "check_manual_style", "style", ""),
+    ("docs", "check_warnings_catalogue", "rules", "\u{a7}6a"),
+    ("lint", "check_derive_order", "rules", "\u{a7}5d rule 24"),
+    ("lint", "check_import_groups", "rules", "\u{a7}5d rule 25"),
+    ("unsafe", "check_gtk_macros", "rules", "R6.5"),
 ];
 
 /// The script whose stages the driver's jobs run.
@@ -97,34 +118,39 @@ fn broken(script: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The stages the driver plans a job of `ci/legacy.sh` for.
-fn of_the_shell() -> Vec<Stage> {
+/// The jobs the driver plans for `stage` named alone, on a machine of
+/// eight cores and 16 GiB.
+fn planned(stage: Stage) -> Vec<Job> {
     let machine = Machine {
         cores: 8,
         memory: 16 * GIB,
         key: "builder".to_owned(),
     };
+    let asked = Asked {
+        stages: vec![stage],
+        ..Asked::default()
+    };
+    plan::plan(&asked, &machine).jobs
+}
+
+/// The stages the driver plans a job of the shell for.
+fn of_the_shell() -> Vec<Stage> {
     Stage::ALL
         .into_iter()
         .filter(|stage| {
-            let asked = Asked {
-                stages: vec![*stage],
-                ..Asked::default()
-            };
-            plan::plan(&asked, &machine)
-                .jobs
+            planned(*stage)
                 .iter()
                 .any(|job| matches!(job.work, Work::Legacy { .. }))
         })
         .collect()
 }
 
-/// The checks each stage of the shell in `script` reaches from its
-/// `stage_<name>`.
+/// The checks each stage reaches in `script` from its `stage_<name>`; a
+/// stage the shell has no function for, the driver's own, reaches none.
 fn checks(script: &str) -> BTreeMap<String, BTreeSet<String>> {
     let defined = functions(script);
     let broken = broken(script);
-    of_the_shell()
+    Stage::ALL
         .iter()
         .map(|stage| {
             let mut seen = BTreeSet::new();
@@ -166,21 +192,42 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
     let mut sets = checks(&script);
     // Every stage the driver plans a job of the shell for has its
-    // function; the replay alone is the driver's.
+    // function, and a stage whose jobs are the driver's alone has none.
     let defined = functions(&script);
-    assert_eq!(
-        Stage::ALL
-            .into_iter()
-            .filter(|stage| !of_the_shell().contains(stage))
-            .collect::<Vec<_>>(),
-        [Stage::Replay]
-    );
-    for stage in of_the_shell() {
-        assert!(
+    let shell = of_the_shell();
+    for stage in Stage::ALL {
+        assert_eq!(
             defined.contains_key(&format!("stage_{}", stage.word())),
-            "ci/legacy.sh defines no stage_{}",
+            shell.contains(&stage),
+            "ci/legacy.sh's stage_{} and the driver's jobs disagree",
             stage.word()
         );
+    }
+    // Each check ported is run by its stage's job, the rule that holds it
+    // one of that job's set, and the shell no longer has it.
+    for (stage, check, job, paragraph) in PORTED {
+        let stage: Stage = stage.parse().expect("a stage");
+        let jobs = planned(stage);
+        let work = &jobs
+            .iter()
+            .find(|planned| planned.name == *job)
+            .unwrap_or_else(|| panic!("{stage} has no job {job}"))
+            .work;
+        if let Work::Rules(set) = work {
+            assert!(
+                atomos_conformance::of(*set)
+                    .iter()
+                    .any(|rule| rule.paragraph == *paragraph),
+                "{check}: no rule {paragraph} in {stage}/{job}"
+            );
+        }
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is still the shell's"
+        );
+        sets.get_mut(stage.word())
+            .expect("a stage")
+            .insert((*check).to_owned());
     }
     // Blessed from the shell at f5c315f82, which had none of them.
     let blessing = std::env::var_os("ATOMOS_BLESS").is_some();
@@ -272,7 +319,7 @@ checks_side_by_side() {
     );
     // A stage with no function reaches nothing.
     assert!(sets["format"].is_empty());
-    assert_eq!(written(&sets).lines().count(), of_the_shell().len());
+    assert_eq!(written(&sets).lines().count(), Stage::ALL.len());
 }
 
 /// Whether `line` runs a test program, named by a variable, for its

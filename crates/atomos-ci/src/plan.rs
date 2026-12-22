@@ -6,10 +6,12 @@
 //!
 //! A stage is a set of jobs. Until a stage is ported, its job is the stage
 //! of the shell script, `bash ci/legacy.sh <stage>`, which runs it as the
-//! script always has. Beside it, or in its place, jobs of the driver's own:
-//! the lint stage's repository's rules read from the syntax tree
-//! (`atomos-conformance`), the docbuild stage's doc tests (a cargo the
-//! driver starts itself, [`Work::Cargo`]), and the replay stage's fuzz
+//! script always has. Beside it, or in its place, jobs of the driver's own
+//! ([`Work`]): stage 1's -- the commit messages, rustfmt, the repository's
+//! rules of the lint, unsafe and docs stages read from the index
+//! (`atomos-conformance`), the secrets scan and the manual's style -- since
+//! slice CI-3 of decision 0200; the docbuild stage's doc tests (a cargo the
+//! driver starts itself, [`Work::Cargo`]); and the replay stage's fuzz
 //! targets built and their corpora replayed ([`crate::replay`]). Every job
 //! of a run is independent of the others, so they run side by side as far
 //! as the machine has room, the cheapest first.
@@ -19,6 +21,8 @@
 //! test holds to its golden file.
 
 use std::fmt::Write as _;
+
+use atomos_conformance::Set;
 
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
@@ -57,8 +61,23 @@ pub enum Work {
         /// What the stage is handed.
         arguments: Vec<String>,
     },
-    /// The repository's rules, read from the index by the driver itself.
-    Rules,
+    /// A stage's set of the repository's rules, read from the index by the
+    /// driver itself.
+    Rules(Set),
+    /// The commit messages of the scope, and the languages each takes out
+    /// of an app (§9, the desktop's rulebook R9.5), read with Git: a
+    /// message's file or a range where one is handed, else the block's.
+    Commits {
+        /// What the stage is handed: a message's file, or a range.
+        arguments: Vec<String>,
+    },
+    /// rustfmt over the workspace, as `cargo fmt --all -- --check` runs it.
+    Format,
+    /// No key, password or token in the files of the scope, nor in any
+    /// version a commit of it wrote, and every vault sealed.
+    Secrets,
+    /// The manual's prose held to its style by Vale (§8a).
+    Style,
     /// cargo, started by the driver with these arguments in the
     /// repository's root and handed the run's jobserver: it passes where
     /// cargo ends with status 0, and fails otherwise -- cargo knows no skip.
@@ -132,7 +151,21 @@ impl Job {
             Work::Legacy { arguments } => {
                 format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "))
             }
-            Work::Rules => "the repository's rules over the index, in the driver".to_owned(),
+            Work::Rules(_) => "the repository's rules over the index, in the driver".to_owned(),
+            Work::Commits { arguments } if arguments.is_empty() => {
+                "the block's commit messages, read with git, in the driver".to_owned()
+            }
+            Work::Commits { arguments } => format!(
+                "the commit messages of {}, read with git, in the driver",
+                arguments.join(" ")
+            ),
+            Work::Format => "cargo fmt --all -- --check".to_owned(),
+            Work::Secrets => {
+                "the scope's files and every version its commits wrote, read with git, \
+                 in the driver"
+                    .to_owned()
+            }
+            Work::Style => "vale over manual/src, in manual/".to_owned(),
             Work::Cargo { arguments } => {
                 format!("cargo {}, started by the driver", arguments.join(" "))
             }
@@ -184,8 +217,10 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         ..tests
     };
     match stage {
-        // Nothing compiled: cargo fmt, cargo deny, audit and machete read
-        // the sources and the lock file, and build nothing.
+        // Nothing compiled: cargo deny, audit and machete read the sources
+        // and the lock file, and build nothing; the stages ported to the
+        // driver (`works`) need [`OWN`] instead, the docs stage's legacy
+        // part this.
         Stage::Commit
         | Stage::Format
         | Stage::Lint
@@ -268,6 +303,16 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     }
 }
 
+/// What a job of the driver's own needs: one core, and half a gibibyte --
+/// the index read whole and a file's syntax tree at a time; rustfmt and
+/// Vale, which read the sources a file at a time.
+pub const OWN: Need = Need {
+    cores: 1,
+    memory: GIB / 2,
+    tests: false,
+    build: None,
+};
+
 /// What cargo is asked for the doc tests: those of every crate of the
 /// workspace, its lock held as it is -- a gate never writes it.
 ///
@@ -295,20 +340,16 @@ fn jobs_of(
         need,
         why: why.to_owned(),
     };
-    let legacy = Work::Legacy { arguments };
     match stage {
-        Stage::Lint => vec![
-            job("legacy", legacy, need_of(stage, tier, machine)),
-            job(
-                "rules",
-                Work::Rules,
-                Need {
-                    cores: 1,
-                    memory: GIB / 2,
-                    tests: false,
-                    build: None,
-                },
-            ),
+        // Stage 1, the driver's own since CI-3 (decision 0200).
+        Stage::Commit => vec![job("messages", Work::Commits { arguments }, OWN)],
+        Stage::Format => vec![job("rustfmt", Work::Format, OWN)],
+        Stage::Lint => vec![job("rules", Work::Rules(Set::Lint), OWN)],
+        Stage::Unsafe => vec![job("rules", Work::Rules(Set::Unsafe), OWN)],
+        Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
+        Stage::Docs => vec![
+            job("rules", Work::Rules(Set::Docs), OWN),
+            job("style", Work::Style, OWN),
         ],
         // Every crate's doc tests, the whole workspace in either tier: 50 s
         // on a build VM from nothing, 10 s built (2026-12-22), so that a
@@ -316,7 +357,11 @@ fn jobs_of(
         // the runner of test programs (decision 0144); its programs are
         // tests, and the tests' turn is one job's.
         Stage::Docbuild => vec![
-            job("legacy", legacy, need_of(stage, tier, machine)),
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
             job(
                 "doctests",
                 Work::Cargo {
@@ -337,7 +382,11 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
-        _ => vec![job("legacy", legacy, need_of(stage, tier, machine))],
+        _ => vec![job(
+            "legacy",
+            Work::Legacy { arguments },
+            need_of(stage, tier, machine),
+        )],
     }
 }
 
@@ -497,7 +546,9 @@ pub fn listed() -> String {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Asked, GIB, TARGET, Work, gibibytes, listed, need_of, plan};
+    use super::{
+        Asked, GIB, Job, OWN, Set, TARGET, Work, gibibytes, jobs_of, listed, need_of, plan,
+    };
     use crate::ledger::Ledger;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
@@ -517,14 +568,14 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "commit/legacy",
-                "format/legacy",
-                "lint/legacy",
+                "commit/messages",
+                "format/rustfmt",
                 "lint/rules",
-                "unsafe/legacy",
+                "unsafe/rules",
                 "deps/legacy",
-                "secrets/legacy",
-                "docs/legacy"
+                "secrets/scan",
+                "docs/rules",
+                "docs/style"
             ]
         );
         assert!(planned.whole && !planned.strict);
@@ -605,7 +656,7 @@ mod tests {
             .iter()
             .map(super::Job::id)
             .collect();
-        assert_eq!(ids, ["docs/legacy", "format/legacy"]);
+        assert_eq!(ids, ["docs/rules", "docs/style", "format/rustfmt"]);
     }
 
     #[test]
@@ -613,20 +664,111 @@ mod tests {
         let asked = Asked {
             strict: true,
             tier: None,
-            stages: vec![Stage::Commit, Stage::Docs],
+            stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
         };
         let planned = plan(&asked, &machine(8, 16));
         assert_eq!(
             planned.jobs[0].work,
-            Work::Legacy {
+            Work::Commits {
                 arguments: vec!["message".to_owned()]
             }
         );
-        assert_eq!(planned.jobs[0].does(), "bash ci/legacy.sh commit message");
-        assert_eq!(planned.jobs[1].does(), "bash ci/legacy.sh docs");
+        assert_eq!(
+            planned.jobs[0].does(),
+            "the commit messages of message, read with git, in the driver"
+        );
+        assert_eq!(planned.jobs[1].does(), "bash ci/legacy.sh deps");
         assert!(planned.left_out.is_empty() && !planned.whole && planned.strict);
         assert_eq!(planned.tier, Tier::Commit);
+    }
+
+    /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
+    /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
+    /// each kind of work, each job saying what it does, and a stage of the
+    /// shell takes the arguments a named run hands it.
+    #[test]
+    fn each_work_says_what_it_does_and_the_driver_s_own_need_little() {
+        let job = |stage, work| Job {
+            stage,
+            name: "job",
+            work,
+            need: OWN,
+            why: "named".to_owned(),
+        };
+        let said = [
+            job(
+                Stage::Commit,
+                Work::Commits {
+                    arguments: Vec::new(),
+                },
+            ),
+            job(Stage::Format, Work::Format),
+            job(Stage::Lint, Work::Rules(Set::Lint)),
+            job(Stage::Secrets, Work::Secrets),
+            job(Stage::Docs, Work::Style),
+            job(
+                Stage::Deps,
+                Work::Legacy {
+                    arguments: vec!["one".to_owned()],
+                },
+            ),
+        ]
+        .map(|job| job.does());
+        assert_eq!(
+            said,
+            [
+                "the block's commit messages, read with git, in the driver",
+                "cargo fmt --all -- --check",
+                "the repository's rules over the index, in the driver",
+                "the scope's files and every version its commits wrote, read with git, in the \
+                 driver",
+                "vale over manual/src, in manual/",
+                "bash ci/legacy.sh deps one",
+            ]
+        );
+        // A stage of the shell is handed its arguments.
+        let deps = jobs_of(
+            Stage::Deps,
+            Tier::Commit,
+            &machine(8, 16),
+            vec!["one".to_owned()],
+            "named",
+        );
+        assert_eq!(
+            deps[0].work,
+            Work::Legacy {
+                arguments: vec!["one".to_owned()]
+            }
+        );
+        // Each set of the rules is run by its own stage's job, and by no
+        // other: a rule names its set, and the set its stage.
+        for (stage, set) in [
+            (Stage::Lint, Set::Lint),
+            (Stage::Unsafe, Set::Unsafe),
+            (Stage::Docs, Set::Docs),
+        ] {
+            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
+            let runs: Vec<Stage> = Stage::ALL
+                .into_iter()
+                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
+                .collect();
+            assert_eq!(runs, [stage], "{set:?}");
+            assert!(of(stage).iter().any(|job| job.name == "rules"));
+        }
+        // Stage 1's jobs of the driver's own need little; a cargo, the
+        // replay and the shell's stages need what their stage needs.
+        let asked = Asked {
+            tier: Some(Tier::Release),
+            ..Asked::default()
+        };
+        for job in &plan(&asked, &machine(16, 64)).jobs {
+            let light = matches!(
+                job.work,
+                Work::Rules(_) | Work::Commits { .. } | Work::Format | Work::Secrets | Work::Style
+            );
+            assert_eq!(light, job.need == OWN, "{}", job.id());
+        }
     }
 
     #[test]

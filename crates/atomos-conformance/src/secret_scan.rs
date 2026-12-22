@@ -1,0 +1,1609 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The scan for secrets (the `secrets` stage, decision 0059): what in one
+//! file reads as a key, a password or a token, and the list of the findings
+//! a test holds on purpose.
+//!
+//! A secret is found three ways. By a form only a secret has: a private
+//! key's armour with a body after it, an age identity, the tokens of the
+//! services whose prefix says what they are (GitHub, GitLab, Slack, AWS,
+//! Anthropic, `OpenAI`), and the project's recovery key where its Bech32m
+//! checksum holds. By a value given to a name that says it is one --
+//! password, passphrase, secret, token, an API or private key -- twelve
+//! characters or more and at least 3.5 bits of entropy a character; in Rust
+//! source only a literal, what follows a name there being otherwise an
+//! expression. And by a vault that is not one: a file of a project's key
+//! directory, or a vault file that does not open with its magic line.
+//!
+//! This module is the scan of one file's bytes and nothing around it: which
+//! paths and which versions of the history are read, a finding's digest
+//! (taken of [`fingerprint_input`]), the list's bookkeeping across files
+//! and the report are the CI driver's.
+//!
+//! It answers what `ci/secrets.py` answered, character for character. A
+//! file is read as Python read it: UTF-16 where a byte order mark says so,
+//! else UTF-8, else Latin-1. Every expression matches as Python's `re`
+//! matches it, where the `regex` crate would mean otherwise: it has no
+//! look-around, so each look-around is a test of the character beside a
+//! match, a match it refuses searched for again from the next character, as
+//! Python's search moves on; Python's word characters (`\w` and `\b`: the
+//! letters, the numbers and `_`, by general category), its white space
+//! (`\s`, `str.split` and `str.strip`, which count the four information
+//! separators the Unicode `White_Space` property leaves out) and its
+//! caseless letters (`i` matches `I`, U+0130 and U+0131, `k` the Kelvin sign, `s`
+//! the long s, where the crate folds `i` to `I` alone) are written out here.
+//! What remains apart is the Unicode version: the letters and numbers are
+//! the crate's (Unicode 16.0), where Python 3.13's are of Unicode 15.1, so a
+//! letter Unicode 16.0 assigned beside a token is a word character here.
+//! And one answer departs on purpose: a long s in a recovery key's body,
+//! which Python's caseless expression lets through and its checksum then
+//! failed on with a `ValueError` that ended the whole scan, makes no key.
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+
+/// The list of the findings made on purpose, from the repository's root.
+pub const ALLOWED: &str = "ci/secrets-allowed.tsv";
+
+/// A project's key directory, where its vault and its passphrase live, and
+/// which no repository carries.
+const KEY_DIRECTORY: &str = "atomos.project.keys/";
+
+/// The lines a vault file opens with (decision 0012): every entry of one is
+/// encrypted, so a file that opens with one is one whose secrets are sealed.
+const VAULT_MAGIC: [&str; 3] = [
+    "atomos vault",
+    "atomos runtime vault",
+    "atomos project vault",
+];
+
+/// The Bech32 alphabet (BIP-173), in the order of its values.
+const BECH32: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+/// The recovery key's human-readable part (Q-384).
+const RECOVERY_HRP: &str = "atomos-recovery";
+
+/// What Bech32m's checksum leaves of a valid string (BIP-350).
+const BECH32M_CONSTANT: usize = 0x2BC8_30A3;
+
+/// Python's white space, as a character class's body: `\s` of `re` and what
+/// `str.split` and `str.strip` split at and strip -- Unicode's `White_Space`
+/// and the information separators U+001C to U+001F. The same set as
+/// [`is_space`].
+const SPACE: &str = concat!(
+    r"\t\n\x0B\x0C\r\x1C-\x1F\x20\x{85}\x{A0}\x{1680}\x{2000}-\x{200A}",
+    r"\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}"
+);
+
+/// What the scan found in a file: a secret, or what reads as one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suspect {
+    /// Its line, from one; nought for the file as a whole.
+    pub line: usize,
+    /// What it is, as the finding says it.
+    pub what: String,
+    /// The text found: what the finding's digest is taken of, through
+    /// [`fingerprint_input`].
+    pub found: String,
+}
+
+/// A token's form: its prefix, then a body of `body`'s characters --
+/// exactly `least` of them where `exact`, else `least` or more -- between
+/// word boundaries where `bounded`.
+#[derive(Debug, Clone, Copy)]
+struct Form {
+    /// The prefix, as an expression.
+    prefix: &'static str,
+    /// The body's characters, as a character class's body.
+    body: &'static str,
+    /// The fewest characters of the body.
+    least: usize,
+    /// Whether the body has exactly `least` characters.
+    exact: bool,
+    /// Whether a word boundary stands before the prefix and after the body.
+    bounded: bool,
+    /// What a token of the form is, as a finding says it.
+    what: &'static str,
+}
+
+/// The forms only a secret has, as `ci/secrets.py` wrote them.
+const FORMS: [Form; 8] = [
+    Form {
+        prefix: "AGE-SECRET-KEY-1",
+        body: "0-9A-Z",
+        least: 58,
+        exact: true,
+        bounded: false,
+        what: "an age identity",
+    },
+    Form {
+        prefix: "(?:ghp|gho|ghu|ghs|ghr)_",
+        body: "A-Za-z0-9",
+        least: 36,
+        exact: true,
+        bounded: true,
+        what: "a GitHub token",
+    },
+    Form {
+        prefix: "github_pat_",
+        body: "A-Za-z0-9_",
+        least: 60,
+        exact: false,
+        bounded: true,
+        what: "a GitHub token",
+    },
+    Form {
+        prefix: "glpat-",
+        body: "A-Za-z0-9_-",
+        least: 20,
+        exact: true,
+        bounded: true,
+        what: "a GitLab token",
+    },
+    Form {
+        prefix: "xox[abprs]-",
+        body: "A-Za-z0-9-",
+        least: 10,
+        exact: false,
+        bounded: true,
+        what: "a Slack token",
+    },
+    Form {
+        prefix: "(?:AKIA|ASIA)",
+        body: "0-9A-Z",
+        least: 16,
+        exact: true,
+        bounded: true,
+        what: "an AWS access key",
+    },
+    Form {
+        prefix: "sk-ant-",
+        body: "A-Za-z0-9_-",
+        least: 20,
+        exact: false,
+        bounded: true,
+        what: "an Anthropic API key",
+    },
+    Form {
+        prefix: "sk-(?:proj-)?",
+        body: "A-Za-z0-9",
+        least: 32,
+        exact: false,
+        bounded: true,
+        what: "an OpenAI API key",
+    },
+];
+
+/// The expressions of the scan, each compiled once.
+struct Patterns {
+    /// A private key's armour, and the first line of its body: armour alone
+    /// is what a parser of keys names, a body is a key.
+    armoured: Regex,
+    /// The recovery key as `atomos init` prints it: Bech32m under its own
+    /// human-readable part, in groups across lines, a comment's leader
+    /// before each, or written whole; its look-ahead is [`is_bech32`]'s.
+    recovery: Regex,
+    /// A name that says its value is a secret, and the value given to it:
+    /// after `=` or `:`, quoted or not, up to white space, a quote, a comma
+    /// or a semicolon. Its groups: the name, the operator, the quote, the
+    /// value; its look-around is [`named`]'s.
+    named: Regex,
+    /// What makes a value a word, a path, a placeholder or a reference
+    /// rather than a secret.
+    placeholder: Regex,
+    /// A letter or a number beyond ASCII, by general category: the rest of
+    /// Python's `\w`.
+    word: Regex,
+    /// The forms, each with its expression: the prefix, and the body as its
+    /// first group.
+    forms: Vec<(Form, Regex)>,
+}
+
+/// The expressions, compiled the first time the scan runs, or why one could
+/// not be.
+static PATTERNS: LazyLock<Result<Patterns, regex::Error>> = LazyLock::new(Patterns::compiled);
+
+impl Patterns {
+    /// Every expression of the scan, compiled.
+    ///
+    /// # Errors
+    ///
+    /// The first expression the regex crate refuses: a mistake in this
+    /// module, which the scan says as a finding of every file.
+    fn compiled() -> Result<Self, regex::Error> {
+        Self::with(&FORMS)
+    }
+
+    /// The scan's expressions, compiled with the token forms `forms`.
+    ///
+    /// # Errors
+    ///
+    /// The first expression the regex crate refuses.
+    fn with(forms: &[Form]) -> Result<Self, regex::Error> {
+        let bech32 = format!(
+            r"{BECH32}{}\x{{17F}}\x{{212A}}",
+            BECH32.to_ascii_uppercase()
+        );
+        Ok(Self {
+            armoured: Regex::new(&format!(
+                concat!(
+                    r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY",
+                    r"(?: BLOCK)?-----(?:\\n|\n|[{space}])+",
+                    r"(?:[A-Za-z][A-Za-z-]*: [^\n]*(?:\\n|\n))*[{space}]*[A-Za-z0-9+/=]{{40,}}"
+                ),
+                space = SPACE
+            ))?,
+            recovery: Regex::new(&format!(
+                r"{}1((?:[{SPACE}#/!*]*[{bech32}]){{58}})",
+                caseless(RECOVERY_HRP)
+            ))?,
+            named: Regex::new(&format!(
+                r#"({})["']?[{SPACE}]*([=:])[{SPACE}]*(["']?)([^{SPACE}"',;]{{12,}})"#,
+                caseless("password|passphrase|secret|token|api[_-]?key|private[_-]?key")
+            ))?,
+            placeholder: Regex::new(&format!(
+                r"[$\{{\}}<>()\[\]]|^/|^\*+$|{}",
+                caseless("^vault:|example|changeme|dummy|placeholder")
+            ))?,
+            word: Regex::new(r"^[\p{L}\p{N}]$")?,
+            forms: forms
+                .iter()
+                .map(|form| {
+                    let count = if form.exact {
+                        format!("{{{}}}", form.least)
+                    } else {
+                        format!("{{{},}}", form.least)
+                    };
+                    Regex::new(&format!("{}([{}]{count})", form.prefix, form.body))
+                        .map(|pattern| (*form, pattern))
+                })
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+/// `words`, an expression of ASCII letters and of signs that are no escape,
+/// made to match as Python's `re` matches it under `IGNORECASE`: each letter
+/// either case, and the letters beyond ASCII whose lower case is it -- the
+/// dotted capital I (U+0130) and the dotless i (U+0131) beside `i`, the
+/// Kelvin sign beside `k`, the long s beside `s`.
+fn caseless(words: &str) -> String {
+    let mut pattern = String::new();
+    for character in words.chars() {
+        if !character.is_ascii_alphabetic() {
+            pattern.push(character);
+            continue;
+        }
+        let lower = character.to_ascii_lowercase();
+        pattern.push('[');
+        pattern.push(lower);
+        pattern.push(lower.to_ascii_uppercase());
+        pattern.push_str(match lower {
+            'i' => r"\x{130}\x{131}",
+            'k' => r"\x{212A}",
+            's' => r"\x{17F}",
+            _ => "",
+        });
+        pattern.push(']');
+    }
+    pattern
+}
+
+/// Whether `character` is Python's white space: what `\s`, `str.split` and
+/// `str.strip` take for it. The same set as [`SPACE`].
+fn is_space(character: char) -> bool {
+    matches!(
+        character,
+        '\t'..='\r'
+            | '\x1C'..='\x20'
+            | '\u{85}'
+            | '\u{A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+    )
+}
+
+/// Whether `character` is a word character of Python's `re`: a letter or a
+/// number, by general category, or `_`.
+fn is_word(patterns: &Patterns, character: char) -> bool {
+    if character.is_ascii() {
+        return character.is_ascii_alphanumeric() || character == '_';
+    }
+    patterns.word.is_match(character.encode_utf8(&mut [0; 4]))
+}
+
+/// Whether `character` is of the recovery key's alphabet, either case, as
+/// Python's `[...]` under `IGNORECASE` takes it: the long s and the Kelvin
+/// sign too.
+fn is_bech32(character: char) -> bool {
+    BECH32.contains(character.to_ascii_lowercase()) || matches!(character, '\u{17F}' | '\u{212A}')
+}
+
+/// Whether a word boundary of Python's `re` stands at `at` in `text`: a word
+/// character on one side of it and none on the other.
+fn boundary(patterns: &Patterns, text: &str, at: usize) -> bool {
+    let word = |character| is_word(patterns, character);
+    let before = text[..at].chars().next_back().is_some_and(word);
+    let after = text[at..].chars().next().is_some_and(word);
+    before != after
+}
+
+/// Every match of `pattern` in `text` that `taken` takes, in order, as
+/// Python's `finditer` finds those of the pattern with its look-around:
+/// `taken` says where a match it takes ends and what of it is kept, and a
+/// match it refuses is searched for again from the character after the
+/// match's start, a match taken from its end.
+fn search<'t, T>(
+    pattern: &Regex,
+    text: &'t str,
+    mut taken: impl FnMut(&Captures<'t>) -> Option<(usize, T)>,
+) -> Vec<T> {
+    let mut kept = Vec::new();
+    let mut at = 0;
+    while let Some(captures) = pattern.captures_at(text, at) {
+        let start = captures.get_match().start();
+        if let Some((end, value)) = taken(&captures) {
+            kept.push(value);
+            at = end;
+        } else {
+            at = start + text[start..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    kept
+}
+
+/// The values given to a name that says they are secrets in `line`, each
+/// as its name, its quote and the value: the matches of [`Patterns::named`]
+/// that hold Python's look-around, `(?<![:\w])` before the name and
+/// `(?![=>])` after `=`, `(?!:)` after `:`. Its `(?<!:)` before the
+/// operator always holds: the character there is of the name, a quote or
+/// white space.
+fn named<'l>(patterns: &Patterns, line: &'l str) -> Vec<(&'l str, &'l str, &'l str)> {
+    search(&patterns.named, line, |captures| {
+        let whole = captures.get_match();
+        let operator = captures.get(2)?;
+        let before = line[..whole.start()].chars().next_back();
+        let after = line[operator.end()..].chars().next();
+        let refused = before
+            .is_some_and(|character| character == ':' || is_word(patterns, character))
+            || if operator.as_str() == "=" {
+                matches!(after, Some('=' | '>'))
+            } else {
+                after == Some(':')
+            };
+        let parts = (
+            captures.get(1)?.as_str(),
+            captures.get(3)?.as_str(),
+            captures.get(4)?.as_str(),
+        );
+        (!refused).then_some((whole.end(), parts))
+    })
+}
+
+/// The first token of `form` in `line`, as Python's `search` finds it: where
+/// the form is bounded, a word boundary before it, and its body the longest
+/// it can be with a word boundary after it.
+fn token<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) -> Option<&'t str> {
+    search(pattern, line, |captures| {
+        let whole = captures.get_match();
+        if !form.bounded {
+            return Some((whole.end(), whole.as_str()));
+        }
+        let body = captures.get(1)?;
+        if !boundary(patterns, line, whole.start()) {
+            return None;
+        }
+        // The body is ASCII, so each of its bytes is a character's end.
+        (body.start() + form.least..=body.end())
+            .rev()
+            .find(|end| boundary(patterns, line, *end))
+            .map(|end| (end, &line[whole.start()..end]))
+    })
+    .into_iter()
+    .next()
+}
+
+/// The recovery keys in `text`: the matches of [`Patterns::recovery`] with
+/// no character of the alphabet after them, Python's `(?![...])`, each as
+/// its whole text and its body.
+fn recovery_keys<'t>(patterns: &Patterns, text: &'t str) -> Vec<(usize, &'t str, &'t str)> {
+    search(&patterns.recovery, text, |captures| {
+        let whole = captures.get_match();
+        let body = captures.get(1)?.as_str();
+        let refused = text[whole.end()..].chars().next().is_some_and(is_bech32);
+        (!refused).then_some((whole.end(), (whole.start(), whole.as_str(), body)))
+    })
+}
+
+/// Bech32m's checksum over `values` (BIP-350).
+fn polymod(values: impl IntoIterator<Item = usize>) -> usize {
+    const GENERATOR: [usize; 5] = [
+        0x3B6A_57B2,
+        0x2650_8E6D,
+        0x1EA1_19FA,
+        0x3D42_33DD,
+        0x2A14_62B3,
+    ];
+    let mut check = 1;
+    for value in values {
+        let top = check >> 25;
+        check = ((check & 0x01FF_FFFF) << 5) ^ value;
+        for (bit, word) in GENERATOR.iter().enumerate() {
+            if (top >> bit) & 1 == 1 {
+                check ^= word;
+            }
+        }
+    }
+    check
+}
+
+/// `hrp` expanded for the checksum: the high bits of each character, a
+/// nought, the low bits of each.
+fn expanded(hrp: &str) -> Vec<usize> {
+    hrp.bytes()
+        .map(|byte| usize::from(byte >> 5))
+        .chain([0])
+        .chain(hrp.bytes().map(|byte| usize::from(byte & 31)))
+        .collect()
+}
+
+/// Whether the checksum of the recovery key whose body is `body` holds:
+/// its separators -- white space, `#`, `/`, `!`, `*` -- taken out, its
+/// letters lower case. A character whose lower case is of no alphabet's --
+/// the long s, which the expression lets through as an `s` -- is no key's.
+fn recovery_holds(body: &str) -> bool {
+    let mut values = expanded(RECOVERY_HRP);
+    for character in body
+        .chars()
+        .filter(|character| !is_space(*character) && !matches!(character, '#' | '/' | '!' | '*'))
+    {
+        let lower = if character == '\u{212A}' {
+            'k'
+        } else {
+            character.to_ascii_lowercase()
+        };
+        let Some(value) = BECH32.find(lower) else {
+            return false;
+        };
+        values.push(value);
+    }
+    polymod(values) == BECH32M_CONSTANT
+}
+
+/// The Shannon entropy of `text`, in bits a character, summed as Python's
+/// `sum` sums floats -- compensated, Neumaier's way, in the order each
+/// character first appears -- so that a value at the bound is judged as
+/// `ci/secrets.py` judged it.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count of characters is below 2^53, which a double holds exactly"
+)]
+fn entropy(text: &str) -> f64 {
+    let mut order = Vec::new();
+    let mut counts: HashMap<char, usize> = HashMap::new();
+    for character in text.chars() {
+        let count = counts.entry(character).or_insert(0);
+        if *count == 0 {
+            order.push(character);
+        }
+        *count += 1;
+    }
+    let length = text.chars().count() as f64;
+    let (mut sum, mut compensation) = (0.0_f64, 0.0_f64);
+    for character in order {
+        let share = counts[&character] as f64 / length;
+        let term = share * share.log2();
+        let total = sum + term;
+        if sum.abs() >= term.abs() {
+            compensation += (sum - total) + term;
+        } else {
+            compensation += (term - total) + sum;
+        }
+        sum = total;
+    }
+    if compensation != 0.0 && compensation.is_finite() {
+        sum += compensation;
+    }
+    -sum
+}
+
+/// Whether `value` reads as a real secret rather than a word, a path, a
+/// placeholder or a reference: no variable, template or vault reference,
+/// and at least 3.5 bits of entropy a character, the measure of a password
+/// nobody chose to be read.
+fn random_enough(patterns: &Patterns, value: &str) -> bool {
+    !patterns.placeholder.is_match(value) && entropy(value) >= 3.5
+}
+
+/// Whether `bytes` are no text: a NUL in their first 8 KiB, where no byte
+/// order mark says they are UTF-16.
+fn binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(8192)].contains(&0) && !has_utf16_mark(bytes)
+}
+
+/// Whether `bytes` open with a byte order mark of UTF-16, either order.
+fn has_utf16_mark(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF")
+}
+
+/// The text in `bytes`, as Python reads it: UTF-16 where a byte order mark
+/// says so, else UTF-8, and a byte that is neither read as itself (Latin-1)
+/// -- so that a key written into a file that is not text is still found by
+/// its shape.
+fn readable(bytes: &[u8]) -> Cow<'_, str> {
+    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        return Cow::Owned(utf16(rest, u16::from_le_bytes));
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        return Cow::Owned(utf16(rest, u16::from_be_bytes));
+    }
+    std::str::from_utf8(bytes).map_or_else(
+        |_| Cow::Owned(bytes.iter().copied().map(char::from).collect()),
+        Cow::Borrowed,
+    )
+}
+
+/// `bytes` read as UTF-16 of the byte order `unit` reads, its byte order
+/// mark gone, each fault one U+FFFD as Python's decoder replaces it: an
+/// unpaired surrogate; and a last byte alone -- which, after a high
+/// surrogate that ends the units, is the same fault as it.
+fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> String {
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = pairs.iter().map(|pair| unit(*pair)).collect();
+    let mut text: String = char::decode_utf16(units.iter().copied())
+        .map(|decoded| decoded.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    if bytes.len() % 2 == 1
+        && !units
+            .last()
+            .is_some_and(|last| (0xD800..0xDC00).contains(last))
+    {
+        text.push(char::REPLACEMENT_CHARACTER);
+    }
+    text
+}
+
+/// The lines of `text` as Python's `str.splitlines` makes them: split at
+/// `\n`, `\r\n`, `\r`, the vertical tab, the form feed, the file, group and
+/// record separators, the next line and the line and paragraph separators,
+/// and no empty line after the last end.
+fn lines(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut characters = text.char_indices().peekable();
+    while let Some((at, character)) = characters.next() {
+        if !matches!(
+            character,
+            '\n' | '\x0B' | '\x0C' | '\r' | '\x1C'..='\x1E' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        ) {
+            continue;
+        }
+        lines.push(&text[start..at]);
+        start = at + character.len_utf8();
+        if character == '\r' && characters.next_if(|(_, next)| *next == '\n').is_some() {
+            start += 1;
+        }
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
+}
+
+/// The lines of a text counted by `\n` alone, as far as the last place
+/// asked about: a text's matches are asked about in order, so each `\n` is
+/// counted once, where counting from the start for each would take time of
+/// the square of a text that holds many.
+#[derive(Debug, Clone, Copy)]
+struct LineCounter<'t> {
+    /// The text.
+    text: &'t str,
+    /// The place counted up to.
+    at: usize,
+    /// The line of that place, from one.
+    line: usize,
+}
+
+impl<'t> LineCounter<'t> {
+    /// A count of `text`'s lines, at its start.
+    fn new(text: &'t str) -> Self {
+        Self {
+            text,
+            at: 0,
+            line: 1,
+        }
+    }
+
+    /// The line, from one, at which `at` stands; counted anew from the
+    /// start where `at` is before the place counted up to.
+    fn line_at(&mut self, at: usize) -> usize {
+        if at < self.at {
+            *self = Self::new(self.text);
+        }
+        self.line += self.text[self.at..at].matches('\n').count();
+        self.at = at;
+        self.line
+    }
+}
+
+/// What reads as a secret in `bytes`, the content of the file at `path`:
+/// `ci/secrets.py`'s `scan_data`, finding for finding and in its order.
+#[must_use]
+pub fn scan(path: &str, bytes: &[u8]) -> Vec<Suspect> {
+    scanned(&PATTERNS, path, bytes)
+}
+
+/// [`scan`] with `patterns`, the scan's expressions or why one could not be
+/// compiled: a refused expression is a finding of every file, which says
+/// it, and no file passes unread.
+fn scanned(patterns: &Result<Patterns, regex::Error>, path: &str, bytes: &[u8]) -> Vec<Suspect> {
+    let mut found = Vec::new();
+    if path.starts_with(KEY_DIRECTORY) || path.contains(&format!("/{KEY_DIRECTORY}")) {
+        found.push(Suspect {
+            line: 0,
+            what: "a file of a project's key directory, which holds its vault and passphrase"
+                .to_owned(),
+            found: path.to_owned(),
+        });
+    }
+    match patterns {
+        Ok(patterns) => scan_text(patterns, path, &readable(bytes), binary(bytes), &mut found),
+        Err(_) => found.push(Suspect {
+            line: 0,
+            what: "a file the scan could not read: an expression of the secrets scan is refused \
+                   (\u{a7}10); it is the stage's own: mend it in atomos-conformance's secret_scan module"
+                .to_owned(),
+            found: format!("{path}: an expression of the secrets scan is refused"),
+        }),
+    }
+    found
+}
+
+/// What reads as a secret in `text`, the text of the file at `path`, put
+/// on `found`. In a file that is `not_text`, only the shapes a secret has
+/// whatever surrounds it: the names a value is given to are words of text.
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "a name's end as Python's `endswith` reads it: `.rs` alone is one, `.RS` none"
+)]
+fn scan_text(
+    patterns: &Patterns,
+    path: &str,
+    text: &str,
+    not_text: bool,
+    found: &mut Vec<Suspect>,
+) {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    let first = text.split_once('\n').map_or(text, |(first, _)| first);
+    if (name == "vault" || name.ends_with(".vault")) && !VAULT_MAGIC.contains(&first) {
+        found.push(Suspect {
+            line: 1,
+            what: "a vault file that does not open with a vault's magic line, so not sealed"
+                .to_owned(),
+            found: text.to_owned(),
+        });
+    }
+    let mut counter = LineCounter::new(text);
+    for key in patterns.armoured.find_iter(text) {
+        found.push(Suspect {
+            line: counter.line_at(key.start()),
+            what: "a private key".to_owned(),
+            found: key.as_str().to_owned(),
+        });
+    }
+    for (start, key, body) in recovery_keys(patterns, text) {
+        if recovery_holds(body) {
+            found.push(Suspect {
+                line: counter.line_at(start),
+                what: "a project's recovery key".to_owned(),
+                found: key.to_owned(),
+            });
+        }
+    }
+    // Each line is searched for what may be in it at all, read from the
+    // whole text: an expression found in no line of it is found in none.
+    let forms: Vec<&(Form, Regex)> = patterns
+        .forms
+        .iter()
+        .filter(|(_, pattern)| pattern.is_match(text))
+        .collect();
+    let values = !not_text && patterns.named.is_match(text);
+    if forms.is_empty() && !values {
+        return;
+    }
+    let source = path.ends_with(".rs");
+    for (index, line) in lines(text).into_iter().enumerate() {
+        for (form, pattern) in &forms {
+            if let Some(token) = token(patterns, form, pattern, line) {
+                found.push(Suspect {
+                    line: index + 1,
+                    what: form.what.to_owned(),
+                    found: token.to_owned(),
+                });
+            }
+        }
+        if !values {
+            continue;
+        }
+        for (name, quote, value) in named(patterns, line) {
+            // In source, only a literal: what follows a name there is
+            // otherwise an expression.
+            if source && quote.is_empty() {
+                continue;
+            }
+            if random_enough(patterns, value) {
+                found.push(Suspect {
+                    line: index + 1,
+                    what: format!("a value given to '{name}' that reads as a real one"),
+                    found: value.to_owned(),
+                });
+            }
+        }
+    }
+}
+
+/// What a finding's digest is taken of: `found` with its runs of white
+/// space as one space each and none at its ends, as Python's
+/// `" ".join(found.split())` makes it, so that a fixture indented anew is
+/// the same finding. Its UTF-8 is what is hashed: the scan's text holds no
+/// lone surrogate, which Python's `surrogateescape` would have turned back
+/// into the byte it stood for.
+#[must_use]
+pub fn fingerprint_input(found: &str) -> String {
+    found
+        .split(is_space)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The rows of `text`, the content of [`ALLOWED`]: `path<TAB>digest<TAB>why`
+/// each -- the path not empty, the digest sixteen lower-case hexadecimal
+/// digits, the why not white space alone -- by their path and digest, each with its line, from
+/// one; and what is wrong with any of them, a line each as the list's
+/// finding says it, `ci/secrets-allowed.tsv:<line>: <what>`: a row of
+/// another shape, and a row of a path and a digest an earlier row named.
+/// Comments and blank lines are passed over, and the lines end as Python's
+/// universal newlines end them, at `\n`, `\r\n` and `\r`.
+#[must_use]
+pub fn allowed_rows(text: &str) -> (BTreeMap<(String, String), usize>, Vec<String>) {
+    let mut rows = BTreeMap::new();
+    let mut wrong = Vec::new();
+    let ended = text.replace("\r\n", "\n").replace('\r', "\n");
+    for (index, line) in ended.split('\n').enumerate() {
+        let number = index + 1;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [path, digest, why] = fields.as_slice() else {
+            wrong.push(malformed(number));
+            continue;
+        };
+        let hexadecimal = digest.len() == 16
+            && digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        // A row that names no file allows nothing and is never found
+        // unused: the list would keep it for ever (`ci/secrets.py` kept it).
+        if path.is_empty() || !hexadecimal || why.chars().all(is_space) {
+            wrong.push(malformed(number));
+            continue;
+        }
+        let key = ((*path).to_owned(), (*digest).to_owned());
+        if let Some(earlier) = rows.get(&key) {
+            wrong.push(format!(
+                "{ALLOWED}:{number}: the row of line {earlier} again; remove it"
+            ));
+            continue;
+        }
+        rows.insert(key, number);
+    }
+    (rows, wrong)
+}
+
+/// What is wrong with the row at `number` that is no row's shape.
+fn malformed(number: usize) -> String {
+    format!(
+        "{ALLOWED}:{number}: a row is a path, the digest of a finding and why, a tab between each"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use proptest::prelude::*;
+    use regex::Regex;
+
+    use super::{
+        BECH32, BECH32M_CONSTANT, FORMS, Form, PATTERNS, Patterns, RECOVERY_HRP, SPACE, Suspect,
+        allowed_rows, binary, entropy, expanded, fingerprint_input, is_space, is_word, lines,
+        polymod, random_enough, readable, scan, scanned,
+    };
+
+    /// The scan's expressions, which compile.
+    fn patterns() -> &'static Patterns {
+        PATTERNS.as_ref().expect("the scan's expressions compile")
+    }
+
+    /// A private key's body, as `ci/secrets.py` builds it: in parts, so
+    /// that this file holds none whole.
+    const BODY: &str = concat!(
+        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ",
+        "C7VJTUt9Us8cKj"
+    );
+
+    /// A private key's armour and body.
+    fn key() -> String {
+        format!("{}{}\n{BODY}\n", "-----BEGIN ", "PRIVATE KEY-----")
+    }
+
+    /// A GitHub token of the form's shape alone.
+    fn github_token() -> String {
+        ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat()
+    }
+
+    /// A password random enough to be real, made of parts.
+    fn password() -> String {
+        ["Zq8#vR2!", "mXp4tLw9"].concat()
+    }
+
+    /// A recovery key of `seed` as atomos prints it -- upper case, in
+    /// groups of four, five to a line -- made here rather than written:
+    /// `ci/secrets.py`'s `_recovery_key`.
+    fn recovery_key(seed: &[u8]) -> String {
+        let (mut bits, mut value, mut data) = (0_u32, 0_usize, Vec::new());
+        for byte in seed {
+            value = (value << 8) | usize::from(*byte);
+            bits += 8;
+            while bits >= 5 {
+                bits -= 5;
+                data.push((value >> bits) & 31);
+            }
+            value &= (1 << bits) - 1;
+        }
+        // The bits left over, padded with noughts to a character's five.
+        data.extend((bits > 0).then_some((value << (5 - bits)) & 31));
+        let check = polymod(
+            expanded(RECOVERY_HRP)
+                .into_iter()
+                .chain(data.iter().copied())
+                .chain([0; 6]),
+        ) ^ BECH32M_CONSTANT;
+        data.extend((0..6).map(|index| (check >> (5 * (5 - index))) & 31));
+        let body: String = data
+            .iter()
+            .map(|value| char::from(BECH32.as_bytes()[*value]).to_ascii_uppercase())
+            .collect();
+        let groups: Vec<&str> = (0..body.len())
+            .step_by(4)
+            .map(|at| &body[at..(at + 4).min(body.len())])
+            .collect();
+        let printed: Vec<String> = groups.chunks(5).map(|line| line.join(" ")).collect();
+        format!(
+            "{}1\n{}\n",
+            RECOVERY_HRP.to_ascii_uppercase(),
+            printed.join("\n")
+        )
+    }
+
+    /// The recovery key of the seed `ci/secrets.py` prints its own of.
+    fn printed() -> String {
+        recovery_key(&(0..32).collect::<Vec<u8>>())
+    }
+
+    /// What the scan says of `text` at `path`: the `what` of each suspect.
+    fn said(path: &str, text: &str) -> Vec<String> {
+        scan(path, text.as_bytes())
+            .into_iter()
+            .map(|suspect| suspect.what)
+            .collect()
+    }
+
+    /// What the scan found in `text` at `path`: `(line, found)` each.
+    fn found(path: &str, text: &str) -> Vec<(usize, String)> {
+        scan(path, text.as_bytes())
+            .into_iter()
+            .map(|suspect| (suspect.line, suspect.found))
+            .collect()
+    }
+
+    /// `text` as Python's `str.encode("utf-16")` writes it: a byte order
+    /// mark, then little-endian units.
+    fn utf16_le(text: &str) -> Vec<u8> {
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        bytes
+    }
+
+    const VALUE: &str = "a value given to 'password' that reads as a real one";
+
+    #[test]
+    fn the_fixed_cases_of_the_python_scan_are_answered_as_it_answered() {
+        // Partition by kind, oracle: ci/secrets.py's FIXED, each case with
+        // the answer the legacy scan gave.
+        let printed = printed();
+        let documented = concat!(
+            "//! ATOMOS-RECOVERY1\n//! QPZR Y9X8 GF2T VDW0 S3JN\n",
+            "//! 54KH CE6M UA7L QPZR Y9X8\n//! GF2T VDW0 S3JN 54KH CE\n"
+        );
+        let commented: String = printed
+            .lines()
+            .flat_map(|line| ["//! ", line, "\n"])
+            .collect();
+        let fixed: Vec<(&str, String, Vec<&str>)> = vec![
+            ("key.pem", key(), vec!["a private key"]),
+            (
+                "key.rs",
+                format!("\"-----BEGIN OPENSSH {}\\n{BODY}\"", "PRIVATE KEY-----"),
+                vec!["a private key"],
+            ),
+            (
+                "parse.rs",
+                format!(
+                    "const BEGIN: &str = \"-----BEGIN OPENSSH {}\";",
+                    "PRIVATE KEY-----"
+                ),
+                vec![],
+            ),
+            (
+                "ci.yaml",
+                format!("token: {}", github_token()),
+                vec![
+                    "a GitHub token",
+                    "a value given to 'token' that reads as a real one",
+                ],
+            ),
+            (
+                "aws.env",
+                ["id=AK", "IAIOSFODNN7EXAMPLE"].concat(),
+                vec!["an AWS access key"],
+            ),
+            (
+                "app.toml",
+                format!("password = \"{}\"", password()),
+                vec![VALUE],
+            ),
+            (
+                "app.toml",
+                "password = \"${PASSWORD_FROM_THE_VAULT}\"".to_owned(),
+                vec![],
+            ),
+            (
+                "app.yaml",
+                "password: vault:database-admin-secret".to_owned(),
+                vec![],
+            ),
+            ("x.rs", "let token = next_token(input)?;".to_owned(), vec![]),
+            ("x.rs", "Token::Ident(name) => name,".to_owned(), vec![]),
+            (
+                "unit.txt",
+                "LoadCredential=secret:/run/atomos-keyring/give".to_owned(),
+                vec![],
+            ),
+            (
+                "x.vault",
+                "secret\tnot sealed\n".to_owned(),
+                vec!["a vault file that does not open with a vault's magic line, so not sealed"],
+            ),
+            ("x.vault", "atomos vault\nentry\tAAAA\n".to_owned(), vec![]),
+            (
+                "paper.txt",
+                format!("keep this:\n{printed}"),
+                vec!["a project's recovery key"],
+            ),
+            (
+                "notes.md",
+                printed.replace('\n', " ").to_lowercase(),
+                vec!["a project's recovery key"],
+            ),
+            // The documentation's example: the alphabet, whose checksum
+            // does not hold.
+            ("recovery.rs", documented.to_owned(), vec![]),
+            (
+                "notes.md",
+                format!("atomos-recovery1{BECH32}{}", &BECH32[..26]),
+                vec![],
+            ),
+            ("key.rs", commented, vec!["a project's recovery key"]),
+            (
+                "x.vault",
+                "atomos project vault\nrecipient SHA256:AAAA AAAA AAAA\n".to_owned(),
+                vec![],
+            ),
+            // A digest is no secret.
+            (
+                "SHA256SUMS",
+                format!("{}  gw.qcow2\n", "5d41402abc4b2a76".repeat(4)),
+                vec![],
+            ),
+        ];
+        for (path, text, expected) in fixed {
+            assert_eq!(said(path, &text), expected, "{path}: {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_fixed_cases_in_files_that_are_not_text_are_answered_as_python_answered() {
+        // Partition by encoding, oracle: ci/secrets.py's FIXED_BYTES.
+        let mut nul = b"\0\0".to_vec();
+        nul.extend(key().as_bytes());
+        assert_eq!(scan("blob.bin", &nul)[0].what, "a private key");
+        assert_eq!(scan("blob.bin", &nul).len(), 1);
+        let marked = utf16_le(&format!("\u{FEFF}{}\n", github_token()));
+        let suspects = scan("notes.txt", &marked);
+        assert_eq!(
+            suspects,
+            [Suspect {
+                line: 1,
+                what: "a GitHub token".to_owned(),
+                found: github_token(),
+            }]
+        );
+        let mut named = b"\0\0password=".to_vec();
+        named.extend(password().as_bytes());
+        assert_eq!(scan("blob.bin", &named), []);
+    }
+
+    #[test]
+    fn what_is_found_is_the_matched_text_on_its_line() {
+        // Oracle: ci/secrets.py's scan_text, line by `\n` for the
+        // expressions over the whole text, by `splitlines` for the rest.
+        let text = format!("first\n\n{}", key());
+        assert_eq!(
+            found("a.pem", &text),
+            [(3, format!("-----BEGIN PRIVATE KEY-----\n{BODY}"))]
+        );
+        let printed = printed();
+        assert_eq!(
+            found("paper.txt", &format!("one\x0Btwo\n{printed}")),
+            [(2, printed.trim_end().to_owned())]
+        );
+        // A recovery key before two private keys: the keys found first, in
+        // their order, and the recovery key's line counted anew from the
+        // start.
+        let text = format!("{printed}\n{}x\n{}", key(), key());
+        assert_eq!(
+            scan("paper.txt", text.as_bytes())
+                .into_iter()
+                .map(|suspect| (suspect.line, suspect.what))
+                .collect::<Vec<_>>(),
+            [
+                (6, "a private key".to_owned()),
+                (9, "a private key".to_owned()),
+                (1, "a project's recovery key".to_owned()),
+            ]
+        );
+        let text = format!("a\x0Bb\u{2028}c\r\npassword=\"{}\"", password());
+        assert_eq!(found("app.txt", &text), [(4, password())]);
+        let whole = "secret\tnot sealed";
+        assert_eq!(found("vault", whole), [(1, whole.to_owned())]);
+        assert_eq!(found("dir/vault", "atomos runtime vault\n"), []);
+        assert_eq!(found("vaults", whole), []);
+    }
+
+    #[test]
+    fn a_file_of_a_project_s_key_directory_is_found_as_a_whole() {
+        // Partition of paths, oracle: in_key_directory.
+        for path in [
+            "atomos.project.keys/vault",
+            "a/b/atomos.project.keys/passphrase",
+        ] {
+            let suspects = scan(path, b"atomos vault\n");
+            assert_eq!(
+                suspects,
+                [Suspect {
+                    line: 0,
+                    what:
+                        "a file of a project's key directory, which holds its vault and passphrase"
+                            .to_owned(),
+                    found: path.to_owned(),
+                }]
+            );
+        }
+        for path in [
+            "xatomos.project.keys/a",
+            "atomos.project.keys",
+            "a/atomos.project.keysx/b",
+        ] {
+            assert_eq!(scan(path, b""), [], "{path}");
+        }
+    }
+
+    #[test]
+    fn a_word_character_beside_a_name_or_a_token_is_python_s() {
+        // Boundary of `(?<![:\w])` and `\b`, oracle: Python's `re`, whose
+        // `\w` is the letters, numbers and `_` by general category -- a
+        // combining mark (Mn) and a connector (Pc) are none, which the
+        // regex crate's `\w` counts.
+        let token = github_token();
+        for (before, found) in [
+            ("", true),
+            (" ", true),
+            ("\u{301}", true),
+            ("\u{203F}", true),
+            ("\u{200D}", true),
+            ("\u{FEFF}", true),
+            ("x", false),
+            ("_", false),
+            ("\u{E9}", false),
+            ("\u{B2}", false),
+            ("\u{4E00}", false),
+        ] {
+            let text = format!("{before}{token}");
+            assert_eq!(said("t.txt", &text).len(), usize::from(found), "{text:?}");
+            let text = format!("{token}{before}");
+            assert_eq!(said("t.txt", &text).len(), usize::from(found), "{text:?}");
+        }
+        let secret = password();
+        for (before, found) in [
+            ("", true),
+            ("\u{301}", true),
+            ("-", true),
+            (":", false),
+            ("x", false),
+            ("\u{E9}", false),
+        ] {
+            let text = format!("{before}password={secret}");
+            assert_eq!(said("t.txt", &text).len(), usize::from(found), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_matches_in_python_s_caseless_letters() {
+        // Partition of the caseless letters, oracle: Python's `re` under
+        // IGNORECASE, which matches `i` to U+0130 and U+0131, `k` to the Kelvin
+        // sign and `s` to the long s.
+        let secret = password();
+        for (name, shown) in [
+            ("PASSWORD", "PASSWORD"),
+            ("pa\u{17F}\u{17F}word", "pa\u{17F}\u{17F}word"),
+            ("to\u{212A}en", "to\u{212A}en"),
+            ("pr\u{130}vate_key", "pr\u{130}vate_key"),
+            ("pr\u{131}vate-key", "pr\u{131}vate-key"),
+            ("API_KEY", "API_KEY"),
+            ("apikey", "apikey"),
+            ("Passphrase", "Passphrase"),
+            ("SECRET", "SECRET"),
+        ] {
+            assert_eq!(
+                said("t.txt", &format!("{name}: {secret}")),
+                [format!(
+                    "a value given to '{shown}' that reads as a real one"
+                )],
+                "{name}"
+            );
+        }
+        for name in [
+            "pa\u{15B}sword",
+            "to\u{138}en",
+            "pr\u{EF}vate_key",
+            "api__key",
+        ] {
+            assert_eq!(
+                said("t.txt", &format!("{name}: {secret}")),
+                Vec::<String>::new(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_look_around_searches_again_from_the_next_character() {
+        // State transition of Python's finditer, oracle: Python's `re`: a
+        // look-ahead that fails at one start leaves the search to go on at
+        // the next character, inside what the relaxed match had spanned.
+        let secret = password();
+        assert_eq!(
+            found("t.txt", &format!("token==password={secret}")),
+            [(1, secret.clone())]
+        );
+        assert_eq!(
+            found("t.txt", &format!("token=>password:{secret}")),
+            [(1, secret.clone())]
+        );
+        // A colon before the name: none there, though the name is whole.
+        assert_eq!(found("t.txt", &format!("token::password=\"{secret}\"")), []);
+        assert_eq!(found("t.txt", &format!("password=={secret}")), []);
+        assert_eq!(found("t.txt", &format!("password=>{secret}")), []);
+        assert_eq!(found("t.txt", &format!("password::{secret}")), []);
+        // Two in a line: the second searched for from the first's end.
+        assert_eq!(
+            found("t.txt", &format!("secret={secret},token:{secret}")),
+            [(1, secret.clone()), (1, secret.clone())]
+        );
+        // The value runs to white space, a quote, a comma or a semicolon;
+        // white space and a quote may stand before it.
+        for (text, value) in [
+            (format!("password = '{secret}';x"), secret.clone()),
+            (
+                format!("\"password\"\u{3000}:\u{2003}{secret} x"),
+                secret.clone(),
+            ),
+            (format!("password=\x1F{secret}"), secret.clone()),
+        ] {
+            assert_eq!(found("t.txt", &text), [(1, value)], "{text:?}");
+        }
+        assert_eq!(found("t.txt", &format!("password= ' {secret}")), []);
+        // The file separator ends the line, as splitlines ends it.
+        assert_eq!(found("t.txt", &format!("password=\x1C{secret}")), []);
+        assert_eq!(found("t.txt", "password=Zq8#vR2!mXp"), []);
+    }
+
+    #[test]
+    fn a_token_s_body_backs_off_to_the_longest_with_a_boundary_after_it() {
+        // Boundary of `\b` after a body of word and non-word characters,
+        // oracle: Python's backtracking, which takes the longest body that
+        // a boundary ends.
+        let slack = ["xo", "xb-abcdefghijkl-mn\u{E9}"].concat();
+        assert_eq!(
+            found("t.txt", &slack),
+            [(1, ["xo", "xb-abcdefghijkl-"].concat())]
+        );
+        // None ends one: no token.
+        let slack = ["xo", "xb-abcdefghijkl\u{E9}"].concat();
+        assert_eq!(found("t.txt", &slack), []);
+        // An exact body whose end is no boundary: none.
+        let gitlab = ["glp", "at-abcdefghij_klmnopqr-"].concat();
+        assert_eq!(found("t.txt", &format!("{gitlab} ")), []);
+        assert_eq!(found("t.txt", &format!("{gitlab}x")), [(1, gitlab)]);
+        let anthropic = ["sk-", "ant-abcdefghijklmnopqrst-uv"].concat();
+        assert_eq!(found("t.txt", &anthropic), [(1, anthropic.clone())]);
+        let openai = ["sk-", "proj-", &"a1".repeat(16)].concat();
+        assert_eq!(found("t.txt", &openai), [(1, openai.clone())]);
+        // The project's prefix whose body is cut short: no other way.
+        let openai = ["sk-", "proj-", &"a1".repeat(16), "\u{E9}"].concat();
+        assert_eq!(found("t.txt", &openai), []);
+        let openai = ["sk-", "proja", &"1".repeat(31)].concat();
+        assert_eq!(found("t.txt", &openai), [(1, openai.clone())]);
+        let github = ["github", "_pat_", &"A".repeat(60), "\u{E9}"].concat();
+        assert_eq!(found("t.txt", &github), []);
+        let github = ["github", "_pat_", &"A".repeat(60), "-"].concat();
+        assert_eq!(found("t.txt", &github), [(1, github[..71].to_owned())]);
+        // The first token of a form a line: the second is not searched.
+        let aws = ["AS", "IA", "ABCDEFGHIJKLMNOP"].concat();
+        assert_eq!(
+            found("t.txt", &format!("x{aws} {aws} {aws}")),
+            [(1, aws.clone())]
+        );
+        let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+        assert_eq!(found("t.txt", &format!("x{age}Q")), [(1, age.clone())]);
+    }
+
+    #[test]
+    fn a_recovery_key_is_found_where_its_checksum_holds_and_nothing_follows() {
+        // Partition by spelling and boundary of its look-ahead, oracle:
+        // Python's `re` and BIP-350.
+        let printed = printed();
+        let whole: String = printed.split_whitespace().collect::<Vec<_>>().join("");
+        let body = whole.strip_prefix("ATOMOS-RECOVERY1").unwrap_or_default();
+        for text in [
+            whole.clone(),
+            whole.to_lowercase(),
+            format!("# {}\n# {}", &whole[..20], &whole[20..]),
+            format!("{whole}!"),
+            format!("{whole} Q"),
+            whole.replace('K', "\u{212A}"),
+            format!("AT\u{212A}OMOS-RECOVERY1{body}").replace('\u{212A}', ""),
+            format!("ATOMO\u{17F}-RECOVERY1{body}"),
+        ] {
+            assert_eq!(
+                said("t.txt", &text),
+                ["a project's recovery key"],
+                "{text:?}"
+            );
+        }
+        assert_eq!(found("t.txt", &whole), [(1, whole.clone())]);
+        // A character of the alphabet after it, either case or its long s:
+        // no key there, and none searched for inside it.
+        for after in ["q", "Q", "\u{17F}", "\u{212A}"] {
+            assert_eq!(
+                said("t.txt", &format!("{whole}{after}")),
+                Vec::<String>::new()
+            );
+        }
+        // A long s among the body passes the expression as an `s` and is of
+        // no alphabet's after lower case: no key.
+        assert!(body.contains('S'), "{body}");
+        assert_eq!(
+            said(
+                "t.txt",
+                &format!("ATOMOS-RECOVERY1{}", body.replacen('S', "\u{17F}", 1))
+            ),
+            Vec::<String>::new()
+        );
+        // One character changed: the checksum fails.
+        let broken = whole.replacen('Q', "P", 1);
+        assert_eq!(said("t.txt", &broken), Vec::<String>::new());
+        assert_eq!(
+            said("t.txt", &whole[..whole.len() - 1]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_value_is_real_by_its_length_its_entropy_and_no_placeholder() {
+        // Boundary of length (eleven, twelve) and of entropy (3.5 bits a
+        // character), oracle: ci/secrets.py's random_enough under Python
+        // 3.13, whose `sum` is compensated.
+        assert_eq!(said("t.txt", "password=Zq8#vR2!mXp4"), [VALUE]);
+        assert_eq!(said("t.txt", "password=Zq8#vR2!mXp"), Vec::<String>::new());
+        // Eight characters once and four twice: 3.5 exactly, as Python
+        // sums it; one more of the twice-seen falls below.
+        let even = "abcdefghIIJJKKLL";
+        assert!(entropy(even) >= 3.5 && entropy(even).to_bits() == 3.5_f64.to_bits());
+        assert!(random_enough(patterns(), even));
+        assert!(!random_enough(patterns(), "abcdefghIIJJKKLLL"));
+        assert_eq!(said("t.txt", &format!("password={even}")), [VALUE]);
+        // Python 3.13's sum of the terms, to the last bit, where a plain
+        // sum of them ends at 0x400E_C0FD_2D93_2957.
+        assert_eq!(
+            entropy("s56zc4pz0lx9xf26gk7zx").to_bits(),
+            0x400E_C0FD_2D93_2958
+        );
+        assert_eq!(entropy("aaaaaaaaaaaa").to_bits(), (-0.0_f64).to_bits());
+        for placeholder in [
+            "${PASSWORD_OF_IT}",
+            "{{password_xyz9}}",
+            "<Zq8#vR2!mXp4tLw9>",
+            "f(Zq8#vR2!mXp4tLw9)",
+            "Zq8#vR2!m[Xp4tLw9]",
+            "/Zq8#vR2!mXp4tLw9",
+            "VAULT:Zq8#vR2!mXp4tLw9",
+            "************",
+            "Zq8#EXAMPLE!mXp4tLw9",
+            "Zq8#ChangeMe!mXp4tLw9",
+            "Zq8#Dummy!mXp4tLw9",
+            "Zq8#PlaceHolder!mXp4tLw9",
+        ] {
+            assert!(!random_enough(patterns(), placeholder), "{placeholder}");
+        }
+        assert!(random_enough(patterns(), "Zq8#vR2!mXp4tLw9/vault:"));
+    }
+
+    #[test]
+    fn in_rust_source_only_a_literal_is_a_value() {
+        // Partition by file kind, oracle: ci/secrets.py.
+        let secret = password();
+        assert_eq!(
+            said("a.rs", &format!("let password = {secret};")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            said("a.rs", &format!("let password = \"{secret}\";")),
+            [VALUE]
+        );
+        assert_eq!(
+            said("a.rs", &format!("let password = '{secret}';")),
+            [VALUE]
+        );
+        assert_eq!(said("a.toml", &format!("password = {secret}")), [VALUE]);
+        assert_eq!(said("a.rsx", &format!("password = {secret}")), [VALUE]);
+    }
+
+    #[test]
+    fn a_file_that_is_no_text_is_searched_for_shapes_alone() {
+        // Partition by encoding, oracle: ci/secrets.py's binary and
+        // readable.
+        let secret = password();
+        let mut late = vec![b'x'; 8192];
+        late.extend(format!("\0password={secret}").as_bytes());
+        assert_eq!(scan("a.bin", &late).len(), 1, "a NUL past 8 KiB");
+        assert!(!binary(&late));
+        let mut early = late.clone();
+        early[8191] = 0;
+        assert!(binary(&early), "a NUL at the last byte of 8 KiB");
+        assert_eq!(scan("a.bin", &early), []);
+        let mut marked = utf16_le(&format!("\0password={secret}"));
+        assert!(!binary(&marked));
+        assert_eq!(scan("a.txt", &marked).len(), 1, "a NUL in UTF-16");
+        marked[0] = 0;
+        assert!(binary(&marked));
+        let mut token = b"\0".to_vec();
+        token.extend(github_token().as_bytes());
+        assert_eq!(scan("a.bin", &token).len(), 1);
+    }
+
+    #[test]
+    fn bytes_are_read_as_python_reads_them() {
+        // Partition by encoding and every fault of UTF-16, oracle:
+        // Python's `bytes.decode` as readable() calls it.
+        let replacement = "\u{FFFD}";
+        for (bytes, text) in [
+            (&b"\xFF\xFE"[..], String::new()),
+            (b"\xFF\xFEa\x00", "a".to_owned()),
+            (b"\xFE\xFF\x00a", "a".to_owned()),
+            (b"\xFF\xFE\xFF\xFEa\x00", "\u{FEFF}a".to_owned()),
+            (b"\xFF\xFE\x00\xD8", replacement.to_owned()),
+            (b"\xFF\xFE\x00\xD8a", replacement.to_owned()),
+            (b"\xFF\xFEa", replacement.to_owned()),
+            (b"\xFF\xFE\x00\xDC", replacement.to_owned()),
+            (b"\xFF\xFE\x00\xD8a\x00", format!("{replacement}a")),
+            (
+                b"\xFF\xFE\x00\xD8\x00\xD8\x00\xDC",
+                format!("{replacement}\u{10000}"),
+            ),
+            (b"\xFE\xFF\xD8\x00", replacement.to_owned()),
+            (
+                b"\xFF\xFE\x00\xD8\x00\xDCx",
+                format!("\u{10000}{replacement}"),
+            ),
+            (b"\xEF\xBB\xBFa", "\u{FEFF}a".to_owned()),
+            (b"a\xFFb", "a\u{FF}b".to_owned()),
+            (b"\xED\xA0\x80", "\u{ED}\u{A0}\u{80}".to_owned()),
+            ("\u{E9}".as_bytes(), "\u{E9}".to_owned()),
+        ] {
+            assert_eq!(readable(bytes), text, "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn lines_end_where_python_s_splitlines_ends_them() {
+        // Partition of the line ends, oracle: Python's str.splitlines.
+        assert_eq!(lines(""), Vec::<&str>::new());
+        assert_eq!(lines("\n"), [""]);
+        assert_eq!(lines("a\n"), ["a"]);
+        assert_eq!(lines("a\r\nb\rc\n\nd"), ["a", "b", "c", "", "d"]);
+        assert_eq!(lines("a\r\rb"), ["a", "", "b"]);
+        assert_eq!(
+            lines("1\x0B2\x0C3\x1C4\x1D5\x1E6\u{85}7\u{2028}8\u{2029}9\x1F0"),
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9\x1F0"]
+        );
+    }
+
+    #[test]
+    fn python_s_white_space_is_one_set_in_both_spellings() {
+        // Exhaustive over every character, oracle: Python's `str.isspace`,
+        // whose 29 characters are listed in is_space.
+        let class = Regex::new(&format!("^[{SPACE}]$")).expect("a class");
+        let mut spaces = 0;
+        for character in (0..=0x10_FFFF).filter_map(char::from_u32) {
+            let listed = is_space(character);
+            assert_eq!(
+                class.is_match(&character.to_string()),
+                listed,
+                "{character:?}"
+            );
+            spaces += usize::from(listed);
+        }
+        assert_eq!(spaces, 29);
+        let word = |character| is_word(patterns(), character);
+        assert!(!word('\u{301}') && word('\u{E9}') && word('\u{B2}') && !word('-'));
+    }
+
+    #[test]
+    fn a_finding_s_white_space_is_one_space_for_its_digest() {
+        // Partition of white space, oracle: Python's " ".join(text.split()).
+        assert_eq!(
+            fingerprint_input("  a \t\n b\x1C\x1Fc\u{3000}d\u{85}  "),
+            "a b c d"
+        );
+        assert_eq!(fingerprint_input("a\u{200B}b"), "a\u{200B}b");
+        assert_eq!(fingerprint_input(""), "");
+        assert_eq!(fingerprint_input(" \n "), "");
+        let key = key();
+        let indented = key.replace('\n', "\n    ");
+        assert_eq!(fingerprint_input(&key), fingerprint_input(&indented));
+    }
+
+    #[test]
+    fn the_list_s_rows_are_read_and_its_wrong_rows_said_by_line() {
+        // Partition of rows, oracle: ci/secrets.py's allowed_rows.
+        let text = concat!(
+            "# a comment\n",
+            "\n",
+            "a.rs\t5d41402abc4b2a76\twhy\r\n",
+            "b.rs\t0123456789ABCDEF\twhy\r",
+            "c.rs\t5d41402abc4b2a76\n",
+            "d.rs\t5d41402abc4b2a76\t \t\n",
+            "e.rs\t0123456789abcde\twhy\n",
+            "f.rs\t5d41402abc4b2a76\t\u{3000}\n",
+            "a.rs\t5d41402abc4b2a76\tagain\n",
+            "a.rs\tfedcba9876543210\tanother\n",
+            "g.rs\t0123456789abcdeg\twhy\n",
+            "\t5d41402abc4b2a76\ta row that names no file",
+        );
+        let (rows, wrong) = allowed_rows(text);
+        assert_eq!(
+            rows.into_iter().collect::<Vec<_>>(),
+            [
+                (("a.rs".to_owned(), "5d41402abc4b2a76".to_owned()), 3),
+                (("a.rs".to_owned(), "fedcba9876543210".to_owned()), 10),
+            ]
+        );
+        let shape = "a row is a path, the digest of a finding and why, a tab between each";
+        assert_eq!(
+            wrong,
+            [
+                format!("ci/secrets-allowed.tsv:4: {shape}"),
+                format!("ci/secrets-allowed.tsv:5: {shape}"),
+                format!("ci/secrets-allowed.tsv:6: {shape}"),
+                format!("ci/secrets-allowed.tsv:7: {shape}"),
+                format!("ci/secrets-allowed.tsv:8: {shape}"),
+                "ci/secrets-allowed.tsv:9: the row of line 3 again; remove it".to_owned(),
+                format!("ci/secrets-allowed.tsv:11: {shape}"),
+                format!("ci/secrets-allowed.tsv:12: {shape}"),
+            ]
+        );
+        assert_eq!(allowed_rows(""), (BTreeMap::new(), Vec::new()));
+    }
+
+    #[test]
+    fn a_refused_expression_is_a_finding_of_every_file_that_names_it() {
+        // Oracle: the specification of `scanned`, the commit stage's form --
+        // a refused expression is said, the file not passed unread -- for a
+        // file with a secret and one without; the expression is one the
+        // crate refuses, made at run time.
+        let open = "(".to_owned();
+        let refused = Regex::new(&open).map(|_| ()).expect_err("refused");
+        for (path, text) in [("a.txt", "nothing\n"), ("b.txt", "ghp_0123456789")] {
+            let found = scanned(&Err(refused.clone()), path, text.as_bytes());
+            assert_eq!(found.len(), 1, "{path}");
+            assert_eq!(found[0].line, 0);
+            assert!(
+                found[0].what.starts_with(
+                    "a file the scan could not read: an expression of the secrets scan is refused"
+                ),
+                "{}",
+                found[0].what
+            );
+            assert_eq!(
+                found[0].found,
+                format!("{path}: an expression of the secrets scan is refused")
+            );
+        }
+        // The scan's own expressions compile, and a clean file is clean.
+        assert_eq!(scanned(&Patterns::compiled(), "a.txt", b"nothing\n"), []);
+        // A token form whose prefix the crate refuses: the scan's
+        // expressions are refused as a whole, not compiled without it.
+        let unclosed = Form {
+            prefix: "(",
+            ..FORMS[0]
+        };
+        assert!(Patterns::with(&[FORMS[1], unclosed]).is_err());
+        assert!(Patterns::with(&FORMS).is_ok());
+    }
+
+    proptest! {
+        #[test]
+        fn any_bytes_are_scanned_and_every_suspect_is_on_a_line_of_them(
+            bytes in proptest::collection::vec(any::<u8>(), 0..600),
+            path in "[a-z/.]{0,12}(\\.rs|\\.vault|/vault|)",
+        ) {
+            // Property, oracle: the invariant that the scan answers every
+            // input and places a suspect within the text it read.
+            let text = readable(&bytes);
+            let bound = lines(&text).len().max(text.matches('\n').count() + 1);
+            for suspect in scan(&path, &bytes) {
+                prop_assert!(suspect.line <= bound, "{suspect:?} of {bound}");
+                prop_assert!(!suspect.found.is_empty() || suspect.line == 1);
+            }
+        }
+
+        #[test]
+        fn a_token_anywhere_in_any_text_is_found_on_its_line(
+            before in "[ -~\n\u{e9}\u{301}]{0,80}",
+            after in "[ -~\n]{0,80}",
+        ) {
+            // Metamorphic, oracle: the invariant that a token set apart by
+            // white space is found whatever text surrounds it.
+            let token = github_token();
+            let text = format!("{before} {token} {after}");
+            let line = lines(&format!("{before} ")).len().max(1);
+            let suspects = scan("t.txt", text.as_bytes());
+            prop_assert!(
+                suspects.iter().any(|suspect| suspect.line == line && suspect.found == token),
+                "{suspects:?}"
+            );
+        }
+    }
+}

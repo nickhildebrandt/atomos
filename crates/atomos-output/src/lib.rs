@@ -24,6 +24,19 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+// The tests of the display log warnings as another crate's library logs
+// them, which atomos's own code never does (clippy.toml's
+// disallowed-macros, decision 0042): what the display makes of a foreign
+// warning. Set on the crate, where clippy looks for it -- its lint of a
+// macro is not raised under the item that calls it -- and only for the
+// test build: the library's own build is held like every crate's.
+#![cfg_attr(
+    test,
+    expect(
+        clippy::disallowed_macros,
+        reason = "a foreign library's warning, logged to see what the display makes of it"
+    )
+)]
 
 mod board;
 mod log;

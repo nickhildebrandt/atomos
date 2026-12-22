@@ -490,10 +490,10 @@ fn a_replay_asked_to_end_is_cancelled() {
     assert_eq!(outcome, Outcome::Cancelled);
 }
 
-/// The fixture's stages of the shell script: `format` fails once the
+/// The fixture's stages of the shell script: `deps` fails once the
 /// waiting target waits -- with 3 where it has not within a minute, 3000
 /// looks of 20 ms -- and every other passes.
-const LEGACY: &str = "#!/bin/bash\nif [ \"$1\" = format ]; then\n    for _ in $(seq 3000); do\n        \
+const LEGACY: &str = "#!/bin/bash\nif [ \"$1\" = deps ]; then\n    for _ in $(seq 3000); do\n        \
                       [ -e \"$FIXTURE_WAITING\" ] && exit 1\n        sleep 0.02\n    done\n    \
                       exit 3\nfi\nexit 0\n";
 
@@ -543,12 +543,13 @@ fn a_run_replays_in_the_driver_and_another_job_s_failure_ends_the_replay() {
     let fixture = Fixture::new();
     assert_eq!(outcomes_of_a_run(&fixture, &[Stage::Replay]), ["passed"]);
     // The waiting target waits -- within the stage's own bounds, two
-    // minutes of the clock -- and the format stage fails once it does: the
-    // replay is ended with it, not waited out.
+    // minutes of the clock -- and the deps stage, one of the shell's, fails
+    // once it does: the replay is ended with it while the target runs, not
+    // waited out.
     fixture.stage("fuzz/corpus/waits/forever", "wait");
     let started = std::time::Instant::now();
     assert_eq!(
-        outcomes_of_a_run(&fixture, &[Stage::Format, Stage::Replay]),
+        outcomes_of_a_run(&fixture, &[Stage::Deps, Stage::Replay]),
         ["failed", "cancelled"]
     );
     assert!(

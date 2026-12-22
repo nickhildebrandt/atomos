@@ -12,10 +12,21 @@ description = "The repository's rules as pure functions over the tree a commit h
 # Where in a file a finding is: the line and the column a syntax tree's
 # place says (decision 0200).
 proc-macro2 = { workspace = true }
+# A Markdown page read as CommonMark reads it: its links, its reference
+# definitions and its headings, which the documentation's rules hold (§8),
+# in place of the expressions over its lines the shell's checker wrote.
+pulldown-cmark = { workspace = true }
+# The shapes the rules that read text find -- a token's, a commit
+# message's -- in the expressions the shell's and Python's checks were
+# written in (decision 0200).
+regex = { workspace = true }
 # A Rust file read as the compiler reads it, once, and visited by every rule
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.
 syn = { workspace = true, features = ["full", "parsing", "visit"] }
+# A heading's anchor as the shell's checker made GitHub's: its text in
+# compatibility decomposition, before its accents are dropped (§8).
+unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # Every file a rule is handed, arbitrary: it finds or passes, and never

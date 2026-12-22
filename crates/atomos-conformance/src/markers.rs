@@ -13,7 +13,7 @@
 //! goes on after a space, or with `<<<CONFLICT`, is a marker. `=======`
 //! alone is not read as one: it underlines a heading in Markdown.
 
-use crate::{Case, Finding, Rule, Tree};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§9";
@@ -65,6 +65,10 @@ const PLACES: &[&str] = &[""];
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "no file holds a conflict's marker",
+    // Positive (decision 0279): every file of a commit is a resolved
+    // text, no line of it a conflict's marker.
+    class: Class::Positive,
+    set: Set::Lint,
     places: PLACES,
     check,
     breakers: &[

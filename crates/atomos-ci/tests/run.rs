@@ -23,13 +23,13 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
 use atomos_testkit::timeout::Timeout;
 
-/// The stages: `format` fails where asked, once `secrets` has started,
-/// leaving the mark its environment names; `secrets` waits for that mark,
-/// and then passes or,
-/// told to linger, runs until it is ended -- so that which ends first is
-/// never a race of the machine's load; `docs` says its process's ID and
-/// waits for the file its environment names, or, told to hang, starts a
-/// child deaf to SIGTERM, says its group, and sleeps; every other passes.
+/// The stages, each one of `ci/legacy.sh`'s: told to hang, any starts a
+/// child deaf to SIGTERM, says its group, and sleeps; `deps` fails where
+/// asked, once `outstanding` has started, leaving the mark its environment
+/// names; `outstanding` waits for that mark, and then passes or, told to
+/// linger, runs until it is ended -- so that which ends first is never a
+/// race of the machine's load -- or, told to wait, says its process's ID
+/// and waits for the file its environment names; every other passes.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
@@ -39,16 +39,18 @@ if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     sleep 600
 fi
 case "$stage" in
-    format)
+    deps)
         if [ -n "$ATOMOS_FIXTURE_FAIL" ]; then
             while [ ! -e "$ATOMOS_FIXTURE_MARK.started" ]; do sleep 0.02; done
             touch "$ATOMOS_FIXTURE_MARK"
             exit 1
         fi ;;
-    docs)
-        echo "$$" > "$ATOMOS_FIXTURE_WAIT.part" && mv "$ATOMOS_FIXTURE_WAIT.part" "$ATOMOS_FIXTURE_WAIT.started"
-        while [ ! -e "$ATOMOS_FIXTURE_WAIT" ]; do sleep 0.02; done ;;
-    secrets)
+    outstanding)
+        if [ -n "$ATOMOS_FIXTURE_WAIT" ]; then
+            echo "$$" > "$ATOMOS_FIXTURE_WAIT.part" && mv "$ATOMOS_FIXTURE_WAIT.part" "$ATOMOS_FIXTURE_WAIT.started"
+            while [ ! -e "$ATOMOS_FIXTURE_WAIT" ]; do sleep 0.02; done
+            exit 0
+        fi
         touch "$ATOMOS_FIXTURE_MARK.started"
         while [ ! -e "$ATOMOS_FIXTURE_MARK" ]; do sleep 0.02; done
         if [ -n "$ATOMOS_FIXTURE_LINGER" ]; then
@@ -144,7 +146,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Format, Stage::Secrets],
+        &[Stage::Deps, Stage::Outstanding],
         &failing(directory.path(), true),
         false,
     )
@@ -154,7 +156,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Format, Stage::Secrets],
+        &[Stage::Deps, Stage::Outstanding],
         &failing(directory.path(), false),
         true,
     )
@@ -174,7 +176,7 @@ fn alive(pid: &str) -> bool {
     })
 }
 
-/// The run of the `docs` stage, waiting, with `meanwhile` done to its log
+/// The run of the `outstanding` stage, waiting, with `meanwhile` done to its log
 /// once it runs: the run's answer, and whether the stage's shell still ran
 /// once the run had answered. The stage is let go where `released`; where
 /// not, only after that look, so that a stage the run left is not left by
@@ -188,7 +190,7 @@ fn with_its_log(
     let environment = [("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string())];
     let started = PathBuf::from(format!("{}.started", wait.display()));
     std::thread::scope(|scope| {
-        let running = scope.spawn(|| ran(&root, &run, &[Stage::Docs], &environment, false));
+        let running = scope.spawn(|| ran(&root, &run, &[Stage::Outstanding], &environment, false));
         let deadline = Instant::now() + Timeout::Start.duration();
         while !started.exists() {
             assert!(
@@ -201,7 +203,7 @@ fn with_its_log(
         // What the stage said is relayed by now, or soon: then its log
         // is changed under it.
         std::thread::sleep(Duration::from_millis(200));
-        meanwhile(&run.join("docs-legacy.log"));
+        meanwhile(&run.join("outstanding-legacy.log"));
         std::thread::sleep(Duration::from_millis(200));
         if released {
             std::fs::write(&wait, "").expect("written");
@@ -251,7 +253,7 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     let (directory, root, _) = fixture();
     let file = directory.path().join("a-file");
     std::fs::write(&file, "").expect("written");
-    assert!(ran(&root, &file.join("run"), &[Stage::Format], &[], false).is_err());
+    assert!(ran(&root, &file.join("run"), &[Stage::Deps], &[], false).is_err());
 }
 
 // Requirement: decisions 0051 and 0200 -- every job has a deadline, past
@@ -280,14 +282,22 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         commit: "6fa85eb5".to_owned(),
         seconds: 0.1,
         result: "ok".to_owned(),
-        name: "docs".to_owned(),
+        name: "outstanding".to_owned(),
     }];
     let floor = Timeout::Answer.duration();
     let bounds = Bounds::new(floor, Timeout::Start.duration());
     let rule =
         |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
     let began = Instant::now();
-    let done = held(&root, &run, &[Stage::Docs], &environment, false, &rule).expect("ran");
+    let done = held(
+        &root,
+        &run,
+        &[Stage::Outstanding],
+        &environment,
+        false,
+        &rule,
+    )
+    .expect("ran");
     // Ended at its deadline, not after its sleep of ten minutes.
     assert!(began.elapsed() < floor + Timeout::Answer.duration());
     let Outcome::Overran(overrun) = &done[0].outcome else {
@@ -301,7 +311,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         }
     );
     assert!(overrun.ran >= floor, "{:?}", overrun.ran);
-    assert_eq!(overrun.log, run.join("docs-legacy.log"));
+    assert_eq!(overrun.log, run.join("outstanding-legacy.log"));
     assert!(!overrun.given_up);
     let said = done[0].outcome.failure().expect("a failure");
     let named = format!(
@@ -309,7 +319,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         atomos_output::duration(floor)
     );
     assert!(said.starts_with(&named), "{said}");
-    assert!(said.contains("docs-legacy.log"), "{said}");
+    assert!(said.contains("outstanding-legacy.log"), "{said}");
     // Nothing of its group is left: the child deaf to SIGTERM ended with
     // it. Asked of the group alone, never of the machine's processes.
     let leader: i32 = std::fs::read_to_string(&group)
