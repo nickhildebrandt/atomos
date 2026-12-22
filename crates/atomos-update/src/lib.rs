@@ -44,6 +44,7 @@
 #![warn(missing_docs)]
 
 pub mod administrators;
+pub mod anchor;
 pub mod braked;
 pub mod esp;
 pub mod fetch;

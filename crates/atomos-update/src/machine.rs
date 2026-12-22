@@ -28,6 +28,7 @@ use atomos_image::gpt;
 use atomos_image::sector;
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
+use crate::anchor::{Anchor, First};
 use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
 
@@ -51,21 +52,6 @@ pub const EFIVARS: &str = "sys/firmware/efi/efivars";
 /// Where udev links each slot's partitions of the disk the machine started
 /// from: `a`, `a-verity`, `b` and `b-verity`.
 pub const LINKS: &str = "/dev/disk/atomos";
-
-/// The velocity brake's ledger anchor in the TPM, as its unit read it
-/// ([`Machine::anchor`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Anchor {
-    /// The counter, counted to this.
-    Counted(u64),
-    /// The counter, begun by the unit's run before this pass -- defined
-    /// where need be and counted for the first time, the TPM setting it
-    /// above every count it ever had -- to this
-    /// ([`atomos_image::floor::COUNTED_FIRST`]).
-    Begun(u64),
-    /// None the TPM holds counted: never begun, or taken away.
-    Undefined,
-}
 
 /// The clocks as the brake reads them, and what is known of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,6 +155,14 @@ pub enum Error {
         atomos_brake::clock::ANCHOR
     )]
     Anchor(#[source] atomos_image::floor::Error),
+    /// What was read of the record beside the velocity brake's ledger
+    /// anchor is not the record atomos defines.
+    #[error(
+        "the record of the count the velocity brake's ledger anchor was begun at, as read \
+         into {}",
+        atomos_brake::clock::ANCHOR
+    )]
+    First(#[source] atomos_image::floor::first::Error),
     /// Not started from a slot of a disk the kernel knows.
     #[error("{why}: the machine runs from no slot an update could leave alone")]
     Slotless {
@@ -470,29 +464,35 @@ impl Machine {
 
     /// The count of the velocity brake's ledger anchor in the TPM
     /// ([`atomos_image::floor::LEDGER_ANCHOR`]), as its unit read it into
-    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether that
-    /// run began it: none where the TPM holds no count of it
+    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether it is
+    /// still at the count it was begun at, as the record beside it says
+    /// ([`atomos_image::floor::first`]): the count it holds, or none written
+    /// yet -- the count a begin read, which nothing raises before it is
+    /// written. None where the TPM holds no count of it
     /// ([`atomos_image::floor::UNDEFINED`]) -- never begun, or taken away --
     /// or why nothing is known: the TPM did not answer, or what it read is
-    /// not the counter atomos defines.
+    /// not the counter, or the record, atomos defines.
     ///
     /// # Errors
     ///
     /// [`Error::AnchorRefused`] where the TPM refused, [`Error::Read`] where
-    /// what the unit left does not read, and [`Error::Anchor`] where it is
-    /// not the counter atomos defines.
+    /// what the unit left does not read, [`Error::Anchor`] where it is not
+    /// the counter atomos defines, and [`Error::First`] where the record is
+    /// not atomos's.
     pub fn anchor(&self) -> Result<Anchor, Error> {
         use atomos_image::floor::{
-            COUNT, COUNTED_FIRST, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted,
+            COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted, first,
         };
         let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
         if directory.join(UNDEFINED).is_file() {
             return Ok(Anchor::Undefined);
         }
-        if let Ok(failed) = std::fs::read_to_string(directory.join(FAILED)) {
-            return Err(Error::AnchorRefused {
-                said: failed.trim_end().replace('\n', ": "),
-            });
+        for refused in [FAILED, first::FAILED] {
+            if let Ok(failed) = std::fs::read_to_string(directory.join(refused)) {
+                return Err(Error::AnchorRefused {
+                    said: failed.trim_end().replace('\n', ": "),
+                });
+            }
         }
         let read = |name: &str| {
             let path = directory.join(name);
@@ -500,11 +500,22 @@ impl Machine {
         };
         let public = String::from_utf8_lossy(&read(PUBLIC)?).into_owned();
         let count = counted(LEDGER_ANCHOR.index, &public, &read(COUNT)?).map_err(Error::Anchor)?;
-        if directory.join(COUNTED_FIRST).is_file() {
-            Ok(Anchor::Begun(count))
-        } else {
-            Ok(Anchor::Counted(count))
+        // The record: none where the unit found none there -- and unknown
+        // until it read it, which it does after the counter.
+        if directory.join(first::ABSENT).is_file() {
+            return Ok(crate::anchor::counter(count, First::Absent));
         }
+        let recorded = String::from_utf8_lossy(&read(first::PUBLIC)?).into_owned();
+        let value = if directory.join(first::UNWRITTEN).is_file() {
+            None
+        } else {
+            Some(read(first::VALUE)?)
+        };
+        let first = match first::read(&recorded, value.as_deref()).map_err(Error::First)? {
+            Some(first) => First::Holds(first),
+            None => First::Unwritten,
+        };
+        Ok(crate::anchor::counter(count, first))
     }
 
     /// The version the machine runs, as `atomos-init` wrote it into

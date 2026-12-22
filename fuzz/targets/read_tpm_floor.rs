@@ -6,19 +6,21 @@
 //! directory of `/run` before anything is judged by it -- and, where the
 //! TPM refused the unit, the record of what it refused; and the record
 //! beside the counter of the last version proven (decision 0094), read the
-//! same way, held to the policy of PCR 7 it is written under. The input's
-//! first eight bytes are the count, the next 32 the policy, the rest the
-//! public area's text, and the same text the record. Whatever it is, each
-//! reader refuses it or reads the count it was handed, the same each time,
-//! and the record is named a refusal or no record of the unit's -- never a
-//! crash.
+//! same way, held to the policy of PCR 7 it is written under; and the record
+//! of the count the velocity brake's ledger anchor was begun at (decision
+//! 0097), held to its Name. The input's first eight bytes are the count,
+//! the next 32 the policy, the rest the public area's text, and the same
+//! text each record. Whatever it is, each reader refuses it or reads the
+//! count it was handed, the same each time, and the record is named a
+//! refusal or no record of the unit's -- never a crash.
 
-use atomos_image::floor::{Error, SIZE, proven, read, refused};
+use atomos_image::floor::{Error, SIZE, first, proven, read, refused};
 
 /// One run: read the counter, and hold what is read to what it says; read
 /// the record of the last version proven the same way, and hold it to what
-/// it is written as; read the record of what was refused, and hold what it
-/// names to what it says.
+/// it is written as; the record of the anchor's begin, held to the value it
+/// was handed; read the record of what was refused, and hold what it names
+/// to what it says.
 fn exercise(data: &[u8]) {
     let (count, rest) = data.split_at(data.len().min(SIZE));
     let (policy, public) = rest.split_at(rest.len().min(32));
@@ -41,6 +43,17 @@ fn exercise(data: &[u8]) {
                 assert_eq!(record.day().is_none(), record.count == 0);
             }
             Ok(proven::Found::Unwritten | proven::Found::Unbound) => {}
+            Err(error) => {
+                let _ = error.to_string();
+            }
+        }
+    }
+    for value in [Some(count), None] {
+        let begun = first::read(&public, value);
+        assert_eq!(first::read(&public, value), begun);
+        match begun {
+            Ok(Some(first)) => assert_eq!(value, Some(&first.to_be_bytes()[..])),
+            Ok(None) => assert_eq!(value, None),
             Err(error) => {
                 let _ = error.to_string();
             }

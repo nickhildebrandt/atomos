@@ -22,7 +22,7 @@
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | monitoring, on the machine | the same, in the OpenMetrics text exposition ([`atomos_brake::metrics`]), every class, scope, window and administrator at every reading; 0, 1 where the ledger or what the image carries do not read |
-//! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- define and count it once -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
+//! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 
 use std::ffi::OsString;
 use std::io::{BufRead, Read as _, Write};
@@ -32,9 +32,10 @@ use std::time::Duration;
 use atomos_journal::Priority;
 use atomos_vault::administrator::Day;
 
+use crate::anchor;
 use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
-use crate::machine::{Anchor, Machine, Runs, Sensing, SlotName};
+use crate::machine::{Machine, Runs, Sensing, SlotName};
 use crate::proof::Unproven;
 use crate::push::{Pushed, Verdict};
 use crate::source::{self, Fetcher};
@@ -808,7 +809,10 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
             },
             crate::braked::overview(&ledger, &declared.limits, &sensing.now)
         ),
-        Shown::Anchor => format!("{}\n", anchored_to(ledger.anchor(), machine.anchor().ok())),
+        Shown::Anchor => format!(
+            "{}\n",
+            anchor::asked(ledger.anchor(), machine.anchor().ok())
+        ),
     };
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,
@@ -816,26 +820,6 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
             say(Priority::Error, atomos_error::said(&error));
             1
         }
-    }
-}
-
-/// What the units do to the ledger's anchor in the TPM before the next
-/// pass, said as they read it: `begin` where the ledger asks for its
-/// counter to be begun ([`crate::braked::BEGUN`]) and the TPM holds none --
-/// defined and counted once -- the count to raise it to where the ledger's
-/// last anchor, `anchored`, is the one count above the counter's, `count`,
-/// that a pass asks for, and `none` otherwise: a ledger never anchored, a
-/// counter that did not read, or an anchor further off, which begins an
-/// epoch at the writer's next pass rather than counting the TPM on.
-fn anchored_to(anchored: Option<u64>, anchor: Option<Anchor>) -> String {
-    match (anchored, anchor) {
-        (Some(crate::braked::BEGUN), Some(Anchor::Undefined)) => "begin".to_owned(),
-        (Some(anchored), Some(Anchor::Counted(count) | Anchor::Begun(count)))
-            if count.checked_add(1) == Some(anchored) =>
-        {
-            anchored.to_string()
-        }
-        _ => "none".to_owned(),
     }
 }
 
@@ -1438,7 +1422,7 @@ mod tests {
     use atomos_brake::limits::{Scope, Window};
     use atomos_journal::Priority;
 
-    use super::{anchored_to, blocked_said, passed_said, unclocked, unconnected};
+    use super::{blocked_said, passed_said, unclocked, unconnected};
     use crate::braked::{Blocked, Kept, Passed};
 
     #[test]
@@ -1593,24 +1577,6 @@ mod tests {
                     .to_owned()
             )
         );
-    }
-
-    #[test]
-    fn the_anchor_is_begun_once_and_raised_one_count_at_a_pass_and_never_further() {
-        use crate::machine::Anchor::{Counted, Undefined};
-        // One count above the counter's: what the pass before asked for.
-        assert_eq!(anchored_to(Some(6), Some(Counted(5))), "6");
-        // Reached, further off, or never anchored: nothing counted.
-        assert_eq!(anchored_to(Some(5), Some(Counted(5))), "none");
-        assert_eq!(anchored_to(Some(9), Some(Counted(5))), "none");
-        assert_eq!(anchored_to(None, Some(Counted(5))), "none");
-        assert_eq!(anchored_to(None, Some(Undefined)), "none");
-        // Begun where the ledger asks and the TPM holds none -- and not
-        // where it holds one, or did not answer.
-        assert_eq!(anchored_to(Some(0), Some(Undefined)), "begin");
-        assert_eq!(anchored_to(Some(0), Some(Counted(5))), "none");
-        assert_eq!(anchored_to(Some(0), None), "none");
-        assert_eq!(anchored_to(Some(6), None), "none");
     }
 
     #[test]

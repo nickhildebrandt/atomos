@@ -18,6 +18,25 @@
 >   act with the brake, a ledger entry and notice to the person (research
 >   `storage-design.md` §7.6, roadmap M6.27).
 
+> **Amended 2026-12-22** (brakeanchor; QA's proof that the ledger and its
+> anchor disagreed after a publication and a restart): **the count the
+> anchor was begun at is recorded in the TPM**, in the ordinary NV index
+> `0x01A70004` beside the counter, where a mark in `/run` (`counted-first`)
+> held it for one run of the unit. A claim's start of the writer ran the
+> unit, which began the counter, and ended before the program; the next run
+> of the unit took the mark away, and the next pass -- after a restart, too
+> -- read the ledger, still anchored at the begin, as a copy put back, and
+> began an epoch. The record outlives every restart: the begin resets it
+> unwritten before the first count and writes the count after it, and no
+> raise comes before it is read written. Passes read and keep the ledger
+> under an exclusive lock. The protocol is one module
+> (`atomos_update::anchor`), held by a model check of every interleaving of
+> the unit's steps, two writers' passes, restarts and the attacks
+> (`crates/atomos-update/tests/anchor.rs`). The threat model is unchanged:
+> whoever writes the record holds the counter's authorization already, and
+> reaches with it no more than taking the counter away reaches ("Whoever
+> writes the TPM's indices", below).
+
 ## Context
 
 A stolen administrator key, a script gone wrong or an administrator acting
@@ -198,15 +217,35 @@ defined again starts above every count the TPM ever had. It is read where
 it exists, never defined by a read; begun — defined and counted once —
 only when a ledger asks for it (`anchored 0`); and raised one count after
 each pass that added to the ledger, which records the count it asked for.
-The run that begins it marks so (`counted-first`), and only the pass right
-after takes a ledger anchored at the begin with a counter that holds a
-count; that pass anchors the ledger to it whatever else it decides. A ledger
-with no anchor under a counter that exists, one anchored at the begin under
-a counter this run did not begin — a copy made before the begin, put back
-(finding 3) — one anchored over a counter that is gone or begun anew, and
-one whose last anchor is neither the count nor the one above it begin an
-epoch. Without a TPM, a ledger that lacks the
-publish of the version that runs — which an update wrote — begins one.
+Beside it, the ordinary NV index `0x01A70004` records the count it was
+begun at: 8 bytes, `TPMA_NV_AUTHWRITE | TPMA_NV_AUTHREAD | TPMA_NV_NO_DA`
+(`0x02040004`), read and written by its own empty authorization value as
+the counter is counted, and not `TPMA_NV_ORDERLY`, whose value a TPM keeps
+in RAM until an orderly shutdown. The run that begins the counter resets
+the record -- takes away an earlier begin's and defines it unwritten --
+before the first count, and writes the count it read after it; a raise
+waits until the record was read written, or found absent. So the counter
+holds the count it was begun at while the record holds that count or
+nothing yet, across any restart, and the next pass that adds to the ledger
+anchors it one count above, whenever it comes. Each step is safe to cut
+off: before or within the reset the counter is not counted, and the next
+run begins again; between the first count and the record's write the
+record is unwritten over the first count; after it, it holds it. The unit
+leaves the record for the pass after the counter's files, and the mark
+`first-absent` where the TPM holds none at its handle: a pass that reads
+between the two knows the anchor as unknown, not as a counter without a
+record. The record is written once a begin -- a machine's first ledger,
+the TPM cleared, the counter taken away -- defined and taken away at most
+once each with it in a run, and written once more after each reset by
+someone else: three NV writes a begin, and nothing a pass does writes it
+-- a handful in a TPM's life, where the counter beside it is counted once
+for every pass that adds to the ledger. A ledger with no anchor under a
+counter that exists, one anchored at the begin under a counter raised past
+its record -- a copy made before the begin, put back (finding 3) -- one
+anchored over a counter that is gone or begun anew, and one whose last
+anchor is neither the count nor the one above it begin an epoch; a restart
+anywhere begins none. Without a TPM, a ledger that lacks the publish of
+the version that runs — which an update wrote — begins one.
 
 `atomos publish` (decision 0098) declares what the build's own signed
 manifest declares, counts each hop as the machine will against the version
@@ -301,6 +340,21 @@ limit until released by people.
   the machine it runs on. A ledger deleted, emptied or put back is caught —
   an epoch, a day of every act held — where the anchor or the history
   shows it.
+- **Whoever writes the TPM's indices** -- the counter and the record each
+  by its own empty authorization value, defined and taken away under the
+  owner's, also empty -- can take the counter away, and so hide a copy of
+  the ledger made before the begin, put back: the ledger asks for a begin,
+  as a new machine's does. With the record they reach that and nothing
+  more, which the model check asserts: a record reset unwritten, or
+  written with the counter's count, reads the counter as begun, and hides
+  a copy from before the begin as taking the counter away does -- a copy
+  anchored at any later count is behind either way; a record written with
+  any other count, or taken away, reads the counter as counted, which
+  begins an epoch where the ledger is still anchored at the begin -- a
+  denial, as every epoch is -- until a raise brings the counter to the
+  count written, the first case again; a reset holds the next raise back
+  no longer than the unit's read, which writes the record again in the
+  same run. None holds the brake for ever or loses an act.
 - **The anchor binds the ledger's count, not its content.** The TPM's
   counter holds how many passes added to the ledger; the chain of SHA-256
   between its entries is unkeyed. Whoever writes the ESP — root here, or a

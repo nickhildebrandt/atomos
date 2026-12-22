@@ -71,9 +71,10 @@ use atomos_brake::ledger::{Acted, Cause, Ledger, Outcome, RECOVERY, Record, sign
 use atomos_brake::limits::{Limits, Scope, Window};
 use atomos_vault::administrator::{Administrator, Day};
 
+use crate::anchor::{self, Anchor};
 use crate::esp::Esp;
 use crate::fetch::Request;
-use crate::machine::{self, Anchor, Machine, Sensing};
+use crate::machine::{self, Machine, Sensing};
 use crate::manifest::Declared;
 use crate::source::{Source, bounded};
 
@@ -354,10 +355,11 @@ pub fn braked(
     publish: Publish<'_>,
     trusting: Trusting<'_>,
 ) -> Result<Verdict, Error> {
+    let esp = Esp::at(&machine.path(machine::ESP));
+    let _alone = esp.locked()?;
     let sensing = machine.reading(trusting.now.wall, trusting.now.boottime);
     let anchor = machine.anchor();
     let now = sensing.now;
-    let esp = Esp::at(&machine.path(machine::ESP));
     let (mut ledger, unread) = esp.ledger(now)?;
     let keeping = Keeping {
         esp: &esp,
@@ -446,12 +448,8 @@ pub fn braked(
 
 /// The epochs `ledger` begins as of `sensing`, each appended and said: the
 /// TPM's clock gone back since its last entry; the ledger behind its
-/// anchor in the TPM, `anchor` -- none where the TPM holds no count of it,
-/// unknown where it did not answer: a counter counted while the ledger
-/// holds no anchor, the ledger taken away or emptied; one anchored while
-/// the counter is gone, the TPM cleared; or a last anchor neither the
-/// counter's count nor the one above it, which the pass before asked for,
-/// the ledger cut or put back -- and the publish of the version that runs,
+/// anchor in the TPM, `anchor`, as [`anchor::behind`] says -- unknown where
+/// the TPM did not answer -- and the publish of the version that runs,
 /// where an update wrote it, not held -- the ledger taken away or emptied
 /// on a machine without a TPM -- which is then carried into it, so that the
 /// next pass does not begin another.
@@ -474,7 +472,7 @@ fn epochs(
     {
         begun.push(Cause::Clock);
     }
-    if anchor.is_some_and(|count| behind(ledger.anchor(), count)) {
+    if anchor.is_some_and(|count| anchor::behind(ledger.anchor(), count)) {
         begun.push(Cause::Anchor);
     }
     let lost = ran.filter(|ran| !ledger.holds(Class::Publications, ran.version));
@@ -500,34 +498,6 @@ fn epochs(
     Ok(begun)
 }
 
-/// Whether a ledger whose last anchor is `anchored` is behind its counter
-/// in the TPM, `anchor`: anchored at [`BEGUN`] or never, with no counter,
-/// is a ledger and a TPM that never met; anchored at [`BEGUN`], with the
-/// counter begun by the unit's run before this pass, the first pass after
-/// the begin; anchored further, at the count or the one above it, which
-/// the units had not yet counted up to, the passes after. Anything else
-/// lost entries, or the TPM its counter: a counter with no anchor, an
-/// anchor with no counter -- or a counter begun anew under it, the TPM
-/// cleared -- or one begun that counted on since, the ledger put back to a
-/// copy made before the begin (the security review, finding 3).
-fn behind(anchored: Option<u64>, anchor: Anchor) -> bool {
-    match (anchored, anchor) {
-        (None | Some(BEGUN), Anchor::Undefined) | (Some(BEGUN), Anchor::Begun(_)) => false,
-        (None, Anchor::Counted(_) | Anchor::Begun(_))
-        | (Some(BEGUN), Anchor::Counted(_))
-        | (Some(_), Anchor::Undefined | Anchor::Begun(_)) => true,
-        (Some(anchored), Anchor::Counted(count)) => {
-            count != anchored && count.checked_add(1) != Some(anchored)
-        }
-    }
-}
-
-/// The anchor a ledger asks for where its counter in the TPM was never
-/// begun: the units begin it -- define it and count it once, the TPM
-/// setting it above every count it ever had -- and the pass after anchors
-/// to its count.
-pub const BEGUN: u64 = 0;
-
 /// Where and how a pass keeps its ledger: on `esp`, where it changed
 /// since it had `length` entries, anchored as `anchor` says, compacted as
 /// of `now`, the publish of the version that `ran` carried.
@@ -545,17 +515,13 @@ struct Keeping<'a> {
 }
 
 impl Keeping<'_> {
-    /// `ledger` kept on the ESP where it changed, or where its counter was
-    /// begun as it asked: compacted, and anchored one count above the
-    /// counter's count in the TPM, where the TPM holds one -- what the
-    /// units count the counter to before the next pass -- or at [`BEGUN`]
-    /// where it holds none: the units begin it. Where the TPM did not
-    /// answer, nothing is anchored. A begin is anchored at its own pass,
-    /// whatever else it decided: the next run of the units marks nothing
-    /// begun, and a ledger still anchored at [`BEGUN`] then is behind.
+    /// `ledger` kept on the ESP where it changed: compacted, and anchored as
+    /// [`anchor::recorded`] says -- one count above the counter's count in
+    /// the TPM, what the unit raises it to before the next pass, or at
+    /// [`anchor::BEGUN`] where the TPM holds none, which the unit begins;
+    /// nothing where the TPM did not answer.
     fn keep(&self, ledger: &mut Ledger) -> Result<(), Error> {
-        let begun = ledger.anchor() == Some(BEGUN) && matches!(self.anchor, Some(Anchor::Begun(_)));
-        if ledger.length() == self.length && !begun {
+        if ledger.length() == self.length {
             return Ok(());
         }
         ledger.compacted(&self.now, |acted| {
@@ -564,12 +530,7 @@ impl Keeping<'_> {
                     && acted.objects.iter().any(|object| object == ran.version)
             })
         })?;
-        let anchored = match self.anchor {
-            Some(Anchor::Counted(count) | Anchor::Begun(count)) => count.checked_add(1),
-            Some(Anchor::Undefined) => Some(BEGUN),
-            None => None,
-        };
-        if let Some(count) = anchored {
+        if let Some(count) = anchor::recorded(self.anchor) {
             ledger.append(self.now, Record::Anchored { count })?;
         }
         self.esp.keep_ledger(ledger)?;
@@ -745,9 +706,9 @@ mod tests {
     use atomos_brake::clock::{Boot, Reading};
     use atomos_brake::ledger::{Acted, KEPT, Ledger, Outcome, Record};
 
-    use super::{BEGUN, Keeping, Ran};
+    use super::{Keeping, Ran};
+    use crate::anchor::{Anchor, BEGUN};
     use crate::esp::Esp;
-    use crate::machine::Anchor;
 
     const DAY: u64 = 86_400_000;
 

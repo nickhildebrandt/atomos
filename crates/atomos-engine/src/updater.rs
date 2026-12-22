@@ -897,13 +897,12 @@ mod tests {
         let anchor = atomos_brake::clock::ANCHOR;
         let (peek, read, raise) = {
             use atomos_image::floor::{
-                ANCHOR_PATIENCE, LEDGER_ANCHOR, counter_peek_commands, counter_raise_commands,
-                counter_read_commands,
+                ANCHOR_PATIENCE, anchor_peek_commands, anchor_raise_commands, anchor_read_commands,
             };
             (
-                counter_peek_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE),
-                counter_read_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE),
-                counter_raise_commands(LEDGER_ANCHOR, anchor, "echo \"$what\"", ANCHOR_PATIENCE),
+                anchor_peek_commands(anchor, ANCHOR_PATIENCE),
+                anchor_read_commands(anchor, ANCHOR_PATIENCE),
+                anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE),
             )
         };
         // Its failure ignored, and its script handed `sh` whole: the
@@ -936,7 +935,7 @@ mod tests {
             "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
             "PrivateNetwork=yes",
             "PrivatePIDs=yes",
-            "TimeoutStartSec=2min",
+            "TimeoutStartSec=3min",
         ] {
             assert!(clock.contains(&format!("\n{line}\n")), "{line}: {clock}");
         }

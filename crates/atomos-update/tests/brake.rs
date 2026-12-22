@@ -17,6 +17,7 @@ use atomos_brake::class::Class;
 use atomos_brake::decision::{Consent, Stage};
 use atomos_brake::ledger::{Block, Cause, Ledger, Outcome, Record};
 use atomos_brake::limits::{Limit, Limits, Scope};
+use atomos_update::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
 use atomos_update::esp;
 use atomos_update::manifest::{Declared, Manifest};
@@ -963,7 +964,7 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(&version(9), &machine.key), &machine.key);
     passed(newest(&machine, &files, common::now()));
-    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     machine.begun(4);
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     passed(newest(&machine, &files, common::now()));
@@ -1032,7 +1033,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
         passed(newest(&machine, &files, common::now())).kept.epochs,
         []
     );
-    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     // Begun by the units, above every count the TPM had: no epoch, and
     // the next pass anchors to it.
     machine.begun(731);
@@ -1060,7 +1061,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
-    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
 }
 
 #[test]
@@ -1073,15 +1074,15 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     passed(newest(&machine, &files, common::now()));
-    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     let copy = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
-    // Begun, at a pass that decides nothing new: anchored all the same,
-    // or the next pass would find the begin unanchored.
+    // Begun: a pass that decides nothing new keeps nothing, and the begin
+    // waits in the TPM's record for the next pass that adds.
     machine.begun(40);
     let again = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(again.judgements, []);
-    assert_eq!(ledger(&machine).anchor(), Some(41));
-    machine.anchor(41);
+    assert_eq!(again.kept.epochs, []);
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
     let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
     assert_eq!(
         passed(newest(&machine, &files, later(2 * MINUTE)))
@@ -1089,13 +1090,142 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
             .epochs,
         []
     );
+    assert_eq!(ledger(&machine).anchor(), Some(41));
+    machine.anchor(41);
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(3 * MINUTE)))
+            .kept
+            .epochs,
+        []
+    );
     machine.anchor(42);
-    // Put back: anchored at the begin, the counter counted on and not
-    // begun by this run -- behind it.
+    // Put back: anchored at the begin, the counter counted on past the
+    // count its record holds -- behind it.
+    machine.write(&format!("efi/{}", esp::LEDGER), copy);
+    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+}
+
+#[test]
+fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it() {
+    // QA, 2026-12-22: a claim's start of the writer ran the unit, which
+    // began the counter, and ended before the program; the machine was
+    // started again, and the next pass found the ledger anchored at the
+    // begin under a counted counter. The record of the begin is in the
+    // TPM: the restart leaves it, and the pass anchors one count above.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
+    machine.begun(731);
+    machine.sensed(NEXT_BOOT, Some(6 * HOUR));
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(HOUR))).kept.epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(732));
+    // Raised: the record still holds the begin, the counter its raise.
+    machine.anchor(732);
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(HOUR + MINUTE)))
+            .kept
+            .epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(733));
+}
+
+#[test]
+fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds() {
+    // Cut off between the first count and the record's write: the record
+    // is defined unwritten, and no raise comes before it is written -- so
+    // the counter holds the count it was begun at.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    let copy = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
+    machine.anchor(40);
+    machine.recorded(None);
+    machine.sensed(NEXT_BOOT, Some(6 * HOUR));
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(HOUR))).kept.epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(41));
+    // Filled by the unit's next run and raised: a copy from before the
+    // begin, put back, is behind.
+    machine.recorded(Some(40));
+    machine.anchor(41);
     machine.write(&format!("efi/{}", esp::LEDGER), copy);
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    let held = blocked(newest(&machine, &files, later(HOUR + MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
+}
+
+#[test]
+fn a_record_that_is_not_atomos_s_or_was_refused_leaves_the_anchor_unknown_and_said() {
+    // Held to the history alone, as an anchor that did not read is, and
+    // never taken for a begin.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    machine.begun(40);
+    let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
+    // Another program's index at the record's handle.
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::first::PUBLIC),
+        "0x1a70004:\n  name: 000b00\n",
+    );
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(braked.kept.epochs, []);
+    let said = braked.kept.unanchored.expect("said");
+    assert!(said.contains("another program defined it"), "{said}");
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
+    // Written, and its value not read: the same.
+    machine.recorded(Some(40));
+    std::fs::remove_file(machine.path(&format!(
+        "{directory}/{}",
+        atomos_image::floor::first::VALUE
+    )))
+    .expect("taken away");
+    let braked = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert!(braked.kept.unanchored.is_some());
+    // Not read yet -- the unit read the counter and is still at the
+    // record: unknown, never the counter without one.
+    machine.anchor(40);
+    std::fs::remove_file(machine.path(&format!(
+        "{directory}/{}",
+        atomos_image::floor::first::PUBLIC
+    )))
+    .expect("taken away");
+    let braked = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(braked.kept.epochs, []);
+    assert!(braked.kept.unanchored.is_some());
+    // Refused by the TPM: what it said.
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::first::FAILED),
+        "first\nthe TPM is in lockout\n",
+    );
+    let braked = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(
+        braked.kept.unanchored.as_deref(),
+        Some(
+            "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read \
+             it into /run/atomos-brake/anchor: first: the TPM is in lockout"
+        )
+    );
 }
 
 #[test]

@@ -12,8 +12,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
 
-use atomos_image::floor::{self, COUNT, INDEX, PUBLIC};
+use atomos_image::floor::{self, COUNT, INDEX, PUBLIC, first};
 use atomos_testkit::timeout::Timeout;
+use atomos_update::anchor::First;
 use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
@@ -612,11 +613,12 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count_a_pass() {
     // Decision 0097: the velocity brake's unit's steps on the ledger's
-    // anchor, as atomos_image::floor writes them, against a software TPM --
-    // read as the writer reads it (`Machine::anchor`).
+    // anchor and the record of the count it was begun at, as
+    // atomos_image::floor writes them, against a software TPM -- read as
+    // the writer reads them (`Machine::anchor`).
     let (_directory, tpm, left) = with_a_software_tpm();
     let at = left.display().to_string();
     let counter = floor::LEDGER_ANCHOR;
@@ -626,6 +628,7 @@ fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count
             assert!(!left.join(scratch).exists(), "{scratch} left behind");
         }
         assert!(!left.join(floor::FAILED).exists(), "{out:?}");
+        assert!(!left.join(first::FAILED).exists(), "{out:?}");
         if left.join(floor::UNDEFINED).is_file() {
             return None;
         }
@@ -633,52 +636,87 @@ fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count
         let count = std::fs::read(left.join(COUNT)).expect("the count");
         Some(floor::counted(counter.index, &public, &count).expect("the anchor"))
     };
-    let peek = floor::counter_peek_commands(counter, &at, 0);
+    let peek = floor::anchor_peek_commands(&at, 0);
+    let read = floor::anchor_read_commands(&at, 0);
     // A TPM that never held it: read as none, and nothing defined.
     assert_eq!(anchor(&peek), None);
     assert_eq!(anchor(&peek), None);
+    assert_eq!(record_left(&left), None);
     let listed = tpm.tool("tpm2_nvreadpublic", &[]);
-    assert!(
-        !String::from_utf8_lossy(&listed.stdout).contains(&format!("{:#x}:", counter.index)),
-        "{listed:?}"
-    );
-    // Begun when the ledger asks: defined and counted once, and marked as
-    // begun by this run -- the mark the first pass after the begin is told
-    // apart by (the security review, finding 3).
-    let marked = || left.join(floor::COUNTED_FIRST).is_file();
-    let read = floor::counter_read_commands(counter, &at, 0);
+    for index in [counter.index, first::INDEX] {
+        assert!(
+            !String::from_utf8_lossy(&listed.stdout).contains(&format!("{index:#x}:")),
+            "{listed:?}"
+        );
+    }
+    // Begun when the ledger asks: the record reset, the counter defined
+    // and counted once, and the record written with the count it was
+    // begun at -- what a ledger still anchored at the begin is told apart
+    // by from a copy put back (the security review, finding 3).
     let begun = anchor(&read).expect("begun");
     assert!(begun >= 1);
-    assert!(marked(), "begun and not marked");
-    // The next run's: no earlier run's mark, read as it is, nothing
-    // counted.
+    assert_eq!(record_left(&left), Some(First::Holds(begun)));
+    // The next runs' peeks: read as it is, nothing counted or written.
     assert_eq!(anchor(&peek), Some(begun));
-    assert!(!marked(), "an earlier run's mark kept by a peek");
-    std::fs::write(left.join(floor::COUNTED_FIRST), "").expect("marked");
-    assert_eq!(anchor(&read), Some(begun));
-    assert!(!marked(), "an earlier run's mark kept by a read");
-    // Raised to the one count above, as a pass asks; never lowered.
+    assert_eq!(anchor(&peek), Some(begun));
+    assert_eq!(record_left(&left), Some(First::Holds(begun)));
+    // Cut off between the first count and the record's write: the record
+    // defined and unwritten -- and no raise until it is written.
+    let record = format!("{:#x}", first::INDEX);
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = tpm.tool(
+        "tpm2_nvdefine",
+        &[
+            &record,
+            "-C",
+            "o",
+            "-s",
+            "8",
+            "-a",
+            &format!("{:#x}", first::ATTRIBUTES),
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(anchor(&peek), Some(begun));
+    assert_eq!(record_left(&left), Some(First::Unwritten));
     let raise = |target: u64| {
-        let out = tpm.ran(&floor::counter_raise_commands(
-            counter,
+        let out = tpm.ran(&floor::anchor_raise_commands(
             &at,
             &format!("echo {target}"),
             0,
         ));
-        assert!(out.status.success(), "{out:?}");
-        anchor(&peek)
+        (out.status.success(), anchor(&peek))
     };
-    assert_eq!(raise(begun + 1), Some(begun + 1));
-    assert_eq!(raise(begun), Some(begun + 1));
+    assert_eq!(raise(begun + 1), (false, Some(begun)));
+    // The read fills it with the count the counter holds -- the first --
+    // and then a raise counts on, the record kept.
+    assert_eq!(anchor(&read), Some(begun));
+    assert_eq!(record_left(&left), Some(First::Holds(begun)));
+    // Raised to the one count above, as a pass asks; never lowered.
+    assert_eq!(raise(begun + 1), (true, Some(begun + 1)));
+    assert_eq!(raise(begun), (true, Some(begun + 1)));
+    assert_eq!(anchor(&read), Some(begun + 1));
+    assert_eq!(record_left(&left), Some(First::Holds(begun)));
+    // The record taken away by root: found absent -- the counter read as
+    // counted -- and a raise goes on; only a begin defines it again.
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(anchor(&read), Some(begun + 1));
+    assert_eq!(record_left(&left), Some(First::Absent));
+    assert_eq!(raise(begun + 2), (true, Some(begun + 2)));
+    assert_eq!(record_left(&left), Some(First::Absent));
     // Taken away by root: read as none -- under a ledger anchored, behind
-    // it -- and begun again above every count the TPM had.
+    // it -- and begun again above every count the TPM had, the record
+    // defined anew and written with the new first count.
     let index = format!("{:#x}", counter.index);
     let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(anchor(&peek), None);
+    assert_eq!(record_left(&left), None);
     let again = anchor(&read).expect("begun again");
-    assert!(again > begun + 1, "{again} after {}", begun + 1);
-    assert!(marked(), "begun again and not marked");
+    assert!(again > begun + 2, "{again} after {}", begun + 2);
+    assert_eq!(record_left(&left), Some(First::Holds(again)));
     // Defined and never counted: none too.
     let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
     assert!(out.status.success(), "{out:?}");
@@ -696,4 +734,93 @@ fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count
     );
     assert!(out.status.success(), "{out:?}");
     assert_eq!(anchor(&peek), None);
+}
+
+/// What the anchor's commands left in `left` of the record of the count
+/// it was begun at, as the writer reads it: none where they left nothing of
+/// it -- the counter not counted -- and otherwise what they found.
+fn record_left(left: &Path) -> Option<First> {
+    if left.join(first::ABSENT).is_file() {
+        assert!(
+            !left.join(first::PUBLIC).exists(),
+            "a record and the mark of none"
+        );
+        return Some(First::Absent);
+    }
+    let public = std::fs::read_to_string(left.join(first::PUBLIC)).ok()?;
+    let value = std::fs::read(left.join(first::VALUE)).ok();
+    assert_eq!(
+        value.is_none(),
+        left.join(first::UNWRITTEN).is_file(),
+        "a value and the mark of none"
+    );
+    Some(
+        first::read(&public, value.as_deref())
+            .expect("the record")
+            .map_or(First::Unwritten, First::Holds),
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
+fn the_anchor_s_count_outlives_a_tpm_stopped_without_a_shutdown_and_its_clock_no_reset() {
+    // Decision 0097: the counter and the record beside it are no orderly
+    // indices, so each count and write is in the TPM's NV memory once its
+    // command is answered -- not only once the TPM is shut down. QA's runs
+    // said `tpm-emulator: Could not cleanly shutdown the TPM` as a timeout
+    // ended QEMU: an emulator stopped without TPM2_Shutdown loses nothing
+    // counted or written, and the clock it starts again with is not taken
+    // for a reset. Here it is killed, not even told to stop, and started
+    // again on its state.
+    const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
+    let (directory, tpm, left) = with_a_software_tpm();
+    let at = left.display().to_string();
+    let counter = floor::LEDGER_ANCHOR;
+    let count = |tpm: &SoftwareTpm| {
+        let out = tpm.ran(&floor::anchor_peek_commands(&at, 0));
+        assert!(out.status.success(), "{out:?}");
+        assert!(!left.join(floor::FAILED).exists(), "{out:?}");
+        assert!(!left.join(first::FAILED).exists(), "{out:?}");
+        let public = std::fs::read_to_string(left.join(PUBLIC)).expect("the public area");
+        let count = std::fs::read(left.join(COUNT)).expect("the count");
+        floor::counted(counter.index, &public, &count).expect("the anchor")
+    };
+    let sensed = |tpm: &SoftwareTpm| {
+        let out = tpm.ran(&atomos_brake::clock::sense_commands(&at, BOOT));
+        assert!(out.status.success(), "{out:?}");
+        let sensed =
+            atomos_brake::clock::read(&std::fs::read_to_string(left.join("sensed")).expect("left"))
+                .expect("it reads");
+        let clock = sensed.tpm.expect("the TPM's clock");
+        (
+            atomos_brake::clock::Reading::taken(0, 0, false, Some(&sensed)),
+            clock.safe,
+        )
+    };
+    let out = tpm.ran(&floor::anchor_read_commands(&at, 0));
+    assert!(out.status.success(), "{out:?}");
+    let begun = count(&tpm);
+    let out = tpm.ran(&floor::anchor_raise_commands(
+        &at,
+        &format!("echo {}", begun + 1),
+        0,
+    ));
+    assert!(out.status.success(), "{out:?}");
+    let (before, _) = sensed(&tpm);
+    drop(tpm);
+    // Killed, it left its sockets behind.
+    for socket in ["tpm", "tpm.ctrl"] {
+        std::fs::remove_file(directory.path().join(socket)).expect("its socket");
+    }
+    let again = SoftwareTpm::started(directory.path());
+    assert_eq!(count(&again), begun + 1);
+    assert_eq!(record_left(&left), Some(First::Holds(begun)));
+    // The clock: said unsaved, and back no further than an unsaved clock
+    // loses -- no reset, no epoch.
+    let (after, safe) = sensed(&again);
+    assert!(!safe, "a clock the TPM was not told to save, said safe");
+    assert!(
+        !atomos_brake::clock::went_back(&before, &after, safe),
+        "{before:?} then {after:?}"
+    );
 }

@@ -11173,9 +11173,13 @@ oracle_groups() {
         "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_createpolicy tpm2_flushcontext tpm2_pcrextend sh grep:the_record_of_the_last_version_proven_"
         # The velocity brake's unit (decision 0097): the boot and the TPM's
         # clock left as the writer reads them, and the ledger's anchor read
-        # where begun, begun when asked -- marked so -- and raised.
+        # where begun, begun when asked -- the record of the count it was
+        # begun at reset before and written after -- and raised once that
+        # record is read; the count and the record kept by an emulator
+        # killed without TPM2_Shutdown, its clock read as no reset.
         "atomos-update:/usr/bin/swtpm tpm2_readclock sh mv:the_brake_s_unit_leaves_"
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine sh grep od tr:the_ledger_s_anchor_"
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite sh grep od tr:the_ledger_s_anchor_"
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_readclock sh grep od tr:the_anchor_s_count_"
         # Oracles no group named until the contract stage asked
         # (check_test_gates, the review of 2026-12-16, finding 4).
         "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"
