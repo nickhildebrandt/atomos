@@ -40,6 +40,7 @@ use atomos_text_editor::window::{ADMINISTRATOR_ICON, MODIFIED_ICON, Window};
 use atomos_text_editor::{application, style};
 use atomos_text_editor_model::session as model;
 
+use super::announcement::{Announcements, HeldHello};
 use super::{
     activate, closed_all, descendants, fresh_settings, half_read, named, opened, page, registered,
     said, scratch, session, settled, text_of, until, until_within, window, windows,
@@ -124,6 +125,10 @@ pub(super) fn shell_tests() -> Vec<Test> {
             served,
         ),
         Test::new("a_standalone_process_keeps_no_session", standalone),
+        Test::new(
+            "a_process_is_called_only_once_its_connection_has_started",
+            called_once_started,
+        ),
     ])
     .collect()
 }
@@ -2045,19 +2050,37 @@ fn daemon(method: &str, parameters: &glib::Variant) -> Option<glib::Variant> {
         .ok()
 }
 
-/// The unique bus name of the process `pid`, once it has one.
-fn name_of(pid: u32) -> Option<String> {
-    let names = daemon("ListNames", &().to_variant())?
-        .get::<(Vec<String>,)>()?
-        .0;
-    names
-        .into_iter()
-        .filter(|name| name.starts_with(':'))
-        .find(|name| {
-            daemon("GetConnectionUnixProcessID", &(name.as_str(),).to_variant())
-                .and_then(|answer| answer.get::<(u32,)>())
-                .is_some_and(|(owner,)| owner == pid)
-        })
+/// Whether the bus's connection `name` is the process `pid`'s.
+fn of_process(name: &str, pid: u32) -> bool {
+    daemon("GetConnectionUnixProcessID", &(name,).to_variant())
+        .and_then(|answer| answer.get::<(u32,)>())
+        .is_some_and(|(owner,)| owner == pid)
+}
+
+/// The unique name of the process `child`, once it has announced itself --
+/// the first announcer `is_it` says is it -- and shows its first window. It
+/// is never called before: a call that comes while its connection is still
+/// starting is one GLib drops, with a critical message (`announcement`).
+/// This is the one way the tests here find a process by its unique name.
+fn announced_window(
+    child: &Launched,
+    announcements: &Announcements,
+    is_it: impl Fn(&str) -> bool,
+) -> String {
+    let name = RefCell::new(None);
+    until_within("the process's announcement", Timeout::Start, || {
+        child.running();
+        name.replace(announcements.of(&is_it));
+        name.borrow().is_some()
+    });
+    let name = name
+        .into_inner()
+        .unwrap_or_else(|| panic!("the process did not announce itself"));
+    until_within("the process's window", Timeout::Start, || {
+        child.running();
+        shows_a_window(&name)
+    });
+    name
 }
 
 /// Calls `org.gtk.Actions` `method` of the program at `name` on `path`.
@@ -2284,33 +2307,79 @@ fn standalone() {
     let home: PathBuf = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
     let errors = scratch.path().join("standalone.errors");
+    let announcements = Announcements::heard_on(&bus());
     let child = Launched::start(
         &mut launch(scratch.path(), &home, &errors, &["--standalone"]),
         &errors,
     );
-    let name = RefCell::new(None);
-    until_within("the standalone process's window", Timeout::Start, || {
-        child.running();
-        if name.borrow().is_none() {
-            name.replace(name_of(child.id()));
-        }
-        name.borrow().as_deref().is_some_and(shows_a_window)
-    });
+    let name = announced_window(&child, &announcements, |name| of_process(name, child.id()));
     assert!(
         !daemon("NameHasOwner", &(SCHEMA,).to_variant())
             .and_then(|answer| answer.get::<(bool,)>())
             .is_some_and(|(owned,)| owned),
         "a standalone process owns the program's name"
     );
-    let name = name
-        .into_inner()
-        .unwrap_or_else(|| panic!("the process is not on the bus"));
     activate_remotely(&name, "quit");
     assert_eq!(child.ended("the standalone process"), Some(0));
     assert!(
         !home.join(SCHEMA).join(model::FILE_NAME).exists(),
         "a standalone process kept the session"
     );
+    quiet(&read(&errors));
+}
+
+/// A standalone process is called only once its connection to the bus has
+/// started, held at the one point of the start where a call does harm:
+/// this guards `announced_window`. The start is held open where a call does harm: the
+/// bus has answered the process's `Hello` and lists it, and the answer is
+/// held back from it ([`HeldHello`]). There the process has not announced
+/// itself, and the first look for it, made in that window, calls nothing;
+/// released, the process announces itself, shows its window and quits when
+/// asked. No call reached it before its `Hello`'s answer was released, and
+/// it said nothing -- which holds for the rest of its start, too, where a
+/// call would bring GLib's critical (measurement 0183). Through the relay
+/// the bus counts the process's connection as the test's own, so the
+/// announcer is told by the name the relay saw, not by its process.
+fn called_once_started() {
+    let scratch = scratch();
+    let home: PathBuf = scratch.path().join("data");
+    std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let errors = scratch.path().join("held.errors");
+    let announcements = Announcements::heard_on(&bus());
+    let relay = RefCell::new(HeldHello::listening());
+    let address = relay.borrow().address();
+    let child = Launched::start(
+        launch(scratch.path(), &home, &errors, &["--standalone"])
+            .env("DBUS_SESSION_BUS_ADDRESS", address),
+        &errors,
+    );
+    until_within("the process's Hello answered", Timeout::Start, || {
+        child.running();
+        let accepted = relay.borrow_mut().accepted();
+        accepted && relay.borrow().held_name().is_some()
+    });
+    let relay = relay.into_inner();
+    let name = relay
+        .held_name()
+        .unwrap_or_else(|| panic!("the bus gave no name"));
+    assert!(
+        daemon("NameHasOwner", &(name.as_str(),).to_variant())
+            .and_then(|answer| answer.get::<(bool,)>())
+            .is_some_and(|(listed,)| listed),
+        "the bus does not list {name}"
+    );
+    assert_eq!(announcements.of(|sender| sender == name), None);
+    // Released as the main loop first turns: after the first look.
+    let releasing = Rc::new(relay);
+    glib::idle_add_local_once({
+        let releasing = releasing.clone();
+        move || releasing.release()
+    });
+    let called = announced_window(&child, &announcements, |sender| sender == name);
+    assert_eq!(called, name);
+    activate_remotely(&name, "quit");
+    assert_eq!(child.ended("the standalone process"), Some(0));
+    assert_eq!(releasing.calls_ahead(), 0, "{}", read(&errors));
     quiet(&read(&errors));
 }
 
