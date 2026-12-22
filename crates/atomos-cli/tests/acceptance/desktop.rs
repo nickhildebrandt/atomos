@@ -596,11 +596,9 @@ fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
     }
 }
 
-/// Every app of the kit, started alone in the session by `ada`'s service
-/// manager, draws its window: the screen, once still, is held to the app's
-/// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+/// Every app of the kit the session started, each running once it came
+/// up, `ada` logged in to over SSH first: their units.
+pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
     until_logged_in(machine, port, key);
     let units: Vec<String> = atomos_config::schema::desktop::APPS
         .iter()
@@ -618,7 +616,7 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             "the session's apps are not all running",
         );
         if running.lines().filter(|line| *line == "active").count() == units.len() {
-            break;
+            return units;
         }
         assert!(
             Instant::now() < up_by,
@@ -626,6 +624,14 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         );
         std::thread::sleep(Duration::from_secs(1));
     }
+}
+
+/// Every app of the kit, started alone in the session by `ada`'s service
+/// manager, draws its window: the screen, once still, is held to the app's
+/// reference picture. The apps the session started are stopped first, so
+/// that each is alone on the screen.
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+    let units = the_session_s_apps_run(machine, port, key);
     as_ada(
         port,
         key,

@@ -48,6 +48,16 @@ app's Help opens, and **the browser** it opens in, offline.
   (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
   served on (decision 0219). The session's unit is a step of its own, which
   reads the account database: it is written once the account is made.
+- **The person's account's memory**: a drop-in over the account's slice,
+  `user-<uid>.slice.d/30-atomos-person.conf`, holds it to what every login
+  together may -- three fifths of the memory, three twentieths more in swap,
+  three tenths protected -- where every other account holds a quarter
+  ([memory](memory.md), [measurement
+  0193](../measurements/0193-the-memory-of-a-desktop-session.md)). A step of
+  its own for the same reason as the session's unit: the slice is named by
+  the account's id, which the image has once the account is made, and which
+  must be the one the plan gave it. Not the memory module's: its step comes
+  before this module's packages, which every account comes after.
 - **The apps**, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (the freedesktop naming of an
   app's unit), wanted by `atomos-desktop.target`, which binds
@@ -290,7 +300,9 @@ own tests (`crates/atomos-modules/tests/desktop.rs`) hold what it plans:
 nothing without the block; the session's unit under the whole baseline with
 no device directory bound; the person's units and environment; the packages,
 and no X server among them; the browser with its languages and the defaults
-with it.
+with it; and the person's account's memory, laid over the slice of the id
+the plan gave it and refused without the account, or where the image gave
+the account another id.
 
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a

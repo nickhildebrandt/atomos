@@ -2402,60 +2402,108 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     )
 }
 
-/// What everything in a slice or a scope may hold together, laid over it in
-/// a drop-in of this project's own (Q-229).
+/// What everything in a slice, a scope or a service may hold of the
+/// machine's memory together, and what of it is kept for it, laid over it
+/// in a drop-in of this project's own (Q-229).
 ///
 /// Shares of the memory the machine has, as systemd reads `25%`: an image is
-/// built before anybody knows the machine it will run on.
+/// built before anybody knows the machine it will run on. What is kept for
+/// one service may be a size instead: what it runs in does not grow with
+/// the machine.
 #[derive(Debug, Clone, Copy)]
 pub struct Bounded<'a> {
-    /// The slice, `user.slice`, or the scope -- by its name's start for every
-    /// scope that starts so, `session-.scope`.
+    /// The slice, `user.slice`, the scope or the service -- by its name's
+    /// start for every unit that starts so, `session-.scope`,
+    /// `user-.slice`, or a template's for each of its instances,
+    /// `getty@.service`.
     pub unit: &'a str,
     /// The drop-in, without `.conf`: `20-atomos-logins`.
     pub name: &'a str,
     /// Why, written into the drop-in, a line each.
     pub because: &'a [&'a str],
     /// The most of the machine's memory everything in it may hold, a whole
-    /// percentage of it: what its processes have, and what they wrote to a
-    /// file in memory.
-    pub memory: u8,
-    /// Whether any of that may go to swap. Swap in memory is memory too --
-    /// compressed, but no smaller when what was written does not compress --
-    /// and the kernel counts none of it as the unit's (Q-229).
-    pub swaps: bool,
+    /// percentage of it (`MemoryMax=`): what its processes have, and what
+    /// they wrote to a file in memory. `None` for no bound of its own.
+    pub limit: Option<u8>,
+    /// The most of it that may be in swap, a whole percentage of the
+    /// memory (`MemorySwapMax=`), `0` for none: swap in memory is memory
+    /// too -- compressed, but no smaller when what was written does not
+    /// compress -- and the kernel counts it apart from the unit's memory.
+    /// `None` for no bound of its own.
+    pub swap_limit: Option<u8>,
+    /// What of its memory is kept for it, `None` for nothing.
+    pub protection: Option<Protection>,
 }
 
-/// Lay a [`Bounded`] over a slice or a scope.
+/// What of a unit's memory the kernel keeps for it when the machine is
+/// short of memory: as the kernel's own documentation names the two
+/// (`Documentation/admin-guide/cgroup-v2.rst`), and both only up to what the
+/// unit holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    /// Not reclaimed from it while it holds no more, `MemoryMin=`
+    /// (`memory.min`): what must not be taken even if nothing else is left.
+    Hard(Amount),
+    /// Reclaimed from it only once nothing unprotected is left elsewhere,
+    /// `MemoryLow=` (`memory.low`).
+    BestEffort(Amount),
+}
+
+/// How much of the memory a [`Protection`] keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Amount {
+    /// A whole percentage of the machine's memory: `30%`.
+    Share(u8),
+    /// A size, in mebibytes: `16M`, for what does not grow with the
+    /// machine.
+    Mebibytes(u32),
+}
+
+impl Protection {
+    /// The setting and how much it keeps.
+    fn written(self) -> (&'static str, Amount) {
+        match self {
+            Self::Hard(amount) => ("MemoryMin", amount),
+            Self::BestEffort(amount) => ("MemoryLow", amount),
+        }
+    }
+}
+
+impl std::fmt::Display for Amount {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Share(share) => write!(out, "{share}%"),
+            Self::Mebibytes(size) => write!(out, "{size}M"),
+        }
+    }
+}
+
+/// Lay a [`Bounded`] over a slice, a scope or a service.
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a unit or drop-in name that is not one, a unit
-/// that is neither a slice nor a scope, a line that is not one line, or a
-/// share of memory that is none or more than all of it; [`Error::Tree`],
-/// naming the drop-in.
+/// that is no slice, scope or service, a line that is not one line, a bound
+/// that says nothing, a limit or protection that is none or more than all of
+/// the memory, a swap limit of more than all of it, or a share kept above
+/// the limit; [`Error::Tree`], naming the drop-in.
 pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
     // The unit's kind as systemd reads it, after its last dot, which is
     // spelled one way only; its section is named for it.
     let section = match bounded.unit.rsplit_once('.').map(|(_, kind)| kind) {
         Some("slice") => Some("Slice"),
         Some("scope") => Some("Scope"),
+        Some("service") => Some("Service"),
         _ => None,
     };
+    let protected = bounded.protection.map(Protection::written);
     let problem = unsayable_drop_in(bounded.unit, bounded.name, bounded.because)
         .or_else(|| {
             section
                 .is_none()
-                .then(|| "neither a slice nor a scope".to_owned())
+                .then(|| "no slice, scope or service".to_owned())
         })
-        .or_else(|| {
-            (!(1..=100).contains(&bounded.memory)).then(|| {
-                format!(
-                    "{}% is not a share of memory anything can run in",
-                    bounded.memory
-                )
-            })
-        });
+        .or_else(|| unbounded(bounded, protected));
     let (Some(section), None) = (section, problem.as_ref()) else {
         return Err(Error::Unsupported {
             module: ID,
@@ -2470,18 +2518,67 @@ pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
     for line in bounded.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    let _ = writeln!(out, "[{section}]\nMemoryMax={}%", bounded.memory);
-    if !bounded.swaps {
-        out.push_str("MemorySwapMax=0\n");
+    let _ = writeln!(out, "[{section}]");
+    if let Some(limit) = bounded.limit {
+        let _ = writeln!(out, "MemoryMax={limit}%");
+    }
+    match bounded.swap_limit {
+        Some(0) => out.push_str("MemorySwapMax=0\n"),
+        Some(share) => {
+            let _ = writeln!(out, "MemorySwapMax={share}%");
+        }
+        None => {}
+    }
+    if let Some((setting, amount)) = protected {
+        let _ = writeln!(out, "{setting}={amount}");
     }
     systemfile::install(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}.d/{}.conf", bounded.unit, bounded.name),
             contents: out,
-            because: format!("what everything in {} may hold together", bounded.unit),
+            because: if bounded.limit.is_none() && bounded.swap_limit.is_none() {
+                format!(
+                    "what of the memory is kept for everything in {}",
+                    bounded.unit
+                )
+            } else {
+                format!("what everything in {} holds of the memory", bounded.unit)
+            },
         },
     )
+}
+
+/// What makes a [`Bounded`] one no drop-in can say: nothing bounded or kept,
+/// a share outside what memory is, or more kept than may be held.
+fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option<String> {
+    let none_of_it = |setting: &str, share: u8| {
+        (!(1..=100).contains(&share))
+            .then(|| format!("{setting}={share}% is not a share of memory anything can run in"))
+    };
+    if bounded.limit.is_none() && bounded.swap_limit.is_none() && protected.is_none() {
+        return Some("a bound that bounds nothing and keeps nothing".to_owned());
+    }
+    bounded
+        .limit
+        .and_then(|limit| none_of_it("MemoryMax", limit))
+        .or_else(|| {
+            bounded
+                .swap_limit
+                .filter(|share| *share > 100)
+                .map(|share| format!("MemorySwapMax={share}% is more than all of the memory"))
+        })
+        .or_else(|| match protected {
+            Some((setting, Amount::Share(share))) => none_of_it(setting, share),
+            Some((setting, Amount::Mebibytes(0))) => Some(format!("{setting}=0M keeps nothing")),
+            _ => None,
+        })
+        .or_else(|| match (protected, bounded.limit) {
+            (Some((setting, Amount::Share(kept))), Some(limit)) if kept > limit => Some(format!(
+                "{setting}={kept}% keeps more than MemoryMax={limit}% lets it hold"
+            )),
+            _ => None,
+        })
 }
 
 /// Write a service's unit and enable it.

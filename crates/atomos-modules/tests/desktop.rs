@@ -393,9 +393,17 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         .iter()
         .find(|step| step.summary == "Open ada's session of the atomos Desktop at boot")
         .expect("the session's step");
-    // Last of the module's: it reads the account database, which the
-    // account's step writes once both installs are done.
-    assert!(std::ptr::eq(opened, steps.last().expect("a step")));
+    // After every install, with the account's bound: each reads the account
+    // database, which the account's step writes once the installs are done.
+    let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
+    assert_eq!(
+        summaries[summaries.len() - 2..],
+        [
+            "Open ada's session of the atomos Desktop at boot",
+            "Hold ada's account to what the logins of a desktop session may hold",
+        ],
+        "{summaries:?}"
+    );
     // An image with no account of ada's: the session is refused, not
     // written with no bus.
     let mut image = common::image();
@@ -455,4 +463,97 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
         "[D-BUS Service]\nName=org.freedesktop.secrets\nExec=/bin/false\n\
              SystemdService=atomos-secret-service.service\n"
     ));
+}
+
+/// The step of the module's that holds ada's account to what every login
+/// together may, as the planner makes it, with its id set to `uid`.
+fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {
+    use atomos_modulekit::module::Module as _;
+
+    let config = common::alone(&desktop(""));
+    let mut step = atomos_modules::desktop::Desktop
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its steps")
+        .into_iter()
+        .find(|step| {
+            step.summary == "Hold ada's account to what the logins of a desktop session may hold"
+        })
+        .expect("the account's step");
+    step.inputs.insert("uid".to_owned(), uid.to_owned());
+    step
+}
+
+/// `step` of the desktop module's, run on `image`: what it said if it was
+/// refused.
+fn held_on(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+    step: &atomos_modulekit::step::Step,
+) -> Result<(), String> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+
+    atomos_modules::desktop::Desktop
+        .run(
+            step,
+            &mut Build {
+                image,
+                sources: &common::nothing_to_read(),
+                sandbox: &atomos_modulekit::sandbox::Refusing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .map_err(|error| atomos_error::said(&error))
+}
+
+#[test]
+fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the_plan_named() {
+    // Q-229, measurement 0193: the person's account holds what every login
+    // together may, not an account's quarter -- over the slice of the id
+    // the plan gave it, which must be the image's.
+    let config = common::alone(&desktop(""));
+    let planned = atomos_config::accounts::planned(&config.users)["ada"];
+    let step = ada_s_bound(&planned.to_string());
+    assert!(
+        step.writes.iter().any(|place| format!("{place:?}")
+            .contains(&format!("user-{planned}.slice.d/30-atomos-person.conf"))),
+        "{step:?}"
+    );
+    // No such account: the bound would be laid over nobody's slice.
+    let mut image = common::image();
+    let why = held_on(&mut image, &ada_s_bound("1000")).expect_err("no account");
+    assert!(why.contains("the image has no such account"), "{why}");
+    // An account the image had before held the id: the plan's drop-in
+    // would bound somebody else.
+    let passwd = format!(
+        "{}ada:x:4242:4242::/home/ada:/bin/bash\n",
+        text(&image, "/etc/passwd")
+    );
+    image
+        .write("/etc/passwd", passwd.as_bytes(), 0o644)
+        .expect("written");
+    let why = held_on(&mut image, &ada_s_bound("1000")).expect_err("another id");
+    assert!(
+        why.contains("has the id 4242 in the image, and the plan bound the slice of 1000"),
+        "{why}"
+    );
+    // Hers: laid, three fifths, three twentieths in swap, three tenths kept.
+    held_on(&mut image, &ada_s_bound("4242")).expect("her own id");
+    let held = text(
+        &image,
+        "/etc/systemd/system/user-4242.slice.d/30-atomos-person.conf",
+    );
+    assert!(
+        held.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
+        "{held}"
+    );
+    // An id that is none, and shares no machine is held to, no planner
+    // makes.
+    let why = held_on(&mut image, &ada_s_bound("ada")).expect_err("no id");
+    assert!(why.contains("without the shares and the id"), "{why}");
+    let mut unshared = ada_s_bound("4242");
+    unshared
+        .inputs
+        .insert("shares".to_owned(), "none".to_owned());
+    let why = held_on(&mut image, &unshared).expect_err("no shares");
+    assert!(why.contains("without the shares and the id"), "{why}");
 }

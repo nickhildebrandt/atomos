@@ -1069,6 +1069,19 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   of a tenth; and the overlay's upper layer, half of the memory where it
   was 80 % — filled, the machine runs on. Raising one service's bound is not
   a line of its unit in systemd, and is asked as Q-240.
+  **Amended 2026-12-22** (the coordinator's, on QA's proof that the quarter
+  starved the desktop test machine's session; [measurement
+  0193](../measurements/0193-the-memory-of-a-desktop-session.md)): on a
+  machine with a desktop session, whose person's session is its work and
+  runs in `user.slice` as logins do, every login together holds all but the
+  services' floor -- three fifths in memory and three twentieths more in
+  swap, a quarter left -- the services are guaranteed 8 % of the memory and
+  the logins protected 30 % from the machine's own background work, and
+  logind, the journal, the network, the clock and the consoles each their
+  measured working set; each login keeps its fifth, its directories their
+  tenth, each account -- its logins and its service manager -- a quarter,
+  but the desktop session's person's, which holds what every login together
+  may; a machine without a desktop session the quarter.
 
 ### Dependencies
 

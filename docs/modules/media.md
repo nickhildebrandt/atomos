@@ -48,7 +48,10 @@ None of its own. It reads:
 
 ## Prerequisites
 
-[`apt`](apt.md) installs the packages. The module lays the drop-ins of
+[`apt`](apt.md) installs the packages, after the [`memory`](memory.md)
+module: WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
+`libpam-systemd`, whose script must find the memory module's login profile
+there. The module lays the drop-ins of
 PipeWire's user units itself, with the unit module's writer for a person's
 units ([`systemd-unit`](systemd-unit.md)), through
 [`system-file`](system-file.md).

@@ -281,8 +281,14 @@ const ROWS: &[Row] = &[
         id: "memory",
         claims: Claimed::Ids(&["memory:"]),
         oracle: Tests(&["systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory"]),
-        scenario: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
-        faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
+        scenario: Tests(&[
+            "a_login_that_fills_memory_takes_itself_down_and_nothing_else",
+            "a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory",
+        ]),
+        faults: Tests(&[
+            "a_login_that_fills_memory_takes_itself_down_and_nothing_else",
+            "a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory",
+        ]),
     },
     Row {
         id: "updates",

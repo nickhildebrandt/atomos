@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The memory module: zRAM, and every login bounded (Q-229).
+//! The memory module: zRAM, and every login bounded (Q-229) -- to what a
+//! machine with a desktop session leaves them, where it has one
+//! (measurement 0193).
 //!
 //! What it writes is the golden cases'; what is held here is what they cannot
 //! show -- that the profile is in the image before the package whose script
@@ -134,6 +136,169 @@ fn each_login_has_its_own_temporary_directories_a_fifth_and_all_of_them_a_quarte
         each.ends_with("[Scope]\nMemoryMax=20%\nMemorySwapMax=0\n"),
         "{each}"
     );
+    // And each account a quarter, its logins and its own service manager
+    // together: above a login's fifth, so that the login is killed first.
+    let account = text(
+        &image,
+        "/etc/systemd/system/user-.slice.d/20-atomos-account.conf",
+    );
+    assert!(
+        account.ends_with("[Slice]\nMemoryMax=25%\nMemorySwapMax=0\n"),
+        "{account}"
+    );
+}
+
+/// A machine with a desktop session for ada.
+const DESKTOP: &str =
+    "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
+
+#[test]
+fn a_desktop_session_s_person_s_account_holds_what_every_login_together_may() {
+    // Every other account a quarter; hers, once it is made, what every login
+    // together may, in swap and kept as they are, by the id the image gave
+    // it -- the desktop module's step, after the account's, which the build
+    // refuses to run before it.
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order(DESKTOP, &sandbox);
+    let config = common::projects::alone(DESKTOP).expect("the fixture parses");
+    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let person = text(
+        &image,
+        &format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-person.conf"),
+    );
+    assert!(
+        person.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
+        "{person}"
+    );
+    assert!(
+        person.contains("# ada, the desktop session's person"),
+        "{person}"
+    );
+    let account = text(
+        &image,
+        "/etc/systemd/system/user-.slice.d/20-atomos-account.conf",
+    );
+    assert!(account.contains("MemoryMax=25%\n"), "{account}");
+}
+
+#[test]
+fn a_desktop_session_s_survivors_are_each_kept_what_they_run_in() {
+    // Each by its measured working set and room to spare, a size -- and a
+    // template's slice as much, which bounds what its instances keep.
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order(DESKTOP, &sandbox);
+    for (unit, section, kept) in [
+        ("systemd-logind.service", "Service", "4M"),
+        ("systemd-journald.service", "Service", "16M"),
+        ("NetworkManager.service", "Service", "16M"),
+        ("chrony.service", "Service", "8M"),
+        ("getty@.service", "Service", "4M"),
+        ("system-getty.slice", "Slice", "24M"),
+        ("serial-getty@.service", "Service", "4M"),
+        ("system-serial\\x2dgetty.slice", "Slice", "4M"),
+    ] {
+        let drop_in = text(
+            &image,
+            &format!("/etc/systemd/system/{unit}.d/20-atomos-survives.conf"),
+        );
+        assert!(
+            drop_in.ends_with(&format!("[{section}]\nMemoryMin={kept}\n")),
+            "{unit}: {drop_in}"
+        );
+        assert!(drop_in.contains("measurement 0193"), "{unit}: {drop_in}");
+    }
+}
+
+#[test]
+fn a_desktop_session_s_logins_hold_all_but_the_services_floor_and_the_services_are_kept() {
+    // The person's session is the machine's work: every login together
+    // three fifths and three twentieths more in swap, protected from the
+    // machine's own background work; the services guaranteed their share of
+    // the quarter left; each login a fifth, none of it in swap, as anywhere.
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order(DESKTOP, &sandbox);
+    let slice = text(
+        &image,
+        "/etc/systemd/system/user.slice.d/20-atomos-logins.conf",
+    );
+    assert!(
+        slice.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
+        "{slice}"
+    );
+    let each = text(
+        &image,
+        "/etc/systemd/system/session-.scope.d/20-atomos-login.conf",
+    );
+    assert!(
+        each.ends_with("[Scope]\nMemoryMax=20%\nMemorySwapMax=0\n"),
+        "{each}"
+    );
+    let services = text(
+        &image,
+        "/etc/systemd/system/system.slice.d/20-atomos-services.conf",
+    );
+    assert!(services.ends_with("[Slice]\nMemoryMin=8%\n"), "{services}");
+}
+
+#[test]
+fn without_a_desktop_session_nothing_is_kept_for_the_services() {
+    // Their three quarters are theirs by the logins' bound alone, as
+    // measurement 0052 found.
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order("", &sandbox);
+    for nothing in [
+        "/etc/systemd/system/system.slice.d/20-atomos-services.conf",
+        "/etc/systemd/system/systemd-logind.service.d/20-atomos-survives.conf",
+    ] {
+        assert!(
+            !image.exists(nothing),
+            "a guarantee where nothing calls for one: {nothing}"
+        );
+    }
+}
+
+/// A build of `image` for the memory module's steps alone.
+fn memory_runs(image: &mut Rootfs, step: &atomos_modulekit::step::Step) -> Result<(), String> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+
+    let mut build = Build {
+        image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &common::sandboxes::Nothing,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    atomos_modules::memory::Memory
+        .run(step, &mut build)
+        .map_err(|error| atomos_error::said(&error))
+}
+
+#[test]
+fn a_step_with_shares_no_machine_is_held_to_is_refused_rather_than_guessed_at() {
+    // The planner hands the run the shares as they print, one of the sets
+    // there are: none, or a set that is none of them, is no step of its.
+    use atomos_config::memory::Shares;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let step = || {
+        Step::new(
+            "memory",
+            "bound",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+    };
+    let other = Shares {
+        logins: 50,
+        ..Shares::WITH_DESKTOP_SESSION
+    };
+    for refused in [step(), step().with("shares", other.to_string())] {
+        let why = memory_runs(&mut image, &refused).expect_err("refused");
+        assert!(
+            why.contains("a step with no shares in it a machine is held to"),
+            "{why}"
+        );
+    }
 }
 
 #[test]
@@ -159,4 +324,22 @@ fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
         [true],
         "{order:?}"
     );
+}
+
+#[test]
+fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
+    // WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
+    // libpam-systemd (Debian 13). Installed before the memory module's step,
+    // they bring it without the profile, its script runs then, and the
+    // memory module's install of it later does nothing: no login has a
+    // directory of its own (the QEMU desktop machine showed it).
+    let sandbox = Watching::default();
+    let (_, order) = build_in_order(DESKTOP, &sandbox);
+    let at = |module: &str| {
+        order
+            .iter()
+            .position(|planned| *planned == module)
+            .unwrap_or_else(|| panic!("{module} is planned: {order:?}"))
+    };
+    assert!(at("memory") < at("media"), "{order:?}");
 }
