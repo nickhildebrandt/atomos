@@ -48,14 +48,19 @@ const SWITCHED: [&str; 7] = [
     keys::PROCESS_MEMORY_IN_IEC,
 ];
 
-/// The preferences shown over `window`.
+/// The preferences shown over `window`, open: they hold the focus, which
+/// they take as their sheet opens, on their second frame. A window resized
+/// before then opened them in its new shape, as a bottom sheet that passed
+/// the focus through the update interval's text (measurement 0201).
 fn shown_preferences(window: &Window) -> Preferences {
     preferences::present(window.upcast_ref());
-    settled();
-    window
+    let shown = window
         .visible_dialog()
         .and_downcast::<Preferences>()
-        .unwrap_or_else(|| panic!("the preferences are not shown"))
+        .unwrap_or_else(|| panic!("the preferences are not shown"));
+    picture::dialog_opened(&shown).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    shown
 }
 
 /// `window` with its preferences, drawn and named, compared with the

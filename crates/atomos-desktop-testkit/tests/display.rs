@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
+use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
-use gtk::prelude::*;
 
 /// The variable that makes this target's blessing test write a reference
 /// picture where it names, in a process of its own started with
@@ -58,6 +58,8 @@ fn main() -> ExitCode {
         ),
         Test::new("a_window_given_no_time_has_not_settled", unsettled),
         Test::new("a_widget_given_no_time_is_not_drawn", unpainted),
+        Test::new("a_dialog_is_open_once_it_holds_the_focus", dialog_open),
+        Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
         Test::new("blessing_writes_the_reference", blessing),
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
@@ -268,6 +270,58 @@ fn unpainted() {
         "{unpainted:?}"
     );
     assert!(atomos_error::said(&unpainted).contains("no frame drew the widget"));
+}
+
+/// A window that presents dialogs over itself, and a dialog of a button
+/// presented over it: neither run, so not yet open.
+fn presented_dialog() -> (adw::Window, adw::Dialog) {
+    let window = adw::Window::builder()
+        .content(&gtk::Label::new(Some("atomos")))
+        .default_width(360)
+        .default_height(294)
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let dialog = adw::Dialog::builder()
+        .title("atomos")
+        .child(&gtk::Button::with_label("atomos"))
+        .build();
+    dialog.present(Some(&window));
+    (window, dialog)
+}
+
+/// Whether `window`'s focus is `dialog` or in it.
+fn focused_in(window: &adw::Window, dialog: &adw::Dialog) -> bool {
+    GtkWindowExt::focus(window).is_some_and(|focus| {
+        focus == *dialog.upcast_ref::<gtk::Widget>() || focus.is_ancestor(dialog)
+    })
+}
+
+/// A dialog just presented holds no focus yet; once it is open, it does.
+fn dialog_open() {
+    let (window, dialog) = presented_dialog();
+    assert!(!focused_in(&window, &dialog), "open before a frame");
+    picture::dialog_opened(&dialog)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        focused_in(&window, &dialog),
+        "{:?}",
+        GtkWindowExt::focus(&window)
+    );
+    window.destroy();
+}
+
+/// A dialog given no time to open has not, and says so.
+fn dialog_unopened() {
+    let (window, dialog) = presented_dialog();
+    let unopened = picture::dialog_opened_within(&dialog, Duration::ZERO)
+        .map(|()| "open")
+        .expect_err("no time");
+    window.destroy();
+    assert!(
+        matches!(unopened, picture::Error::Unopened(_)),
+        "{unopened:?}"
+    );
+    assert!(atomos_error::said(&unopened).contains("never took the focus"));
 }
 
 fn unsettled() {
