@@ -13,9 +13,9 @@ desktop rulebook's R-ids as the desktop's requirement ids, section 1),
 phase 1 of three: the
 framework is written, the specification of requirements and the audit of
 every test (phase 2, roadmap M0.129, M0.130) and the gates (phase 3, M0.131
-to M0.133) are not built yet. **Three questions are the owner's** (Q-642,
-Q-643, Q-644), and the
-framework is built on the recommended answer to each ([below](#the-owners-questions)) ·
+to M0.133) are not built yet. The three questions it put to the owner
+(Q-642, Q-643, Q-644) are answered ([below](#the-owners-questions)); section
+9 as **amended 2026-12-22** by the owner's answer to Q-643 ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
 added to 0059's stages; sanitizer runs and bounded proofs would join
@@ -512,16 +512,28 @@ not model, a flaky test passed over, a gate that did not run), the gate
 that would have caught it and the gate added, in the same block. The
 strategy's own measure is escapes per month by class.
 
-### 9. Flaky tests (proposed: the owner's question Q-643)
+### 9. Flaky tests (Q-643, decided by the owner 2026-12-22)
 
 §7's rule stands: a flaky test -- one that passes now and then -- is a
-defect, mended at its cause, never retried until it passes. Proposed: a
-test the `flakes` stage or a gate finds flaky enters `ci/quarantine.tsv`
-with its roadmap row, its measured failures and runs, and an expiry of
-at most fourteen days. It still runs in every gate, its result counted
-and shown; while it is quarantined, its failure makes the run exit 2,
-never 0, as an allowed skip does (§10), and fails no gate; after its
-expiry it fails every gate again. It is mended when it has passed 300
+defect, mended at its cause, never retried until it passes. The owner's
+answer of 2026-12-22, stricter than the fourteen days proposed first:
+
+- **At most seven days, only on proof, with an owner.** A test whose
+  flakiness is proven -- its failures and runs measured under one
+  condition, on one unchanged tree -- enters `ci/quarantine.tsv` with the
+  roadmap row that mends it, who mends it, the measurement and an expiry
+  at most seven days later. After its expiry it fails every gate again,
+  and it is not entered a second time for the same cause.
+- **A test of security is never exempt**: the vault and its keys,
+  signatures, updates, boot, login, permissions; and, by the
+  coordinator's reading of that list, the firewall. Flaky, it fails the
+  gate until it is mended.
+- **It still runs in every gate, several times**, every outcome counted
+  and shown. The repetitions classify and nothing else: failing each time,
+  it is broken, not flaky, and fails the gate at once; failing some of the
+  time, it makes the run exit 2, never 0, as an allowed skip does (§10).
+
+It is mended when it has passed 300
 times in a row under the condition it failed under: one failure in a
 hundred bounded at 95 % (the rule of three). This would replace the
 coordinator's informal lists of known flaky tests, which say the same
@@ -534,7 +546,7 @@ a known flake until it is mended.
 - **Undefined behaviour**: AddressSanitizer through the stable toolchain's
   `-gnuasan` target (M0.135), over the tests of every crate with `unsafe`
   or a foreign library and over every fuzz target, outside the stages, on
-  the owner's answer to Q-642. Not MemorySanitizer, which needs
+  Q-642's answer. Not MemorySanitizer, which needs
   every linked library instrumented. UndefinedBehaviorSanitizer is for C:
   Rust's safe code has no undefined behaviour to find, and its `unsafe`
   is ASan's and the tests'; the C libraries atomos links are Debian's,
@@ -710,7 +722,7 @@ conversion yields a positive requirement or a security invariant of it.
 
 ## The owner's questions
 
-1. **Q-642, analysis toolchains outside the stages.** §2 forbids depending on
+1. **Q-642, analysis toolchains outside the stages.** *Answered 2026-12-22 by the coordinator, to whom the owner left it: as recommended.* §2 forbids depending on
    anything unstable, and CONTRIBUTING refused cargo-fuzz because
    libFuzzer needs a sanitizer flag ("§2 is not bent for it"). The
    sanitizer *targets* need no unstable flag and ship with the pinned
@@ -722,12 +734,12 @@ conversion yields a positive requirement or a security invariant of it.
    Kani admitted as an analysis tool on the router's VM alone, in no
    stage, its harnesses under `#[cfg(kani)]` (M0.140). Otherwise: no
    sanitizers, and exhaustive enumeration in place of proofs.
-2. **Q-643, the quarantine** (section 9). A quarantined test fails no gate for up
+2. **Q-643, the quarantine** (section 9). *Answered by the owner 2026-12-22: yes, for seven days instead of fourteen, only on proof and with an owner, never for a test of security (section 9 as amended).* As asked: A quarantined test fails no gate for up
    to fourteen days, while it still runs, is counted and makes the run
    exit 2. Recommended: yes, replacing the informal lists. Otherwise: the
    `flakes` stage and every gate keep failing on a known flaky test until
    it is mended, as today.
-3. **Q-644, contrast as a measured ratio.** The rulebook's R11.6 holds contrast
+3. **Q-644, contrast as a measured ratio.** *Answered 2026-12-22 by the coordinator, to whom the owner left it: as recommended.* The rulebook's R11.6 holds contrast
    through Adwaita's named colours and a high-contrast and a dark
    reference picture (R1.5: what GTK and libadwaita give, tested). WCAG
    2.2 asks 4.5:1 for text and 3:1 for controls (1.4.3, 1.4.11), which

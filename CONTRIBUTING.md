@@ -3799,18 +3799,21 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     of the environment, a check -- in the same block. The ledger counts
     escapes per month by class.
 15. **A flaky test -- one that passes now and then -- is mended at its
-    cause, never retried** (§7). *Proposed, the owner's to decide
-    (decision 0259, Q-643), and built by M0.134; until then §10's
-    `flakes` stage and every gate fail on it as they do:* until it is
-    mended it is in quarantine, a row of `ci/quarantine.tsv` with the
-    test, the roadmap row that mends it, its failures and runs as
-    measured, and an expiry at most fourteen days after it entered. A
-    quarantined test runs in every gate, its outcome counted and shown;
-    its failure makes the run exit 2, never 0, and fails no gate until
-    its expiry, after which it fails every gate again. It leaves when it
-    has passed 300 times in a row under the condition it failed under,
-    which bounds its failures below one in a hundred at 95 % (the rule of
-    three).
+    cause, never retried** (§7; decision 0259 §9, Q-643). *Built by
+    M0.134; until then §10's `flakes` stage and every gate fail on it as
+    they do.* Once its flakiness is proven, and until it is mended, it may
+    be in quarantine: a row of `ci/quarantine.tsv` with the test, the
+    roadmap row that mends it and who does, its failures and runs as
+    measured, and an expiry at most seven days after it entered. **A test
+    of security -- the vault and its keys, signatures, updates, boot,
+    login, permissions, the firewall -- is never in quarantine.** A
+    quarantined test runs several times in every gate, its outcomes
+    counted and shown, which only classifies it: failing each time it is
+    broken and fails the gate at once; failing sometimes it makes the run
+    exit 2, never 0. After its expiry it fails every gate again. It leaves
+    when it has passed 300 times in a row under the condition it failed
+    under, which bounds its failures below one in a hundred at 95 % (the
+    rule of three).
 16. **A review holds the requirements and the tests of a block to a
     checklist**: every requirement necessary, unambiguous, singular and
     verifiable, in an EARS pattern, with its source, status and level;
