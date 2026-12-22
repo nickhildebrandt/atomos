@@ -20,7 +20,8 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
-use atomos_compositor::session::{Error, Flip, Rendered, Screen, Seat, Session};
+use atomos_compositor::monitor::Scale;
+use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
@@ -29,7 +30,7 @@ use atomos_graphics::{
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ShellRole;
-use atomos_wayland::geometry::Point;
+use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::socket::Accepted;
 use wayland_client::protocol::wl_callback;
 
@@ -49,33 +50,38 @@ struct Flipping {
 }
 
 impl Screen for Flipping {
-    fn size(&self) -> atomos_graphics::Size {
-        self.inner.size()
-    }
-
-    fn refresh_millihertz(&self) -> u32 {
-        self.inner.refresh_millihertz()
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.inner.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
-        if self.inner.render(desktop, interval_us)? == Rendered::Unchanged {
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
+        if self.inner.render(head, desktop, area, interval_us)? == Rendered::Unchanged {
             return Ok(Rendered::Unchanged);
         }
         self.busy = true;
         Ok(Rendered::Flipping)
     }
 
-    fn is_busy(&self) -> bool {
+    fn is_busy(&self, _head: usize) -> bool {
         self.busy
     }
 
-    fn flips(&mut self) -> Result<Vec<Flip>, Error> {
+    fn flips(&mut self) -> Result<Vec<(usize, Flip)>, Error> {
         self.busy = false;
-        Ok(std::mem::take(&mut self.flips))
+        Ok(std::mem::take(&mut self.flips)
+            .into_iter()
+            .map(|time| (0, time))
+            .collect())
     }
 }
 
@@ -84,20 +90,22 @@ impl Screen for Flipping {
 struct Refusing(Headless);
 
 impl Screen for Refusing {
-    fn size(&self) -> atomos_graphics::Size {
-        self.0.size()
-    }
-
-    fn refresh_millihertz(&self) -> u32 {
-        self.0.refresh_millihertz()
+    fn heads(&self) -> Vec<Head> {
+        self.0.heads()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.0.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
-        self.0.render(desktop, interval_us)
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
+        self.0.render(head, desktop, area, interval_us)
     }
 
     fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
@@ -138,19 +146,21 @@ impl Mastered {
 }
 
 impl Screen for Mastered {
-    fn size(&self) -> atomos_graphics::Size {
-        self.inner.size()
-    }
-
-    fn refresh_millihertz(&self) -> u32 {
-        self.inner.refresh_millihertz()
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.inner.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
         if self.broken {
             return Err(Error::Io(std::io::Error::other("the device is gone")));
         }
@@ -158,10 +168,10 @@ impl Screen for Mastered {
             return Err(Error::Away);
         }
         self.renders += 1;
-        self.inner.render(desktop, interval_us)
+        self.inner.render(head, desktop, area, interval_us)
     }
 
-    fn is_busy(&self) -> bool {
+    fn is_busy(&self, _head: usize) -> bool {
         !self.active
     }
 
@@ -195,12 +205,12 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         busy: false,
         flips: Vec::new(),
     };
-    let mut session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     // The first frame: the desktop starts damaged, the background to draw.
     let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
-    assert!(session.screen().is_busy(), "the frame waits for its flip");
+    assert!(session.screen().is_busy(0), "the frame waits for its flip");
     assert_eq!(session.clock().state(), State::DispatchedOne);
     assert_eq!(
         session.deadline(),
@@ -214,7 +224,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         sequence: 7,
     });
     session.flipped(later).expect("the flip read");
-    assert!(!session.screen().is_busy());
+    assert!(!session.screen().is_busy(0));
     assert_eq!(
         session.clock().state(),
         State::Idle,
@@ -238,11 +248,11 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
         busy: false,
         flips: Vec::new(),
     };
-    let session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
+    let session = Session::new(screen, us(), None).expect("a session");
     let mut world = World::serving(session);
     let window = world.window();
     // The background, drawn as the session started, is shown.
-    assert!(world.session.screen().is_busy());
+    assert!(world.session.screen().is_busy(0));
     let shown = now_us().expect("the clock");
     world.session.screen().flips.push(Flip {
         time_us: shown,
@@ -300,8 +310,7 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
 
 #[test]
 fn a_screen_whose_source_the_loop_refuses_is_a_loop_error() {
-    let mut session =
-        Session::new(Refusing(headless()), "REFUSING-1", us(), None).expect("a session");
+    let mut session = Session::new(Refusing(headless()), us(), None).expect("a session");
     let event_loop = EventLoop::<Session<Refusing>>::new().expect("a loop");
     let refused = session
         .screen()
@@ -313,7 +322,7 @@ fn a_screen_whose_source_the_loop_refuses_is_a_loop_error() {
 
 #[test]
 fn what_the_socket_brings_is_served_or_said() {
-    let mut session = Session::new(headless(), "HEADLESS-1", us(), None).expect("a session");
+    let mut session = Session::new(headless(), us(), None).expect("a session");
     // A stream the display cannot watch: a regular file, which epoll
     // refuses.
     let file = OwnedFd::from(File::open("/proc/self/stat").expect("a file"));
@@ -379,8 +388,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
         busy: false,
         flips: Vec::new(),
     };
-    let mut session =
-        Session::new(screen, "FLIPPING-1", us(), Some(seat(&bus))).expect("a session");
+    let mut session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
@@ -414,8 +422,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
 fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_back() {
     let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
-    let session =
-        Session::new(Mastered::new(), "MASTERED-1", us(), Some(seat(&bus))).expect("a session");
+    let session = Session::new(Mastered::new(), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::serving(session);
     let window = world.shown(30, 20, 0xffff_0000);
     let renders = world.session.screen().renders;
@@ -482,8 +489,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
 /// nothing and lets its devices go until logind says it is in front, and
 /// then draws. `played` is what its devices were asked.
 fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
-    let mut session =
-        Session::new(Mastered::new(), "MASTERED-1", us(), Some(seat)).expect("a session");
+    let mut session = Session::new(Mastered::new(), us(), Some(seat)).expect("a session");
     assert!(!session.is_in_front());
     assert_eq!(session.screen().told, [false]);
     assert_eq!(
@@ -577,10 +583,10 @@ fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
 
 #[test]
 fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
-    let mut session = Session::new(Mastered::new(), "MASTERED-1", us(), None).expect("a session");
+    let mut session = Session::new(Mastered::new(), us(), None).expect("a session");
     session.set_checking(true);
     assert!(session.is_checking());
-    assert_eq!(session.screen().check(), Check::Off);
+    assert_eq!(session.screen().check(0), Check::Off);
     assert_eq!(
         session.take_said(),
         [(
@@ -594,7 +600,7 @@ fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
 fn a_screen_that_fails_to_draw_otherwise_ends_the_session_with_its_error() {
     let mut screen = Mastered::new();
     screen.broken = true;
-    let mut session = Session::new(screen, "MASTERED-1", us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     session
         .dispatch_clients(now_us().expect("the clock"))
         .expect("no clients");
@@ -623,7 +629,7 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
         busy: false,
         flips: Vec::new(),
     };
-    let mut session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
@@ -652,7 +658,7 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
             flashed += 1;
         }
         now += 16_667;
-        if session.screen().is_busy() {
+        if session.screen().is_busy(0) {
             session.screen().flips.push(Flip {
                 time_us: now,
                 sequence,
@@ -671,13 +677,13 @@ fn flipping_world() -> World<Flipping> {
         busy: false,
         flips: Vec::new(),
     };
-    World::serving(Session::new(screen, "FLIPPING-1", us(), None).expect("a session"))
+    World::serving(Session::new(screen, us(), None).expect("a session"))
 }
 
 /// Pumps until the screen is busy with a frame drawn and not yet flipped.
 fn until_drawn(world: &mut World<Flipping>) {
     let started = std::time::Instant::now();
-    while !world.session.screen().is_busy() {
+    while !world.session.screen().is_busy(0) {
         world.pump();
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
@@ -834,7 +840,7 @@ fn a_lock_whose_client_goes_before_its_frame_is_shown_leaves_the_session_locked(
 /// the pointer's image aside.
 fn not_background(world: &mut World<Flipping>) -> Vec<(i32, i32)> {
     let cursor = world.session.desktop().cursor().map(|(_, at)| at);
-    let size = world.session.screen().size();
+    let size = world.session.screen().heads()[0].size;
     let pixels = world
         .session
         .screen()
@@ -856,7 +862,7 @@ fn not_background(world: &mut World<Flipping>) -> Vec<(i32, i32)> {
 
 #[test]
 fn the_feedback_of_a_frame_dropped_for_want_of_drm_s_master_is_discarded() {
-    let session = Session::new(Mastered::new(), "MASTERED-1", us(), None).expect("a session");
+    let session = Session::new(Mastered::new(), us(), None).expect("a session");
     let mut world = World::serving(session);
     let window = world.shown(30, 20, 0xffff_0000);
     world.session.screen().master = false;
@@ -941,22 +947,35 @@ impl Stored {
 }
 
 impl Screen for Stored {
-    fn size(&self) -> Size {
-        self.target.size
-    }
-
-    fn refresh_millihertz(&self) -> u32 {
-        60_000
+    fn heads(&self) -> Vec<Head> {
+        vec![Head {
+            name: String::from("STORED-1"),
+            description: String::from("a stored framebuffer"),
+            make: String::from("atomos"),
+            model: String::from("STORED-1"),
+            size_millimetres: (0, 0),
+            size: self.target.size,
+            refresh_millihertz: 60_000,
+            vblank_duration_us: 0,
+            scale: Scale::ONE,
+            serial: 1,
+        }]
     }
 
     fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
     }
 
-    fn render(&mut self, desktop: &mut Desktop, _interval_us: i64) -> Result<Rendered, Error> {
+    fn render(
+        &mut self,
+        _head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        _interval_us: i64,
+    ) -> Result<Rendered, Error> {
         if !self
             .composer
-            .compose(&mut self.renderer, &mut self.target, desktop)?
+            .compose(&mut self.renderer, &mut self.target, desktop, area)?
         {
             return Ok(Rendered::Unchanged);
         }
@@ -968,7 +987,7 @@ impl Screen for Stored {
         self.composer.set_checking(on);
     }
 
-    fn check(&self) -> Check {
+    fn check(&self, _head: usize) -> Check {
         self.composer.check()
     }
 }
@@ -982,8 +1001,7 @@ fn switched_on_the_check_draws_the_next_frame_whole() {
         width: 64,
         height: 48,
     };
-    let session =
-        Session::new(Stored::new(false, size), "STORED-1", us(), None).expect("a session");
+    let session = Session::new(Stored::new(false, size), us(), None).expect("a session");
     let mut world = World::serving(session);
     let window = world.shown(30, 20, 0xffff_0000);
     let changed = |world: &mut World<Stored>, pixel: u32| {
@@ -1006,10 +1024,10 @@ fn switched_on_the_check_draws_the_next_frame_whole() {
     assert_eq!(changed(&mut world, 0xff00_ff00), 1);
     world.session.set_checking(true);
     assert_eq!(changed(&mut world, 0xff00_00ff), 64 * 48);
-    assert_eq!(world.session.screen().check(), Check::Same);
+    assert_eq!(world.session.screen().check(0), Check::Same);
     // Checked from then on, a pixel changed repaints that pixel again.
     assert_eq!(changed(&mut world, 0xffff_ffff), 1);
-    assert_eq!(world.session.screen().check(), Check::Same);
+    assert_eq!(world.session.screen().check(0), Check::Same);
 }
 
 #[test]
@@ -1022,7 +1040,6 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
                 height: 48,
             },
         ),
-        "FORGETFUL-1",
         us(),
         None,
     )
@@ -1035,7 +1052,7 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     // window's is drawn where it appeared, on a buffer that kept nothing,
     // and differs; the session asks for the next, drawn whole: the same.
     let started = std::time::Instant::now();
-    while world.session.screen().check() != Check::Same || world.session.statistics().checked() < 3
+    while world.session.screen().check(0) != Check::Same || world.session.statistics().checked() < 3
     {
         world.pump();
         assert!(
@@ -1075,11 +1092,16 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
         differs.1.ends_with(": the next is drawn whole"),
         "{differs:?}"
     );
-    assert!(
-        matches!(world.session.screen().check(), Check::Differs { pixels, .. } if pixels > 1000),
-        "{:?}",
-        world.session.screen().check()
-    );
+    // Said by its count: the next frame, which the session asks for at
+    // once, may have been checked already.
+    let pixels: u64 = differs
+        .1
+        .trim_start_matches("a frame drawn by its damage differs from it drawn whole in ")
+        .split(' ')
+        .next()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("no count: {differs:?}"));
+    assert!(pixels > 1000, "{differs:?}");
     // What is shown is the frame drawn whole, over the one drawn by its
     // damage in the same buffer: the background and the window, nowhere
     // the black the buffer began with.
@@ -1092,17 +1114,16 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     assert!(held.chunks(4).any(|pixel| pixel[..3] == [36, 31, 49]));
     assert!(held.chunks(4).any(|pixel| pixel[..3] == [0, 255, 0]));
     assert_eq!(world.session.statistics().differing(), differing + 1);
-    // The next frame, asked for by the session, is drawn whole: the same.
-    let checked = world.session.statistics().checked();
+    // The next frame, asked for by the session with nothing else changed,
+    // is drawn whole: the same.
     let started = std::time::Instant::now();
-    while world.session.statistics().checked() == checked {
+    while world.session.screen().check(0) != Check::Same {
         world.pump();
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
             "never drawn again"
         );
     }
-    assert_eq!(world.session.screen().check(), Check::Same);
     assert_eq!(world.session.statistics().differing(), differing + 1);
     // Switched off, nothing more is checked.
     world.session.set_checking(false);
