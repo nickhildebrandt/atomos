@@ -276,16 +276,17 @@ ThreadSanitizer misses what happens inside an uninstrumented library.
 
 ## 5. The absence checks
 
-The owner, 2026-12-22, about 13:58, rejected checks of the kind "make
-sure X never comes back" (decision 0259, section 14; §7a rule 17). Every
-`check_` function of `ci/legacy.sh` -- which the commit, contract, lint,
-deps, docs, docbuild, coverage and unsafe stages call -- was read for what
-it holds, and the tests' assertions that an output lacks something were
-counted and sampled. One reader, independent of the framework's author,
-read each check's body and the rule it cites; a second reviewer checked
+The owner, 2026-12-22, 05:29 CET (the coordinator's note says 13:58),
+rejected checks of the kind "make sure X never comes back" (decision
+0259, section 14; §7a rule 17). Every `check_` function of
+`ci/legacy.sh` -- which the commit, contract, lint, deps, docs,
+docbuild, coverage and unsafe stages call -- was read for what it holds,
+and the tests' assertions that an output lacks something were counted
+and sampled. One reader, independent of the framework's author, read
+each check's body and the rule it cites; a second reviewer checked
 twelve of the rule rows, the security and the historical ones against
-`ci/legacy.sh`, `Cargo.toml`, `clippy.toml`, `deny.toml` and `Cargo.lock`,
-and the author corrected what that review found.
+`ci/legacy.sh`, `Cargo.toml`, `clippy.toml`, `deny.toml` and
+`Cargo.lock`, and the author corrected what that review found.
 
 The classes: **positive**, a required property or presence, or a table
 matched to the tree; **security**, an absence that is the requirement

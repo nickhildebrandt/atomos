@@ -1,0 +1,425 @@
+# 0279 -- The rules and checks of the test strategy: every standard a hard check, one registry, check classes, budgets and expiring debt
+
+**Date:** 2026-12-22 · **Status:** accepted as part of [decision
+0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
+(coordinator, R8-4): 0259 is the parent record of verification, and this
+is its part on the rules and checks that hold the project's standards --
+not a record beside it. Written from the standardsgate lane's design, as
+amended by the coordinator's bare-id decision of 2026-12-22 (14:30) and
+the rulings on standardsdebt's review (15:25). The owner's questions of
+[the last section](#the-owners-open-questions) stay open; what no open
+question touches is being built · **Extends:** roadmap M0.2 (the rule
+registry, round 16 principle 7), [0200](0200-the-ci-in-rust.md) (the CI
+in Rust: new checks in Rust only; read-only rules in stage 1, its Q1) ·
+**Relates:** [0059](0059-the-test-strategy.md) (the stages, as amended),
+[0154](0154-one-taxonomy-of-findings.md) (one taxonomy of findings),
+[0051](0051-every-step-has-a-time-limit.md) (every step a time limit),
+CONTRIBUTING §5d rule 45 (a budget in a gate is counted, never on the
+wall clock alone), §11a (what ranks above what), Q-317 (a performance
+regression fails the CI), Q-339 (one written uniform structure), Q-338
+(the risk analysis decides warnings), Q-566 (each property tested once),
+[measurement
+0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md)
+· **Paragraphs:** the preamble, §5d, §7a, §10, §15 · roadmap M0.2, M0.43,
+M0.44, M0.155, M3.79, M15.49
+
+## Context
+
+The owner, 2026-12-22 about 07:40: everything he has said again and
+again -- security, performance, stability, documentation, syntax,
+semantics, structure, uniformity across the project, the Rust and
+security guidelines, performance optimisation, build time -- the CI must
+ensure, "so it can't be forgotten anymore". The demand is not new. The
+master prompt of 2026-09-20 said "what is not in the CI counts as
+non-existent"; on 2026-12-05 (22:26) "every hard rule ever defined that
+can be checked is a hard gate, never a statement an AI must remember";
+round 16's principle 7 made it roadmap row M0.2, "built first". M0.2 was
+at 0 % three weeks later.
+
+**What the standardsgate lane found** (its research report of
+2026-12-22, with its table of standards and their sources):
+
+- **469 distinct standards** were mined from every source: the owner's
+  2,051 own lines in the coordinator's transcripts (2026-09-20 to
+  2026-12-22), the memory files, the follow-ups, the decisions, the
+  settled questions, CONTRIBUTING's 302 normative rules and the other
+  rulebooks. 307 rest on a recorded source (a decision, a settled
+  question, a rulebook rule or a roadmap row); 162 rest on the owner's
+  spoken lines and the memory files alone.
+- **61 of them (13 %) are held in full by a check; 200 in part, 77 by
+  nothing**, 53 by review only; the rest are made impossible by
+  construction, planned by other lanes, or working rules of the agents.
+- **The checks are in three homes and in poor shape.** At the lane's
+  base: 104 `check_*` functions in `ci/legacy.sh` (63 with no breaker, 9
+  more whose only breaker deletes their input, six more checks unnamed
+  inside stage functions), 26 `ci/*.py` programs, one Rust rule in
+  `atomos-conformance`, about 25 policies held in configuration
+  (`clippy.toml`, `deny.toml`, `[workspace.lints]`), about 14 Rust tests
+  acting as repository-wide guards, and about 1,000 rows of allow and
+  exception lists, none with an expiry. The 72 `contract` checks run in
+  stage 2 only. Measurement 0182 classified the 101 `check_` functions
+  of its own, earlier base.
+- **Symptom checks.** 18 checks are one-off symptom greps, not
+  standards. The owner rejected that kind outright on 2026-12-22 at
+  05:29 CET: "Why should I check that something is not added? Why should
+  I check that something is not so? ... We must get away from it."
+  0259 section 14 and CONTRIBUTING §7a rule 17 hold that rule.
+- **No absolute budget exists.** The only time gate is the judge of each
+  stage's time against its own history. CONTRIBUTING §5d rule 45 admits
+  only processor time and counts into a gate.
+- **Rule numbers collide** (§5d rules numbered twice, §15.15 twice, rule
+  numbers claimed by two running lanes), so a registry keyed by paragraph
+  numbers or headings cannot address the rules.
+
+## Decision
+
+### 1. One registry, three levels
+
+The rule registry of M0.2 is built once, in the CI's Rust driver (0200),
+with three levels and stable identifiers:
+
+| Level | What it is | Identifier | Where it is written |
+| --- | --- | --- | --- |
+| **Standard** | the owner's intent, in one sentence, with its provenance | `STD-<AREA>-<nn>`, area codes SEC PRIN TEST DOC NAME PROC REL DEP API STAB PERF BUILD DIAG DATA STRUCT UNI RUST HYG YAML SEM DESK MOD | `ci/rules/standards.tsv` |
+| **Rule** | a written norm of a book that a person can follow | the book's own stable id where it has one (`API-NNN`, `R<s>.<n>`, `DDS-`/`DAS-`); else `<BOOK>-<TOPIC>-<n>`, e.g. `C-UNSAFE-1` for CONTRIBUTING, `S-CLASS-3` for the schema's rules | beside the rule in its book |
+| **Check** | what fails a gate | its name in its home (a conformance rule's const, a driver job, a test's path, a budget row, a configuration entry) | in the check's own definition |
+
+The requirements of 0259's specification (`REQ-<AREA>-<n>`, claimed
+with `claim-number.sh REQ-<AREA>`) are a book of the same registry; so
+is the desktop rulebook, whose R-ids are the desktop's requirement ids
+(0259, section 1).
+
+- **Every id is bare and unique across the one registry** (the
+  coordinator, 2026-12-22 14:30): `CLI-004`, `STD-SEC-32`, `REQ-SEC-1`,
+  `C-LISTS-1`, `R22.35`, never with a book's prefix. The registry's
+  reader refuses an id with a prefix, an id no book defines, and an id
+  two books define.
+- **One trace form, `Verifies: <id>`.** A test names what it verifies
+  in the first line of its doc comment, as 0259 section 2 and §7a rule 4
+  write it; a check names the rules it holds in the same form. There is
+  no `Holds:` and no `Requirement:`. Stage 1's reader accepts only that
+  form; it is the one reader, and 0259's traceability check (M0.131) is
+  built on it.
+- **An identifier is never reused or renumbered.** A withdrawn rule or
+  standard keeps its row, marked withdrawn, with its reason (the API
+  standard's convention, and §15's exceptions, kept under the numbers
+  they were granted with). The
+  paragraph numbers stay as headings for readers; they are no longer
+  keys. Ids are added beside the rules; restructuring or shortening
+  CONTRIBUTING is a separate, open matter (question 12.9 below).
+- **A standard is `recorded` or `unconfirmed`.** A standard whose sources
+  include a decision, a settled question, a rulebook rule or a roadmap row
+  is `recorded` and inside the contract. One that rests on the owner's
+  spoken lines or the memory files alone is `unconfirmed`: listed,
+  visible, outside the contract, until the owner reads it back item by
+  item (no batch approval from one "yes": 13 of 19 such items were
+  recorded wrongly on 2026-12-12; question 12.8).
+- **The mapping lives where it cannot drift.** A check declares the rule
+  ids it holds and its class in its own definition: `Rule { id, statement,
+  verifies, class, .. }` in `atomos-conformance` (one shape for every
+  rule and check: its id, its statement, what it verifies); a
+  `reason = "... (C-OWN-3)"` in `clippy.toml` and `deny.toml`; a test's
+  `Verifies:` line; a budget row's `rule` column. The registry derives
+  "which check holds which rule" by reading those homes. Only what no
+  check can say is written in the registry: a standard's rules, a rule's
+  review reason. Until the shell driver is deleted (0200's CI-8), the
+  bash and Python checks name their rules in one shrinking table,
+  `ci/rules/legacy-checks.tsv`.
+- **Rules that compare with the merge base.** Today a `Rule` checks one
+  tree (`fn(&Tree)`) against single-tree cases. The registry's contract,
+  the debt rule and the budget table must compare the tree with its merge
+  base (develop's commit the change starts from, read from git's objects
+  as the index is). The registry adds a second kind of rule,
+  `fn(base: &Tree, tree: &Tree)`, whose breakers and passers are pairs of
+  trees; the registry test holds both kinds. The repository test that
+  today expects every place under `crates/` is widened to the
+  repository's root (rules read CONTRIBUTING, `ci/`, `docs/`, the root
+  manifests, `clippy.toml`, `deny.toml`). `Finding.rule` and the
+  uniqueness assertion are re-keyed from the paragraph to the id.
+- **`docs/standards.md` is generated** from the three levels (each
+  standard, its rules, their checks and classes), held by a golden test.
+  CONTRIBUTING's preamble points at it.
+
+**The registry's contract** is a conformance rule of stage 1, with a
+breaker and a passer for each failure kind:
+
+1. a rule id written in a book that no check holds and no review row
+   explains;
+2. a check that names a rule id no book has, or names no rule at all;
+3. a recorded standard with no rule and no review reason; a rule naming a
+   standard that does not exist;
+4. a named check, stage, test or budget that does not exist in its home;
+5. an id reused, renumbered or deleted against the merge base (the set of
+   ids only grows; withdrawn rows stay);
+6. an id with a book's prefix, an id no book defines, or one two books
+   define;
+7. more review-only rules than the registry's ceiling, and a ceiling
+   higher than at the merge base (it only falls; the rule of the
+   2026-12-06 prototype and of the queued rule-registry brief);
+8. a check of a debt class (section 2) that is not a row of a debt list
+   (section 5).
+
+### 2. Check classes: what a check may be
+
+Every check declares one class. The first five are admitted; the last
+two are debt.
+
+| Class | A check of this class ... | Example |
+| --- | --- | --- |
+| **P** positive | states what the thing *is*, against an oracle: equality with a model derived from the source, a property over all inputs | the crate table equals the workspace's members; a unit's listening sockets equal its declared services |
+| **C** construction | tests the construction that makes the wrong state unrepresentable: a sealed type, an exhaustive enumeration, a generated file, one owning module the compiler holds | a `compile_fail` test that only the realisers mint a tree-write token; clippy `disallowed-methods` with a reasoned `#[expect]` at the one sanctioned use |
+| **T** test registry | is a property over the inventory of tests | every implementer of the reader trait has a fuzz target; every conflict kind a positive and a negative case |
+| **B** budget | holds a measured quantity to a bound (section 4) | the warm rebuild runs no step; dropped frames are zero |
+| **S** security invariant | holds an absence that *is* the security property, with the reason written | no private key in an image; no Git library in atomos's own code; no kernel module of a blocked protocol shipped |
+| R rule scan (debt) | greps for a forbidden text | `check_identifier_words`' refused abbreviations |
+| H historical (debt) | holds one incident's symptom or a former name | `check_stale_components` |
+
+The classes refine measurement 0182's classification of the CI's checks
+(positive, security, rule, historical, mixed), so that table is adopted,
+not redone: 0182's positive checks fall into P and T, a rule check
+replaced by its construction becomes C, and B is added; a mixed check is
+split into its parts, each part of one class.
+An R or H check exists only as a debt row with a conversion row (M0.155)
+and an expiry; no new one is admitted. A one-off symptom is never
+answered by a check: the brief that finds it names the construction. A
+ban list is class S only where keeping the thing out *is* the security
+decision; a ban that only remembers a removal is class H (0259 section
+14; the owner's confirmation for M1.8's guard is open as evening item
+1.1).
+
+### 3. Where a check runs
+
+- **Stage 1** -- every rule that only reads the tree: conformance rules
+  over the git index (Rust read by `syn`, TOML and YAML by their readers,
+  `Cargo.lock` and the manifests from the index, never a `cargo metadata`
+  of the working tree), the registry's contract, the debt rule. By 0200's
+  Q1 these leave stage 2 as they are ported (the cirust slices).
+- **Stage 2** -- what needs a build: clippy-held constructions,
+  `compile_fail` tests, test-registry properties over the built test
+  inventory, count and processor-time budgets of the reference projects
+  (where their cost fits stage 2; measured first).
+- **Stage 3** -- what needs artefacts or a machine: ELF and package checks
+  of the shipped programs, image checks, claims on a running machine, A/B
+  regressions of wall time (benchgate's `bench`), the synthetic project.
+- **Not taken:** rustdoc's JSON and dylint, both nightly-only against
+  §2's stable toolchain; the public-path rules read the module graph by
+  `syn` instead.
+
+### 4. Budgets
+
+One table, `ci/budgets.tsv`: id · quantity · unit · scope (crate,
+program, app, image kind, project, stage) · class · bound · noise model ·
+instrument · measurement record · rule · breaker test. Its own
+conformance rule (a base-comparing one) fails: a row without a
+measurement record, a wall-clock unit with a gate class, a missing
+breaker, and a bound looser than at the merge base without its
+justification -- for a count that follows from configuration (packages
+per image kind, programs) the reason cited in the change; for a
+processor-time bound the owner's grant.
+
+| Class (§5d rule 45) | Admitted quantities | Verdict |
+| --- | --- | --- |
+| **count gate** | steps run, bytes fetched, packages per image kind, binary bytes, PSS bytes, dropped frames, system calls, allocations, the depth of the step graph | exact bound or moving level, fails |
+| **cpu gate** | processor time of a process or of a stage's jobs, the build's critical path (below) | the judge's moving level (`atomos_ci::judge`) or a bound, fails |
+| **A/B regression** | wall time of a build, a test, a start | benchgate's alternating rounds on one host, Hodges-Lehmann shift with its confidence interval; its threshold is open (question 12.1) |
+| **measurement** | absolute wall latency (a person's wait) | a quiet reserved machine, recorded, never a gate |
+
+**Build time, positively and largely independent of load** (the owner:
+build time "sacred", never to grow; "times must be excellent for their
+projects as well, not just ours"):
+
+- **The warm rebuild runs nothing and fetches nothing** (count gate;
+  M0.12 holds it for one project today; every reference project and the
+  synthetic one from now on).
+- **A change reruns exactly its dependents** (count gate). The oracle is
+  the closure of the changed input in the dependency model's step graph,
+  an independent model, not the engine's own scheduler. A rerun outside
+  the closure is a cache-key defect; a missing one is a correctness
+  defect.
+- **The critical path.** From benchgate's step timeline (M15.49)
+  and per-thread accounting (taskstats at each task's
+  exit, or the step cgroup's threads), the driver computes `T1`, the sum
+  of the steps' processor time, and `L`, the longest path through the
+  step graph where each step weighs the largest processor time of any
+  single one of its threads. A step cannot end before its busiest thread
+  has run, and a path's steps run one after another, so on `p` unloaded
+  cores the build's processor-bound wall time is at least
+  `max(T1/p, L)`; `L` is the floor that no number of cores lowers, read
+  from processor times. It is the quantity the 2026-12-17 research found
+  wrong (155 s cold, 6 of 64 threads busy). `T1/L`, the attainable
+  parallelism, is reported beside it, and the path's depth in steps is a
+  count. Waits that are no processor work (fetching, disk) are held apart,
+  as bytes fetched and as the fetch phase's A/B time. Processor time
+  still moves a little with SMT siblings, caches and frequency; the
+  judge's moving level absorbs that, as it does for the stage times today.
+- **Scaling.** A synthetic heavy user project, generated by a pure
+  function `synthetic::project(scale)` (no random generator; the
+  generated tree's hash golden-tested), runs at scales 1, 2, 4 and 8.
+  - At scale 1 it has sixteen machines in four kinds, about 1,500 real
+    Debian packages from the pinned lock list, 2,000 file and template
+    operations, 300 units, 20 container images, two source recipes of
+    OpenZFS's size, every module once, and ten opaque commands.
+  - The payload is real Debian; only the configuration is synthetic. The
+    2026-09-20 rule "a real Debian tree, never a synthetic one" holds.
+  - The fitted exponent of work (steps, resolver iterations, processor
+    time) over scale is a budget. A superlinear algorithm, such as the
+    resolver's unmeasured O(k³ r) for desktop images, fails as an
+    exponent before any one machine is slow enough to notice.
+- **Wall time** is held as an A/B regression in stage 3 and recorded as a
+  measurement; its threshold is question 12.1.
+
+### 5. Exception lists expire; data lists do not
+
+The ~1,000 rows of `ci/*.tsv` and the script's arrays are of two kinds,
+and each list says which it is.
+
+- **Classification data** -- a row states a fact the rule needs, not a
+  breach of it: a foreign word and its language (`foreign-words.tsv`), a
+  test's legitimate literal duration, a secret-shaped fixture. A row
+  carries its reason; the list may grow with a reason cited in the change.
+- **Exceptions** -- a row admits a breach of a rule: an uncovered line
+  (`coverage-gaps.tsv`), a check without a breaker, a surviving mutant,
+  an allowed skip, an R or H check. A row is either a **debt** or a
+  **standing grant** of the owner (§15's exceptions, with the grant's
+  Q-id and a removal condition instead of a date).
+
+**A debt row's identity is its subject** -- its declared columns but the
+reason and the figure -- so that no second key can disagree with what
+the row excepts; the list's header names its rule. A debt has
+`until: <YYYY-MM-DD>` and `row: M<m>.<n>` in columns of their own, and no
+separate id and no "decision or question" column (the coordinator's
+ruling on standardsdebt's review, finding 8, 2026-12-22). Dates are read
+as one calendar, `jiff::civil::Date`.
+
+One rule, generalising `check_temporary_exceptions`, holds both kinds of
+list. It fails:
+
+- a data row without its reason;
+- a debt row past its `until`, a debt row whose roadmap row is at 90 %
+  or more,
+  and a debt row missing a field. The threshold is 90 %, not 100 %: a
+  roadmap row built and landed waits at 90 % until stage 3, so at 90 %
+  the work that ends the debt is on develop;
+- an exception list longer than at the merge base, unless the added row
+  cites the owner's grant;
+- an `until` later than the base's, without his grant.
+
+The owner's rule of 2026-12-22 ("exceptions expire and cannot be
+forgotten") is held by it. Only he extends a date or grants a standing
+exception (§15: no self-granted exception).
+
+**Grants are read from the base** (the coordinator, 2026-12-22 15:25).
+Until 31-exceptiontable's table of grants lands, a grant is a
+`granted: Q-<n>` column citing a question settled in the merge base's
+`docs/QUESTIONS.md`, never in the change's own, so that no block can
+grant itself an exception. Two tests hold this:
+- a change that adds its own settled question and cites it is refused;
+- a grant already on the base is honoured.
+
+When 31-exceptiontable lands, its table names the grant. A list's own
+"only shrinks" check that is no debt row of this rule is itself recorded
+as debt until it is converted; the cryptography dependents' list is
+one, on M0.86.
+
+### 6. Every new check starts on develop
+
+A new check is run against develop in its own block. Each violation it
+finds is fixed in that block or becomes a debt row with a roadmap row and
+an `until`; the block's report lists them. No check lands with a silent
+ceiling, and no check lands with a breaker that only deletes its input.
+
+### 7. What a machine cannot hold
+
+53 standards are review-only: "no patchwork, a complete solution", "best
+in class, researched against prior art", "documentation explains the
+principles", "professional terminology" beyond a dictionary, "a design
+question goes to the owner". Each is a registry row with its reason, and
+their count only falls as checks replace them. How they are held beyond
+that is open (question 12.6). The recommendation is a checklist
+generated from the registry that the coordinator's intake works through
+for every block, and no language model as a gate: a gate's verdict must
+be reproducible and rest on an oracle, and a model's opinion is neither.
+The intake review already uses one, outside the gates.
+
+The agents' working rules (claim numbers, "Decisions consulted" in every
+report, never check out develop) are not the product's CI: the
+coordinator's pipeline can hold the checkable ones at intake.
+
+### 8. The owner's six additions (2026-12-22 07:50-07:55)
+
+Each becomes registry rows whose checks the owning design lanes specify;
+this record fixes their class and shape.
+
+| Standard | Check (class) | Depends on |
+| --- | --- | --- |
+| Every atomos module is composed of the primitives; no direct file, unit or command write outside them | only the primitives' realisers mint the token that writes the image tree (C, `compile_fail`); a module's footprint equals the union of its resources' claims (P, golden per module) | the primitives lane, the one-unit builder lane |
+| Every primitive declares its footprint, idempotence and cache key, and has its result check | a trait with these as required items over an exhaustive kind enum (C); per kind its property suite: idempotence, determinism, footprint honesty (T) | the primitives lane and its questions |
+| Every conflict kind has a test | conflict kinds an exhaustive enum with one catalogue entry each (C); per kind a positive and a negative real case, in QEMU where behaviour matters (T) | the conflict-detection lane |
+| The YAML language rules | the schema registry (M3.59) as the engine: per field its class, kind, glossary word and home; properties "said at most once", "absence means nothing", one spelling, one home (P, T) | M3.54, M3.56, M3.57, M3.59 |
+| Build-time budgets on the reference projects and a synthetic heavy user project | section 4 (B) | benchgate (M15.49), the dependency model's step graph |
+| People's project tests run through the same runner as atomos's | atomos's own acceptance of its reference projects written as a project's `tests:` and run by `atomos test`; every check kind has a YAML spelling atomos's acceptance uses (C, T) | the project-tests lanes |
+
+### 9. The slices
+
+The work is briefed as the `standards*` lanes (standardsgate's report
+lists them with sizes, dependencies and holds). Every slice declares
+rule ids and classes in the form above, so none waits for the registry
+to land: its contract verifies them when it does.
+
+## Alternatives not taken
+
+| | Why not |
+| --- | --- |
+| A second registry beside M0.2, or the standards in prose only | The owner's rule: one registry; prose counts as non-existent |
+| Keys by CONTRIBUTING heading (the 2026-12-06 prototype) or by paragraph number (`Rule.paragraph` today) | Headings cannot address the numbered rules, and numbers collide and move |
+| Ids with a book's prefix (`CONTRIBUTING:C-LISTS-1`) | Two spellings of one id; bare ids unique across the registry say it once (the coordinator, 14:30) |
+| A hand-kept rule-to-check table | It drifts; the check's own definition says what it holds |
+| Every mined standard normative at once | 162 rest on transcribed speech and memory alone; they wait for the owner's read-back |
+| Absence greps for each standard (deny patterns) | What the owner rejected; the classes admit them only as debt |
+| Wall-clock budgets on the shared VMs | §5d rule 45 ([measurement 0170](../measurements/0170-the-third-flake-round.md): 90 of 216 runs failed a 3 ms bound under load) |
+| A critical path weighted by each step's total processor time | For a step that runs many threads that is work, not span, and the bound it gives is false; hence the busiest thread |
+| An expiry on every list row | A foreign word or a test's literal duration is data, not debt |
+| A separate id and a "decision or question" column on a debt row | A second key can disagree with what the row excepts; the subject is the identity (section 5) |
+| Grants read from the change's own `docs/QUESTIONS.md` | A block could grant itself an exception, against §15 |
+| A language model as a gate | Not reproducible, no oracle (section 7) |
+| Nightly tooling (rustdoc JSON, dylint, `cargo public-api`) | §2's stable toolchain |
+
+## Consequences
+
+- M0.2 is built by the standards registry slice, which supersedes the
+  queued rule-registry brief (the same row) and agrees its row form with
+  31-exceptiontable. It starts once recordsreconcile, which renumbers
+  §5d, has landed.
+- Every check written from now on declares its rule ids and class; the
+  cirust ports (M0.82 to M0.89) carry them as they move each check into
+  Rust.
+- CONTRIBUTING's numbered rules gain stable ids beside their numbers,
+  which ends the collisions of rule numbers between lanes.
+- Each list in `ci/` says whether it is data or exceptions; exception
+  rows gain an `until` and a roadmap row, or cite a standing grant read
+  from the base.
+- 162 unconfirmed standards go to the owner for read-back, by area, one
+  item at a time.
+
+## The owner's open questions
+
+These are open on the owner's list of 2026-12-22: cluster 12 but its
+item 12.x (cirust3's question of a non-security fingerprint in the CI's
+tooling, CONTRIBUTING §4, which no part of this record touches), and two
+items of other clusters. Each part of this record that one of them
+touches names it; until he answers, what depends on the answer waits,
+and the rest is built.
+
+| Item | Question | Recommended | Touches |
+| --- | --- | --- | --- |
+| 12.1 | What makes a wall-clock slowdown of the build fail? | stage 3 fails when benchgate's A/B comparison shows a slowdown over 2 % whose 95 % interval excludes 0, unless a measurement in the same change justifies it; also shown | section 4 |
+| 12.2 | The stage-1 limit: the owner said one minute | a gate on the stage-1 jobs' summed processor time at 60 s, the wall clock shown (§5d rule 45) | sections 3, 4 |
+| 12.3 | Build time against runtime performance and energy | runtime performance and energy before build time; every build-time increase justified by a measured runtime gain in the same change | section 4; §11a |
+| 12.4 | What of image size is gated | the packages per image kind as a count, each added package with its reason from the dependency model; bytes shown, never gated | section 4 |
+| 12.5 | One positive vocabulary for all names | a gate over a dictionary (British English, the glossary, the admitted abbreviations), adopted code as named exceptions | section 2 (class R checks of names) |
+| 12.6 | What the machine cannot check | the generated checklist at intake, no language model as a gate; the owner carries the residual risk | section 7 |
+| 12.7 | The structure read-backs (an app's help in its own folder; the new tree's groups and names), with "every tool in the CI folder" against 0200's CI crates (archreview-r1 item 9) | accept them all | M3.79; section 3 and 0200 |
+| 12.8 | How to read the 162 unconfirmed standards | in writing, by area, one item at a time; unclear ones in conversation | section 1 |
+| 12.9 | CONTRIBUTING as rules with ids and reasons only | yes, sliced after the registry's first slice | section 1 |
+| 1.1 | That the 05:29 rule replaces M1.8's scan of removed components | confirm; the rows are converted to positive proofs | section 2; 0259 section 14 |
+| 2.3 | TLS 1.2 for consumed services through the one exception interface | allowed only for a named external service that cannot do 1.3, as an acknowledged exception with its reason; until answered, TLS 1.3 only | section 5 (standing grants) |
