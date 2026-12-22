@@ -36,8 +36,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::{random, seal};
+use atomos_secret::SecretBox;
 
 use crate::administrator::recipient::{self, KEY, Stanza};
 use crate::administrator::{PrivateKey, PublicKey};
@@ -686,7 +686,7 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
 
     use super::{Anchor, MAGIC, Vault, read, said};
     use crate::Error;

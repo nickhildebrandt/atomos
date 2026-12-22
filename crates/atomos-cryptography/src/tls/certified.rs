@@ -21,7 +21,6 @@ use openssl::ssl::SslContextBuilder;
 use openssl::x509::X509;
 
 use super::{Error, unmade};
-use crate::secret;
 
 /// A client's certificate chain and the private key its first certificate
 /// certifies: what a client presents where a server asks it for a
@@ -54,7 +53,7 @@ impl Certified {
     /// [`Error::Mismatched`] where the key is not the one the first
     /// certificate certifies, and [`Error::Unmade`] where OpenSSL cannot
     /// tell when the first ends.
-    pub fn read(certificates: &[u8], key: &secret::Bytes) -> Result<Self, Error> {
+    pub fn read(certificates: &[u8], key: &atomos_secret::Bytes) -> Result<Self, Error> {
         let mut chain = X509::stack_from_pem(certificates)
             .map_err(unmade)?
             .into_iter();
@@ -108,14 +107,13 @@ mod tests {
     use super::super::Error;
     use super::super::tests::{certificates, directory};
     use super::Certified;
-    use crate::secret;
 
     /// The files `certificate` and `key` that [`certificates`] made in
     /// `at`, read as a client reads them.
     fn read(at: &std::path::Path, certificate: &str, key: &str) -> Result<Certified, Error> {
         Certified::read(
             &std::fs::read(at.join(certificate)).expect("the certificate"),
-            &secret::bytes(&std::fs::read(at.join(key)).expect("the key")),
+            &atomos_secret::bytes(&std::fs::read(at.join(key)).expect("the key")),
         )
     }
 
@@ -142,7 +140,7 @@ mod tests {
             std::fs::read(at.join("root.crt")).expect("the root"),
         ]
         .concat();
-        let key = secret::bytes(&std::fs::read(at.join("server.key")).expect("the key"));
+        let key = atomos_secret::bytes(&std::fs::read(at.join("server.key")).expect("the key"));
         let certified = Certified::read(&chain, &key).expect("read");
         assert_eq!(certified.chain.len(), 1);
         assert_eq!(
@@ -156,7 +154,7 @@ mod tests {
         let temporary = directory("uncertified");
         let at = temporary.path();
         certificates(at, "shipper.test");
-        let key = secret::bytes(&std::fs::read(at.join("server.key")).expect("the key"));
+        let key = atomos_secret::bytes(&std::fs::read(at.join("server.key")).expect("the key"));
         let refused = Certified::read(b"", &key).map(|_| ()).expect_err("refused");
         assert!(matches!(refused, Error::Uncertified), "{refused:?}");
         assert_eq!(
@@ -175,7 +173,7 @@ mod tests {
         let at = temporary.path();
         certificates(at, "shipper.test");
         let certificate = std::fs::read(at.join("server.crt")).expect("the certificate");
-        let refused = Certified::read(&certificate, &secret::bytes(b"no key at all"))
+        let refused = Certified::read(&certificate, &atomos_secret::bytes(b"no key at all"))
             .map(|_| ())
             .expect_err("refused");
         assert!(matches!(refused, Error::Unread { .. }), "{refused:?}");
@@ -191,7 +189,7 @@ mod tests {
         let locked = key
             .private_key_to_pem_pkcs8_passphrase(Cipher::aes_256_cbc(), b"a passphrase")
             .expect("encrypted");
-        let refused = Certified::read(&certificate, &secret::bytes(&locked))
+        let refused = Certified::read(&certificate, &atomos_secret::bytes(&locked))
             .map(|_| ())
             .expect_err("refused");
         assert!(matches!(refused, Error::Unread { .. }), "{refused:?}");

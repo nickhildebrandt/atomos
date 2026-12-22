@@ -385,7 +385,7 @@ fn testable(wanted: Wanted<'_>) -> Result<()> {
 /// `new` asks and there is none.
 fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Signing> {
     let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
-    let db = atomos_engine::secure_boot::Signer::new(&key, &certificate)
+    let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
     if new {
         route.step(
@@ -618,7 +618,7 @@ pub(crate) struct Made {
     /// The machine's own vault the image carries, for a machine of a project
     /// whose vault opens at boot: where it is kept, and its passphrase, which
     /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, atomos_cryptography::secret::SecretBox<str>)>,
+    pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,

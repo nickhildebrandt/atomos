@@ -77,9 +77,16 @@ pub enum Error {
     #[error(transparent)]
     Image(#[from] atomos_image::authenticode::Error),
 
-    /// A key -- a project's, or a test run's -- could not be made.
+    /// A key -- a project's, or a test run's -- could not be made: what
+    /// OpenSSL said, as words (decision 0074).
     #[error("secure boot: a key could not be made")]
-    Unmade(#[from] openssl::error::ErrorStack),
+    Unmade(#[source] atomos_cryptography::Refused),
+}
+
+impl From<openssl::error::ErrorStack> for Error {
+    fn from(stack: openssl::error::ErrorStack) -> Self {
+        Self::Unmade(stack.into())
+    }
 }
 
 /// A key of a test run's own and its certificate: RSA-2048, self-signed,
@@ -105,12 +112,13 @@ const NEVER: &str = "99991231235959Z";
 /// # Errors
 ///
 /// [`Error::Unmade`] where OpenSSL could not make it.
-pub fn made_for_a_project(project: &str) -> Result<(zeroize::Zeroizing<String>, String), Error> {
+pub fn made_for_a_project(project: &str) -> Result<(atomos_secret::SecretString, String), Error> {
     let never = openssl::asn1::Asn1Time::from_str(NEVER)?;
     let (key, certificate) = made(&format!("atomos {project} db"), &never)?;
-    let pem = key.private_key_to_pem_pkcs8()?;
-    let pem = zeroize::Zeroizing::new(pem);
-    let key = zeroize::Zeroizing::new(String::from_utf8_lossy(&pem).into_owned());
+    let pem = atomos_secret::Bytes::from(key.private_key_to_pem_pkcs8()?);
+    // PEM is ASCII: read in place, never copied but into the box.
+    let key =
+        atomos_secret::SecretString::from(String::from_utf8_lossy(pem.expose_secret()).as_ref());
     let certificate = String::from_utf8_lossy(&certificate.to_pem()?).into_owned();
     Ok((key, certificate))
 }
@@ -596,6 +604,21 @@ fn integer(value: &openssl::asn1::Asn1IntegerRef) -> Result<Vec<u8>, openssl::er
 #[cfg(test)]
 mod tests {
     use super::{Error, Signer, integer, made_for_a_test_run};
+
+    /// Decision 0074: an OpenSSL refusal leaves the error as OpenSSL's
+    /// words, held as `atomos_cryptography::Refused`, beneath what failed
+    /// (the oracle is OpenSSL's own words for the refusal).
+    #[test]
+    fn an_openssl_refusal_is_said_as_its_words_beneath_the_failure() {
+        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
+        let words = stack.to_string();
+        let error = Error::from(stack);
+        assert!(matches!(error, Error::Unmade(_)));
+        assert_eq!(
+            atomos_error::said(&error),
+            format!("secure boot: a key could not be made: {words}")
+        );
+    }
 
     #[test]
     fn a_key_or_a_certificate_pem_holds_nothing_of_is_refused_saying_what_openssl_said() {

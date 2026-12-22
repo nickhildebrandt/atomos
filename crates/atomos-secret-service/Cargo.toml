@@ -22,6 +22,9 @@ atomos-journal = { workspace = true }
 # Who asks: every caller told by the unit its pidfd's process runs in
 # (decisions 0216, 0227).
 atomos-peer = { workspace = true }
+# Every secret it stores and hands over is held in the one box: wiped when
+# it goes and never printed (decision 0156).
+atomos-secret = { workspace = true }
 # The process's user, and the poll of its loop.
 atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

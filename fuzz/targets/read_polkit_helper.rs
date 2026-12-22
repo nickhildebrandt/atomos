@@ -52,6 +52,7 @@ fn exercise(data: &[u8]) {
     }
     assert!(ends <= 1);
     if let Ok(answer) = helper::answer(&String::from_utf8_lossy(bytes)) {
+        let answer = answer.expose_secret();
         assert_eq!(answer.last(), Some(&b'\n'));
         assert!(!answer[..answer.len() - 1].contains(&b'\n'));
     }

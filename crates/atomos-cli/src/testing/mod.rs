@@ -40,11 +40,11 @@ use atomos_cli::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
-use atomos_cryptography::secret::SecretBox;
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
 use atomos_qemu::machine::{Card, Network};
+use atomos_secret::SecretBox;
 
 use self::booting::runs;
 use self::building::workspace;

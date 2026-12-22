@@ -7,12 +7,10 @@
 //! in `CREDENTIALS_DIRECTORY` (systemd.exec(5)); the file is the value as the
 //! hypervisor gave it.
 
-use std::fs;
-use std::io;
 use std::path::Path;
 
-use atomos_cryptography::secret::SecretBox;
-use zeroize::Zeroizing;
+use atomos_secret::SecretString;
+use atomos_secret::credential::{self, Error};
 
 /// The credential's name, as the configuration's summary says it (Q-123).
 pub(crate) const NAME: &str = "atomos.vault";
@@ -32,32 +30,27 @@ pub(crate) enum Missing {
     NotPassed,
     /// It is there and cannot be read, or is not text.
     #[error("the credential `{NAME}` cannot be read")]
-    Unreadable(#[source] io::Error),
+    Unreadable(#[source] Error),
 }
 
 /// The passphrase in the credential `atomos.vault` in `directory`, the value
-/// of `CREDENTIALS_DIRECTORY`. One line break at its end is the end of the
-/// line a file was written as, never part of a passphrase a person types,
-/// and is not part of it here.
-pub(crate) fn passphrase(directory: Option<&Path>) -> Result<SecretBox<str>, Missing> {
-    let directory = directory.ok_or(Missing::NoDirectory)?;
-    let read = match fs::read(directory.join(NAME)) {
-        Ok(read) => Zeroizing::new(read),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Missing::NotPassed),
-        Err(error) => return Err(Missing::Unreadable(error)),
-    };
-    let text = std::str::from_utf8(&read)
-        .map_err(|error| Missing::Unreadable(io::Error::new(io::ErrorKind::InvalidData, error)))?;
-    let text = text
-        .strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text);
-    Ok(SecretBox::from(Box::from(text)))
+/// of `CREDENTIALS_DIRECTORY`, read by the one reader of a credential
+/// (`atomos_secret::credential`): one line break at its end is the end of
+/// the line a file was written as, never part of a passphrase a person
+/// types, and is not part of it here.
+pub(crate) fn passphrase(directory: Option<&Path>) -> Result<SecretString, Missing> {
+    credential::text(directory, NAME).map_err(|error| match error {
+        Error::Ungiven => Missing::NoDirectory,
+        Error::Absent { .. } => Missing::NotPassed,
+        other => Missing::Unreadable(other),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, io};
+    use std::fs;
+
+    use atomos_secret::credential::Error;
 
     use super::{Missing, NAME, passphrase};
 
@@ -111,7 +104,7 @@ mod tests {
         let directory = temporary.path();
         assert!(matches!(
             passphrase(Some(directory)),
-            Err(Missing::Unreadable(_))
+            Err(Missing::Unreadable(Error::Untext { .. }))
         ));
     }
 
@@ -124,7 +117,7 @@ mod tests {
         fs::create_dir(directory.join(NAME)).expect("a directory in its place");
         let error = passphrase(Some(directory)).expect_err("a directory");
         assert!(
-            matches!(&error, Missing::Unreadable(error) if error.kind() == io::ErrorKind::IsADirectory),
+            matches!(&error, Missing::Unreadable(Error::Irregular { .. })),
             "{}",
             atomos_error::said(&error)
         );

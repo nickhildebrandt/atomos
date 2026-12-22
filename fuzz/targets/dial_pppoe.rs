@@ -11,7 +11,6 @@
 
 use std::time::Duration;
 
-use atomos_cryptography::secret;
 use atomos_network_pppoe::{
     Action, Client, Event, Fact, Pap, Protocol, Randomness, Settings, Timer, Watch,
 };
@@ -112,7 +111,7 @@ fn exercise(data: &[u8]) {
         left_behind: None,
         larger_payload: seed[0] & 1 == 1,
         account: b"atomos".to_vec(),
-        password: secret::bytes(PASSWORD),
+        password: atomos_secret::bytes(PASSWORD),
         pap: Pap::Refused,
         watch: Watch {
             interval: Duration::from_secs(30),

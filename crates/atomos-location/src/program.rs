@@ -47,6 +47,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
+use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -115,7 +116,7 @@ impl Places {
         Self {
             settings: crate::settings::FILE.into(),
             offset: OFFSET.into(),
-            credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
+            credentials: atomos_secret::credential::directory(),
             peers: atomos_peer::Roots::machine(),
         }
     }
@@ -150,7 +151,7 @@ pub enum Unkeyed {
         path: PathBuf,
         /// Why.
         #[source]
-        why: std::io::Error,
+        why: atomos_secret::credential::Error,
     },
     /// The credential is no key a URL's query carries as it is.
     #[error(
@@ -165,26 +166,29 @@ pub enum Unkeyed {
 }
 
 /// The key a keyed service is asked with: the credential
-/// [`crate::CREDENTIAL`] in `directory`, its line's end taken off, and
-/// nothing but what a URL's query carries as it is.
+/// [`crate::CREDENTIAL`] in `directory`, read by the one reader of a
+/// credential (`atomos_secret::credential`), its line's end taken off, and
+/// nothing but what a URL's query carries as it is. A secret, wiped when it
+/// goes and never printed.
 ///
 /// # Errors
 ///
 /// [`Unkeyed`], why there is none.
-pub fn credential(directory: Option<&std::path::Path>) -> Result<String, Unkeyed> {
-    let path = directory.ok_or(Unkeyed::Unhanded)?.join(crate::CREDENTIAL);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
+pub fn credential(directory: Option<&std::path::Path>) -> Result<SecretString, Unkeyed> {
+    let directory = directory.ok_or(Unkeyed::Unhanded)?;
+    let path = directory.join(crate::CREDENTIAL);
+    let key = match atomos_secret::credential::text(Some(directory), crate::CREDENTIAL) {
+        Ok(key) => key,
         Err(why) => return Err(Unkeyed::Unread { path, why }),
     };
-    let key = text.strip_suffix('\n').unwrap_or(&text);
-    let usable = !key.is_empty()
-        && key.len() <= KEY
-        && key
+    let text = key.expose_secret();
+    let usable = !text.is_empty()
+        && text.len() <= KEY
+        && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     if usable {
-        Ok(key.to_owned())
+        Ok(key)
     } else {
         Err(Unkeyed::Unusable { path })
     }
@@ -235,7 +239,11 @@ pub fn run(
             None
         };
         let agent = atomos_https::agent(ureq::Agent::config_builder().timeout_global(Some(LOOKUP)));
-        let asker = crate::asking::Asker::new(agent, &lookup.url, key.as_deref());
+        let asker = crate::asking::Asker::new(
+            agent,
+            &lookup.url,
+            key.as_ref().map(SecretString::expose_secret),
+        );
         look = Some(Arc::new(move |body: &[u8]| asker.ask(body)));
     }
     let offset = match kept_offset(&places.offset, hour_of(SystemTime::now()), journal) {

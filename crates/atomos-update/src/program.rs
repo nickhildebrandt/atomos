@@ -85,7 +85,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         agent: fetch::agent(),
         today: Day::of(std::time::SystemTime::now()),
         idle: source::IDLE,
-        credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
+        credentials: atomos_secret::credential::directory(),
     };
     run_with(
         arguments,
@@ -1409,7 +1409,7 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
         return 1;
     };
     crate::receive::connection().map_or_else(unconnected, |(stream, peer)| {
-        crate::receive::served(machine, &credentials.join(RECEIVER_KEY), (stream, &peer))
+        crate::receive::served(machine, credentials, (stream, &peer))
     })
 }
 

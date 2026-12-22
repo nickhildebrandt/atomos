@@ -37,12 +37,12 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::admission::{Admission, Admitted};
 use atomos_cryptography::tls::{Receiver, Uninterrupted};
 use atomos_journal::Priority;
 
 use crate::machine::Machine;
+use crate::program::RECEIVER_KEY;
 use crate::program::say;
 use crate::push;
 
@@ -67,9 +67,9 @@ pub enum Error {
     Key {
         /// Where it was looked for.
         path: PathBuf,
-        /// What the system said.
+        /// Why, as the one reader of a credential said it.
         #[source]
-        source: std::io::Error,
+        source: atomos_secret::credential::Error,
     },
     /// The receiver could not be made of it.
     #[error("the receiver")]
@@ -105,16 +105,17 @@ pub fn admitted(machine: &Machine) -> Result<Vec<Admitted>, Error> {
 }
 
 /// The connection `stream`, from `peer`, served by the receiver of
-/// `machine`, its key read from `key`: what was asked, said in the journal.
+/// `machine`, its key the credential [`crate::program::RECEIVER_KEY`] among
+/// `credentials`: what was asked, said in the journal.
 /// 0 however the connection ended for its client; 1 for a fault of the
 /// machine's.
 #[must_use]
 pub fn served<S: Read + Write + Bounded>(
     machine: &Machine,
-    key: &Path,
+    credentials: &Path,
     (stream, peer): (S, &str),
 ) -> u8 {
-    match serving(machine, key, (stream, peer)) {
+    match serving(machine, credentials, (stream, peer)) {
         Ok(()) => 0,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
@@ -198,20 +199,23 @@ fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
 /// [`served`]'s work: a fault of the machine's, or none.
 fn serving<S: Read + Write + Bounded>(
     machine: &Machine,
-    key: &Path,
+    credentials: &Path,
     (stream, peer): (S, &str),
 ) -> Result<(), Error> {
     let Some(stream) = begun(stream, peer) else {
         return Ok(());
     };
     let name = machine.settings()?.machine;
-    let pem = std::fs::read_to_string(key).map_err(|source| Error::Key {
-        path: key.to_path_buf(),
-        source,
-    })?;
+    let pem =
+        atomos_secret::credential::text(Some(credentials), RECEIVER_KEY).map_err(|source| {
+            Error::Key {
+                path: credentials.join(RECEIVER_KEY),
+                source,
+            }
+        })?;
     let receiver = Receiver::new(
         &name,
-        &SecretBox::<str>::from(pem),
+        &pem,
         admitted(machine)?,
         vec![push::update_principal(&name), push::report_principal(&name)],
     )

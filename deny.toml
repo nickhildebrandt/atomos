@@ -130,6 +130,12 @@ wildcards = "deny"
 # tooling stated it with Git itself, and the SHA-1 with collision detection
 # (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's and
 # Debian's (§4, decision 0039).
+#
+# And one crate a single crate wraps (decision 0156, amended 2026-12-22):
+# zeroize, whose volatile writes atomos-secret's box is built on. No other
+# crate can depend on it, so none can hold a secret in zeroize's own
+# `Zeroizing`, a second secret type: every secret is held in atomos-secret's
+# types by construction, and none is checked for by reading the code.
 deny = [
     { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
@@ -141,6 +147,7 @@ deny = [
     { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "gix", reason = "the tooling states the commit a build is made from, read by Git itself; no build reads a repository (decision 0068)" },
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
+    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
     { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
 ]
 

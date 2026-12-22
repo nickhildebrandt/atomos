@@ -20,7 +20,6 @@ mod driver;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::secret;
 use atomos_network_pppoe::{Client, Event, Fact, Failure, Pap, Randomness, Settings, Watch};
 use atomos_pppoe::ethernet::{self, Address};
 use atomos_pppoe::ppp::control::{self, code};
@@ -166,7 +165,7 @@ fn dialled() -> Driver<Card, Kernel> {
         left_behind: None,
         larger_payload: false,
         account: told(ACCOUNT).into_bytes(),
-        password: secret::bytes(told(PASSWORD).as_bytes()),
+        password: atomos_secret::bytes(told(PASSWORD).as_bytes()),
         pap: Pap::Refused,
         watch: Watch {
             interval: Duration::from_secs(10),

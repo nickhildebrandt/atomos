@@ -27,7 +27,7 @@ use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::random;
-use atomos_cryptography::secret::{KEY, Key, SecretBox};
+use atomos_secret::{KEY, Key, SecretBox};
 
 /// The file the stand-in's key is kept in, in the provider's directory.
 pub const FILE: &str = "key";

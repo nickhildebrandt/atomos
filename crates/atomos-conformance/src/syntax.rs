@@ -11,7 +11,13 @@ use crate::Finding;
 pub const DEEPEST: usize = 64;
 
 /// The most tokens a rule reads in a row within one group, between two of
-/// its separators -- `,` and `;` -- or its ends.
+/// its separators -- `,` and `;` -- or its ends, or between the items and
+/// statements a `{..}` group ends: one followed by an attribute's `#` or by
+/// a word no expression goes on with -- any but `else`, `as` and a `for`
+/// loop's `in`. After such a group the parser is back at the group's items,
+/// statements or arms, which it reads in a loop, so the items of a file
+/// each start a run anew; an `else if` chain, a cast before an assignment's
+/// `=` and a struct's pattern before `in` recurse on, and run on.
 pub const LONGEST: usize = 512;
 
 /// The stack a check runs on. syn's parser recurses about a frame for each
@@ -87,13 +93,19 @@ impl Past {
 /// Where `tokens` first nest deeper than [`DEEPEST`] or run longer than
 /// [`LONGEST`]; none where they never do.
 fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
-    // Each open group: its tokens still to read, and how many in a row.
-    let mut open: Vec<(proc_macro2::token_stream::IntoIter, usize)> = vec![(tokens.into_iter(), 0)];
-    while let Some((tokens, run)) = open.last_mut() {
+    // Each open group: its tokens still to read, how many in a row, and
+    // whether the last was a `{..}` group.
+    let mut open: Vec<(proc_macro2::token_stream::IntoIter, usize, bool)> =
+        vec![(tokens.into_iter(), 0, false)];
+    while let Some((tokens, run, braced)) = open.last_mut() {
         let Some(token) = tokens.next() else {
             open.pop();
             continue;
         };
+        if *braced && starts_anew(&token) {
+            *run = 0;
+        }
+        *braced = matches!(&token, proc_macro2::TokenTree::Group(group) if group.delimiter() == proc_macro2::Delimiter::Brace);
         *run += 1;
         let (line, column) = place(token.span());
         if *run > LONGEST {
@@ -115,12 +127,25 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
                         deep: true,
                     });
                 }
-                open.push((group.stream().into_iter(), 0));
+                open.push((group.stream().into_iter(), 0, false));
             }
             _ => {}
         }
     }
     None
+}
+
+/// Whether `token`, after a `{..}` group, starts an item, a statement or
+/// an arm anew ([`LONGEST`]): an attribute's `#`, or a word but `else`,
+/// `as` and `in`.
+fn starts_anew(token: &proc_macro2::TokenTree) -> bool {
+    match token {
+        proc_macro2::TokenTree::Ident(word) => {
+            !["else", "as", "in"].iter().any(|going_on| word == going_on)
+        }
+        proc_macro2::TokenTree::Punct(punct) => punct.as_char() == '#',
+        _ => false,
+    }
 }
 
 /// The line and column, from one, where `span` starts.
@@ -312,6 +337,43 @@ mod tests {
             read("e.rs", "\u{feff}fn f() {}".as_bytes(), "§0").is_ok(),
             "a byte order mark"
         );
+    }
+
+    #[test]
+    fn items_each_start_a_run_and_what_recurses_on_runs_on() {
+        // More tokens than a run holds, none of them a separator: items,
+        // each after an attribute or a word that ends the one before.
+        let items = "/// An item.\npub fn f(&self) -> bool { true }\n".repeat(LONGEST / 4);
+        assert!(read("a.rs", items.as_bytes(), "§0").is_ok());
+        let arms = format!(
+            "fn f() {{ match x {{ {} }} }}",
+            "S {} => {} ".repeat(LONGEST)
+        );
+        assert!(read("b.rs", arms.as_bytes(), "§0").is_ok());
+        // An else if chain, casts before assignments and a for loop's
+        // patterns before in go on after a group, and are counted on; so
+        // are a label and a group after one, which the bound does not tell
+        // from what goes on.
+        for going_on in [
+            format!(
+                "fn f() {{ if a {{}} {}}}",
+                "else if a {} ".repeat(LONGEST / 4)
+            ),
+            format!("fn f() {{ x {}; }}", "= {} as T ".repeat(LONGEST / 4)),
+            format!("fn f() {{ {}x {{}} }}", "for S {} in ".repeat(LONGEST / 4)),
+            format!("fn f() {{ {} }}", "{} 'a: loop {} ".repeat(LONGEST / 4)),
+        ] {
+            let finding = read("c.rs", going_on.as_bytes(), "§0")
+                .err()
+                .expect("too long");
+            assert!(
+                finding
+                    .message
+                    .contains("tokens in a row with no `,` or `;`"),
+                "{}",
+                finding.message
+            );
+        }
     }
 
     #[test]

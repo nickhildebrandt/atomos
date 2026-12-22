@@ -9,6 +9,8 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_secret::SecretString;
+
 /// How long to wait after an answer that says to try later: Dyn's own
 /// thirty minutes for `dnserr`, and the same for `911`, for which it names
 /// no time.
@@ -95,12 +97,17 @@ pub fn send(
     domain: &str,
     address: Ipv4Addr,
 ) -> Result<Outcome, Error> {
-    let credentials =
-        atomos_cryptography::base64::encode(format!("{username}:{password}").as_bytes());
+    // Each text that holds the password is made at its length at once and
+    // wiped when it goes: one that grows leaves it behind where it was.
+    let pair = SecretString::from([username, ":", password].concat());
+    let credentials = SecretString::from(atomos_cryptography::base64::encode(
+        pair.expose_secret().as_bytes(),
+    ));
+    let authorization = SecretString::from(["Basic ", credentials.expose_secret()].concat());
     let answered = agent
         .get(&url(server, domain, address))
         .header("User-Agent", crate::USER_AGENT)
-        .header("Authorization", &format!("Basic {credentials}"))
+        .header("Authorization", authorization.expose_secret())
         .call();
     let mut answer = match answered {
         Ok(answer) => answer,

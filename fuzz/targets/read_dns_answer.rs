@@ -31,7 +31,7 @@ fn exercise(data: &[u8]) {
     }
     let Ok(key) = tsig::Key::new(
         "office-update.example.net",
-        &atomos_cryptography::secret::bytes(SECRET),
+        &atomos_secret::bytes(SECRET),
     ) else {
         return;
     };

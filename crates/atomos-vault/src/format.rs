@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::{self, Cost, PHC_NAME, SALT, VERSION};
-use atomos_cryptography::secret::{KEY, Key, SecretBox};
 use atomos_cryptography::{random, seal};
+use atomos_secret::{KEY, Key, SecretBox};
 
 /// Base64 without its padding, which is what a PHC string uses and what keeps a
 /// `=` out of a file that is read by people: OpenSSL's, the padding taken off

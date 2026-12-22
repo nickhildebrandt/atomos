@@ -16,7 +16,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 use atomos_testkit::sealed::{
     ACTIVE, ARCHIVED, RESTARTED, TAG_FAILED, UNSEALED, VERIFICATION_KEY, final_seal_cut,
     put_away_empty,

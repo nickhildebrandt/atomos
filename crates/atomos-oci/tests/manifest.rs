@@ -235,4 +235,43 @@ fn a_kept_document_that_is_not_json_is_malformed() {
         "{}",
         atomos_error::said(&error)
     );
+    assert_eq!(
+        error.to_string(),
+        "the registry answered with \"a kept document\" that does not parse as one: it is no \
+         JSON at line 1, column 2"
+    );
+}
+
+#[test]
+fn a_document_cut_short_is_said_to_end_early() {
+    // Equivalence class "ends early" of the parser's three faults over
+    // memory; the oracle is the message, with the place it stopped.
+    let Err(error) = manifest::read(OCI_MANIFEST, b"{\"schemaVersion\": 2,") else {
+        panic!("half a document is none");
+    };
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the registry answered with \"{OCI_MANIFEST}\" that does not parse as one: it ends \
+             before it is whole at line 1, column 20"
+        )
+    );
+}
+
+#[test]
+fn a_document_that_does_not_parse_never_quotes_what_it_read() {
+    // Requirement: errors of a crate a secret passes through say nothing a
+    // server sent (CONTRIBUTING rule 39). serde_json's own words quote a
+    // value of the wrong type; this one is a string where a size belongs.
+    let body = manifest_body().replacen("\"size\": 400", "\"size\": \"hunter2\"", 1);
+    assert_ne!(body, manifest_body(), "the fixture says a layer's size");
+    let Err(error) = manifest::read(OCI_MANIFEST, body.as_bytes()) else {
+        panic!("a schema version that is text is refused");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("a value is not what the document holds there"),
+        "{said}"
+    );
+    assert!(!said.contains("hunter2"), "{said}");
 }

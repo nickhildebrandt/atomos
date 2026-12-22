@@ -49,7 +49,7 @@ pub(crate) struct Served {
 }
 
 /// How the provider takes an update.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Update {
     /// dyndns2's `GET <path>?hostname=..&myip=..`, from the account whose
     /// Basic authentication is `authorization`.
@@ -71,6 +71,28 @@ pub(crate) enum Update {
         /// The server's own name, as the zone's SOA names its primary.
         primary: String,
     },
+}
+
+/// Everything but the account's `Authorization` value and the key's secret,
+/// which a failed test or a log line would print (CONTRIBUTING §5d rule
+/// 48).
+impl std::fmt::Debug for Update {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Dyndns2 { path, .. } => formatter
+                .debug_struct("Dyndns2")
+                .field("path", path)
+                .finish_non_exhaustive(),
+            Self::Rfc2136 {
+                zone, key, primary, ..
+            } => formatter
+                .debug_struct("Rfc2136")
+                .field("zone", zone)
+                .field("key", key)
+                .field("primary", primary)
+                .finish_non_exhaustive(),
+        }
+    }
 }
 
 /// Where the provider keeps what it was told and what it holds to.
@@ -752,7 +774,7 @@ fn tsig_rr_other(
 /// HMAC-SHA256 of `data` with the key `secret`, hex: the policy's MAC. None
 /// where the secret is not hex, or the MAC is refused.
 fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
-    atomos_cryptography::mac::Key::new(&atomos_cryptography::secret::bytes(&unhex(secret)?))
+    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&unhex(secret)?))
         .and_then(|key| key.sign(data))
         .ok()
 }
@@ -813,6 +835,31 @@ mod tests {
     use super::{
         Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve_request,
     };
+
+    #[test]
+    fn an_update_is_never_printed_with_its_secret() {
+        // Requirement: a secret is never printed (decision 0156, §5d rule
+        // 48). Technique: one case per variant; oracle: the printing holds
+        // what names the update and none of its secret.
+        let dyndns2 = Update::Dyndns2 {
+            path: "/nic/update".to_owned(),
+            authorization: "Basic aHVudGVyMg==".to_owned(),
+        };
+        assert_eq!(
+            format!("{dyndns2:?}"),
+            "Dyndns2 { path: \"/nic/update\", .. }"
+        );
+        let rfc2136 = Update::Rfc2136 {
+            zone: "example.net".to_owned(),
+            key: "update".to_owned(),
+            secret: "68756e74657232".to_owned(),
+            primary: "ns1.example.net".to_owned(),
+        };
+        assert_eq!(
+            format!("{rfc2136:?}"),
+            "Rfc2136 { zone: \"example.net\", key: \"update\", primary: \"ns1.example.net\", .. }"
+        );
+    }
 
     /// A directory of this test's own.
     fn workspace(name: &str) -> tempfile::TempDir {

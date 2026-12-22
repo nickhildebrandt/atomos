@@ -38,13 +38,13 @@ pub mod introspection;
 
 use std::collections::BTreeMap;
 
-use atomos_cryptography::secret::{Bytes, SecretBox};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_peer::unit::Placement;
+use atomos_secret::{Bytes, SecretBox};
 
 use crate::objects::{NOTHING, Object};
 use crate::store::{

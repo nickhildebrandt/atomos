@@ -781,7 +781,7 @@ fn kept_as_published(keys: &Path, image: &Path, version: &str) {
 fn administrator_key() -> atomos_vault::administrator::PrivateKey {
     atomos_vault::administrator::PrivateKey::read(
         &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
-        &atomos_cryptography::secret::SecretBox::new(Box::from(PASSPHRASE)),
+        &atomos_secret::SecretBox::new(Box::from(PASSPHRASE)),
     )
     .expect("opened")
 }
@@ -2264,7 +2264,7 @@ pub(crate) const CO_SIGNER: &str = "co-signer";
 /// [`PASSPHRASE`] where `atomos approve` reads it ([`co_signer_key`]).
 fn co_signer(workspace: &Path) -> atomos_vault::administrator::PrivateKey {
     let file = co_signer_key(workspace);
-    let passphrase = atomos_cryptography::secret::SecretBox::new(Box::from(PASSPHRASE));
+    let passphrase = atomos_secret::SecretBox::new(Box::from(PASSPHRASE));
     if let Ok(written) = std::fs::read_to_string(&file) {
         return atomos_vault::administrator::PrivateKey::read(&written, &passphrase)
             .expect("opened");

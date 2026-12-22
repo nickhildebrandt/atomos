@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use atomos_engine::material::{Given, Material, Want};
-use zeroize::Zeroizing;
+use atomos_secret::SecretString;
 
 /// One SSH key wanted, as a user of the configuration asks for one.
 fn an_ssh_key() -> Vec<Want> {
@@ -110,7 +110,7 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
     let public = std::fs::read_to_string(path.with_extension("pub")).expect("and its public half");
 
     let mut given = Given::new();
-    given.insert("ssh-ada".to_owned(), Zeroizing::new(private.clone()));
+    given.insert("ssh-ada".to_owned(), SecretString::from(private.as_str()));
     let material = Material::produced(&an_ssh_key(), &given).expect("their key, used again");
     let (_, pair) = material.pairs().next().expect("one pair");
 

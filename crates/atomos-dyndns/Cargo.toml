@@ -17,6 +17,9 @@ atomos-error = { workspace = true }
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
+# The provider's secret, read as systemd hands it (the one credential
+# reader) and held wiped and never printed (decision 0156).
+atomos-secret = { workspace = true }
 # The kernel's addresses over route netlink (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }

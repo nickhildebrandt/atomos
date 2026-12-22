@@ -43,8 +43,8 @@ pub mod sealing;
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::{KEY, Key, SecretBox};
 use atomos_cryptography::{derive, random, seal};
+use atomos_secret::{KEY, Key, SecretBox};
 
 use format::Half;
 
@@ -548,8 +548,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_cryptography::password::Cost;
-    use atomos_cryptography::secret::{KEY, Key, SecretBox};
     use atomos_cryptography::{random, seal};
+    use atomos_secret::{KEY, Key, SecretBox};
 
     use crate::format::{self, Half};
     use crate::{Error, Vault};

@@ -8,7 +8,7 @@
 //! its bytes are forwarded as they came.
 
 use crate::body::{Error, Reader, Writer};
-use crate::startup::Version;
+use crate::startup::{CancelKey, Version};
 
 /// The transaction status a `ReadyForQuery` reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -100,8 +100,9 @@ pub enum Message<'a> {
     BackendKeyData {
         /// The process.
         process: u32,
-        /// The key: four bytes in protocol 3.0, up to 256 in 3.2.
-        key: &'a [u8],
+        /// The key: four bytes in protocol 3.0, up to 256 in 3.2 -- a
+        /// credential, never printed.
+        key: CancelKey,
     },
     /// `S`: a reported run-time setting's value.
     ParameterStatus {
@@ -194,10 +195,9 @@ pub fn read(tag: u8, body: &[u8]) -> Result<Message<'_>, Error> {
         b'R' => Message::Authentication(authentication(&mut reader)?),
         b'K' => {
             let process = reader.u32("process")?;
-            let key = reader.rest();
-            if !(4..=256).contains(&key.len()) {
+            let Some(key) = CancelKey::new(reader.rest()) else {
                 return Err(reader.value("key"));
-            }
+            };
             Message::BackendKeyData { process, key }
         }
         b'S' => Message::ParameterStatus {
@@ -469,11 +469,25 @@ mod tests {
     };
     use crate::body::{Error, Tag};
     use crate::frame::{LONGEST, next};
-    use crate::startup::Version;
+    use crate::startup::{CancelKey, Version};
 
     fn back(written: &[u8]) -> Message<'_> {
         let frame = next(written, LONGEST).unwrap().unwrap();
         read(frame.tag, frame.body).unwrap()
+    }
+
+    #[test]
+    fn a_backend_key_is_never_printed_with_its_message() {
+        // Requirement: a cancel key is a credential, never printed
+        // (decision 0156, CONTRIBUTING §5d rule 48). Technique: error
+        // guessing on the message's Debug; oracle: the key's bytes are in
+        // neither printing, its length is.
+        let written = write_backend_key_data(7, &[0xab; 16]);
+        let message = back(&written);
+        for printed in [format!("{message:?}"), format!("{message:#?}")] {
+            assert!(!printed.contains("171"), "{printed}");
+            assert!(printed.contains("CancelKey(16 bytes)"), "{printed}");
+        }
     }
 
     #[test]
@@ -486,7 +500,7 @@ mod tests {
             back(&write_backend_key_data(7, &[1; 32])),
             Message::BackendKeyData {
                 process: 7,
-                key: &[1; 32]
+                key: CancelKey::new(&[1; 32]).expect("a key")
             }
         );
         assert_eq!(

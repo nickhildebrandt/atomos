@@ -26,8 +26,8 @@
 //! early key sealed with that key against the two before it.
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::{random, seal};
+use atomos_secret::SecretBox;
 
 use crate::format::{self, Error};
 
@@ -64,9 +64,10 @@ impl EarlyKey {
         Ok(Self(key))
     }
 
-    /// The key itself, as ZFS is handed it.
+    /// The key itself, as ZFS is handed it: read, as every secret is, by
+    /// naming it (decision 0156).
     #[must_use]
-    pub fn bytes(&self) -> &[u8; EARLY_KEY] {
+    pub fn expose_secret(&self) -> &[u8; EARLY_KEY] {
         self.0.expose_secret()
     }
 
@@ -139,7 +140,7 @@ fn bound(header: &str) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::password::Cost;
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
 
     use super::{EARLY_KEY, EarlyKey};
     use crate::Error;
@@ -159,8 +160,8 @@ mod tests {
         assert_eq!(sealed.lines().count(), 1, "{sealed}");
         assert!(!sealed.contains('\t'));
         let opened = EarlyKey::open(&sealed, &phrase("correct horse")).expect("opened");
-        assert_eq!(opened.bytes(), key.bytes());
-        assert_eq!(opened.bytes().len(), EARLY_KEY);
+        assert_eq!(opened.expose_secret(), key.expose_secret());
+        assert_eq!(opened.expose_secret().len(), EARLY_KEY);
         // Printed, it says what it is and nothing of the key.
         assert_eq!(format!("{opened:?}"), "EarlyKey");
     }
@@ -173,7 +174,10 @@ mod tests {
             EarlyKey::open(&sealed, &phrase("battery staple")),
             Err(Error::Passphrase)
         ));
-        assert_ne!(EarlyKey::create().expect("a key").bytes(), key.bytes());
+        assert_ne!(
+            EarlyKey::create().expect("a key").expose_secret(),
+            key.expose_secret()
+        );
         // Sealed twice, the same key is two lines: a salt and a nonce of
         // their own each time.
         assert_ne!(

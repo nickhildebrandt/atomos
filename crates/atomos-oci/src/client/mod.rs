@@ -39,6 +39,7 @@
 
 use std::time::Duration;
 
+use atomos_secret::{Bytes, SecretString};
 use serde::Deserialize;
 
 use crate::challenge::Challenge;
@@ -209,9 +210,10 @@ pub enum Error {
     Request {
         /// What was being asked for, in words.
         doing: String,
-        /// What the HTTP client said.
+        /// What the HTTP client said, without the address, which a registry
+        /// names and atomos does not vouch for.
         #[source]
-        source: Box<ureq::Error>,
+        source: Box<atomos_https::Failure>,
     },
 
     /// The registry answered, and not with what was asked for.
@@ -251,7 +253,7 @@ pub struct Client {
     agent: ureq::Agent,
     registry: String,
     repository: String,
-    token: Option<String>,
+    token: Option<SecretString>,
     /// Where an earlier conversation got its tokens, to ask before the first
     /// request rather than after the registry refuses it.
     expected: Option<String>,
@@ -471,7 +473,7 @@ impl Client {
                 self.issuer = Some(address);
             }
         }
-        let response = self.send(method, url, accept, doing, limit, self.token.as_deref())?;
+        let response = self.send(method, url, accept, doing, limit, self.bearer())?;
         if response.status != 401 {
             return finish(response, doing);
         }
@@ -490,8 +492,13 @@ impl Client {
         let address = challenge.token_url();
         self.token = Some(self.token_at(&address, &challenge.realm)?);
         self.issuer = Some(address);
-        let retried = self.send(method, url, accept, doing, limit, self.token.as_deref())?;
+        let retried = self.send(method, url, accept, doing, limit, self.bearer())?;
         finish(retried, doing)
+    }
+
+    /// The token to ask with, if there is one.
+    fn bearer(&self) -> Option<&str> {
+        self.token.as_ref().map(SecretString::expose_secret)
     }
 
     /// Ask a token endpoint for a token, naming it as `realm` if it fails.
@@ -499,7 +506,7 @@ impl Client {
     /// Asked as nobody: the endpoint is whichever one the registry named, which
     /// need not be the one that issued the token held now -- and that token is
     /// the one the registry has just refused.
-    fn token_at(&self, address: &str, realm: &str) -> Result<String, Error> {
+    fn token_at(&self, address: &str, realm: &str) -> Result<SecretString, Error> {
         let doing = format!("asking {realm} for a token");
         let Answer { status, body, .. } = self.send(
             Method::Get,
@@ -517,19 +524,21 @@ impl Client {
             });
         }
 
-        let answer: TokenResponse = serde_json::from_slice(&body).map_err(|_| Error::Status {
-            doing: doing.clone(),
-            status,
-            detail: ", and its answer is not a token".to_owned(),
-        })?;
-        answer
-            .token
-            .or(answer.access_token)
-            .ok_or_else(|| Error::Status {
-                doing,
+        let body = Bytes::from(body);
+        let answer: TokenResponse =
+            serde_json::from_slice(body.expose_secret()).map_err(|_| Error::Status {
+                doing: doing.clone(),
                 status,
-                detail: ", and its answer carries no token".to_owned(),
-            })
+                detail: ", and its answer is not a token".to_owned(),
+            })?;
+        // Both are held to be wiped, the one not taken included.
+        let token = answer.token.map(SecretString::from);
+        let access_token = answer.access_token.map(SecretString::from);
+        token.or(access_token).ok_or_else(|| Error::Status {
+            doing,
+            status,
+            detail: ", and its answer carries no token".to_owned(),
+        })
     }
 
     /// One request, asked with `bearer` if there is one.
@@ -552,7 +561,8 @@ impl Client {
             .build()
             .header("Accept", accept);
         if let Some(token) = bearer {
-            request = request.header("Authorization", &format!("Bearer {token}"));
+            let authorization = SecretString::from(["Bearer ", token].concat());
+            request = request.header("Authorization", authorization.expose_secret());
         }
 
         let failed = |source| failure(doing, limit, source);
@@ -616,7 +626,7 @@ fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
         _ => {
             return Error::Request {
                 doing: doing.to_owned(),
-                source: Box::new(source),
+                source: Box::new(source.into()),
             };
         }
     };

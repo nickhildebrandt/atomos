@@ -61,13 +61,13 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::SecretBox;
 use atomos_journal::Priority;
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{VAULT, early, escrow, give, issue, keep, networkmanager, peer, say, watch};
+use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
@@ -187,7 +187,7 @@ fn main() -> ExitCode {
 /// once it is kept: what a unit that makes something the vault keeps runs.
 fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
     let secret = match std::fs::read(file) {
-        Ok(secret) => zeroize::Zeroizing::new(secret),
+        Ok(secret) => atomos_secret::Bytes::from(secret),
         Err(error) => {
             say!(
                 Priority::Error,
@@ -198,7 +198,7 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match keep::hand_over(socket, entry, &secret) {
+    match keep::hand_over(socket, entry, secret.expose_secret()) {
         Ok(Ok(())) => {
             let public = PathBuf::from(format!("{}.pub", file.display()));
             for taken in [file, public.as_path()] {
@@ -295,8 +295,8 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
     let vault = match way {
         Some("hypervisor") => {
             status("Opening the vault with the hypervisor's credential");
-            let directory = std::env::var_os("CREDENTIALS_DIRECTORY");
-            let passphrase = hypervisor::passphrase(directory.as_deref().map(Path::new))?;
+            let directory = atomos_secret::credential::directory();
+            let passphrase = hypervisor::passphrase(directory.as_deref())?;
             Vault::open(&written, &passphrase)?
         }
         Some("passphrase") => {
@@ -362,12 +362,12 @@ fn by_passphrase(
 /// systemd put it, the socket the units it gives to connect to, and
 /// [`early::PATIENCE`] from now.
 fn early_at_boot(way: &str, sealed: &Path, notify_socket: Option<&str>) -> ExitCode {
-    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY");
+    let credentials = atomos_secret::credential::directory();
     let until = std::time::Instant::now() + early::PATIENCE;
     early_unlocked(
         (way, sealed, Path::new(VAULT)),
         notify_socket,
-        credentials.as_deref().map(Path::new),
+        credentials.as_deref(),
         (Path::new(early::SOCKET), until),
     )
 }
@@ -629,9 +629,9 @@ mod tests {
     use std::process::ExitCode;
     use std::sync::Mutex;
 
-    use atomos_cryptography::secret::{SecretBox, SecretString};
     use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
+    use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, Vault};
 
@@ -835,7 +835,10 @@ mod tests {
             answers(&[]),
         )
         .expect("opened");
-        assert_eq!(giving.key.as_ref().map(EarlyKey::bytes), Some(key.bytes()));
+        assert_eq!(
+            giving.key.as_ref().map(EarlyKey::expose_secret),
+            Some(key.expose_secret())
+        );
         assert!(giving.passphrase.is_none());
         assert_eq!(giving.user, 0);
         // Given sealed as the pool keeps it, which the unit that loads it
@@ -980,7 +983,7 @@ mod tests {
             let key = giving.key.as_ref().expect("a key");
             let kept = giving.sealed.as_deref().expect("sealed");
             let reopened = EarlyKey::open(kept, &phrase("right")).expect("opens");
-            assert_eq!(reopened.bytes(), key.bytes(), "{way}");
+            assert_eq!(reopened.expose_secret(), key.expose_secret(), "{way}");
             assert_eq!(giving.passphrase.is_some(), handed, "{way}");
         }
         // A credential that does not open the vault seals nothing.
@@ -1014,7 +1017,7 @@ mod tests {
         let at = directory();
         let socket = at.path().join("give");
         let key = EarlyKey::create().expect("a key");
-        let expected = key.bytes().to_vec();
+        let expected = key.expose_secret().to_vec();
         let giving = early::Giving {
             key: Some(key),
             sealed: Some("$sealed$".to_owned()),

@@ -18,9 +18,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -181,15 +181,19 @@ pub struct Refused {
 fn keep(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) -> Result<String, Error> {
     let pid = crate::peer::of(stream.get_ref())?.process;
     let unit = (keeper.unit_of)(pid).ok_or(Error::Unitless { pid })?;
-    // Wiped when it goes: the secret passes through it.
-    let mut request = zeroize::Zeroizing::new(Vec::new());
-    (&mut *stream)
-        .take(u64::try_from(MOST + 128).unwrap_or(u64::MAX))
-        .read_to_end(&mut request)
-        .map_err(|why| Error::Nothing {
-            unit: unit.clone(),
-            why,
-        })?;
+    // Read into a buffer made once, which never grows and is wiped when it
+    // goes: the secret passes through it. What is past the longest request
+    // is not read, and is found too much below.
+    let longest = MOST + 128;
+    let request = atomos_secret::whole(
+        &mut (&mut *stream).take(u64::try_from(longest).unwrap_or(u64::MAX)),
+        longest,
+    )
+    .map_err(|why| Error::Nothing {
+        unit: unit.clone(),
+        why,
+    })?;
+    let request = request.expose_secret();
     let Some(at) = request.iter().position(|&byte| byte == b'\n') else {
         return Err(Error::Unnamed { unit });
     };

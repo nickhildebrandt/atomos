@@ -36,6 +36,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_secret::SecretString;
 use openssl::ec::{EcGroup, EcKey};
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
@@ -49,7 +50,6 @@ use openssl::x509::store::X509StoreBuilder;
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, unmade, unmet};
 use crate::policy;
-use crate::secret::SecretString;
 
 /// The key a machine's receiver answers with: what its project makes for it
 /// and keeps in its vault.
@@ -374,13 +374,13 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
 
+    use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
 
     use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
     use super::super::{Error, Uninterrupted, hello};
     use super::{Identity, Pin, Pinned, Receiver, now};
-    use crate::secret::{SecretBox, SecretString};
 
     /// The administrator `seed`'s key, as a seed, and its public half.
     fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {

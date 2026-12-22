@@ -30,7 +30,7 @@
 
 use std::time::SystemTime;
 
-use atomos_cryptography::secret::{SecretBox, SecretString};
+use atomos_secret::{SecretBox, SecretString};
 use openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
 use openssl::bn::{BigNum, MsbOption};
 use openssl::ec::{EcGroup, EcKey};

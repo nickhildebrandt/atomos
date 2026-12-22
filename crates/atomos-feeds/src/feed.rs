@@ -27,6 +27,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_secret::SecretString;
+
 /// A feed of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Feed {
@@ -441,26 +443,6 @@ impl FromStr for Feed {
     }
 }
 
-/// abuse.ch's key, checked: hexadecimal digits alone, as abuse.ch issues
-/// them, so that nothing else reaches the path of a request.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Key(String);
-
-impl Key {
-    /// The key, to go into a feed's address.
-    #[must_use]
-    pub fn as_text(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for Key {
-    /// Never the key itself: it is a secret.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Key(<key>)")
-    }
-}
-
 /// The year and month of `now`, in seconds since 1970, in UTC: by Howard
 /// Hinnant's algorithm, the inverse of [`atomos_https::days_since_1970`].
 #[must_use]
@@ -490,17 +472,20 @@ const LONGEST_KEY: usize = 128;
 #[error("abuse.ch's key is hexadecimal digits alone, 16 to 128 of them, and the one given is not")]
 pub struct NoKey;
 
-/// `text` as abuse.ch's key, the white space around it taken away.
+/// `text` as abuse.ch's key, the white space around it taken away, and
+/// checked: hexadecimal digits alone, as abuse.ch issues them, so that
+/// nothing else reaches the path of a request. A secret, wiped when it goes
+/// and never printed (decision 0156).
 ///
 /// # Errors
 ///
 /// [`NoKey`] where it is shorter than 16 digits, longer than 128, or holds
 /// anything but hexadecimal digits.
-pub fn key(text: &str) -> Result<Key, NoKey> {
+pub fn key(text: &str) -> Result<SecretString, NoKey> {
     let text = text.trim();
     if (16..=LONGEST_KEY).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
     {
-        Ok(Key(text.to_owned()))
+        Ok(SecretString::from(text))
     } else {
         Err(NoKey)
     }
@@ -658,10 +643,10 @@ mod tests {
     fn a_key_is_hexadecimal_and_never_said() {
         let given = key(" 0123456789abcdefABCDEF0123456789abcdef0123456789\n").expect("a key");
         assert_eq!(
-            given.as_text(),
+            given.expose_secret(),
             "0123456789abcdefABCDEF0123456789abcdef0123456789"
         );
-        assert_eq!(format!("{given:?}"), "Key(<key>)");
+        assert_eq!(format!("{given:?}"), "SecretBox<str>(withheld)");
         for text in [
             "",
             "0123456789abcde",
@@ -669,9 +654,12 @@ mod tests {
             "0123456789abcdef0123456789abcdeg",
             &"a".repeat(129),
         ] {
-            assert_eq!(key(text), Err(NoKey), "{text:?}");
+            assert_eq!(key(text).err(), Some(NoKey), "{text:?}");
         }
-        assert_eq!(key(&"a".repeat(128)).map(|key| key.0.len()), Ok(128));
+        assert_eq!(
+            key(&"a".repeat(128)).map(|key| key.expose_secret().len()),
+            Ok(128)
+        );
         assert!(!NoKey.to_string().contains("abcdef"));
     }
 

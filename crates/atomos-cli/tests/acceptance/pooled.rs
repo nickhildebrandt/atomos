@@ -9,8 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_qemu::machine;
+use atomos_secret::SecretBox;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::PrivateKey;

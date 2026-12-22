@@ -61,9 +61,8 @@ mod verification;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_cryptography::secret::{self, SecretBox};
 use atomos_journal::file::State;
-use zeroize::Zeroizing;
+use atomos_secret::SecretBox;
 
 use crate::administrator::{self, PrivateKey, PublicKey};
 use crate::format::Error;
@@ -326,8 +325,8 @@ pub fn recipients_written(keys: &[PublicKey]) -> String {
 /// The verification key's seed, as `journalctl --verify-key` reads it: the
 /// hexadecimal digits before the `/`, the hyphens left out
 /// (`journal_file_parse_verification_key`).
-fn seed_of(written: &str) -> secret::Bytes {
-    let digits = Zeroizing::new(
+fn seed_of(written: &str) -> atomos_secret::Bytes {
+    let digits = atomos_secret::SecretString::from(
         written
             .split('/')
             .next()
@@ -335,9 +334,7 @@ fn seed_of(written: &str) -> secret::Bytes {
             .replace('-', ""),
     );
     // `read` held every group to lower-case hexadecimal digits.
-    let seed: Zeroizing<Vec<u8>> =
-        Zeroizing::new(hex::decode(digits.as_bytes()).unwrap_or_default());
-    secret::bytes(&seed)
+    atomos_secret::Bytes::from(hex::decode(digits.expose_secret().as_bytes()).unwrap_or_default())
 }
 
 /// What a machine's journal is verified with: the epochs of its
@@ -953,7 +950,7 @@ mod tests {
         other
             .put(
                 ENTRY,
-                &atomos_cryptography::secret::SecretBox::new(Box::new(b"not a key".to_vec())),
+                &atomos_secret::SecretBox::new(Box::new(b"not a key".to_vec())),
             )
             .expect("put");
         let written = other.written().expect("written");
@@ -966,7 +963,7 @@ mod tests {
         other
             .put(
                 ENTRY,
-                &atomos_cryptography::secret::SecretBox::new(Box::new(vec![0xff, 0xfe])),
+                &atomos_secret::SecretBox::new(Box::new(vec![0xff, 0xfe])),
             )
             .expect("put");
         let written = other.written().expect("written");

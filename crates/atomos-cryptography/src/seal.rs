@@ -7,10 +7,10 @@
 //! Moved here from the vault (decision 0074), byte for byte: what is sealed
 //! now is what was sealed.
 
+use atomos_secret::{KEY, Key, SecretBox};
 use openssl::cipher::Cipher;
 use openssl::cipher_ctx::CipherCtx;
 
-use crate::secret::{KEY, Key, SecretBox};
 use crate::{policy, random};
 
 /// Why a sealing did not open: deliberately nothing more (see [`unseal`]).
@@ -129,8 +129,9 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
 
 #[cfg(test)]
 mod tests {
+    use atomos_secret::{KEY, Key, SecretBox};
+
     use super::{seal, unseal};
-    use crate::secret::{KEY, Key, SecretBox};
 
     fn key(byte: u8) -> Key {
         SecretBox::new(Box::new([byte; KEY]))

@@ -8,11 +8,11 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_provider_simulator::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
+use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 
 const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];

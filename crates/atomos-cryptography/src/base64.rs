@@ -5,8 +5,6 @@
 //! because a key, a MAC and a certificate travel in it, and this crate is
 //! the one that links OpenSSL (decision 0074).
 
-use crate::secret;
-
 /// Not base64 OpenSSL reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("not base64")]
@@ -29,15 +27,14 @@ pub fn decode(text: &str) -> Result<Vec<u8>, Malformed> {
     openssl::base64::decode_block(text).map_err(|_| Malformed)
 }
 
-/// [`decode`], for a secret: the bytes in [`secret::Bytes`], and the copy
+/// [`decode`], for a secret: the bytes in [`atomos_secret::Bytes`], and the copy
 /// they were decoded into wiped.
 ///
 /// # Errors
 ///
 /// [`Malformed`], where OpenSSL reads no base64 in it.
-pub fn decode_secret(text: &str) -> Result<secret::Bytes, Malformed> {
-    let decoded = zeroize::Zeroizing::new(decode(text)?);
-    Ok(secret::bytes(&decoded))
+pub fn decode_secret(text: &str) -> Result<atomos_secret::Bytes, Malformed> {
+    Ok(atomos_secret::Bytes::from(decode(text)?))
 }
 
 #[cfg(test)]

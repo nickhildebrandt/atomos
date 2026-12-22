@@ -111,14 +111,22 @@ pub enum Error {
         media_type: String,
     },
 
-    /// The document does not parse as what it said it was.
-    #[error("the registry answered with {media_type:?} that does not parse as one")]
+    /// The document does not parse as what it said it was. Where it fails
+    /// is said and the parser's own words are not, for those quote what
+    /// they read.
+    #[error(
+        "the registry answered with {media_type:?} that does not parse as one: {why} at line \
+         {line}, column {column}"
+    )]
     Malformed {
         /// What it said it was.
         media_type: String,
-        /// What the parser said.
-        #[source]
-        source: serde_json::Error,
+        /// The kind of fault, in words.
+        why: &'static str,
+        /// The line it is on, from 1.
+        line: usize,
+        /// The column it is in, from 1.
+        column: usize,
     },
 
     /// The index has nothing for the machine we build for.
@@ -143,10 +151,7 @@ pub enum Error {
 /// [`Error`], naming the media type in every case, because that is the thing
 /// a reader needs in order to tell what happened.
 pub fn read(media_type: &str, body: &[u8]) -> Result<Document, Error> {
-    let malformed = |source| Error::Malformed {
-        media_type: media_type.to_owned(),
-        source,
-    };
+    let malformed = |source| malformed(media_type, &source);
 
     if INDEX_TYPES.contains(&media_type) {
         return serde_json::from_slice(body)
@@ -178,10 +183,8 @@ pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
         #[serde(default)]
         manifests: Option<Vec<serde::de::IgnoredAny>>,
     }
-    let said: Said = serde_json::from_slice(body).map_err(|source| Error::Malformed {
-        media_type: "a kept document".to_owned(),
-        source,
-    })?;
+    let said: Said =
+        serde_json::from_slice(body).map_err(|source| malformed("a kept document", &source))?;
     let media_type = said.media_type.unwrap_or_else(|| {
         if said.manifests.is_some() {
             INDEX_TYPES[0].to_owned()
@@ -190,6 +193,24 @@ pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
         }
     });
     read(&media_type, body)
+}
+
+/// A document that does not parse, said by where and by what kind of fault:
+/// the parser's own words quote what it read, and what a registry answers is
+/// no text for a message.
+fn malformed(media_type: &str, source: &serde_json::Error) -> Error {
+    use serde_json::error::Category;
+    Error::Malformed {
+        media_type: media_type.to_owned(),
+        why: match source.classify() {
+            Category::Data => "a value is not what the document holds there",
+            Category::Eof => "it ends before it is whole",
+            // Reading from memory fails at no input and output.
+            Category::Syntax | Category::Io => "it is no JSON",
+        },
+        line: source.line(),
+        column: source.column(),
+    }
 }
 
 impl Index {

@@ -32,7 +32,7 @@ impl Conversation for Recorded {
                     message
                         .style
                         .is_prompt()
-                        .then(|| Answer::new(answer.as_bytes().to_vec()))
+                        .then(|| Answer::from(answer.as_bytes().to_vec()))
                 })
                 .collect(),
         )

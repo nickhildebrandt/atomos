@@ -65,7 +65,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::fsprg::{self, MasterKey, State};
-use atomos_cryptography::{mac, policy, secret};
+use atomos_cryptography::{mac, policy};
 use atomos_journal::file::{
     self, Broken, COMPRESSED, COMPRESSIONS, Kind, OBJECT_HEADER, Object, aligned, at, broken,
     compatible, data, entry, entry_array, padded, tag,
@@ -81,7 +81,7 @@ use super::{Entries, Mark, Proof};
 /// which file was verified before it.
 pub(super) struct Epochs {
     /// The seed.
-    seed: secret::Bytes,
+    seed: atomos_secret::Bytes,
     /// The master key the seed gives.
     master: MasterKey,
     /// When the first epoch began, in microseconds since 1970
@@ -123,7 +123,11 @@ impl Epochs {
     /// # Errors
     ///
     /// [`Underived`], where OpenSSL refused.
-    pub(super) fn new(seed: secret::Bytes, start: u64, interval: u64) -> Result<Self, Underived> {
+    pub(super) fn new(
+        seed: atomos_secret::Bytes,
+        start: u64,
+        interval: u64,
+    ) -> Result<Self, Underived> {
         let master = MasterKey::generated(&seed, fsprg::SECURITY)?;
         Ok(Self {
             seed,
@@ -172,7 +176,7 @@ impl Epochs {
                 }
                 _ => self.master.seek(epoch, &self.seed)?,
             };
-            let key = state.key(secret::KEY, 0);
+            let key = state.key(atomos_secret::KEY, 0);
             *last = Some(state);
             mac::Key::of(&key?, &policy::JOURNAL_SEAL).map_err(|refused| refused.why.into())
         })();

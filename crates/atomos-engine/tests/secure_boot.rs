@@ -215,7 +215,11 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
     // X.509 in PEM, which the build reads back as its signer.
     let (key, certificate) =
         atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
-    assert!(key.starts_with("-----BEGIN PRIVATE KEY-----\n"), "PKCS #8");
+    assert!(
+        key.expose_secret()
+            .starts_with("-----BEGIN PRIVATE KEY-----\n"),
+        "PKCS #8"
+    );
     let read = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("X.509 in PEM");
     let subject = read
         .subject_name()
@@ -232,7 +236,7 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
         2048
     );
     assert_eq!(read.not_after().to_string(), "Dec 31 23:59:59 9999 GMT");
-    let signer = Signer::new(&key, &certificate).expect("the build's signer");
+    let signer = Signer::new(key.expose_secret(), &certificate).expect("the build's signer");
     assert_eq!(signer.certificate(), read.to_der().expect("DER"));
     assert!(signer.sign(pe32_plus()).is_ok());
     let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");

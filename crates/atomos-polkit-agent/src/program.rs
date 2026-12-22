@@ -28,6 +28,7 @@ use atomos_syscall_process::process::Signal;
 use gio::prelude::*;
 
 use crate::agent::{self, Agent, Settings};
+use crate::fault;
 use crate::messages::DOMAIN;
 use crate::session::{Places, Session};
 
@@ -163,7 +164,7 @@ pub fn serve(
 enum Unserved {
     /// The system bus could not be connected to.
     #[error("the system bus cannot be reached")]
-    Unreached(#[source] glib::Error),
+    Unreached(#[source] std::io::Error),
     /// polkitd, or the polkitd that took its place, did not take the
     /// agent's registration.
     #[error("the agent could not register")]
@@ -178,7 +179,9 @@ async fn served(
     bus: impl Future<Output = Result<gio::DBusConnection, glib::Error>>,
     until: impl Future<Output = ()>,
 ) -> Result<(), Unserved> {
-    let connection = bus.await.map_err(Unserved::Unreached)?;
+    let connection = bus
+        .await
+        .map_err(|error| Unserved::Unreached(fault::from_glib(&error)))?;
     let journal = settings.journal.clone();
     let agent = Agent::new(connection, session, settings);
     agent.register().await.map_err(Unserved::Unregistered)?;

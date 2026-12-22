@@ -27,7 +27,6 @@
 
 use std::convert::Infallible;
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -36,6 +35,7 @@ use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, tsig, update};
 use atomos_journal::Priority;
+use atomos_secret::{SecretString, credential};
 
 /// How often the interface is asked again with nothing announced: what a
 /// missed announcement can cost at most.
@@ -72,13 +72,8 @@ enum Error {
     )]
     Uncredentialed,
     /// The credential could not be read.
-    #[error("reading the credential {}: {why}", path.display())]
-    Credential {
-        /// Where it was.
-        path: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
+    #[error("reading the secret the keyring gave the unit")]
+    Credential(#[source] credential::Error),
     /// The kernel's announcements could not be listened for.
     #[error("listening for the kernel's addresses: {why}")]
     Unwatched {
@@ -189,7 +184,7 @@ fn main() -> ExitCode {
 fn run() -> Result<Infallible, Error> {
     let written = std::fs::read_to_string(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
-    let mut keeper = Keeper::new(&settings, &secret()?)?;
+    let mut keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
     say!(Priority::Info, "{}", settings.said());
     let watch = match &settings.source {
         Source::Interface(_) => {
@@ -393,14 +388,13 @@ fn said(kept: Option<Ipv4Addr>) -> String {
     kept.map_or_else(|| "as it was".to_owned(), |address| address.to_string())
 }
 
-/// The secret, as the keyring gave it the unit.
-fn secret() -> Result<String, Error> {
-    let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(Error::Uncredentialed)?;
-    let path = std::path::Path::new(&directory).join(atomos_dyndns::CREDENTIAL);
-    match std::fs::read_to_string(&path) {
-        Ok(secret) => Ok(secret.trim_end_matches('\n').to_owned()),
-        Err(why) => Err(Error::Credential { path, why }),
-    }
+/// The secret, as the keyring gave it the unit, read by the one reader of a
+/// credential: the account's password, or the key.
+fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
+    credential::text(directory, atomos_dyndns::CREDENTIAL).map_err(|error| match error {
+        credential::Error::Ungiven => Error::Uncredentialed,
+        other => Error::Credential(other),
+    })
 }
 
 /// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
@@ -418,7 +412,7 @@ fn agent() -> ureq::Agent {
 enum Keeper {
     Dyndns2 {
         server: String,
-        account: (String, String),
+        account: (String, SecretString),
     },
     Rfc2136 {
         server: update::Server,
@@ -428,11 +422,11 @@ enum Keeper {
 }
 
 impl Keeper {
-    fn new(settings: &Settings, secret: &str) -> Result<Self, Error> {
+    fn new(settings: &Settings, secret: &SecretString) -> Result<Self, Error> {
         Ok(match &settings.keeping {
             Keeping::Dyndns2 { server, username } => Self::Dyndns2 {
                 server: server.clone(),
-                account: (username.clone(), secret.to_owned()),
+                account: (username.clone(), secret.clone()),
             },
             Keeping::Rfc2136 { server, key_name } => Self::Rfc2136 {
                 server: server.parse().map_err(|_| Error::Serverless {
@@ -440,7 +434,8 @@ impl Keeper {
                 })?,
                 key: tsig::Key::new(
                     key_name,
-                    &base64::decode_secret(secret.trim()).map_err(|_| Error::NotBase64)?,
+                    &base64::decode_secret(secret.expose_secret().trim())
+                        .map_err(|_| Error::NotBase64)?,
                 )?,
                 zone: None,
             },
@@ -455,10 +450,17 @@ impl Keeper {
         agent: &ureq::Agent,
     ) -> Result<Outcome, Error> {
         match self {
-            Self::Dyndns2 { server, account } => {
-                dyndns2::send(agent, server, (&account.0, &account.1), domain, address)
-                    .map_err(Error::from)
-            }
+            Self::Dyndns2 {
+                server,
+                account: (user, password),
+            } => dyndns2::send(
+                agent,
+                server,
+                (user, password.expose_secret()),
+                domain,
+                address,
+            )
+            .map_err(Error::from),
             Self::Rfc2136 { server, key, zone } => {
                 let zone = if let Some(zone) = zone {
                     zone.clone()
@@ -504,7 +506,7 @@ mod tests {
     use atomos_dyndns::settings::Source;
     use atomos_journal::Priority;
 
-    use super::{Error, Journal, Kept, RETRY, Record, SPACING};
+    use super::{Error, Journal, Kept, RETRY, Record, SPACING, secret};
 
     /// The lines said, each with its priority's digits in front.
     #[derive(Default)]
@@ -514,6 +516,34 @@ mod tests {
         fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>) {
             self.0.push(format!("{priority}{text}"));
         }
+    }
+
+    /// The secret is read as systemd hands it, one line's end taken off;
+    /// no directory is said as the unit's fault, and one without the
+    /// credential as the credential's (equivalence classes of
+    /// `credential::text`; the oracle is the bytes written and the
+    /// messages).
+    #[test]
+    fn the_secret_is_the_credential_the_keyring_gave_the_unit() {
+        let directory = tempfile::tempdir().expect("a directory");
+        assert!(matches!(secret(None), Err(Error::Uncredentialed)));
+        let absent = secret(Some(directory.path())).expect_err("absent");
+        assert!(matches!(absent, Error::Credential(_)));
+        assert_eq!(
+            atomos_error::said(&absent),
+            format!(
+                "reading the secret the keyring gave the unit: the credential `{}` was not \
+                 handed over",
+                atomos_dyndns::CREDENTIAL
+            )
+        );
+        std::fs::write(
+            directory.path().join(atomos_dyndns::CREDENTIAL),
+            "hunter2\n",
+        )
+        .expect("written");
+        let read = secret(Some(directory.path())).expect("read");
+        assert_eq!(read.expose_secret(), "hunter2");
     }
 
     impl Heard {

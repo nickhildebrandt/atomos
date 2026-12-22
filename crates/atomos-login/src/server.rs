@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_peer::Roots;
-use zeroize::Zeroizing;
+use atomos_secret::{Bytes, SecretBox, SecretString};
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
@@ -217,7 +217,7 @@ struct Frames<'stream> {
     /// The connection.
     stream: Uninterrupted<&'stream UnixStream>,
     /// What came and is not yet a frame.
-    pending: Zeroizing<Vec<u8>>,
+    pending: SecretBox<Vec<u8>>,
 }
 
 impl<'stream> Frames<'stream> {
@@ -225,7 +225,7 @@ impl<'stream> Frames<'stream> {
     fn of(stream: Uninterrupted<&'stream UnixStream>) -> Self {
         Self {
             stream,
-            pending: Zeroizing::new(Vec::with_capacity(protocol::LONGEST + CHUNK)),
+            pending: SecretBox::new(Box::new(Vec::with_capacity(protocol::LONGEST + CHUNK))),
         }
     }
 
@@ -233,27 +233,28 @@ impl<'stream> Frames<'stream> {
     /// at the end of the stream, after the connection's silence outlasted
     /// its timeout, or where no NUL comes within [`protocol::LONGEST`]
     /// bytes.
-    fn next(&mut self) -> Option<Zeroizing<Vec<u8>>> {
+    fn next(&mut self) -> Option<Bytes> {
+        let pending = self.pending.expose_secret_mut();
         loop {
-            if let Some(end) = self.pending.iter().position(|&byte| byte == 0) {
+            if let Some(end) = pending.iter().position(|&byte| byte == 0) {
                 // A NUL that came in the same read as the bytes past the
                 // longest still ends a frame too long.
                 if end >= protocol::LONGEST {
                     return None;
                 }
-                let frame = Zeroizing::new(self.pending[..end].to_vec());
-                self.pending.drain(..=end);
+                let frame = atomos_secret::bytes(&pending[..end]);
+                pending.drain(..=end);
                 return Some(frame);
             }
-            if self.pending.len() >= protocol::LONGEST {
+            if pending.len() >= protocol::LONGEST {
                 return None;
             }
-            let filled = self.pending.len();
-            self.pending.resize(filled + CHUNK, 0);
+            let filled = pending.len();
+            pending.resize(filled + CHUNK, 0);
             // An end, a silence past the timeout and an error all end the
             // connection.
-            let count = self.stream.read(&mut self.pending[filled..]).unwrap_or(0);
-            self.pending.truncate(filled + count);
+            let count = self.stream.read(&mut pending[filled..]).unwrap_or(0);
+            pending.truncate(filled + count);
             if count == 0 {
                 return None;
             }
@@ -304,7 +305,7 @@ impl Connection<'_> {
         let mut frames = Frames::of(Uninterrupted::new(stream, silence));
         let mut writer = Uninterrupted::new(stream, silence);
         while let Some(frame) = frames.next() {
-            let reply = match protocol::read(&frame) {
+            let reply = match protocol::read(frame.expose_secret()) {
                 Err(Unreadable::Malformed) => break,
                 Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.reply())),
                 Ok(Call { method, oneway }) => {
@@ -419,7 +420,7 @@ impl Connection<'_> {
     /// `Answer`: a place of the lockout's taken, the answer handed to the
     /// transaction, and its next step. Refused for a lockout, the
     /// transaction is given up.
-    fn answered(&mut self, answer: Zeroizing<String>) -> Reply {
+    fn answered(&mut self, answer: SecretString) -> Reply {
         let State::Asking {
             authentication,
             account,
@@ -616,7 +617,10 @@ mod tests {
         let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
             &daemon, within,
         ));
-        frames.pending.extend_from_slice(&vec![b' '; short]);
+        frames
+            .pending
+            .expose_secret_mut()
+            .extend_from_slice(&vec![b' '; short]);
         assert!(frames.next().is_none());
         // One byte shorter, the same call is a frame.
         let (mut client, daemon) = UnixStream::pair().expect("a pair");
@@ -625,9 +629,12 @@ mod tests {
         let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
             &daemon, within,
         ));
-        frames.pending.extend_from_slice(&vec![b' '; short]);
+        frames
+            .pending
+            .expose_secret_mut()
+            .extend_from_slice(&vec![b' '; short]);
         let frame = frames.next().expect("a frame");
-        assert_eq!(frame.len(), crate::protocol::LONGEST - 1);
+        assert_eq!(frame.expose_secret().len(), crate::protocol::LONGEST - 1);
     }
 
     #[test]

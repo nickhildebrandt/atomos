@@ -10,11 +10,11 @@ use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
 use atomos_cryptography::chap as md5;
-use atomos_cryptography::secret::SecretBox;
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
 use atomos_pppoe::ppp::control::{self, code};
 use atomos_pppoe::ppp::{self, Method, chap, options, pap, protocol};
 use atomos_pppoe::{ethernet, session};
+use atomos_secret::SecretBox;
 
 use crate::{BEYOND, MACHINE, PROVIDER, Proof, Seen};
 
@@ -449,7 +449,7 @@ impl Provider {
         });
         if self.proof == Proof::Pap
             && account == self.account.as_slice()
-            && password == self.password.expose_secret()
+            && atomos_cryptography::secret::equal(password, self.password.expose_secret())
         {
             self.saw("PAP accepted".to_owned());
             return self.accepted(source, protocol::PAP, id);
@@ -606,7 +606,6 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_cryptography::chap as md5;
-    use atomos_cryptography::secret::{self, SecretBox};
     use atomos_pppoe::discovery::{Code, Tag, tag};
     use atomos_pppoe::ppp::control::code::{
         CONFIGURE_ACK, CONFIGURE_NAK, CONFIGURE_REJECT, CONFIGURE_REQUEST, ECHO_REPLY,
@@ -615,6 +614,7 @@ mod tests {
     use atomos_pppoe::ppp::protocol::{CHAP, IPCP, IPV4 as IP, LCP, PAP};
     use atomos_pppoe::ppp::{chap, control, options as codec_options};
     use atomos_pppoe::{discovery, ethernet, header, ppp};
+    use atomos_secret::SecretBox;
 
     use super::{MAGIC, NAME, OURS, Out, Provider, SESSION, ip_option};
     use crate::{BEYOND, MACHINE, PROVIDER, Proof, Seen};
@@ -928,7 +928,7 @@ mod tests {
         // The response: MD5 of the identifier, the password and the value,
         // and the account's name after it.
         let response = |password: &[u8], name: &[u8]| {
-            let digest = md5::response(id, &secret::bytes(password), value).expect("MD5");
+            let digest = md5::response(id, &atomos_secret::bytes(password), value).expect("MD5");
             let mut data = vec![16];
             data.extend(digest);
             data.extend(name);

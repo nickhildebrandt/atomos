@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them"
 
 [dependencies]
+# A PAM conversation's answers -- a password among them -- wiped when they
+# go, on this side of the library as on PAM's (DQ-12), and never printed
+# (decision 0156).
+atomos-secret = { workspace = true }
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
 # moved beneath this crate so that the CI's driver builds without it
@@ -23,9 +27,6 @@ libc = { workspace = true }
 # Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
 # built, and nothing in the program.
 thiserror = { workspace = true }
-# A PAM conversation's answers -- a password among them -- wiped when they
-# go, on this side of the library as on PAM's (DQ-12).
-zeroize = { workspace = true }
 
 [dev-dependencies]
 # The kernel's own constants and structures, generated from its UAPI

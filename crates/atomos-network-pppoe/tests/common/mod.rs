@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_cryptography::secret;
 use atomos_network_pppoe::{
     Action, Client, Event, Fact, Failure, LeftBehind, Pap, Randomness, Settings, Timer, Watch,
 };
@@ -77,7 +76,7 @@ pub(crate) fn settings() -> Settings {
         left_behind: None,
         larger_payload: false,
         account: ACCOUNT.to_vec(),
-        password: secret::bytes(PASSWORD),
+        password: atomos_secret::bytes(PASSWORD),
         pap: Pap::Refused,
         watch: Watch {
             interval: interval(),

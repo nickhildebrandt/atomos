@@ -42,9 +42,9 @@ use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::random;
-use atomos_cryptography::secret::{Bytes, SecretBox};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
+use atomos_secret::{Bytes, SecretBox};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::time::Timespec;

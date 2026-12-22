@@ -48,12 +48,12 @@ key, before any passphrase is tried
 | `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, and `TLS_SERVER` (added 2026-12-14 by the scan's block: the standard's server rows, still `Planned`, read by the test server alone) | new |
 | `digest` | SHA-256, at once and streamed (`io::Write`), for formats and identifiers | `openssl::sha` in cli, config, engine, image, modules, oci, pools, settings, vault |
 | `random` | `private` (OpenSSL's private generator) for what stays secret, `public` for salts, nonces and identifiers | vault, engine, dyndns, pppoe; `/dev/urandom` in cli and testd |
-| `secret` | the 256-bit `Key` and `Bytes` of any length in a wiping box, and `equal`, the one constant-time comparison | vault, dyndns |
+| `secret` | the 256-bit `Key` and `Bytes` of any length in a wiping box, and `equal`, the one constant-time comparison *(amended 2026-12-22: the box and its aliases moved to the leaf crate `atomos-secret`, [0156](0156-simplification-audit-first-measured-cuts.md); `equal` stays, OpenSSL's `CRYPTO_memcmp`)* | vault, dyndns |
 | `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7) until 2026-12-20, removed by [0082](0082-no-compatibility-before-1-0.md) | `atomos-vault/src/seal.rs` |
 | `password` | Argon2id with `Cost`'s floor, default and ceiling, a `Salt` that is one, and its PHC name and version | vault |
 | `derive` | HKDF-SHA-256, extract and expand, no salt, a label per use (`subkey`) | vault, engine |
-| `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `secret::Bytes`, verified in constant time | dyndns, testd |
-| `base64` | OpenSSL's encoder (Q-205), and `decode_secret` into `secret::Bytes`: an encoding, here because this crate links OpenSSL | dyndns, engine, image, vault |
+| `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `atomos_secret::Bytes`, verified in constant time | dyndns, testd |
+| `base64` | OpenSSL's encoder (Q-205), and `decode_secret` into `atomos_secret::Bytes`: an encoding, here because this crate links OpenSSL | dyndns, engine, image, vault |
 | `tls` | the client's groups (`GROUPS`), TLS 1.2 suites and floor, the one `Client` and its `Stream`; the machine's trust store (`trust`); the hello reader (`hello`); and (2026-12-14) `Server`, a TLS server of `TLS_SERVER` under a certificate of its own, which a test stands up for atomos's clients to ask -- the testkit's HTTPS publisher takes it, so that no test fixture chooses TLS itself | `atomos-https`; `Server` new |
 | `Refused` | what OpenSSL said, as words: the one form an error of the library's leaves the crate in | new |
 

@@ -55,7 +55,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 
 /// A proxy: where it is, who it takes a request from, and what is not
 /// asked through it.

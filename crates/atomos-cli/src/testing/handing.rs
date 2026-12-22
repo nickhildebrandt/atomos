@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cli::arguments::Borrowed;
 use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
 use atomos_config::schema::vault::Unlock;
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 
 use super::{Asked, Beside, Besides, Carried, Shadow, plan, qemu};
 
@@ -303,8 +303,8 @@ pub(super) fn devices(
         })?;
         let _ = writeln!(
             lines,
-            "{network}\t{peer}\t{}\t{}\t{}\t{}\t{}",
-            joining.address, joining.private, joining.server, joining.port, joining.allowed
+            "{network}\t{peer}\t{}",
+            joining.handed().expose_secret()
         );
         joined.insert(network.to_owned());
     }
@@ -385,7 +385,7 @@ fn lent(
                 said()
             )
         })?;
-    let made = atomos_engine::material::WireGuardPair::kept(name, &joining.private)
+    let made = atomos_engine::material::WireGuardPair::kept(name, joining.private.expose_secret())
         .with_context(|| format!("{}: its private key", said()))?;
     if made.public() != declared.0 {
         bail!(
@@ -403,10 +403,7 @@ fn lent(
         );
     }
     Ok((
-        format!(
-            "{network}\t{name}\t{}\t{}\t{}\t{}\t{}\n",
-            joining.address, joining.private, joining.server, joining.port, joining.allowed
-        ),
+        format!("{network}\t{name}\t{}\n", joining.handed().expose_secret()),
         network.clone(),
     ))
 }
@@ -645,8 +642,8 @@ mod tests {
         // path its key is in, as the test's copy of the vault holds it; and
         // a keyed feed with no copy of the vault to read it from refused.
         use atomos_config::expectations::wire::Fed;
-        use atomos_cryptography::secret::SecretBox;
         use atomos_feeds::feed::Feed;
+        use atomos_secret::SecretBox;
         let mut carried = super::super::tests::wired("", "", Vec::new());
         assert_eq!(fed(&carried, None, "gw").expect("none"), None);
         carried.feeds = vec![
@@ -713,7 +710,7 @@ mod tests {
 
     /// A key that is not text is said as such.
     fn vault_with_bytes(carried: &super::Carried, mut shadow: super::Shadow) {
-        use atomos_cryptography::secret::SecretBox;
+        use atomos_secret::SecretBox;
         shadow
             .vault
             .put("abuse-ch", &SecretBox::new(Box::new(vec![0xff, 0xfe])))
@@ -733,7 +730,7 @@ mod tests {
         // from the test's copy of the machine's; nothing where nothing pulls
         // the machine, or where the prober does not stand for its hub.
         use atomos_config::expectations::wire::Pulling;
-        use atomos_cryptography::secret::SecretBox;
+        use atomos_secret::SecretBox;
         let vault_of = |entries: &[&str]| {
             let mut vault = atomos_vault::Vault::create(
                 &SecretBox::from(String::from("a test's own")),

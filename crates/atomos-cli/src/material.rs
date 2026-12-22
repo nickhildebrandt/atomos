@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use atomos_engine::material::{Given, Material, Want};
-use zeroize::Zeroizing;
+use atomos_secret::SecretString;
 
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
@@ -89,10 +89,7 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
             );
         }
         trusted(&path, &metadata, owner, 0o077, "read")?;
-        let mut contents = Zeroizing::new(String::new());
-        std::io::Read::read_to_string(&mut file, &mut contents)
-            .with_context(|| format!("reading the key at {}", path.display()))?;
-        found.insert(want.name.clone(), contents);
+        found.insert(want.name.clone(), read_whole(&mut file, &metadata, &path)?);
     }
     Ok(found)
 }
@@ -111,7 +108,7 @@ pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 /// # Errors
 ///
 /// If either is not there, or the key cannot be trusted or read.
-pub(crate) fn secure_boot(directory: &Path) -> Result<(Zeroizing<String>, String)> {
+pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String)> {
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
@@ -174,7 +171,7 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool> 
     let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
         .context("making the Secure Boot db key")?;
     for (file, contents, mode) in [
-        (SECURE_BOOT_KEY, private.as_str(), 0o600),
+        (SECURE_BOOT_KEY, private.expose_secret(), 0o600),
         (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
     ] {
         keep_file(directory, file, contents, mode)?;
@@ -211,7 +208,7 @@ pub(crate) fn pcr_policy_key(directory: &Path) -> Result<atomos_engine::pcr_poli
             directory.display()
         );
     };
-    atomos_engine::pcr_policy::PolicyKey::new(&contents)
+    atomos_engine::pcr_policy::PolicyKey::new(contents.expose_secret())
         .with_context(|| format!("{} is no PCR policy key", path.display()))
 }
 
@@ -230,7 +227,12 @@ pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool> {
     }
     let made =
         atomos_engine::pcr_policy::PolicyKey::generate().context("making the PCR policy key")?;
-    keep_file(directory, PCR_POLICY_KEY, &made.private_pem()?, 0o600)
+    keep_file(
+        directory,
+        PCR_POLICY_KEY,
+        made.private_pem()?.expose_secret(),
+        0o600,
+    )
 }
 
 /// A new PCR policy key in `directory`, for a build that asks for one
@@ -258,7 +260,7 @@ pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<()> {
 /// # Errors
 ///
 /// If it is there and cannot be trusted or read.
-fn private(path: &Path) -> Result<Option<Zeroizing<String>>> {
+fn private(path: &Path) -> Result<Option<SecretString>> {
     let Some(mut file) = unlinked(path)? else {
         return Ok(None);
     };
@@ -272,10 +274,27 @@ fn private(path: &Path) -> Result<Option<Zeroizing<String>>> {
         0o077,
         "read",
     )?;
-    let mut contents = Zeroizing::new(String::new());
-    std::io::Read::read_to_string(&mut file, &mut contents)
-        .with_context(|| format!("reading the key at {}", path.display()))?;
-    Ok(Some(contents))
+    Ok(Some(read_whole(&mut file, &metadata, path)?))
+}
+
+/// The private key `file` at `path`, as long as `metadata` says, read into
+/// a buffer that never grows and kept as a secret text: a file longer than
+/// it said is refused, never read into a buffer that moves.
+///
+/// # Errors
+///
+/// If it cannot be read whole, or is not text.
+fn read_whole(
+    file: &mut std::fs::File,
+    metadata: &std::fs::Metadata,
+    path: &Path,
+) -> Result<SecretString> {
+    let reading = || format!("reading the key at {}", path.display());
+    let length = usize::try_from(metadata.len()).unwrap_or(usize::MAX);
+    let read = atomos_secret::whole(file, length).with_context(reading)?;
+    let text = std::str::from_utf8(read.expose_secret())
+        .map_err(|_| anyhow::anyhow!("{}: a private key is text, and this is not", reading()))?;
+    Ok(SecretString::from(text))
 }
 
 /// The file at `path`, opened without following a link, or `None` if nothing
@@ -859,7 +878,7 @@ mod tests {
 
         let read_back = given(&directory.path, &wanted()).expect("it is read");
         let (name, pair) = material.pairs().next().expect("one pair");
-        assert_eq!(read_back[name].as_str(), pair.private());
+        assert_eq!(read_back[name].expose_secret(), pair.private());
     }
 
     #[test]
@@ -1058,7 +1077,7 @@ mod tests {
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path).expect("both");
         assert_eq!(
-            (held.as_str(), said_with.as_str()),
+            (held.expose_secret(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
@@ -1153,6 +1172,30 @@ mod tests {
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
             "{said}"
+        );
+    }
+
+    /// A private key is text (OpenSSH's and PEM's armour): bytes that are
+    /// no UTF-8 are refused, naming the file and nothing of what it holds.
+    #[test]
+    fn a_key_that_is_no_text_is_refused_without_its_bytes() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("binary");
+        private_dir(&directory);
+        let key = directory.path.join("ssh-nick");
+        std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("no text")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "reading the key at {}: a private key is text, and this is not",
+                key.display()
+            )
         );
     }
 

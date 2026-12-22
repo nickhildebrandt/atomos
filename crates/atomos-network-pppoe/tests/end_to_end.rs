@@ -31,11 +31,11 @@ mod end_to_end {
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
 
-    use atomos_cryptography::secret::SecretBox;
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_provider_simulator::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::Network;
+    use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
     use super::common::driver::{Driver, Wire};

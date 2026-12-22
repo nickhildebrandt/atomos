@@ -15,7 +15,7 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_cryptography::{chap as md5, secret};
+use atomos_cryptography::chap as md5;
 use atomos_network_pppoe::{
     Client, Error, Event, Fact, Failure, Ipv4, Notice, PAP_ACKNOWLEDGEMENT, Pap, Protocol, STABLE,
     Timer, Watch,
@@ -33,7 +33,7 @@ use crate::common::{
 };
 
 mod settings_refused {
-    use super::{Client, Duration, Error, Watch, secret, settings};
+    use super::{Client, Duration, Error, Watch, settings};
 
     #[test]
     fn settings_no_session_can_be_dialled_with_are_refused_saying_why() {
@@ -47,7 +47,7 @@ mod settings_refused {
             Some(Error::Account { length: 256 })
         );
         assert_eq!(
-            refused(|settings| settings.password = secret::bytes(&[b'p'; 300])),
+            refused(|settings| settings.password = atomos_secret::bytes(&[b'p'; 300])),
             Some(Error::Password { length: 300 })
         );
         assert_eq!(
@@ -397,8 +397,7 @@ mod policy {
     use super::{
         ACCOUNT, CHAP, CHAP_MD5, Duration, EAP_METHOD, Fact, Failure, Harness, IPCP, LCP,
         MS_CHAP_V1, MS_CHAP_V2, Method, PAP, PAP_ACKNOWLEDGEMENT, PAP_METHOD, PASSWORD, Pap, Timer,
-        authenticated, challenge, code, concentrator_request, md5, options, pap, secret, settings,
-        spread,
+        authenticated, challenge, code, concentrator_request, md5, options, pap, settings, spread,
     };
 
     /// What the client answers a concentrator asking for `method` with:
@@ -431,7 +430,7 @@ mod policy {
         let value = challenge(&mut harness, 0x21);
         let (code, identifier, data) = harness.last(CHAP);
         assert_eq!((code, identifier), (super::chap::code::RESPONSE, 0x21));
-        let expected = md5::response(0x21, &secret::bytes(PASSWORD), &value).expect("MD5");
+        let expected = md5::response(0x21, &atomos_secret::bytes(PASSWORD), &value).expect("MD5");
         assert_eq!(data[0], 16);
         assert_eq!(&data[1..17], expected);
         assert_eq!(&data[17..], ACCOUNT);

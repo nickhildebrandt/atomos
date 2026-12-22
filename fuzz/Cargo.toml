@@ -162,6 +162,9 @@ atomos-scan = { path = "../crates/atomos-scan" }
 # The person's secret store, read (`read_secret_store`), and the Secret
 # Service driven by its callers (`drive_secret_service`, decision 0242).
 atomos-secret-service = { path = "../crates/atomos-secret-service" }
+# The secret a target hands what it reads, as the programs hold one
+# (`dial_pppoe`, `read_dns_answer`).
+atomos-secret = { path = "../crates/atomos-secret" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # The settings daemon's readers: a backlight's files, the power service's
 # reply, logind's inhibitor words and a call on the session bus

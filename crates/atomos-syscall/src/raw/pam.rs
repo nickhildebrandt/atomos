@@ -39,7 +39,7 @@
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::NonNull;
 
-use zeroize::Zeroize as _;
+use atomos_secret::Zeroize as _;
 
 use crate::pam::Answer;
 
@@ -262,7 +262,8 @@ fn responses(
     let mut made: Vec<(NonNull<c_void>, usize)> = Vec::new();
     for (index, answer) in answers.iter().enumerate() {
         let resp = match answer {
-            Some(bytes) => {
+            Some(answer) => {
+                let bytes = answer.expose_secret();
                 let copied = (!bytes.contains(&0) && bytes.len() <= MAX_RESP_SIZE)
                     .then(|| allocate(bytes.len() + 1))
                     .flatten();
@@ -365,8 +366,6 @@ mod tests {
     use std::ffi::{CStr, c_int, c_void};
     use std::ptr::NonNull;
 
-    use zeroize::Zeroizing;
-
     use super::{
         BUF_ERR, CONV_ERR, Conversation, MAX_RESP_SIZE, PamMessage, PamResponse, SUCCESS, allocate,
         converse, release, responses, succeeded,
@@ -395,8 +394,10 @@ mod tests {
             let mut answers: Vec<Option<Answer>> = messages
                 .iter()
                 .map(|(style, text)| {
-                    (*style == 1)
-                        .then(|| Zeroizing::new(text.to_bytes().iter().rev().copied().collect()))
+                    (*style == 1).then(|| {
+                        let reversed: Vec<u8> = text.to_bytes().iter().rev().copied().collect();
+                        atomos_secret::bytes(&reversed)
+                    })
                 })
                 .collect();
             if self.short {
@@ -531,8 +532,8 @@ mod tests {
         impl Conversation for Bad {
             fn converse(&mut self, _: &[(c_int, &CStr)]) -> Option<Vec<Option<Answer>>> {
                 Some(vec![
-                    Some(Zeroizing::new(b"fine".to_vec())),
-                    Some(Zeroizing::new(self.0.clone())),
+                    Some(atomos_secret::bytes(b"fine")),
+                    Some(atomos_secret::bytes(&self.0)),
                 ])
             }
         }
@@ -569,9 +570,9 @@ mod tests {
                 }
             };
             let answers: [Option<Answer>; 3] = [
-                Some(Zeroizing::new(b"one".to_vec())),
+                Some(atomos_secret::bytes(b"one")),
                 None,
-                Some(Zeroizing::new(b"two".to_vec())),
+                Some(atomos_secret::bytes(b"two")),
             ];
             // Each block released read first: an answer's copy is wiped
             // before it goes back to the allocator.

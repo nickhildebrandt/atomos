@@ -32,17 +32,16 @@
 //! or once [`PATIENCE`] has passed: a passphrase held for nobody is held for
 //! no longer than that.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_secret::SecretBox;
 use atomos_vault::EarlyKey;
-use zeroize::Zeroizing;
 
 use crate::say;
 
@@ -84,6 +83,11 @@ pub const PATIENCE: Duration = Duration::from_mins(5);
 /// How long a read of one connection may wait, which no signal ends sooner:
 /// whoever asks reads at once.
 const READ_AT_ONCE: Duration = Duration::from_secs(10);
+
+/// The longest passphrase the early unit hands the keyring, in bytes: far
+/// past the vault's own -- a person's, or one drawn at random -- so that only
+/// a peer that is no early unit gives more.
+const LONGEST_PASSPHRASE: usize = 64 * 1024;
 
 /// The early key sealed in `sealed`, opened with the passphrases `next`
 /// gives, one after another, until one opens it: the key, and the
@@ -410,7 +414,10 @@ fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused>
     // Taken only once it is: a unit gone before it was written costs it
     // nothing, and is given it when systemd asks again.
     let held: Option<&[u8]> = match share {
-        Share::Key => giving.key.as_ref().map(|key| key.bytes().as_slice()),
+        Share::Key => giving
+            .key
+            .as_ref()
+            .map(|key| key.expose_secret().as_slice()),
         Share::Sealed => giving.sealed.as_ref().map(String::as_bytes),
         Share::Passphrase => giving
             .passphrase
@@ -467,17 +474,18 @@ impl Share {
 #[must_use]
 pub fn fetch(socket: &Path) -> Option<SecretBox<str>> {
     let mut stream = Uninterrupted::new(UnixStream::connect(socket).ok()?, READ_AT_ONCE);
-    let mut read = Zeroizing::new(Vec::new());
-    stream.read_to_end(&mut read).ok()?;
-    let text = std::str::from_utf8(&read).ok()?;
-    (!text.is_empty()).then(|| SecretBox::from(Box::from(text)))
+    // Read into a buffer made once, which never grows and is wiped when it
+    // goes; a passphrase longer than any is none.
+    let read = atomos_secret::whole(&mut stream, LONGEST_PASSPHRASE).ok()?;
+    let text = std::str::from_utf8(read.expose_secret()).ok()?;
+    (!text.is_empty()).then(|| SecretBox::from(text))
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
 
-    use atomos_cryptography::secret::SecretBox;
+    use atomos_secret::SecretBox;
 
     use super::{Giving, NONE_KEPT, Unopened, first, kept, made, opened, serve_from};
 
@@ -557,7 +565,7 @@ mod tests {
             Ok(asked.borrow_mut().pop().map(phrase))
         })
         .expect("opened");
-        assert_eq!(opened.bytes(), key.bytes());
+        assert_eq!(opened.expose_secret(), key.expose_secret());
         assert_eq!(passphrase.expose_secret(), "right");
         assert!(asked.borrow().is_empty(), "asked until it opened");
     }
@@ -617,7 +625,7 @@ mod tests {
         .expect("made");
         assert_eq!(passphrase.expose_secret(), "right");
         let reopened = atomos_vault::EarlyKey::open(&sealed, &phrase("right")).expect("opens");
-        assert_eq!(reopened.bytes(), key.bytes());
+        assert_eq!(reopened.expose_secret(), key.expose_secret());
         assert!(matches!(
             first(
                 &written,

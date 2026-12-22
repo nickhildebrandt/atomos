@@ -30,10 +30,9 @@
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
 
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
-use zeroize::Zeroizing;
 
 /// Why a question got no answer.
 #[derive(Debug, thiserror::Error)]
@@ -114,9 +113,7 @@ fn secret_from(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Erro
         // The line the person ended with Enter, which the echo did not show.
         let _ = writeln!(std::io::stderr());
     }
-    let line = read?;
-    let text = std::str::from_utf8(&line).map_err(|_| Error::NotText(what.to_owned()))?;
-    Ok(SecretBox::new(Box::from(one_line(text))))
+    read
 }
 
 /// Ask a person to confirm an act by typing a word: `yes`, in full. Anything
@@ -132,9 +129,8 @@ pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
         return Err(Error::Unattended(question.to_owned()));
     }
     prompt(&format!("{question} Type {word} to go on: "))?;
-    let line = a_line(question, std::io::stdin().as_fd())?;
-    let typed = std::str::from_utf8(&line).map_err(|_| Error::NotText(question.to_owned()))?;
-    Ok(one_line(typed).trim() == word)
+    let typed = a_line(question, std::io::stdin().as_fd())?;
+    Ok(typed.expose_secret().trim() == word)
 }
 
 /// Ask a question one of `words` answers -- `true` or `false`, say -- and
@@ -159,9 +155,8 @@ fn answer_from(
     input: BorrowedFd<'_>,
 ) -> Result<String, Error> {
     prompt(&format!("{question} Answer {}: ", words.join(" or ")))?;
-    let line = a_line(what, input)?;
-    let typed = std::str::from_utf8(&line).map_err(|_| Error::NotText(what.to_owned()))?;
-    let typed = one_line(typed).trim();
+    let typed = a_line(what, input)?;
+    let typed = typed.expose_secret().trim();
     words
         .iter()
         .find(|word| **word == typed)
@@ -184,13 +179,16 @@ fn prompt(text: &str) -> Result<(), Error> {
         })
 }
 
-/// One line of `input`, read from its descriptor a byte at a time, into a
-/// buffer wiped when it goes.
-fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<Zeroizing<Vec<u8>>, Error> {
-    let mut line = Zeroizing::new(Vec::with_capacity(LONGEST));
-    let mut byte = Zeroizing::new([0u8; 1]);
+/// One line of `input` as text, without what ended it: read from its
+/// descriptor a byte at a time, into a buffer wiped when it goes.
+fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
+    // Made once at its bound, so that it never grows and leaves a copy.
+    let mut kept = SecretBox::new(Box::new(Vec::with_capacity(LONGEST)));
+    let line = kept.expose_secret_mut();
+    let mut kept_byte = SecretBox::new(Box::new([0u8; 1]));
+    let byte = kept_byte.expose_secret_mut();
     loop {
-        match atomos_syscall::io::read(input, &mut *byte) {
+        match atomos_syscall::io::read(input, byte) {
             Ok(0) => break,
             Ok(_) if byte[0] == b'\n' => break,
             Ok(_) if line.len() == LONGEST => {
@@ -208,7 +206,8 @@ fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<Zeroizing<Vec<u8>>, Error
             }
         }
     }
-    Ok(line)
+    let text = std::str::from_utf8(line).map_err(|_| Error::NotText(what.to_owned()))?;
+    Ok(SecretBox::from(one_line(text)))
 }
 
 /// A line as it was meant, without what ended it: a newline, or the carriage

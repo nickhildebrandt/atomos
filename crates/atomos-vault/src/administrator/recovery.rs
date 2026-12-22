@@ -28,7 +28,7 @@
 //! Why Bech32m rather than BIP-39's words or base32 with a digest after it is
 //! argued in [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
-use atomos_cryptography::secret::SecretString;
+use atomos_secret::SecretString;
 
 use super::key::ED25519;
 use super::{ADMISSION, Administrator, Appointment, Day, Error, PrivateKey, PublicKey, Signature};
@@ -459,7 +459,7 @@ impl Acknowledgement {
 /// finds mistakes, written to its specification and held to its test
 /// vectors.
 mod bech32m {
-    use atomos_cryptography::secret::{SecretBox, SecretString};
+    use atomos_secret::{SecretBox, SecretString};
 
     use super::{ED25519, Error};
 

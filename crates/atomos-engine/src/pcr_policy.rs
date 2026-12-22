@@ -59,9 +59,17 @@ pub enum Error {
     #[error(transparent)]
     Measured(#[from] pcr::Error),
 
-    /// OpenSSL could not make, write or use the key.
+    /// OpenSSL could not make, write or use the key: what it said, as
+    /// words (decision 0074), never an object of its own that could say
+    /// more.
     #[error("the PCR policy key could not be made, written or used")]
-    Unmade(#[from] openssl::error::ErrorStack),
+    Unmade(#[source] atomos_cryptography::Refused),
+}
+
+impl From<openssl::error::ErrorStack> for Error {
+    fn from(stack: openssl::error::ErrorStack) -> Self {
+        Self::Unmade(stack.into())
+    }
 }
 
 impl From<uki::Error> for Error {
@@ -136,10 +144,11 @@ impl PolicyKey {
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL cannot write it.
-    pub fn private_pem(&self) -> Result<zeroize::Zeroizing<String>, Error> {
-        let pem = zeroize::Zeroizing::new(self.key.private_key_to_pem_pkcs8()?);
-        Ok(zeroize::Zeroizing::new(
-            String::from_utf8_lossy(&pem).into_owned(),
+    pub fn private_pem(&self) -> Result<atomos_secret::SecretString, Error> {
+        let pem = atomos_secret::Bytes::from(self.key.private_key_to_pem_pkcs8()?);
+        // PEM is ASCII: read in place, never copied but into the box.
+        Ok(atomos_secret::SecretString::from(
+            String::from_utf8_lossy(pem.expose_secret()).as_ref(),
         ))
     }
 
@@ -195,12 +204,28 @@ impl PolicyKey {
 mod tests {
     use super::{EXPONENT, Error, KEY_BITS, PolicyKey};
 
+    /// Decision 0074: an OpenSSL refusal leaves the error as OpenSSL's
+    /// words, held as `atomos_cryptography::Refused`, beneath what failed
+    /// (the oracle is OpenSSL's own words for the refusal).
+    #[test]
+    fn an_openssl_refusal_is_said_as_its_words_beneath_the_failure() {
+        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
+        let words = stack.to_string();
+        let error = Error::from(stack);
+        assert!(matches!(error, Error::Unmade(_)));
+        assert_eq!(
+            atomos_error::said(&error),
+            format!("the PCR policy key could not be made, written or used: {words}")
+        );
+    }
+
     #[test]
     fn a_key_is_rsa_2048_kept_as_pkcs_8_and_read_back_the_same() {
         let key = PolicyKey::generate().expect("a key");
         let kept = key.private_pem().expect("written");
+        let kept = kept.expose_secret();
         assert!(kept.starts_with("-----BEGIN PRIVATE KEY-----"), "PKCS #8");
-        let read = PolicyKey::new(&kept).expect("read back");
+        let read = PolicyKey::new(kept).expect("read back");
         assert_eq!(
             read.fingerprint().expect("a print"),
             key.fingerprint().expect("a print")

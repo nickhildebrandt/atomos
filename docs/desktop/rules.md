@@ -1239,8 +1239,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   on llvmpipe with zero errors and zero suppressions. Coverage on llvmpipe
   is necessary; the same suite on a real GPU is required, on the test
   laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests) (US-9).
-- **R22.58** Secrets never travel on the session bus; a secret is handed
-  out over a peer-to-peer socket or the Secret portal (SE-34).
+- **R22.58** *(corrected 2026-12-22: the owner's Secret Service decision,
+  option (c), replaces "secrets never travel on the session bus")* An app
+  reaches its secrets through the standard Secret Service interface on the
+  session bus, which the atomos keyring speaks itself (Q-366), so that an
+  app needs no change. Each app sees only its own secrets; another app's
+  are reached through the one consent dialog camera and microphone use (the
+  one permission model), and a caller is known by its unit or its sandbox.
+  The security boundary is the bus broker's policy -- no other connection
+  hears the call -- and the per-app access; the interface's encrypted
+  session stays because the standard's clients negotiate it (SE-34).
 - **R22.59** A host-access app (Console, System Monitor, Files with
   Disks) uses its named profile and nothing broader (SE-35).
 

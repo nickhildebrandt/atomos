@@ -52,10 +52,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
+use atomos_secret::SecretBox;
 
 use crate::beyond::Beyond;
 use crate::provider::{Out, Provider};

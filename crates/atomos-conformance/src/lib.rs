@@ -21,6 +21,9 @@
 //!
 //! The rules so far:
 //!
+//! - **§5d.48**, no secret printed: outside the tests, no type that derives
+//!   `Debug` has a field named as a secret that holds it as plain text or
+//!   bytes ([`secrets`](self)).
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -31,6 +34,7 @@
 #![warn(missing_docs)]
 
 mod programs;
+mod secrets;
 pub mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -165,7 +169,7 @@ pub struct Rule {
 }
 
 /// Every rule, in the order of their paragraphs.
-pub const RULES: &[Rule] = &[programs::RULE];
+pub const RULES: &[Rule] = &[secrets::PRINTED, programs::RULE];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose

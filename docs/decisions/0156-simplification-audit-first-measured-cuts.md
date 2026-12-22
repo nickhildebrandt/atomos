@@ -8,7 +8,9 @@ owner's, by voice, 2026-12-20: dropped) · **Paragraphs:** §3, §4, §5, §6b,
 [0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
 [Q-054](../QUESTIONS.md#settled) (the installer's crate) · the
 simplification audit of 2026-12-20 (`atomos-coordination/research/simplification-audit.md`,
-findings E1, E8 D3/D8, X10/I5 and C9)
+findings E1, E8 D3/D8, X10/I5 and C9) · *amended 2026-12-22:* the box moved
+to the leaf crate `atomos-secret`, with the one credential reader
+(archreview-r1, the coordinator's call)
 
 ## Context
 
@@ -138,6 +140,81 @@ static `atomos-init` it ruled out, asked again as E1), 0045 (the host
 binary, superseded by 0069) and the decisions' index, and measurement 0012's
 two statements of what is compiled. Measurement transcripts that name the
 musl target -- the commands a measurement ran then -- stay as they ran.
+
+## Amended 2026-12-22: the box in a leaf crate of its own
+
+*The coordinator's call of 2026-12-22 on the architecture review's first
+round (archreview-r1, findings S1 to S5), recorded here.* Item 2 put the
+one secret type in `atomos-cryptography`. Read across the workspace a day
+later, that place had three costs: every crate that holds a secret reached
+OpenSSL and `atomos-journal` for a `Box` and a `Drop` (`atomos-tui`,
+PID 1's neighbours through `atomos-syscall`'s PAM answer, the login
+daemon); crates that wanted no OpenSSL kept `zeroize::Zeroizing` in their
+public types instead -- a second secret type, which item 2 ruled out; and
+the systemd credential a service is handed was read six ways, three of
+them (DynDNS, the location service, the feeds) into a plain `String`.
+
+1. **`atomos-secret`, a leaf** on nothing of this project and on no
+   OpenSSL -- `zeroize` and `thiserror` alone -- holds `SecretBox` as item
+   2 describes it, unchanged, with `Key`, `Bytes`, `SecretString` and
+   `KEY`. `atomos-cryptography` keeps `secret::equal`, the constant-time
+   comparison, which is OpenSSL's, and re-exports nothing of the leaf
+   (CONTRIBUTING §5d rule 11). `atomos-tui` no longer depends on
+   `atomos-cryptography`.
+2. **One credential reader**, `atomos_secret::credential`: `directory()`
+   reads `CREDENTIALS_DIRECTORY`; `bytes` and `text` read one credential by
+   its name -- a name with no path in it, a regular file no longer than
+   systemd's own limit (1 MiB), read whole into one buffer made once at its
+   bound -- into a `Bytes` or a `SecretString`, and say which of absent,
+   unreadable, no regular file, oversized or no text it was, never its
+   content. The keyring
+   (the hypervisor's passphrase), DynDNS, the feeds, the location service,
+   the node agent and the updater read through it, and their own readers
+   are gone.
+3. **No growth leaks.** A `Vec` or `String` that grows moves its bytes and
+   frees the old place unwiped. A buffer a secret is read or built into is
+   made once at its bound (`atomos_secret::whole` reads a stream so, and
+   the keyring's three readers and the engine's sandbox hand-over use it),
+   or made by a concatenation of its exact length.
+4. **One secret type by construction.** `zeroize` is a dependency of
+   `atomos-secret` alone: `deny.toml` names it the one wrapper, and the
+   `deps` stage refuses another crate that depends on it, so none can hold
+   a secret in `Zeroizing`. A buffer is wiped in place through
+   `atomos_secret::Zeroize`, the trait re-exported, and a buffer local to a
+   function is a `SecretBox` too. No scan looks for `Zeroizing`: the
+   owner's rule of 2026-12-21 against checks for an absence holds where
+   construction exists. The one rule read from the code is a security
+   invariant, "no secret printed" (CONTRIBUTING §5d rule 48): no derived
+   `Debug` over a field named as a secret in a plain type, with its
+   breakers. `ci/error-chains.py` derives the crates a secret passes
+   through from the manifests -- every crate that is or depends on
+   `atomos-secret` or `atomos-vault`, or reads `CREDENTIALS_DIRECTORY` by
+   hand -- in place of a list of four (rule 39).
+5. **`EarlyKey::bytes` is `expose_secret`**, the one word a read of a
+   secret is found by.
+
+*What it changes, and what it leaves.* A credential read as text loses
+one line's end (`\n` or `\r\n`), no more: DynDNS stripped every trailing
+newline before, so a secret handed over with two now keeps one. A
+credential that is no regular file is refused before it is opened. A
+secret a request carries in its address -- the feeds' abuse.ch key in a
+path, the location service's key in a query (held as a `SecretString`
+itself) -- and an `Authorization` header are copied by `ureq` into its own
+buffers, which are not wiped; so is a response body read into a `Vec`
+that grows, the OCI token's among them. PostgreSQL's cancel key is held by
+`atomos_pgwire::startup::CancelKey`, which prints only its length but is
+not wiped and compares with `==`; the pooler copies it into `Bytes`, and
+the cancel request that compares it (M5.139) is to hold it in `Bytes` and
+compare by `secret::equal`. The PPPoE client's `Packet` keeps its own
+wiping `Vec`, a zero-copy packet printed by protocol and length.
+
+*Alternatives.* Keeping the box in `atomos-cryptography` and moving `equal`
+out instead: the comparison is OpenSSL's `CRYPTO_memcmp`, which is
+cryptography, and the box is not. A feature of `atomos-cryptography` that
+leaves OpenSSL out: Cargo unifies features across a build, so a crate
+built beside one that asks for OpenSSL would link it anyway (0074's own
+argument). A `zeroize`-only rule with `Zeroizing` allowed in public types:
+two secret types again.
 
 ## What is left
 

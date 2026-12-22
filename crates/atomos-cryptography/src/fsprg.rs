@@ -49,12 +49,11 @@
 //! the length of one verification (decision 0095 states the residual
 //! risk).
 
+use atomos_secret::SecretBox;
 use openssl::bn::{BigNum, BigNumContext, BigNumRef};
 use openssl::error::ErrorStack;
-use zeroize::Zeroizing;
 
 use crate::digest::Sha256;
-use crate::secret;
 
 /// The security parameter journald uses, the bits of `n`:
 /// `FSPRG_RECOMMENDED_SECPAR`.
@@ -135,10 +134,12 @@ fn read_secpar(bytes: [u8; 2]) -> u64 {
 /// (`mpi_export`), appended to `out`: written straight into a buffer made
 /// as long as everything it will hold, which so never moves and leaves no
 /// copy behind, the bytes OpenSSL gave wiped as they go.
-fn exported(out: &mut Zeroizing<Vec<u8>>, x: &BigNumRef, length: usize) -> Result<(), ErrorStack> {
+fn exported(out: &mut Vec<u8>, x: &BigNumRef, length: usize) -> Result<(), ErrorStack> {
     // Every length here is at most 2048 bytes (`secpar` at most 16384).
-    let written = Zeroizing::new(x.to_vec_padded(i32::try_from(length).unwrap_or(i32::MAX))?);
-    out.extend_from_slice(&written);
+    let written = SecretBox::new(Box::new(
+        x.to_vec_padded(i32::try_from(length).unwrap_or(i32::MAX))?,
+    ));
+    out.extend_from_slice(written.expose_secret());
     Ok(())
 }
 
@@ -162,17 +163,17 @@ fn secret_number() -> Result<BigNum, ErrorStack> {
 /// `length` bytes, deterministically, from `seed` and `index`: SHA-256 of
 /// the seed, the index and a counter, each four bytes big-endian, counter
 /// after counter (`det_randomize`).
-fn randomised(length: usize, seed: &[u8], index: u32) -> secret::Bytes {
+fn randomised(length: usize, seed: &[u8], index: u32) -> atomos_secret::Bytes {
     let mut prefix = Sha256::new();
     prefix.update(seed);
     prefix.update(&index.to_be_bytes());
-    let mut out = secret::Bytes::from(vec![0u8; length].into_boxed_slice());
+    let mut out = atomos_secret::Bytes::from(vec![0u8; length].into_boxed_slice());
     for (counter, block) in (0u32..).zip(out.expose_secret_mut().chunks_mut(crate::digest::SHA256))
     {
         let mut hash = prefix.clone();
         hash.update(&counter.to_be_bytes());
-        let digest = Zeroizing::new(hash.finish());
-        block.copy_from_slice(&digest[..block.len()]);
+        let digest = SecretBox::new(Box::new(hash.finish()));
+        block.copy_from_slice(&digest.expose_secret()[..block.len()]);
     }
     out
 }
@@ -313,7 +314,7 @@ impl MasterKey {
     ///
     /// [`Error::Security`] for a parameter `fsprg.c` does not take, and
     /// [`Error::Refused`] where OpenSSL refused.
-    pub fn generated(seed: &secret::Bytes, secpar: u16) -> Result<Self, Error> {
+    pub fn generated(seed: &atomos_secret::Bytes, secpar: u16) -> Result<Self, Error> {
         let secpar = valid(u64::from(secpar))?;
         let seed = seed.expose_secret();
         let mut context = BigNumContext::new_secure()?;
@@ -331,10 +332,10 @@ impl MasterKey {
         let mut modulus = BigNum::new()?;
         modulus.checked_mul(&self.p, &self.q, &mut context)?;
         let length = usize::from(self.secpar / 8);
-        let mut written = Zeroizing::new(Vec::with_capacity(2 + length));
+        let mut written = Vec::with_capacity(2 + length);
         written.extend_from_slice(&stored(self.secpar));
         exported(&mut written, &modulus, length)?;
-        Ok(written.to_vec())
+        Ok(written)
     }
 
     /// The state at `epoch` of the seed `seed`, which gave this key: the
@@ -344,7 +345,7 @@ impl MasterKey {
     /// # Errors
     ///
     /// [`Error::Refused`], where OpenSSL refused.
-    pub fn seek(&self, epoch: u64, seed: &secret::Bytes) -> Result<State, Error> {
+    pub fn seek(&self, epoch: u64, seed: &atomos_secret::Bytes) -> Result<State, Error> {
         let seed = seed.expose_secret();
         let mut context = BigNumContext::new_secure()?;
         let mut modulus = BigNum::new()?;
@@ -403,7 +404,7 @@ impl State {
     /// [`Error::Security`] for a parameter `fsprg.c` does not take, and
     /// [`Error::Refused`] where OpenSSL refused.
     #[cfg(test)]
-    fn initial(public: &[u8], seed: &secret::Bytes) -> Result<Self, Error> {
+    fn initial(public: &[u8], seed: &atomos_secret::Bytes) -> Result<Self, Error> {
         let length = public.len();
         let Some((head, modulus)) = public.split_first_chunk::<2>() else {
             return Err(Error::Public { length });
@@ -449,20 +450,22 @@ impl State {
     /// -- what journald keeps in its sealing key file after its header, and
     /// what the tests hold a state to.
     #[cfg(test)]
-    fn written(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
-        let mut written = Zeroizing::new(stored(self.secpar).to_vec());
-        written.extend_from_slice(&self.unlabelled()?);
+    fn written(&self) -> Result<Vec<u8>, Error> {
+        let mut written = stored(self.secpar).to_vec();
+        written.extend_from_slice(self.unlabelled()?.expose_secret());
         Ok(written)
     }
 
     /// The state as written, without its security parameter: what a key is
     /// derived from -- in one buffer of its final length.
-    fn unlabelled(&self) -> Result<Zeroizing<Vec<u8>>, ErrorStack> {
+    fn unlabelled(&self) -> Result<SecretBox<Vec<u8>>, ErrorStack> {
         let length = usize::from(self.secpar / 8);
-        let mut written = Zeroizing::new(Vec::with_capacity(2 * length + 8));
-        exported(&mut written, &self.modulus, length)?;
-        exported(&mut written, &self.x, length)?;
-        written.extend_from_slice(&self.epoch.to_be_bytes());
+        let mut written = SecretBox::new(Box::new(Vec::with_capacity(2 * length + 8)));
+        exported(written.expose_secret_mut(), &self.modulus, length)?;
+        exported(written.expose_secret_mut(), &self.x, length)?;
+        written
+            .expose_secret_mut()
+            .extend_from_slice(&self.epoch.to_be_bytes());
         Ok(written)
     }
 
@@ -473,8 +476,12 @@ impl State {
     /// # Errors
     ///
     /// [`Error::Refused`], where OpenSSL refused.
-    pub fn key(&self, length: usize, index: u32) -> Result<secret::Bytes, Error> {
-        Ok(randomised(length, &self.unlabelled()?, index))
+    pub fn key(&self, length: usize, index: u32) -> Result<atomos_secret::Bytes, Error> {
+        Ok(randomised(
+            length,
+            self.unlabelled()?.expose_secret(),
+            index,
+        ))
     }
 }
 
@@ -486,7 +493,6 @@ mod tests {
         Error, MasterKey, SECURITY, SEED, State, composed, decomposed, imported, randomised,
         read_secpar, secret_number, stored, two_to_the,
     };
-    use crate::secret;
 
     /// A small security parameter, for properties that need many keys:
     /// the algebra is the same at every size.
@@ -500,7 +506,7 @@ mod tests {
         assert_eq!(stored(SECURITY), [0, 95]);
         for secpar in [0, 8, 24, 16400] {
             let Err(Error::Security { secpar: said }) =
-                MasterKey::generated(&secret::bytes(b"seed"), secpar)
+                MasterKey::generated(&atomos_secret::bytes(b"seed"), secpar)
             else {
                 panic!("{secpar} was taken");
             };
@@ -512,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_public_key_of_another_length_than_its_parameter_says_is_none() {
-        let seed = secret::bytes(&[7; 12]);
+        let seed = atomos_secret::bytes(&[7; 12]);
         let public = MasterKey::generated(&seed, SMALL)
             .expect("a key")
             .public()
@@ -591,7 +597,7 @@ mod tests {
 
     #[test]
     fn nothing_secret_is_printed() {
-        let seed = secret::bytes(&[9; 12]);
+        let seed = atomos_secret::bytes(&[9; 12]);
         let master = MasterKey::generated(&seed, SMALL).expect("a key");
         let shown = format!("{master:?}");
         assert_eq!(shown, "MasterKey { secpar: 128, .. }");
@@ -601,7 +607,7 @@ mod tests {
 
     #[test]
     fn every_secret_number_takes_openssl_s_constant_time_paths() {
-        let seed = secret::bytes(&[5; 12]);
+        let seed = atomos_secret::bytes(&[5; 12]);
         let master = MasterKey::generated(&seed, SMALL).expect("a key");
         assert!(master.p.is_const_time() && master.q.is_const_time());
         assert!(secret_number().expect("a number").is_const_time());
@@ -628,12 +634,13 @@ mod tests {
 
     #[test]
     fn a_state_is_written_down_once_into_a_buffer_of_its_length() {
-        let seed = secret::bytes(&[3; 12]);
+        let seed = atomos_secret::bytes(&[3; 12]);
         let state = MasterKey::generated(&seed, SMALL)
             .expect("a key")
             .seek(2, &seed)
             .expect("a state");
         let written = state.unlabelled().expect("written");
+        let written = written.expose_secret();
         assert_eq!(written.len(), 2 * usize::from(SMALL / 8) + 8);
         // Never grown, so never moved: no copy of the square left behind
         // in memory given back unwiped.
@@ -674,7 +681,7 @@ mod tests {
             .chars()
             .filter(|character| *character != '-')
             .collect();
-        let seed = secret::bytes(&hex::decode(digits).expect("hexadecimal"));
+        let seed = atomos_secret::bytes(&hex::decode(digits).expect("hexadecimal"));
         assert_eq!(seed.expose_secret().len(), SEED);
         let master = MasterKey::generated(&seed, SECURITY).expect("a master key");
         let sought = master.seek(epoch, &seed).expect("sought");
@@ -706,7 +713,7 @@ mod tests {
         /// trapdoor and the chain agree, and so do their keys.
         #[test]
         fn seeking_an_epoch_is_evolving_to_it(seed in proptest::collection::vec(any::<u8>(), 12), epoch in 0u64..40) {
-            let seed = secret::bytes(&seed);
+            let seed = atomos_secret::bytes(&seed);
             let master = MasterKey::generated(&seed, SMALL).expect("a key");
             let public = master.public().expect("public");
             prop_assert_eq!(public[2] & 0x80, 0x80, "n has its full size");

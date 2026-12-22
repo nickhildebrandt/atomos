@@ -1024,15 +1024,12 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let (first, sealed) = boot("first");
     created_on_its_member(&first, "data", &file, "/dev/vda");
     // Sealed under the machine's own passphrase, which opens it.
-    let early = atomos_vault::EarlyKey::open(
-        &sealed,
-        &atomos_cryptography::secret::SecretBox::from(own.clone()),
-    )
-    .unwrap_or_else(|why| panic!("the early key the pool keeps: {why}"));
+    let early = atomos_vault::EarlyKey::open(&sealed, &atomos_secret::SecretBox::from(own.clone()))
+        .unwrap_or_else(|why| panic!("the early key the pool keeps: {why}"));
     let (again, kept) = boot("again");
     assert!(!again.contains("creating the pool"), "{}", tail(&again));
     assert_eq!(kept, sealed, "the second boot made another early key");
-    assert_eq!(early.bytes().len(), 32);
+    assert_eq!(early.expose_secret().len(), 32);
 }
 
 #[test]

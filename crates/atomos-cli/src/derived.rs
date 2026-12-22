@@ -28,9 +28,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup;
 use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
-use atomos_cryptography::secret::SecretBox;
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
+use atomos_secret::SecretBox;
 
 use crate::reading::Place;
 
@@ -1022,7 +1022,7 @@ mod tests {
         );
         // The key the leaf certifies, as the shipper reads the two: the
         // chain's issuer and names are the authority's tests' to hold.
-        let pem = atomos_cryptography::secret::bytes(held.as_bytes());
+        let pem = atomos_secret::bytes(held.as_bytes());
         atomos_cryptography::tls::Certified::read(chain.as_bytes(), &pem)
             .expect("the key its certificate certifies");
         // For a year: what the build reads of it before issuing it again.

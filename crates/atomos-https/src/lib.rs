@@ -11,7 +11,13 @@
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
-//! so it depends on `atomos-cryptography` and `ureq` alone (section 5).
+//! so it depends on `atomos-cryptography`, `atomos-secret` and `ureq` alone
+//! (section 5).
+//!
+//! A request that fails is said as a [`Failure`]: `ureq`'s error without the
+//! address, which `ureq` says in some of its words and which may carry a key
+//! in its path or its query, so that a crate a secret passes through holds a
+//! cause of atomos's own (CONTRIBUTING.md §6).
 //!
 //! The machine's resolver is asked again, a few times, where it says its
 //! failure is temporary ([`Patient`]): a router that loses a question now and
@@ -55,6 +61,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod failure;
 mod proxy;
 mod retry;
 mod tcp;
@@ -72,6 +79,7 @@ use ureq::unversioned::transport::{
 
 use tcp::{TcpConnector, Through, deadline};
 
+pub use failure::Failure;
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
 pub use retry::{days_since_1970, http_date, retry_after};
 
@@ -2026,9 +2034,7 @@ mod tests {
         );
         tls::Certified::read(
             &std::fs::read(at.join("client.crt")).expect("the certificate"),
-            &atomos_cryptography::secret::bytes(
-                &std::fs::read(at.join("client.key")).expect("the key"),
-            ),
+            &atomos_secret::bytes(&std::fs::read(at.join("client.key")).expect("the key")),
         )
         .expect("read")
     }

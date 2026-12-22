@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_cryptography::secret::SecretBox;
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::{
     Administrator, Commit, Day, Error, PrivateKey, PublicKey, Signature,
 };

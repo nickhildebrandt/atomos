@@ -48,9 +48,10 @@ use bitflags::bitflags;
 use crate::raw;
 use crate::raw::pam::Handle;
 
-/// An answer to a prompt, wiped when it goes: a password's bytes are never
-/// left in freed memory on this side of the library (PAM wipes its copy).
-pub type Answer = zeroize::Zeroizing<Vec<u8>>;
+/// An answer to a prompt, wiped when it goes and never printed: a
+/// password's bytes are never left in freed memory on this side of the
+/// library (PAM wipes its copy).
+pub type Answer = atomos_secret::Bytes;
 
 /// What PAM answered a call with, `pam_strerror(3)`'s codes: its
 /// constants are Linux-PAM's names without the leading `PAM_`.

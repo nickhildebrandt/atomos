@@ -28,8 +28,8 @@
 //! for the same reason: OpenSSL writes it (Q-205).
 //!
 //! Secrets in memory that this crate makes or is handed live in
-//! [`secret`]'s types, which wipe them and print nothing of them, and are
-//! compared there, in constant time.
+//! `atomos_secret`'s types, which wipe them and print nothing of them
+//! (decision 0156), and are compared by [`secret::equal`], in constant time.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
