@@ -1481,4 +1481,69 @@ mod tests {
             refused(&carried)
         );
     }
+
+    #[test]
+    fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_starts() {
+        // A machine of the project whose vault is opened at boot -- by its
+        // TPM, or typed -- with nothing beside it that has its passphrase:
+        // refused, naming it, before it is started, and no credential is
+        // written for it.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run);
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut carried = super::super::carried(&path).expect("carried");
+        carried.fitted = true;
+        carried.vault = Some(super::Unlock::Tpm);
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let enrolled =
+            || super::super::enrolling::enrolled(Some(keys.path()), "keeper").expect("enrolled");
+        let neighbours = [super::super::Neighbour {
+            name: "keeper".to_owned(),
+            carried,
+            path: path.clone(),
+            passphrase: None,
+            another: false,
+            fixtures: Vec::new(),
+            enrolled: enrolled(),
+        }];
+        let image = wired("", "", Vec::new());
+        let unbroken = std::collections::BTreeMap::new();
+        let own = enrolled();
+        let boot = super::Boot {
+            path: &path,
+            display: "gw.efi",
+            carried: &image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            disturbing: &[],
+            capture: false,
+            neighbours: &neighbours,
+            found: super::super::Found::default(),
+            unbroken: &unbroken,
+        };
+        let at = super::beside(run).expect("made");
+        let besides = super::Besides {
+            cards: vec![Vec::new()],
+            ..super::Besides::default()
+        };
+        let refused = boot
+            .neighbours_started(run, &at, &besides)
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "keeper opens its vault at boot, and nothing beside it has its passphrase"
+        );
+        assert!(
+            !at.join("keeper.vault.credential").exists(),
+            "no credential written"
+        );
+    }
 }

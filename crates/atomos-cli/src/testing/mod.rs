@@ -1208,9 +1208,38 @@ mod tests {
     /// system its command line names beside it as a build writes it
     /// (decision 0061): a UKI that carries `world`, for any world; and what
     /// the system is held to.
-    fn an_image_carrying(
+    pub(super) fn an_image_carrying(
         directory: &Path,
     ) -> (impl Fn(&str) -> Vec<u8>, atomos_image::verity::Verity) {
+        use atomos_image::uki::{Payload, Section};
+        let (made_of, verity) = an_image_made_of(directory);
+        let uki_of = move |world: &str| {
+            made_of(&[
+                Payload {
+                    section: Section::Claims,
+                    data: b"storage:imported/data\n",
+                },
+                Payload {
+                    section: Section::Networks,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::World,
+                    data: world.as_bytes(),
+                },
+            ])
+        };
+        (uki_of, verity)
+    }
+
+    /// A UKI as [`an_image_carrying`] makes one, of any `sections` before
+    /// its command line -- one left out, or one that is not text, as well.
+    fn an_image_made_of(
+        directory: &Path,
+    ) -> (
+        impl Fn(&[atomos_image::uki::Payload<'_>]) -> Vec<u8>,
+        atomos_image::verity::Verity,
+    ) {
         use atomos_image::uki::{Payload, Section, open};
         let stub = crate::slot::tests::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
@@ -1220,31 +1249,200 @@ mod tests {
             .expect("written");
         crate::slot::tests::booted_beside(directory, "image", (&stub, &written.verity));
         let verity = written.verity;
-        let uki_of = move |world: &str| {
-            let (mut uki, last) = open(
-                &stub,
-                &[
-                    Payload {
-                        section: Section::Claims,
-                        data: b"storage:imported/data\n",
-                    },
-                    Payload {
-                        section: Section::Networks,
-                        data: b"",
-                    },
-                    Payload {
-                        section: Section::World,
-                        data: world.as_bytes(),
-                    },
-                ],
-                Section::Cmdline,
-                &[],
-            )
-            .expect("opened");
+        let made_of = move |sections: &[Payload<'_>]| {
+            let (mut uki, last) = open(&stub, sections, Section::Cmdline, &[]).expect("opened");
             uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());
             last.close(uki).expect("closed")
         };
-        (uki_of, verity)
+        (made_of, verity)
+    }
+
+    /// The image `made_of` makes of `networks` and `world`, written as
+    /// `image.efi` in `directory`, read as a test reads it.
+    fn carried_of(
+        directory: &Path,
+        made_of: impl Fn(&[atomos_image::uki::Payload<'_>]) -> Vec<u8>,
+        (networks, world): (&[u8], &[u8]),
+    ) -> Result<super::Carried, anyhow::Error> {
+        use atomos_image::uki::{Payload, Section};
+        let path = directory.join("image.efi");
+        let uki = made_of(&[
+            Payload {
+                section: Section::Claims,
+                data: b"base:hostname\tgw\n",
+            },
+            Payload {
+                section: Section::Networks,
+                data: networks,
+            },
+            Payload {
+                section: Section::World,
+                data: world,
+            },
+        ]);
+        std::fs::write(&path, uki).expect("written");
+        super::carried(&path)
+    }
+
+    /// A network's line of the networks file, bound to `socket`.
+    fn bound(network: &str, socket: &str) -> String {
+        format!("{network}\t-\t-\t-\t-\t-\t{socket}\t-\t-\t-\n")
+    }
+
+    #[test]
+    fn a_wlan_the_world_stands_for_is_joined_by_a_simulated_radio_on_a_wire_of_its_own() {
+        // The network the world's access point broadcasts is on no wire of
+        // the image's: the machine's radio takes on the hardware address
+        // the image binds it to, and the access point is on a wire of its
+        // own, which carries that network alone.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (made_of, _) = an_image_made_of(directory.path());
+        let networks = bound("wlan", "52:54:00:00:00:03");
+        let carried = carried_of(
+            directory.path(),
+            made_of,
+            (
+                networks.as_bytes(),
+                b"radio\twlan\tatomos\twlan-passphrase\n",
+            ),
+        )
+        .expect("carried");
+        assert_eq!(carried.radios.len(), 1, "one radio");
+        let aerial = &carried.radios[0];
+        assert_eq!(
+            (
+                aerial.radio.network.as_str(),
+                aerial.radio.ssid.as_str(),
+                aerial.radio.entry.as_str(),
+                aerial.port.as_str()
+            ),
+            ("wlan", "atomos", "wlan-passphrase", "52:54:00:00:00:03")
+        );
+        assert_eq!(
+            carried
+                .wires
+                .iter()
+                .map(|wire| (wire.card.as_str(), &wire.carries[..]))
+                .collect::<Vec<_>>(),
+            [(aerial.wire.as_str(), &[("wlan".to_owned(), false)][..])]
+        );
+    }
+
+    #[test]
+    fn an_image_whose_networks_or_radios_cannot_be_stood_for_is_refused_naming_it() {
+        // Equivalence classes of the networks file: a line that is not ten
+        // fields; a WLAN bound to no radio, which the test cannot give the
+        // machine's address -- each refused, the image named first.
+        let unreadable = tempfile::tempdir().expect("a directory");
+        let (made_of, _) = an_image_made_of(unreadable.path());
+        let refused = carried_of(unreadable.path(), made_of, (b"wlan\tonly\n", b""))
+            .err()
+            .expect("refused");
+        let told = atomos_error::said(refused.as_ref());
+        assert!(
+            told.starts_with(&format!(
+                "{}: its networks, ",
+                unreadable.path().join("image.efi").display()
+            )),
+            "{told}"
+        );
+        let unbound = tempfile::tempdir().expect("a directory");
+        let (made_of, _) = an_image_made_of(unbound.path());
+        let networks = bound("wlan", "-");
+        let refused = carried_of(
+            unbound.path(),
+            made_of,
+            (
+                networks.as_bytes(),
+                b"radio\twlan\tatomos\twlan-passphrase\n",
+            ),
+        )
+        .err()
+        .expect("refused");
+        let told = atomos_error::said(refused.as_ref());
+        assert!(
+            told.starts_with(&format!(
+                "{}: the WLAN wlan is bound to no radio, so the image does not know which one it \
+                 joins on",
+                unbound.path().join("image.efi").display()
+            )),
+            "{told}"
+        );
+    }
+
+    #[test]
+    fn an_image_without_a_section_or_with_one_that_is_not_text_is_refused_naming_it() {
+        // A UKI a build did not write: its networks section left out, or
+        // bytes that are no text in it -- refused, naming the section.
+        use atomos_image::uki::{Payload, Section};
+        let directory = tempfile::tempdir().expect("a directory");
+        let (made_of, _) = an_image_made_of(directory.path());
+        let path = directory.path().join("image.efi");
+        let without = made_of(&[
+            Payload {
+                section: Section::Claims,
+                data: b"",
+            },
+            Payload {
+                section: Section::World,
+                data: b"",
+            },
+        ]);
+        std::fs::write(&path, without).expect("written");
+        let refused = super::carried(&path).err().expect("refused");
+        assert!(
+            atomos_error::said(refused.as_ref())
+                .starts_with(&format!("{}: reading its .nets section", path.display())),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        let refused = carried_of(directory.path(), &made_of, (b"\xff\xfe", b""))
+            .err()
+            .expect("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with(&format!(
+                "{}: its .nets section is not text",
+                path.display()
+            )),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+    }
+
+    #[test]
+    fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_its_networks() {
+        // Round 15: a class is tested as a sample of two -- but on a network
+        // no machine of the project runs, the prober hands its one address
+        // to whoever asks, and two devices would be handed the same: one
+        // device is booted, and an image of no class is left as it is.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (made_of, _) = an_image_made_of(directory.path());
+        let networks = bound("lan", "52:54:00:00:00:05");
+        carried_of(directory.path(), made_of, (networks.as_bytes(), b"")).expect("carried");
+        let built = |class: Option<&str>| super::Built {
+            file: directory.path().join("sensor.atomos.yaml"),
+            run: directory.path().join("run"),
+            made: crate::build::Made {
+                uki: directory.path().join("image.efi"),
+                warnings: Vec::new(),
+                vault: None,
+                class: class.map(str::to_owned),
+                lock: None,
+                record: directory.path().join("record"),
+                cached: std::collections::BTreeSet::new(),
+                sources: Vec::new(),
+            },
+            vault: directory.path().join("vault"),
+            keys: directory.path().join("keys"),
+            root: directory.path().join("root"),
+        };
+        let output = atomos_output::Output::new(false);
+        let sampled = built(Some("sensor"))
+            .sampled(Vec::new(), &output)
+            .expect("one device");
+        assert!(sampled.is_empty(), "no second device booted");
+        let unclassed = built(None).sampled(Vec::new(), &output).expect("as it is");
+        assert!(unclassed.is_empty());
     }
 
     /// What a test is asked with where the command line says nothing: no

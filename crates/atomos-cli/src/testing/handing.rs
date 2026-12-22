@@ -1037,4 +1037,119 @@ mod tests {
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
     }
+
+    /// A copy of a vault for a test, holding `entries`.
+    fn shadow_holding(entries: &[(&str, &[u8])]) -> super::Shadow {
+        use atomos_secret::SecretBox;
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
+        let mut vault =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        for (entry, secret) in entries {
+            vault
+                .put(entry, &SecretBox::new(Box::new(secret.to_vec())))
+                .expect("kept");
+        }
+        super::Shadow {
+            written: String::new(),
+            passphrase,
+            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            vault,
+        }
+    }
+
+    #[test]
+    fn the_provider_is_stood_for_with_the_secret_the_test_s_vault_holds() {
+        // Q-157: the provider a machine keeps its name with is stood for
+        // with the key its vault holds; without a copy of the vault the test
+        // opens, or without the key in it, refused, naming what is missing.
+        use atomos_config::expectations::wire::Keeper;
+        use atomos_config::schema::dyndns::Protocol;
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        carried.keeper = Some(Keeper {
+            protocol: Protocol::Rfc2136,
+            server: "ns1.example.org".to_owned(),
+            domain: "gw.example.org".to_owned(),
+            account: "gw-key.".to_owned(),
+            entry: "dyndns-key".to_owned(),
+            address_from: None,
+        });
+        let unopened =
+            super::stood_for(&carried, None, ("gw.atomos.yaml", None)).expect_err("no vault");
+        assert_eq!(
+            atomos_error::said(unopened.as_ref()),
+            "gw.atomos.yaml keeps gw.example.org with a provider whose secret is in a vault the \
+             test does not open: one a TPM opens, or an image fitted for a test already"
+        );
+        let empty = shadow_holding(&[]);
+        let missing = super::stood_for(&carried, Some(&empty), ("gw.atomos.yaml", None))
+            .expect_err("no key in it");
+        let missing = atomos_error::said(missing.as_ref());
+        assert!(
+            missing
+                .starts_with("the secret gw.example.org is kept with, \"dyndns-key\" in the vault"),
+            "{missing}"
+        );
+        let holding = shadow_holding(&[("dyndns-key", b"c2VzYW1l\n")]);
+        let stood = super::stood_for(&carried, Some(&holding), ("gw.atomos.yaml", None))
+            .expect("stood for");
+        let provided = stood.provided.expect("a provider");
+        assert_eq!(
+            provided.terms,
+            "domain\tgw.example.org\nserve\tupdate\tns1.example.org\t53\nrfc2136\t\
+             example.org\tgw-key\t736573616d65\tns1.example.org\n"
+        );
+        assert_eq!(provided.hosts, ["ns1.example.org"]);
+        assert!(stood.fed.is_none() && stood.hub.is_none());
+    }
+
+    #[test]
+    fn a_wlan_s_passphrase_is_read_from_the_test_s_vault_and_held_to_sae_s_floor() {
+        // The access point the test stands for lets the machine in with the
+        // passphrase its vault holds -- held to SAE's floor as the build
+        // holds it; with no copy of the vault, refused naming the network.
+        use atomos_config::expectations::wire::Radio;
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        assert!(super::aired(&carried, None).expect("no radio").is_empty());
+        carried.radios = vec![super::plan::Aerial {
+            radio: Radio {
+                network: "wlan".to_owned(),
+                ssid: "atomos".to_owned(),
+                entry: "wlan-passphrase".to_owned(),
+            },
+            port: "52:54:00:00:00:03".to_owned(),
+            wire: "52:54:00:00:00:04".to_owned(),
+        }];
+        let unopened = super::aired(&carried, None).expect_err("no vault");
+        assert_eq!(
+            atomos_error::said(unopened.as_ref()),
+            "the WLAN wlan is joined with a passphrase from a vault the test does not open"
+        );
+        let missing = super::aired(&carried, Some(&shadow_holding(&[]))).expect_err("not in it");
+        let missing = atomos_error::said(missing.as_ref());
+        assert!(
+            missing
+                .starts_with("the passphrase of the WLAN wlan, \"wlan-passphrase\" in the vault"),
+            "{missing}"
+        );
+        let short = shadow_holding(&[("wlan-passphrase", b"too short")]);
+        let below = super::aired(&carried, Some(&short)).expect_err("below the floor");
+        let below = atomos_error::said(below.as_ref());
+        assert!(
+            below.starts_with(
+                "the vault's entry \"wlan-passphrase\", which the WLAN wlan's passphrase refers \
+                 to, is shorter than"
+            ),
+            "{below}"
+        );
+        let held = shadow_holding(&[("wlan-passphrase", b"a passphrase long enough")]);
+        let aired = super::aired(&carried, Some(&held)).expect("held");
+        assert_eq!(
+            aired
+                .iter()
+                .map(atomos_secret::SecretBox::expose_secret)
+                .collect::<Vec<_>>(),
+            ["a passphrase long enough"]
+        );
+    }
 }

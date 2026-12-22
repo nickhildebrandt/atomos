@@ -358,4 +358,118 @@ mod tests {
         let alone = wired("", "base:hostname\tgw\n", Vec::new());
         assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
     }
+
+    #[test]
+    fn the_wires_are_captured_only_where_the_image_claims_them_encrypted_and_it_is_asked() {
+        // Round 14's security scan: every frame is kept where there are
+        // wires, the image claims what crosses them is encrypted, and the
+        // claim is not left out -- decision table, one condition false at a
+        // time.
+        use std::collections::BTreeMap;
+        let claims = "base:hostname\tgw\ntraffic:encrypted\tlan\n";
+        let claiming = wired("", claims, vec![wire("52:54:00:00:00:02", "lan")]);
+        let nothing_left = BTreeMap::new();
+        assert!(super::capturing(&claiming, &nothing_left));
+        let left = BTreeMap::from([(super::WIRES.to_owned(), "left out".to_owned())]);
+        assert!(!super::capturing(&claiming, &left));
+        assert!(!super::capturing(
+            &wired("", claims, Vec::new()),
+            &nothing_left
+        ));
+        let silent = wired(
+            "",
+            "base:hostname\tgw\n",
+            vec![wire("52:54:00:00:00:02", "lan")],
+        );
+        assert!(!super::capturing(&silent, &nothing_left));
+    }
+
+    #[test]
+    fn a_run_that_captured_nothing_answers_nothing_itself_and_reads_no_capture() {
+        // Not captured: no answer, and no `card0.pcap` is looked for in a
+        // run that has none.
+        let directory = tempfile::tempdir().expect("a directory");
+        let claiming = wired(
+            "",
+            "traffic:encrypted\tlan\n",
+            vec![wire("52:54:00:00:00:02", "lan")],
+        );
+        let answered =
+            super::answered_here(&claiming, directory.path(), false).expect("nothing to read");
+        assert!(answered.is_empty());
+    }
+
+    #[test]
+    fn what_a_run_leaves_out_and_leaves_unbroken_is_each_claim_by_its_id() {
+        // Q-187 and measurement 0073: an id leaves out the one claim, a
+        // family every claim it begins; both handed on as a line each.
+        use atomos_cli::arguments::{LeftOut, Unbroken};
+        let asking = crate::vault::Asking::new(true);
+        let left_out = [LeftOut::Claims("base:hostname".to_owned())];
+        let unbroken = [Unbroken("time:".to_owned())];
+        let asked = super::super::Asked {
+            left_out: &left_out,
+            unbroken: &unbroken,
+            ..asked_plainly(&asking)
+        };
+        let carried = wired(
+            "",
+            "base:hostname\tgw\ntime:nts\tptb\ntime:sync\tptb\n",
+            Vec::new(),
+        );
+        let ((left, left_ids), (kept, kept_ids)) =
+            super::chosen(&asked, &carried, "gw.efi").expect("both found");
+        assert_eq!(
+            left.into_iter().collect::<Vec<_>>(),
+            [(
+                "base:hostname".to_owned(),
+                "left out: --leave-out base:hostname".to_owned()
+            )]
+        );
+        assert_eq!(left_ids, "base:hostname\n");
+        assert_eq!(
+            kept.into_iter().collect::<Vec<_>>(),
+            [
+                ("time:nts".to_owned(), "time:".to_owned()),
+                ("time:sync".to_owned(), "time:".to_owned())
+            ]
+        );
+        assert_eq!(kept_ids, "time:nts\ntime:sync\n");
+    }
+
+    #[test]
+    fn a_leave_out_or_unbroken_that_names_no_claim_is_refused_naming_the_image() {
+        // A mistyped id would leave out nothing and ask what was meant to
+        // be left: refused, with the image's name before the reason.
+        use atomos_cli::arguments::{LeftOut, Unbroken};
+        let asking = crate::vault::Asking::new(true);
+        let carried = wired("", "base:hostname\tgw\n", Vec::new());
+        let mistyped = [LeftOut::Claims("base:hostnme".to_owned())];
+        let leaving = super::super::Asked {
+            left_out: &mistyped,
+            ..asked_plainly(&asking)
+        };
+        assert_eq!(
+            atomos_error::said(
+                super::chosen(&leaving, &carried, "gw.efi")
+                    .expect_err("names none")
+                    .as_ref()
+            ),
+            "gw.efi: --leave-out base:hostnme leaves out none of the claims the image makes: \
+             one id, or with `:` or `/` at its end every claim it begins"
+        );
+        let unbroken = [Unbroken("net:".to_owned())];
+        let keeping = super::super::Asked {
+            unbroken: &unbroken,
+            ..asked_plainly(&asking)
+        };
+        assert_eq!(
+            atomos_error::said(
+                super::chosen(&keeping, &carried, "gw.efi")
+                    .expect_err("says none")
+                    .as_ref()
+            ),
+            "gw.efi: --unbroken net: says none of the claims the image makes"
+        );
+    }
 }
