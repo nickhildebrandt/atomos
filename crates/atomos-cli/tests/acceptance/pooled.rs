@@ -128,7 +128,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     // partition the build marked, imported and mounted by the image's own
     // units under Secure Boot: every claim about it holds, its scrub and its
     // trim run under their confinement among them.
-    created_on_its_member(&said, "data", &output(at, "qcow2"), "/dev/vda");
+    created_on_its_member(&said, "data", &output(at, "img"), "/dev/vda");
     let (mounted, answered) = logged_in_as("root", port, &root, "findmnt -n -o SOURCE,FSTYPE /srv");
     assert!(
         mounted && answered.contains("data/srv zfs"),

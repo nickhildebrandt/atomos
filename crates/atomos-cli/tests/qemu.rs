@@ -116,8 +116,8 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
-    built, built_answering, created_on_its_member, enrolled_firmware, listed_on, output, shipped,
-    signed_as_built, signing_keys, started_from, wire,
+    built, built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, listed_on,
+    output, shipped, signed_as_built, signing_keys, started_from, tampered_copy, wire,
 };
 use acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_started, an_alarm_opens_the_clocks, dmabuf_line,
@@ -377,7 +377,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 
     // Booted once more, made to break what it claims (Q-230).
     broken_again(
-        &at.join("desktop.qcow2"),
+        &its_raw_disk(&at),
         its_hardware(&at, Network::User { forwards: vec![] }),
         &at,
     );
@@ -735,11 +735,9 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // project and one build for both, so that the test's build is the
     // cache's.
     let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_CLOCK);
-    let (disk, own) = vaulted_built(&at, &configuration);
-    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    let own = vaulted_built(&at, &configuration);
     the_sensor_is_handed_its_file(&at);
-    let file = at.join("vaulted.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    its_raw_disk(&at);
 
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
@@ -861,7 +859,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     let at = workspace();
     let configuration = kept_in_its_project(&at, |fixture| fixture);
     signing_keys(&at.join("keys"));
-    let disk = built_answering(
+    built_answering(
         &at,
         &configuration.display().to_string(),
         (true, None),
@@ -869,8 +867,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
     let own = vault_secret(&at, "passphrase_kept");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
-    let file = at.join("kept.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    let file = its_raw_disk(&at);
 
     let boot = |name: &str| {
         let workspace = at.join(name);
@@ -998,15 +995,14 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let configuration =
         kept_in_its_project(&at, |fixture| common::fixtures::kept_encrypted(&fixture));
     signing_keys(&at.join("keys"));
-    let disk = built_answering(
+    built_answering(
         &at,
         &configuration.display().to_string(),
         (true, None),
         &[PASSPHRASE],
     );
     let own = vault_secret(&at, "passphrase_kept");
-    let file = at.join("early.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    let file = its_raw_disk(&at);
 
     let boot = |name: &str| {
         let workspace = at.join(name);
@@ -1090,9 +1086,8 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
             "      password: vault:isp\n      authentication: pap\n",
         )
     });
-    let (disk, own) = vaulted_built(&at, &configuration);
-    let file = at.join("asking.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    let own = vaulted_built(&at, &configuration);
+    its_raw_disk(&at);
 
     // A provider that asks for MS-CHAPv1 first, which no machine may agree
     // to: declined, and PAP taken where the machine asks for it.
@@ -1478,7 +1473,11 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &shipped_at,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&output(&at, "qcow2"))],
+            // The raw disk itself, as its hypervisor imports it (Q-427).
+            disks: vec![machine::Disk {
+                format: machine::Format::Raw,
+                ..booted_from(&output(&at, "img"))
+            }],
             ..described(&shipped_at)
         },
     );
@@ -1512,8 +1511,8 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     around(
         &started_from(&at),
         &signed_as_built(&at, &fitted),
-        &listed_on(&output(&at, "qcow2")),
-        Starting::Disk(&output(&at, "qcow2")),
+        &listed_on(&output(&at, "img")),
+        Starting::Disk(&output(&at, "img")),
     );
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
@@ -1639,8 +1638,14 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // laid over it or from its networks.
     let at = workspace();
     let (gateway, own) = gateway_as_it_ships(&at);
-    let image = output(&at, "qcow2");
-    let before = std::fs::read(&image).expect("the image");
+    let image = its_raw_disk(&at);
+    // A raw disk is gibibytes, holes and all: what it was is its length and
+    // the moment it was last written.
+    let written = |image: &Path| {
+        let metadata = std::fs::metadata(image).expect("the image");
+        (metadata.len(), metadata.modified().expect("a moment"))
+    };
+    let before = written(&image);
     // Tested as an image is (Q-170): the vault it was built with named, a
     // copy of which it is handed, opened by the machine's own passphrase,
     // and the keys directory the instance's root is in, which the sites of
@@ -1708,7 +1713,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "{said}"
     );
     assert_eq!(
-        std::fs::read(&image).expect("the image"),
+        written(&image),
         before,
         "the image under test is never written to"
     );
@@ -1730,14 +1735,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         .expect("a claim that SSH answers on the private network");
     let id = line.split('\t').next().expect("an id");
     let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
-    let at_byte = before
-        .windows(line.len())
-        .position(|window| window == line.as_bytes())
-        .expect("the claim is in the image, as the UKI carries it");
-    let mut tampered = before;
-    tampered[at_byte..at_byte + untrue.len()].copy_from_slice(untrue.as_bytes());
-    let tampered_at = at.join("tampered.qcow2");
-    std::fs::write(&tampered_at, tampered).expect("written");
+    let tampered_at = at.join("tampered.img");
+    tampered_copy(&image, &tampered_at, (line.as_bytes(), untrue.as_bytes()));
     // The operator's tests and the scans of every port, which the same
     // machine answered above, are not asked of it again in a merge: what
     // is asked is that the untrue claim fails, and only it.
@@ -2082,15 +2081,14 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     );
     // A machine of a project whose vault its hypervisor opens: built with
     // the project's passphrase, its own vault opened by its own.
-    let disk = built_answering(
+    built_answering(
         &at,
         &configuration.display().to_string(),
         (true, None),
         &[PASSPHRASE],
     );
     let own = vault_secret(&at, "passphrase_dialing");
-    let file = at.join("dialing.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    its_raw_disk(&at);
 
     let provider = its_provider(&at, Proof::EapMd5);
     let _machine = Machine::start(

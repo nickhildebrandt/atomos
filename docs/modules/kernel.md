@@ -181,7 +181,7 @@ at the project's consent:
 And the one claim nothing else can make: the acceptance tests in
 `crates/atomos-cli/tests/qemu.rs` build the office gateway example and boot it
 under UEFI firmware in QEMU, and the virtual machine example from the disk
-the installer wrote for it, in each format a hypervisor takes. The firmware starts the stub, the stub starts this kernel and the
+the installer wrote for it, the one raw image every hypervisor takes. The firmware starts the stub, the stub starts this kernel and the
 kernel hands over to `atomos-init` — and, for the office gateway, systemd reaches
 `multi-user.target`. That is L4, for everything this module installed. The
 record the build writes beside the image lists `linux-image-amd64` among the
