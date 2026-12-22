@@ -1,0 +1,4 @@
+{"connections": [
+  {"machine":"gw","test":"tests:releases","network":"home","port":"tcp/80"},
+  {"machine":"nas","test":"tests:shares","network":"lab","port":"udp/5683"}
+]}

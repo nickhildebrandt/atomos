@@ -89,6 +89,11 @@ atomos-yaml = { workspace = true }
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
+# The record of what a run of `atomos test` saw of the surface, read and
+# written as JSON (`coverage::record`, decision 0277 §9) -- and, in the
+# tests, any YAML read into one type by the configuration's reader: the
+# editor's second judge, beside its own reading (tests/edit.rs).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -106,9 +111,6 @@ indoc = { workspace = true }
 # (tests/schema_fields.rs).
 proc-macro2 = { workspace = true }
 proptest = { workspace = true }
-# Any YAML read into one type by the configuration's reader: the editor's
-# second judge, beside its own reading (tests/edit.rs).
-serde_json = { workspace = true }
 # Whether a file must write a field: serde's derive says so only in the
 # source of the blocks it fills in, read as Rust (tests/common/schema.rs).
 syn = { features = ["full", "parsing"], workspace = true }

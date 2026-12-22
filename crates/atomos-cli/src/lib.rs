@@ -24,6 +24,7 @@ mod approve;
 mod brake;
 mod build;
 mod cache;
+mod coverage;
 mod derived;
 mod device;
 mod direct;

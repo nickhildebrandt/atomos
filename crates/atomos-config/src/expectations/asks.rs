@@ -174,7 +174,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
     argv.extend(arguments);
     let origin = Origin::in_the_project(field, Some(line));
     Some(Expectation {
-        id: format!("tests:{}", test.name.value),
+        id: super::operators_test(&test.name.value),
         level,
         origin,
         check: Check::CommandSucceeds { argv },

@@ -84,6 +84,10 @@ mod slotted;
 // 0196).
 #[path = "qemu/slot_reads.rs"]
 mod slot_reads;
+// A run's record of the ports its project's tests connected to, read by
+// `atomos coverage show` (decision 0277 §9).
+#[path = "qemu/covered.rs"]
+mod covered;
 
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
