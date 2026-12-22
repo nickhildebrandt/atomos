@@ -139,6 +139,8 @@ pub(crate) fn validate(
 
     let (display, mut read) = reading::checked(place, &route, &reading)?;
     reading::trusting(&mut read.config, &[&place.shared_keys()])?;
+    read.lagging =
+        crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
     // What the configuration binds itself is bound here as the build binds it,
     // so that its claims and its plan are the build's; what it leaves is the
     // installer's or a settings file's, which validating has neither of.

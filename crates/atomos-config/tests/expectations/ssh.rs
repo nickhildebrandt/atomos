@@ -1228,3 +1228,189 @@ fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends(
         )
     );
 }
+
+/// The authority's public half, and a key the project revoked: each a real
+/// Ed25519 public key.
+const AUTHORITY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0";
+const REVOKED: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp";
+
+/// A machine as its build binds the project's SSH host authority (decision
+/// 0268): the authority, where `trusting`; a certificate, where `certified`;
+/// and `revoked`, at the project file's lines 30 and 40.
+fn bound(trusting: bool, certified: bool, revoked: &[&str]) -> atomos_config::schema::Config {
+    let mut machine = letting_ada_in("");
+    let hosts = &mut machine.ssh_hosts;
+    hosts.authority = trusting.then(|| atomos_vault::ssh::host_key(AUTHORITY).expect("a key"));
+    hosts.principals = vec!["gw".to_owned(), "gw.home.arpa".to_owned()];
+    hosts.recorded_at = Some(30);
+    hosts.certificate = certified.then(|| "ssh-ed25519-cert-v01@openssh.com AAAA".to_owned());
+    hosts.revoked = revoked
+        .iter()
+        .map(|key| atomos_vault::ssh::host_key(key).expect("a key"))
+        .collect();
+    hosts.revoked_at = Some(40);
+    machine
+}
+
+/// What `claim` of `machine` decides where `ssh` and `ssh-keygen` are
+/// stand-ins running these shell bodies.
+fn decided_with(
+    machine: &atomos_config::schema::Config,
+    claim: &str,
+    tools: &[(&str, &str)],
+) -> (bool, String) {
+    case(machine, claim, &nothing, tools)
+}
+
+#[test]
+fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_one_refused() {
+    let taken = "echo \"debug1: Host 'gw.home.arpa' is known and matches the ED25519-CERT host \
+                 certificate.\" >&2; exit 255";
+    let refused = "echo 'No ED25519 host key is known for gw.home.arpa and you have requested \
+                   strict checking.' >&2; echo 'Host key verification failed.' >&2; exit 255";
+    let bare = "echo \"debug1: Host 'gw.home.arpa' is known and matches the ED25519 host key.\" \
+                >&2; exit 255";
+
+    let certified = bound(true, true, &[]);
+    let expectations = derive(&certified);
+    let taken_claim = claim(&expectations, "ssh:host_certified");
+    assert_eq!(taken_claim.level, Level::Three);
+    assert_eq!(
+        where_said(taken_claim),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "host_keys.key",
+            Some(30)
+        )
+    );
+    assert!(matches!(taken_claim.breaker, Breaker::Commands { .. }));
+    let Check::CommandSucceeds { argv } = &taken_claim.check else {
+        panic!("a yes or no");
+    };
+    assert!(
+        argv[2].contains("-o HostKeyAlias=gw.home.arpa")
+            && argv[2].contains("-o GlobalKnownHostsFile=/etc/ssh/ssh_known_hosts")
+            && argv[2].contains("-o RevokedHostKeys=/etc/atomos/ssh-revoked-hosts.krl")
+            && argv[2].contains("-o StrictHostKeyChecking=yes"),
+        "{}",
+        argv[2]
+    );
+    assert!(decided_with(&certified, "ssh:host_certified", &[("ssh", taken)]).0);
+    for wrong in [refused, bare] {
+        assert!(!decided_with(&certified, "ssh:host_certified", &[("ssh", wrong)]).0);
+    }
+    assert!(
+        !expectations
+            .iter()
+            .any(|claim| claim.id == "ssh:host_uncertified_refused")
+    );
+
+    // Its key not recorded yet: refused, never taken -- by its certificate
+    // or as a bare key a client was asked to trust.
+    let uncertified = bound(true, false, &[]);
+    let expectations = derive(&uncertified);
+    let refused_claim = claim(&expectations, "ssh:host_uncertified_refused");
+    assert_eq!(
+        where_said(refused_claim),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "host_keys.machine",
+            None
+        )
+    );
+    let Breaker::Commands { breaks, mends } = &refused_claim.breaker else {
+        panic!("the module's breaker");
+    };
+    assert!(
+        breaks.contains("sed 's/^127.0.0.1 /gw.home.arpa /'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("/^gw.home.arpa ssh-ed25519 /d"), "{mends}");
+    let uncertified_claim = "ssh:host_uncertified_refused";
+    assert!(decided_with(&uncertified, uncertified_claim, &[("ssh", refused)]).0);
+    for wrong in [taken, bare, "exit 255"] {
+        assert!(!decided_with(&uncertified, uncertified_claim, &[("ssh", wrong)]).0);
+    }
+    assert!(
+        !expectations
+            .iter()
+            .any(|claim| claim.id == "ssh:host_certified")
+    );
+
+    // No authority, or a class without names: neither.
+    for machine in [bound(false, true, &[REVOKED]), {
+        let mut class = bound(true, false, &[]);
+        class.ssh_hosts.principals.clear();
+        class
+    }] {
+        assert!(
+            !derive(&machine)
+                .iter()
+                .any(|claim| claim.id.starts_with("ssh:host_cert")
+                    || claim.id.starts_with("ssh:host_uncert")
+                    || claim.id == "ssh:hosts_revoked")
+        );
+    }
+}
+
+#[test]
+fn every_key_revoked_is_claimed_refused_by_the_list_the_client_reads() {
+    let machine = bound(true, true, &[REVOKED, AUTHORITY]);
+    let expectations = derive(&machine);
+    let revoked_claim = claim(&expectations, "ssh:hosts_revoked");
+    assert_eq!(revoked_claim.level, Level::Two);
+    assert_eq!(
+        where_said(revoked_claim),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "revoked_host_keys",
+            Some(40)
+        )
+    );
+    let Breaker::Commands { breaks, mends } = &revoked_claim.breaker else {
+        panic!("the module's breaker");
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "mv /etc/atomos/ssh-revoked-hosts.krl /etc/atomos/ssh-revoked-hosts.krl.aside",
+            "mv /etc/atomos/ssh-revoked-hosts.krl.aside /etc/atomos/ssh-revoked-hosts.krl"
+        )
+    );
+    // `ssh-keygen -Q` as OpenSSH says it: each key read from its standard
+    // input, refused where the list holds it.
+    let revoking = |held: &str| {
+        format!(
+            "read -r key; case \"$key\" in {held}) echo '/dev/stdin (/dev/stdin): REVOKED'; exit 1 \
+             ;; esac; echo '/dev/stdin (/dev/stdin): ok'"
+        )
+    };
+    let both = format!("'{REVOKED}'|'{AUTHORITY}'");
+    assert!(
+        decided_with(
+            &machine,
+            "ssh:hosts_revoked",
+            &[("ssh-keygen", &revoking(&both))]
+        )
+        .0
+    );
+    let one = format!("'{REVOKED}'");
+    assert!(
+        !decided_with(
+            &machine,
+            "ssh:hosts_revoked",
+            &[("ssh-keygen", &revoking(&one))]
+        )
+        .0
+    );
+    // No list: refused, not taken for a key revoked.
+    let unreadable = "echo 'Cannot load KRL: No such file or directory' >&2; exit 255";
+    assert!(!decided_with(&machine, "ssh:hosts_revoked", &[("ssh-keygen", unreadable)]).0);
+    assert!(
+        !derive(&bound(true, true, &[]))
+            .iter()
+            .any(|claim| claim.id == "ssh:hosts_revoked")
+    );
+}

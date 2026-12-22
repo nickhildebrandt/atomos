@@ -324,9 +324,9 @@ who can seal to this machine's TPM opens as the machine's own does. That is
 anyone who ran code on the machine with its TPM, or who knows the public half
 of its storage key. A TPM seal keeps the key secret; it does not prove who
 sealed it. Proving the host key's origin takes something the planter cannot
-make, such as a host certificate signed by the project's key, which clients
-would trust in place of the key itself. It is an open question
-for the owner.
+make: the [host certificate](#the-host-certificate) the project's authority
+signs for the key an administrator vouched for, which clients trust in place
+of the key itself -- a planted key has none.
 
 **What a changed machine does.** Another TPM -- a board replaced, a TPM
 cleared -- another Secure Boot state, or an image that no longer carries the
@@ -363,6 +363,119 @@ as it was: the TPM back, the machine answers with it again.
 it, in memory, for the whole boot, as [the host key
 agent](#the-host-key-agent) needs it at every start; that is the copy the
 paragraph "What it does not buy" names.
+
+## The host certificate
+
+The machine's key proves the machine is the one that holds it; the project's
+SSH host authority proves the key is the machine's
+([decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)).
+An OpenSSH host certificate (`PROTOCOL.certkeys`) is the authority's
+signature over the host key and the names the host is reached by, and a
+client that trusts the authority -- one `@cert-authority` line in
+`known_hosts` -- takes every host it certified, for those names, without
+asking, and refuses a key it did not certify where it is told to refuse
+(`StrictHostKeyChecking yes`).
+
+```text
+ the machine, first boot               the administrator's computer
+ ───────────────────────               ────────────────────────────
+ makes its host key (above)   ──────▶  atomos ssh admit gw01 --key … --fingerprint SHA256:…
+ console: ssh-keygen -lf …              (the fingerprint read on the console)
+                                         │ host_keys: in the project file, signed
+                                         ▼
+                                       atomos build gw01
+                                         │ opens ssh_host_authority from the vault
+                                         │ issues the certificate for gw01's names
+                                         ▼
+ the next image: HostCertificate ◀──── the image carries the certificate, the
+ sshd shows it                          authority's public half and the revocation list
+```
+
+- **The authority** is an Ed25519 key the first build of a machine SSH
+  answers on makes in the project's vault, `ssh_host_authority`, and never
+  leaves it: the build that issues opens it where the administrator's key
+  opens the vault. Its public half lies beside the project's keys,
+  `ssh-host-authority.pub`.
+- **The key is recorded once**, by `atomos ssh admit <machine> --key <key>
+  --fingerprint <SHA256:...>`: the key as the machine's `.pub` says it --
+  `ssh-ed25519 <base64>`, the two words after the host on the line
+  `ssh-keyscan -t ed25519` prints -- and its fingerprint as the machine's own console
+  says it, `ssh-keygen -lf
+  /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`. A fingerprint
+  that is not the key's is refused, and so is a key the project revoked. The
+  project file says it in `host_keys`, a single machine's or a router pair
+  member's -- never a class's, whose devices share one image.
+- **Every build certifies it**, for the machine's names -- where the
+  project has a domain, its name below it and below each subdomain of a
+  network it is on, and never the bare name, which any project may give a
+  machine; where it has none, its bare name -- from an hour before it is
+  issued for 365 days, and again in its last 60, or where the key, the
+  names or the authority changed; it keeps the last certificate in the
+  machine's keys directory, `ssh-host-certificate.pub`, and uses it while it
+  holds. Only a build an owner's key opens the vault for issues: one where
+  no administrator's key is -- an automatic update -- ships the certificate
+  kept, and says how long it holds once it is within 60 days of its end
+  ([`ssh-host-certificate-ending`](../warnings/ssh-host-certificate-ending.md)),
+  as `atomos validate` does. The image carries
+  it at `/etc/atomos/ssh-host-certificate.pub`, and the fragment names it
+  after the key: `HostCertificate`. `sshd` matches it to the key the agent
+  holds; a certificate of another key it passes over, showing the bare key.
+- **Revoked keys** -- `atomos ssh revoke <machine>` moves the key to
+  `revoked_host_keys`, and `atomos ssh admit` moves there the key it
+  replaces -- are in every image's key revocation list,
+  `/etc/atomos/ssh-revoked-hosts.krl` (`PROTOCOL.krl`, each key by its
+  blob, which revokes every certificate of it), which the machine's SSH
+  client is told: `RevokedHostKeys` in
+  `/etc/ssh/ssh_config.d/10-atomos.conf`. A list that cannot be read
+  refuses every host key.
+- **The machines trust each other** by `/etc/ssh/ssh_known_hosts`:
+  `@cert-authority` for every name below the project's domain -- or, without
+  one, each single machine's and pair member's name -- and, through a
+  rotation's transition, a second line for the authority it replaced; and
+  `10-atomos.conf` says `StrictHostKeyChecking yes` for the same names, so
+  that a machine's client refuses a key the authority did not certify
+  rather than offer to trust it.
+- **An administrator's computer** is told the same by `atomos ssh trust`,
+  in `~/.ssh` (or `--ssh-directory`): the `@cert-authority` lines and a
+  `@revoked` line for each key revoked in `known_hosts`, each marked
+  `atomos:<project>` and replaced as a whole at the next run; the keys
+  revoked in `atomos-<project>.revoked`; and `atomos-<project>.conf` --
+  `Host` of the project's names, `StrictHostKeyChecking yes`,
+  `RevokedHostKeys` naming that list -- included first in `config`, under a
+  `# atomos:<project>` line, where OpenSSH's first value wins over any
+  later `Host *`. Nothing else of either file is touched. A name another
+  project trusted there names alike is said
+  ([`ssh-host-names-shared`](../warnings/ssh-host-names-shared.md)): two
+  projects without a domain each vouch for the other's `gw`.
+
+**Rotated.** `atomos vault rotate ssh_host_authority` keeps the old
+public half as `ssh-host-authority.previous.pub`, which every machine
+built and every client `atomos ssh trust` writes for trusts beside the new
+one: a machine not built again yet still shows a certificate its peers
+take. Its next build issues one of the new authority; `atomos ssh retire`
+ends the transition once every machine carries one. Where the authority's
+key left with somebody, `--at-once` trusts the old one no longer from the
+next build on.
+
+**Re-keyed.** A machine whose key changed -- another TPM, another Secure
+Boot state -- shows its old certificate, which `sshd` passes over, and a
+client that trusts the authority alone refuses it. Read the new key's
+fingerprint on the console, `atomos ssh admit` it, build: the new image
+certifies it, and every client takes it by the line it has. The admission
+revokes the old key: a key replaced went with a board, a disk or a TPM
+that left, and its certificate would otherwise hold for the rest of its
+year.
+
+**What it does not do.** A machine's first boot has no certificate yet:
+its key is made there, and the next image after `atomos ssh admit` carries
+one. The key recorded from the push's report (decision 0098) or handed back
+by atomos Setup (M8.24) is not built yet; until then the key is admitted
+by the fingerprint the console shows, an interim amendment of Q-485's
+fresh TPM quote ([decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)).
+A class's devices are not certified: they share one image, and their
+per-device certificate through atomos Setup, kept outside it, is a row of
+its own. A project of classes alone, without a domain, names no machine a
+certificate is for, and trusts no authority.
 
 ## The administrators' principals
 
@@ -640,6 +753,7 @@ about either.
 | The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |
 | The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
+| A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/etc/atomos/ssh/nick`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
@@ -658,6 +772,16 @@ operation`, `Could not connect to agent`). `systemd_analyze_scores_the_host_key_
 holds the agent's unit under 1.2 (it scores 0.8), and
 `systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling`
 the opening and the sealing unit under 1.7 (each scores 1.3).
+
+**The certificate and the list, held to OpenSSH (L2).**
+`crates/atomos-vault/tests/ssh.rs`: `ssh-keygen -L` reads a certificate
+atomos issued, field by field; atomos reads one `ssh-keygen -s` issued;
+`ssh-keygen -Q` finds a key and its certificate in the list atomos writes,
+and another key not. Debian's `sshd` shows a certificate atomos issued and
+Debian's `ssh` takes the host by it; a host re-keyed and certified again by
+the same one line; a key with no certificate and one certified by another
+authority refused; a revoked key refused by the list and by `@revoked`. The
+`mechanism` stage runs both, as the oracle group `openssh_`.
 
 **The key itself (L2).** `crates/atomos-engine/tests/keys.rs` hands a
 generated key to `ssh-keygen` and requires OpenSSH to read it, and requires a
@@ -686,6 +810,9 @@ level is the one the code assigns:
 | `ssh:host_key_agent` | L3 | `sshd` signs with the key the agent holds: the agent (`ssh-add -L`, as root) holds the one key `sshd` names, and `ssh-keyscan` of the machine itself is shown that key -- which it is only with the server's signature by it. Where not, it says what the client heard, what `sshd` is told and what the agent answers. Broken by stopping the agent and leaving `sshd` running (`--job-mode=ignore-dependencies`), mended by starting both |
 | `ssh:host_key_withheld` | L3 | `sshd` is given no key of its own: systemd's manager says over the bus (`busctl get-property`, what systemd took in, drop-ins and all) that every directive that gives a unit a credential -- `LoadCredential`, `LoadCredentialEncrypted`, `SetCredential`, `SetCredentialEncrypted`, `ImportCredential`, `ImportCredentialEx` -- is empty for `ssh.service`, a manager that does not answer counting as one that gives; `ssh.service`'s credential directory holds nothing, whatever form a key would take in it; and no private half lies beside the name `sshd` is told. Where not, it says each reason by its name, never a credential's value. Broken by a drop-in under `/run` giving `ssh.service` a credential (`SetCredential=`) and restarting it, mended by taking it away and restarting it again. `systemctl show` says each of these lists `[unprintable]`, set or not, and is not asked |
 | `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
+| `ssh:host_certified` | L3 | Where the image carries the machine's [host certificate](#the-host-certificate): the machine's own client -- `ssh -v`, trusting nothing but `/etc/ssh/ssh_known_hosts`, held to the revocation list, `StrictHostKeyChecking yes`, for the machine's last name -- says it took the host by its certificate; the login after is refused and does not matter (one refusal is below `sshd`'s `PerSourcePenalties`, which refuse only from 15 seconds of them, measured). Broken by setting the certificate aside and restarting `sshd`, which then shows the bare key, refused |
+| `ssh:host_uncertified_refused` | L3 | Where the image trusts the project's authority and the project recorded no key of the machine's, so that it carries no certificate: the same client, asked the same, refuses it -- `Host key verification failed`, never taken by a certificate or as a bare key. Broken by trusting the machine's bare key by its name in `ssh_known_hosts` (`ssh-keyscan`), as a client asked would, and mended by taking that line out |
+| `ssh:hosts_revoked` | L2 | For every key the project revoked: OpenSSH's `ssh-keygen -Q` says the revocation list the machine's client reads, `/etc/atomos/ssh-revoked-hosts.krl`, holds it -- `REVOKED`, which refuses its certificates too. Broken by setting the list aside |
 | `ssh:host_key_kept` | L3 | Where the vault keeps it: the agent's credential is there and not empty, and no host key is left in `/etc/ssh` |
 | `ssh:host_key_sealed` | L3 | Where no vault keeps it: an ESP is mounted at `/efi`, the sealed key is there and not empty, and this boot's key was opened from it (`atomos-ssh-host-key-open.service` active) -- or, on the first boot, where nothing was sealed and the opening unit's condition was unmet, made and sealed at this boot (`atomos-ssh-host-key-seal.service` active). A sealed key that did not open fails it, and so does one `atomos-init` refused as not sealed as atomos seals it (`/run/atomos-init/ssh-host-key-refused`, whose reason it says): the machine answers with another key than it had. A key made at this boot is taken for the first only where `atomos-init` said the ESP kept none (`/run/atomos-init/ssh-host-key-none`); a boot it said nothing of the key at fails it too. Where not, it says each reason, and how each unit ended. Broken by setting the sealed key aside, mended by putting it back |
 | `ssh:sealed_moment_closed` | L3 | Where no vault keeps it, decision 0065's barrier: systemd's manager took it as written -- `systemctl show` says `FailureAction=halt` of `systemd-pcrphase-sysinit.service` and `network-pre.target` among the units after it, drop-ins and all -- systemd's record of its measurements (`/run/log/systemd/tpm2-measure.log`) holds `sysinit`, measured into PCR 11 past the value the policy signed, and PCR 12 (`/sys/class/tpm/tpm0/pcr-sha256/12`) is noughts. Where not, it says each reason. Broken by a drop-in under `/run` that takes the halt back (`FailureAction=none`), mended by taking it away |

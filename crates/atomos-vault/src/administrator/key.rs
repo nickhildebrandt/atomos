@@ -19,15 +19,18 @@ use openssl::pkey::{Id, PKey, Private};
 use openssl::sign::{Signer, Verifier};
 use openssl::symm::Cipher;
 
-use super::wire::{Reader, put_string};
 use super::{Error, unusable};
+use crate::wire::{Reader, put_string};
 
 /// The one kind of key an administrator holds.
-pub(super) const KIND: &str = "ssh-ed25519";
+pub(crate) const KIND: &str = "ssh-ed25519";
 
-/// How long an Ed25519 key -- either half -- and a signature are, in bytes.
-pub(super) const ED25519: usize = 32;
-const ED25519_SIGNATURE: usize = 64;
+/// How long an Ed25519 key -- either half -- is, in bytes.
+pub(crate) const ED25519: usize = 32;
+
+/// How long an Ed25519 signature is, in bytes: what an SSH signature of an
+/// administrator's and one of the SSH host authority's certificates hold.
+pub(crate) const ED25519_SIGNATURE: usize = 64;
 
 /// What scrypt costs to open the key with (RFC 7914): `N` 2^14 and `r` 8,
 /// sixteen mebibytes, the most OpenSSL's reader of PKCS#8 -- and so
@@ -138,7 +141,7 @@ impl PublicKey {
     }
 
     /// Whether `signature` is this key's over `message`.
-    pub(super) fn verifies(&self, signature: &[u8], message: &[u8]) -> bool {
+    pub(crate) fn verifies(&self, signature: &[u8], message: &[u8]) -> bool {
         let checked = (|| {
             let key = PKey::public_key_from_raw_bytes(&self.raw, Id::ED25519)?;
             Verifier::new_without_digest(&key)?.verify_oneshot(signature, message)
