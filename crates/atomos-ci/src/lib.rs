@@ -19,6 +19,8 @@
 //! stage's time is kept outside the build directory and judged against the
 //! machine's own history ([`history`], [`judge`]). A stage runs a test
 //! program's tests by their names, its ignored ones left out ([`listing`]).
+//! A run of acceptance tests lays its control groups through the driver, its
+//! guests weighed above its builds ([`control_groups`]).
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`. A stage moves into Rust whole, its
@@ -37,6 +39,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod control_groups;
 pub mod frametrace;
 pub mod history;
 pub mod judge;

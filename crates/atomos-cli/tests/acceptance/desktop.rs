@@ -152,27 +152,18 @@ pub(crate) fn served(machine: &Machine) -> Duration {
         if let Some(at) = said
             .lines()
             .find(|line| line.contains(SERVING))
-            .and_then(kernel_time)
+            .and_then(atomos_testkit::timed::kernel_time)
         {
             return at;
         }
         assert!(
             Instant::now() < deadline,
-            "the compositor never said it serves on the screen\n{}",
+            "the compositor never said it serves on the screen; the load it met: {}\n{}",
+            atomos_testkit::contention::Contention::now(),
             tail(&said)
         );
         std::thread::sleep(Duration::from_millis(500));
     }
-}
-
-/// The kernel's time a console line is stamped with, `[    7.075637] ...`.
-fn kernel_time(line: &str) -> Option<Duration> {
-    let stamp = line.trim_start().strip_prefix('[')?.split_once(']')?.0;
-    stamp
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .map(Duration::from_secs_f64)
 }
 
 /// Runs `script` as `ada`, in a login of hers, and fails saying `what`
@@ -496,13 +487,3 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
-
-#[test]
-fn a_console_line_s_stamp_is_the_kernel_s_time() {
-    assert_eq!(
-        kernel_time("[    7.075637] env[611]: serving wayland-1"),
-        Some(Duration::from_secs_f64(7.075_637))
-    );
-    assert_eq!(kernel_time("env[611]: serving wayland-1"), None);
-    assert_eq!(kernel_time("[ soon ] serving"), None);
-}

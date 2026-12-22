@@ -750,6 +750,32 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
 }
 
 #[test]
+fn the_control_groups_of_a_run_are_the_driver_s_task() {
+    // A test's groups in a run's tree, ended: its processes killed, the
+    // groups empty. The tree is a stand-in's, the kernel's own unreached.
+    let fixture = Fixture::new(TOOLS);
+    let scope = fixture.directory.path().join("atomos-acceptance-7-1.scope");
+    for group in ["tests/a_test", "builds/a_test"] {
+        std::fs::create_dir_all(scope.join(group)).expect("made");
+        std::fs::write(scope.join(group).join("cgroup.events"), "populated 0\n").expect("written");
+    }
+    let place = scope.display().to_string();
+    let said = fixture.xtask(&["control-groups", "end", &place, "a_test"], &[]);
+    assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
+    let killed = std::fs::read_to_string(scope.join("tests/a_test/cgroup.kill")).expect("written");
+    assert_eq!(killed, "1");
+    let said = fixture.xtask(&["control-groups", "end", &place, "another_test"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("could not be written"), "{said:?}");
+    let said = fixture.xtask(&["control-groups", "lay"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors.contains("control-groups takes lay <shell>"),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn the_manual_s_tasks_are_handed_to_their_own_program() {
     let fixture = Fixture::new(TOOLS);
     // Outside the workspace cargo finds no such package: its status is the
@@ -1262,7 +1288,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
 }
 
 /// The one acceptance test `ONE_ACCEPTANCE_TEST` of the repository's own
-/// `ci/legacy.sh` runs, unscoped, on a program that writes down what it was
+/// `ci/legacy.sh` runs, in no run's control groups, on a program that writes down what it was
 /// asked: with `--ignored` handed as its seventh argument, the program is
 /// asked for the ignored test it names and keeps what it prints, and
 /// without it the test alone -- the measurements stage's runs, and the
@@ -1291,7 +1317,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             .args([&program])
             .args(["real_world::asks"])
             .args([directory.path()])
-            .args(["unscoped", "60"])
+            .args(["", "60"])
             .args(ignored)
             .timeout(Timeout::Start)
             .output()

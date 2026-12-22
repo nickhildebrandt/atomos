@@ -187,7 +187,8 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
         );
         assert!(
             took < AGAIN_WITHIN,
-            "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}:\n{said}"
+            "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}; the load it met: {}\n{said}",
+            atomos_testkit::contention::Contention::now()
         );
         assert!(
             image == built,

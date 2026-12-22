@@ -15,7 +15,6 @@ crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(30)	the claim: the compositor serves on the screen within it of the kernel's start
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs_f64(7.075_637)	a moment, the kernel's time a console line is stamped with
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled
@@ -399,3 +398,7 @@ crates/atomos-settingsd/tests/common/peer.rs	Duration::from_millis(5)	a pause: h
 crates/atomos-settingsd/tests/daemon.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its pings are counted against
 crates/atomos-settingsd/tests/service.rs	Duration::from_millis(50)	how often the power service looks at the supplies again on battery, which the test shortens from a minute to see the adapter plugged in
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
+crates/atomos-testkit/src/timed.rs	Duration::from_secs(30)	the bound under test, the desktop's: the compositor serves within it of the kernel's start
+crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
+crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
+crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read

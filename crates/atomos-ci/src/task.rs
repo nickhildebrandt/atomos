@@ -14,6 +14,9 @@
 //!   of a test program, from its listing on standard input and its
 //!   `--ignored` listing in the file `ignored`: those not ignored, or with
 //!   `--ignored` the ignored alone ([`crate::listing`]);
+//! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
+//!   of a run of acceptance tests, its guests weighed above its builds
+//!   ([`crate::control_groups`]);
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -77,6 +80,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "ci" => ci(rest),
         "judge" => judge(rest),
         "gating" => gating(rest),
+        "control-groups" => crate::control_groups::main(rest),
         "setup" => setup(rest),
         "frametrace" => crate::frametrace::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
@@ -104,6 +108,9 @@ fn usage() -> String {
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
          \x20                    with --ignored, those of the --ignored listing alone\n\
+         \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
+         \x20                    the control groups of a run of acceptance tests: its guests\n\
+         \x20                    weighed above its builds, each test's killed when it ends\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
