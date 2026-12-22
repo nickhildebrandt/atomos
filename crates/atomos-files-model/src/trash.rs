@@ -56,8 +56,9 @@ use crate::conflict::{NAME_MAX, TRIES};
 use crate::messages::{self, Text};
 use crate::operation::{self, Bounds};
 
-/// The heading when a file could not be put in the trash.
-pub const FAILED_TO_MOVE_TO_TRASH: Message = Message::new("Failed to Move Files to Trash");
+/// The heading when a file could not be put in the trash (51.2's, the
+/// rulebook, R9.5).
+pub const ERROR_WHILE_TRASHING: Message = Message::new("Error while moving files to trash.");
 
 /// Why a file could not be restored from the trash.
 pub const CANNOT_BE_RESTORED: Message = Message::new("The item cannot be restored from trash");
@@ -419,11 +420,11 @@ impl Error {
             Self::Relative { .. }
             | Self::Unnamed { .. }
             | Self::OtherFileSystem { .. }
-            | Self::NoFreeName { .. } => Text::of(FAILED_TO_MOVE_TO_TRASH),
+            | Self::NoFreeName { .. } => Text::of(ERROR_WHILE_TRASHING),
             Self::Occupied { .. } | Self::NotInTrash { .. } | Self::Replaced { .. } => {
                 Text::of(CANNOT_BE_RESTORED)
             }
-            Self::Cancelled => Text::of(operation::FAILED_TO_DELETE_FILES),
+            Self::Cancelled => Text::of(operation::ERROR_WHILE_DELETING),
             Self::Io { step, .. } | Self::Contents { step, .. } => Text::of(step.failure()),
         }
     }
@@ -446,10 +447,10 @@ impl Step {
     /// Upstream's sentence for a failure of this step.
     fn failure(self) -> Message {
         match self {
-            Self::Put => FAILED_TO_MOVE_TO_TRASH,
+            Self::Put => ERROR_WHILE_TRASHING,
             Self::Restore => CANNOT_BE_RESTORED,
             Self::List => messages::TROUBLE,
-            Self::Delete => operation::FAILED_TO_DELETE_FILES,
+            Self::Delete => operation::ERROR_WHILE_DELETING,
         }
     }
 }

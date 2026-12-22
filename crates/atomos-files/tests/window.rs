@@ -51,7 +51,7 @@ fn main() -> ExitCode {
     {
         thumbnailer();
     }
-    let mut tests = Vec::new();
+    let mut tests = application::first_tests();
     tests.extend(drawn::drawn_tests());
     tests.extend(browsing::browsing_tests());
     tests.extend(operations::operation_tests());
@@ -133,6 +133,19 @@ thread_local! {
     /// The undo history the tests' windows share, as the application's
     /// windows share theirs.
     static HISTORY: History = History::new();
+}
+
+/// Files, registered, with an empty command line read, as its run reads one
+/// before it registers: its settings opened, from which its activation and
+/// its `Open` make their windows. The one test of the application before
+/// any command line runs first.
+fn launched() -> adw::Application {
+    let application = registered();
+    assert!(
+        atomos_desktop_testkit::activation::command_line_read(&application),
+        "Files read an empty command line and ended"
+    );
+    application
 }
 
 /// Files, registered: its startup has run.

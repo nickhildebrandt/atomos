@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, settings};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
@@ -28,6 +28,10 @@ use super::{
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
         Test::new("the_window_keeps_the_desktop_s_rules", conformance_kept),
+        Test::new(
+            "an_activation_shows_the_window_or_says_why",
+            activation_shown,
+        ),
         Test::new("the_application_opens_one_window_at_the_panel_named", runs),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
@@ -74,6 +78,25 @@ fn conformance_kept() {
         ),
         Vec::<String>::new()
     );
+    window.destroy();
+}
+
+/// An activation -- a launcher's `Activate` on the bus (decision 0239) --
+/// presents the window; where the settings a window needs are not
+/// installed, it opens none, and says why to the journal.
+fn activation_shown() {
+    let application = registered();
+    let before = application.windows().len();
+    application::shown(Err(settings::Error::Missing {
+        schema: "de.ts13.atomos.SystemSettings.Missing".to_owned(),
+    }));
+    settled();
+    assert_eq!(application.windows().len(), before);
+    let directory = scratch("activated-");
+    let window = window_on(nowhere(directory.path()));
+    window.set_visible(false);
+    application::shown(Ok(window.clone()));
+    assert!(window.is_visible());
     window.destroy();
 }
 

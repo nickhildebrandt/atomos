@@ -70,8 +70,8 @@ msgstr "Gje _nytt namn …"
 msgid "Mo_ve to Trash"
 msgstr "Fly_tt til papirkorga"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Gjenopprett frå papirkorga"
 
 msgid "_Delete Permanently…"
 msgstr "_Slett for godt …"
@@ -666,17 +666,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "kopi %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Feil under kopiering."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Feil under flytting."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Du kan ikkje kopiere ei mappe inn i seg sjølv."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Du kan ikkje flytte ei mappe inn i seg sjølv."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Målmappa er inni kjeldemappa."
@@ -687,8 +687,8 @@ msgstr "Det oppstod ein feil under kopiering av fila til %s."
 msgid "There was an error moving the file into %s."
 msgstr "Det oppstod ein feil ved flytting av fila til %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Feil under sletting."
 
 msgid "%s"
 msgstr ""
@@ -717,14 +717,14 @@ msgstr "Klarte ikkje endre namn på «%s» fordi fila er oppteken. Dersom ho er 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Klarte ikkje endre namnet på «%s» til «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Feil under oppretting av mappa «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Det oppstod ein feil under oppretting av mappe i %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Feil under flytting av filer til papirkorga."
 
 msgid "The item cannot be restored from trash"
 msgstr "Elementet kan ikkje gjenopprettast frå papirkorga"
@@ -811,8 +811,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Standard mappevising"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Når ei mappe vert opna, vert denne visinga brukt. Moglege verdiar er «list-view» og «icon-view»."
 
 msgid "Default sort order"
 msgstr "Standard sorteringsrekkjefølgje"

@@ -23,7 +23,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
-use atomos_text_editor_model::arguments::{self, Arguments};
+use atomos_text_editor_model::arguments::Arguments;
 
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
@@ -106,8 +106,7 @@ pub fn data_directory() -> PathBuf {
 #[must_use]
 pub fn run() -> glib::ExitCode {
     translate_from(Path::new(program::LOCALE_DIRECTORY));
-    let standalone = arguments::standalone(std::env::args_os().skip(1));
-    application(standalone, data_directory()).run()
+    application(data_directory()).run()
 }
 
 /// Binds the Text Editor's messages to the catalogues under `directory`.
@@ -124,19 +123,17 @@ pub fn translate_from(directory: &Path) {
 }
 
 /// The Text Editor's application, its options and actions in place: one
-/// shared by every launch, or, `standalone`, a process of its own. Its
-/// session and drafts are kept under `directory`.
+/// shared by every launch, or, asked `--standalone`, a process of its own.
+/// Its session and drafts are kept under `directory`.
 #[must_use]
-pub fn application(standalone: bool, directory: PathBuf) -> adw::Application {
-    let mut flags =
-        gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN;
-    if standalone {
-        flags |= gio::ApplicationFlags::NON_UNIQUE;
-    }
-    let application = program::application(&PROGRAM, flags);
+pub fn application(directory: PathBuf) -> adw::Application {
+    let application = program::application(
+        &PROGRAM,
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN,
+    );
     options(&application);
     application.connect_handle_local_options(move |application, options| {
-        local_options(application, options, standalone, &directory)
+        local_options(application, options, &directory)
     });
     application
 }
@@ -210,12 +207,13 @@ fn options(application: &adw::Application) {
 
 /// What the options ask before the application starts: the version, or a
 /// session, for which the settings are opened now and the application's
-/// handlers connected. A process that ignores the session, or runs on its
-/// own, neither restores the shared session nor writes it.
+/// handlers connected. A process asked `--standalone` runs apart from the
+/// one every launcher reaches ([`program::separate`]); one that ignores the
+/// session, or runs apart, neither restores the shared session nor writes
+/// it.
 fn local_options(
     application: &adw::Application,
     options: &glib::VariantDict,
-    standalone: bool,
     directory: &Path,
 ) -> ControlFlow<glib::ExitCode> {
     if options.contains("version") {
@@ -229,6 +227,10 @@ fn local_options(
             return ControlFlow::Break(glib::ExitCode::FAILURE);
         }
     };
+    let standalone = options.contains("standalone");
+    if standalone {
+        program::separate(application);
+    }
     let ignoring = standalone || options.contains("ignore-session");
     let session = Session::new(&opened, directory);
     session.set_restore_pages(!ignoring && opened.boolean(setting::RESTORE_SESSION));

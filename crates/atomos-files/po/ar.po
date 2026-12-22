@@ -70,8 +70,8 @@ msgstr "غيّر الا_سم…"
 msgid "Mo_ve to Trash"
 msgstr "ا_نقل إلى المهملات"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "ا_ستعد من المهملات"
 
 msgid "_Delete Permanently…"
 msgstr "اح_ذف نهائيا…"
@@ -717,17 +717,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "نسخة %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "خطأ أثناء النسخ."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "خطأ أثناء النقل."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "لا يمكنك نسخ مجلد إلى نفسه."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "لا يمكنك نقل مجلد إلى نفسه."
 
 msgid "The destination folder is inside the source folder."
 msgstr "المجلد الوِجهة داخل المجلد المصدر."
@@ -738,8 +738,8 @@ msgstr "حدث خطأ أثناء نسخ الملف إلى %s."
 msgid "There was an error moving the file into %s."
 msgstr "حدث خطأ عند نقل الملف إلى %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "خطأ أثناء الحذف."
 
 msgid "%s"
 msgstr ""
@@ -768,14 +768,14 @@ msgstr "لا يمكن تغيير اسم «%s» لأن هناك عملية تست
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "عفوا، تعذّر تغيير اسم «%s» إلى «%s»:‏ %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "خطأ أثناء إنشاء المجلد «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "حدث خطأ عند إنشاء المجلد في %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "حدث خطأ أثناء نقل الملفات إلى المهملات."
 
 msgid "The item cannot be restored from trash"
 msgstr "تعذّر استعادة العنصر إلى المهملات"
@@ -886,8 +886,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "عارض المجلدات المبدئي"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "سيستخدم هذا المنظور عند زيارة مجلد. القيم الممكنة هي «list-view» (منظور القائمة) و «icon-view» (منظور الأيقونات)."
 
 msgid "Default sort order"
 msgstr "ترتيب التصنيف المبدئي"

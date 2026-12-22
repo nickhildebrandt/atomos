@@ -70,8 +70,8 @@ msgstr "Reno_mmer…"
 msgid "Mo_ve to Trash"
 msgstr "_Mettre à la corbeille"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaurer depuis la corbeille"
 
 msgid "_Delete Permanently…"
 msgstr "_Supprimer définitivement…"
@@ -680,17 +680,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copie %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Erreur lors de la copie."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Erreur lors du déplacement."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Impossible de copier un dossier dans lui-même."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Impossible de déplacer un dossier dans lui-même."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Le dossier de destination se trouve à l’intérieur du dossier source."
@@ -701,8 +701,8 @@ msgstr "Erreur lors de la copie du fichier dans %s."
 msgid "There was an error moving the file into %s."
 msgstr "Erreur lors du déplacement du fichier dans %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Erreur lors de la suppression."
 
 msgid "%s"
 msgstr ""
@@ -731,14 +731,14 @@ msgstr "Impossible de renommer « %s » parce qu’un processus l’utilise. S
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Désolé, impossible de renommer « %s » en « %s » : %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Erreur lors de la création du répertoire « %s »."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Erreur lors de la création du répertoire dans %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Erreur lors de la mise à la corbeille des fichiers."
 
 msgid "The item cannot be restored from trash"
 msgstr "Impossible de restaurer l’élément depuis la corbeille"
@@ -825,8 +825,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visionneur de dossiers par défaut"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Quand un dossier est exploré, un affichage de ce type est utilisé. Les valeurs possibles sont « list-view » et « icon-view »."
 
 msgid "Default sort order"
 msgstr "Ordre de tri par défaut"

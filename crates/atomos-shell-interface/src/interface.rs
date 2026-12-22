@@ -10,8 +10,9 @@
 //!   the shell, which missed one, misses nothing.
 //!
 //! What the person does with an item is the app's own action, run by
-//! `org.freedesktop.Application.ActivateAction` ([`ACTIVATE_ACTION`]), as a
-//! notification's button runs one: the interfaces have no method for it.
+//! `org.freedesktop.Application.ActivateAction` -- the one launcher's,
+//! `atomos_activation`'s --, as a notification's button runs one: the
+//! interfaces have no method for it.
 
 use atomos_shell_model::provided::{DATE_MENU, LIVE_ITEMS};
 
@@ -20,13 +21,6 @@ pub const GET_ITEMS: &str = "GetItems";
 
 /// The signal that says every item after a change.
 pub const ITEMS_CHANGED: &str = "ItemsChanged";
-
-/// The interface an application serves its actions by.
-pub const APPLICATION: &str = "org.freedesktop.Application";
-
-/// The method of [`APPLICATION`] that runs an action:
-/// `ActivateAction(s name, av parameter, a{sv} platform_data)`.
-pub const ACTIVATE_ACTION: &str = "ActivateAction";
 
 /// The live items' introspection, as GDBus serves it.
 pub const LIVE_ITEMS_XML: &str = r#"<node>

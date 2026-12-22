@@ -70,8 +70,8 @@ msgstr "გადარქმევა…"
 msgid "Mo_ve to Trash"
 msgstr "სანაგვე ყუთში გადატანა"
 
-msgid "Restore From Tras_h"
-msgstr "აღდგენა ნაგვის _ყუთიდან"
+msgid "_Restore From Trash"
+msgstr "_ნაგვიდან აღდგენა"
 
 msgid "_Delete Permanently…"
 msgstr "_სამუდამოდ წაშლა…"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu-ის კოპირება"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "შეცდომა ასლის გადაღებისას."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "შეცდომა გადატანისას."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "შეუძლებელია საქაღალდის ასლის საქაღალდეშივე გაკეთება."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "შეუძლებელია საქაღალდის საქაღალდეშივე გადატანა."
 
 msgid "The destination folder is inside the source folder."
 msgstr "დანიშნულების საქაღალდე წყარო საქაღალდეში მდებარეობს."
@@ -679,8 +679,8 @@ msgstr "შეცდომა ფაილის ასლის %s-ში გ�
 msgid "There was an error moving the file into %s."
 msgstr "შეცდომა %s-ში ფაილების გადატანისას."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "წაშლისას დაიშვა შეცდომა."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr "\"%s\"-ის სახელის გადარქმევა შ�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "უკაცრავად, გადარქმევა \"%s\" დან \"%s\" ზე შეუძლებელია: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "შეცდომა საქაღალდის შექმნისას: \"%s\"."
 
 msgid "There was an error creating the directory in %s."
 msgstr "შეცდომა საქაღალდის %s-ში შექმნისას."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "შეცდომა ფაილების სანაგვე ყუთში გადატანისას."
 
 msgid "The item cannot be restored from trash"
 msgstr "ელემენტის ნაგვიდან აღდგენა შეუძლებელია"
@@ -803,8 +803,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "საქაღალდის ნაგულისხმევი მნახველი"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "როცა საქაღალდეში შეხვალთ, გამოყენებული იქნება ეს ხედი. შესაძლო მნიშვნელობებია \"სიის-ხედი\" და \"ხატულის ხედი\"."
 
 msgid "Default sort order"
 msgstr "ნაგულისხმევი დახარისხების მიმდევრობა"

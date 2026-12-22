@@ -69,8 +69,8 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "_Pomjeri u smeće"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Vraćanje iz smeća"
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -672,17 +672,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Greška pri kopiranju."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Greška pri pomjeranju."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Ne možete kopirati direktorij u sebe samog."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Ne možete pomjeriti direktorij u sebe samog."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Odredišni direktorij je unutar polaznog direktorija."
@@ -693,8 +693,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Greška pri brisanju."
 
 msgid "%s"
 msgstr ""
@@ -723,14 +723,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Ne mogu da preimenujem „%s“ u „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Greška pri premještanju datoteka u smeće."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ne mogu da vratim stavku iz smeća"
@@ -823,7 +823,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Uobičajeni preglednik direktorija"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

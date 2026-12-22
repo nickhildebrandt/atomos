@@ -34,10 +34,14 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Files's by context and identifier, a fuzzy one left behind;
+//! Files's by context and identifier, a fuzzy one left behind -- 52.alpha's,
+//! and where it leaves a message untranslated the latest stable release's,
+//! 51.2 (`ATTRIBUTION.md`);
 //! `untranslated.tsv` lists, one row each, `context`, `identifier` and why,
 //! the messages GNOME Files 52.alpha's sources do not say -- which a
-//! catalogue of an earlier version may still translate; and a language is
+//! catalogue of an earlier version may still translate -- and the messages
+//! of GNOME 52's development no stable catalogue has, where no identifier
+//! of 51.2 fits their place (R9.5); and a language is
 //! complete, and listed in `LINGUAS`, when it translates every message the
 //! list does not name.
 //!

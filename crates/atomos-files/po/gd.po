@@ -70,8 +70,8 @@ msgstr "Th_oir ainm ùr air…"
 msgid "Mo_ve to Trash"
 msgstr "Gl_uais dhan sgudal"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Aisig on sgudal"
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -686,17 +686,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Thachair mearachd nuair a bha sinn a’ dèanamh lethbhreac."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Thachair mearachd nuair a bha sinn a’ dèanamh gluasad."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Chan urrainn dhut lethbhreac de phasgan a ghluasad ’na bhroinn fhèin."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Chan urrainn dhut pasgan a ghluasad ’na bhroinn fhèin."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Tha am pasgan cinn-uidhe am broinn a’ phasgain thùsail."
@@ -707,8 +707,8 @@ msgstr "Thachair mearachd nuair a chuir sinn lethbhreac dhan fhaidhle ann an %s.
 msgid "There was an error moving the file into %s."
 msgstr "Thachair mearachd nuair a bha sinn a’ gluasad an fhaidhle gu %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Thachair mearachd nuair a bha sinn ’gan sguabadh às."
 
 msgid "%s"
 msgstr ""
@@ -737,14 +737,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Tha sinn duilich ach cha b’ urrainn dhuinn “%2$s” a thoirt air “%1$s”: %3$s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "Thachair mearachd nuair a bha sinn a’ cruthachadh a’ phasgain ann an %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Thachair mearachd fhad a bha sinn a’ gluasad faidhlichean dhan sgudal."
 
 msgid "The item cannot be restored from trash"
 msgstr "Cha ghabh an nì aiseag on sgudal"
@@ -843,7 +843,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Sealladair bunaiteach nam pasganan"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_activation::Request;
 use atomos_console::application::{self, PROGRAM};
 use atomos_console::settings::{self, keys};
 use atomos_console::tab::Tab;
@@ -27,7 +28,7 @@ use atomos_console::window::Window;
 use atomos_console_model::status::Status;
 use atomos_console_model::unit::Unit;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{accessibility, conformance, picture};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 use vte4::prelude::*;
@@ -109,6 +110,10 @@ fn main() -> ExitCode {
             application_paths,
         ),
         Test::new("a_second_launch_opens_in_the_first", remote),
+        Test::new(
+            "folders_a_launcher_hands_over_open_a_tab_each",
+            launched_folders,
+        ),
         Test::new("the_command_line_is_read_before_glib", command_line),
         Test::new(
             "the_program_says_its_version_and_refuses_a_bad_command",
@@ -1734,6 +1739,40 @@ fn remote() {
     until("the remote tab", || window.tab_view().n_pages() == 2);
     handed_on(tabbed);
     assert_eq!(requested(2)[1].directory, Some(PathBuf::from("/tmp")));
+    closed();
+}
+
+/// Folders a launcher hands over the bus (`Open`, decision 0239) open a
+/// tab each, in one new window, as upstream's `kgx_application_open` opens
+/// them; a URI outside the file system, which has no path, opens none.
+fn launched_folders() {
+    let application = registered();
+    let ask = |uris: &[String]| {
+        activation::ask(
+            PROGRAM.identifier,
+            Request::Open(uris),
+            Some(activation::TOKEN),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    ask(&["trash:///".to_owned()]);
+    settled();
+    assert!(application.windows().is_empty(), "a window for no folder");
+    ask(&["/usr", "/tmp"].map(|folder| gio::File::for_path(folder).uri().to_string()));
+    until("the window", || application.windows().len() == 1);
+    let window = application.windows()[0]
+        .clone()
+        .downcast::<Window>()
+        .expect("a window");
+    until("a tab each", || window.tab_view().n_pages() == 2);
+    let directories: Vec<Option<PathBuf>> = requested(2)
+        .into_iter()
+        .map(|request| request.directory)
+        .collect();
+    assert_eq!(
+        directories,
+        [Some(PathBuf::from("/usr")), Some(PathBuf::from("/tmp"))]
+    );
     closed();
 }
 

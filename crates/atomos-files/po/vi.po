@@ -70,8 +70,8 @@ msgstr "Đổ_i tên…"
 msgid "Mo_ve to Trash"
 msgstr "Cho _vào “Thùng rác”"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Hoàn lại từ thùng rác"
 
 msgid "_Delete Permanently…"
 msgstr "_Xóa vĩnh viễn…"
@@ -646,17 +646,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Sao chép %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Gặp lỗi khi sao chép."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Gặp lỗi khi di chuyển."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Bạn không thể sao chép một thư mục vào trong chính nó."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Bạn không thể di chuyển một thư mục vào chính nó."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Thư mục đích nằm bên trong thư mục nguồn."
@@ -667,8 +667,8 @@ msgstr "Gặp lỗi khi sao chép tập tin vào %s."
 msgid "There was an error moving the file into %s."
 msgstr "Gặp lỗi khi di chuyển tập tin vào %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Gặp lỗi trong khi xóa."
 
 msgid "%s"
 msgstr ""
@@ -697,14 +697,14 @@ msgstr "Không thể đổi tên “%s” vì một tiến trình đang sử d�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Rất tiếc, không thể đổi tên “%s” thành “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Gặp lỗi khi tạo thư mục %s."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Gặp lỗi khi tạo thư mục trong %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Gặp lỗi khi chuyển tập tin vào thùng rác."
 
 msgid "The item cannot be restored from trash"
 msgstr "Không thể khôi phục mục được chọn từ thùng rác"
@@ -785,8 +785,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Kiểu trình bày thư mục mặc định"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Khi một thư mục được truy cập, kiểu xem này được sử dụng. Các giá trị có thể là “dạng xem danh sách” và “dạng xem biểu tượng”."
 
 msgid "Default sort order"
 msgstr "Thứ tự sắp xếp mặc định"

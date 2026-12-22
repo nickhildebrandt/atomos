@@ -70,8 +70,8 @@ msgstr "Reno_mbrar…"
 msgid "Mo_ve to Trash"
 msgstr "_Mover a la papelera"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaurar desde la papelera"
 
 msgid "_Delete Permanently…"
 msgstr "_Eliminar permanentemente…"
@@ -665,17 +665,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copiar %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Error al copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Error al mover."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "No puede copiar una carpeta dentro de ella misma."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "No puede mover una carpeta dentro de ella misma."
 
 msgid "The destination folder is inside the source folder."
 msgstr "La carpeta de destino está dentro de la carpeta de origen."
@@ -686,8 +686,8 @@ msgstr "Hubo un error al copiar el archivo en %s."
 msgid "There was an error moving the file into %s."
 msgstr "Hubo un error al mover el archivo a %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Error al eliminar."
 
 msgid "%s"
 msgstr ""
@@ -716,14 +716,14 @@ msgstr "No se pudo renombrar «%s» porque un proceso lo está usando. Si lo ha 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "No se ha podido renombrar «%s» a «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Error al crear la carpeta «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Hubo un error al crear la carpeta en %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Error al mover los archivos a la papelera."
 
 msgid "The item cannot be restored from trash"
 msgstr "No se pudo restaurar el elemento desde la papelera"
@@ -810,8 +810,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visor predeterminado de la carpeta"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Cuando se visita una carpeta se utiliza este visor. Los valores posibles son «list_view»,e «icon_view»."
 
 msgid "Default sort order"
 msgstr "Orden de colocación predeterminado"

@@ -74,7 +74,7 @@ planned.
 | nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
-| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-desktop-kit::launch` (`bus_name`, `object_path`, `activatable`, `open`), which the shell launches by too; program `launcher.rs` (`activatable`, `open_in`) | D-Bus activation, no unit made (F4, decision 0238) |
+| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `ask`, written from the specifications), which the shell launches by too; program `launcher.rs` (`activatable`, `open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
 | nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
@@ -130,9 +130,10 @@ person's file system and four small formats beside it.
   `$XDG_DATA_HOME/atomos-files/starred`, one `file:` URI a line, in the
   order of the paths, bounded in lines and length, written beside itself,
   synced and renamed over the old (D3).
-- **Desktop file IDs** (the kit's `launch`, shared with the shell): the well-known name an
-  activatable app's ID makes, or none, and the object path made of it, as
-  the Desktop Entry and D-Bus Specifications have them (§3.5).
+- **Desktop file IDs** (`atomos-activation`, decision 0239, which
+  every launcher shares): the well-known name an activatable app's ID
+  makes, or none, and the object path made of it, as the Desktop Entry
+  and D-Bus Specifications have them (§3.5).
 - **The thumbnailer's protocol** (model `thumbnail`): a request of a magic
   number and the size asked for, an answer of the magic, a status and, for
   a thumbnail, its width, height, stride and rows of straight-alpha RGBA
@@ -329,20 +330,25 @@ window; on files, each in its type's app by D-Bus activation (decision
   (`launcher::activatable`); an app reached by its command alone is not
   started, and Files says it could not open the file;
 - the app is reached at the well-known name its desktop file ID makes,
-  without `.desktop` (`launch::bus_name`, refusing an ID that is no such
-  name), at the object path made of it (`launch::object_path`), and asked
-  `org.freedesktop.Application.Open` with the file's URI and the window's
-  activation token under `activation-token` and `desktop-startup-id`, as
-  GIO writes it (`launcher::open_in`), so that the app's window may take
-  the focus;
+  without `.desktop` (`activation::bus_name`, refusing an ID that is no
+  such name), at the object path made of it (`activation::object_path`),
+  and asked `org.freedesktop.Application.Open` with the file's URI and the
+  window's activation token under `activation-token` and
+  `desktop-startup-id`, as GIO writes it (`activation::ask`, the kit's one
+  launcher, decision 0239), so that the app's window may take the focus;
 - where the app does not run, the bus starts it through its own user unit,
   which its D-Bus service file names (`SystemdService=`): Files makes no
   unit and hands the app no command line, environment or working folder;
 - each file opened is added to the recent files (`GtkRecentManager`), as
   upstream adds it.
 
-No atomos app is activatable yet (M22.134): until each is, Files opens a
-file in no atomos app.
+Every atomos app is activatable (M22.134, decision 0239): its entry says
+so, it serves its name, and the bus starts it by its own unit; an app
+reached on the bus whose entry does not say so is never asked (the
+window tests' breaker). Files itself, started by the bus for a launcher's
+`Open`, activates first as every start does, and the home window that
+makes takes the first folder asked while it has gone nowhere: one window,
+at the folder, as upstream's `--gapplication-service` start shows.
 
 No file is ever run: an executable is opened with the app its type has, or
 said to have none ("There is no app installed for “%s” files"); a

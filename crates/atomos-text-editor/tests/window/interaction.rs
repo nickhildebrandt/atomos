@@ -58,7 +58,11 @@ pub(super) fn interaction_tests() -> Vec<Test> {
 /// The Text Editor keeps every rule the test kit checks: its primary menu
 /// (the zoom row, New Window and New Tab, its workflow, and the kit's
 /// group), its key table, its breakpoints at the rulebook's widths, its
-/// page of the manual, and its window at 360 by 294.
+/// page of the manual, its desktop entry, and its window at 360 by 294.
+/// One departure, of the tests' own making: the application of the window
+/// tests runs apart, so that the program the shell tests launch is the
+/// instance on the private bus -- a launcher's `Open` and `ActivateAction`
+/// are asked of that one (`shell::served`).
 fn conforms() {
     let application = registered();
     let window = window();
@@ -69,7 +73,10 @@ fn conforms() {
             &window,
             Path::new(env!("CARGO_MANIFEST_DIR"))
         ),
-        Vec::<String>::new()
+        [
+            "the application runs apart: it registers no name on the bus, and no launcher \
+             reaches it"
+        ]
     );
     page(&window).document().set_modified(false);
     window.destroy();

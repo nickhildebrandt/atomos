@@ -67,7 +67,9 @@ open no internet socket at all.
 **PipeWire, WirePlumber and the PulseAudio server** are user units of each
 person's own service manager, as Debian ships them, with Debian's own
 restrictions (no new privileges, `@system-service`, no write-and-execute
-memory). Each gets a drop-in, `/etc/systemd/user/<unit>.d/90-atomos-hardening.conf`,
+memory). Each gets a drop-in,
+`/usr/lib/systemd/user/<unit>.d/90-atomos-hardening.conf`
+(the image's own user units' directory, decision 0239),
 with what a person's service manager can lay on a unit that the service
 lives with: a user namespace of its own (`PrivateUsers=yes`), the file
 system read-only (`ProtectSystem=strict`), the person's runtime directory
@@ -96,7 +98,8 @@ the host's network namespace alone. **Realtime scheduling is refused**
 a service's own calls alone; a grant made for it from outside still holds
 (M22.100, below).
 
-**For people alone.** Every service manager reads `/etc/systemd/user`:
+**For people alone.** Every service manager reads the image's user
+units, `/usr/lib/systemd/user`:
 a person's, and a system account's too -- root's at an SSH login, and
 `nobody`'s, which a session `su` opens for it starts, as the memory
 module's login claims open theirs. Each drop-in therefore opens with

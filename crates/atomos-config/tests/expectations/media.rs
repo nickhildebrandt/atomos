@@ -79,7 +79,7 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
                 ],
             }
         );
-        let drop_in = format!("/etc/systemd/user/{unit}.d/90-atomos-hardening.conf");
+        let drop_in = format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf");
         let aside = format!("/run/atomos-broken-{unit}.conf");
         assert_eq!(
             confined.breaker,
@@ -355,7 +355,7 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
         );
         let run = |command: &str| {
             let command = command
-                .replace("/etc/", &format!("{}/etc/", at.display()))
+                .replace("/usr/lib/", &format!("{}/usr/lib/", at.display()))
                 .replace("/run/", &format!("{}/run/", at.display()));
             atomos_testkit::run::command("sh")
                 .args(["-c", &command])
@@ -373,7 +373,7 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
         };
         let drop_in = |unit: &str| {
             at.join(format!(
-                "etc/systemd/user/{unit}.d/90-atomos-hardening.conf"
+                "usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"
             ))
         };
         let laid = |unit: &str| {

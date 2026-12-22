@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Conforming
+Exec=atomos-testkit-conforming
+Type=Application
+DBusActivatable=true

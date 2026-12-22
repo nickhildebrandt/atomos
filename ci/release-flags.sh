@@ -164,9 +164,10 @@ release_manual() {
 # desktop's tree lays it in, and the cargo profile it is built with. Its
 # internal programs -- the compositor, the broker that wakes the machine,
 # the Clocks' alarm service and the Secret Service -- in usr/lib/atomos,
-# and every app of the kit in usr/bin, as atomos_config::schema::desktop's
-# INTERNAL_PROGRAMS and APPS place them (atomos-manual-build's tests hold
-# this list, and the compositor's profile, to them). Every one with
+# Files's thumbnailer in usr/libexec/atomos, and every app of the kit in
+# usr/bin, as atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS
+# place them (atomos-manual-build's tests hold this list, and the
+# compositor's profile, to them). Every one with
 # release, but the compositor: release-compositor, release that unwinds, so
 # that a client whose request fails a handler is ended alone and every
 # other client goes on (the workspace's Cargo.toml, roadmap M22.8) -- a
@@ -182,12 +183,17 @@ release_desktop_programs() {
         'atomos-wake usr/lib/atomos release' \
         'atomos-clocks-alarms usr/lib/atomos release' \
         'atomos-secret-service usr/lib/atomos release' \
+        'atomos-files-thumbnailer usr/libexec/atomos release' \
         'atomos-text-editor usr/bin release' \
         'atomos-calculator usr/bin release' \
         'atomos-clocks usr/bin release' \
         'atomos-sound-recorder usr/bin release' \
         'atomos-archive-manager usr/bin release' \
-        'atomos-system-settings usr/bin release'
+        'atomos-system-settings usr/bin release' \
+        'atomos-files usr/bin release' \
+        'atomos-console usr/bin release' \
+        'atomos-camera usr/bin release' \
+        'atomos-system-monitor usr/bin release'
 }
 
 # The desktop's programs of a profile other than release, one profile a

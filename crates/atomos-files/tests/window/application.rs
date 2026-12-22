@@ -2,13 +2,16 @@
 
 //! Files's application: an activation and a new window before the command
 //! line is read, the one run of the command line with the folders given,
-//! an item activated in a view, and translations refused.
+//! an item activated in a view, a folder a launcher hands over the bus,
+//! and translations refused.
 
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_activation::Request;
+use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_files::application;
 use atomos_files::messages;
@@ -18,14 +21,18 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{AtHome, names, registered, settled, until};
 
-/// The tests of this module, the one run of the command line after what
-/// comes before it.
+/// The test of the application before any command line is read, which
+/// runs before every other test of the process.
+pub(crate) fn first_tests() -> Vec<Test> {
+    vec![Test::new(
+        "application_before_the_command_line_opens_no_window",
+        before_the_command_line,
+    )]
+}
+
+/// The other tests of this module: the one run of the command line.
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
-        Test::new(
-            "application_before_the_command_line_opens_no_window",
-            before_the_command_line,
-        ),
         Test::new(
             "application_opens_the_folders_given_and_new_windows",
             folders_given,
@@ -70,7 +77,9 @@ fn before_the_command_line() {
 /// The one run of the application this process may make (`GApplication`
 /// parses a command line once): each folder given opens in a window of its
 /// own; an activation opens the home folder; a new window shows the place
-/// of the window active; an item activated in a view opens it.
+/// of the window active; an item activated in a view opens it; a folder a
+/// launcher hands over the bus opens in a window of its own, but for the
+/// first after a start, which the start's home window takes.
 fn folders_given() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
@@ -79,6 +88,7 @@ fn folders_given() {
     let seen: Rc<RefCell<Vec<Vec<Location>>>> = Rc::default();
     let held = Rc::clone(&seen);
     let shown = docs.clone();
+    let top = folder.clone();
     let code = run(
         &[&folder.to_string_lossy(), &docs.to_string_lossy()],
         move |application| {
@@ -125,6 +135,23 @@ fn folders_given() {
             until("guide opens", || {
                 window.browser().place() == Location::Folder(shown.join("guide"))
             });
+            // A folder a launcher hands over the bus (`Open`, decision 0239)
+            // opens in a window of its own.
+            let launched = Location::Folder(top.clone());
+            activation::ask(
+                application::PROGRAM.identifier,
+                Request::Open(&[gio::File::for_path(&top).uri().to_string()]),
+                Some(activation::TOKEN),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            until("the launcher's folder's window", || {
+                places(application)
+                    .iter()
+                    .filter(|place| **place == launched)
+                    .count()
+                    == 2
+            });
+            start_taken_by_open(application, &top);
             closed_all(application);
         },
     );
@@ -137,6 +164,58 @@ fn folders_given() {
     with_home.push(Location::Folder(home));
     with_home.sort_by_key(|place| format!("{place:?}"));
     assert_eq!(seen.get(1), Some(&with_home));
+}
+
+/// Started by the bus for an Open, Files activates first: the home window
+/// that made, gone nowhere yet, takes the folder `top`; the next Open opens
+/// a window of its own, and so does one later than a launcher waits.
+fn start_taken_by_open(application: &adw::Application, top: &Path) {
+    let launched = Location::Folder(top.to_path_buf());
+    let kept = application.hold();
+    for shown in application.windows() {
+        shown.close();
+    }
+    until("no window", || windows(application).is_empty());
+    application.activate();
+    until("the start's window", || windows(application).len() == 1);
+    assert_eq!(places(application), [Location::Folder(glib::home_dir())]);
+    let uri = gio::File::for_path(top).uri().to_string();
+    let asked = |what| {
+        activation::ask(
+            application::PROGRAM.identifier,
+            Request::Open(std::slice::from_ref(&uri)),
+            Some(activation::TOKEN),
+        )
+        .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
+    };
+    asked("the first Open");
+    until("the start's window at the folder", || {
+        places(application) == [launched.clone()]
+    });
+    asked("the second Open");
+    until("a window of its own", || {
+        places(application) == [launched.clone(), launched.clone()]
+    });
+    // An Open later than a launcher waits is no start's: the window the
+    // start made stays where the person has it.
+    for shown in application.windows() {
+        shown.close();
+    }
+    until("no window", || windows(application).is_empty());
+    application.activate();
+    let started = std::time::Instant::now();
+    until("the start's window", || windows(application).len() == 1);
+    until("a launcher's wait", || {
+        started.elapsed() > application::LAUNCHER_WAIT
+    });
+    asked("the late Open");
+    let home = Location::Folder(glib::home_dir());
+    let mut both = vec![home, launched.clone()];
+    both.sort_by_key(|place| format!("{place:?}"));
+    until("the late Open's window of its own", || {
+        places(application) == both
+    });
+    drop(kept);
 }
 
 /// Runs the application with `arguments`, and calls `body` once its first

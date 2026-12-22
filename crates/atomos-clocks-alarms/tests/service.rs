@@ -1303,7 +1303,7 @@ impl ClocksPlayed {
             .unwrap_or_else(|| panic!("the interface"));
         let kept = clocks.clone();
         let registration = connection
-            .register_object(interface::CLOCKS_PATH, &info)
+            .register_object(&atomos_activation::object_path(interface::CLOCKS), &info)
             .method_call(move |_, _, _, _, method, _, invocation| {
                 if method == "Activate" {
                     kept.0.set(kept.0.get() + 1);

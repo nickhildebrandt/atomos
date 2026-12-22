@@ -136,9 +136,8 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     let clock = window.frame_clock().ok_or(Error::Undrawn(bound))?;
     let deadline = Instant::now() + bound;
     let mut previous = None;
-    let context = glib::MainContext::default();
     while Instant::now() < deadline && painted(window, &clock, deadline) {
-        while Instant::now() < deadline && context.iteration(false) {}
+        crate::main_loop::drained(deadline);
         let drawn = gtk::WidgetPaintable::new(Some(window));
         let snapshot = gtk::Snapshot::new();
         drawn.snapshot(
@@ -164,7 +163,7 @@ fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> 
         move |_| done.set(true)
     });
     window.queue_draw();
-    ran_until(deadline, || done.get());
+    crate::main_loop::ran_until(deadline, || done.get());
     clock.disconnect(handler);
     done.get()
 }
@@ -201,24 +200,12 @@ pub fn dialog_opened_within(dialog: &impl IsA<adw::Dialog>, bound: Duration) -> 
             .and_then(|window| GtkWindowExt::focus(&window))
             .is_some_and(|focus| focus == *dialog || focus.is_ancestor(dialog))
     };
-    ran_until(Instant::now() + bound, holds);
+    crate::main_loop::ran_until(Instant::now() + bound, holds);
     if holds() {
         Ok(())
     } else {
         Err(Error::Unopened(bound))
     }
-}
-
-/// Runs the main loop until `done`, or the deadline has passed.
-fn ran_until(deadline: Instant, done: impl Fn() -> bool) {
-    // A tick that wakes the loop, so that an iteration that would wait
-    // for an event waits no longer than this.
-    let tick = glib::timeout_add_local(Duration::from_millis(10), || glib::ControlFlow::Continue);
-    let context = glib::MainContext::default();
-    while !done() && Instant::now() < deadline {
-        context.iteration(true);
-    }
-    tick.remove();
 }
 
 /// The widget as GTK draws it now, at the size it was drawn: the widget is
@@ -290,7 +277,7 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
         move |_| told.set(true)
     });
     widget.queue_draw();
-    ran_until(Instant::now() + bound, || told.get());
+    crate::main_loop::ran_until(Instant::now() + bound, || told.get());
     paintable.disconnect(handler);
     if told.get() {
         Ok(paintable)

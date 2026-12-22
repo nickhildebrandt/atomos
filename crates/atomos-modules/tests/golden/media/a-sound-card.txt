@@ -1,4 +1,4 @@
-== /etc/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+== /usr/lib/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
@@ -43,7 +43,7 @@ SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
-== /etc/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
+== /usr/lib/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.socket.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
@@ -51,7 +51,7 @@ PrivateNetwork=yes
 # nobody's -- starts it. A unit skipped for a condition is no failure.
 ConditionUser=!@system
 ConditionUser=!nobody
-== /etc/systemd/user/pipewire.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+== /usr/lib/systemd/user/pipewire.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire.service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
@@ -95,7 +95,7 @@ SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
-== /etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
+== /usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire.socket.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
@@ -109,7 +109,7 @@ ConditionUser=!nobody
 # which it cannot make in its read-only runtime directory: made here,
 # by the person's manager, with the sockets (decision 0220).
 ExecStartPre=/usr/bin/touch %t/pipewire-0.lock %t/pipewire-0-manager.lock
-== /etc/systemd/user/wireplumber.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+== /usr/lib/systemd/user/wireplumber.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit wireplumber.service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]

@@ -11,7 +11,6 @@
 
 mod imp;
 
-use atomos_desktop_kit::launch as kit_launch;
 use atomos_gettext::filled;
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
@@ -51,7 +50,7 @@ impl Installed {
     /// ([`launch`]).
     #[must_use]
     pub fn of(info: &gio::AppInfo) -> Option<Self> {
-        kit_launch::activatable(info)?;
+        atomos_activation::activatable(info)?;
         Some(Self {
             app: App {
                 id: info.id()?.into(),
@@ -266,7 +265,7 @@ impl State {
         context: &gio::AppLaunchContext,
         token: Option<&str>,
     ) -> Result<(), launch::Error> {
-        let started = match kit_launch::activatable(info) {
+        let started = match atomos_activation::activatable(info) {
             Some(name) => launch::activate(bus, &name, token).await,
             None => Err(launch::Error::Activatable {
                 id: info.id().map_or_default(String::from),

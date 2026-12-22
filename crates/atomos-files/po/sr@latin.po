@@ -70,8 +70,8 @@ msgstr "Prei_menuj…"
 msgid "Mo_ve to Trash"
 msgstr "Pre_mesti u smeće"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Vrati iz smeća"
 
 msgid "_Delete Permanently…"
 msgstr "_Trajno obriši…"
@@ -689,17 +689,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopiram %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Greška prilikom kopiranja."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Greška prilikom pomeranja."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Ne možete da kopirate fasciklu u istu fasciklu."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Ne možete premestiti fasciklu u istu fasciklu."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Odredišna fascikla je unutar polazne fascikle."
@@ -710,8 +710,8 @@ msgstr "Došlo je do greške pri kopiranju datoteke u „%s“."
 msgid "There was an error moving the file into %s."
 msgstr "Došlo je do greške pri premeštanju u „%s“."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Greška prilikom brisanja."
 
 msgid "%s"
 msgstr ""
@@ -740,14 +740,14 @@ msgstr "Ne mogu preimenovati datoteku „%s“ jer se koristi u procesu. Ako je 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Ne mogu da preimenujem „%s“ u „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Greška pri pravljenju fascikle „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Došlo je do greške pri stvaranju fascikle u „%s“."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Greška prilikom premeštanja datoteka u smeće."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ne mogu da vratim stavku iz smeća"
@@ -846,8 +846,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Podrazumevani pregledač fascikli"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Ovaj pregled se koristi kada posetite fasciklu. Moguće vrednosti su „list-view“ i „icon-view“."
 
 msgid "Default sort order"
 msgstr "Podrazumevani poredak"

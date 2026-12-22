@@ -110,6 +110,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "21e4227379beff4205943696e6c3e0cd809bacdf3f0edd6e3dd153e2269571a4"
 
 [[package]]
+name = "atomos-activation"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "gio",
+ "gio-unix",
+ "glib",
+ "proptest",
+ "tempfile",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -125,6 +138,7 @@ dependencies = [
 name = "atomos-archive-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-archive-manager-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -208,6 +222,7 @@ dependencies = [
 name = "atomos-calculator"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-calculator-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -299,6 +314,7 @@ name = "atomos-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "atomos-activation",
  "atomos-brake",
  "atomos-cache",
  "atomos-config",
@@ -384,6 +400,7 @@ dependencies = [
 name = "atomos-clocks-alarms"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-clocks-interface",
  "atomos-clocks-model",
  "atomos-config",
@@ -530,6 +547,7 @@ dependencies = [
 name = "atomos-console"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-console-host",
  "atomos-console-model",
  "atomos-dbus",
@@ -630,6 +648,7 @@ dependencies = [
 name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
@@ -640,7 +659,6 @@ dependencies = [
  "atomos-version",
  "futures-channel",
  "gio",
- "gio-unix",
  "glib",
  "gtk4",
  "libadwaita",
@@ -653,6 +671,7 @@ dependencies = [
 name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-desktop-kit",
  "atomos-error",
  "atomos-gettext",
@@ -852,6 +871,8 @@ dependencies = [
 name = "atomos-files"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
+ "atomos-config",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -1890,6 +1911,7 @@ dependencies = [
 name = "atomos-shell"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -2167,6 +2189,7 @@ dependencies = [
 name = "atomos-text-editor"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -2351,6 +2374,7 @@ dependencies = [
 name = "atomos-weather"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",

@@ -60,6 +60,13 @@ fn the_shell_s_departures() {
         Path::new(env!("CARGO_MANIFEST_DIR")),
     );
     panel.destroy();
+    let no_entry = format!(
+        "the app has no desktop entry {}: {}",
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("data/de.ts13.atomos.Shell.desktop.in")
+            .display(),
+        atomos_error::said(&std::io::Error::from_raw_os_error(2))
+    );
     assert_eq!(
         found,
         [
@@ -74,6 +81,12 @@ fn the_shell_s_departures() {
             "the table does not list window.close with its key <Control>w",
             "the table does not list app.shortcuts with its key <Control>question",
             "the table does not list app.help with its key F1",
+            // Nor is it an app a launcher starts (decision 0239): the
+            // compositor starts it, apart from the session bus's names, and
+            // no desktop entry offers it in the dock or the search.
+            "the application runs apart: it registers no name on the bus, and no launcher \
+             reaches it",
+            no_entry.as_str(),
         ]
     );
 }

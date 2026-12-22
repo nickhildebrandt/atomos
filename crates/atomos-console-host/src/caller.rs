@@ -18,7 +18,7 @@
 //! 0216, [`atomos_peer::unit::placed`]): the process's group in the
 //! person's service manager, read by the descriptor and the process still
 //! there after. A group the caller made below its own unit's, under any
-//! name -- one that ends like the Console's instance among them -- is its
+//! name -- one named like the Console's app unit among them -- is its
 //! unit's still. The manager then says where it runs that unit
 //! (`ControlGroup`), which must be the group the caller's names -- a group
 //! of the unit's name the caller made elsewhere in the person's tree is

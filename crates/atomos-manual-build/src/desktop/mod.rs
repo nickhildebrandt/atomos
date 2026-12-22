@@ -8,8 +8,9 @@
 //!
 //! - **the internal programs** ([`INTERNAL_PROGRAMS`]) under
 //!   `/usr/lib/atomos` -- the compositor, the broker that wakes the machine,
-//!   the Clocks' alarm service and the Secret Service -- and **every app of
-//!   the kit** ([`APPS`]) under `/usr/bin`: the release's own programs, as
+//!   the Clocks' alarm service and the Secret Service -- and
+//!   `/usr/libexec/atomos` -- Files's thumbnailer -- and **every app of the
+//!   kit** ([`APPS`]) under `/usr/bin`: the release's own programs, as
 //!   cargo built them into the target directory -- the compositor into
 //!   [`COMPOSITOR_PROFILE`]'s directory, every other one into
 //!   [`RELEASE_PROFILE`]'s -- never built here;
@@ -376,6 +377,7 @@ fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Er
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
@@ -461,13 +463,9 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        for name in [
-            "atomos-compositor",
-            "atomos-wake",
-            "atomos-clocks-alarms",
-            "atomos-secret-service",
-        ] {
-            let internal = &tree[&PathBuf::from("usr/lib/atomos").join(name)];
+        for path in INTERNAL_BY_NAME {
+            let internal = &tree[&PathBuf::from(path)];
+            let name = path.rsplit('/').next().unwrap_or_default();
             assert_eq!(
                 (internal.mode, internal.contents.as_slice()),
                 (PROGRAM, name.as_bytes())
@@ -522,8 +520,61 @@ pub(crate) mod tests {
                 b"<schemalist/>"
             );
         }
-        // The internal programs, and five files of each app: nothing else.
-        assert_eq!(tree.len(), INTERNAL_PROGRAMS.len() + APPS.len() * 5);
+        // Exactly these, by name: the internal programs and the five files
+        // of each app -- a program dropped, added or swapped in the
+        // configuration fails here, where a count would not.
+        let expected: BTreeSet<PathBuf> = INTERNAL_BY_NAME
+            .iter()
+            .map(PathBuf::from)
+            .chain(APPS_BY_NAME.iter().flat_map(|(program, identifier)| {
+                [
+                    format!("usr/bin/{program}"),
+                    format!("usr/share/applications/{identifier}.desktop"),
+                    format!("usr/share/locale/de/LC_MESSAGES/{program}.mo"),
+                    format!("usr/share/icons/hicolor/scalable/apps/{identifier}.svg"),
+                    format!("{}/{identifier}.gschema.xml", schemas.display()),
+                ]
+                .map(PathBuf::from)
+            }))
+            .collect();
+        assert_eq!(tree.keys().cloned().collect::<BTreeSet<_>>(), expected);
+    }
+
+    /// The internal programs the desktop lays, by name: the compositor, the
+    /// broker that wakes the machine, the alarm service and the Secret
+    /// Service, and Files's thumbnailer.
+    const INTERNAL_BY_NAME: [&str; 5] = [
+        "usr/lib/atomos/atomos-compositor",
+        "usr/lib/atomos/atomos-wake",
+        "usr/lib/atomos/atomos-clocks-alarms",
+        "usr/lib/atomos/atomos-secret-service",
+        "usr/libexec/atomos/atomos-files-thumbnailer",
+    ];
+
+    /// The desktop's apps, by name: each one's program and identifier.
+    const APPS_BY_NAME: [(&str, &str); 10] = [
+        ("atomos-text-editor", "de.ts13.atomos.TextEditor"),
+        ("atomos-calculator", "de.ts13.atomos.Calculator"),
+        ("atomos-clocks", "de.ts13.atomos.Clocks"),
+        ("atomos-sound-recorder", "de.ts13.atomos.SoundRecorder"),
+        ("atomos-archive-manager", "de.ts13.atomos.ArchiveManager"),
+        ("atomos-system-settings", "de.ts13.atomos.SystemSettings"),
+        ("atomos-files", "de.ts13.atomos.Files"),
+        ("atomos-console", "de.ts13.atomos.Console"),
+        ("atomos-camera", "de.ts13.atomos.Camera"),
+        ("atomos-system-monitor", "de.ts13.atomos.SystemMonitor"),
+    ];
+
+    #[test]
+    fn the_desktop_s_programs_are_exactly_these_by_name() {
+        // The configuration's lists, held to the names in their order: an
+        // entry dropped, added or swapped fails, as the release's list and
+        // the bundle follow them.
+        assert_eq!(
+            INTERNAL_PROGRAMS.map(|path| path.trim_start_matches('/')),
+            INTERNAL_BY_NAME
+        );
+        assert_eq!(APPS.map(|app| (app.program, app.identifier)), APPS_BY_NAME);
     }
 
     /// The fewest languages an app of the workspace ships: each shipped 35

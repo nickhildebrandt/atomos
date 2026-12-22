@@ -70,8 +70,8 @@ msgstr "အမ_ည်ပြောင်း…"
 msgid "Mo_ve to Trash"
 msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "အမှိုက်ပုံးမှပြ_န်ကောက်"
 
 msgid "_Delete Permanently…"
 msgstr "အပြီး_ဖျက်မည်…"
@@ -438,15 +438,15 @@ msgstr[0] "ဖိုင် %'d ခု ဖျက်နေသည်"
 
 msgctxt "shortcuts dialog"
 msgid "App"
-msgstr ""
+msgstr "အပ်"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
-msgstr ""
+msgstr "လုပ်ဆောင်ချက်ဆိုင်ရာ"
 
 msgctxt "shortcuts dialog"
 msgid "View"
-msgstr ""
+msgstr "မြင်ကွင်း"
 
 msgctxt "shortcuts dialog"
 msgid "Select"
@@ -454,131 +454,131 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Navigation"
-msgstr ""
+msgstr "သွားလားမှုဆိုင်ရာ"
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "ရှာဖွေရေး"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
-msgstr ""
+msgstr "ဝင်းဒိုးနှင့်တပ်ဘ်များ"
 
 msgctxt "shortcuts dialog"
 msgid "Open"
-msgstr ""
+msgstr "ဖွင့်ရန်"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
-msgstr ""
+msgstr "ဆက်စပ်မီနူးဖွင့်ရန်"
 
 msgctxt "shortcuts dialog"
 msgid "Create Folder"
-msgstr ""
+msgstr "ဖိုင်တွဲဖန်တီး"
 
 msgctxt "shortcuts dialog"
 msgid "Cut"
-msgstr ""
+msgstr "ရွှေ့ယူ"
 
 msgctxt "shortcuts dialog"
 msgid "Copy"
-msgstr ""
+msgstr "ကူးယူ"
 
 msgctxt "shortcuts dialog"
 msgid "Paste"
-msgstr ""
+msgstr "ပွား"
 
 msgctxt "shortcuts dialog"
 msgid "Rename"
-msgstr ""
+msgstr "အမည်ပြောင်း"
 
 msgctxt "shortcuts dialog"
 msgid "Undo"
-msgstr ""
+msgstr "ချေ"
 
 msgctxt "shortcuts dialog"
 msgid "Redo"
-msgstr ""
+msgstr "ပြန်လုပ်"
 
 msgctxt "shortcuts dialog"
 msgid "Move to Trash"
-msgstr ""
+msgstr "အမှိုက်ပုံးထဲထည့်"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "စာစဉ်မြင်ကွင်း"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
-msgstr ""
+msgstr "ဇယားမြင်ကွင်း"
 
 msgctxt "shortcuts dialog"
 msgid "Refresh View"
-msgstr ""
+msgstr "မြင်ကွင်း ပြန်ဆွဲပြရန်"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Hidden Files"
-msgstr ""
+msgstr "ဝှက်ဖိုင်များ ပြ/မပြ"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
-msgstr ""
+msgstr "ဘေးတန်း ပြ/မပြ"
 
 msgctxt "shortcuts dialog"
 msgid "Select All"
-msgstr ""
+msgstr "အားလုံးရွေး"
 
 msgctxt "shortcuts dialog"
 msgid "Go Back"
-msgstr ""
+msgstr "ပြန်သွား"
 
 msgctxt "shortcuts dialog"
 msgid "Go Forward"
-msgstr ""
+msgstr "ရှေ့သို့"
 
 msgctxt "shortcuts dialog"
 msgid "Go Up"
-msgstr ""
+msgstr "အပေါ်တက်"
 
 msgctxt "shortcuts dialog"
 msgid "Go to Home Folder"
-msgstr ""
+msgstr "အိမ်ဖိုင်တွဲသို့သွား"
 
 msgctxt "shortcuts dialog"
 msgid "Enter Location"
-msgstr ""
+msgstr "နေရာရေးသွင်းပါ"
 
 msgctxt "shortcuts dialog"
 msgid "Location Bar With Root Location"
-msgstr ""
+msgstr "Rootနေရာပြ နေရာပြတန်း"
 
 msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
-msgstr ""
+msgstr "အိမ်နေရာပြ နေရာပြတန်း"
 
 msgctxt "shortcuts dialog"
 msgid "Search Current Folder"
-msgstr ""
+msgstr "လက်ရှိဖိုင်တွဲကိုရှာမည်"
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
+msgstr "ဝင်းဒိုးအသစ်"
 
 msgctxt "shortcuts dialog"
 msgid "Close Window or Tab"
-msgstr ""
+msgstr "ဝင်းဒိုး သို့ တပ်ဘ် ပိတ်မည်"
 
 msgctxt "shortcuts dialog"
 msgid "Shortcuts"
-msgstr ""
+msgstr "ဖြတ်လမ်းခလုတ်များ"
 
 msgctxt "shortcuts dialog"
 msgid "Show Help"
-msgstr ""
+msgstr "အကူအညီပြရန်"
 
 msgctxt "shortcuts dialog"
 msgid "Quit"
-msgstr ""
+msgstr "ထွက်ရန်"
 
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
@@ -591,10 +591,10 @@ msgid "Folder names cannot contain “/”"
 msgstr "ဖိုင်တွဲအမည်များတွင် \"/\" ပါဝင်ခွင့်မပြုပါ"
 
 msgid "A file cannot be called “.” or “..”"
-msgstr ""
+msgstr "ဖိုင်ကို “..” သို့ “.” အမည်ပေး၍မရပါ"
 
 msgid "A folder cannot be called “.” or “..”"
-msgstr ""
+msgstr "ဖိုင်တွဲကို “..” သို့ “.” အမည်ပေး၍မရပါ"
 
 msgid "File name is too long"
 msgstr "အမည်ရှည်လွန်းသည်"
@@ -646,17 +646,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "မိတ္တူ %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "ကူးနေစဉ်မှားယွင်းမှုဖြစ်ပေါ်ခဲ့သည်"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "ရွှေ့နေစဉ်မှားယွင်းမှုဖြစ်ပေါ်ခဲ့သည်"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "ဖိုင်တွဲကို ၎င်းဖိုင်တွဲထဲသို့ ကူးမရပါ"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "ဖိုင်တွဲကို ၎င်းဖိုင်တွဲထဲသို့ ရွှေ့မရပါ"
 
 msgid "The destination folder is inside the source folder."
 msgstr "ဦးတည်ဖိုင်တွဲသည် ဇစ်မြစ်ဖိုင်တွဲအတွင်းထဲဖြစ်နေသည်"
@@ -667,8 +667,8 @@ msgstr "%s ထဲသို့ ဖိုင်ကူးနေစဉ် အမှ�
 msgid "There was an error moving the file into %s."
 msgstr "ဖိုင်ကို “%s”ထဲသို့ ရွှေ့နေစဉ်အမှားဖြစ်ပေါ်။"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "ဖျက်နေစဉ် မှားယွင်းမှုဖြစ်ပေါ်ခဲ့သည်"
 
 msgid "%s"
 msgstr ""
@@ -697,14 +697,14 @@ msgstr "လုပ်ငန်းစဉ်တစ်ခုတွင် အသု�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "စိတ်မကောင်းပါဘူ။ “%s”ကို “%s”သို့ အမည်မပြောင်းနိုင်ခဲ့ပါ - %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "“%s” ဖိုင်တွဲဖန်တီးနေစဉ်မှားယွင်းမှုဖြစ်ပေါ်။"
 
 msgid "There was an error creating the directory in %s."
 msgstr "ဖိုင်တွဲကို %sတွင် ဖန်တီးနေစဉ်မှားယွင်းမှုဖြစ်ပေါ်။"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "ဖိုင်များကိုအမှိုက်ပုံးထဲပစ်နေစဉ်မှားယွင်းမှုဖြစ်ပေါ်ခဲ့သည်"
 
 msgid "The item cannot be restored from trash"
 msgstr "အမှိုက်ပုံးမှ ပြန်လည်၍မဆည်ယူနိုင်ပါ။"
@@ -785,8 +785,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "မူလဖိုင်တွဲမြင်ကွင်း"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "ဖိုင်တွဲတစ်ခုသို့ ဝင်ကြည့်သောအခါ ဤကြည့်ရှုပုံစံကို အသုံးပြုသည်။ ဖြစ်နိုင်သည်များမှာ “စာစဉ်မြင်ကွင်း” နှင့် “အိုင်ကွန်-မြင်ကွင်း” တို့ဖြစ်သည်။"
 
 msgid "Default sort order"
 msgstr "မူလစီသည့်အစဉ်"

@@ -70,8 +70,8 @@ msgstr "名前を変更(_M)…"
 msgid "Mo_ve to Trash"
 msgstr "ゴミ箱へ移動する(_V)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "ゴミ箱から元に戻す(_R)"
 
 msgid "_Delete Permanently…"
 msgstr "完全に削除(_D)…"
@@ -670,17 +670,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "コピー_%zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "コピー中にエラーが発生しました。"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "移動中にエラーが発生しました。"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "フォルダーを自分自身の中にコピーすることはできません。"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "フォルダーを自分自身の中に移動することはできません。"
 
 msgid "The destination folder is inside the source folder."
 msgstr "宛先フォルダーが元フォルダーの中にあります。"
@@ -691,8 +691,8 @@ msgstr "%s へのファイルのコピー中にエラーが発生しました。
 msgid "There was an error moving the file into %s."
 msgstr "%s へのファイルの移動中にエラーが発生しました。"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "削除中にエラーが発生しました。"
 
 msgid "%s"
 msgstr ""
@@ -721,14 +721,14 @@ msgstr "“%s” は他のプロセスによって使用されているため、
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "“%s” から “%s” に名前を変更できませんでした: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "フォルダー ”%s” の作成中にエラーが発生しました。"
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s でのディレクトリの作成中にエラーが発生しました。"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "ファイルのゴミ箱への移動中にエラーが発生しました。"
 
 msgid "The item cannot be restored from trash"
 msgstr "アイテムをゴミ箱から復元できません"
@@ -809,8 +809,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "デフォルトのフォルダー表示"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "フォルダーを開いた際の表示形式です。指定可能な値: “list-view”, “icon-view”。"
 
 msgid "Default sort order"
 msgstr "デフォルトの並び順"

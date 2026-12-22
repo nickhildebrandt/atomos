@@ -70,8 +70,8 @@ msgstr "Qayta nomlash…"
 msgid "Mo_ve to Trash"
 msgstr "Chiqindiga ko'chirish"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Axlat qutisidan tiklash"
 
 msgid "_Delete Permanently…"
 msgstr "_Doimiy o'chirish…"
@@ -660,17 +660,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Nusxalash: %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Nusxa olishda xatolik yuz berdi."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Ko‘chirishda xatolik yuz berdi."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Siz jildni o'ziga nusxa ko'chira olmaysiz."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Siz jildni o'ziga ko'chira olmaysiz."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Belgilangan papka manba papkasida joylashgan."
@@ -681,8 +681,8 @@ msgstr "Faylni %s ichiga nusxalashda xatolik yuz berdi."
 msgid "There was an error moving the file into %s."
 msgstr "Faylni %s ichiga koʻchirishda xatolik yuz berdi."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Oʻchirishda xatolik yuz berdi."
 
 msgid "%s"
 msgstr ""
@@ -711,14 +711,14 @@ msgstr "“%s” nomini o‘zgartirib bo‘lmadi, chunki jarayon undan foydalanm
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Kechirasiz, “%s” nomini “%s” qilib o‘zgartirib bo‘lmadi: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "“%s” katalogini yaratishda xatolik yuz berdi."
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s katalogini yaratishda xatolik yuz berdi."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Fayllarni axlat qutisiga ko'chirishda xatolik yuz berdi."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ob'ektni axlat qutisidan tiklab bo'lmaydi"
@@ -805,8 +805,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Standart jildni ko'ruvchi"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Jildga tashrif buyurilganda, ushbu tomoshabin ishlatiladi. Mumkin qiymatlar \"ro'yxat ko'rinishi\" va \"belgi ko'rinishi\" dir."
 
 msgid "Default sort order"
 msgstr "Andoza saralash tartibi"

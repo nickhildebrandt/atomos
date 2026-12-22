@@ -21,8 +21,8 @@ use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, compared, dialog, dismissed, fixture, golden, image, names, registered, said, scratch,
-    settled, until, window_at,
+    AtHome, compared, dialog, dismissed, fixture, golden, image, launched, names, registered, said,
+    scratch, settled, until, window_at,
 };
 
 /// The tests of this module.
@@ -337,9 +337,10 @@ fn high_contrast() {
 
 /// The window keeps every rule the test kit checks, in the grid and in
 /// the list: the kit's checks resize it to its narrowest, where the
-/// sidebar collapses, and back.
+/// sidebar collapses, and back. Asked `Activate` over the bus, Files
+/// opens a window at home, as its run does: its command line read first.
 fn conforms() {
-    let application = registered();
+    let application = launched();
     for view in [View::Grid, View::List] {
         let (_project, window) = pictured(view);
         assert_eq!(

@@ -243,8 +243,10 @@ question waits for the amendment of decision 0041 (R14.2).
 ## 5. Command line
 
 `--version` (`-v`) prints `atomos-clocks <version>` and exits 0, as
-upstream's prints `Clocks 51.0`. GApplication's own options remain
-(`--gapplication-service`, used when the bus activates it).
+upstream's prints `Clocks 51.0`. GApplication's own options remain; the
+bus starts the Clocks by their own unit, which runs them without
+`--gapplication-service` while the session starts every app (decision
+0239).
 
 ## 6. Tests
 

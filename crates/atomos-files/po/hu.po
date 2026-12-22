@@ -70,8 +70,8 @@ msgstr "Át_nevezés…"
 msgid "Mo_ve to Trash"
 msgstr "Át_helyezés a Kukába"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Helyreállítás a Kukából"
 
 msgid "_Delete Permanently…"
 msgstr "_Végleges törlés…"
@@ -668,17 +668,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu. másolat"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Hiba másoláskor."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Hiba áthelyezéskor."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Nem másolható egy mappa önmagába."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Nem mozgatható egy mappa önmagába."
 
 msgid "The destination folder is inside the source folder."
 msgstr "A célmappa a forrásmappa része."
@@ -689,8 +689,8 @@ msgstr "Hiba történt a fájl %s mappába másolásakor."
 msgid "There was an error moving the file into %s."
 msgstr "Hiba történt a fájl %s mappába helyezésekor."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Hiba törléskor."
 
 msgid "%s"
 msgstr ""
@@ -719,14 +719,14 @@ msgstr "Nem sikerült a(z) „%s” átnevezése, mert egy folyamat használja a
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "„%s” nem nevezhető át „%s” névre: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Hiba a következő könyvtár létrehozásakor: „%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Hiba a könyvtár létrehozásakor a következőben: %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Hiba a fájlok áthelyezésekor a Kukába."
 
 msgid "The item cannot be restored from trash"
 msgstr "Az elem nem állítható helyre a Kukából"
@@ -813,8 +813,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Alapértelmezett mappanézet"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Mappák meglátogatásakor ez a megjelenítő lesz használva. Lehetséges értékek a „list-view” (listanézet) és az „icon-view” (ikonnézet)."
 
 msgid "Default sort order"
 msgstr "Alapértelmezett rendezési sorrend"

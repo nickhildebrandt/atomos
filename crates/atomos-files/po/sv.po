@@ -70,8 +70,8 @@ msgstr "Byt _namn…"
 msgid "Mo_ve to Trash"
 msgstr "Flytta till papperskor_gen"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "Återställ från _papperskorgen"
 
 msgid "_Delete Permanently…"
 msgstr "_Ta bort permanent…"
@@ -668,17 +668,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fel vid kopiering."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fel vid flyttning."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Du kan inte kopiera en mapp in i sig själv."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Du kan inte flytta en mapp in i sig själv."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Målmappen är inuti källmappen."
@@ -689,8 +689,8 @@ msgstr "Det inträffade ett fel vid kopiering av filen till %s."
 msgid "There was an error moving the file into %s."
 msgstr "Det inträffade ett fel vid flytt av filen till %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fel vid borttagning."
 
 msgid "%s"
 msgstr ""
@@ -719,14 +719,14 @@ msgstr "Kunde inte byta namn på ”%s” eftersom en process använder den. St�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Kunde tyvärr inte byta namn på ”%s” till ”%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Fel vid skapande av katalogen ”%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Det inträffade ett fel vid skapandet av katalogen i %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Fel vid flyttning av filer till papperskorgen."
 
 msgid "The item cannot be restored from trash"
 msgstr "Objektet kan inte återställas från papperskorgen"
@@ -813,8 +813,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Standardmappsvisare"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "När en mapp besöks används denna visare. Möjliga värden är ”list-view” (listvy) och ”icon-view” (ikonvy)."
 
 msgid "Default sort order"
 msgstr "Standardsorteringsordning"

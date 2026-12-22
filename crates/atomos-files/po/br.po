@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Ka_s d'al lastez"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -238,7 +238,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Distreiñ"
 
 msgid "Search"
 msgstr "Klask"
@@ -662,17 +662,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fazi en ur eilañ."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fazi en ur zilec'hiañ."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "N'hallit ket eilañ un teuliad davetañ e-unan."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "N'hallit ket dilec'hiañ un teuliad davetañ e-unan."
 
 msgid "The destination folder is inside the source folder."
 msgstr "An teuliad pal a zo e-barzh an teuliad orin."
@@ -683,8 +683,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fazi en ur ziverkañ."
 
 msgid "%s"
 msgstr ""
@@ -713,14 +713,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Degouezhet ez eus bet ur fazi e-pad ma oa o kas restroù d'al lastez."
 
 msgid "The item cannot be restored from trash"
 msgstr "An elfenn n'hall ket bezañ adtapet diouzh al lastez"
@@ -807,7 +807,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Gweler teuliadoù dre-ziouer"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

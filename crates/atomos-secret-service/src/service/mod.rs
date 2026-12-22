@@ -146,7 +146,7 @@ impl std::fmt::Display for Program {
 }
 
 impl std::fmt::Display for Caller {
-    /// The program, and the connection: `app.slice/app-atomos-<id>@1.service
+    /// The program, and the connection: `app.slice/app-<id>.service
     /// as :1.42 on the session bus`.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{} as {}", self.program, self.peer)

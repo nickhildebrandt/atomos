@@ -126,6 +126,9 @@ pub struct Window {
     pub(super) toast: RefCell<Option<adw::Toast>>,
     /// The loading page's showing, a second after a read began.
     pub(super) loading: RefCell<Option<glib::SourceId>>,
+    /// The place the view was last given the keyboard for: a place read
+    /// again -- a change on disk, a reload -- does not take it back.
+    pub(super) focused_for: RefCell<Option<atomos_files_model::location::Location>>,
 }
 
 /// The views' selection, its items given once the window is made.

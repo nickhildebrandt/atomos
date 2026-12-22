@@ -70,7 +70,7 @@ msgstr "Snifel ise_m…"
 msgid "Mo_ve to Trash"
 msgstr "S_mutti ɣer tqecwalt"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -662,17 +662,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Nɣel %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Tuccḍa deg unɣal."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Tuccḍa deg usenkez."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Ur tezmireḍ ara ad neɣleḍ akaram ar yiman-is."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Ur tezmireḍ ara ad tawiḍ akaram ar yiman-is."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Akaram aɣerwaḍ atan deg ukaram aɣbalu."
@@ -683,8 +683,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Tuccḍa di tukksa."
 
 msgid "%s"
 msgstr ""
@@ -713,14 +713,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Tuccḍa deg usenkez ifuyla ar idumman."
 
 msgid "The item cannot be restored from trash"
 msgstr "D awezɣi tiririt n uferdis si tqecwalt"
@@ -807,7 +807,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr ""
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

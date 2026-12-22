@@ -340,6 +340,23 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
     application
 }
 
+/// Makes `application` a process apart: one that registers no name on the
+/// bus, so that no launcher reaches it and a later launch does not either
+/// (`G_APPLICATION_NON_UNIQUE`). For a launch whose command line asks work
+/// of its own -- a batch to run and end, an equation, an editor on its
+/// own -- which upstream runs in a process of its own; every other launch,
+/// and every start by the bus, is the one instance a launcher reaches by
+/// D-Bus activation (decision 0239). Called from `handle-local-options`,
+/// before the application registers; one already registered -- run again
+/// with another command line, as a test runs it -- stays what it
+/// registered as, since GIO keeps a registered application's flags.
+pub fn separate(application: &impl IsA<gio::Application>) {
+    let application = application.as_ref();
+    if !application.is_registered() {
+        application.set_flags(application.flags() | gio::ApplicationFlags::NON_UNIQUE);
+    }
+}
+
 /// Quits as the HIG asks of `app.quit`: every window is closed through its
 /// close request -- so that it saves what it keeps, and may ask first --
 /// and the application ends where none is left shown (the desktop's

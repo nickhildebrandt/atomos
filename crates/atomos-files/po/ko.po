@@ -70,8 +70,8 @@ msgstr "이름 바꾸기(_M)…"
 msgid "Mo_ve to Trash"
 msgstr "휴지통에 버리기(_V)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "휴지통에서 복구(_R)"
 
 msgid "_Delete Permanently…"
 msgstr "영구히 삭제(_D)…"
@@ -649,17 +649,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "사본 %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "복사 중 오류."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "옮기는 중 오류."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "폴더를 그 폴더로 복사할 수는 없습니다."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "폴더를 그 폴더로 옮길 수는 없습니다."
 
 msgid "The destination folder is inside the source folder."
 msgstr "대상 폴더가 원본 폴더 안에 들어 있습니다."
@@ -670,8 +670,8 @@ msgstr "파일을 %s(으)로 복사하는 데 오류가 발생했습니다."
 msgid "There was an error moving the file into %s."
 msgstr "파일을 %s(으)로 옮기는 데 오류가 발생했습니다."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "삭제하는 중 오류."
 
 msgid "%s"
 msgstr ""
@@ -700,14 +700,14 @@ msgstr "사용 중인 프로세스가 있어서 “%s” 파일의 이름을 바
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "죄송하지만, “%s”의 이름을 “%s”(으)로 바꾸지 못합니다: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "“%s” 디렉터리를 만드는 중 오류."
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s 안에 디렉터리를 만드는 데 오류가 발생했습니다."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "휴지통에 파일을 버리는 중 오류."
 
 msgid "The item cannot be restored from trash"
 msgstr "항목을 휴지통에서 되살릴 수 없습니다"
@@ -788,8 +788,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "기본 폴더 뷰어"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "폴더를 열었을 때 이 뷰어를 사용합니다. 가능한 값은 “list-view”, “icon-view”입니다."
 
 msgid "Default sort order"
 msgstr "기본 정렬 순서"

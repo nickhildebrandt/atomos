@@ -70,8 +70,8 @@ msgstr "Rino_mina…"
 msgid "Mo_ve to Trash"
 msgstr "Sposta _nel cestino"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Ripristina dal cestino"
 
 msgid "_Delete Permanently…"
 msgstr "Elimina _definitivamente…"
@@ -664,17 +664,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Errore durante la copia."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Errore durante lo spostamento."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Impossibile copiare una cartella all'interno di se stessa."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Impossibile spostare una cartella all'interno di se stessa."
 
 msgid "The destination folder is inside the source folder."
 msgstr "La cartella di destinazione è all'interno nella cartella sorgente."
@@ -685,8 +685,8 @@ msgstr "Si è verificato un errore nel copiare il file all'interno di %s."
 msgid "There was an error moving the file into %s."
 msgstr "Si è verificato un errore nello spostare il file all'interno di «%s»."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Errore durante l'eliminazione."
 
 msgid "%s"
 msgstr ""
@@ -715,14 +715,14 @@ msgstr "Non è possibile rinominare «%s» perché un processo lo sta usando. Se
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Impossibile rinominare «%s» in «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Errore durante la creazione della directory «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Si è verificato un errore nel creare la directory in «%s»."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Errore durante lo spostamento dei file nel cestino."
 
 msgid "The item cannot be restored from trash"
 msgstr "Impossibile ripristinare l'oggetto dal cestino"
@@ -809,8 +809,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visualizzatore cartelle predefinito"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Quando si visita una cartella, viene utilizzato questo visualizzatore. I valori possibili sono «list-view» e «icon-view»."
 
 msgid "Default sort order"
 msgstr "Ordine di disposizione predefinito"

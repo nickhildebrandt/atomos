@@ -70,8 +70,8 @@ msgstr "เปลี่ย_นชื่อ…"
 msgid "Mo_ve to Trash"
 msgstr "_ทิ้งลงถังขยะ"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "กู้_คืนจากถังขยะ"
 
 msgid "_Delete Permanently…"
 msgstr "_ลบทิ้งอย่างถาวร"
@@ -652,17 +652,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "สำเนาที่ %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "เกิดข้อผิดพลาดขณะคัดลอก"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "เกิดข้อผิดพลาดขณะย้าย"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "คุณไม่สามารถคัดลอกโฟลเดอร์เข้าไปในตัวมันเองได้"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "คุณไม่สามารถย้ายโฟลเดอร์เข้าไปในตัวมันเองได้"
 
 msgid "The destination folder is inside the source folder."
 msgstr "โฟลเดอร์ปลายทางอยู่ข้างในโฟลเดอร์ต้นทาง"
@@ -673,8 +673,8 @@ msgstr "มีข้อผิดพลาดในการคัดลอกไ
 msgid "There was an error moving the file into %s."
 msgstr "มีข้อผิดพลาดในการย้ายไฟล์เข้าไปยัง %s"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "เกิดข้อผิดพลาดขณะลบ"
 
 msgid "%s"
 msgstr ""
@@ -703,14 +703,14 @@ msgstr "ไม่สามารถเปลี่ยนชื่อ “%s” �
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "ขออภัย ไม่สามารถเปลี่ยนชื่อ “%s” เป็น “%s” ได้: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "เกิดข้อผิดพลาดขณะสร้างไดเรกทอรี “%s”"
 
 msgid "There was an error creating the directory in %s."
 msgstr "มีข้อผิดพลาดในการสร้างไดเร็กทอรีใน %s"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "เกิดข้อผิดพลาดขณะย้ายไฟล์ลงถังขยะ"
 
 msgid "The item cannot be restored from trash"
 msgstr "ไม่สามารถกู้รายการนี้คืนจากถังขยะได้"
@@ -791,8 +791,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "การแสดงโฟลเดอร์แบบเริ่มต้น"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "มุมมองสำหรับเปิดดูโฟลเดอร์ถ้าโฟลเดอร์นั้นไม่ได้ตั้งให้ใช้มุมมองอื่นไว้ ค่าที่เป็นไปได้คือ “list-view” (มุมมองแบบรายชื่อ) และ “icon-view” (มุมมองแบบไอคอน)"
 
 msgid "Default sort order"
 msgstr "การเรียงลำดับโดยเริ่มต้น"

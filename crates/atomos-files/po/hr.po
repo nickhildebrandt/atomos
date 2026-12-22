@@ -70,8 +70,8 @@ msgstr "Prei_menuj…"
 msgid "Mo_ve to Trash"
 msgstr "Pre_mjesti u smeće"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Vrati iz smeća"
 
 msgid "_Delete Permanently…"
 msgstr "_Obriši trajno…"
@@ -688,17 +688,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Greška pri kopiranju."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Greška pri premještanju."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Ne možete kopirati mapu u samu sebe."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Ne možete premjestiti mapu u samu sebe."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Odredišna mapa je unutar izvorišne mape."
@@ -709,8 +709,8 @@ msgstr "Pojavila se greška pri kopiranju datoteke u %s."
 msgid "There was an error moving the file into %s."
 msgstr "Pojavila se greška pri premještanju datoteke u %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Greška pri brisanju."
 
 msgid "%s"
 msgstr ""
@@ -739,14 +739,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Nažalost, nemoguće preimenovanje “%s” u “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "Pojavila se greška pri stvaranju mape u %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Greška pri premještanju datoteka u smeće."
 
 msgid "The item cannot be restored from trash"
 msgstr "Stavka iz smeća ne može biti vraćena na izvornu lokaciju"
@@ -839,8 +839,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Uobičajeni preglednik mapa"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Kada se mapa posjeti ovaj preglednik se koristi, osim ako niste odabrali drugi pogled za pojedinu mapu. Dostupne vrijednosti su \"popis\" i \"ikone\"."
 
 msgid "Default sort order"
 msgstr "Uobičajeni poredak razvrstavanja"

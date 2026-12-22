@@ -79,12 +79,13 @@ fn the_browser_comes_with_its_languages_whatever_the_locale() {
 #[test]
 fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_machine() {
     use atomos_modules::desktop::{
-        ALARMS_BUS_FILE, ALARMS_ENTRY, ALARMS_PACKAGES, CLOCKS_BUS_FILE, alarms_unit,
+        ALARMS_BUS_FILE, ALARMS_ENTRY, ALARMS_PACKAGES, BUS_SERVICES, alarms_unit,
     };
 
     assert_eq!(alarms_unit().file(), "atomos-clocks-alarms.service");
-    let unit_file = "/etc/systemd/user/atomos-clocks-alarms.service";
-    let wanted = "/etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service";
+    let unit_file = "/usr/lib/systemd/user/atomos-clocks-alarms.service";
+    let wanted =
+        "/usr/lib/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service";
 
     let sandbox = Recording::default();
     let image = build(&desktop(""), &sandbox);
@@ -96,14 +97,16 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     for line in [
         "Type=dbus\n",
         "BusName=de.ts13.atomos.Clocks.Alarms\n",
-        // Every service manager reads /etc/systemd/user -- root's at an SSH
-        // login, nobody's for a probe -- and the service is ada's alone.
+        // Every service manager reads /usr/lib/systemd/user -- root's at an
+        // SSH login, nobody's for a probe -- and the service is ada's alone.
         "ConditionUser=ada\n",
         "ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n",
         "Slice=session.slice\n",
         // All an unprivileged service manager can lay on it.
         "NoNewPrivileges=yes\n",
         "SystemCallArchitectures=native\n",
+        // The manager's environment loads no code into it.
+        "UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n",
         "WantedBy=graphical-session.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
@@ -116,11 +119,12 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     // The Clocks, which the alarm service opens for a ringing alarm where no
     // notification server runs, started for their name by the unit the
     // session starts them by.
-    assert!(text(&image, CLOCKS_BUS_FILE).ends_with(
+    let clocks_bus_file = format!("{BUS_SERVICES}/de.ts13.atomos.Clocks.service");
+    assert!(text(&image, &clocks_bus_file).ends_with(
         "[D-BUS Service]\nName=de.ts13.atomos.Clocks\nExec=/bin/false\n\
              SystemdService=app-de.ts13.atomos.Clocks.service\n"
     ));
-    assert!(image.exists("/etc/systemd/user/app-de.ts13.atomos.Clocks.service"));
+    assert!(image.exists("/usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service"));
     let entry = text(&image, ALARMS_ENTRY);
     for line in [
         "Name=Clocks\n",
@@ -170,7 +174,7 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     // Without a desktop session, none of it.
     let bare = build("", &Recording::default());
     assert!(!bare.exists(unit_file));
-    assert!(!bare.exists(CLOCKS_BUS_FILE));
+    assert!(!bare.exists(&clocks_bus_file));
     assert!(!bare.exists("/etc/systemd/system/atomos-wake.socket"));
 }
 
@@ -275,16 +279,16 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
         )),
         "{environment}"
     );
-    let serving = text(&image, "/etc/systemd/user/atomos-desktop.path");
+    let serving = text(&image, "/usr/lib/systemd/user/atomos-desktop.path");
     assert!(
         serving.contains("PathExists=/run/atomos-desktop/wayland-1\nUnit=atomos-desktop.target\n"),
         "{serving}"
     );
-    // Every service manager reads /etc/systemd/user -- root's at an SSH
-    // login, nobody's for a probe -- and each unit is ada's alone.
+    // Every service manager reads /usr/lib/systemd/user -- root's at an
+    // SSH login, nobody's for a probe -- and each unit is ada's alone.
     assert!(serving.contains("ConditionUser=ada\n"), "{serving}");
-    assert!(image.exists("/etc/systemd/user/default.target.wants/atomos-desktop.path"));
-    let target = text(&image, "/etc/systemd/user/atomos-desktop.target");
+    assert!(image.exists("/usr/lib/systemd/user/default.target.wants/atomos-desktop.path"));
+    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     assert!(
         target.contains("BindsTo=graphical-session.target\n"),
         "{target}"
@@ -297,17 +301,43 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
     for app in APPS {
         let unit = format!("app-{}.service", app.identifier);
         assert!(target.contains(&unit), "{unit} in {target}");
-        let service = text(&image, &format!("/etc/systemd/user/{unit}"));
+        // Under /usr, which only the image writes: a service judging an
+        // app by its unit takes the unit's file for the image's (R22.35).
+        let service = text(&image, &format!("/usr/lib/systemd/user/{unit}"));
         for line in [
             format!("ExecStart=/usr/bin/{}\n", app.program),
             "ConditionUser=ada\n".to_owned(),
             "PartOf=graphical-session.target\n".to_owned(),
+            // A D-Bus service of its identifier, which the bus starts for
+            // a launcher (decision 0239).
+            format!("Type=dbus\nBusName={}\n", app.identifier),
             "Slice=app.slice\n".to_owned(),
             "Restart=always\nRestartSec=2s\n".to_owned(),
+            // All an unprivileged service manager can lay on it.
+            "NoNewPrivileges=yes\n".to_owned(),
+            "RestrictSUIDSGID=yes\n".to_owned(),
+            "SystemCallArchitectures=native\n".to_owned(),
+            // The manager's environment loads no code into it, as the
+            // Console's host service trusts the Console's unit (M22.24).
+            "UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n".to_owned(),
         ] {
             assert!(service.contains(&line), "{line:?} in {service}");
         }
         assert!(!service.contains("After="), "{service}");
+        assert!(!image.exists(&format!("/etc/systemd/user/{unit}")));
+        // The session bus starts the app for its name by that unit.
+        let bus_file = text(
+            &image,
+            &format!("/usr/share/dbus-1/services/{}.service", app.identifier),
+        );
+        assert!(
+            bus_file.ends_with(&format!(
+                "[D-BUS Service]\nName={0}\nExec=/bin/false\n\
+                 SystemdService=app-{0}.service\n",
+                app.identifier
+            )),
+            "{bus_file}"
+        );
     }
 }
 
@@ -353,7 +383,7 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
     let mut image = common::image();
     image
         .directory(
-            "/etc/systemd/user/default.target.wants/atomos-desktop.path",
+            "/usr/lib/systemd/user/default.target.wants/atomos-desktop.path",
             0o755,
             atomos_modulekit::rootfs::Owner::ROOT,
         )
@@ -444,7 +474,10 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     for package in SECRETS_PACKAGES {
         assert!(asked.iter().any(|word| word == package), "{asked:?}");
     }
-    let unit = text(&image, "/etc/systemd/user/atomos-secret-service.service");
+    let unit = text(
+        &image,
+        "/usr/lib/systemd/user/atomos-secret-service.service",
+    );
     for line in [
         "Type=dbus\n",
         "BusName=org.freedesktop.secrets\n",
@@ -457,11 +490,9 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
-    assert!(
-        image.exists(
-            "/etc/systemd/user/graphical-session.target.wants/atomos-secret-service.service"
-        )
-    );
+    assert!(image.exists(
+        "/usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service"
+    ));
     assert!(text(&image, SECRETS_BUS_FILE).ends_with(
         "[D-BUS Service]\nName=org.freedesktop.secrets\nExec=/bin/false\n\
              SystemdService=atomos-secret-service.service\n"

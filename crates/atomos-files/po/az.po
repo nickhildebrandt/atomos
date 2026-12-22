@@ -70,8 +70,8 @@ msgstr "Adını Dəyiş…"
 msgid "Mo_ve to Trash"
 msgstr "Zibil qutusuna _köçür"
 
-msgid "Restore From Tras_h"
-msgstr "Zibil Qutusundan _Bərpa Et"
+msgid "_Restore From Trash"
+msgstr "Zibil Qutusundan Bərpa Et"
 
 msgid "_Delete Permanently…"
 msgstr "Daimi sil…"
@@ -667,17 +667,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Surət %zu"
 
-msgid "Failed to Copy Files"
-msgstr "Fayllar köçürmək alınmadı"
+msgid "Error while copying."
+msgstr "Kopyalanarkən xəta baş verdi."
 
-msgid "Failed to Move Files"
-msgstr "Fayllar daşımaq alınmadı"
+msgid "Error while moving."
+msgstr "Köçürülərkən xəta baş verdi."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr "Fayl öz içinə köçürülə bilməz"
+msgid "You cannot copy a folder into itself."
+msgstr "Bir qovluğu öz içinə kopyalaya bilməzsiniz."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr "Qovluq öz içinə daşına bilməz"
+msgid "You cannot move a folder into itself."
+msgstr "Bir qovluğu öz içinə köçürə bilməzsiniz."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Hədəf qolvuğu mənbə qovluğunun içindədir."
@@ -688,8 +688,8 @@ msgstr "Faylı %s-ə kopyalayarkən xəta baş verdi."
 msgid "There was an error moving the file into %s."
 msgstr "Faylı %s-ə köçürərkən xəta baş verdi."
 
-msgid "Failed to Delete Files"
-msgstr "Faylları silmək olmadı"
+msgid "Error while deleting."
+msgstr "Silinərkən xəta baş verdi."
 
 msgid "%s"
 msgstr ""
@@ -718,14 +718,14 @@ msgstr "\"%s\" adını dəyişmək mümkün olmadı, çünki fayldan proses isti
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Bağışlayın, \"%s\" → \"%s\" ad dəyişdirilməsi mümkün olmadı: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr "\"%s\" kataloqu yaradıla bilmədi"
+msgid "Error while creating directory “%s”."
+msgstr "“%s” qovluğunu yaratmaq mümkün olmadı."
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s içində qovluğu yaratmaq mümkün olmadı."
 
-msgid "Failed to Move Files to Trash"
-msgstr "Fayllar zibilə daşımaq alınmadı"
+msgid "Error while moving files to trash."
+msgstr "Faylları zibil qutusuna atarkən xəta baş verdi."
 
 msgid "The item cannot be restored from trash"
 msgstr "Elementi zibil qutusundan bərpa etmək mümkün deyil"
@@ -812,8 +812,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Varsayılan qovluq nümayişçisi"
 
-msgid "When a folder is visited this viewer is used."
-msgstr "Qovluq açıldıqda bu göstərici istifadə olunur."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Qovluq açıldıqda bu göstərici istifadə olunur. Mümkün dəyərlər: “list-view” və “icon-view”."
 
 msgid "Default sort order"
 msgstr "Varsayılan sıralama ardıcıllığı"

@@ -95,3 +95,8 @@ check holds the shell too: a breaker plants the call in the shell's launch
 module (`breaker_commands_transient_unit_in_shell`). The testkit's fake
 activatable app (`atomos_desktop_testkit::activation`) serves both
 programs' window tests.
+
+*Superseded in part by decision 0239:* the one launcher is the crate
+`atomos-activation`, written from the Desktop Entry, D-Bus and GIO
+Specifications alone (Apache-2.0); the kit's `launch` is removed, and the
+shell and Files launch through the new crate (`activatable`, `ask`).

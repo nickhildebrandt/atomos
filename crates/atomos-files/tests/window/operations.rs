@@ -14,6 +14,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
@@ -1132,6 +1133,10 @@ fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
 /// which records what it is asked to open.
 pub(crate) const VIEWER: &str = "de.ts13.atomos.Viewer";
 
+/// The player of sound, whose entry is not activatable: served on the
+/// private bus by the breaker alone, never asked.
+const PLAYER: &str = "de.ts13.atomos.Player";
+
 /// The apps of the types the test opens, each the person's default: the
 /// test's activatable viewer of text, a player of sound that is reached by
 /// its command alone, and nothing for the rest. GIO lists no app whose
@@ -1147,7 +1152,7 @@ pub(crate) fn apps() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(
-        data.join("de.ts13.atomos.Player.desktop"),
+        data.join(format!("{PLAYER}.desktop")),
         "[Desktop Entry]\nType=Application\nName=Player\n\
          Exec=/usr/bin/true %f\nMimeType=audio/mpeg;\n",
     )
@@ -1158,7 +1163,7 @@ pub(crate) fn apps() {
         config.join("mimeapps.list"),
         format!(
             "[Default Applications]\ntext/plain={VIEWER}.desktop\n\
-             audio/mpeg=de.ts13.atomos.Player.desktop\n"
+             audio/mpeg={PLAYER}.desktop\n"
         ),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1188,7 +1193,8 @@ pub(crate) fn apps() {
 }
 
 /// A folder opened goes there; a file without an app, or whose app is
-/// reached by its command alone, is said; one whose app is not on the bus
+/// reached by its command alone -- never asked, though it serves on the bus
+/// -- is said; one whose app is not on the bus
 /// is said; one opened is asked of its app by `Open`, with its URI and the
 /// activation token -- and no unit is made for it.
 fn opened() {
@@ -1214,9 +1220,15 @@ fn opened() {
         launcher::activatable("audio/mpeg").map(|(_, name)| name),
         None
     );
+    // The breaker: the player serves on the bus, and Files asks it
+    // nothing, as its entry does not say it is activatable.
+    let player = App::served(PLAYER).unwrap_or_else(|error| panic!("{}", said(&error)));
     chosen(&window, &["song.mp3"]);
     act(&window, "win.open", None);
     toasted(&window, "Could Not Display \u{201c}song.mp3\u{201d}");
+    assert!(player.activated().is_empty());
+    assert!(player.opened().is_empty());
+    drop(player);
     // The app not on the bus, which can start nothing of the test's.
     assert_eq!(
         launcher::activatable("text/plain").map(|(_, name)| name),
@@ -1243,9 +1255,9 @@ fn opened() {
     let (uris, data) = viewer.opened().remove(0);
     assert_eq!(uris, [uri.to_string()]);
     // The display's token, where it gave one, under both keys.
-    let (activation, startup) = tokens(&data);
-    assert_eq!(activation, startup);
-    assert!(activation.is_none_or(|token| !token.is_empty()));
+    let (token, startup) = tokens(&data);
+    assert_eq!(token, startup);
+    assert!(token.is_none_or(|token| !token.is_empty()));
     // The file is recent now.
     until("the file is recent", || {
         gtk::RecentManager::default().has_item(&uri)
@@ -1258,7 +1270,11 @@ fn opened() {
     ] {
         let before = viewer.opened().len();
         glib::MainContext::default()
-            .block_on(launcher::open_in(VIEWER, &[uri.to_string()], given))
+            .block_on(activation::ask(
+                VIEWER,
+                Request::Open(&[uri.to_string()]),
+                given,
+            ))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let (uris, data) = viewer.opened().remove(before);
         assert_eq!(uris, [uri.to_string()]);

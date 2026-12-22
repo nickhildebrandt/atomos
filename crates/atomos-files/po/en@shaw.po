@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "_𐑥𐑵𐑝 𐑑 𐑑𐑮𐑨𐑖"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_𐑚𐑨𐑒"
 
 msgid "Search"
 msgstr "𐑕𐑻𐑗"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "𐑻𐑼 𐑢𐑲𐑤 𐑒𐑪𐑐𐑦𐑦𐑙."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "𐑻𐑼 𐑢𐑲𐑤 𐑥𐑵𐑝𐑦𐑙."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "𐑿 𐑒𐑨𐑯𐑪𐑑 𐑒𐑪𐑐𐑦 𐑩 𐑓𐑴𐑤𐑛𐑼 𐑦𐑯𐑑𐑫 𐑦𐑑𐑕𐑧𐑤𐑓."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "𐑿 𐑒𐑨𐑯𐑪𐑑 𐑥𐑵𐑝 𐑩 𐑓𐑴𐑤𐑛𐑼 𐑦𐑯𐑑𐑫 𐑦𐑑𐑕𐑧𐑤𐑓."
 
 msgid "The destination folder is inside the source folder."
 msgstr "𐑞 𐑛𐑧𐑕𐑑𐑦𐑯𐑱𐑖𐑩𐑯 𐑓𐑴𐑤𐑛𐑼 𐑦𐑟 𐑦𐑯𐑕𐑲𐑛 𐑞 𐑕𐑹𐑕 𐑓𐑴𐑤𐑛𐑼."
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "𐑻𐑼 𐑢𐑲𐑤 𐑛𐑦𐑤𐑰𐑑𐑦𐑙."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "𐑻𐑼 𐑢𐑲𐑤 𐑥𐑵𐑝𐑦𐑙 𐑓𐑲𐑤𐑟 𐑑 𐑑𐑮𐑨𐑖."
 
 msgid "The item cannot be restored from trash"
 msgstr "𐑞 𐑲𐑑𐑩𐑥 𐑒𐑨𐑯𐑪𐑑 𐑚𐑰 𐑮𐑩𐑕𐑑𐑹𐑛 𐑓𐑮𐑪𐑥 𐑑𐑮𐑨𐑖"
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "𐑛𐑦𐑓𐑷𐑤𐑑 𐑓𐑴𐑤𐑛𐑼 𐑝𐑿𐑼"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

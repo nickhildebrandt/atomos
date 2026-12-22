@@ -198,7 +198,7 @@ fn each_sound_service_is_confined_with_what_it_needs() {
     let session = text(&image, &SOUND_SERVICES[1].drop_in());
     assert_eq!(
         SOUND_SERVICES[1].drop_in(),
-        "/etc/systemd/user/wireplumber.service.d/90-atomos-hardening.conf"
+        "/usr/lib/systemd/user/wireplumber.service.d/90-atomos-hardening.conf"
     );
     // PipeWire's sockets are its socket unit's: it writes nothing of the
     // runtime directory. udev's announcements reach the host's network
@@ -225,7 +225,7 @@ fn each_sound_service_is_confined_with_what_it_needs() {
     }
     // PipeWire's locks, beside its sockets, made by its socket unit as it
     // starts.
-    let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
+    let socket = "/usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
     assert_eq!(SOUND_SERVICES[0].socket_drop_in().as_deref(), Some(socket));
     let made = text(&image, socket);
     assert!(
@@ -237,7 +237,7 @@ fn each_sound_service_is_confined_with_what_it_needs() {
     );
     // The PulseAudio server's socket unit is held to the people too, and
     // locks nothing; WirePlumber has none, started with PipeWire.
-    let pulse = "/etc/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf";
+    let pulse = "/usr/lib/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf";
     assert_eq!(SOUND_SERVICES[2].socket_drop_in().as_deref(), Some(pulse));
     assert!(!text(&image, pulse).contains("[Socket]"));
     assert_eq!(SOUND_SERVICES[1].socket_drop_in(), None);

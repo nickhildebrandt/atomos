@@ -70,8 +70,8 @@ msgstr "Na_ma Semula…"
 msgid "Mo_ve to Trash"
 msgstr "A_lih ke dalam Tong Sampah"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Pulih Dari Tong Sampah"
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -661,17 +661,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Ralat ketika menyalin."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Ralat ketika mengalih."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Anda tidak boleh menyalin folder ke dalam dirinya sendiri."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Anda tidak boleh mengalih folder ke dalam dirinya sendiri."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Folder destinasi berada di dalam folder sumber."
@@ -682,8 +682,8 @@ msgstr "Terdapat ralat ketika menyalin fail ke dalam %s."
 msgid "There was an error moving the file into %s."
 msgstr "Terdapat ralat ketika mengalih fail ke dalam %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Ralat ketika memadam."
 
 msgid "%s"
 msgstr ""
@@ -712,14 +712,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Maaf, tidak dapat namakan semula “%s” kepada “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "Terdapat ralat ketika mencipta direktori di dalam %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Ralat ketika mengalih fail ke dalam tong sampah."
 
 msgid "The item cannot be restored from trash"
 msgstr "Item tidak boleh dipulihkan kembali dari tong sampah"
@@ -806,7 +806,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Pelihat folder lalai"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

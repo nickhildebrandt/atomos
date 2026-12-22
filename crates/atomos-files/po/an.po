@@ -70,8 +70,8 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "_Mover a la papelera"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaurar dende a papelera"
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Error en copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Error en mover."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "No puede copiar una carpeta dentro d'ella mesma."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "No puede mover una carpeta dentro d'ella mesma."
 
 msgid "The destination folder is inside the source folder."
 msgstr "A carpeta de destín ye dentro d'a carpeta d'orichen."
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Error en eliminar."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Error en mover os fichers a la papelera."
 
 msgid "The item cannot be restored from trash"
 msgstr "No se puede restaurar l'elemento dende a papelera"
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visor predeterminau d'a carpeta"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

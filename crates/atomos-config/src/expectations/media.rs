@@ -40,8 +40,13 @@ use crate::media::{
 };
 use crate::schema::Config;
 
-/// Where the person's service manager reads the machine's user units.
+/// Where the person's service manager reads the machine's user units that
+/// a package's enabling links: `sockets.target.wants`.
 const USER_UNITS: &str = "/etc/systemd/user";
+
+/// Where the image's own user units and their drop-ins are, which the
+/// desktop's modules write and no person changes (decision 0239).
+const IMAGE_USER_UNITS: &str = "/usr/lib/systemd/user";
 
 /// `systemd-analyze security`'s offline measure of the person's unit
 /// `unit`, held under its ceiling: read as a person's service manager reads
@@ -92,7 +97,7 @@ fn conditions(condition: &str, account: &str, breaking: bool) -> String {
         .iter()
         .chain(&SOUND_SOCKETS)
         .map(|unit| {
-            let drop_in = format!("{USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
+            let drop_in = format!("{IMAGE_USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
             let aside = format!("/run/atomos-conditioned-{account}-{unit}.conf");
             if breaking {
                 format!(
@@ -127,7 +132,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     }];
     for unit in SOUND_UNITS {
-        let drop_in = format!("{USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
+        let drop_in = format!("{IMAGE_USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
         let aside = format!("/run/atomos-broken-{unit}.conf");
         out.push(Expectation {
             // The drop-in moved aside: Debian's unit alone, scored over the

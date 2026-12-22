@@ -474,7 +474,7 @@ fn unreadable() {
 /// asks of an interface the entry declares by `Implements=`, and the entry
 /// declares it (decision 0262).
 fn at_the_application_s_path() {
-    assert_eq!(OBJECT, atomos_desktop_kit::launch::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.Weather.desktop.in"

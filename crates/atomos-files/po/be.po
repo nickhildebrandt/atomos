@@ -70,8 +70,8 @@ msgstr "Перайме_наваць…"
 msgid "Mo_ve to Trash"
 msgstr "_Выкінуць у сметніцу"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Аднавіць са сметніцы"
 
 msgid "_Delete Permanently…"
 msgstr "Выдаліць _незваротна…"
@@ -675,17 +675,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "копія %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Памылка падчас капіявання."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Памылка падчас перамяшчэння."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Немагчыма скапіяваць папку саму ў сябе."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Немагчыма перамясціць папку саму ў сябе."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Папка прызначэння знаходзіцца ўнутры зыходнай папкі."
@@ -696,8 +696,8 @@ msgstr "Узнікла памылка капіявання файла ў %s."
 msgid "There was an error moving the file into %s."
 msgstr "Узнікла памылка перамяшчэння файла ў %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Памылка падчас выдалення."
 
 msgid "%s"
 msgstr ""
@@ -726,14 +726,14 @@ msgstr "Не ўдалося перайменаваць аб'ект «%s», бо 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "На жаль, не ўдалося перайменаваць «%s» у «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Памылка падчас стварэння каталога «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Узнікла памылка стварэння каталога ў %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Памылка падчас выкідання файлаў у сметніцу."
 
 msgid "The item cannot be restored from trash"
 msgstr "Не ўдалося аднавіць элемент са сметніцы"
@@ -826,8 +826,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Прадвызначаны рэжым прагляду папак"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Пры наведванні папкі будзе ўжыты гэты рэжым прагляду. Магчымыя значэнні: «list-view» (рэжым спіса) і «icon-view» (рэжым значкоў)."
 
 msgid "Default sort order"
 msgstr "Прадвызначаны парадак сартавання"

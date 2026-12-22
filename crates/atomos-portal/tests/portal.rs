@@ -801,7 +801,7 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
-    places.processes = running_in(home.path(), "app.slice/app-atomos-org.x@1.service");
+    places.processes = running_in(home.path(), "app.slice/app-org.x.service");
     let portal = serving(&bus, places);
     let mut client = bus.connect();
     // Opened for reading alone: what the app's sandbox binds read-only.
@@ -863,10 +863,7 @@ fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
     let home = directory();
     let mut places = places(home.path());
     // A scope systemd-run started in the apps' slice: no app's own unit.
-    places.processes = running_in(
-        home.path(),
-        "app.slice/app-app\\x2datomos\\x2dorg.x.slice/run-u7.scope",
-    );
+    places.processes = running_in(home.path(), "app.slice/app-org.x.slice/run-u7.scope");
     let portal = serving(&bus, places);
     let mut client = bus.connect();
     let path = document(home.path(), "kept");
@@ -884,7 +881,7 @@ fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains(" runs as no app where apps run: app.slice/app-app\\x2datomos\\x2dorg.x.slice/run-u7.scope is in the apps' slice"),
+        journal.contains(" runs as no app where apps run: app.slice/app-org.x.slice/run-u7.scope is in the apps' slice"),
         "{journal}"
     );
 }

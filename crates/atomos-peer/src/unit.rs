@@ -27,14 +27,17 @@
 //! process of the same user could not take anyway.
 //!
 //! **It fails closed.** A process is an app's only in that app's own
-//! unit, `app-atomos-<id>@<n>.service` below [`APP_SLICE`] -- nested in
-//! slices of its own there too, as systemd places a template's instance
-//! with no `Slice=`, in the slice of its template's escaped prefix
-//! (`app.slice/app-app\x2datomos\x2d<id>.slice/...`). Anything else
-//! in the apps' slice -- a scope, another manager's naming of an app -- and
-//! an app's unit anywhere else is refused, never read as the host: a
-//! placement the launcher (roadmap M22.3) did not make is no person's own
-//! process. So is a process of the manager in no unit.
+//! unit, `app-<id>.service` directly in [`APP_SLICE`]: the one unit the
+//! image installs per app, which the session and D-Bus activation start
+//! it by (decision 0239), named by the app's desktop file ID without
+//! `.desktop`, which is a D-Bus well-known name ([`names_a_bus`]). Anything
+//! else in the apps' slice -- a scope, a template's instance, a name that
+//! is no well-known name, an app's unit in a slice of its own -- and an
+//! app's unit anywhere else is refused, never read as the host: a
+//! placement not of the form the image makes is no person's own process.
+//! So is a process of the manager in no unit. The form alone is read: a
+//! unit of the person's own named so, which another launcher could make
+//! too, is the app it names -- which restricts, and grants nothing.
 //!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
@@ -58,14 +61,37 @@ use crate::Refusal;
 /// The slice every app of the person's runs in (roadmap M22.3).
 pub const APP_SLICE: &str = "app.slice";
 
-/// What an app's unit's name begins with: `app-atomos-<id>@<n>.service`,
-/// one instance of the app `<id>` (roadmap M22.3). The launcher names the
-/// unit so, and every service that tells an app by it reads it here.
-pub const APP_PREFIX: &str = "app-atomos-";
+/// What an app's unit's name begins with: `app-<id>.service`, the one
+/// unit of the app `<id>` (decision 0239). The image names the unit so,
+/// and every service that tells an app by it reads it here.
+pub const APP_PREFIX: &str = "app-";
+
+/// What an app's unit's name ends with ([`APP_PREFIX`]).
+pub const APP_SUFFIX: &str = ".service";
 
 /// What the unit of a shell a terminal starts begins with; 32 lowercase
 /// hexadecimal digits and `.service` follow ([`is_terminal`]).
 pub const TERMINAL_PREFIX: &str = "app-atomos-console-shell-";
+
+/// Whether `id` names a bus, as the desktop file ID of an app's unit does
+/// (decision 0239): a D-Bus well-known name -- two elements or more,
+/// separated by `.`, each of ASCII letters, digits, `_` and `-` and none
+/// beginning with a digit, 255 bytes at most (the D-Bus Specification,
+/// "Valid Names").
+#[must_use]
+pub fn names_a_bus(id: &str) -> bool {
+    id.len() <= 255
+        && id.split('.').count() >= 2
+        && id.split('.').all(|element| {
+            element
+                .bytes()
+                .next()
+                .is_some_and(|first| !first.is_ascii_digit())
+                && element
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        })
+}
 
 /// Whether `unit` is the unit of a shell a terminal started: [`TERMINAL_PREFIX`],
 /// 32 lowercase hexadecimal digits and `.service`.
@@ -108,15 +134,15 @@ pub struct Placement {
     /// The slices the unit is in, as `["app.slice"]`; none for the
     /// manager's own units, as `init.scope`.
     pub slices: Vec<String>,
-    /// The unit, as `app-atomos-org.gnome.Calculator@1.service`.
+    /// The unit, as `app-org.gnome.Calculator.service`.
     pub unit: String,
 }
 
 impl Placement {
-    /// The app whose own unit this is -- an `app-atomos-<id>@<n>.service`
-    /// below [`APP_SLICE`], in slices of its own there or not --: its id;
-    /// `None` for a terminal's shell ([`is_terminal`]) and for a unit
-    /// outside the apps' slice that is named as no app's.
+    /// The app whose own unit this is -- an `app-<id>.service` directly in
+    /// [`APP_SLICE`] --: its id; `None` for a terminal's shell
+    /// ([`is_terminal`]) and for a unit outside the apps' slice that is
+    /// named as no app's.
     ///
     /// # Errors
     ///
@@ -124,20 +150,17 @@ impl Placement {
     /// app's unit outside it: never the host (fail closed).
     pub fn app(&self) -> Result<Option<&str>, Error> {
         let in_apps = self.slices.first().is_some_and(|slice| slice == APP_SLICE);
-        let named = self.unit.strip_prefix(APP_PREFIX);
+        let named = self
+            .unit
+            .strip_prefix(APP_PREFIX)
+            .and_then(|rest| rest.strip_suffix(APP_SUFFIX))
+            .filter(|id| names_a_bus(id));
         if is_terminal(&self.unit) || (!in_apps && named.is_none()) {
             return Ok(None);
         }
         named
-            .filter(|_| in_apps)
-            .and_then(|rest| rest.split_once('@'))
-            .filter(|(id, instance)| {
-                !id.is_empty()
-                    && instance
-                        .strip_suffix(".service")
-                        .is_some_and(|number| !number.is_empty())
-            })
-            .map(|(id, _)| Some(id))
+            .filter(|_| self.slices == [APP_SLICE])
+            .map(Some)
             .ok_or_else(|| {
                 let mut path: Vec<&str> = self.slices.iter().map(String::as_str).collect();
                 path.push(&self.unit);
@@ -365,16 +388,18 @@ pub(crate) fn of_process<T>(
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Placement, TERMINAL_PREFIX, group, is_terminal, read};
+    use super::{
+        APP_SLICE, Error, Placement, TERMINAL_PREFIX, group, is_terminal, names_a_bus, read,
+    };
 
     #[test]
     fn a_unit_of_the_person_s_manager_is_read_with_its_slices() {
-        let text = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-atomos-org.x@2.service\n";
+        let text = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.service\n";
         assert_eq!(
             read(text, 1000),
             Ok(Some(Placement {
                 slices: vec!["app.slice".to_owned()],
-                unit: "app-atomos-org.x@2.service".to_owned(),
+                unit: "app-org.x.service".to_owned(),
             }))
         );
         let delegated = "1:name=systemd:/x\n0::/user.slice/user-7.slice/user@7.service/session.slice/a.service/inner\n";
@@ -418,19 +443,37 @@ mod tests {
     #[test]
     fn an_app_s_own_unit_in_the_apps_slice_names_the_app() {
         assert_eq!(
-            placed(&["app.slice"], "app-atomos-org.gnome.Calculator@1.service").app(),
+            placed(&["app.slice"], "app-org.gnome.Calculator.service").app(),
             Ok(Some("org.gnome.Calculator"))
         );
-        // A template's instance with no `Slice=`, in the slice systemd
-        // makes for its prefix, below the apps' slice: still the app.
         assert_eq!(
-            placed(
-                &["app.slice", "app-app\\x2datomos\\x2dorg.x.slice"],
-                "app-atomos-org.x@2.service"
-            )
-            .app(),
-            Ok(Some("org.x"))
+            placed(&["app.slice"], "app-org.example.Sound-Recorder.service").app(),
+            Ok(Some("org.example.Sound-Recorder"))
         );
+    }
+
+    #[test]
+    fn an_app_s_id_is_a_well_known_name() {
+        for id in ["org.x", "de.ts13.atomos.Text-Editor", "org._x.y_2"] {
+            assert!(names_a_bus(id), "{id}");
+        }
+        let longest = format!("o.{}", "x".repeat(253));
+        assert!(names_a_bus(&longest));
+        let longer = format!("{longest}x");
+        for id in [
+            "",
+            "x",
+            ".x",
+            "org.",
+            "org..x",
+            "org.1x",
+            "org.x@1",
+            "org\\x2dx.y",
+            "org.x y",
+            longer.as_str(),
+        ] {
+            assert!(!names_a_bus(id), "{id}");
+        }
     }
 
     #[test]
@@ -476,29 +519,50 @@ mod tests {
                 "app.slice/app-org.x.slice/run-u7.scope",
             ),
             (
-                placed(&["app.slice"], "app-atomos-org.x.service"),
-                "app.slice/app-atomos-org.x.service",
+                placed(&["app.slice"], "app-org.x@1.service"),
+                "app.slice/app-org.x@1.service",
             ),
             (
-                placed(&["app.slice"], "app-atomos-@1.service"),
-                "app.slice/app-atomos-@1.service",
+                placed(&["app.slice"], "app-org.x@.service"),
+                "app.slice/app-org.x@.service",
             ),
             (
-                placed(&["app.slice"], "app-atomos-org.x@.service"),
-                "app.slice/app-atomos-org.x@.service",
+                placed(&["app.slice"], "app-.service"),
+                "app.slice/app-.service",
             ),
             (
-                placed(&["app.slice"], "app-atomos-org.x@1.scope"),
-                "app.slice/app-atomos-org.x@1.scope",
+                placed(&["app.slice"], "app-x.service"),
+                "app.slice/app-x.service",
             ),
             (
-                placed(&["session.slice"], "app-atomos-org.x@1.service"),
-                "session.slice/app-atomos-org.x@1.service",
+                placed(&["app.slice"], "app-..service"),
+                "app.slice/app-..service",
             ),
             (
-                placed(&[], "app-atomos-org.x@1.service"),
-                "app-atomos-org.x@1.service",
+                placed(&["app.slice"], "app-org..x.service"),
+                "app.slice/app-org..x.service",
             ),
+            (
+                placed(&["app.slice"], "app-org.1x.service"),
+                "app.slice/app-org.1x.service",
+            ),
+            (
+                placed(&["app.slice"], "app-org\\x2dx.y.service"),
+                "app.slice/app-org\\x2dx.y.service",
+            ),
+            (
+                placed(&["app.slice"], "app-org.x.scope"),
+                "app.slice/app-org.x.scope",
+            ),
+            (
+                placed(&["app.slice", "app-org.x.slice"], "app-org.x.service"),
+                "app.slice/app-org.x.slice/app-org.x.service",
+            ),
+            (
+                placed(&["session.slice"], "app-org.x.service"),
+                "session.slice/app-org.x.service",
+            ),
+            (placed(&[], "app-org.x.service"), "app-org.x.service"),
         ] {
             assert_eq!(
                 placement.app(),
@@ -517,7 +581,7 @@ mod tests {
         for path in [
             "/user.slice/user-1000.slice/user@1000.service",
             "/user.slice/user-1000.slice/user@1000.service/app.slice",
-            "/user.slice/user-1000.slice/user@1000.service/app.slice/app-app\\x2datomos\\x2dorg.x.slice",
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.slice",
         ] {
             assert_eq!(
                 read(&format!("0::{path}\n"), 1000),
@@ -539,7 +603,7 @@ mod tests {
             Err(Error::Path("/a//b".to_owned()))
         );
         // A group outside the reader's namespace, as one inside sees it.
-        let climbing = "/../../app.slice/app-atomos-org.x@1.service";
+        let climbing = "/../../app.slice/app-org.x.service";
         assert_eq!(
             read(&format!("0::{climbing}\n"), 1000),
             Err(Error::Path(climbing.to_owned()))
@@ -710,14 +774,15 @@ mod tests {
         #[test]
         fn a_unit_in_the_apps_slice_is_its_app_or_refused_never_the_host(
             slices in proptest::collection::vec("[a-z-]{1,8}\\.slice", 0..3),
-            unit in "(app-atomos-)?[a-z.@-]{0,12}\\.(service|scope)",
+            unit in "(app-)?[a-z.@-]{0,12}\\.(service|scope)",
         ) {
             let mut placement = placed(&["app.slice"], &unit);
             placement.slices.extend(slices);
             match placement.app() {
                 Ok(Some(id)) => {
-                    let own = format!("app-atomos-{id}@");
-                    prop_assert!(unit.starts_with(&own), "{} is not {}", unit, own);
+                    let own = format!("app-{id}.service");
+                    prop_assert_eq!(&unit, &own);
+                    prop_assert_eq!(placement.slices, vec![APP_SLICE.to_owned()]);
                 }
                 Ok(None) => prop_assert!(false, "{placement:?} read as the host"),
                 Err(error) => prop_assert!(matches!(error, Error::NoApp(_))),

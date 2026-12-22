@@ -21,10 +21,11 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
+use atomos_activation::Request;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture};
+use atomos_desktop_testkit::{accessibility, activation, picture};
 use atomos_gettext::Message;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
@@ -2245,17 +2246,55 @@ fn quiet(errors: &str) {
     );
 }
 
+/// A launcher -- Files, the dock -- asks the program on the bus, by the one
+/// launcher, as D-Bus activation has it (decision 0239): it answers
+/// `Activate` with a token at its path (what the handler presents is
+/// `restoring::activation_presents`'s to hold); it opens `uri`, which
+/// its session file `state` then names; and it runs the desktop entry's
+/// action, a third window.
+fn launcher_asked(state: &Path, uri: &str) {
+    activation::ask(SCHEMA, Request::Activate, Some(activation::TOKEN))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    activation::ask(
+        SCHEMA,
+        Request::Open(&[uri.to_owned()]),
+        Some(activation::TOKEN),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the session naming the file a launcher handed", || {
+        read(state).contains(uri)
+    });
+    activation::ask(
+        SCHEMA,
+        Request::Action {
+            name: "new-window",
+            parameter: None,
+        },
+        None,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the desktop entry's new window", || {
+        actions(
+            SCHEMA,
+            "/de/ts13/atomos/TextEditor/window/3",
+            "List",
+            &().to_variant(),
+        )
+    });
+}
+
 /// The first launch opens its file and owns the program's name; a later
 /// launch hands it a file for a new window, another standard input given
-/// twice, which it says; the window with the modified document holds the
-/// logout off; `app.quit` keeps the session and the draft, and the program
-/// ends.
+/// twice, which it says; a launcher's `Open` on the bus hands it a file,
+/// and its `ActivateAction` the desktop entry's new window; the window
+/// with the modified document holds the logout off; `app.quit` keeps the
+/// session and the draft, and the program ends.
 fn served() {
     let manager = Manager::start();
     let scratch = scratch();
     let home = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
-    for name in ["first.txt", "second.txt"] {
+    for name in ["first.txt", "second.txt", "launched.txt"] {
         std::fs::write(scratch.path().join(name), format!("{name}\n"))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
@@ -2305,6 +2344,7 @@ fn served() {
         let kept = read(&state);
         kept.contains(&uri("first.txt")) && kept.contains(&uri("second.txt"))
     });
+    launcher_asked(&state, &uri("launched.txt"));
     until("the logout held off for the piped text", || {
         manager.asked().iter().any(|asked| {
             matches!(asked, Asked::Inhibit { reason, flags: 1, .. }

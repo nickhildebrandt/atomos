@@ -9,14 +9,14 @@
 //! in the system's data directories, never the person's own
 //! (`XDG_DATA_HOME`), and it is served by the name its desktop file ID
 //! makes, at the path of that name, where its `org.freedesktop.Application`
-//! is ([`atomos_desktop_kit::launch`]). What it answers is untrusted and
+//! is ([`atomos_activation`]). What it answers is untrusted and
 //! read by the engine ([`atomos_shell_model::provided`]).
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use atomos_desktop_kit::launch;
-use atomos_shell_interface::interface::{ACTIVATE_ACTION, APPLICATION, GET_ITEMS};
+use atomos_activation as activation;
+use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::{self, Action, Item, Kind, Malformed, Meta};
 use gio::prelude::*;
@@ -67,9 +67,9 @@ impl Declared {
             return None;
         }
         let desktop_id = info.id()?.to_string();
-        let bus_name = launch::bus_name(&desktop_id)?.to_owned();
+        let bus_name = activation::bus_name(&desktop_id)?.to_owned();
         Some(Self {
-            path: launch::object_path(&bus_name),
+            path: activation::object_path(&bus_name),
             bus_name,
             name: info.name().into(),
             icon: icon_of(Some(info)),
@@ -208,22 +208,18 @@ pub async fn activate_action(
     provider: &Declared,
     action: &Action,
 ) -> Result<(), Error> {
-    let target: Vec<glib::Variant> = action
-        .target
-        .iter()
-        .map(|target| target.to_variant().to_variant())
-        .collect();
-    let parameters = glib::Variant::tuple_from_iter([
-        action.name.to_variant(),
-        glib::Variant::array_from_iter_with_type(glib::VariantTy::VARIANT, target),
-        glib::VariantDict::new(None).end(),
-    ]);
+    let target = action.target.as_deref().map(ToVariant::to_variant);
+    let (method, parameters) = activation::Request::Action {
+        name: &action.name,
+        parameter: target.as_ref(),
+    }
+    .call(activation::platform_data(None));
     // `ActivateAction` answers nothing.
     called(
         bus,
         provider,
-        APPLICATION,
-        ACTIVATE_ACTION,
+        activation::INTERFACE,
+        method,
         Some(&parameters),
     )
     .await

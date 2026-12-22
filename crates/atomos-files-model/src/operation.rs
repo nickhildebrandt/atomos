@@ -105,19 +105,18 @@ const ANCESTORS: usize = 4096;
 /// sticky bit.
 const PERMISSIONS: u32 = 0o777;
 
-/// The heading when a copy failed (`Failed to Copy Files`).
-pub const FAILED_TO_COPY_FILES: Message = Message::new("Failed to Copy Files");
+/// The heading when a copy failed: upstream's identifier of the latest
+/// stable release, 51.2, whose text fits the place (the rulebook, R9.5).
+pub const ERROR_WHILE_COPYING: Message = Message::new("Error while copying.");
 
-/// The heading when a move failed.
-pub const FAILED_TO_MOVE_FILES: Message = Message::new("Failed to Move Files");
+/// The heading when a move failed (51.2's, R9.5).
+pub const ERROR_WHILE_MOVING: Message = Message::new("Error while moving.");
 
-/// The heading when a folder would be copied into itself.
-pub const FOLDER_CANNOT_BE_COPIED_INTO_ITSELF: Message =
-    Message::new("Folder Cannot Be Copied Into Itself");
+/// The heading when a folder would be copied into itself (51.2's, R9.5).
+pub const CANNOT_COPY_INTO_ITSELF: Message = Message::new("You cannot copy a folder into itself.");
 
-/// The heading when a folder would be moved into itself.
-pub const FOLDER_CANNOT_BE_MOVED_INTO_ITSELF: Message =
-    Message::new("Folder Cannot Be Moved Into Itself");
+/// The heading when a folder would be moved into itself (51.2's, R9.5).
+pub const CANNOT_MOVE_INTO_ITSELF: Message = Message::new("You cannot move a folder into itself.");
 
 /// Why a folder cannot be copied or moved into itself.
 pub const DESTINATION_INSIDE_SOURCE: Message =
@@ -130,8 +129,8 @@ pub const ERROR_COPYING_INTO: Message =
 /// Why a move failed, `%s` the destination folder.
 pub const ERROR_MOVING_INTO: Message = Message::new("There was an error moving the file into %s.");
 
-/// The heading when a deletion failed.
-pub const FAILED_TO_DELETE_FILES: Message = Message::new("Failed to Delete Files");
+/// The heading when a deletion failed (51.2's, R9.5).
+pub const ERROR_WHILE_DELETING: Message = Message::new("Error while deleting.");
 
 /// What the system said, in its own words, where upstream has no message
 /// of its own: upstream shows them as they are.
@@ -173,9 +172,9 @@ pub const RENAME_BUSY: Message = Message::new(
 pub const COULD_NOT_RENAME: Message =
     Message::new("Sorry, could not rename \u{201c}%s\u{201d} to \u{201c}%s\u{201d}: %s");
 
-/// The heading when a new folder, `%s`, could not be made.
-pub const FAILED_TO_CREATE_DIRECTORY: Message =
-    Message::new("Failed to Create Directory \u{201c}%s\u{201d}");
+/// The heading when a new folder, `%s`, could not be made (51.2's, R9.5).
+pub const ERROR_WHILE_CREATING_DIRECTORY: Message =
+    Message::new("Error while creating directory \u{201c}%s\u{201d}.");
 
 /// Why a new folder could not be made, `%s` the folder it was to be in.
 pub const ERROR_CREATING_DIRECTORY: Message =
@@ -343,17 +342,17 @@ pub enum Error {
 
 impl Error {
     /// The heading upstream shows over this error of `operation`:
-    /// [`FAILED_TO_CREATE_DIRECTORY`]'s `%s` the new folder's name.
+    /// [`ERROR_WHILE_CREATING_DIRECTORY`]'s `%s` the new folder's name.
     #[must_use]
     pub fn heading(&self, operation: Operation) -> Message {
         match (operation, self) {
-            (Operation::Copy, Self::IntoItself { .. }) => FOLDER_CANNOT_BE_COPIED_INTO_ITSELF,
-            (Operation::Move, Self::IntoItself { .. }) => FOLDER_CANNOT_BE_MOVED_INTO_ITSELF,
-            (Operation::Copy, _) => FAILED_TO_COPY_FILES,
-            (Operation::Move, _) => FAILED_TO_MOVE_FILES,
+            (Operation::Copy, Self::IntoItself { .. }) => CANNOT_COPY_INTO_ITSELF,
+            (Operation::Move, Self::IntoItself { .. }) => CANNOT_MOVE_INTO_ITSELF,
+            (Operation::Copy, _) => ERROR_WHILE_COPYING,
+            (Operation::Move, _) => ERROR_WHILE_MOVING,
             (Operation::Rename, _) => ITEM_COULD_NOT_BE_RENAMED,
-            (Operation::CreateFolder, _) => FAILED_TO_CREATE_DIRECTORY,
-            (Operation::Delete, _) => FAILED_TO_DELETE_FILES,
+            (Operation::CreateFolder, _) => ERROR_WHILE_CREATING_DIRECTORY,
+            (Operation::Delete, _) => ERROR_WHILE_DELETING,
         }
     }
 
@@ -365,7 +364,7 @@ impl Error {
     #[must_use]
     pub fn texts(&self, operation: Operation, subject: &Subject<'_>) -> (Text, Option<Text>) {
         let heading = self.heading(operation);
-        let heading = if heading == FAILED_TO_CREATE_DIRECTORY {
+        let heading = if heading == ERROR_WHILE_CREATING_DIRECTORY {
             Text::with(heading, &[subject.name])
         } else {
             Text::of(heading)

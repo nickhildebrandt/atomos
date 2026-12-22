@@ -70,8 +70,8 @@ msgstr "Cambie _non…"
 msgid "Mo_ve to Trash"
 msgstr "Mô_f te Scovacere"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Tire fûr de Scovacere"
 
 msgid "_Delete Permanently…"
 msgstr "_Elimine par simpri…"
@@ -660,17 +660,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copie %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Erôr intant che si copiave."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Erôr intant che si spostave."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "No tu puedis copiâ une cartele dentri se stesse."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "No tu puedis spostâ une cartele dentri se stesse."
 
 msgid "The destination folder is inside the source folder."
 msgstr "La cartele di destinazion e je dentri de cartele sorzint."
@@ -681,8 +681,8 @@ msgstr "Al è saltât fûr un erôr intal copiâ il file in %s."
 msgid "There was an error moving the file into %s."
 msgstr "Al è vignût fûr un erôr intant che si spostave il file in %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Erôr dilunc la eliminazion."
 
 msgid "%s"
 msgstr ""
@@ -711,14 +711,14 @@ msgstr "Nol è stât pussibil cambiâ non a “%s” parcè che un procès lu st
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Impussibil cambiâ non di “%s” a “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Erôr tal creâ la cartele “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Al è vignût fûr un erôr tal creâ la cartele in %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Erôr intant che si spostave i files te scovacere."
 
 msgid "The item cannot be restored from trash"
 msgstr "No si pues tirâ fûr de scovacere l'element"
@@ -805,8 +805,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Viodude de cartele predefinide"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Cheste viodude e ven doprade cuant che si visite une cartele. I valôrs pussibii a son “list-view” e “icon-view”."
 
 msgid "Default sort order"
 msgstr "Ordin predefinît"

@@ -70,7 +70,7 @@ msgstr "_ m மறுபெயரிடு..."
 msgid "Mo_ve to Trash"
 msgstr "குப்பைக்கு நகர்த்து (_v)"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "(_B)பின்"
 
 msgid "Search"
 msgstr "தேடு"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "நகலெடுக்கும் போது பிழை"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "நகர்த்தும்போது பிழை"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "அடைவை அதற்குள்ளேயே நகலெடுக்க முடியாது."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "அடைவை அதற்குள்ளேயே நகர்த்த முடியாது."
 
 msgid "The destination folder is inside the source folder."
 msgstr "இலக்கு  அடைவு மூல அடைவுக்குள் உள்ளது"
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "நீக்கும் போது பிழை"
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "மன்னிக்கவும் \"%s\"  ஐ \"%s\"  ஆக பெயர் மாற்ற முடியவில்லை: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "கோப்புகளை குப்பைக்கு நகர்த்துவதில் பிழை"
 
 msgid "The item cannot be restored from trash"
 msgstr "குப்பையிலிருந்து உருப்படியை மீட்டு எடுக்க முடியாது."
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "இயல்பான அடைவு காட்சி"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

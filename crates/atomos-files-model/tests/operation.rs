@@ -24,11 +24,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_files_model::conflict::Appendix;
 use atomos_files_model::messages::Text;
 use atomos_files_model::operation::{
-    self, Bounds, CHUNK, COULD_NOT_RENAME, DESTINATION_INSIDE_SOURCE, ERROR_COPYING_INTO,
-    ERROR_CREATING_DIRECTORY, ERROR_MOVING_INTO, Error, FAILED_TO_COPY_FILES,
-    FAILED_TO_CREATE_DIRECTORY, FAILED_TO_DELETE_FILES, FAILED_TO_MOVE_FILES,
-    FOLDER_CANNOT_BE_COPIED_INTO_ITSELF, FOLDER_CANNOT_BE_MOVED_INTO_ITSELF,
-    ITEM_COULD_NOT_BE_RENAMED, NAME_ALREADY_USED, NAME_NOT_VALID, NAME_TOO_LONG,
+    self, Bounds, CANNOT_COPY_INTO_ITSELF, CANNOT_MOVE_INTO_ITSELF, CHUNK, COULD_NOT_RENAME,
+    DESTINATION_INSIDE_SOURCE, ERROR_COPYING_INTO, ERROR_CREATING_DIRECTORY, ERROR_MOVING_INTO,
+    ERROR_WHILE_COPYING, ERROR_WHILE_CREATING_DIRECTORY, ERROR_WHILE_DELETING, ERROR_WHILE_MOVING,
+    Error, ITEM_COULD_NOT_BE_RENAMED, NAME_ALREADY_USED, NAME_NOT_VALID, NAME_TOO_LONG,
     NO_PERMISSION_TO_RENAME, NO_SUCH_ITEM, Operation, Outcome, Placed, Progress, RENAME_BUSY,
     SYSTEM_WORDS, Stopped, Subject,
 };
@@ -885,7 +884,7 @@ fn a_new_folder_is_made_never_over_what_is_there() {
     };
     assert_eq!(
         error.heading(Operation::CreateFolder),
-        FAILED_TO_CREATE_DIRECTORY
+        ERROR_WHILE_CREATING_DIRECTORY
     );
     assert_eq!(
         error.detail(Operation::CreateFolder),
@@ -966,14 +965,8 @@ fn every_error_has_upstream_s_heading_and_detail() {
     let into = Error::IntoItself {
         path: PathBuf::from("/d"),
     };
-    assert_eq!(
-        into.heading(Operation::Copy),
-        FOLDER_CANNOT_BE_COPIED_INTO_ITSELF
-    );
-    assert_eq!(
-        into.heading(Operation::Move),
-        FOLDER_CANNOT_BE_MOVED_INTO_ITSELF
-    );
+    assert_eq!(into.heading(Operation::Copy), CANNOT_COPY_INTO_ITSELF);
+    assert_eq!(into.heading(Operation::Move), CANNOT_MOVE_INTO_ITSELF);
     assert_eq!(
         into.detail(Operation::Copy),
         Some(DESTINATION_INSIDE_SOURCE)
@@ -987,8 +980,8 @@ fn every_error_has_upstream_s_heading_and_detail() {
         path: PathBuf::from("/x"),
         source: io(errno),
     };
-    assert_eq!(write(5).heading(Operation::Copy), FAILED_TO_COPY_FILES);
-    assert_eq!(write(5).heading(Operation::Move), FAILED_TO_MOVE_FILES);
+    assert_eq!(write(5).heading(Operation::Copy), ERROR_WHILE_COPYING);
+    assert_eq!(write(5).heading(Operation::Move), ERROR_WHILE_MOVING);
     assert_eq!(
         write(5).heading(Operation::Rename),
         ITEM_COULD_NOT_BE_RENAMED
@@ -1250,13 +1243,13 @@ fn an_error_s_words_are_filled_with_their_subject() {
         (
             Error::IntoItself { path: x() },
             Operation::Copy,
-            Text::of(FOLDER_CANNOT_BE_COPIED_INTO_ITSELF),
+            Text::of(CANNOT_COPY_INTO_ITSELF),
             Some(Text::of(DESTINATION_INSIDE_SOURCE)),
         ),
         (
             write(5),
             Operation::Copy,
-            Text::of(FAILED_TO_COPY_FILES),
+            Text::of(ERROR_WHILE_COPYING),
             Some(Text::with(ERROR_COPYING_INTO, &["Documents"])),
         ),
         (
@@ -1289,7 +1282,7 @@ fn an_error_s_words_are_filled_with_their_subject() {
         (
             write(17),
             Operation::CreateFolder,
-            Text::with(FAILED_TO_CREATE_DIRECTORY, &["new.txt"]),
+            Text::with(ERROR_WHILE_CREATING_DIRECTORY, &["new.txt"]),
             Some(Text::with(ERROR_CREATING_DIRECTORY, &["Documents"])),
         ),
         (
@@ -1298,7 +1291,7 @@ fn an_error_s_words_are_filled_with_their_subject() {
                 source: io(5),
             },
             Operation::Delete,
-            Text::of(FAILED_TO_DELETE_FILES),
+            Text::of(ERROR_WHILE_DELETING),
             Some(Text::with(SYSTEM_WORDS, &[&system])),
         ),
         (
@@ -1307,19 +1300,19 @@ fn an_error_s_words_are_filled_with_their_subject() {
                 source: io(5),
             },
             Operation::Delete,
-            Text::of(FAILED_TO_DELETE_FILES),
+            Text::of(ERROR_WHILE_DELETING),
             Some(Text::with(SYSTEM_WORDS, &[&system])),
         ),
         (
             Error::Cancelled,
             Operation::Delete,
-            Text::of(FAILED_TO_DELETE_FILES),
+            Text::of(ERROR_WHILE_DELETING),
             None,
         ),
         (
             unnamed(),
             Operation::CreateFolder,
-            Text::with(FAILED_TO_CREATE_DIRECTORY, &["new.txt"]),
+            Text::with(ERROR_WHILE_CREATING_DIRECTORY, &["new.txt"]),
             None,
         ),
     ];

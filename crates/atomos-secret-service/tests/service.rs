@@ -560,7 +560,7 @@ fn the_provider_answers_as_gnome_keyring_did_but_where_decision_0242_departs() {
 fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
     let mut client = Client::new(Peer::Bus(":1.40".to_owned()));
     // The program the journal names: the unit its process runs in.
-    client.caller.program = placed(&["app.slice"], "app-atomos-org.example.Mail@1.service");
+    client.caller.program = placed(&["app.slice"], "app-org.example.Mail.service");
     let refused = client.ask(
         SERVICE,
         SERVICE_INTERFACE,
@@ -592,7 +592,7 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
     assert_eq!(
         made.said,
         [
-            "kept the secret of \"Mail\" in login for app.slice/app-atomos-org.example.Mail@1.service \
+            "kept the secret of \"Mail\" in login for app.slice/app-org.example.Mail.service \
           as :1.40 on the session bus"
         ]
     );
@@ -605,7 +605,7 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
     assert_eq!(
         got.said,
         [
-            "gave the secret of \"Mail\" in login to app.slice/app-atomos-org.example.Mail@1.service \
+            "gave the secret of \"Mail\" in login to app.slice/app-org.example.Mail.service \
           as :1.40 on the session bus"
         ]
     );
@@ -1708,7 +1708,7 @@ fn the_portal_keeps_an_app_s_secret_before_the_app_holds_it() {
     assert_eq!(disk.times.get(), times);
     // A caller outside the front end's unit is refused.
     let mut other = front_end.clone();
-    other.program = placed(&["app.slice"], "app-atomos-org.example.App@1.service");
+    other.program = placed(&["app.slice"], "app-org.example.App.service");
     let (_reader, writer) = std::io::pipe().expect("a pipe");
     let refused = retrieve(&mut service, &other, "org.example.App", writer.into(), true);
     assert_eq!(

@@ -70,7 +70,7 @@ msgstr "Zmień _nazwę…"
 msgid "Mo_ve to Trash"
 msgstr "Prz_enieś do kosza"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr "_Przywróć z kosza"
 
 msgid "_Delete Permanently…"
@@ -680,17 +680,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu. kopia"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Błąd podczas kopiowania."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Błąd podczas przenoszenia."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Nie można skopiować katalogu do niego samego."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Nie można przenieść katalogu do niego samego."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Katalog docelowy znajduje się wewnątrz katalogu źródłowego."
@@ -701,8 +701,8 @@ msgstr "Wystąpił błąd podczas kopiowania pliku do „%s”."
 msgid "There was an error moving the file into %s."
 msgstr "Wystąpił błąd podczas przenoszenia plików do %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Błąd podczas usuwania."
 
 msgid "%s"
 msgstr ""
@@ -731,14 +731,14 @@ msgstr "Nie można zmienić nazwy pliku „%s”, ponieważ jakiś proces go uż
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Nie można zmienić nazwy „%s” na „%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Błąd podczas tworzenia katalogu „%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Wystąpił błąd podczas tworzenia katalogu w „%s”."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Błąd podczas przenoszenia plików do kosza."
 
 msgid "The item cannot be restored from trash"
 msgstr "Nie można przywrócić elementu z kosza"
@@ -831,8 +831,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Domyślna przeglądarka katalogów"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Widok używany do przeglądania zawartości katalogu. Dopuszczalne wartości to „list-view” (widok listy) i „icon-view” (widok ikon)."
 
 msgid "Default sort order"
 msgstr "Domyślna kolejność porządkowania"

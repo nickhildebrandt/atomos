@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita"
+description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita"
 
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
@@ -28,6 +28,12 @@ harness = false
 # display.
 [[test]]
 name = "inhibit"
+harness = false
+
+# An app of the kit reached by D-Bus activation, on its own display and
+# its private session bus.
+[[test]]
+name = "activation"
 harness = false
 
 # The sidebar in libadwaita 1.9's shape, on its own display.
@@ -72,14 +78,14 @@ atomos-version = { workspace = true }
 # (the worker module, decision 0104, amended 2026-12-22).
 futures-channel = { workspace = true }
 gio = { workspace = true }
-# GIO's desktop entries: whether an app's says it is D-Bus activatable
-# (the launch module, decision 0238).
-gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one launcher of D-Bus activation, which the tests ask the app by
+# as Files and the dock ask it (decision 0239).
+atomos-activation = { workspace = true }
 # The headless display the kit's own tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # How long a test waits for the main loop: the categories every test of

@@ -54,6 +54,9 @@ sourceview5 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one launcher of D-Bus activation, which the tests ask the app by
+# as Files and the dock ask it (decision 0239).
+atomos-activation = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

@@ -70,8 +70,8 @@ msgstr "_Переименовать…"
 msgid "Mo_ve to Trash"
 msgstr "_Отправить в корзину"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Восстановить из корзины"
 
 msgid "_Delete Permanently…"
 msgstr "_Удалить безвозвратно…"
@@ -674,17 +674,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Копия %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Произошла ошибка при копировании."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Произошла ошибка при перемещении."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Нельзя скопировать папку саму в себя."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Нельзя переместить папку саму в себя."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Папка назначения находится внутри исходной папки."
@@ -695,8 +695,8 @@ msgstr "Произошла ошибка при копировании файла
 msgid "There was an error moving the file into %s."
 msgstr "Произошла ошибка при перемещении файла в %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Произошла ошибка при удалении."
 
 msgid "%s"
 msgstr ""
@@ -725,14 +725,14 @@ msgstr "Не удалось переименовать объект \"%s\", по
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Не удалось переименовать объект «%s» в «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Произошла ошибка при создании каталога \"%s\"."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Произошла ошибка при создании каталога в %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Произошла ошибка при удалении файлов в корзину."
 
 msgid "The item cannot be restored from trash"
 msgstr "Объект не может быть восстановлен из корзины"
@@ -825,8 +825,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Компонент просмотра папок по умолчанию"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "При посещении папки будет использоваться этот режим просмотра. Возможные варианты: «list_view» (список), «icon_view» (значки)."
 
 msgid "Default sort order"
 msgstr "Порядок сортировки по умолчанию"

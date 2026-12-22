@@ -70,8 +70,8 @@ msgstr "Aldatu _izena…"
 msgid "Mo_ve to Trash"
 msgstr "_Bota zakarrontzira"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Berreskuratu zakarrontzitik"
 
 msgid "_Delete Permanently…"
 msgstr "_Ezabatu behin betiko…"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopiatu %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Errorea kopiatzean."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Errorea lekuz aldatzean."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Karpeta bat ezin da karpeta beraren barruan kopiatu."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Karpeta bat ezin da karpeta beraren barrura eraman."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Helburuko karpeta iturburuaren barruan kokatuta dago."
@@ -679,8 +679,8 @@ msgstr "Errorea gertatu da fitxategia “%s”(e)n kopiatzean."
 msgid "There was an error moving the file into %s."
 msgstr "Errorea gertatu da fitxategia “%s”(e)ra eramatean."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Errorea ezabatzean."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr "“%s” ezin da izenez aldatu prozesu bat hura erabiltzen ari delako. B
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Ezin izan da “%s” izenaren ordez “%s” ipini: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Errorea “%s” direktorioa sortzean."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Errorea gertatu da direktorioa sortzean “%s”(e)n."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Errorea fitxategiak zakarrontzira botatzean."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ezin da elementua zakarrontzitik berreskuratu"
@@ -803,8 +803,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Karpeta-ikustaile lehenetsia"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Karpeta bat bisitatzen denean, ikustaile hau erabiliko da. Balio erabilgarriak: “list-view” eta “icon-view”."
 
 msgid "Default sort order"
 msgstr "Ordena lehenetsia"

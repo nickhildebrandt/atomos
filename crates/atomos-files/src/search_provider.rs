@@ -35,6 +35,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::journal;
 use atomos_files_model::listing::{self, Kind};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
@@ -461,9 +462,8 @@ async fn activated(application: &adw::Application, home: PathBuf, identifier: &s
         Ok(Some((true, _))) => application.open(&[gio::File::for_path(&path)], ""),
         Ok(Some((false, content_type))) => match launcher::activatable(&content_type) {
             Some((_, bus_name)) => {
-                if let Err(error) =
-                    launcher::open_in(&bus_name, &[identifier.to_owned()], None).await
-                {
+                let uris = [identifier.to_owned()];
+                if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
                     journal::failed(
                         Priority::Warning,
                         "the search's result could not be opened",

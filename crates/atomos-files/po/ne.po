@@ -70,8 +70,8 @@ msgstr "सत्रको नाम फेर्ने…"
 msgid "Mo_ve to Trash"
 msgstr "रद्दीटोकरीमा सार्नुहोस्"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "रद्दीटोकरीबाट पूर्वावस्थामा ल्याउनुहोस्"
 
 msgid "_Delete Permanently…"
 msgstr "स्थायी रूपमा मेट्न…"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu प्रतिलिपि बनाउनुहोस्"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "प्रतिलिपि गर्दा त्रुटि भयो ।."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "सार्दा त्रुटि भयो ।."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "तपाईँले फोल्डर सोहि फोल्डरमा प्रतिलिपि बनाउन सक्नुहुन्न ।."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "तपाईँले फोल्डर सोहि फोल्डरमा सार्न सक्नुहुन्न ।."
 
 msgid "The destination folder is inside the source folder."
 msgstr "गन्तव्य फोल्डर स्रोत फोल्डर भित्र छ ।."
@@ -679,8 +679,8 @@ msgstr "%s मा फाइल प्रतिलिपि गर्दा ए�
 msgid "There was an error moving the file into %s."
 msgstr "%s मा फाइल सार्दा एउटा त्रुटि थियो ।."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "मेट्दा त्रुटि भयो ।."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr "\"%s\" पुन: नामकरण गर्न सकेन किन
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "माफ गर्नुहोस्, \"%s\" लाई \"%s\" मा पुन: नामकरण गर्न सकेन: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "डाइरेक्टरी \"%s\" सिर्जना गर्दा त्रुटि ।."
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s मा डाइरेक्टरी सिर्जना गर्दा एउटा त्रुटि थियो ।."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "रद्दीटोकरीमा फाइलहरू सार्दा त्रुटि भयो।."
 
 msgid "The item cannot be restored from trash"
 msgstr "रद्दीटोकरीबाट वस्तु पूर्वावस्थामा ल्याउन सकिँदैन"
@@ -803,8 +803,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "पूर्वनिर्धारित फोल्डर दर्शक"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "जब फोल्डर भ्रमण गरिन्छ यो दर्शक प्रयोग गरिन्छ । सम्भावित मानहरू \"सूची-दृश्य\", र \"प्रतिमा-दृश्य\" हुन्।."
 
 msgid "Default sort order"
 msgstr "पूर्वनिर्धारित क्रमबद्ध क्रम"

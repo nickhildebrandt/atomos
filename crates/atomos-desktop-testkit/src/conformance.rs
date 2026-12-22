@@ -15,6 +15,8 @@
 //!   its path bar ([`location`]);
 //! - the one [`motion`] of every stack and revealer in its main window, and
 //!   none of its templates or code giving one of its own;
+//! - its [`activation`]: its desktop entry and its application as every
+//!   launcher reaches them on the bus;
 //! - and, last, its window at the smallest size, 360 by 294, with nothing
 //!   GTK warns of, and its [`sidebar`] there, collapsed.
 //!
@@ -27,7 +29,7 @@ use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
-use crate::{keys, layout, location, manual, menu, motion, operations, sidebar};
+use crate::{activation, keys, layout, location, manual, menu, motion, operations, sidebar};
 
 /// What breaks the rulebook in the app `program` describes: `application`
 /// made of it, `window` its main window as it first opens, and
@@ -71,6 +73,11 @@ pub fn violations(
     found.extend(motion::violations(window.upcast_ref::<gtk::Window>()));
     found.extend(operations::violations(window));
     found.extend(location::violations(application, window));
+    found.extend(activation::violations(
+        program,
+        application.as_ref().upcast_ref::<gtk::gio::Application>(),
+        crate_directory,
+    ));
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
     found.extend(sidebar::violations(window, true));
     found

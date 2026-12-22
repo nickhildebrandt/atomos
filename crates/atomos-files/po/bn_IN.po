@@ -70,8 +70,8 @@ msgstr "নাম পরিবর্তন করুন (_m)…"
 msgid "Mo_ve to Trash"
 msgstr "আবর্জনার বাক্সে স্থানান্তরণ (_v)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "ট্র্যাশ থেকে পুনরুদ্ধার করুন(_R) "
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -660,17 +660,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "কপি করতে সমস্যা।"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "স্থানান্তর করতে সমস্যা।"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "একই ফোল্ডারের মধ্যে সেটিকে কপি করা অসম্ভব।"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "একই ফোল্ডারের মধ্যে সেটিকে স্থানান্তর করা অসম্ভব।"
 
 msgid "The destination folder is inside the source folder."
 msgstr "গন্তব্য রূপে চিহ্নিত ফোল্ডারটি মূল ফোল্ডারের মধ্যে উপস্থিত রয়েছে।"
@@ -681,8 +681,8 @@ msgstr "%s তে ফাইলটি অনুলিপি করার সম�
 msgid "There was an error moving the file into %s."
 msgstr "%s এ ফাইলটি সরানোর সময় একটি ত্রুটি হয়েছিল।"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "মুছে ফেলতে সমস্যা।"
 
 msgid "%s"
 msgstr ""
@@ -711,14 +711,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "দুঃখিত, “%s” এর নাম পরিবর্তন করে “%s” করা যায়নি: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s তে ডিরেক্টরি তৈরি করার সময় একটি ত্রুটি হয়েছিল।"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "আবর্জনার বাক্সে ফাইল স্থানান্তর করতে সমস্যা।"
 
 msgid "The item cannot be restored from trash"
 msgstr "বস্তুটি আবর্জনার বাক্সে থেকে উদ্ধার করা সম্ভব নয়"
@@ -805,7 +805,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "ডিফল্ট ফোল্ডার প্রদর্শন ব্যবস্থা"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

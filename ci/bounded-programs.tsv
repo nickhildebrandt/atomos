@@ -9,6 +9,7 @@
 # through atomos_testkit::run::Run. The count is met exactly: a new site
 # fails, and so does a row that counts more than its file has -- the list
 # only shrinks.
+crates/atomos-calculator/tests/window/application.rs	1	the Calculator as the bus starts it, asked by a launcher while it runs: its name found on the bus within Timeout::Start, asked to quit by ActivateAction and waited for by atomos_testkit::run::ended within Timeout::Answer, and killed and reaped as its guard (Started) is dropped where the test ends first
 crates/atomos-cli/tests/acceptance/slots.rs	1	`atomos publish` beside the machine it publishes to, its file read while it runs: waited for by atomos_testkit::run::ended in Publishing::ended, and killed before it is reaped in Publishing::cut_off and as a Publishing is dropped
 crates/atomos-clocks-alarms/tests/service.rs	1	the alarm service on the test's session bus, which it calls and whose notifications the test's own server answers while it runs: waited for by atomos_testkit::run::ended within Timeout::Start in Driven::ended, and killed before it is reaped as a Driven is dropped
 crates/atomos-compositor/tests/program.rs	1	the compositor serving a client of the test's: sent SIGTERM and waited for by atomos_testkit::run::ended within Timeout::Answer before it is reaped

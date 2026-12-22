@@ -70,8 +70,8 @@ msgstr "_Alinomi…"
 msgid "Mo_ve to Trash"
 msgstr "Mo_vi rubujen"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaŭri el rubujo"
 
 msgid "_Delete Permanently…"
 msgstr "_Daŭre forigi…"
@@ -671,17 +671,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopio %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Eraro dum kopiado."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Eraro dum movado."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Vi ne povas kopii dosierojn en ĝin mem."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Vi ne povas movi dosierojn en ĝin mem."
 
 msgid "The destination folder is inside the source folder."
 msgstr "La destina dosierujo estas interne de la fonta dosierujo."
@@ -692,8 +692,8 @@ msgstr "Okazis eraro dum kopiado de la dosiero en na %s."
 msgid "There was an error moving the file into %s."
 msgstr "Okazis eraro dum movo de la dosiero en na %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Eraro dum forigado."
 
 msgid "%s"
 msgstr ""
@@ -722,14 +722,14 @@ msgstr "Ne eblis alinomi “%s” ĉar procezo uzas ĝin. Se ĝi estas malfermit
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Bedaŭrinde ne eblis alinomi na “%s” al “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Eraro okazis dum kreado de dosierujo “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Okazis eraro dum kreo de la dosierujo en %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Eraro dum movado de dosieroj rubujen."
 
 msgid "The item cannot be restored from trash"
 msgstr "La ero ne restaŭrebla el rubujo"
@@ -816,8 +816,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Implicita dosiera vidilo"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Kiam dosierujo estas vizitata, tiu ĉi vidilo estas uzata. Eblaj valoroj estas \"listo-vido\", kaj \"bildsimbola-vido\"."
 
 msgid "Default sort order"
 msgstr "Implicita ordiga ordo"

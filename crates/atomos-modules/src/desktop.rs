@@ -36,12 +36,16 @@
 //!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
 //!   served on (decision 0219).
 //! - **The apps**, each a unit of the person's service manager
-//!   (`app-<identifier>.service`, the freedesktop naming of an app's unit),
-//!   started once the compositor serves -- a path unit watches for its
-//!   socket ([`SOCKET`]) and starts the session's target, which binds
-//!   `graphical-session.target` -- with the compositor's socket and the
-//!   kit's settings schemas in the service manager's environment
-//!   ([`ENVIRONMENT`]).
+//!   (`app-<identifier>.service`, the freedesktop naming of an app's unit)
+//!   that owns the app's identifier on the session bus, started once the
+//!   compositor serves -- a path unit watches for its socket ([`SOCKET`])
+//!   and starts the session's target, which binds `graphical-session.target`
+//!   -- with the compositor's socket and the kit's settings schemas in the
+//!   service manager's environment ([`ENVIRONMENT`]); and each app's file
+//!   of the session bus ([`bus_file`]), by which the bus starts the app's
+//!   unit for a launcher -- Files, and the dock and the shell when they come
+//!   -- that asks it to show itself or open files by D-Bus activation
+//!   (decisions 0238 and 0239).
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
@@ -87,12 +91,17 @@
 //!   notification server runs in the session yet, so the notification an
 //!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
 //!   the person to Stop or Snooze it, the alarm service opens the Clocks
-//!   instead -- by their name on the session bus, which this module's
-//!   [`CLOCKS_BUS_FILE`] starts them for by their unit -- whose ringing page
-//!   has both. Whether the bell is heard is not yet measured in QEMU.
+//!   instead -- by their name on the session bus, which their
+//!   [`bus_file`] starts them for by their unit -- whose ringing page has
+//!   both. Whether the bell is heard is not yet measured in QEMU.
 //! - **The apps' own confinement** (M22.3, the sandbox helper): an app runs
-//!   as the person, in the person's service manager, unconfined, as a
-//!   GNOME app does.
+//!   as the person, in the person's service manager, under no more than an
+//!   unprivileged process lays on itself (no new privileges, no other
+//!   personality, no realtime scheduling, no set-user programs, the native
+//!   system calls alone, the dynamic loader's variables unset from the
+//!   manager's environment), which a GNOME app started by its shell does
+//!   not; the sandbox M22.3 brings, which builds the app's environment
+//!   itself, is laid on the same unit.
 //!
 //! ## What it takes from where it already lives
 //!
@@ -188,6 +197,8 @@ pub const PACKAGES: &[&str] = &[
     "libappstream5",
     // The Calculator's numbers (decision 0131).
     "libmpc3",
+    // The Console's terminal widget (M22.24).
+    "libvte-2.91-gtk4-0",
     // The compositor: input, buffers, and the drawing.
     "libinput10",
     "libgbm1",
@@ -233,10 +244,8 @@ const ALARMS_UNIT_NAME: &str = "atomos-clocks-alarms";
 /// systemd.
 pub const ALARMS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service";
 
-/// The session bus's file that starts the Clocks app for its name, through
-/// systemd: what the alarm service activates for a ringing alarm where no
-/// notification server runs (the stand-in for M22.12).
-pub const CLOCKS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service";
+/// Where the session bus finds the services it starts by their names.
+pub const BUS_SERVICES: &str = "/usr/share/dbus-1/services";
 
 /// The hidden desktop entry the service's notifications are shown under.
 pub const ALARMS_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop";
@@ -535,7 +544,6 @@ fn alarms_step(person: &str, declared: Location) -> Step {
             Step::writes,
         )
         .writes(Place::path(ALARMS_BUS_FILE))
-        .writes(Place::path(CLOCKS_BUS_FILE))
         .writes(Place::path(ALARMS_ENTRY))
         .declared("desktop", declared)
         .with("person", person.to_owned())
@@ -576,9 +584,18 @@ fn installed() -> Vec<&'static str> {
 }
 
 /// Every file the module writes but the units: the browser's defaults, the
-/// session's PAM service, and the person's service manager's environment.
+/// session's PAM service, the person's service manager's environment, and
+/// each app's file of the session bus.
 fn files() -> Vec<SystemFile> {
-    vec![
+    let apps = APPS.iter().map(|app| SystemFile {
+        path: format!("{BUS_SERVICES}/{}.service", app.identifier),
+        contents: bus_file(app.identifier),
+        because: format!(
+            "{} started for its name on the session bus, by its unit (desktop)",
+            app.program
+        ),
+    });
+    let mut files = vec![
         SystemFile {
             path: DEFAULTS.to_owned(),
             contents: defaults(),
@@ -597,7 +614,9 @@ fn files() -> Vec<SystemFile> {
                       (desktop)"
                 .to_owned(),
         },
-    ]
+    ];
+    files.extend(apps);
+    files
 }
 
 /// Every place the step writes, the packages it installs aside.
@@ -685,18 +704,21 @@ pub fn alarms_bus_file() -> String {
     )
 }
 
-/// The session bus's file that starts the Clocks app for its name: by
-/// systemd, as the session starts it -- its unit,
-/// `app-de.ts13.atomos.Clocks.service` -- never by the bus itself. What
-/// stands in for the notification server (M22.12): the alarm service
-/// activates the Clocks for a ringing alarm where none runs.
+/// The session bus's file that starts the app `identifier` for its name
+/// (decision 0239): by systemd, through the app's own unit,
+/// `app-<identifier>.service`, which the session starts it by too -- never
+/// by the bus itself, whose `Exec=` the specification asks for and nothing
+/// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
+/// app by it where it does not run; so does the alarm service, which opens
+/// the Clocks for a ringing alarm where no notification server runs (the
+/// stand-in for M22.12).
 #[must_use]
-pub fn clocks_bus_file() -> String {
+pub fn bus_file(identifier: &str) -> String {
     format!(
         "[D-BUS Service]\n\
-         Name={CLOCKS}\n\
+         Name={identifier}\n\
          Exec=/bin/false\n\
-         SystemdService=app-{CLOCKS}.service\n"
+         SystemdService=app-{identifier}.service\n"
     )
 }
 
@@ -774,12 +796,6 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
             ALARMS_BUS_FILE,
             alarms_bus_file(),
             "the alarm service started for its name on the session bus (desktop)",
-        ),
-        (
-            CLOCKS_BUS_FILE,
-            clocks_bus_file(),
-            "the Clocks started for their name on the session bus, for a ringing alarm \
-             where no notification server runs (desktop)",
         ),
         (
             ALARMS_ENTRY,
