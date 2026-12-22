@@ -467,7 +467,10 @@ pub(super) fn virtual_addresses(
         let address = super::address(declared, path, attachment, false)?;
         out.push((
             attachment.network.value.clone(),
-            host(&address.value),
+            address
+                .value
+                .fixed()
+                .map_or_default(|fixed| fixed.host().to_string()),
             at(&address),
             attachment.address.is_some(),
         ));
@@ -493,7 +496,8 @@ pub(super) fn shared(
             let own = networks
                 .iter()
                 .find(|there| there.name.value == network)
-                .map_or_default(|there| host(&there.address.value));
+                .and_then(|there| there.address.value.fixed())
+                .map_or_default(|fixed| fixed.host().to_string());
             Shared {
                 network,
                 address,
@@ -546,9 +550,4 @@ pub(super) fn partnered(machines: &mut [(&Entry, String, Config)]) {
                 .map_or_default(|(_, address)| address.clone());
         }
     }
-}
-
-/// An address without its prefix length.
-fn host(address: &str) -> String {
-    address.split('/').next().unwrap_or(address).to_owned()
 }

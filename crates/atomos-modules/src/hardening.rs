@@ -65,7 +65,6 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{UDISKS_MOUNT_OPTIONS, udisks_mount_options};
 use atomos_config::schema::Config;
-use atomos_config::schema::networks::Role;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -231,10 +230,7 @@ impl Module for Hardening {
         // field: a machine that runs a network of its own is a router, and one
         // that only joins other people's networks is not. A consumer-only
         // machine that forwards is a router nobody asked for.
-        let routes = config
-            .networks
-            .iter()
-            .any(|network| network.role.value == Role::Provider);
+        let routes = config.provides_a_network();
 
         let step = Step::new(
             ID,

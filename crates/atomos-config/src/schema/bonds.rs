@@ -54,21 +54,6 @@ pub enum Mode {
     BalanceAlb,
 }
 
-impl Mode {
-    /// The word the configuration and the settings file write.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Lacp => "lacp",
-            Self::ActiveBackup => "active-backup",
-            Self::BalanceRr => "balance-rr",
-            Self::BalanceXor => "balance-xor",
-            Self::BalanceTlb => "balance-tlb",
-            Self::BalanceAlb => "balance-alb",
-        }
-    }
-}
-
 /// A hardware address, as every tool on a Linux machine writes one: six pairs
 /// of lowercase hex digits.
 ///

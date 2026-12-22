@@ -17,7 +17,7 @@
 use anyhow::{Context as _, Result};
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
-use atomos_config::schema::networks::Role;
+use atomos_config::schema::networks::{Addressing, Role};
 use atomos_config::schema::{Config, at};
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
 
@@ -139,13 +139,19 @@ fn own(config: &Config) -> (Vec<Bond>, Vec<Wiring>) {
     (bonds, networks)
 }
 
-/// The settings' word for a configuration's mode: the same words, which
-/// `the_modes_a_configuration_writes_are_the_settings_modes` keeps one list.
+/// The settings' mode for a configuration's: the same modes, each by its
+/// own name, which `the_modes_a_configuration_writes_are_the_settings_modes`
+/// holds to the same words.
 fn mode(written: atomos_config::schema::bonds::Mode) -> Mode {
-    Mode::ALL
-        .into_iter()
-        .find(|mode| mode.word() == written.word())
-        .unwrap_or(Mode::Lacp)
+    use atomos_config::schema::bonds::Mode as Written;
+    match written {
+        Written::Lacp => Mode::Lacp,
+        Written::ActiveBackup => Mode::ActiveBackup,
+        Written::BalanceRr => Mode::BalanceRr,
+        Written::BalanceXor => Mode::BalanceXor,
+        Written::BalanceTlb => Mode::BalanceTlb,
+        Written::BalanceAlb => Mode::BalanceAlb,
+    }
 }
 
 /// The settings' word for a configuration's way of proving who a PPPoE
@@ -409,10 +415,10 @@ fn declared(config: &Config) -> Vec<Declared> {
         .iter()
         .map(|network| Declared {
             name: network.name.value.clone(),
-            address: match (tunnel_of(config, network), network.address.value.as_str()) {
+            address: match (tunnel_of(config, network), network.address.value) {
                 (Some(tunnel), _) => Address::Tunnel(tunnel),
-                (None, "dhcp") => Address::Dhcp,
-                (None, "pppoe") => Address::Pppoe {
+                (None, Addressing::Dhcp) => Address::Dhcp,
+                (None, Addressing::Pppoe) => Address::Pppoe {
                     username: network
                         .pppoe
                         .as_ref()
@@ -427,7 +433,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                         .as_ref()
                         .map_or_default(|pppoe| pppoe.password.value.entry().to_owned()),
                 },
-                (None, address) => Address::Manual(address.to_owned()),
+                (None, Addressing::Fixed(address)) => Address::Manual(address.to_string()),
             },
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
@@ -438,7 +444,11 @@ fn declared(config: &Config) -> Vec<Declared> {
                 .gateway
                 .as_ref()
                 .map(|gateway| gateway.value.clone()),
-            resolvers: told(config, network),
+            resolvers: config
+                .profile_resolver(network)
+                .map(str::to_owned)
+                .into_iter()
+                .collect(),
             wlan: network.wifi.as_ref().map(|wifi| Wlan {
                 ssid: wifi.ssid.value.clone(),
                 entry: wifi.passphrase.value.entry().to_owned(),
@@ -463,31 +473,6 @@ fn place(network: &atomos_config::schema::networks::Network) -> Option<atomos_se
         marked: RULE_MARKED + priority,
         in_its_place: RULE_IN_ITS_PLACE + priority,
     })
-}
-
-/// The resolvers a network tells this machine to ask beside a fixed address,
-/// which no DHCP server tells it: its provider's, where the project runs the
-/// network (the address its clients ask), or `dns.upstream` where nobody
-/// does -- a server behind somebody else's router. None on a network the
-/// machine runs, which asks its own resolver, nor where it is handed an
-/// address, which says them.
-fn told(config: &Config, network: &atomos_config::schema::networks::Network) -> Vec<String> {
-    if network.role.value == Role::Provider
-        || matches!(network.address.value.as_str(), "dhcp" | "pppoe")
-        || tunnel_of(config, network).is_some()
-    {
-        return Vec::new();
-    }
-    match (&network.named_by, &config.dns) {
-        (Some(runs), _) => vec![runs.resolver.clone()],
-        (None, Some(dns)) => dns
-            .value
-            .upstream
-            .iter()
-            .map(|resolver| resolver.value.clone())
-            .collect(),
-        (None, None) => Vec::new(),
-    }
 }
 
 /// A link between sites, as the profiles need it (Q-274): a tunnel of its
@@ -530,11 +515,13 @@ fn tunnel_of(
     if !config.is_tunnel(network) {
         return None;
     }
+    // A network of the VPN's own is one this machine runs, at the address
+    // its configuration fixes.
     access(
         config,
         network,
         network.name.value.clone(),
-        &network.address.value,
+        network.address.value.fixed()?,
     )
 }
 
@@ -543,8 +530,12 @@ fn tunnel_of(
 /// more -- the network's prefix is the wire's. None for any other network.
 fn beside(config: &Config, network: &atomos_config::schema::networks::Network) -> Option<Tunnel> {
     let interface = config.beside(network)?;
-    let address = network.address.value.split('/').next()?;
-    access(config, network, interface, &format!("{address}/32"))
+    access(
+        config,
+        network,
+        interface,
+        network.address.value.fixed()?.alone(),
+    )
 }
 
 /// The access to `network`, as the profiles need it, on `interface`.
@@ -552,7 +543,7 @@ fn access(
     config: &Config,
     network: &atomos_config::schema::networks::Network,
     interface: String,
-    address: &str,
+    address: atomos_config::schema::networks::Fixed,
 ) -> Option<Tunnel> {
     let access = config
         .wireguard
@@ -560,7 +551,8 @@ fn access(
         .find(|access| access.network.value == network.name.value)?;
     Some(Tunnel {
         interface,
-        address: address.to_owned(),
+        // The settings file holds it as text.
+        address: address.to_string(),
         port: access.port_or_default(),
         entry: format!("wireguard_{}", network.name.value),
         peers: access
@@ -1290,7 +1282,9 @@ mod tests {
                 Some((100, 1_001, 33_001, 34_001, 35_001))
             ]
         );
-        // A fixed address there is told no resolver: it asks its own.
+        // A fixed address there is told no resolver: its `dns` block names
+        // the resolvers its own resolver asks, and its profile names none --
+        // the machine asks itself.
         let fixed = on(
             "networks:\n  - name: home\n    internet: outbound\n",
             "desk",
@@ -1298,13 +1292,12 @@ mod tests {
              192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
         )
         .expect("it assembles");
-        assert_eq!(
-            super::declared(&fixed)[0].resolvers,
-            ["192.168.1.1", "9.9.9.9"]
-        );
-        // Where the project runs the network, its provider's address is the
-        // resolver, which knows the project's names, before its own.
+        assert_eq!(super::declared(&fixed)[0].resolvers, Vec::<String>::new());
+        // Where the project runs the network, and the machine has no
+        // resolver of its own, its provider's address is the resolver its
+        // profile names, which knows the project's names.
         let mut provided = fixed;
+        provided.dns = None;
         provided.networks[0].named_by = Some(atomos_config::project::NamedBy {
             resolver: "192.168.1.1".to_owned(),
             entered: atomos_config::error::Location { line: 1, column: 1 },

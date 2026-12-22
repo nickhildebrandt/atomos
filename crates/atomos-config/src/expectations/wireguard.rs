@@ -23,7 +23,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
 use crate::schema::Config;
-use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::networks::{Fixed, mask, parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
 
 /// Each field an access's claims are said of, as a configuration of a single
@@ -225,8 +225,8 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .networks
         .iter()
         .find(|declared| declared.name.value == *network)
-        .and_then(|declared| declared.address.value.split('/').next())
-        .unwrap_or_default();
+        .and_then(|declared| declared.address.value.fixed())
+        .map_or_else(String::new, |fixed| fixed.host().to_string());
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
@@ -334,23 +334,20 @@ impl Room {
             .networks
             .iter()
             .find(|network| network.name.value == access.network.value)?;
-        let (octets, prefix) = parse_cidr(&network.address.value)?;
+        let (octets, prefix) = network.address.value.fixed().map(Fixed::cidr)?;
         if prefix > 30 {
             return None;
         }
         let mask = mask(prefix);
         let base = u32::from_be_bytes(octets) & mask;
-        let held = std::iter::once(network.address.value.split('/').next())
-            .flatten()
-            .chain(
-                access
-                    .peers
-                    .value
-                    .iter()
-                    .map(|peer| peer.address.value.as_str()),
-            )
-            .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
-            .collect();
+        let held =
+            std::iter::once(u32::from_be_bytes(octets))
+                .chain(
+                    access.peers.value.iter().filter_map(|peer| {
+                        parse_octets(&peer.address.value).map(u32::from_be_bytes)
+                    }),
+                )
+                .collect();
         Some(Self {
             addresses: base + 1..base | !mask,
             held,
@@ -402,7 +399,7 @@ mod tests {
                  149.112.112.112]\n",
             )
             .expect("a machine");
-            config.networks[0].address.value = address.to_owned();
+            config.networks[0].address.value = address.parse().expect("an address");
             config.wireguard[0].peers.value.clear();
             let access = &config.wireguard[0];
             assert_eq!(nobody_s(&config, access), None, "{address}");

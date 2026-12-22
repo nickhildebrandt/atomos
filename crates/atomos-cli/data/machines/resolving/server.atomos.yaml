@@ -1,0 +1,28 @@
+# The server: a fixed address on the office's network and the router the
+# provider names with it, and the resolvers it asks, which no server of the
+# network tells it.
+
+target: vm
+
+networks:
+  - network: office
+    role: consumer
+    address: 192.168.43.10
+    gateway: 192.168.43.1
+    socket: "52:54:00:00:43:01"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: state-in-memory
+    because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+updates: { reachable_from: [office] }  # the networks a pushed version may arrive on; [] for versions by stick alone

@@ -306,3 +306,100 @@ fn the_resolvers_are_asked_over_tls_by_the_name_they_prove() {
         );
     }
 }
+
+/// The reverse zones of the network `text` names.
+fn reverse_zones_of(text: &str) -> Vec<String> {
+    atomos_config::schema::dns::reverse_zones(
+        atomos_config::schema::networks::parse_cidr(text).expect("a network"),
+    )
+}
+
+#[test]
+fn a_network_s_reverse_zones_are_at_the_octet_boundary_at_or_below_its_prefix() {
+    // Boundary values of the prefix length (RFC 1035, 3.5): on an octet's
+    // boundary, the one zone; between two, every zone of the next; past the
+    // third octet, each address's own name -- never the zone of its /24,
+    // which holds a neighbouring network's names too.
+    assert_eq!(reverse_zones_of("10.0.0.0/8"), ["10.in-addr.arpa"]);
+    assert_eq!(
+        reverse_zones_of("192.168.10.0/24"),
+        ["10.168.192.in-addr.arpa"]
+    );
+    assert_eq!(
+        reverse_zones_of("192.168.8.0/22"),
+        [
+            "8.168.192.in-addr.arpa",
+            "9.168.192.in-addr.arpa",
+            "10.168.192.in-addr.arpa",
+            "11.168.192.in-addr.arpa",
+        ]
+    );
+    let sixteen = reverse_zones_of("172.16.0.0/12");
+    assert_eq!(
+        (sixteen.len(), sixteen.first(), sixteen.last()),
+        (
+            16,
+            Some(&"16.172.in-addr.arpa".to_owned()),
+            Some(&"31.172.in-addr.arpa".to_owned())
+        )
+    );
+    assert_eq!(
+        reverse_zones_of("192.168.10.5/32"),
+        ["5.10.168.192.in-addr.arpa"]
+    );
+    assert_eq!(
+        reverse_zones_of("192.168.10.4/30"),
+        [
+            "4.10.168.192.in-addr.arpa",
+            "5.10.168.192.in-addr.arpa",
+            "6.10.168.192.in-addr.arpa",
+            "7.10.168.192.in-addr.arpa",
+        ]
+    );
+    let half = reverse_zones_of("192.168.10.128/25");
+    assert_eq!(
+        (half.len(), half.first(), half.last()),
+        (
+            128,
+            Some(&"128.10.168.192.in-addr.arpa".to_owned()),
+            Some(&"255.10.168.192.in-addr.arpa".to_owned())
+        )
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn every_address_of_a_network_is_named_in_exactly_one_of_its_reverse_zones(
+        octets in proptest::array::uniform4(proptest::num::u8::ANY),
+        prefix in 8u8..=32,
+        offset in proptest::num::u32::ANY,
+    ) {
+        // Property: the zones partition the network's addresses -- each
+        // address's zone, its first octets reversed down to the zones'
+        // depth, is listed once -- and no zone lies outside it.
+        let network = u32::from_be_bytes(octets) & atomos_config::schema::networks::mask(prefix);
+        let zones = atomos_config::schema::dns::reverse_zones((network.to_be_bytes(), prefix));
+        let size = (u64::from(u32::MAX) >> prefix) + 1;
+        let host = u32::try_from(u64::from(offset) % size).expect("within the network");
+        let address = (network + host).to_be_bytes();
+        let depth = usize::from(prefix.div_ceil(8).clamp(1, 4));
+        let mut labels: Vec<String> = address[..depth].iter().rev().map(u8::to_string).collect();
+        labels.push("in-addr.arpa".to_owned());
+        let zone = labels.join(".");
+        proptest::prop_assert_eq!(zones.iter().filter(|listed| **listed == zone).count(), 1);
+        let first = network.to_be_bytes();
+        for listed in &zones {
+            let octets: Vec<u8> = listed
+                .trim_end_matches(".in-addr.arpa")
+                .split('.')
+                .rev()
+                .map(|label| label.parse().expect("an octet"))
+                .collect();
+            let mut held = [0u8; 4];
+            held[..octets.len()].copy_from_slice(&octets);
+            let start = u32::from_be_bytes(held);
+            let mask = atomos_config::schema::networks::mask(prefix.min(8 * u8::try_from(depth).expect("small")));
+            proptest::prop_assert_eq!(start & mask, u32::from_be_bytes(first) & mask, "{}", listed);
+        }
+    }
+}

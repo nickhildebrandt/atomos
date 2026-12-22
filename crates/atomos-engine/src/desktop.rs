@@ -219,7 +219,7 @@ pub(crate) fn written(
     rootfs: &mut Rootfs,
     desktop: Option<&Desktop>,
 ) -> Result<(), Error> {
-    let desktop = match (config.desktop.is_some(), desktop) {
+    let desktop = match (config.has_a_desktop(), desktop) {
         (true, Some(desktop)) => desktop,
         (false, None) => return Ok(()),
         (session, _) => return Err(Error::Desktop(session)),

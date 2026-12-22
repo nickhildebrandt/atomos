@@ -72,7 +72,10 @@ fn a_consumer_may_ask_for_an_address() {
     accepts_on(wan, "networks:\n  - network: wan\n    address: dhcp\n");
     // Which is what it does where nothing is written.
     let config = accepts_on(wan, "networks:\n  - network: wan\n");
-    assert_eq!(config.networks[0].address.value, "dhcp");
+    assert_eq!(
+        config.networks[0].address.value,
+        atomos_config::schema::networks::Addressing::Dhcp
+    );
 }
 
 #[test]

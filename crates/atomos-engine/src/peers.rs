@@ -23,7 +23,6 @@
 //! nothing for a while.
 
 use atomos_config::schema::Config;
-use atomos_config::schema::networks::subnet;
 use atomos_config::schema::wireguard::{Peer, WireGuard};
 
 /// How often a device says it is there, in seconds: `WireGuard`'s own
@@ -47,10 +46,11 @@ pub fn file(
         .networks
         .iter()
         .find(|network| network.name.value == access.network.value)?;
-    let joined = subnet(&network.address.value)?;
+    let fixed = network.address.value.fixed()?;
+    let joined = fixed.subnet();
     let machine = &config.name.value;
     let (through, names) = if peer.whole_tunnel() {
-        let resolver = network.address.value.split('/').next()?;
+        let resolver = fixed.host();
         (
             "# Everything goes through the tunnel (Q-197).\nAllowedIPs = 0.0.0.0/0\n".to_owned(),
             format!("DNS = {resolver}\n"),
@@ -110,7 +110,8 @@ fn reached(config: &Config, network: &str, joined: String) -> Vec<String> {
             .networks
             .iter()
             .find(|declared| declared.name.value == route.to.value)
-            .and_then(|declared| subnet(&declared.address.value))
+            .and_then(|declared| declared.address.value.fixed())
+            .map(atomos_config::schema::networks::Fixed::subnet)
             .filter(|to| !out.contains(to))
         {
             out.push(to);

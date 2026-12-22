@@ -16,6 +16,7 @@ use super::{
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
+use crate::schema::dns::{Forwarding, Resolution};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
@@ -50,7 +51,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// Where this machine asks, and where it does not.
 fn asking(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
-    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
+    out.extend(of_the_project(config));
+    let Some(dns) = config.forwards_to().map(|dns| &dns.value) else {
         out.extend(alone(config));
         return out;
     };
@@ -438,11 +440,7 @@ fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
 /// while it still waits, rather than after every resolver it could ask has
 /// timed out.
 fn alone(config: &Config) -> Vec<Expectation> {
-    let serves = config
-        .networks
-        .iter()
-        .any(|network| network.role.value == crate::schema::networks::Role::Provider);
-    if !serves
+    if !config.provides_a_network()
         || config
             .networks
             .iter()
@@ -671,17 +669,49 @@ const TOLD: &str = "/run/NetworkManager/resolv.conf";
 /// address of TEST-NET-1 (RFC 5737), which nothing answers.
 const UNTOLD: &str = "192.0.2.53";
 
-/// How **this machine** resolves a name, which follows from the roles and from
-/// nothing else ([Q-053](../../../../docs/QUESTIONS.md)).
+/// That this machine's own resolver asks each zone of the project's names
+/// of the project's resolvers that answer it, and no other
+/// ([`Config::project_zones`]): read back from what Unbound is told, at the
+/// network it is first asked on.
+fn of_the_project(config: &Config) -> Vec<Expectation> {
+    config
+        .project_zones()
+        .into_iter()
+        .map(|zone| {
+            let line = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == zone.network)
+                .map(|network| network.name.defined.line());
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("dns:asks_the_project/{}", zone.zone),
+                level: Level::One,
+                origin: Origin::written("networks.network", line),
+                check: Check::FileContains {
+                    path: CONFIGURATION.to_owned(),
+                    needle: zone.resolvers.iter().fold(
+                        format!("name: \"{}.\"\n    forward-first: no\n", zone.zone),
+                        |needle, resolver| format!("{needle}    forward-addr: {resolver}\n"),
+                    ),
+                },
+            }
+        })
+        .collect()
+}
+
+/// How **this machine** resolves a name, as its one derived answer says
+/// ([`Config::resolution`], [Q-053](../../../../docs/QUESTIONS.md)).
 ///
-/// Two machines, two right answers. One that provides a network runs the
-/// resolver and asks it on the loopback; one that only joins takes what DHCP or
-/// `PPPoE` named, which is `NetworkManager`'s to write. Both claims are a real
-/// lookup on the running machine, because a file that says where to ask proves
-/// nothing about whether anybody answers (§7).
+/// One that runs its own resolver asks it on the loopback; one that asks
+/// what its networks name takes it from `NetworkManager`, which writes it;
+/// one nothing names a resolver asks nobody. Each claim is a real lookup on
+/// the running machine, or the absence of any, because a file that says
+/// where to ask proves nothing about whether anybody answers (§7).
 fn itself(config: &Config) -> Vec<Expectation> {
     // Decided by the roles: the first network this machine runs, when it runs
-    // one, and otherwise the first it joins.
+    // one, and otherwise the first it joins -- or by the `dns` block, where
+    // it runs a resolver it provides no network for.
     let Some(decided_by) = config
         .networks
         .iter()
@@ -691,14 +721,15 @@ fn itself(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let origin = Origin::declared("networks.role", decided_by.role.defined.line());
+    let resolution = config.resolution();
 
-    if decided_by.role.value != Role::Provider {
+    if !matches!(resolution, Resolution::Local(_)) {
         // Told nothing -- a fixed address on networks nobody runs, none its
         // way out, which validate takes -- it asks nobody: no name server is
         // written where the machine looks for one, so that no lookup leaves
         // it for a resolver nothing in the configuration names. Broken by
         // writing one into the file NetworkManager keeps there.
-        if !config.is_told_a_resolver() {
+        if matches!(resolution, Resolution::Absent) {
             return vec![Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
@@ -751,6 +782,28 @@ fn itself(config: &Config) -> Vec<Expectation> {
         ];
     }
 
+    // A machine that provides no network runs its resolver for its `dns`
+    // block, which says so.
+    let origin = match resolution {
+        Resolution::Local(Forwarding::Upstream(block)) if !config.provides_a_network() => {
+            Origin::written(
+                "dns.upstream",
+                block
+                    .value
+                    .upstream
+                    .first()
+                    .map(|first| first.defined.line()),
+            )
+        }
+        Resolution::Local(_) | Resolution::Assigned | Resolution::Absent => origin,
+    };
+    asks_itself(origin)
+}
+
+/// What a machine that runs its own resolver claims of it: the resolver file
+/// names the loopback, Unbound answers there, and a name asked as every
+/// program asks is answered by it.
+fn asks_itself(origin: Origin) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
