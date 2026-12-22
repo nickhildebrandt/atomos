@@ -15,6 +15,9 @@
 //!   encoded at;
 //! - how a frame is turned: the [`orientation`] that corrects a sensor's
 //!   mounting, and the mirror the viewfinder alone shows;
+//! - how a frame reaches the screen: the [`path`] -- a DMA-BUF handed to
+//!   GTK as it is wherever the camera, its decoder and GTK allow -- and
+//!   the line the journal is told of it;
 //! - what a capture is: its [`naming`] and its [`profile`], the encoders,
 //!   containers and settings of a picture and a video;
 //! - what may happen next: the [`capture`]'s states and the commands each
@@ -32,5 +35,6 @@ pub mod capture;
 pub mod mode;
 pub mod naming;
 pub mod orientation;
+pub mod path;
 pub mod profile;
 pub mod text;

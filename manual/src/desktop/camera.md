@@ -52,6 +52,44 @@ starts; the first time, it opens the camera facing you. A camera that is
 mounted turned, as some convertible devices' are, is shown and recorded
 upright.
 
+## How the picture reaches the screen
+
+A camera hands its pictures to the system's PipeWire service, which hands
+them on to Camera. Wherever the hardware allows, the picture is never
+copied on the way: the camera's own buffer goes to the graphics processor,
+which draws it in the window, turned and mirrored as it draws. Camera
+chooses this way by asking each step what it can do, for every kind of
+camera alike -- one plugged in by USB, or a sensor built into a laptop:
+
+```text
+camera buffer --> PipeWire --> Camera --> GTK --> graphics processor --> screen
+   (DMA-BUF)                  untouched   draws, turns, mirrors
+```
+
+- A camera that sends JPEG pictures, as most USB cameras do at high
+  resolutions, is decoded by the graphics processor where it can decode
+  JPEG, and by the processor otherwise; if the graphics processor's
+  decoder fails on a camera, the processor takes over for it.
+- A picture in a format the window cannot take is converted by the
+  graphics processor where it can, and by the processor only where it
+  cannot. That costs power and time, and is the last resort.
+
+Camera writes the way it took into the system's log once the first
+picture is shown, with the reason where it is not the best one, for
+example `the viewfinder's frames: YUY2 from the camera as DMA-BUFs,
+handed to GTK as DMA-BUF YUYV, not copied by the processor`. Read it with
+`journalctl --user -b | grep "viewfinder's frames"`. The line also says
+when the processor draws the whole window: where GTK draws with its
+software renderer, or where the window system takes no buffers of the
+graphics processor's. On a graphics driver that cannot read the camera's
+format itself, GTK still copies the picture once on the processor;
+started with `GDK_DEBUG=dmabuf`, GTK says so.
+
+Not yet there: the window system of atomos Desktop takes no buffers of the
+graphics processor's yet, so for now the processor draws Camera's window,
+and the log says so. Once the window system takes them, the camera's
+picture stays on the graphics processor all the way to the screen.
+
 ## When something goes wrong
 
 A picture or video that cannot be saved, such as one whose folder cannot be

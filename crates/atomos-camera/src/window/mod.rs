@@ -33,6 +33,7 @@ use atomos_camera_model::capture::{self, Command, Event, Mode, State};
 use atomos_camera_model::mode;
 use atomos_camera_model::naming::{self, Kind, Moment};
 use atomos_camera_model::orientation;
+use atomos_camera_model::path::{self, Drawing, Path, Unit};
 use atomos_camera_model::profile;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
@@ -42,7 +43,7 @@ use gstreamer::prelude::*;
 use crate::devices::{self, Devices, Listed};
 use crate::messages::{self, translated};
 use crate::modes;
-use crate::pipeline::{Happened, Pipeline};
+use crate::pipeline::{self, Happened, Pipeline};
 use crate::places::{self, Places};
 use crate::portal;
 use crate::settings::{SCHEMA, keys};
@@ -134,6 +135,32 @@ impl Window {
     #[must_use]
     pub fn pipeline(&self) -> Option<Rc<Pipeline>> {
         self.imp().pipeline.borrow().clone()
+    }
+
+    /// The way the shown camera's frames take to the screen: nothing before
+    /// its first frame.
+    #[must_use]
+    pub fn path(&self) -> Option<Path> {
+        self.pipeline()
+            .and_then(|pipeline| pipeline.path(self.drawing()))
+    }
+
+    /// How the window reaches the screen: drawn by the processor where
+    /// GTK's renderer is Cairo, or where the compositor offers neither of
+    /// the protocols Mesa draws a Wayland client's GL on the graphics
+    /// processor through (Mesa's Wayland platform: `zwp_linux_dmabuf_v1`,
+    /// `wl_drm`; its software rasteriser otherwise).
+    #[must_use]
+    pub fn drawing(&self) -> Drawing {
+        let cairo = self
+            .renderer()
+            .is_some_and(|renderer| renderer.is::<gtk::gsk::CairoRenderer>());
+        let dmabuf = WidgetExt::display(self)
+            .downcast_ref::<gdk4_wayland::WaylandDisplay>()
+            .is_none_or(|display| {
+                display.query_registry("zwp_linux_dmabuf_v1") || display.query_registry("wl_drm")
+            });
+        path::drawing(cairo, dmabuf)
     }
 
     /// Asks the portal for the camera, after the window's first frame.
@@ -316,6 +343,11 @@ impl Window {
         self.close_camera();
         imp.current.replace(Some(listed.camera.key.clone()));
         if let Err(error) = self.play(listed) {
+            // Only the decoder's own failure is left to another decoder: a
+            // camera that fails otherwise fails with any.
+            if matches!(error, pipeline::Error::Decoding(_)) && self.decoded_again(&error) {
+                return;
+            }
             journal::failed(Priority::Error, "the camera could not be shown", &error);
             imp.failed.replace(Some(listed.camera.key.clone()));
             self.stop_camera();
@@ -326,20 +358,27 @@ impl Window {
     /// Plays `listed` in the viewfinder.
     fn play(&self, listed: &Listed) -> Result<(), crate::pipeline::Error> {
         let imp = self.imp();
+        // Who decodes is known once the pipeline is built: a failure before
+        // it is no decoder's.
+        imp.decoding.set(None);
         let offers = listed
             .device
             .caps()
             .map_or_default(|caps| modes::offers(&caps));
         let choice = mode::chosen(&offers).ok_or(crate::pipeline::Error::NoMode)?;
+        let decoder = pipeline::decoder(&choice, &self.decoders(&listed.camera.key));
         let source = listed.device.create_element(None)?;
         // PipeWire's source names its client by the app; a source of
         // another kind is named by no one.
         if source.has_property_with_type("client-name", String::static_type()) {
             source.set_property("client-name", SCHEMA);
         }
+        imp.decoding.set(decoder.map(|(_, by)| by));
         let pipeline = Pipeline::new(
             &source,
             &choice,
+            decoder,
+            imp.devices.get().converters,
             orientation::saved(&listed.camera),
             glib::clone!(
                 #[weak(rename_to = window)]
@@ -359,13 +398,51 @@ impl Window {
         ));
         imp.first_frame.replace(Some((paintable.clone(), handler)));
         imp.viewfinder.set_paintable(Some(&paintable));
-        if orientation::viewfinder_mirrored(&listed.camera) {
-            imp.viewfinder.add_css_class("mirrored");
-        } else {
-            imp.viewfinder.remove_css_class("mirrored");
-        }
+        pipeline::orient(&paintable, orientation::viewfinder(&listed.camera))?;
         imp.pipeline.replace(Some(pipeline.clone()));
         pipeline.play()
+    }
+
+    /// The decoders of JPEG the camera of `key` may use: the devices', the
+    /// graphics processor's left out once one failed it.
+    fn decoders(&self, key: &str) -> Vec<(&'static str, Unit)> {
+        let imp = self.imp();
+        let processor = imp.decoded_by_processor.borrow().contains(key);
+        imp.devices
+            .get()
+            .jpeg_decoders
+            .iter()
+            .copied()
+            .filter(|(_, by)| !processor || *by == Unit::Processor)
+            .collect()
+    }
+
+    /// Whether the camera shown failed in its decoder before its first
+    /// frame while the graphics processor decoded it -- the decoder not
+    /// made, linked or started (`pipeline::Error::Decoding`), or the stream
+    /// failed in it (`Happened::Undecoded`), its caps refused among that:
+    /// it is played again, decoded by the processor, and the journal is
+    /// told. The callers pass the decoder's failures alone; a camera that
+    /// fails elsewhere is the camera's failure.
+    fn decoded_again(&self, error: &dyn std::error::Error) -> bool {
+        let imp = self.imp();
+        let listed = self
+            .current()
+            .filter(|_| imp.decoding.take() == Some(Unit::Graphics))
+            .and_then(|key| self.listed(&key));
+        let Some(listed) = listed else {
+            return false;
+        };
+        journal::failed(
+            Priority::Notice,
+            "the graphics processor's decoder of JPEG failed before the first frame; the processor decodes this camera",
+            error,
+        );
+        imp.decoded_by_processor
+            .borrow_mut()
+            .insert(listed.camera.key.clone());
+        self.show_camera(&listed);
+        true
     }
 
     /// Closes the camera shown, if any, and forgets it.
@@ -377,8 +454,17 @@ impl Window {
     /// The first frame of the camera of `key` is drawn: it streams, and is
     /// the last camera used.
     fn first_frame(&self, key: &str) {
+        // A frame is drawn once one has taken the way to the sink: an
+        // invalidation of the paintable before -- one of its own -- is not
+        // the first frame, and the window waits on.
+        let Some(path) = self.path() else {
+            return;
+        };
         let imp = self.imp();
         self.forget_first_frame();
+        imp.decoding.set(None);
+        // The way the frames take is said once, as the first is shown.
+        journal::say(pipeline::priority(&path), &path.said());
         imp.failed.replace(None);
         let _ = self.settings().set_string(keys::LAST_CAMERA, key);
         self.happen(Event::Streaming);
@@ -552,7 +638,8 @@ impl Window {
                 self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
                 self.happen(Event::Written);
             }
-            Happened::Failed(error) => {
+            Happened::Undecoded(error) if self.decoded_again(&error) => return,
+            Happened::Failed(error) | Happened::Undecoded(error) => {
                 journal::failed(Priority::Error, "the camera's stream failed", &error);
                 self.imp().failed_page.set_description(None);
                 self.imp().failed.replace(self.current());

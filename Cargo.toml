@@ -192,6 +192,10 @@ clap_mangen = "0.3.4"
 # longer takes (decision 0157): it makes a framebuffer of the
 # handle atomos-graphics reads for it, through atomos-syscall's KMS calls.
 gbm = { version = "0.18.0", default-features = false }
+# GDK's Wayland display: whether the compositor offers the protocols Mesa
+# draws a client's GL on the graphics processor through, which the Camera
+# says in its journal line (decision 0223, amended 2026-12-22).
+gdk4-wayland = "0.11.5"
 # GLib and GIO, the event loop and the settings a GTK program is (decision
 # 0104): Debian 13's 2.84.
 gio = { version = "0.22.11", features = ["v2_84"] }
@@ -208,7 +212,12 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # 13's 1.26, its encoding profiles and discoverer from the base plugins'
 # library.
 gstreamer = { version = "0.25.4", features = ["v1_26"] }
+# The Camera's element of its own, which presents a camera's DMA-BUF frames
+# to GTK as what they are, is a base transform (decision 0223, amended
+# 2026-12-22); the DMA-BUF formats' names are the video library's.
+gstreamer-base = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
+gstreamer-video = { version = "0.25.4", features = ["v1_26"] }
 hex = "0.4.3"
 html5ever = "0.39.0"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures

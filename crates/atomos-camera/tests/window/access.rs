@@ -8,11 +8,12 @@ use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
 use atomos_camera_model::capture::State;
+use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_testkit::harness::Test;
 
 use super::{
-    Answers, FRONT, Plugged, Sends, TESTED, closed, drawn_and_named, fresh_settings, opened,
-    opened_with, part, places, provider, scratch, streaming, until,
+    Answers, FRONT, Plugged, Sends, TESTED, asked_turn, closed, drawn_and_named, fresh_settings,
+    opened, opened_with, part, places, provider, scratch, streaming, turn, until,
 };
 
 /// The tests of this module.
@@ -78,7 +79,14 @@ fn granted() {
     assert_eq!(provider::client(), atomos_camera::settings::SCHEMA);
     let viewfinder: gtk::Picture = part(&window, "viewfinder");
     assert!(viewfinder.paintable().is_some());
-    assert!(viewfinder.has_css_class("mirrored"));
+    // Mirrored, by GTK as it draws: the frame itself is untouched.
+    assert_eq!(
+        turn(&viewfinder),
+        asked_turn(Orientation {
+            rotation: Rotation::Upright,
+            mirrored: true
+        })
+    );
     drawn_and_named(&window, "viewfinder");
     closed(&window);
 }

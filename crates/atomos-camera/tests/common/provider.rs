@@ -13,7 +13,7 @@
 //! is plugged in for the next test.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 use gstreamer::prelude::*;
 
@@ -25,8 +25,18 @@ pub(crate) const NAME: &str = "atomostestcameras";
 pub(crate) enum Sends {
     /// Raw pictures of a test pattern, in I420.
     Raw,
+    /// Raw pictures of the pattern in `BGRx`, a format GTK takes from
+    /// system memory as it is, as libcamera's software image processor
+    /// sends.
+    Bgrx,
     /// The pattern encoded as JPEG.
     Jpeg,
+    /// The pattern encoded as JPEG, its first frame an error: its stream
+    /// fails before a decoder sees a frame.
+    JpegFailure,
+    /// JPEG from a source that does not start: the pipeline fails to play,
+    /// not for its decoder.
+    JpegUnstartable,
     /// Five frames, then an error: its stream fails once it runs.
     Failure,
     /// Raw Bayer pictures, of which the model chooses no mode: it is never
@@ -85,6 +95,16 @@ static CLIENT: Mutex<String> = Mutex::new(String::new());
 /// The pad of the camera's source made last.
 static SOURCE: Mutex<Option<gstreamer::Pad>> = Mutex::new(None);
 
+/// How many cameras' sources were made, in the process.
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether the cameras' sources made now hold their streams back from the
+/// start ([`holding`]).
+static HOLDING: AtomicBool = AtomicBool::new(false);
+
+/// The streams held back from their start, until [`Holding`] ends.
+static HELD_BACK: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+
 /// A camera's stream held back: no frame passes its source while it lives.
 pub(crate) struct Held {
     /// The source's pad.
@@ -126,6 +146,33 @@ pub(crate) fn held() -> Held {
             )
         });
     Held { pad, probe }
+}
+
+/// Holds back the stream of every camera's source made while it lives,
+/// from the start: no frame passes the source until it ends.
+pub(crate) struct Holding;
+
+impl Drop for Holding {
+    fn drop(&mut self) {
+        HOLDING.store(false, Ordering::SeqCst);
+        HELD_BACK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+}
+
+/// Holds back, from the start, the streams of the cameras' sources made
+/// while the result lives.
+pub(crate) fn holding() -> Holding {
+    HOLDING.store(true, Ordering::SeqCst);
+    Holding
+}
+
+/// How many cameras' sources were made, in the process: a camera played
+/// again makes one more.
+pub(crate) fn made() -> usize {
+    MADE.load(Ordering::SeqCst)
 }
 
 /// The `client-name` the window gave a camera's source last.
@@ -239,11 +286,19 @@ fn device(plugged: &Plugged) -> gstreamer::Device {
             .field("height", 480)
             .field("framerate", gstreamer::Fraction::new(30, 1))
             .build(),
-        Sends::Jpeg => gstreamer::Caps::builder("image/jpeg")
+        Sends::Bgrx => gstreamer::Caps::builder("video/x-raw")
+            .field("format", "BGRx")
             .field("width", 640)
             .field("height", 480)
             .field("framerate", gstreamer::Fraction::new(30, 1))
             .build(),
+        Sends::Jpeg | Sends::JpegFailure | Sends::JpegUnstartable => {
+            gstreamer::Caps::builder("image/jpeg")
+                .field("width", 640)
+                .field("height", 480)
+                .field("framerate", gstreamer::Fraction::new(30, 1))
+                .build()
+        }
         Sends::Raw | Sends::Failure | Sends::Ending | Sends::Foreign => {
             let mut caps = gstreamer::Caps::builder("video/x-raw")
                 .field("format", "I420")
@@ -272,8 +327,10 @@ fn device(plugged: &Plugged) -> gstreamer::Device {
         .property(
             "sends",
             match plugged.sends {
-                Sends::Raw | Sends::Bayer => "raw",
+                Sends::Raw | Sends::Bgrx | Sends::Bayer => "raw",
                 Sends::Jpeg => "jpeg",
+                Sends::JpegFailure => "jpeg-failure",
+                Sends::JpegUnstartable => "jpeg-unstartable",
                 Sends::Failure => "failure",
                 Sends::Ending => "ending",
                 Sends::Foreign => "foreign",
@@ -285,11 +342,16 @@ fn device(plugged: &Plugged) -> gstreamer::Device {
 
 /// The source of a camera that sends `sends`.
 fn source(sends: &str) -> Result<gstreamer::Element, glib::BoolError> {
+    MADE.fetch_add(1, Ordering::SeqCst);
     if sends == "foreign" {
         return super::bin("videotestsrc is-live=true pattern=colors");
     }
     let description = match sends {
         "jpeg" => "videotestsrc is-live=true pattern=colors ! jpegenc",
+        "jpeg-unstartable" => "filesrc location=/atomos-tests-no-such-camera",
+        "jpeg-failure" => {
+            "videotestsrc is-live=true pattern=colors ! jpegenc ! identity error-after=1"
+        }
         "failure" => "videotestsrc is-live=true pattern=colors ! identity error-after=5",
         "ending" => "videotestsrc is-live=true pattern=colors num-buffers=15",
         _ => "videotestsrc is-live=true pattern=colors",
@@ -302,6 +364,19 @@ fn source(sends: &str) -> Result<gstreamer::Element, glib::BoolError> {
         .ok_or_else(|| glib::BoolError::new("the source has no pad", file!(), "source", line!()))?;
     let ghost = gstreamer::GhostPad::with_target(&pad)?;
     source.add_pad(&ghost)?;
+    if HOLDING.load(Ordering::SeqCst) {
+        let probe = ghost.add_probe(
+            gstreamer::PadProbeType::BLOCK | gstreamer::PadProbeType::BUFFER,
+            |_, _| gstreamer::PadProbeReturn::Ok,
+        );
+        HELD_BACK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Held {
+                pad: ghost.clone().upcast(),
+                probe,
+            });
+    }
     *SOURCE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(ghost.upcast());
