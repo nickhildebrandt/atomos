@@ -32,7 +32,6 @@
 //! [`loader::source`]: crate::xdp::loader::source
 
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -176,7 +175,7 @@ pub fn run<T: Table, W: Watch>(
     served: &[Attachment],
     context: &Context,
     (table, watch, supervisor): (&mut T, &mut W, &mut dyn Supervisor),
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
     // What went wrong last, said once for as long as it does.
@@ -260,7 +259,7 @@ pub fn serve<T: Table>(
     words: &[String],
     context: &Context,
     (table, supervisor): (&mut T, &mut dyn Supervisor),
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
     let served = match asked(words) {

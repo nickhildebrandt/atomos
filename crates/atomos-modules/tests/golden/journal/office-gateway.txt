@@ -88,3 +88,17 @@ Unit=atomos-time-retain-journal.service
 [Install]
 WantedBy=timers.target
 == /etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer  link to ../atomos-time-retain-journal.timer, 0777, 0:0
+== /usr/lib/systemd/catalog/atomos.catalog  file, 0644, 0:0
+# Written by atomos: what atomos's messages mean and what to do about them, for journalctl -x.
+# Changes here are replaced on the next build; change the configuration instead.
+#  SPDX-License-Identifier: Apache-2.0
+#
+#  atomos's messages, as journalctl -x explains them (decision 0256).
+
+-- fdace22a75b84508b6bb5001fb225e10
+Subject: Entries left out for their number
+Defined-By: atomos
+
+One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
+
+What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.

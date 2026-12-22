@@ -71,7 +71,6 @@
 //! fails no start.
 
 use std::ffi::OsString;
-use std::io::Write;
 use std::net::{IpAddr, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 
@@ -341,7 +340,7 @@ enum Outcome {
 pub fn run(
     arguments: impl IntoIterator<Item = OsString>,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
     let run = command(&rest);
@@ -476,7 +475,7 @@ enum Command {
 /// status, 0 where it is gone -- or was never made, or its directory not
 /// made yet, before the fetcher's first run -- and 2, said, where it
 /// stays: its path unit would start the loader again and again.
-fn taken(place: &Path, journal: &mut dyn Write) -> u8 {
+fn taken(place: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
     match std::fs::remove_file(place) {
         Ok(()) => 0,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
@@ -499,7 +498,11 @@ fn taken(place: &Path, journal: &mut dyn Write) -> u8 {
 /// -- kept for the firewall's loader where they changed: whether they did.
 /// A file that cannot be written is said, and the loader goes by the
 /// settings' own addresses and what it found before.
-fn kept_resolved(resolved: &[Needed], context: &Context, journal: &mut dyn Write) -> bool {
+fn kept_resolved(
+    resolved: &[Needed],
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> bool {
     let text = settings::written_needed(
         &[
             "Written by atomos-feeds fetch: what the names this machine never refuses".to_owned(),
@@ -544,7 +547,7 @@ fn asked(
     settings: &Settings,
     needed: &[Needed],
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Asked {
     let before = match kept::known(&context.directory, feed) {
         Ok(before) => before,
@@ -646,7 +649,7 @@ fn reach(
     outcome: &Result<Outcome, Failure>,
     left_alone: bool,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> (bool, String) {
     match outcome {
         Err(Failure::Fetch(error)) if !error.reached => unreached(feed, context, journal),
@@ -667,7 +670,11 @@ fn reach(
 
 /// `feed`'s publisher, which could not be reached, counted: whether it is
 /// to be asked again soon, and what is said of that after the failure.
-fn unreached(feed: Feed, context: &Context, journal: &mut dyn Write) -> (bool, String) {
+fn unreached(
+    feed: Feed,
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> (bool, String) {
     let before = kept::unreached(&context.directory, feed);
     if before > RETRIES {
         return (false, String::new());
@@ -708,7 +715,7 @@ fn fetched(
     needed: &[Needed],
     before: Option<&Kept>,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Outcome, Failure> {
     let Some(whole) = Whole::of(feed.format()) else {
         return collected::collected(feed, settings, needed, before, context, journal);
@@ -821,7 +828,7 @@ fn version(
     text: &str,
     asked: &Asking<'_>,
     kept: &dyn Fn(usize) -> Kept,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Version, Failure> {
     let now = asked.context.now;
     Ok(match whole {
@@ -934,7 +941,7 @@ fn believed_list(feed: Feed, before: Option<&Kept>, context: &Context) -> Option
 
 /// Say that a version of `feed` lists each of `needed`, which the machine
 /// reaches and the firewall never drops.
-fn needs(feed: Feed, needed: &[&Needed], journal: &mut dyn Write) {
+fn needs(feed: Feed, needed: &[&Needed], journal: &mut dyn atomos_journal::Journal) {
     for needed in needed {
         say(
             journal,
@@ -957,7 +964,7 @@ fn needs(feed: Feed, needed: &[&Needed], journal: &mut dyn Write) {
 fn needed(
     settings: &Settings,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> (Vec<Needed>, Vec<Needed>) {
     let mut resolved: Vec<Needed> = Vec::new();
     for passed in &settings.passed {
@@ -1032,7 +1039,7 @@ fn unbelieved(
     before: Option<&Kept>,
     why: &str,
     context: &Context,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Changes {
     let word = feed.word();
     let Some(before) = before else {
@@ -1125,12 +1132,18 @@ fn unbelieved(
     }
 }
 
-/// Says `text` to `journal` at `priority`, as a line journald reads from
-/// standard error: the one place the program writes a line (§5d rule 27).
-pub(crate) fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    // The journal is standard error; a line it does not take is a line
-    // nobody could be told of.
-    let _ = writeln!(journal, "{priority}atomos-feeds: {text}");
+/// Says `text` to `journal` at `priority`, from the line that calls it: the
+/// one place the program writes a line (§5d rule 27, decision 0256).
+#[track_caller]
+pub(crate) fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-feeds: {text}"),
+    ));
 }
 
 #[cfg(test)]
