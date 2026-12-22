@@ -97,13 +97,14 @@ tests:
     on: intranet
     port: tcp/80
     by: desk
-  # And what the router keeps from them: nothing of the guests' reaches a
-  # server through it.
-  - name: guests-reach-no-server
-    on: router
-    route: servers
-    from: guests
-    holds: false
+  # And what no configuration says, which only the studio can: how quickly
+  # the intranet's page answers -- the middle of five connections within
+  # 200 ms. What the router keeps from the guests its claims ask already.
+  - name: intranet-answers-in-time
+    on: intranet
+    latency: tcp/80
+    within: 200ms
+    from: servers
 time:
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
 threats:

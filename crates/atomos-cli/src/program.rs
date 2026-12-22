@@ -141,6 +141,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
+        Command::Coverage { what } => crate::coverage::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },

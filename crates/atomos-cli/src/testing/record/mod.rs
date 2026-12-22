@@ -3,7 +3,8 @@
 //! The record of a test run (decision 0277 §6): one entry for each claim in
 //! each phase it was asked in, built as the answers arrive, and every report
 //! written from it -- CTRF, JUnit, TAP and CTRF Stream's events
-//! ([`Recording`]).
+//! ([`Recording`]) -- and beside it what the run saw of each machine's
+//! surface, the coverage record (decision 0277 §9).
 //!
 //! An entry says what a person or an agent needs to act on a claim without
 //! reading a console: its stable id, the machine, whose it is -- the
@@ -31,6 +32,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
+use atomos_config::coverage::record::{self as surface, Connection};
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use serde::Serialize;
 
@@ -705,6 +707,9 @@ pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
 pub(crate) struct Recording {
     reports: Vec<Report>,
     record: RefCell<Record>,
+    /// What the run saw of each machine's surface: the ports that took a
+    /// connection while a test of the project's was asked, by the test.
+    surface: RefCell<surface::Record>,
     streams: RefCell<Vec<stream::Stream>>,
     /// What the streams said of a claim as it was heard, not yet taken into
     /// the record, by its test's id: the entry its last attempt said, and
@@ -774,6 +779,7 @@ impl Recording {
         Ok(Self {
             reports: reports.to_vec(),
             record: RefCell::new(Record::begun(&run, started)),
+            surface: RefCell::new(surface::Record::default()),
             streams: RefCell::new(streams),
             pending: RefCell::new(BTreeMap::new()),
             ended: RefCell::new(BTreeSet::new()),
@@ -943,6 +949,26 @@ impl Recording {
         self.written()
     }
 
+    /// Whether a coverage record is asked for: what the run saw of each
+    /// machine's surface, read from its captures only then.
+    pub(crate) fn surveys(&self) -> bool {
+        self.reports
+            .iter()
+            .any(|report| report.format == ReportFormat::Coverage)
+    }
+
+    /// `connections` a machine's ports took, taken into the coverage record
+    /// beside every earlier machine's, and every report written again.
+    ///
+    /// # Errors
+    ///
+    /// A report that cannot be written.
+    pub(crate) fn connected(&self, connections: Vec<Connection>) -> Result<(), Error> {
+        let held = std::mem::take(&mut *self.surface.borrow_mut());
+        *self.surface.borrow_mut() = held.joined(connections);
+        self.written()
+    }
+
     /// Every report but the event stream, written whole from the record.
     fn written(&self) -> Result<(), Error> {
         let record = self.record.borrow();
@@ -951,6 +977,7 @@ impl Recording {
                 ReportFormat::Ctrf => ctrf::document(&record),
                 ReportFormat::Junit => junit::document(&record),
                 ReportFormat::Tap => tap::document(&record),
+                ReportFormat::Coverage => self.surface.borrow().json(),
                 ReportFormat::Events => continue,
             };
             super::building::whole(&report.file, &text).with_context(|| {
@@ -1000,6 +1027,22 @@ impl<'a> Recorder<'a> {
             phase,
             kinds: &self.kinds,
         })
+    }
+
+    /// Whether the run's coverage record is asked for.
+    pub(crate) fn surveys(&self) -> bool {
+        self.recording.is_some_and(Recording::surveys)
+    }
+
+    /// `connections` the machine's ports took, taken into the coverage
+    /// record, where one is asked for.
+    ///
+    /// # Errors
+    ///
+    /// A report that cannot be written.
+    pub(crate) fn connected(&self, connections: Vec<Connection>) -> Result<(), Error> {
+        self.recording
+            .map_or(Ok(()), |recording| recording.connected(connections))
     }
 
     /// `entries` taken into the record, where a report is asked for.

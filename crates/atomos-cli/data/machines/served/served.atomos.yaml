@@ -1,0 +1,42 @@
+# A virtual machine with two services of its operator's, a port each, one
+# of which a test of the project's asks: the surface `atomos coverage show`
+# counts (roadmap M3.154). socat, Debian's, accepts on each port and answers
+# nothing. Built and tested by one command, whose run records the port the
+# test took its connections on.
+
+target: vm
+
+networks:
+  - network: lan
+    role: consumer
+    address: dhcp
+    socket: pci-0000:00:10.0
+    tagged: false
+
+services:
+  - name: answers
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
+    ports: [tcp/8080]
+    reachable_from: [lan]
+  - name: spare
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    ports: [tcp/8081]
+    reachable_from: [lan]
+
+# The project's test of them, which the prober asks from the network; and
+# one that asks only what derivation asks already -- that spare's unit runs,
+# as services:running/spare does -- which `atomos coverage show` says and
+# counts for nothing (Q-566). The machine's own daemon asks it: no
+# connection of the run's is its.
+tests:
+  - name: answers-in-time
+    latency: tcp/8080
+    within: 2s
+    from: lan
+  - name: spare-runs
+    unit: spare.service
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

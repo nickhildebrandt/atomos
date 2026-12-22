@@ -346,7 +346,9 @@ pub enum Command {
         testd: Option<PathBuf>,
 
         /// A report of the test for a CI or an agent to read, as `atomos
-        /// test` writes one. Given again for each; refused without `--test`.
+        /// test` writes one -- among them `coverage=<file>`, what the run
+        /// saw of the machine's surface. Given again for each; refused
+        /// without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
         report: Vec<Report>,
 
@@ -624,6 +626,16 @@ pub enum Command {
         what: Machine,
     },
 
+    /// How much of its declared surface a project's own tests reach.
+    ///
+    /// The surface each machine declares for its own software, beside the
+    /// claims atomos derives for it (decision 0277 §9).
+    Coverage {
+        /// What to do.
+        #[command(subcommand)]
+        what: Coverages,
+    },
+
     /// Ask what a machine's resolver refuses as a DNS threat, and why
     /// (decision 0089).
     Dns {
@@ -631,6 +643,47 @@ pub enum Command {
         #[command(subcommand)]
         what: Refusals,
     },
+}
+
+/// What can be asked of the coverage of a project's surface.
+#[derive(Debug, Subcommand)]
+pub enum Coverages {
+    /// Show each part of a machine's declared surface and what asks it.
+    ///
+    /// The surface is each service's ports, each by every network that
+    /// reaches it, its unit, the paths it reads and the datasets that hold
+    /// them. Beside each part, the claims atomos derives that ask it, and
+    /// the project's own tests that do: by what each asks -- a port from its
+    /// network, a page by its URL's port, a unit's or a path's name -- and,
+    /// with `--record`, by what a run saw: the tests in whose time the port
+    /// took a connection.
+    ///
+    /// For each part no test of the project's reaches, a test to copy is
+    /// written to standard output: every part atomos knows filled, and the
+    /// one only you know left open -- `<page>`, `<file>` -- which `atomos
+    /// validate` refuses until it is written. A test that asks exactly what
+    /// a derived claim asks is said beside the claim, as information. Reads
+    /// the configuration and the record, and writes nothing.
+    Show(CoverageShowArguments),
+}
+
+/// What `atomos coverage show` is told.
+#[derive(Debug, clap::Args)]
+pub struct CoverageShowArguments {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// A machine of the project, by its name: the coverage of it alone.
+    /// Given again for each; every machine of the project where none is.
+    #[arg(short, long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
+
+    /// What a run of `atomos test` saw, as its `--report coverage=<file>`
+    /// wrote it: the tests in whose time each port took a connection.
+    #[arg(long, value_name = "FILE")]
+    pub record: Option<PathBuf>,
 }
 
 /// What can be asked of a machine's DNS threat protection.
@@ -1348,8 +1401,11 @@ pub struct TestArguments {
     /// A report of the test for a CI or an agent to read, written whether
     /// every claim held or not, all from one record of the run:
     /// `ctrf=<file>` (CTRF 0.4's JSON), `junit=<file>` (JUnit's XML),
-    /// `tap=<file>` (TAP 14) or `events=<file>` (CTRF Stream's JSON lines,
-    /// each event as it happens). Given again for each.
+    /// `tap=<file>` (TAP 14), `events=<file>` (CTRF Stream's JSON lines,
+    /// each event as it happens) or `coverage=<file>` (what the run saw of
+    /// the machine's surface -- each port of its that took a connection
+    /// while a test of the project's was asked -- for `atomos coverage show
+    /// --record`). Given again for each.
     #[arg(long, value_name = "FORMAT=FILE")]
     pub report: Vec<Report>,
 
@@ -1761,11 +1817,22 @@ pub enum ReportFormat {
     /// CTRF Stream 0.4, CTRF's companion of JSON lines, an event each as it
     /// happens -- what a run stopped midway leaves: `events`.
     Events,
+    /// What the run saw of each machine's surface -- each port of its that
+    /// took a connection while a test of the project's was asked -- as
+    /// JSON, which `atomos coverage show --record` reads beside the
+    /// configuration (decision 0277 §9): `coverage`.
+    Coverage,
 }
 
 impl ReportFormat {
     /// Every format, in the order `--help` lists them.
-    pub const ALL: [Self; 4] = [Self::Ctrf, Self::Junit, Self::Tap, Self::Events];
+    pub const ALL: [Self; 5] = [
+        Self::Ctrf,
+        Self::Junit,
+        Self::Tap,
+        Self::Events,
+        Self::Coverage,
+    ];
 
     /// The word `--report` names it by.
     #[must_use]
@@ -1775,6 +1842,7 @@ impl ReportFormat {
             Self::Junit => "junit",
             Self::Tap => "tap",
             Self::Events => "events",
+            Self::Coverage => "coverage",
         }
     }
 }

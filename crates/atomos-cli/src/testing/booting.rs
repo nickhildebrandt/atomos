@@ -16,6 +16,7 @@ use atomos_secret::SecretBox;
 use atomos_test_world::answer::Speaker;
 
 use super::building::fitted_for_a_test;
+use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
@@ -853,12 +854,13 @@ fn floods_counted(
 
 /// Start both machines, the prober first so that it is on every wire when
 /// the image comes up, and wait for what each says: the image's answers,
-/// where a daemon in it gives them, and the prober's.
+/// where a daemon in it gives them, and the prober's -- each operator's test
+/// the prober asks drawn into `windows`, where the run keeps its captures.
 pub(super) fn asked_by_both(
     output: &Output,
     (display, disturbing, left): (&str, &[Disturbance], &BTreeMap<String, String>),
     carried: &Carried,
-    run: &Path,
+    (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
     (dialled, links): (
         &[(&str, &atomos_provider_simulator::Concentrator)],
@@ -919,7 +921,12 @@ pub(super) fn asked_by_both(
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let asked = route.run(step, || {
-                asked_once(output, prober, &image_said, (Some(&counting), listening))
+                asked_once(
+                    output,
+                    prober,
+                    &image_said,
+                    (Some(&counting), listening, windows),
+                )
             })?;
             prober_said + &asked
         }

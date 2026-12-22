@@ -54,7 +54,7 @@ fn claimed(test: &Test) -> Option<Expectation> {
     };
     Some(Expectation {
         breaker,
-        id: format!("tests:{}", test.name.value),
+        id: super::operators_test(&test.name.value),
         level,
         origin: Origin::located(field, place),
         check,
@@ -761,10 +761,12 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
     Breaker::Commands { breaks, mends }
 }
 
-/// A unit active, or not.
+/// A unit active, or not: asked as every derived claim asks a unit, so
+/// that a test that asks a service's unit asks what `services:running` asks
+/// -- one check, one spelling -- and is said as repeating it (Q-566).
 fn active(unit: &str, not: bool) -> Check {
     let argv = words(&["systemctl", "show", "--property=ActiveState", unit]);
-    let needle = "ActiveState=active\n".to_owned();
+    let needle = "ActiveState=active".to_owned();
     if not {
         Check::CommandOutputExcludes { argv, needle }
     } else {

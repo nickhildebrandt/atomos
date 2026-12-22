@@ -1327,6 +1327,16 @@ impl PathKind {
     }
 }
 
+/// How the id of each of the operator's own tests begins (Q-186):
+/// `tests:<name>`.
+pub const OPERATORS_TEST: &str = "tests:";
+
+/// The id of the operator's own test `name`: `tests:<name>`.
+#[must_use]
+pub fn operators_test(name: &str) -> String {
+    format!("{OPERATORS_TEST}{name}")
+}
+
 /// One checkable claim.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expectation {

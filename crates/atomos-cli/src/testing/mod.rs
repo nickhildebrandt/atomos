@@ -13,6 +13,7 @@
 mod booting;
 mod breaking;
 mod building;
+mod connections;
 mod disturbing;
 pub(crate) mod enrolling;
 mod failing_over;
@@ -425,6 +426,24 @@ impl Carried {
             },
             |system| Some(system.loader()),
         )
+    }
+
+    /// Its host name, as it claims to have written it -- where it has one
+    /// of its own: a class's device makes its own at boot (Q-273).
+    fn host_name(&self) -> Option<String> {
+        self.claims
+            .lines()
+            .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+                [
+                    "system:hostname/file",
+                    _,
+                    _,
+                    "file-equals",
+                    "/etc/hostname",
+                    name,
+                ] => Some(name.to_owned()),
+                _ => None,
+            })
     }
 
     /// What of the world the test stands up the image depends on, with
@@ -1321,7 +1340,8 @@ mod tests {
         ] {
             let why = refused.parse::<Report>().expect_err("refused");
             assert!(
-                why.contains("<format>=<file>") && why.contains("ctrf, junit, tap, events"),
+                why.contains("<format>=<file>")
+                    && why.contains("ctrf, junit, tap, events, coverage"),
                 "{refused}: {why}"
             );
         }
@@ -1446,6 +1466,28 @@ mod tests {
                 .map_err(|error| atomos_error::said(error.as_ref())),
             Err("x".to_owned())
         );
+    }
+
+    #[test]
+    fn a_machine_is_named_by_the_host_name_its_image_claims_to_write() {
+        // Technique: equivalence partitioning over the image's claims: the
+        // file's claim among others, a class's device's, whose name is made
+        // at boot and is a command's, and none. Oracle: the claims' wire
+        // form (atomos_config::expectations::wire), `file-equals` with the
+        // path and its content.
+        let named = wired(
+            "",
+            "base:microcode/revision\t2\tbase\tfile-contains\t/proc/cpuinfo\tmicrocode\n\
+             system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n",
+            Vec::new(),
+        );
+        assert_eq!(named.host_name().as_deref(), Some("gw"));
+        let device = wired(
+            "",
+            "system:hostname/file\t3\tname:3\tcommand-succeeds\tsh\t-c\ttest\n",
+            Vec::new(),
+        );
+        assert_eq!(device.host_name(), None);
     }
 
     #[test]

@@ -27,7 +27,7 @@
 //! in the clear ([`Verdict::Clear`]), and a run keeps the verdicts it came
 //! to beside its capture.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 
@@ -659,6 +659,13 @@ struct Frame {
     at: f64,
     /// The hardware address it came from.
     from_card: [u8; 6],
+    /// The hardware address it went to.
+    to_card: [u8; 6],
+    /// The VLAN it is tagged with, where it is (IEEE 802.1Q's VID).
+    vlan: Option<u16>,
+    /// Where its record begins in its capture's file: the order QEMU wrote
+    /// it in, which a run's moments are told apart by without a clock.
+    at_byte: usize,
     /// What it carries.
     carries: Carries,
 }
@@ -714,6 +721,9 @@ struct Segment {
     ports: (u16, u16),
     /// Whether it opens a TCP conversation: SYN without ACK.
     opens: bool,
+    /// Whether it takes one: SYN with ACK, a listener's answer to a SYN
+    /// (RFC 9293 section 3.5).
+    accepts: bool,
     said: Said,
 }
 
@@ -759,20 +769,20 @@ pub fn read(capture: &[u8]) -> Result<Capture, Error> {
     if word(&header[20..24]) != 1 {
         return Err(Error::NotEthernet);
     }
-    let mut rest = &capture[24..];
-    while rest.len() >= 16 {
+    let mut at_byte = 24;
+    while let Some(record) = capture.get(at_byte..at_byte + 16) {
         let (seconds, micros, kept) = (
-            f64::from(word(&rest[..4])),
-            f64::from(word(&rest[4..8])),
-            word(&rest[8..12]) as usize,
+            f64::from(word(&record[..4])),
+            f64::from(word(&record[4..8])),
+            word(&record[8..12]) as usize,
         );
-        let Some(bytes) = rest.get(16..16 + kept) else {
+        let Some(bytes) = capture.get(at_byte + 16..at_byte + 16 + kept) else {
             break;
         };
-        if let Some(frame) = frame(seconds + micros / 1e6, bytes, &mut into) {
+        if let Some(frame) = frame((seconds + micros / 1e6, at_byte), bytes, &mut into) {
             into.frames.push(frame);
         }
-        rest = &rest[16 + kept..];
+        at_byte += 16 + kept;
     }
     Ok(into)
 }
@@ -782,14 +792,18 @@ fn word16(bytes: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
 }
 
-/// One Ethernet frame, read; an ARP frame's sender noted in `into`, and the
-/// resolvers a DHCP reply or an IPCP agreement names.
-fn frame(at: f64, bytes: &[u8], into: &mut Capture) -> Option<Frame> {
+/// One Ethernet frame, crossed `at`, its record at `at_byte` of its file,
+/// read; an ARP frame's sender noted in `into`, and the resolvers a DHCP
+/// reply or an IPCP agreement names.
+fn frame((at, at_byte): (f64, usize), bytes: &[u8], into: &mut Capture) -> Option<Frame> {
+    let to_card: [u8; 6] = bytes.get(..6)?.try_into().ok()?;
     let from_card: [u8; 6] = bytes.get(6..12)?.try_into().ok()?;
     let mut kind = word16(bytes, 12)?;
     let mut at_payload = 14;
+    let mut vlan = None;
     // A VLAN's tag.
     if kind == 0x8100 {
+        vlan = Some(word16(bytes, 14)? & 0x0fff);
         kind = word16(bytes, 16)?;
         at_payload = 18;
     }
@@ -823,6 +837,9 @@ fn frame(at: f64, bytes: &[u8], into: &mut Capture) -> Option<Frame> {
     Some(Frame {
         at,
         from_card,
+        to_card,
+        vlan,
+        at_byte,
         carries,
     })
 }
@@ -843,15 +860,16 @@ fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
         },
         protocol @ (6 | 17) => {
             let ports = (word16(segment, 0)?, word16(segment, 2)?);
-            let (protocol, opens, after) = if *protocol == 6 {
+            let (protocol, (opens, accepts), after) = if *protocol == 6 {
                 let flags = segment.get(13)?;
+                let (syn, ack) = (flags & 0x02 != 0, flags & 0x10 != 0);
                 (
                     Protocol::Tcp,
-                    flags & 0x02 != 0 && flags & 0x10 == 0,
+                    (syn && !ack, syn && ack),
                     usize::from(segment.get(12)? >> 4) * 4,
                 )
             } else {
-                (Protocol::Udp, false, 8)
+                (Protocol::Udp, (false, false), 8)
             };
             let length = total.checked_sub(header + after)?;
             let bytes = segment.get(after..).unwrap_or_default();
@@ -859,6 +877,7 @@ fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
                 protocol,
                 ports,
                 opens,
+                accepts,
                 said: Said {
                     bytes: bytes[..bytes.len().min(length)].to_vec(),
                     length,
@@ -873,6 +892,80 @@ fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
         in_session,
         transport,
     })
+}
+
+/// A port of a machine's that took a connection of the prober's, as a
+/// capture of its card shows it (decision 0277 §9): where the frame that
+/// says so lies in the capture's file -- which tells the test whose time it
+/// crossed in -- the VLAN it is tagged with, which tells the network, and
+/// the port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    /// Where the frame's record begins in its capture's file.
+    pub at_byte: usize,
+    /// The VLAN the frame is tagged with, where it is.
+    pub vlan: Option<u16>,
+    /// The machine's port that took the connection.
+    pub port: Port,
+}
+
+/// Each port of the machine whose card is `card` that took a connection of
+/// the prober's, whose card is `prober`, in `capture`: a SYN-ACK, or a UDP
+/// answer -- the machine's frame to the prober, from an address the
+/// machine's card claims to ARP, so that what it only forwards, and a
+/// neighbour's, is none. A UDP conversation is the prober's where its
+/// datagram was the first of the two ports': what the machine asks of its
+/// own accord -- an address, the time -- and is answered is none.
+#[must_use]
+pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Taken> {
+    let own: Vec<Ipv4Addr> = capture
+        .claimed
+        .iter()
+        .filter(|(claimant, _)| *claimant == card)
+        .map(|(_, address)| *address)
+        .collect();
+    // The UDP conversations begun, and of them the ones the prober began.
+    let (mut begun, mut opened) = (BTreeSet::new(), BTreeSet::new());
+    let mut out = Vec::new();
+    for frame in &capture.frames {
+        let Carries::Ip(Packet {
+            source,
+            transport: Transport::Ports(segment),
+            ..
+        }) = &frame.carries
+        else {
+            continue;
+        };
+        let asking = frame.from_card == prober && frame.to_card == card;
+        let answering = frame.from_card == card && frame.to_card == prober;
+        // Each conversation by the machine's port and the prober's.
+        let (from, to) = segment.ports;
+        let port = match segment.protocol {
+            Protocol::Udp if asking => {
+                if begun.insert((to, from)) {
+                    opened.insert((to, from));
+                }
+                continue;
+            }
+            Protocol::Udp if answering => {
+                begun.insert((from, to));
+                if !opened.contains(&(from, to)) {
+                    continue;
+                }
+                Port::udp(from)
+            }
+            Protocol::Tcp if answering && segment.accepts => Port::tcp(from),
+            Protocol::Tcp | Protocol::Udp => continue,
+        };
+        if own.contains(source) {
+            out.push(Taken {
+                at_byte: frame.at_byte,
+                vlan: frame.vlan,
+                port,
+            });
+        }
+    }
+    out
 }
 
 /// The resolvers a DHCP server's reply in `packet` names (RFC 2132, option

@@ -97,6 +97,7 @@ atomos build
     --from-record <RECORD>
     --locked
     --new-pcr-policy-key
+    --recipes-only
 
 atomos cache
 
@@ -116,6 +117,13 @@ atomos cache show
 
 atomos completions
     <SHELL>  one of bash|zsh|fish|elvish|powershell
+
+atomos coverage
+
+atomos coverage show
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+    --record <FILE>
 
 atomos dns
 
