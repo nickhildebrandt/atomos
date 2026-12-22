@@ -8,6 +8,16 @@
 //!
 //! The device is the session's, opened by logind, which takes DRM's master
 //! from it while another session is in front ([`Screen::set_active`]).
+//! It is the one open of the card the compositor holds, and it only sets
+//! modes and flips: the frames are drawn on the GPU's render node -- the
+//! interface for drawing, which can set no mode -- and each buffer drawn
+//! is shared with the card's open as a DMA-BUF and scanned out from there
+//! (`DRM_IOCTL_PRIME_FD_TO_HANDLE`). Mesa names the GPU's driver by the
+//! node of the descriptor it is given, which libdrm looks for in
+//! `/dev/dri` (measured, the inputlag block's report): the render node is
+//! there, bound into the compositor's `/dev`; the card is not, and never
+//! needs to be. A GPU with no render node, or none the compositor can
+//! open, draws on the card's open in software, as before, and says so.
 //! What is not here yet: atomic commits, planes, several monitors, hot
 //! plug, and the secondary-GPU copy
 //! (`docs/desktop/ports/compositor.md`). The module only runs on a machine
@@ -18,13 +28,16 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
+use std::path::{Path, PathBuf};
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
+use atomos_journal::Priority;
 use atomos_syscall::drm::{self, Buffer, ConnectorId, CrtcId, Flip, FramebufferId, Mode};
 use atomos_syscall_process::Errno;
 
 use crate::desktop::Desktop;
+use crate::journal::say;
 use crate::paint::paint;
 use crate::session::{self, Screen, Session};
 use crate::time::now_us;
@@ -79,36 +92,54 @@ pub struct Kms {
 }
 
 impl Kms {
-    /// The first connected display on the DRM device `device`, which
-    /// logind opened for the session ([`crate::logind::Logind::take_device`]).
+    /// The first connected display on the DRM device `device`, the card
+    /// node `path`, which logind opened for the session
+    /// ([`crate::logind::Logind::take_device`]).
     ///
     /// # Errors
     ///
     /// When the device cannot be asked, has no display, or the renderer
     /// cannot be made on it.
-    pub fn new(device: OwnedFd) -> Result<Self, Error> {
+    pub fn new(device: OwnedFd, path: &Path) -> Result<Self, Error> {
         let card = File::from(device);
         let (connector, mode, crtc) = choose(&card)?;
-        // GBM draws on the same open of the device, as Mutter's does: the
-        // framebuffers are made of its buffers' own handles, which GBM owns
-        // and which are never closed here.
-        let node: OwnedFd = card
-            .try_clone()
-            .map_err(|source| Error::Device {
-                what: "be opened twice",
-                source,
-            })?
-            .into();
-        let display = Display::gbm(node)?;
-        let renderer = Renderer::new(&display)?;
         let (width, height) = mode.size();
-        let target = GbmTarget::new(
-            &renderer,
-            Size {
-                width: u32::from(width),
-                height: u32::from(height),
+        let size = Size {
+            width: u32::from(width),
+            height: u32::from(height),
+        };
+        let (renderer, target) = match render_node(path) {
+            Some((path, node)) => match drawn_on(node, size) {
+                Ok(drawn) => {
+                    say(
+                        Priority::Info,
+                        &format!("draws with {} on {}", drawn.0.name(), path.display()),
+                    );
+                    drawn
+                }
+                Err(error) => {
+                    say(
+                        Priority::Warning,
+                        &format!(
+                            "cannot draw on {}, so draws on the card in software: {}",
+                            path.display(),
+                            atomos_error::said(&error)
+                        ),
+                    );
+                    on_the_card(&card, size)?
+                }
             },
-        )?;
+            None => on_the_card(&card, size)?,
+        };
+        if renderer.is_software() {
+            say(
+                Priority::Warning,
+                &format!(
+                    "draws in software, with {}: every frame costs the processor",
+                    renderer.name()
+                ),
+            );
+        }
         Ok(Self {
             shown: None,
             flipping: None,
@@ -127,18 +158,40 @@ impl Kms {
     /// on the same open of the device, in its own format and layout, as
     /// Mutter's is (`drmModeAddFB2`). The handle stays GBM's: it is never
     /// closed here.
+    ///
+    /// A buffer drawn on the render node is first shared with the card's
+    /// open, and the handle it has there given back once the framebuffer
+    /// holds the buffer: the framebuffer keeps it alive until it is
+    /// removed.
     fn framebuffer(&self, buffer: &ScanoutBuffer) -> Result<FramebufferId, Error> {
+        let refused = |what| {
+            move |source: Errno| Error::Device {
+                what,
+                source: source.into(),
+            }
+        };
+        let imported = if self.target.is_on_render_node() {
+            let shared = buffer.share()?;
+            Some(drm::import_buffer(&self.card, &shared).map_err(refused("import a buffer"))?)
+        } else {
+            None
+        };
         let scanned = Buffer {
-            handle: buffer.handle(),
+            handle: imported.unwrap_or_else(|| buffer.handle()),
             width: buffer.width(),
             height: buffer.height(),
             format: buffer.format() as u32,
             pitch: buffer.stride(),
         };
-        drm::add_framebuffer(&self.card, &scanned).map_err(|source| Error::Device {
-            what: "make a framebuffer",
-            source: source.into(),
-        })
+        let made =
+            drm::add_framebuffer(&self.card, &scanned).map_err(refused("make a framebuffer"));
+        if let Some(handle) = imported {
+            // The framebuffer holds the buffer now, or was not made; either
+            // way the handle is not needed again, and the kernel counts no
+            // references to it, so it is given back exactly once, here.
+            let _given_back = drm::close_buffer(&self.card, handle);
+        }
+        made
     }
 
     /// `scanout` is on the screen now: the one before it is freed.
@@ -263,6 +316,60 @@ impl Screen for Kms {
 
 /// The first connected connector with a mode, probed, its preferred mode
 /// (or its first), and a CRTC its encoders can drive.
+/// The render node of the GPU whose card node is `card` (`/dev/dri/card0`),
+/// from `/sys` -- the node itself is never looked at, and is not in the
+/// compositor's `/dev`: its path in `/dev/dri` and an open of it, or none
+/// where the GPU has none or it cannot be opened.
+fn render_node(card: &Path) -> Option<(PathBuf, OwnedFd)> {
+    let nodes = Path::new("/sys/class/drm")
+        .join(card.file_name()?)
+        .join("device/drm");
+    let name = render_name(std::fs::read_dir(nodes).ok()?.filter_map(|entry| {
+        entry
+            .ok()
+            .and_then(|entry| entry.file_name().into_string().ok())
+    }))?;
+    let path = Path::new("/dev/dri").join(name);
+    let node = File::options().read(true).write(true).open(&path).ok()?;
+    Some((path, node.into()))
+}
+
+/// The render node's name among a GPU's DRM nodes, `renderD` and its
+/// number: the first, by name, if a GPU listed several.
+fn render_name(names: impl Iterator<Item = String>) -> Option<String> {
+    names
+        .filter(|name| {
+            name.strip_prefix("renderD").is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
+        .min()
+}
+
+/// A renderer and its scanout surface of `size` on the DRM node `node`.
+fn drawn_on(node: OwnedFd, size: Size) -> Result<(Renderer, GbmTarget), Error> {
+    let display = Display::gbm(node)?;
+    let renderer = Renderer::new(&display)?;
+    let target = GbmTarget::new(&renderer, size)?;
+    Ok((renderer, target))
+}
+
+/// A renderer and its scanout surface of `size` on the card's own open:
+/// for a GPU with no render node the compositor can draw on, which Mesa's
+/// software rasteriser draws for into dumb buffers, which only a card has.
+/// The framebuffers are made of its buffers' own handles, which GBM owns
+/// and which are never closed here.
+fn on_the_card(card: &File, size: Size) -> Result<(Renderer, GbmTarget), Error> {
+    let node: OwnedFd = card
+        .try_clone()
+        .map_err(|source| Error::Device {
+            what: "be opened twice",
+            source,
+        })?
+        .into();
+    drawn_on(node, size)
+}
+
 fn choose(card: &File) -> Result<(ConnectorId, Mode, CrtcId), Error> {
     let resources = drm::get_resources(card).map_err(|source| Error::Device {
         what: "list its resources",
@@ -337,8 +444,25 @@ fn timing(mode: &Mode) -> Timing {
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::refusal;
+    use super::{refusal, render_name};
     use crate::session;
+
+    #[test]
+    fn the_render_node_is_told_from_a_gpu_s_other_nodes() {
+        let named = |names: &[&str]| render_name(names.iter().map(|&name| name.to_owned()));
+        assert_eq!(
+            named(&["card0", "renderD128", "controlD64"]),
+            Some("renderD128".to_owned())
+        );
+        assert_eq!(named(&["card1"]), None, "a GPU with no render node");
+        assert_eq!(named(&[]), None);
+        assert_eq!(named(&["renderD", "renderDx", "render128"]), None);
+        assert_eq!(
+            named(&["renderD129", "renderD128"]),
+            Some("renderD128".to_owned()),
+            "the first by name"
+        );
+    }
 
     #[test]
     fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {

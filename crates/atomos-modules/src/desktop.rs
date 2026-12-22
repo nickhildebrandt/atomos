@@ -27,9 +27,11 @@
 //!   every input device from logind by their numbers, read from `/sys`, and
 //!   its `/dev` holds none of them ([`systemd::Screen::NodesFromLogind`]):
 //!   the one descriptor it has of a card or a keyboard is the one logind
-//!   hands over and takes back while another session is in front. Of the
-//!   person's runtime directory, which the baseline hides, it has the
-//!   session bus's socket alone, bound in read-only at
+//!   hands over and takes back while another session is in front. What its
+//!   `/dev` holds are the GPUs' render nodes, which it draws on, sharing
+//!   each frame with logind's open of the card to scan it out.
+//!   Of the person's runtime directory, which the baseline hides, it has
+//!   the session bus's socket alone, bound in read-only at
 //!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
 //!   served on (decision 0219).
 //! - **The apps**, each a unit of the person's service manager

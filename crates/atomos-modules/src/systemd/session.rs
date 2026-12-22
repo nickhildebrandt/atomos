@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A login session on one of the machine's consoles, as a service's unit
+//! runs in it (Q-109): what the session is, how its program meets the
+//! screen ([`Screen`]), the person's bus it is given ([`PersonBus`]), and
+//! what its confinement holds of the machine -- its devices and that bus,
+//! in a mount namespace of its own (Q-154).
+
+use std::fmt::Write as _;
+
+/// A login session on one of the machine's consoles, which is what a program
+/// that draws on the screen runs in (Q-109).
+///
+/// logind gives the session's account the console's display and input devices
+/// and takes them away again when the session ends, so the service holds no
+/// grant to any device for it: what it draws on is handed over, not opened.
+/// The session is the account's, which is why it needs a [`User::Fixed`](super::User::Fixed) one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    /// The PAM service the session is opened through, a file under
+    /// `/etc/pam.d` the caller writes.
+    pub pam: String,
+    /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
+    pub console: u8,
+    /// What draws on the screen, and so what of the seat's devices its
+    /// `/dev` holds.
+    pub screen: Screen,
+    /// The person's own bus, which the program serves on or calls: `None`
+    /// for one that speaks to none.
+    pub bus: Option<PersonBus>,
+}
+
+/// The person's session bus in a session's confinement: the socket of the
+/// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
+/// the rest of the person's runtime directory, its other sockets among
+/// them -- bound in read-only at a path of the unit's own, and nothing else
+/// of that directory (`BindReadOnlyPaths=`). Left out where the socket is
+/// not there as the session starts: the program then runs without the
+/// bus, and says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonBus {
+    /// The person's user id, whose runtime directory the socket is in.
+    pub uid: u32,
+    /// Where the program finds it.
+    pub at: String,
+}
+
+/// What draws on a session's screen.
+///
+/// logind opens the seat's devices for the session -- a graphics card's
+/// primary node and every input device -- and hands each descriptor to the
+/// session's controller, which it takes back while another session is in
+/// front. What differs is how the program names a device to logind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    /// A program that draws in text on the console: what it writes is the
+    /// screen, and it opens no device but the console.
+    Text,
+    /// A compositor that names each device by its node's path -- logind
+    /// takes it by the node's numbers, which it reads from the node -- so
+    /// the directories of the graphics cards and the input devices are
+    /// bound into its `/dev`: Weston, for a kiosk (Q-109).
+    NodesBound,
+    /// A compositor that reads each device's numbers from `/sys` and takes
+    /// it from logind by them alone: no card and no input device is in its
+    /// `/dev`, so the one descriptor it holds of a card or a keyboard is the
+    /// one logind hands over and takes back at a switch -- never one it
+    /// opened itself, with the rights a person in front of the seat has to
+    /// the nodes: the atomos Desktop's compositor (M12.1). What its `/dev`
+    /// does hold are the GPUs' render nodes ([`RENDER_NODES`]), which it
+    /// draws on: the interface for drawing alone, which sets no mode and
+    /// shows nothing on a screen.
+    NodesFromLogind,
+}
+
+/// The render nodes a compositor that takes its devices from logind
+/// ([`Screen::NodesFromLogind`]) draws on, bound into its `/dev` where they
+/// are: every number DRM gives a GPU's render node, `renderD128` to
+/// `renderD191`, one per GPU in the order the kernel found them. Mesa
+/// names a GPU's driver by the node of the descriptor it draws on, which
+/// libdrm looks for in `/dev/dri`; with none there, it falls back to a
+/// software rasteriser (measured on the test laptop, the inputlag block's
+/// report).
+pub const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
+
+/// What a session's confinement holds of the machine (`session`): its
+/// devices, and the person's bus where it is given.
+pub(super) fn session_confined(out: &mut String, session: &Session) {
+    // A session's console is the one device it opens itself: the screen and
+    // the input are handed over by logind, opened by logind, and need no
+    // grant. The policy is the
+    // unit's cgroup's, which the session's processes leave for logind's scope
+    // (Q-154).
+    //
+    // So what they may open is held where they cannot leave it, in their
+    // mount namespace: a `/dev` of their own with nothing in it but the
+    // pseudo devices, the console, and -- for a compositor that names a
+    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
+    // the input, whose nodes it hands logind the numbers of. One that reads
+    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
+    // them: what it holds of the seat is what logind hands over, and the
+    // GPUs' render nodes, which it draws on and which set no mode. Not the
+    // machine's disks, its memory or anything else plugged in (Q-154).
+    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
+    let _ = writeln!(out, "PrivateDevices=yes");
+    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
+    match session.screen {
+        Screen::NodesBound => {
+            let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
+        }
+        Screen::NodesFromLogind => {
+            let nodes: Vec<String> = RENDER_NODES
+                .map(|number| format!("-/dev/dri/renderD{number}"))
+                .collect();
+            let _ = writeln!(out, "BindPaths={}", nodes.join(" "));
+        }
+        Screen::Text => {}
+    }
+    if let Some(bus) = &session.bus {
+        let _ = writeln!(
+            out,
+            "BindReadOnlyPaths=-/run/user/{}/bus:{}",
+            bus.uid, bus.at
+        );
+    }
+}

@@ -168,6 +168,11 @@ mod tests {
             // the two calls of the driver's supervision.
             "set_child_subreaper",
             "set_parent_death_signal",
+            // Since the move, each by name too: DRM's sharing of a buffer
+            // drawn on a render node with the card's open, and the handle
+            // given back (the inputlag block, 2026-12-22).
+            "prime_fd_to_handle",
+            "gem_close",
         ];
         // And since the move, each by name and the decision that added it:
         let since = [

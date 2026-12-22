@@ -221,7 +221,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "SystemCallFilter=@system-service\n",
         "MemoryDenyWriteExecute=yes\n",
         // Its devices from logind alone: a /dev of its own with the console
-        // in it, and nothing of the seat's.
+        // and the render nodes in it, and no card or input device.
         "PrivateDevices=yes\n",
         "BindPaths=/dev/tty1\n",
         // Its clients by its socket, and udev's word over netlink, in the
@@ -230,8 +230,15 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
+    // The GPUs' render nodes, which it draws on, and no card and no input
+    // device: those are logind's to hand over.
+    assert!(
+        unit.contains("BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 "),
+        "{unit}"
+    );
     for absent in [
-        "/dev/dri",
+        "/dev/dri/card",
+        "-/dev/dri ",
         "/dev/input",
         "Excepted from the baseline",
         "PrivateNetwork",

@@ -36,6 +36,7 @@
 mod mounts;
 pub mod person;
 mod sealing;
+mod session;
 
 mod escaping;
 mod sayable;
@@ -55,10 +56,12 @@ use atomos_modulekit::step::Step;
 use crate::systemfile::{self, SystemFile};
 use escaping::{command_line, listed, quoted};
 use sayable::{is_condition, left_behind, sayable_value, unsayable};
+use session::session_confined;
 
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
+pub use session::{PersonBus, RENDER_NODES, Screen, Session};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
@@ -565,68 +568,6 @@ impl Exception {
             .to_owned(),
         }
     }
-}
-
-/// A login session on one of the machine's consoles, which is what a program
-/// that draws on the screen runs in (Q-109).
-///
-/// logind gives the session's account the console's display and input devices
-/// and takes them away again when the session ends, so the service holds no
-/// grant to any device for it: what it draws on is handed over, not opened.
-/// The session is the account's, which is why it needs a [`User::Fixed`] one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Session {
-    /// The PAM service the session is opened through, a file under
-    /// `/etc/pam.d` the caller writes.
-    pub pam: String,
-    /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
-    pub console: u8,
-    /// What draws on the screen, and so what of the seat's devices its
-    /// `/dev` holds.
-    pub screen: Screen,
-    /// The person's own bus, which the program serves on or calls: `None`
-    /// for one that speaks to none.
-    pub bus: Option<PersonBus>,
-}
-
-/// The person's session bus in a session's confinement: the socket of the
-/// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
-/// the rest of the person's runtime directory, its other sockets among
-/// them -- bound in read-only at a path of the unit's own, and nothing else
-/// of that directory (`BindReadOnlyPaths=`). Left out where the socket is
-/// not there as the session starts: the program then runs without the
-/// bus, and says so.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PersonBus {
-    /// The person's user id, whose runtime directory the socket is in.
-    pub uid: u32,
-    /// Where the program finds it.
-    pub at: String,
-}
-
-/// What draws on a session's screen.
-///
-/// logind opens the seat's devices for the session -- a graphics card's
-/// primary node and every input device -- and hands each descriptor to the
-/// session's controller, which it takes back while another session is in
-/// front. What differs is how the program names a device to logind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Screen {
-    /// A program that draws in text on the console: what it writes is the
-    /// screen, and it opens no device but the console.
-    Text,
-    /// A compositor that names each device by its node's path -- logind
-    /// takes it by the node's numbers, which it reads from the node -- so
-    /// the directories of the graphics cards and the input devices are
-    /// bound into its `/dev`: Weston, for a kiosk (Q-109).
-    NodesBound,
-    /// A compositor that reads each device's numbers from `/sys` and takes
-    /// it from logind by them alone: nothing of the seat's is in its `/dev`,
-    /// so the one descriptor it holds of a card or a keyboard is the one
-    /// logind hands over and takes back at a switch -- never one it opened
-    /// itself, with the rights a person in front of the seat has to the
-    /// nodes: the atomos Desktop's compositor (M12.1).
-    NodesFromLogind,
 }
 
 /// How a service is told to stop.
@@ -1619,38 +1560,6 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 atomos_config::accounts::WHOLE_PROC
             );
         }
-    }
-}
-
-/// What a session's confinement holds of the machine (`session`): its
-/// devices, and the person's bus where it is given.
-fn session_confined(out: &mut String, session: &Session) {
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
-    //
-    // So what they may open is held where they cannot leave it, in their
-    // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices, the console, and -- for a compositor that names a
-    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
-    // the input, whose nodes it hands logind the numbers of. One that reads
-    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
-    // them: what it holds of the seat is what logind hands over. Not the
-    // machine's disks, its memory or anything else plugged in (Q-154).
-    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-    let _ = writeln!(out, "PrivateDevices=yes");
-    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-    if session.screen == Screen::NodesBound {
-        let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
-    }
-    if let Some(bus) = &session.bus {
-        let _ = writeln!(
-            out,
-            "BindReadOnlyPaths=-/run/user/{}/bus:{}",
-            bus.uid, bus.at
-        );
     }
 }
 

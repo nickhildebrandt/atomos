@@ -8,7 +8,9 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Device, Network, PersonBus, Screen, Service, Session, User};
+use atomos_modules::systemd::{
+    self, Device, Network, PersonBus, RENDER_NODES, Screen, Service, Session, User,
+};
 
 use common::units::{directives, plain, unit_of};
 
@@ -79,15 +81,16 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     assert_eq!(text["StandardError"], "journal");
     // A compositor that names its devices by their nodes has the seat's
     // directories bound into its /dev; one that takes them from logind by
-    // their numbers alone has none of them, and neither has a program that
-    // draws in text.
+    // their numbers alone has the GPUs' render nodes, which it draws on,
+    // and no card and no input device; a program that draws in text has
+    // none of them.
     let bound = unit_of(&on_the_screen());
     assert!(
         bound.contains("BindPaths=/dev/tty1\nBindPaths=-/dev/dri -/dev/input\n"),
         "{bound}"
     );
-    for screen in [Screen::NodesFromLogind, Screen::Text] {
-        let unit = unit_of(&Service {
+    let session = |screen| {
+        unit_of(&Service {
             session: Some(Session {
                 pam: "atomos-desktop".to_owned(),
                 console: 1,
@@ -95,13 +98,30 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 bus: None,
             }),
             ..on_the_screen()
-        });
+        })
+    };
+    for screen in [Screen::NodesFromLogind, Screen::Text] {
+        let unit = session(screen);
         assert!(
             unit.contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
             "{unit}"
         );
-        assert!(!unit.contains("/dev/dri"), "{screen:?}: {unit}");
+        assert!(!unit.contains("/dev/dri/card"), "{screen:?}: {unit}");
+        assert!(!unit.contains("/dev/dri "), "{screen:?}: {unit}");
+        assert!(!unit.contains("-/dev/dri\n"), "{screen:?}: {unit}");
         assert!(!unit.contains("/dev/input"), "{screen:?}: {unit}");
+    }
+    assert!(!session(Screen::Text).contains("/dev/dri"));
+    let drawing = session(Screen::NodesFromLogind);
+    let render: Vec<&str> = drawing
+        .lines()
+        .filter_map(|line| line.strip_prefix("BindPaths="))
+        .flat_map(str::split_whitespace)
+        .filter(|path| path.contains("/dev/dri"))
+        .collect();
+    assert_eq!(render.len(), RENDER_NODES.count(), "{drawing}");
+    for (path, number) in render.iter().zip(RENDER_NODES) {
+        assert_eq!(*path, format!("-/dev/dri/renderD{number}"), "{drawing}");
     }
     let granted = unit_of(&Service {
         devices: vec![Device::GraphicsCompute],
