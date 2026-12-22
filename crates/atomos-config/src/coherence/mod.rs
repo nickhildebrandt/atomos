@@ -644,10 +644,12 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-/// The canonical level-two case. btrfs can detect a checksum error on one disk
-/// and it cannot repair it: repair needs a second good copy. Integrity
-/// enforcement against a single disk is therefore a request the hardware
-/// cannot satisfy, and it is worth refusing rather than silently downgrading.
+/// The canonical level-two case. On a pool of one disk ZFS detects a checksum
+/// error in a data block stored once (`copies=1`) and cannot repair it --
+/// only its metadata has ditto copies -- as repair needs a second good copy.
+/// Integrity enforcement against a single disk is therefore a request the
+/// hardware cannot satisfy, and it is worth refusing rather than silently
+/// downgrading.
 fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), Error> {
     for pool in &config.pools {
         if !pool.mirrored.value || pool.disks.value >= 2 {
@@ -803,9 +805,10 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Er
     Ok(())
 }
 
-/// Data mounted over a path the image owns. The root filesystem is a read-only
-/// squashfs in RAM; mounting a dataset at /usr hides the system that is
-/// running from it.
+/// Data mounted over a path the image owns. The root filesystem is the
+/// system's read-only image on its slot, read through dm-verity, with a
+/// writable layer in memory over it (decision 0061, Q-229); mounting a
+/// dataset at /usr hides the system that is running from it.
 fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), Error> {
     for one in mounted(config) {
         let mount = one.path.as_str();
@@ -825,9 +828,11 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
                 },
             },
             related: Vec::new(),
-            remedy: "the root filesystem is a read-only squashfs in RAM and the image owns \
-                     these paths; mounting over one hides the running system. Persistent data \
-                     belongs in a directory of its own under /srv, /var/lib or /home"
+            remedy: "the root filesystem is the system's read-only image on its slot, held to \
+                     the signed root hash by dm-verity, with a writable layer in memory over \
+                     it, and the image owns these paths; mounting over one hides the running \
+                     system. Persistent data belongs in a directory of its own under /srv, \
+                     /var/lib or /home"
                 .to_owned(),
         }
         .at());

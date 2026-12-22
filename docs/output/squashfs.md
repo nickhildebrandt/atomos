@@ -1,9 +1,13 @@
 # The squashfs image
 
-The whole root filesystem, compressed, read-only, in one file. It travels
-inside the [initramfs](initramfs.md), which travels inside the [UKI](uki.md);
-at boot it is mounted read-only with a tmpfs overlay on top, which is what
-makes the running system stateless and the image replaceable.
+The whole root filesystem, compressed, read-only, in one image. It lies on a
+slot of its own on every boot disk, held by dm-verity to the root hash the
+signed [UKI](uki.md)'s command line carries
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+[the disks](disks.md)); at boot `atomos-init` reads it through dm-verity and
+mounts it read-only with a tmpfs overlay on top, which is what makes the
+running system stateless and the image replaceable. The
+[initramfs](initramfs.md) does not carry it: it carries what finds the slot.
 
 ## Why we write it
 
@@ -87,9 +91,9 @@ the paths' order's alone.
 A Debian image has some six megabytes of such files -- Intel's microcode for
 one family under several names, the `copyright` of every package of one
 source -- and a container's image written once per range of ids has all of
-itself: three to six per cent of an image, the same off the memory a machine
-holds its root in, and nothing in time
-([measurement 0057](../measurements/0057-files-stored-once.md)).
+itself: three to six per cent of an image, and so of its slot, and nothing
+in time ([measurement 0057](../measurements/0057-files-stored-once.md), taken
+when the image was still held in memory).
 
 ## What determinism means here
 
@@ -171,4 +175,4 @@ the question that finally counts.
 - [decision 0005](../decisions/0005-own-squashfs-writer.md) — why this is ours
 - [decision 0008](../decisions/0008-link-libzstd.md) — why the compressor is not
 - [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md) — the evidence
-- [The initramfs](initramfs.md) — what carries it
+- [The disks](disks.md) — the slot it lies on
