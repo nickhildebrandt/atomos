@@ -710,7 +710,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         ));
     }
     // And the program that keeps the domain, where one is kept.
-    if config.dyndns.is_some() {
+    if config.keeps_its_domain() {
         daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
     }
     // And the shipper of the journal, where it is shipped.
@@ -732,11 +732,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     {
         daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
     }
-    if config
-        .networks
-        .iter()
-        .any(|network| network.role.value == crate::schema::networks::Role::Provider)
-    {
+    // The resolver, wherever the machine runs one: for the networks it
+    // serves, or to ask what its `dns` block names (Q-053).
+    if matches!(
+        config.resolution(),
+        crate::schema::dns::Resolution::Local(_)
+    ) {
         daemons.push(("unbound.service".to_owned(), RESOLVER_EXPOSURE));
     }
     // And the DHCP server of each network it serves with a pool, one Kea

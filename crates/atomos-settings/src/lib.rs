@@ -23,8 +23,12 @@
 //! read in several places belongs in exactly one, or two parsers drift and the
 //! difference is a machine that does not come up (§5, `Q-054`).
 //!
-//! It depends on nothing of this project. Whoever may read the settings may not
-//! inherit half the build through them.
+//! It depends on none of the build's crates -- not the configuration's
+//! schema, not the engine -- only on the leaves it needs: the YAML reader the
+//! configuration is read with, the network plan's entities its networks
+//! become, the cryptography a profile's uuid is derived by, and the error's
+//! saying. Whoever may read the settings may not inherit half the build
+//! through them.
 //!
 //! ## What is in it, and what can never be
 //!

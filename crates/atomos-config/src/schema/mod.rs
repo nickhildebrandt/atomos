@@ -406,22 +406,159 @@ impl Config {
             .then_some(vlan)
     }
 
-    /// Whether somebody tells this machine a resolver to ask (Q-053): it runs
-    /// a network, and so its own; a DHCP server or a PPPoE session names one;
-    /// the project's provider of a network it holds a fixed address on tells
-    /// its address; or its own `dns.upstream` names them. A machine with a
-    /// fixed address on networks nobody runs, and no `dns` block, is told
-    /// none -- right where none of them is its way out, as it then asks
-    /// nothing beyond its networks; refused where one is (`validate`).
+    /// Whether it provides a network: runs it, hands its addresses out
+    /// where it has a pool, answers its names and routes it -- a router.
     #[must_use]
-    pub fn is_told_a_resolver(&self) -> bool {
-        self.dns.is_some()
-            || self.networks.iter().any(|network| {
-                network.role.value == Role::Provider
-                    || matches!(network.address.value.as_str(), "dhcp" | "pppoe")
-                        && !self.is_tunnel(network)
-                    || network.named_by.is_some()
+    pub fn provides_a_network(&self) -> bool {
+        self.networks
+            .iter()
+            .any(|network| network.role.value == Role::Provider)
+    }
+
+    /// Whether it keeps its domain pointing at its public address (its
+    /// `dyndns` block): the program that keeps it is built into its image,
+    /// and runs under its own ceiling.
+    #[must_use]
+    pub fn keeps_its_domain(&self) -> bool {
+        self.dyndns.is_some()
+    }
+
+    /// Whether it has a desktop session: the atomos Desktop, and its
+    /// Manual, are built into its image.
+    #[must_use]
+    pub fn has_a_desktop(&self) -> bool {
+        self.desktop.is_some()
+    }
+
+    /// Where this machine asks about names (Q-053), derived from its roles,
+    /// its addresses and its `dns` block: the one answer the resolver file,
+    /// the resolver, the network backend, the decisions and the claims all
+    /// read.
+    ///
+    /// A machine that provides a network runs the resolver its clients ask,
+    /// and asks it too: it alone knows the names of the networks it serves.
+    /// A machine whose `dns` block names the resolvers to ask -- on whatever
+    /// networks, however it is addressed on them -- asks them through a
+    /// resolver of its own as well, so that what the block says of them
+    /// holds: over TLS under the name they prove, and every answer checked
+    /// against the root's keys (the owner's answer of 2026-12-22, item 11.8,
+    /// amending Q-053: the newest rules win, STD-SEC-59 and Q-634); the
+    /// project's names it asks of the project's resolvers
+    /// ([`Self::project_zones`]). Each reader matches every variant of
+    /// [`dns::Resolution`] -- the profiles' resolvers
+    /// ([`Self::profile_resolver`]) and what goes by the resolvers its own
+    /// resolver forwards to ([`Self::forwards_to`]) among them. Every other
+    /// machine asks what its networks name, and one they name nothing asks
+    /// nobody.
+    #[must_use]
+    pub fn resolution(&self) -> dns::Resolution<'_> {
+        if let Some(block) = &self.dns {
+            return dns::Resolution::Local(dns::Forwarding::Upstream(block));
+        }
+        if self.provides_a_network() {
+            return dns::Resolution::Local(dns::Forwarding::Alone);
+        }
+        let told = self.networks.iter().any(|network| {
+            matches!(
+                network.told(),
+                dns::Told::Handed | dns::Told::ByItsProvider(_)
+            )
+        });
+        if told {
+            dns::Resolution::Assigned
+        } else {
+            dns::Resolution::Absent
+        }
+    }
+
+    /// The `dns` block whose resolvers this machine's own resolver forwards
+    /// to: what the threat feeds' zones, the decisions, the claims of where
+    /// it asks upstream, the world a test stands for and the advisories go
+    /// by. None where it runs no resolver, or one that forwards nowhere.
+    #[must_use]
+    pub fn forwards_to(&self) -> Option<&Spanned<dns::Dns>> {
+        match self.resolution() {
+            dns::Resolution::Local(dns::Forwarding::Upstream(block)) => Some(block),
+            dns::Resolution::Local(dns::Forwarding::Alone)
+            | dns::Resolution::Assigned
+            | dns::Resolution::Absent => None,
+        }
+    }
+
+    /// The zones of the project's names this machine's own resolver asks
+    /// the project's resolvers for (the owner's answer of 2026-12-22, item
+    /// 11.8): where it runs one and is on networks machines of its project
+    /// run, the instance's domain -- of every such machine, each answering
+    /// the names of its own networks -- and each such network's reverse
+    /// zones, of the machine that runs it. A machine that provides networks
+    /// of its own and joins another's asks so too, and so does one with no
+    /// way out (Q-268), whose resolver refuses every other name. None where
+    /// it asks what its networks name, which is the project's resolver
+    /// itself.
+    #[must_use]
+    pub fn project_zones(&self) -> Vec<dns::ProjectZone> {
+        if !matches!(self.resolution(), dns::Resolution::Local(_)) {
+            return Vec::new();
+        }
+        // Each network this machine is on that a machine of the project
+        // runs, with that one's resolver: told on the first of its networks
+        // alone, and the rest named there.
+        let asked: Vec<(&Network, &str)> = self
+            .networks
+            .iter()
+            .filter_map(|network| Some((network, network.named_by.as_ref()?)))
+            .flat_map(|(network, runs)| {
+                std::iter::once(network)
+                    .chain(runs.also.iter().filter_map(|also| {
+                        self.networks.iter().find(|other| other.name.value == *also)
+                    }))
+                    .map(|network| (network, runs.resolver.as_str()))
             })
+            .collect();
+        let mut zones: Vec<dns::ProjectZone> = Vec::new();
+        if let (Some(domain), Some((first, _))) = (&self.domain, asked.first()) {
+            let mut resolvers: Vec<String> = Vec::new();
+            for (_, resolver) in &asked {
+                if !resolvers.iter().any(|known| known == resolver) {
+                    resolvers.push((*resolver).to_owned());
+                }
+            }
+            zones.push(dns::ProjectZone {
+                zone: domain.value.clone(),
+                resolvers,
+                network: first.name.value.clone(),
+            });
+        }
+        for (network, resolver) in asked {
+            let reverse = network
+                .inward_subnet()
+                .and_then(|subnet| networks::parse_cidr(&subnet))
+                .map_or_default(dns::reverse_zones);
+            // The networks do not overlap, and their zones hold their own
+            // addresses' names alone: no zone is asked twice.
+            zones.extend(reverse.into_iter().map(|zone| dns::ProjectZone {
+                zone,
+                resolvers: vec![resolver.to_owned()],
+                network: network.name.value.clone(),
+            }));
+        }
+        zones
+    }
+
+    /// The resolver the backend's profile of `network` names: its
+    /// provider's address, where the machine asks the resolvers its
+    /// networks name and that one is told it beside a fixed address. None
+    /// anywhere else -- a server or a session hands its own with the
+    /// address, and a machine that runs its own resolver asks that.
+    #[must_use]
+    pub fn profile_resolver<'a>(&self, network: &'a Network) -> Option<&'a str> {
+        match (self.resolution(), network.told()) {
+            (dns::Resolution::Assigned, dns::Told::ByItsProvider(resolver)) => Some(resolver),
+            (
+                dns::Resolution::Assigned | dns::Resolution::Absent | dns::Resolution::Local(_),
+                _,
+            ) => None,
+        }
     }
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
@@ -687,23 +824,22 @@ impl Config {
 
     /// The address the clients of `network` are told is their router,
     /// resolver and clock, without its prefix length: its pair's virtual one
-    /// there, where it is a member of a pair, or its own.
+    /// there, where it is a member of a pair, or its own -- none where it
+    /// has no address written, which no network it serves lacks.
     #[must_use]
-    pub fn served_address<'a>(&'a self, network: &'a networks::Network) -> &'a str {
-        self.pair
+    pub fn served_address(&self, network: &networks::Network) -> Option<String> {
+        match self
+            .pair
             .as_ref()
             .and_then(|pair| pair.on(&network.name.value))
-            .map_or_else(
-                || {
-                    network
-                        .address
-                        .value
-                        .split('/')
-                        .next()
-                        .unwrap_or(&network.address.value)
-                },
-                |shared| shared.address.as_str(),
-            )
+        {
+            Some(shared) => Some(shared.address.clone()),
+            None => network
+                .address
+                .value
+                .fixed()
+                .map(|fixed| fixed.host().to_string()),
+        }
     }
 
     /// Each network a member of a pair hands addresses out on, as it shares
@@ -782,9 +918,8 @@ impl Config {
         {
             return Some(domain.value.clone());
         }
-        let written = &self.exposed_network()?.address.value;
-        networks::subnet(written)?;
-        written.split('/').next().map(str::to_owned)
+        let written = self.exposed_network()?.address.value.fixed()?;
+        Some(written.host().to_string())
     }
 }
 

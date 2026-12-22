@@ -87,7 +87,7 @@ pub fn networks(config: &Config) -> String {
                 Role::Consumer => "consumer",
             }
             .to_owned(),
-            network.address.value.clone(),
+            network.address.value.to_string(),
             network
                 .vlan
                 .as_ref()
@@ -888,7 +888,7 @@ fn page_read(
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
-    if let Some(dns) = &config.dns {
+    if let Some(dns) = config.forwards_to() {
         let proven = dns.value.proven_name();
         let proven = proven.as_ref().map_or("-", |name| name.value.as_str());
         for upstream in &dns.value.upstream {
@@ -922,7 +922,7 @@ pub fn world(config: &Config) -> String {
             Kind::Tunnel,
             &[
                 &network.name.value,
-                &network.address.value,
+                &network.address.value.to_string(),
                 &port,
                 aside.as_deref().unwrap_or("-"),
             ],
@@ -1076,11 +1076,12 @@ fn pulled_by(out: &mut String, config: &Config) {
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
         return;
     };
-    let Some((own, _)) = config
+    let Some(own) = config
         .networks
         .iter()
         .find(|network| network.name.value == hub.network)
-        .and_then(|network| network.address.value.split_once('/'))
+        .and_then(|network| network.address.value.fixed())
+        .map(|fixed| fixed.host().to_string())
     else {
         return;
     };
@@ -1091,7 +1092,7 @@ fn pulled_by(out: &mut String, config: &Config) {
             &hub.network,
             &hub.name,
             &hub.address,
-            own,
+            &own,
             &config.name.value,
         ],
     );

@@ -6,7 +6,10 @@
 //! to ask by whoever runs the network it joined. A machine that **serves** one
 //! answers for the names on it and has to ask somebody about everything else,
 //! and who that is belongs to the operator rather than to this project — it is
-//! their network, their contract and, often, their regulator.
+//! their network, their contract and, often, their regulator. So does a
+//! machine at a fixed address on a network nobody here runs, which no server
+//! tells a resolver -- a server behind somebody else's router -- and both ask
+//! what this block names through a resolver of their own ([`Resolution`]).
 //!
 //! So this is a field, deliberately, where the assignment of hardware in
 //! [Q-034](../../../../docs/QUESTIONS.md) is not: one is the operator's
@@ -95,6 +98,98 @@ pub const KNOWN: &[(&str, &str)] = &[
     ("8.8.8.8", "dns.google"),
     ("8.8.4.4", "dns.google"),
 ];
+
+/// Where a machine asks about names (Q-053): a fact derived from its roles,
+/// its addresses and its `dns` block, never written, and read by every place
+/// that acts on it -- the resolver file, the resolver, the network
+/// backend's settings and profiles, the decisions printed and the claims
+/// ([`super::Config::resolution`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Resolution<'a> {
+    /// It runs a resolver of its own, Unbound, and asks it on the loopback:
+    /// where it provides a network, whose clients ask it too, and where its
+    /// `dns` block names the resolvers it forwards to -- over TLS, its
+    /// answers checked, as the block says.
+    Local(Forwarding<'a>),
+    /// It asks the resolvers its networks name: a DHCP server's or a PPPoE
+    /// session's, or the address of the project's machine that runs a
+    /// network it holds a fixed address on ([`Told`]).
+    Assigned,
+    /// Nothing names one: no network at all, or fixed addresses on networks
+    /// nobody here runs, and no `dns` block. Refused where one of them is
+    /// its way out; elsewhere it asks nothing beyond its networks -- or,
+    /// with none, beyond itself.
+    Absent,
+}
+
+/// Where the machine's own resolver sends what it cannot answer.
+#[derive(Debug, Clone, Copy)]
+pub enum Forwarding<'a> {
+    /// To the resolvers its `dns` block names.
+    Upstream(&'a Spanned<Dns>),
+    /// To nobody: it provides networks and has no way out (Q-268), so it
+    /// answers its own names and refuses every other at once.
+    Alone,
+}
+
+/// A zone of the project's names that a machine running its own resolver
+/// asks the project's resolver for, rather than the resolvers its `dns`
+/// block names, which know none of them: the instance's domain, and the
+/// reverse zone of each network a machine of the project runs that this one
+/// is on ([`super::Config::project_zones`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectZone {
+    /// The zone, without its final dot: `office.example.com`,
+    /// `10.168.192.in-addr.arpa`.
+    pub zone: String,
+    /// The resolvers that answer it: each the address of the project's
+    /// machine that runs a network this machine is on, there.
+    pub resolvers: Vec<String>,
+    /// The network it is first asked on: where the claim of it points.
+    pub network: String,
+}
+
+/// The reverse zones (RFC 1035, 3.5) that hold the names of the addresses of
+/// the network `octets`/`prefix`, and no other address's: at the octet
+/// boundary at or below its prefix length -- one zone on a boundary, every
+/// zone of the next one between two, and past a `/24` each address's own
+/// name, since the `/24`'s zone would hold names of a neighbour's addresses
+/// too, which another machine's resolver may answer.
+#[must_use]
+pub fn reverse_zones((octets, prefix): ([u8; 4], u8)) -> Vec<String> {
+    let octets_named = prefix.div_ceil(8).clamp(1, 4);
+    let bits = octets_named * 8;
+    let first = u32::from_be_bytes(octets) & super::networks::mask(prefix.min(bits));
+    (0..1u32 << (bits - prefix.min(bits)))
+        .map(|index| {
+            let address = (first + (index << (32 - bits))).to_be_bytes();
+            let mut labels: Vec<String> = address[..usize::from(octets_named)]
+                .iter()
+                .rev()
+                .map(u8::to_string)
+                .collect();
+            labels.push("in-addr.arpa".to_owned());
+            labels.join(".")
+        })
+        .collect()
+}
+
+/// What a network tells the machine of a resolver to ask (Q-053):
+/// [`super::networks::Network::told`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told<'a> {
+    /// Nothing, as the machine provides it: it runs the resolver there.
+    Provided,
+    /// Its DHCP server or the session dialled on it names one, with the
+    /// address.
+    Handed,
+    /// The project's machine that runs it names its own address, where this
+    /// machine holds a fixed one there (`networks.named_by`).
+    ByItsProvider(&'a str),
+    /// Nothing: a fixed address on a network nobody here runs, which no
+    /// server tells a resolver to.
+    Nothing,
+}
 
 /// Where queries go that this machine cannot answer itself.
 #[derive(Debug, Deserialize)]
@@ -238,11 +333,12 @@ impl Dns {
 /// -- or on a network of its own whose addresses hold the resolver's.
 #[must_use]
 pub fn reached(config: &super::Config, address: &str) -> bool {
-    use super::networks::{mask, parse_cidr, parse_octets};
+    use super::networks::{Fixed, mask, parse_octets};
     let on = |network: &super::networks::Network| {
-        let (Some((own, prefix)), Some(asked)) =
-            (parse_cidr(&network.address.value), parse_octets(address))
-        else {
+        let (Some((own, prefix)), Some(asked)) = (
+            network.address.value.fixed().map(Fixed::cidr),
+            parse_octets(address),
+        ) else {
             return false;
         };
         let mask = mask(prefix);

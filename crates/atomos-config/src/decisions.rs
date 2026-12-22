@@ -16,7 +16,8 @@
 //! Each one says what was decided and what it was decided from, in the words a
 //! person reading a build log would want.
 
-use crate::schema::networks::Role;
+use crate::schema::dns::Resolution;
+use crate::schema::networks::{Addressing, Role};
 use crate::schema::{Config, Target};
 
 /// One decision the configuration implies.
@@ -180,7 +181,7 @@ fn addresses_derived(config: &Config) -> impl Iterator<Item = Decision> + '_ {
                     format!("the PPPoE session's on {on}"),
                     "its `pppoe` block dials the session, which is given the address".to_owned(),
                 )
-            } else if network.address.value == "dhcp" {
+            } else if network.address.value == Addressing::Dhcp {
                 (
                     format!("asked of {on}'s DHCP server"),
                     "nothing writes one, and the network hands its machines theirs".to_owned(),
@@ -526,44 +527,107 @@ fn wireless_country(config: &Config) -> Option<Decision> {
     })
 }
 
-/// The two that follow from whether this machine runs a network of its own.
+/// Where this machine asks about names, as its one derived answer says
+/// ([`Config::resolution`], Q-053), and whether it forwards: a machine that
+/// serves a network is a router, and one that only joins is not (§12).
 ///
-/// A machine that serves a network runs the resolver for it, so it asks itself;
-/// one that only joins networks takes what they hand out. The same fact decides
-/// forwarding: a machine that serves a network is a router, and one that only
-/// joins is not (§12).
+/// A machine that serves a network runs the resolver for it, and asks it;
+/// so does one whose `dns` block names the resolvers it asks. One that only
+/// joins networks takes what they hand out, and one nothing names a
+/// resolver asks nobody.
 fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
-    let served: Vec<&str> = config
+    let provided: Vec<&str> = config
         .networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
         .map(|network| network.name.value.as_str())
         .collect();
-
-    if served.is_empty() {
-        let because = if config.networks.is_empty() {
-            "it is on no network of its own making".to_owned()
-        } else {
-            "it only joins networks: every one of them is `role: consumer`".to_owned()
-        };
-        return vec![
-            Decision {
+    let joins = if config.networks.is_empty() {
+        "it is on no network of its own making".to_owned()
+    } else {
+        "it only joins networks: every one of them is `role: consumer`".to_owned()
+    };
+    let serves = (!provided.is_empty()).then(|| format!("it serves {}", provided.join(", ")));
+    let forwarding = Decision {
+        about: "forwarding",
+        decided: if serves.is_some() { "on" } else { "off" }.to_owned(),
+        because: serves.clone().unwrap_or_else(|| joins.clone()),
+    };
+    let (decided, because) = match config.resolution() {
+        Resolution::Local(_) => {
+            let asked = match &serves {
+                Some(why) => format!("{why}, and its clients ask it"),
+                None => "it asks its own resolver".to_owned(),
+            };
+            let resolver = Decision {
                 about: "resolver",
-                decided: "whatever the network hands out".to_owned(),
-                because: because.clone(),
-            },
-            Decision {
-                about: "forwarding",
-                decided: "off".to_owned(),
-                because,
-            },
-        ];
-    }
+                decided: "this machine, on the loopback".to_owned(),
+                because: serves
+                    .unwrap_or_else(|| "its `dns` block names the resolvers it asks".to_owned()),
+            };
+            let mut decided = vec![resolver, forwarding, dnssec(config, asked)];
+            decided.extend(project_names(config));
+            return decided;
+        }
+        Resolution::Assigned => ("whatever the network hands out".to_owned(), joins),
+        Resolution::Absent if config.networks.is_empty() => {
+            ("none: it asks nothing beyond itself".to_owned(), joins)
+        }
+        Resolution::Absent => (
+            "none: it asks nothing beyond its networks".to_owned(),
+            "its addresses are fixed on networks nobody here runs, none of them its way out, \
+             and no `dns` block names a resolver"
+                .to_owned(),
+        ),
+    };
+    vec![
+        Decision {
+            about: "resolver",
+            decided,
+            because,
+        },
+        forwarding,
+    ]
+}
 
-    let because = format!("it serves {}", served.join(", "));
-    // What the resolver checks: every answer's signatures, unless the
-    // configuration says otherwise in so many words (Q-151).
-    let dnssec = match config
+/// Where the machine's own resolver asks the project's names, where it is
+/// on networks the project's machines run ([`Config::project_zones`]): of
+/// those machines' resolvers, which alone know them.
+fn project_names(config: &Config) -> Option<Decision> {
+    let zones = config.project_zones();
+    let mut resolvers: Vec<&str> = Vec::new();
+    let mut networks: Vec<&str> = Vec::new();
+    for zone in &zones {
+        for resolver in &zone.resolvers {
+            if !resolvers.contains(&resolver.as_str()) {
+                resolvers.push(resolver);
+            }
+        }
+        if !networks.contains(&zone.network.as_str()) {
+            networks.push(&zone.network);
+        }
+    }
+    if zones.is_empty() {
+        return None;
+    }
+    Some(Decision {
+        about: "project names",
+        decided: format!(
+            "asked of {}, in the clear and unchecked",
+            resolvers.join(", ")
+        ),
+        because: format!(
+            "the project's machines that run {} alone know them, and sign none of them",
+            networks.join(", ")
+        ),
+    })
+}
+
+/// What the machine's own resolver checks: every answer's signatures,
+/// unless the configuration says otherwise in so many words (Q-151) --
+/// `asked` saying who asks it.
+fn dnssec(config: &Config, asked: String) -> Decision {
+    match config
         .dns
         .as_ref()
         .and_then(|dns| dns.value.dnssec.as_ref())
@@ -577,22 +641,9 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
         None => Decision {
             about: "dnssec",
             decided: "every answer checked against the root's keys".to_owned(),
-            because: format!("{because}, and its clients ask it"),
+            because: asked,
         },
-    };
-    vec![
-        Decision {
-            about: "resolver",
-            decided: "this machine, on the loopback".to_owned(),
-            because: because.clone(),
-        },
-        Decision {
-            about: "forwarding",
-            decided: "on".to_owned(),
-            because,
-        },
-        dnssec,
-    ]
+    }
 }
 
 /// How the resolver asks the resolvers upstream (M3.55): over TLS on port
@@ -600,7 +651,7 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
 /// atomos knows ([`crate::schema::dns::KNOWN`]) -- or in the clear where
 /// `tls_name: none` says so.
 fn upstream(config: &Config) -> Option<Decision> {
-    let dns = &config.dns.as_ref()?.value;
+    let dns = &config.forwards_to()?.value;
     let first = dns.upstream.first()?;
     if let Some(clear) = dns.in_the_clear() {
         return Some(Decision {
@@ -807,7 +858,7 @@ fn addresses_from_names(config: &Config) -> impl Iterator<Item = Decision> + '_ 
     config.networks.iter().filter_map(|network| {
         let derived = network.from_the_name.as_ref()?;
         let on = &network.name.value;
-        let address = network.address.value.split('/').next().unwrap_or_default();
+        let address = network.address.value.fixed()?.host();
         let moved = derived
             .moved_past
             .as_ref()

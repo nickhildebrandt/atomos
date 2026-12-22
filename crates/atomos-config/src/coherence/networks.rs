@@ -10,7 +10,7 @@ use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
 use crate::schema::hardware::Hardware;
 use crate::schema::networks::{
-    Internet, Network, Role, mask, parse_cidr, parse_range, pppoe_port, pppoe_vlan,
+    Fixed, Internet, Network, Role, mask, parse_range, pppoe_port, pppoe_vlan,
 };
 use crate::schema::{Config, NameInUse};
 
@@ -369,7 +369,13 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Er
         .networks
         .iter()
         .filter(|n| n.role.value == Role::Provider)
-        .filter_map(|n| parse_cidr(&n.address.value).map(|(_, prefix)| (n, prefix)));
+        .filter_map(|n| {
+            n.address
+                .value
+                .fixed()
+                .map(Fixed::cidr)
+                .map(|(_, prefix)| (n, prefix))
+        });
 
     for (network, prefix) in providers {
         if prefix < 31 {
@@ -405,7 +411,7 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
         .networks
         .iter()
         .filter_map(|n| {
-            let (octets, prefix) = parse_cidr(&n.address.value)?;
+            let (octets, prefix) = n.address.value.fixed().map(Fixed::cidr)?;
             Some((n, u32::from_be_bytes(octets), mask(prefix)))
         })
         .collect();
@@ -427,12 +433,12 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
                 (
                     location(&network.address),
                     "networks.address",
-                    network.address.value.clone(),
+                    network.address.value.to_string(),
                 ),
                 (
                     location(&other.address),
                     "networks.address",
-                    other.address.value.clone(),
+                    other.address.value.to_string(),
                 ),
                 "an address in the overlap belongs to both networks, so which one carries it \
                  is decided by routing order rather than by this file",
@@ -713,7 +719,7 @@ type Serving<'a> = (
 fn serving_networks(config: &Config) -> impl Iterator<Item = Serving<'_>> {
     config.networks.iter().filter_map(|network| {
         let dhcp = network.dhcp.as_ref()?;
-        let cidr = parse_cidr(&network.address.value)?;
+        let cidr = network.address.value.fixed().map(Fixed::cidr)?;
         let range = parse_range(&dhcp.range.value)?;
         Some((network, dhcp, cidr, range))
     })

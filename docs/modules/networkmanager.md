@@ -32,13 +32,14 @@ None: the configuration cannot address this module. Three facts about the
 | What decides | What follows |
 | --- | --- |
 | `networks` has at least one entry | The package is installed, the service is enabled, and `90-atomos.conf` and the bonding option are written. With no networks there is nothing for a backend to own, and none of it happens |
-| At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`unbound`](unbound.md) listens on the loopback |
-| Every network is a `consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
+| The machine runs its own resolver: a network has `role: provider`, or a `dns` block names the resolvers it asks ([`networks`](networks.md), who the machine asks) | NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`unbound`](unbound.md) listens on the loopback |
+| It runs none: every network is a `consumer`, and no `dns` block | It takes what DHCP or PPPoE names, or beside a fixed address what its profile names -- the address of the project's machine that runs the network -- which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
 | A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, by `dhcp` or a `pppoe` session, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |
 
-None is a field, because each is a fact about the configuration — a
-provider network is a provider network ([Q-053](../QUESTIONS.md#settled)), and
-an address written is one nobody else hands out.
+None is a field, because each is a fact about the configuration — where the
+machine asks is derived once from its roles, its addresses and its `dns` block
+([Q-053](../QUESTIONS.md#settled)), and an address written is one nobody else
+hands out.
 `atomos validate` says which one was derived, and why, on the `resolver` line
 under `decided:`.
 
@@ -127,8 +128,8 @@ devices it left there. One baseline directive is lifted by name: `UMask`,
 because the resolver file it writes is one every program on the machine reads.
 That scores 3.1 under a ceiling of 3.5.
 
-So that it never writes into `/etc`, a machine that only joins networks has its
-`/etc/resolv.conf` made a link to `/run/NetworkManager/resolv.conf` at build
+So that it never writes into `/etc`, a machine that runs no resolver of its
+own has its `/etc/resolv.conf` made a link to `/run/NetworkManager/resolv.conf` at build
 time, and NetworkManager is told to write that file and leave the link alone
 (`rc-manager=symlink`). On a machine that runs a resolver nothing changes:
 NetworkManager does not touch the file at all.
@@ -180,8 +181,10 @@ that records what it was asked to install:
 
 `crates/atomos-modules/tests/networks.rs` adds the two answers to who writes
 `/etc/resolv.conf`: `dns=none` and `rc-manager=unmanaged` on a machine that
-provides a network, and `dns=default` with `/etc/resolv.conf` a link to the
-file NetworkManager writes under `/run` on a machine that only joins one.
+runs its own resolver, and `dns=default` with `/etc/resolv.conf` a link to the
+file NetworkManager writes under `/run` on one that runs none -- each held, over
+every kind of machine, to the one answer the resolver file, the resolver, the
+profiles, the decision and the claims give.
 
 **Derived claims**, asked on the running machine:
 
@@ -189,7 +192,7 @@ file NetworkManager writes under `/run` on a machine that only joins one.
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
-| `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that only joins networks: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line. That whoever it names answers is the clock's to show: its servers are names, looked up there before `time:synchronised` can hold |
+| `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that runs no resolver of its own: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line. That whoever it names answers is the clock's to show: its servers are names, looked up there before `time:synchronised` can hold |
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `dns:the_machine_asks_nobody` | L3 | Instead of the two above, on a machine told no name server -- a fixed address on networks nobody in the project runs, none of them its way out, and no `dns` block, which `validate` takes: `/etc/resolv.conf` names no `nameserver`, so that no lookup leaves the machine for a resolver nothing in the configuration names. Broken by writing one into the file NetworkManager keeps there |
 | `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=35 NetworkManager.service` passes on the running machine |
@@ -245,10 +248,11 @@ networks:
   - network: office
 ```
 
-**On a machine that provides a network, `/etc/resolv.conf` is ours and fixed.**
-It says `nameserver 127.0.0.1`, and NetworkManager does not change it, whatever
-the uplink's DHCP server suggests. Where the machine's own resolver forwards to
-is the `dns` block; see [`unbound`](unbound.md).
+**On a machine that runs its own resolver, `/etc/resolv.conf` is ours and
+fixed** -- one that provides a network, or one whose `dns` block names the
+resolvers it asks. It says `nameserver 127.0.0.1`, and NetworkManager does not
+change it, whatever the uplink's DHCP server suggests. Where the machine's own
+resolver forwards to is the `dns` block; see [`unbound`](unbound.md).
 
 **`/etc/network/interfaces` is not read** by NetworkManager here: the keyfile
 plugin is the only one.

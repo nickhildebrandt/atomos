@@ -150,8 +150,11 @@ fn each_member_is_told_the_virtual_address_its_own_and_its_partner_s() {
             .iter()
             .find(|attached| attached.name.value == network)
             .expect("on it");
-        assert_eq!(attached.address.value, format!("{}/24", shared.own));
-        assert_eq!(a.served_address(attached), shared.address);
+        assert_eq!(
+            attached.address.value.to_string(),
+            format!("{}/24", shared.own)
+        );
+        assert_eq!(a.served_address(attached), Some(shared.address.clone()));
     }
     // Neither member's own lies in the run its pair hands out.
     let host = |address: &str| {
@@ -170,8 +173,12 @@ fn each_member_is_told_the_virtual_address_its_own_and_its_partner_s() {
         .iter()
         .find(|attached| attached.name.value == "uplink")
         .expect("on it");
-    assert_eq!(uplink.address.value, "dhcp");
-    assert_eq!(a.served_address(uplink), "dhcp");
+    assert_eq!(
+        uplink.address.value,
+        atomos_config::schema::networks::Addressing::Dhcp
+    );
+    // Nobody is told to ask it there: it serves nothing on its uplink.
+    assert_eq!(a.served_address(uplink), None);
 }
 
 #[test]

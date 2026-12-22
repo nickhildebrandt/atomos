@@ -437,15 +437,7 @@ impl Prober {
         resolvers: &[Resolver],
         certified: &str,
     ) -> Result<(), String> {
-        let Some(namespace) = self
-            .sides
-            .iter()
-            .find(|side| {
-                side.network.way_out()
-                    && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
-            })
-            .map(|side| side.namespace.clone())
-        else {
+        let Some(namespace) = self.the_world().map(|side| side.namespace.clone()) else {
             return Ok(());
         };
         let tls = resolvers_certified(resolvers, certified, &Path::new(RUN).join("resolvers"))?;
@@ -567,15 +559,36 @@ impl Prober {
         Ok(())
     }
 
-    /// The namespaces of the sides the prober is the world on: where it
-    /// hands the machine its address on a way out, or stands beyond
-    /// its provider or the router it goes out by.
+    /// The namespaces of the sides the prober is the world on
+    /// ([`Self::world_sides`]).
     fn worlds(&self) -> Vec<String> {
-        self.sides
-            .iter()
-            .filter(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
+        self.world_sides()
             .map(|side| side.namespace.clone())
             .collect()
+    }
+
+    /// The sides the prober is the world on: where it hands the machine its
+    /// address, or stands beyond its provider -- and, where it does either
+    /// on no way out, on each way out it stands at the router of, beside a
+    /// fixed address (Q-275), as what the machine sends anywhere else
+    /// arrives there and nothing else stands behind it.
+    pub(super) fn world_sides(&self) -> impl Iterator<Item = &Side> {
+        let handed =
+            |side: &Side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. });
+        let routed = !self
+            .sides
+            .iter()
+            .any(|side| side.network.way_out() && handed(side));
+        self.sides.iter().filter(move |side| {
+            handed(side)
+                || (routed && side.network.way_out() && matches!(side.stand, Stand::Beside { .. }))
+        })
+    }
+
+    /// The side the world's servers answer on, as one internet has one of
+    /// each: the first way out among [`Self::world_sides`].
+    pub(super) fn the_world(&self) -> Option<&Side> {
+        self.world_sides().find(|side| side.network.way_out())
     }
 
     /// Where the prober is the machine's way to the internet: the namespace
@@ -664,9 +677,10 @@ impl Prober {
                 "net.ipv4.ip_forward=1",
             ])?;
         }
+        let the_world = self.the_world().map(|side| side.namespace.as_str());
         let served = worlds
             .iter()
-            .position(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }));
+            .position(|side| Some(side.namespace.as_str()) == the_world);
         for (index, side) in worlds.iter().enumerate() {
             for (other, theirs) in worlds.iter().enumerate() {
                 if let Some(subnet) = theirs.subnet().filter(|_| other != index) {
@@ -701,12 +715,7 @@ impl Prober {
     /// An address of the world's, where the prober is the machine's way to
     /// the internet: its own there.
     pub(super) fn world(&self) -> Option<Ipv4Addr> {
-        self.sides
-            .iter()
-            .find(|side| {
-                side.network.way_out()
-                    && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
-            })
+        self.the_world()
             .and_then(|side| self.own.get(&side.network.name).copied())
     }
 }
@@ -719,6 +728,51 @@ mod tests {
     use atomos_test_world::Kind;
 
     use crate::probe::{Address, Internet};
+
+    #[test]
+    fn the_world_answers_behind_a_fixed_way_out_where_no_way_out_is_handed() {
+        // Q-275: a machine whose every way out is a fixed address sends what
+        // is for anywhere else to the router the prober stands as there, so
+        // the world's servers answer there -- and not on a network the
+        // internet is not behind. Beside a way out the prober hands the
+        // machine an address on, they answer on that one alone.
+        use crate::probe::Wire;
+        use crate::probe::layout::{at_the_gateways, networks, plan};
+
+        let fixed = "office\tconsumer\t192.168.43.10/24\t-\toutbound\t-\t52:54:00:00:43:01\t\
+                     untagged\t-\t-\n";
+        let lab = "lab\tconsumer\t10.9.0.20/24\t-\t-\t-\t52:54:00:00:43:02\tuntagged\t-\t-\n";
+        let lte = "lte\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:43:03\tuntagged\t-\t2\n";
+        let stood = |text: &str, names: &[&str]| {
+            let wires: Vec<Wire> = names
+                .iter()
+                .enumerate()
+                .map(|(index, network)| Wire {
+                    network: (*network).to_owned(),
+                    mac: format!("52:54:00:a1:00:0{index}"),
+                    tagged: false,
+                })
+                .collect();
+            let mut sides = plan(&networks(text).expect("read"), &wires, &[]).expect("planned");
+            at_the_gateways(
+                &mut sides,
+                &[("office".to_owned(), Ipv4Addr::new(192, 168, 43, 1))],
+            );
+            crate::probe::tests::standing(sides)
+        };
+        let alone = stood(&format!("{fixed}{lab}"), &["office", "lab"]);
+        assert_eq!(
+            alone.the_world().map(|side| side.network.name.as_str()),
+            Some("office")
+        );
+        assert_eq!(alone.worlds(), ["probe0"]);
+        let handed = stood(&format!("{fixed}{lte}"), &["office", "lte"]);
+        assert_eq!(
+            handed.the_world().map(|side| side.network.name.as_str()),
+            Some("lte")
+        );
+        assert_eq!(handed.worlds(), ["probe1"]);
+    }
 
     #[test]
     fn a_world_not_handed_to_this_machine_is_no_zone_and_says_so() {

@@ -463,7 +463,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ host name    gw                              because its name in the project, line 14            │
 │ timezone     UTC                             because its site's `timezone`, line 8 of the        │
 │                                              project file                                        │
-│ resolver     whatever the network hands out  because it is on no network of its own making       │
+│ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
+│              itself                                                                              │
 │ forwarding   off                             because it is on no network of its own making       │
 │ persistence  none: a stateless image         because `target: installation` declares no pool, so │
 │                                              nothing written while it runs outlives a boot, no   │

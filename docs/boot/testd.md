@@ -957,7 +957,11 @@ server that answers, the audit takes well under a second.
 ### The world's resolvers
 
 Wherever the prober is the machine's way out, the resolvers the world file's
-`resolver` lines name answer at their own addresses: the prober adds each to
+`resolver` lines name answer at their own addresses -- on the first way out
+it hands the machine an address on or stands beyond its provider on, or,
+where it does neither on any, on the first it stands at the router of beside
+a fixed address (Q-275), where what the machine sends anywhere else arrives;
+its clocks and pages answer on each such side. The prober adds each to
 the loopback of the namespace once and runs itself there, `serve-dns
 <address> <zone> [<certificate> <key>]`, answering from [the world's
 zone](#as-the-prober) as a resolver of the world answers -- over UDP on port

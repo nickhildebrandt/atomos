@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_config::schema::networks::Addressing;
 use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
@@ -118,7 +119,7 @@ fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
         matches!(
             fields[..],
             [name, "consumer", address, _, "exposed" | "outbound", ..]
-                if name == network && address != "pppoe"
+                if name == network && address.parse() != Ok(Addressing::Pppoe)
         )
     })
 }

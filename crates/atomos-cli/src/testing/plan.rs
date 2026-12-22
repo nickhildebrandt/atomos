@@ -11,6 +11,7 @@
 //! network wrongly, and nothing it says would show why.
 
 use atomos_config::expectations::wire::Binding;
+use atomos_config::schema::networks::Addressing;
 use atomos_qemu::machine::{FIRST_SLOT, HardwareAddress, LAST_SLOT};
 
 /// Where the image's card on a wire goes.
@@ -430,8 +431,10 @@ pub(crate) fn world(
         if !on_a_wire(name) {
             continue;
         }
-        world.leases |= address == "dhcp";
-        world.resolves |= matches!(address, "dhcp" | "pppoe");
+        // The column as the image's file writes a network's addressing.
+        let address = address.parse::<Addressing>();
+        world.leases |= address == Ok(Addressing::Dhcp);
+        world.resolves |= address.is_ok_and(|address| address.fixed().is_none());
     }
     world.ways_out = failover(networks, wires, beyond).is_some();
     world
