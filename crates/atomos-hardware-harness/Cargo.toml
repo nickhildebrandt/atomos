@@ -1,0 +1,52 @@
+[package]
+name = "atomos-hardware-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; never shipped"
+
+[[bin]]
+name = "atomos-hardware-harness"
+path = "src/main.rs"
+
+[dependencies]
+# wpa_supplicant asked over the system bus what it agreed with its
+# network, as the configuration's expectations ask it (decision 0150's
+# synchronous client).
+atomos-dbus = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The kernel's frame trace recorded and input to latch judged from it
+# alone (decision 0225): the latency claims are the fluidity harness's
+# measure, taken on hardware.
+atomos-frametrace = { workspace = true }
+# The kernel's mount table, read by its one reader (§5d rule 28): where
+# the ESP the boot loader started from is mounted, for the rollback.
+atomos-mounts = { workspace = true }
+# uinput's requests, the one place atomos makes them (§3, decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# A record, one JSON object a line (decision 0263).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The program run to its end, and what it is linked against (decision
+# 0039).
+atomos-testkit = { workspace = true }
+# Property tests over the readers and the judgements (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the machine's files laid out as the kernel shows them.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

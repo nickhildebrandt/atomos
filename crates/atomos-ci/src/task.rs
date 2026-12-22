@@ -29,6 +29,8 @@
 //!   ([`crate::bless`]);
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
+//! - `cargo xtask hardware <command> ...` -- the hardware test harness on
+//!   a machine under test ([`crate::hardware`]), with its own exit codes;
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
 //!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
 //!   product the driver does not.
@@ -93,6 +95,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
         "frametrace" => crate::frametrace::main(rest),
+        "hardware" => crate::hardware::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -134,6 +137,9 @@ fn usage() -> String {
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
+         \x20 hardware <command> ...\n\
+         \x20                    the hardware test harness: a claim asked of a machine under test\n\
+         \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
          \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
          \x20                    the manual, the desktop's tree, the website, the oracles'\n\
          \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\n\

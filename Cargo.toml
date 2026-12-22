@@ -141,6 +141,7 @@ members = [
     "crates/atomos-xml",
     "crates/atomos-secret",
     "crates/atomos-dns",
+    "crates/atomos-hardware-harness",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.

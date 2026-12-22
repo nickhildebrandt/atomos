@@ -826,8 +826,8 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
@@ -903,6 +903,7 @@ can test.
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
+| `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
 | `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
@@ -1248,7 +1249,7 @@ inherited from the workspace, each by the crate it is:
   accept a connection, waited out, as it decides it, which the harness's
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
-  sandbox and the test daemon read.
+  sandbox, the test daemon and the hardware harness's rollback read.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091). It is a store and its collector, and knows
@@ -1360,7 +1361,10 @@ inherited from the workspace, each by the crate it is:
   it notes and sends and whose children it reaps, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), and on `atomos-epoch`, whose reader
-  of a lock a fold's merge of one reads each side with;
+  of a lock a fold's merge of one reads each side with; its `hardware`
+  task starts the hardware harness's program on a machine under test over
+  SSH and reads its records by its own copy of their format, linking
+  nothing of the harness (decision 0263);
   `atomos-conformance` is a leaf. None of them links the product, so that
   the driver compiles in seconds after a change of it and builds while a
   product crate does not, as the commit-msg hook needs (decisions 0059 and
@@ -1393,7 +1397,9 @@ inherited from the workspace, each by the crate it is:
   commands say what they judged, and on nothing else of this project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
   commands their grammar -- every tool of the project lives in the CI
-  folder -- and nothing else does but as a development dependency: the
+  folder -- and `atomos-hardware-harness`, whose latency claims take its
+  recorder and judgement onto hardware (decision 0263); nothing else does
+  but as a development dependency: the
   desktop's QEMU suites judge their traces with it (roadmap M22.32), and
   no crate of a build reaches it. It reads the kernel's
   trace of the display, never the compositor's own word, so that it judges
@@ -1401,6 +1407,20 @@ inherited from the workspace, each by the crate it is:
   the compositor writes them by its own copy of the format, held to the
   harness's fixtures (§5d rule 4, [decision
   0225](docs/decisions/0225-the-fluidity-harness.md)).
+- `atomos-hardware-harness` depends on `atomos-syscall`, whose uinput
+  requests its injected input is made through, on `atomos-frametrace`,
+  whose recorder and judgement its latency claims take on hardware, on
+  `atomos-dbus`, whose synchronous client its `wifi` claim asks
+  `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose
+  table says where its rollback finds the ESP the boot loader started
+  from, on `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
+  program does; nothing depends on it but its fuzz targets. It is a
+  program of its own, not a task of `atomos-ci`, because it links
+  `atomos-syscall`, which the driver may not (decision 0059): `cargo xtask
+  hardware` copies it to the machine under test for one run and keeps the
+  records it writes, by its own copy of their format ([decision
+  0263](docs/decisions/0263-the-hardware-test-harness.md)). No image
+  carries it.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -1821,8 +1841,12 @@ rule.
    `atomos-frametrace`, the fluidity harness, which records and judges a
    trace, is harness too, never shipped: no crate of a build depends on
    it, the desktop's QEMU suites only as a development dependency, and its
-   one other dependent is `atomos-ci`, the CI's driver, itself never
-   shipped, whose `cargo xtask frametrace` runs it (decision 0225).
+   other dependents are `atomos-ci`, the CI's driver, itself never
+   shipped, whose `cargo xtask frametrace` runs it (decision 0225), and
+   the hardware test harness below.
+   `atomos-hardware-harness`, the hardware test harness, is harness too:
+   a program no crate depends on and no image carries, copied by `cargo
+   xtask hardware` to a machine under test for one run (decision 0263).
 4. **Another's code is a dependency as published, or adopted** (decision
    0149): there is no third way -- no fork, no `[patch]` table, no copy
    kept as upstream wrote it. Code taken in is adopted: a member under
@@ -4367,7 +4391,12 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
   signs the release's checksums after checking them against the provenance.
   Beside that it is the machine of the hardware tests -- suspend, battery,
-  power, the GPU's reset, a dock, the display's fluidity.
+  power, the GPU's reset, a dock, the display's fluidity -- asked by
+  `cargo xtask hardware` from the development machine, which copies the
+  harness's program, built on a build VM, into the laptop's `/run` for
+  each run and keeps the
+  records in the laptop's trend file ([decision
+  0263](docs/decisions/0263-the-hardware-test-harness.md)).
   *(Amended 2026-12-20, reconciliation R-41, Q-586: the owner moved the
   releases off the laptop on 2026-12-18 ~19:10 -- for the releases simply a
   new Azure VM, its price approved, and the laptop to be used on its own

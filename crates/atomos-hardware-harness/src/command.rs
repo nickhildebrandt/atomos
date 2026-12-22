@@ -1,0 +1,601 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The program's command line: the claim asked, and the few numbers a claim
+//! takes (decision 0263).
+//!
+//! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
+//! [--samples <n>] [--root <directory>]`: the claim's record is said to the
+//! journal and written to standard output as one JSON line, and the program
+//! ends with the record's status ([`crate::record::status`]), or 2 where the
+//! command line does not read. `--root` asks the machine whose files are
+//! under the directory -- a machine's tree mounted elsewhere, or one a test
+//! lays out -- in place of the one the program runs on. `cargo xtask hardware` copies the program to the machine under
+//! test and starts it there, one claim a run; a person may start it the
+//! same way.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use crate::journal;
+use crate::record::{self, Record};
+
+/// A wrong command line's status, as the fluidity harness has it.
+pub const WRONG: u8 = 2;
+
+/// The most sleep cycles a run takes: fifty times the roadmap's 200, so
+/// that a soak fits and a typing error does not hold a machine for weeks.
+pub const MOST_CYCLES: u32 = 10_000;
+
+/// The longest a claim measures, in seconds: a day.
+pub const MOST_SECONDS: u32 = 86_400;
+
+/// The shortest sleep `suspend` takes, in seconds. Its alarm is armed a
+/// second after the RTC's tick, and the machine enters the sleep after it:
+/// up to 2 s on the laptop, 0.87 s of that the file systems' sync
+/// (measurement 0184). An alarm that fires before the sleep is entered is
+/// cleared by the suspend and leaves the machine asleep with nothing to
+/// wake it, so the sleep is five times the longest entry measured.
+pub const LEAST_SLEEP: u32 = 10;
+
+/// The most inputs a run injects: each a recorded phase of eight bytes, so
+/// that a run's memory stays under a mebibyte.
+pub const MOST_SAMPLES: u32 = 100_000;
+
+/// A claim the program asks the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Claim {
+    /// The machine sleeps in s2idle, reaches its deepest hardware state and
+    /// wakes again.
+    Suspend,
+    /// What the machine draws at idle.
+    Power,
+    /// How hot the machine runs under load, and whether it throttles.
+    Thermal,
+    /// The session's compositor draws on the GPU.
+    Gpu,
+    /// A pointer's motion reaches the screen within its budget.
+    PointerLatency,
+    /// A touchpad's motion reaches the screen within its budget.
+    TouchpadLatency,
+    /// The overview opens at the display rate.
+    Overview,
+    /// The window switcher's popup fades out at the display rate.
+    WindowSwitcher,
+    /// Closing the lid sleeps the machine, and opening it wakes it.
+    Lid,
+    /// The machine's camera is there and bound to its driver.
+    Camera,
+    /// The machine's sound card plays and records.
+    Sound,
+    /// The machine's Wi-Fi is associated by SAE.
+    Wifi,
+    /// A version that cannot start put on trial through the machine's
+    /// boot counting: the first half of `reboot --rollback`.
+    RollbackTrial,
+    /// The trial started once and the machine fell back to the version it
+    /// ran: the second half, after the restart.
+    Rollback,
+}
+
+impl Claim {
+    /// Every claim, in the order `list` says them.
+    pub const ALL: [Self; 14] = [
+        Self::Suspend,
+        Self::Power,
+        Self::Thermal,
+        Self::Gpu,
+        Self::PointerLatency,
+        Self::TouchpadLatency,
+        Self::Overview,
+        Self::WindowSwitcher,
+        Self::Lid,
+        Self::Camera,
+        Self::Sound,
+        Self::Wifi,
+        Self::RollbackTrial,
+        Self::Rollback,
+    ];
+
+    /// The word the claim is asked by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Suspend => "suspend",
+            Self::Power => "power",
+            Self::Thermal => "thermal",
+            Self::Gpu => "gpu",
+            Self::PointerLatency => "pointer-latency",
+            Self::TouchpadLatency => "touchpad-latency",
+            Self::Overview => "overview",
+            Self::WindowSwitcher => "window-switcher",
+            Self::Lid => "lid",
+            Self::Camera => "camera",
+            Self::Sound => "sound",
+            Self::Wifi => "wifi",
+            Self::RollbackTrial => "rollback-trial",
+            Self::Rollback => "rollback",
+        }
+    }
+}
+
+impl Claim {
+    /// The measures a trend of the claim is drawn by, the first the record
+    /// holds of them put first ([`crate::record::Record::led_by`]): its
+    /// bounded number -- the slowest resume, the 95th percentile, the
+    /// hottest zone, the frames dropped -- never a count of what was done.
+    #[must_use]
+    pub const fn headline(self) -> &'static [&'static str] {
+        match self {
+            Self::Suspend => &["resume-max"],
+            Self::Power => &["package-power"],
+            Self::Thermal => &["hottest"],
+            Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
+            Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
+            Self::Overview | Self::WindowSwitcher => &["dropped"],
+            Self::Lid => &["resume"],
+            Self::Camera => &["capture-nodes"],
+            Self::Sound | Self::RollbackTrial => &[],
+            Self::Wifi => &["associated-by-sae"],
+            Self::Rollback => &["tries-done"],
+        }
+    }
+}
+
+/// A word that names no claim.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("no claim is called {0:?}")]
+pub struct Unknown(String);
+
+impl FromStr for Claim {
+    type Err = Unknown;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|claim| claim.word() == word)
+            .ok_or_else(|| Unknown(word.to_owned()))
+    }
+}
+
+/// The numbers a run was given; each claim takes its own default for one
+/// it was not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Settings {
+    /// How many times to repeat what the claim does: sleep cycles.
+    pub cycles: Option<u32>,
+    /// How long to measure, in seconds: a sleep, an idle or a load.
+    pub seconds: Option<u32>,
+    /// How many samples to take: injected inputs, or an animation's runs.
+    pub samples: Option<u32>,
+}
+
+/// What the command line asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// A claim, with its numbers, of the machine under `root` -- `/` where
+    /// none is given.
+    Claim {
+        /// The claim.
+        claim: Claim,
+        /// Its numbers.
+        settings: Settings,
+        /// The root the machine's files are under, where one was given.
+        root: Option<PathBuf>,
+    },
+    /// The claims, a word a line.
+    List,
+}
+
+/// Why a command line does not read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// No claim was named.
+    #[error("the command line names no claim (atomos-hardware-harness list says them)")]
+    Nothing,
+    /// The claim is unknown.
+    #[error(transparent)]
+    Unknown(#[from] Unknown),
+    /// An option is not one the program takes.
+    #[error("{0} is no option of the program (--cycles, --seconds, --samples, --root)")]
+    Option(String),
+    /// An option was given no value, or one that is no positive integer up
+    /// to its most.
+    #[error("{option} takes a positive integer up to {most}, and was given {given:?}")]
+    Value {
+        /// The option.
+        option: String,
+        /// The most it takes.
+        most: u32,
+        /// What followed it, if anything.
+        given: Option<String>,
+    },
+    /// `--root` was given no directory.
+    #[error("--root takes a directory")]
+    Root,
+    /// An option was given twice.
+    #[error("{0} is given twice")]
+    Twice(String),
+    /// A second claim was named: a run asks one.
+    #[error("a run asks one claim, and {0} is a second")]
+    Second(String),
+    /// A sleep shorter than its alarm can be trusted to wake.
+    #[error(
+        "{claim} takes --seconds of at least {least}, and was given {given}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
+    )]
+    Short {
+        /// The claim.
+        claim: &'static str,
+        /// The least it takes.
+        least: u32,
+        /// What it was given.
+        given: u32,
+    },
+}
+
+/// The command line after the program's name, read.
+///
+/// # Errors
+///
+/// [`Error`] where it does not read.
+pub fn read(words: &[String]) -> Result<Asked, Error> {
+    let mut claim: Option<Claim> = None;
+    let mut settings = Settings::default();
+    let mut root: Option<PathBuf> = None;
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let (slot, most) = match word.as_str() {
+            "--root" => {
+                let directory = words.next().ok_or(Error::Root)?;
+                if root.replace(PathBuf::from(directory)).is_some() {
+                    return Err(Error::Twice(word.clone()));
+                }
+                continue;
+            }
+            "--cycles" => (&mut settings.cycles, MOST_CYCLES),
+            "--seconds" => (&mut settings.seconds, MOST_SECONDS),
+            "--samples" => (&mut settings.samples, MOST_SAMPLES),
+            "list" if claim.is_none() => return Ok(Asked::List),
+            option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
+            other => {
+                if claim.is_some() {
+                    return Err(Error::Second(other.to_owned()));
+                }
+                claim = Some(other.parse()?);
+                continue;
+            }
+        };
+        let given = words.next();
+        let value = given
+            .and_then(|text| text.parse::<u32>().ok())
+            .filter(|value| (1..=most).contains(value))
+            .ok_or_else(|| Error::Value {
+                option: word.clone(),
+                most,
+                given: given.cloned(),
+            })?;
+        if slot.replace(value).is_some() {
+            return Err(Error::Twice(word.clone()));
+        }
+    }
+    let claim = claim.ok_or(Error::Nothing)?;
+    match (claim, settings.seconds) {
+        (Claim::Suspend, Some(given)) if given < LEAST_SLEEP => Err(Error::Short {
+            claim: claim.word(),
+            least: LEAST_SLEEP,
+            given,
+        }),
+        _ => Ok(Asked::Claim {
+            claim,
+            settings,
+            root,
+        }),
+    }
+}
+
+/// Every claim's word, one a line, written to `output`, as `list` asks.
+/// The status the program ends with: 0, or 74 (`EX_IOERR`) where the list
+/// could not be written, said to `errors`.
+pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
+    let written = Claim::ALL
+        .iter()
+        .try_for_each(|claim| writeln!(output, "{}", claim.word()))
+        .and_then(|()| output.flush());
+    match written {
+        Ok(()) => 0,
+        Err(error) => {
+            // Standard error is the last place left to say anything.
+            let _ = writeln!(
+                errors,
+                "atomos-hardware-harness: the list was not written: {}",
+                atomos_error::said(&error)
+            );
+            74
+        }
+    }
+}
+
+/// `record` answered: said to the journal listening at `journal_socket`
+/// first, so that the machine keeps it whatever becomes of the program's
+/// output, then written to `output` as its JSON line. What could not be
+/// done is said to `errors`. The status the program ends with: the
+/// record's ([`record::status`]), or 74 (`EX_IOERR`) where the line could
+/// not be written -- the record was measured and the asker never read it.
+pub fn answered(
+    record: &Record,
+    output: &mut impl Write,
+    journal_socket: &Path,
+    errors: &mut impl Write,
+) -> u8 {
+    if let Err(error) = journal::say(journal_socket, record) {
+        // Standard error is the last place left to say anything: where it
+        // fails too, nothing is.
+        let _ = writeln!(
+            errors,
+            "atomos-hardware-harness: the record was not said to the journal: {}",
+            atomos_error::said(&error)
+        );
+    }
+    match writeln!(output, "{}", record.line()).and_then(|()| output.flush()) {
+        Ok(()) => record::status(&[record.verdict]),
+        Err(error) => {
+            let _ = writeln!(
+                errors,
+                "atomos-hardware-harness: the record was not written: {}",
+                atomos_error::said(&error)
+            );
+            74
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use proptest::prelude::*;
+
+    use super::{Asked, Claim, Error, Settings, answered, listed, read};
+    use crate::record::{Record, Verdict};
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn every_claim_is_asked_by_its_word() {
+        for claim in Claim::ALL {
+            assert_eq!(
+                read(&words(claim.word())),
+                Ok(Asked::Claim {
+                    claim,
+                    settings: Settings::default(),
+                    root: None
+                })
+            );
+        }
+        assert_eq!(read(&words("list")), Ok(Asked::List));
+    }
+
+    #[test]
+    fn a_claim_takes_its_numbers_in_any_order() {
+        assert_eq!(
+            read(&words("--cycles 5 suspend --root /mnt/laptop --seconds 20")),
+            Ok(Asked::Claim {
+                claim: Claim::Suspend,
+                settings: Settings {
+                    cycles: Some(5),
+                    seconds: Some(20),
+                    samples: None
+                },
+                root: Some(PathBuf::from("/mnt/laptop"))
+            })
+        );
+        assert_eq!(
+            read(&words("pointer-latency --samples 200")),
+            Ok(Asked::Claim {
+                claim: Claim::PointerLatency,
+                settings: Settings {
+                    samples: Some(200),
+                    ..Settings::default()
+                },
+                root: None
+            })
+        );
+    }
+
+    #[test]
+    fn a_command_line_that_does_not_read_is_said_why() {
+        assert_eq!(read(&[]), Err(Error::Nothing));
+        assert_eq!(read(&words("--seconds 3")), Err(Error::Nothing));
+        assert_eq!(
+            read(&words("hibernate")).map_err(|error| error.to_string()),
+            Err("no claim is called \"hibernate\"".to_owned())
+        );
+        assert_eq!(
+            read(&words("suspend --verbose")),
+            Err(Error::Option("--verbose".to_owned()))
+        );
+        assert_eq!(
+            read(&words("suspend --cycles")),
+            Err(Error::Value {
+                option: "--cycles".to_owned(),
+                most: 10_000,
+                given: None
+            })
+        );
+        assert_eq!(
+            read(&words("suspend --cycles 0")),
+            Err(Error::Value {
+                option: "--cycles".to_owned(),
+                most: 10_000,
+                given: Some("0".to_owned())
+            })
+        );
+        assert_eq!(
+            read(&words("pointer-latency --samples 100001")),
+            Err(Error::Value {
+                option: "--samples".to_owned(),
+                most: 100_000,
+                given: Some("100001".to_owned())
+            })
+        );
+        assert_eq!(
+            read(&words("suspend --cycles 2 --cycles 3")),
+            Err(Error::Twice("--cycles".to_owned()))
+        );
+        assert_eq!(read(&words("suspend --root")), Err(Error::Root));
+        assert_eq!(
+            read(&words("suspend --root / --root /mnt")),
+            Err(Error::Twice("--root".to_owned()))
+        );
+        for short in ["1", "2", "9"] {
+            assert_eq!(
+                read(&words(&format!("suspend --seconds {short}"))),
+                Err(Error::Short {
+                    claim: "suspend",
+                    least: 10,
+                    given: short.parse().expect("a number")
+                })
+            );
+        }
+        assert!(read(&words("suspend --seconds 10")).is_ok());
+        // The lid keeps its own lead past logind's hold-off, and a measure
+        // of a second sleeps nothing.
+        assert!(read(&words("lid --seconds 1")).is_ok());
+        assert!(read(&words("power --seconds 1")).is_ok());
+        assert_eq!(
+            read(&words("suspend lid")),
+            Err(Error::Second("lid".to_owned()))
+        );
+        assert_eq!(
+            read(&words("suspend list")),
+            Err(Error::Second("list".to_owned()))
+        );
+        assert_eq!(
+            Error::Value {
+                option: "--seconds".to_owned(),
+                most: 86_400,
+                given: Some("x".to_owned())
+            }
+            .to_string(),
+            "--seconds takes a positive integer up to 86400, and was given Some(\"x\")"
+        );
+    }
+
+    /// The program's bounds are the ones `data/bounds` says, which the
+    /// controller, `cargo xtask hardware`, is held to as well: it refuses
+    /// before it asks a machine what the program would refuse on it.
+    #[test]
+    fn the_bounds_are_the_ones_the_controller_is_held_to() {
+        let written = include_str!("../data/bounds");
+        let bound = |name: &str| {
+            written
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
+                .and_then(|value| value.parse::<u32>().ok())
+        };
+        assert_eq!(bound("most-cycles"), Some(super::MOST_CYCLES));
+        assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
+        assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
+        assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
+    }
+
+    fn record(verdict: Verdict) -> Record {
+        Record {
+            claim: "camera".to_owned(),
+            requirements: vec!["R22.22".to_owned()],
+            verdict,
+            measures: Vec::new(),
+            evidence: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_record_is_written_as_its_line_and_ends_with_its_status() {
+        let directory = atomos_testkit::shallow::directory("answered").expect("a directory");
+        let socket = directory.path().join("socket");
+        let journal = std::os::unix::net::UnixDatagram::bind(&socket).expect("bound");
+        let mut output = Vec::new();
+        let mut errors = Vec::new();
+        let status = answered(&record(Verdict::Failed), &mut output, &socket, &mut errors);
+        assert_eq!(status, 1);
+        assert_eq!(
+            String::from_utf8_lossy(&output),
+            format!("{}\n", record(Verdict::Failed).line())
+        );
+        assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+        let mut received = vec![0; 4096];
+        assert!(journal.recv(&mut received).expect("said") > 0);
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_written_ends_with_seventy_four_and_says_why() {
+        let directory = atomos_testkit::shallow::directory("unwritten").expect("a directory");
+        let mut errors = Vec::new();
+        // A writer with no room left, as a closed pipe has none.
+        let mut full: &mut [u8] = &mut [];
+        let status = answered(
+            &record(Verdict::Held),
+            &mut full,
+            &directory.path().join("none"),
+            &mut errors,
+        );
+        assert_eq!(status, 74);
+        let said = String::from_utf8_lossy(&errors);
+        assert!(
+            said.starts_with("atomos-hardware-harness: the record was not said to the journal: "),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "atomos-hardware-harness: the record was not written: failed to write whole buffer"
+            ),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn the_list_is_every_claim_s_word_a_line() {
+        let mut output = Vec::new();
+        let mut errors = Vec::new();
+        assert_eq!(listed(&mut output, &mut errors), 0);
+        let expected: String = Claim::ALL
+            .iter()
+            .flat_map(|claim| [claim.word(), "\n"])
+            .collect();
+        assert_eq!(String::from_utf8_lossy(&output), expected);
+        assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_written_ends_with_seventy_four_and_says_why() {
+        let mut full: &mut [u8] = &mut [];
+        let mut errors = Vec::new();
+        assert_eq!(listed(&mut full, &mut errors), 74);
+        assert_eq!(
+            String::from_utf8_lossy(&errors),
+            "atomos-hardware-harness: the list was not written: failed to write whole buffer\n"
+        );
+    }
+
+    /// A word of a line: a claim's own as often as any other.
+    fn a_word() -> impl Strategy<Value = String> {
+        prop_oneof![
+            proptest::sample::select(Claim::ALL.map(|claim| claim.word().to_owned()).to_vec()),
+            "[a-z0-9-]{0,12}",
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn a_claim_read_from_any_words_is_one_of_them(
+            line in proptest::collection::vec(a_word(), 0..6)
+        ) {
+            if let Ok(Asked::Claim { claim, .. }) = read(&line) {
+                prop_assert!(line.iter().any(|word| word == claim.word()));
+            }
+        }
+    }
+}

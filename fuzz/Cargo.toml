@@ -30,8 +30,10 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # (`read_tool_list`), what Git answers when the index is read
 # (`list_git_index`), the command lines of `ci` and `setup`
 # (`read_ci_command`), the machine's files it reads before a run
-# (`read_ci_host`), and a fold's sides and its bless's list (decision 0252:
-# `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`).
+# (`read_ci_host`), a fold's sides and its bless's list (decision 0252:
+# `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`), and the
+# hardware task's command line, a claim's record and a machine's identity
+# (`read_hardware_record`, decision 0263).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -206,6 +208,11 @@ atomos-feeds = { path = "../crates/atomos-feeds" }
 # The kernel's trace of the display, and the compositor's frame records
 # (`read_frame_trace`, `read_frame_records`, decision 0225).
 atomos-frametrace = { path = "../crates/atomos-frametrace" }
+# What the hardware test harness reads of a machine under test (decision
+# 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
+# interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
+# (`read_sound_cards`).
+atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
 # (`judge_proxy_heads`), and a `Retry-After` (`reckon_retry_after`).
@@ -1343,3 +1350,19 @@ path = "targets/read_bless_list.rs"
 [[bin]]
 name = "merge_fold_sides"
 path = "targets/merge_fold_sides.rs"
+
+[[bin]]
+name = "read_hardware_record"
+path = "targets/read_hardware_record.rs"
+
+[[bin]]
+name = "read_drm_fdinfo"
+path = "targets/read_drm_fdinfo.rs"
+
+[[bin]]
+name = "read_hardware_interrupts"
+path = "targets/read_hardware_interrupts.rs"
+
+[[bin]]
+name = "read_sound_cards"
+path = "targets/read_sound_cards.rs"

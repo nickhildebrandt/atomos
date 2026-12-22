@@ -34,7 +34,10 @@
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
 //! the product either, and reads no repository, so that the same program
-//! copied into a test guest records a trace there.
+//! copied into a test guest records a trace there. And it drives the
+//! hardware test harness on a machine under test over SSH ([`hardware`],
+//! decision 0263): the harness's program links the product and is built by
+//! cargo, never linked here.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -43,6 +46,7 @@ pub mod bless;
 pub mod deadline;
 pub mod fold;
 pub mod frametrace;
+pub mod hardware;
 pub mod history;
 pub mod judge;
 pub mod ledger;

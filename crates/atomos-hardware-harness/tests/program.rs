@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos-hardware-harness` says to its command line, short of asking
+//! a claim -- which would ask the machine the test runs on: to `--version`
+//! the one line every atomos program says (decision 0068); to `list` its
+//! claims; to a command line that does not read, why, with exit code 2.
+//! And what it is linked against: the C library's own parts alone -- libc,
+//! its maths library and GCC's unwinder, which every Debian 13 machine has
+//! -- so that the one file runs on any of them it is copied to (decision
+//! 0263).
+
+use atomos_testkit::run::Run;
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-hardware-harness");
+
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = Run::new(PROGRAM)
+        .args(["--version"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!(
+            "{}\n",
+            atomos_version::Identity::of("atomos-hardware-harness")
+        )
+    );
+}
+
+#[test]
+fn the_program_lists_every_claim_a_line() {
+    let out = Run::new(PROGRAM)
+        .args(["list"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+#[test]
+fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
+    let out = Run::new(PROGRAM)
+        .args(["hibernate"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "atomos-hardware-harness: no claim is called \"hibernate\"\n"
+    );
+}
+
+#[test]
+fn the_program_links_the_c_library_s_own_parts_alone() {
+    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
+    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
+    assert_eq!(
+        linked.libraries,
+        ["libc.so.6", "libgcc_s.so.1", "libm.so.6"]
+    );
+}
+
+#[test]
+fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_was_not_there() {
+    // A machine with no camera at all: the claim fails, and says why.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let out = Run::new(PROGRAM)
+        .args(["camera", "--root"])
+        .args([directory.path()])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let record: serde_json::Value = serde_json::from_str(said.trim_end()).expect("one JSON line");
+    assert_eq!(record["claim"], "camera");
+    assert_eq!(record["verdict"], "failed");
+    assert!(said.ends_with("}\n") && said.lines().count() == 1, "{said}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .starts_with("atomos-hardware-harness: the record was not said to the journal: "),
+        "{out:?}"
+    );
+}

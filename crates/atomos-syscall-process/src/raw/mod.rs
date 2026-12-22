@@ -189,8 +189,17 @@ mod tests {
             // amendment of 2026-12-21);
             "eventfd",
             // the descriptor a compositor hands the settings daemon by its
-            // number, marked close-on-exec once taken (decision 0215).
+            // number, marked close-on-exec once taken (decision 0215);
             "fcntl_setfd",
+            // uinput's requests, the hardware harness's injector (decision
+            // 0263): a capability's bit, the device's identity, an
+            // absolute axis, its making and taking away, and its name in
+            // sysfs.
+            "UI_SET_*BIT",
+            "UI_DEV_SETUP",
+            "UI_ABS_SETUP",
+            "UI_DEV_CREATE and UI_DEV_DESTROY",
+            "UI_GET_SYSNAME",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }
