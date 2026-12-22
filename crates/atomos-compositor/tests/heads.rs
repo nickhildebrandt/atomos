@@ -12,8 +12,12 @@
 //! answered; a configuration the screen cannot show whole, a monitor given
 //! up and the rest laid out; the global of a monitor gone bound late and
 //! removed only in its time; a monitor plugged while the session was
-//! away found on its coming back; and a lock told `locked` only once every
-//! monitor shows it, each lock surface over its own monitor.
+//! away found on its coming back; a lock told `locked` only once every
+//! monitor shows it, each lock surface over its own monitor; and a kiosk's
+//! program full screen on the primary monitor wherever the monitors go,
+//! the others showing the background, every monitor turned off together
+//! for want of input, one plugged while they are off kept off, and input
+//! turning them all on again.
 
 mod common;
 
@@ -23,6 +27,7 @@ use atomos_compositor::capture::{self, Asked, FLASH_US, Picture};
 use atomos_compositor::desktop::{Desktop, Drawn, Mode, RETIRED_FOR, Side, Snap};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
@@ -34,12 +39,14 @@ use wayland_client::protocol::wl_output;
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, seat, seat_with};
-use common::world::{Told, Window, World, pixel};
+use common::world::{Told, Window, World, last_configure, pixel};
 
 /// The Super key, which a window is dragged by.
 const KEY_LEFTMETA: u32 = 125;
 /// The left button.
 const BTN_LEFT: u32 = 0x110;
+/// A key that wakes a kiosk's screen.
+const KEY_A: u32 = 30;
 
 /// Two headless monitors, `LEFT-1` the primary at 60 Hz and `RIGHT-1` at
 /// 75 Hz, both 320x240 -- the first as wide as `wiring` says --, drawn by
@@ -197,6 +204,18 @@ impl Screen for Pair {
         let changed = self.wiring != self.seen;
         self.seen = self.wiring;
         Ok(changed)
+    }
+
+    fn is_busy(&self, head: usize) -> bool {
+        self.inner.is_busy(head)
+    }
+
+    fn blank(&mut self) -> Result<(), Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
     }
 
     fn take_heads_changed(&mut self) -> bool {
@@ -1022,4 +1041,213 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
         })
         .collect();
     assert!(places.contains(&area), "{places:?}");
+}
+
+/// A kiosk's session on two monitors, blanked after `blank_after_us`
+/// without input, and its program's client.
+fn kiosk_pair(blank_after_us: Option<i64>) -> World<Pair> {
+    let session = Session::new(Pair::new(), us(), None).expect("a session");
+    World::kiosk(
+        session,
+        Kiosk {
+            administrator_key: None,
+            blank_after_us,
+        },
+    )
+}
+
+/// The monitors read again after `wiring` changed them, and the configure
+/// that follows answered, if one came, with a buffer of its size.
+fn replugged(world: &mut World<Pair>, window: &Window, wiring: impl FnOnce(&mut Wiring)) {
+    wiring(&mut world.session.screen().wiring);
+    let before = world.told.toplevel.len();
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.pump();
+    if world.told.toplevel.len() > before {
+        let serial = world.told.configure.take().expect("a configure to answer");
+        window.xdg_surface.ack_configure(serial);
+        let (width, height, _) = last_configure(world);
+        world.show(&window.surface, width, height, 0xff00_ff00);
+    }
+}
+
+#[test]
+fn a_kiosk_s_program_fills_the_primary_monitor_and_the_other_shows_the_background() {
+    let mut world = kiosk_pair(None);
+    world.until(|told| outputs(told) == 2, "both outputs");
+    // The pointer on the other monitor: the program opens on the primary
+    // all the same, as gnome-kiosk lays it out there.
+    world.point(480.0, 100.0);
+    let window = world.window();
+    assert_eq!(last_configure(&world), (320, 240, true));
+    world.show(&window.surface, 320, 240, 0xff00_ff00);
+    assert_eq!(
+        world.session.desktop().windows()[0].location,
+        Some(Point::new(0, 0))
+    );
+    let whole = world
+        .session
+        .capture(
+            Asked {
+                area: None,
+                cursor: false,
+            },
+            now_us().expect("the clock"),
+        )
+        .expect("a picture of the screen");
+    let green = |[red, green, blue, _]: [u8; 4]| red < 0x10 && green > 0xf0 && blue < 0x10;
+    assert!(
+        green(pixel_of(&whole, 160, 120)),
+        "{:?}",
+        pixel_of(&whole, 160, 120)
+    );
+    assert!(
+        green(pixel_of(&whole, 319, 239)),
+        "{:?}",
+        pixel_of(&whole, 319, 239)
+    );
+    // Nothing of it on the other monitor: the background there.
+    assert!(
+        !green(pixel_of(&whole, 320, 0)),
+        "{:?}",
+        pixel_of(&whole, 320, 0)
+    );
+    assert!(
+        !green(pixel_of(&whole, 480, 120)),
+        "{:?}",
+        pixel_of(&whole, 480, 120)
+    );
+}
+
+#[test]
+fn a_kiosk_s_program_stays_on_the_primary_as_monitors_are_plugged_unplugged_and_replaced() {
+    let mut world = kiosk_pair(None);
+    world.session.screen().wiring.plugged = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "one output");
+    let window = world.window();
+    assert_eq!(last_configure(&world), (320, 240, true));
+    world.show(&window.surface, 320, 240, 0xff00_ff00);
+    let place = |world: &World<Pair>| world.session.desktop().windows()[0].location;
+    // A second monitor plugged in later: laid out beside the primary, the
+    // program kept full screen on the primary at its size.
+    replugged(&mut world, &window, |wiring| wiring.plugged = true);
+    world.until(|told| outputs(told) == 2, "the second output");
+    assert_eq!(last_configure(&world), (320, 240, true));
+    assert_eq!(place(&world), Some(Point::new(0, 0)));
+    // Unplugged, and plugged again: the program stays where it is.
+    replugged(&mut world, &window, |wiring| wiring.plugged = false);
+    world.until(|told| outputs(told) == 1, "the second output gone");
+    assert_eq!(last_configure(&world), (320, 240, true));
+    assert_eq!(place(&world), Some(Point::new(0, 0)));
+    replugged(&mut world, &window, |wiring| wiring.plugged = true);
+    world.until(|told| outputs(told) == 2, "the second output back");
+    assert_eq!(last_configure(&world), (320, 240, true));
+    assert_eq!(place(&world), Some(Point::new(0, 0)));
+    // The primary replaced by a wider monitor: the program is configured
+    // anew to fill it, full screen still, and the other moves aside.
+    replugged(&mut world, &window, |wiring| {
+        wiring.serials[0] = 5;
+        wiring.left_width = 400;
+    });
+    assert_eq!(last_configure(&world), (400, 240, true));
+    assert_eq!(place(&world), Some(Point::new(0, 0)));
+    assert_eq!(
+        world.session.desktop().areas(),
+        [
+            Rectangle::new(Point::new(0, 0), Size::new(400, 240)),
+            Rectangle::new(Point::new(400, 0), Size::new(320, 240)),
+        ]
+    );
+}
+
+#[test]
+fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_input() {
+    let mut world = kiosk_pair(Some(1_000_000));
+    world.session.screen().wiring.plugged = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    // One output, whether the hot plug was read before the time without
+    // input ran out or after: no window is needed for either.
+    world.until(|told| outputs(told) == 1, "one output");
+    world.until_session(Session::is_blanked, "the screen off");
+    assert!(world.session.screen().inner.is_blanked());
+    // A monitor plugged while they are off: laid out, and kept off with
+    // the rest -- nothing is drawn on either.
+    world.session.screen().wiring.plugged = true;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 2, "the second output");
+    let drawn = world.session.screen().drawn;
+    for _ in 0..20 {
+        world.pump();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(world.session.is_blanked());
+    assert!(world.session.screen().is_busy(0) && world.session.screen().is_busy(1));
+    assert_eq!(
+        world.session.screen().drawn,
+        drawn,
+        "nothing drawn while off"
+    );
+    // Input turns every monitor on: each drawn whole, the new one too.
+    world.session.take_said();
+    world.tap(KEY_A);
+    assert!(!world.session.is_blanked());
+    assert!(world.session.take_said().contains(&(
+        Priority::Info,
+        "the screen is on again: input woke it".to_owned()
+    )));
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        world.pump();
+        let now = world.session.screen().drawn;
+        if now[0] > drawn[0] && now[1] > drawn[1] {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "{drawn:?} then {now:?}: both monitors never drawn"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_kiosk_s_program_configured_before_the_primary_changed_fills_it_as_it_shows() {
+    let mut world = kiosk_pair(None);
+    let window = world.window();
+    assert_eq!(last_configure(&world), (320, 240, true));
+    // The primary replaced by a wider monitor before the program's first
+    // buffer: no layout reaches a window not yet shown.
+    let screen = world.session.screen();
+    screen.wiring.serials[0] = 5;
+    screen.wiring.left_width = 400;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    let before = world.told.toplevel.len();
+    world.show(&window.surface, 320, 240, 0xff00_ff00);
+    // Shown at the size it was told: configured anew at once to fill the
+    // primary as it is now, and placed on it.
+    world.until(|told| told.toplevel.len() > before, "a configure");
+    assert_eq!(last_configure(&world), (400, 240, true));
+    let serial = world.told.configure.take().expect("a configure to answer");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, 400, 240, 0xff00_ff00);
+    assert_eq!(
+        world.session.desktop().windows()[0].location,
+        Some(Point::new(0, 0))
+    );
 }

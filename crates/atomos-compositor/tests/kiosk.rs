@@ -1,0 +1,731 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A kiosk's session, headless, with its program's client: one client
+//! served at a time, its window full screen from its first configure and
+//! kept so whatever it asks, a dialog over it, every key the desktop keeps
+//! reaching the program, the administrator's chord switching to the login
+//! prompt's console, the screen blanked for want of input and woken by
+//! input that reaches nobody, and the first frame of each connection
+//! said.
+
+mod common;
+
+use std::io::Read as _;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
+
+use atomos_compositor::desktop::Desktop;
+use atomos_compositor::headless::Headless;
+use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
+use atomos_compositor::time::now_us;
+use atomos_journal::Priority;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::socket::Accepted;
+use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
+use wayland_client::protocol::wl_compositor;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_server::Resource as _;
+
+use common::console::Recording;
+use common::keyboard::us;
+use common::logind::{Bus, FakeLogind, Keeping, seat};
+use common::world::{FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of};
+
+/// The kernel's key numbers the tests press.
+const KEY_ESC: u32 = 1;
+const KEY_TAB: u32 = 15;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_A: u32 = 30;
+const KEY_LEFTALT: u32 = 56;
+const KEY_F2: u32 = 60;
+const KEY_F4: u32 = 62;
+const KEY_F12: u32 = 88;
+const KEY_LEFTMETA: u32 = 125;
+/// The left button.
+const BTN_LEFT: u32 = 0x110;
+
+/// A pixel of the windows, ARGB.
+const GREY: u32 = 0xff80_8080;
+
+/// A headless screen of the tests' size.
+fn screen_of_the_tests_size() -> Headless {
+    Headless::new(
+        atomos_graphics::Size {
+            width: WIDTH,
+            height: HEIGHT,
+        },
+        60_000,
+        now_us().expect("the clock"),
+    )
+    .expect("a headless screen")
+}
+
+/// A kiosk's session of `kiosk` with no seat, and its program's client.
+fn kiosk(kiosk: Kiosk) -> World {
+    let session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
+    World::kiosk(session, kiosk)
+}
+
+/// The window of `window` as the session holds it: its place, and whether
+/// it is minimised.
+fn held<S: Screen>(world: &World<S>, window: &Window) -> (Option<(i32, i32)>, bool) {
+    let found = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|held| held.toplevel.wl_surface().id().protocol_id() == id(&window.surface))
+        .expect("the window held");
+    (found.location.map(|at| (at.x, at.y)), found.minimised)
+}
+
+/// A request of a window's client, asked of its toplevel on a seat.
+type Ask = dyn Fn(&xdg_toplevel::XdgToplevel, &WlSeat);
+
+/// Every configure since `before` answered and its new size drawn.
+fn acknowledged_and_shown(world: &mut World, window: &Window, before: usize) {
+    world.until(|told| told.toplevel.len() > before, "the configure");
+    let serial = world.told.configure.take().expect("a serial");
+    window.xdg_surface.ack_configure(serial);
+    let (width, height, _) = last_configure(world);
+    world.show(&window.surface, width, height, GREY);
+}
+
+#[test]
+fn a_kiosk_s_window_fills_the_screen_from_its_first_configure_and_stays_so() {
+    let mut world = kiosk(Kiosk::default());
+    let (seat, _keyboard, _pointer) = world.seat();
+    let window = world.window();
+    let first = world.told.toplevel.first().expect("the first configure");
+    assert_eq!(
+        (first.0, first.1),
+        (
+            i32::try_from(WIDTH).expect("a width"),
+            i32::try_from(HEIGHT).expect("a height")
+        )
+    );
+    assert!(states_of(&first.2).contains(&FULLSCREEN), "{first:?}");
+    // Told it may ask for nothing: whatever it asks, it stays as it is.
+    assert!(
+        world.told.capabilities.is_empty(),
+        "{:?}",
+        world.told.capabilities
+    );
+    let full = (
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+        true,
+    );
+    world.show(&window.surface, full.0, full.1, GREY);
+    assert_eq!(held(&world, &window), (Some((0, 0)), false));
+    // A press, so that a move or a resize has a serial to be asked with.
+    world.point(10.0, 10.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("a press told");
+    let asks: [(&str, &Ask); 8] = [
+        ("unset full screen", &|toplevel, _| {
+            toplevel.unset_fullscreen();
+        }),
+        ("maximise", &|toplevel, _| toplevel.set_maximized()),
+        ("unmaximise", &|toplevel, _| toplevel.unset_maximized()),
+        ("full screen", &|toplevel, _| toplevel.set_fullscreen(None)),
+        ("minimise", &|toplevel, _| toplevel.set_minimized()),
+        ("move", &move |toplevel, seat| toplevel.move_(seat, serial)),
+        ("resize", &move |toplevel, seat| {
+            toplevel.resize(seat, serial, xdg_toplevel::ResizeEdge::BottomRight);
+        }),
+        ("window menu", &move |toplevel, seat| {
+            toplevel.show_window_menu(seat, serial, 5, 5);
+        }),
+    ];
+    for (what, ask) in asks {
+        let before = world.told.toplevel.len();
+        ask(&window.toplevel, &seat);
+        world.pump();
+        if world.told.toplevel.len() > before {
+            // Answered with the window as it is.
+            assert_eq!(last_configure(&world), full, "{what}");
+            acknowledged_and_shown(&mut world, &window, before);
+        }
+        // Dragged after a move or a resize: nothing follows the pointer.
+        world.point(200.0, 150.0);
+        assert_eq!(held(&world, &window), (Some((0, 0)), false), "{what}");
+        assert_eq!(last_configure(&world), full, "{what}");
+    }
+    assert!(!world.told.ended);
+}
+
+/// A toplevel whose parent is `parent`, shown at `width` x `height`.
+fn dialog(world: &mut World, parent: &Window, width: i32, height: i32) -> Window {
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", 6);
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let toplevel = xdg_surface.get_toplevel(&handle, ());
+    toplevel.set_parent(Some(&parent.toplevel));
+    let before = world.told.toplevel.len();
+    surface.commit();
+    world.until(
+        |told| told.toplevel.len() > before,
+        "the dialog's configure",
+    );
+    let serial = world.told.configure.take().expect("a serial");
+    xdg_surface.ack_configure(serial);
+    let window = Window {
+        surface,
+        xdg_surface,
+        toplevel,
+    };
+    world.show(&window.surface, width, height, GREY);
+    window
+}
+
+#[test]
+fn a_dialog_shows_over_its_parent_at_its_own_size_and_stays_there() {
+    let mut world = kiosk(Kiosk::default());
+    let parent = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&parent.surface, width, height, GREY);
+    let configures = world.told.toplevel.len();
+    let asked = dialog(&mut world, &parent, 100, 80);
+    // Its first configure leaves its size to it, and is no full screen.
+    let (_, _, said) = &world.told.toplevel[configures];
+    assert!(!states_of(said).contains(&FULLSCREEN), "{said:?}");
+    // Centred across its parent, a third of the way down, as Mutter
+    // places a dialog.
+    let placed = (Some(((320 - 100) / 2, (240 - 80) / 3)), false);
+    assert_eq!(held(&world, &asked), placed);
+    asked.toplevel.set_minimized();
+    asked.toplevel.set_maximized();
+    world.pump();
+    assert_eq!(held(&world, &asked), placed);
+}
+
+/// The keyboard's lines heard since the last call: the keys alone.
+fn keys<S: Screen>(world: &mut World<S>) -> Vec<String> {
+    world.pump();
+    world
+        .told
+        .take_heard()
+        .into_iter()
+        .filter(|line| line.starts_with("key "))
+        .collect()
+}
+
+/// `codes` pressed in order and let go in the other.
+fn pressed_together(world: &mut World, codes: &[u32]) {
+    for code in codes {
+        world.key(*code, true);
+    }
+    for code in codes.iter().rev() {
+        world.key(*code, false);
+    }
+}
+
+/// Each of `codes` pressed and let go, as the client hears them.
+fn heard(codes: &[u32]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|code| format!("key {code} pressed"))
+        .chain(
+            codes
+                .iter()
+                .rev()
+                .map(|code| format!("key {code} released")),
+        )
+        .collect()
+}
+
+#[test]
+fn every_key_the_desktop_keeps_reaches_the_kiosk_s_program() {
+    let mut world = kiosk(Kiosk::default());
+    let _seat = world.seat();
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&window.surface, width, height, GREY);
+    world.point(10.0, 10.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    keys(&mut world);
+    for codes in [
+        &[KEY_LEFTALT, KEY_TAB][..],
+        &[KEY_LEFTALT, KEY_F4],
+        &[KEY_LEFTALT, KEY_ESC],
+        &[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2],
+        &[KEY_LEFTMETA],
+        &[KEY_LEFTMETA, KEY_A],
+    ] {
+        pressed_together(&mut world, codes);
+        assert_eq!(keys(&mut world), heard(codes), "{codes:?}");
+        assert!(!world.session.input_state().is_switching(), "{codes:?}");
+        assert!(!world.session.desktop().is_overview_shown(), "{codes:?}");
+    }
+    // Alt+F4 closed nothing.
+    assert_eq!(world.told.closed, 0);
+    // Super held while the pointer drags moves no window: the client hears
+    // the button.
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(100.0, 100.0);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    let pointer: Vec<String> = world
+        .told
+        .take_heard()
+        .into_iter()
+        .filter(|line| line.starts_with("button "))
+        .collect();
+    assert_eq!(
+        pointer,
+        [
+            format!("button {BTN_LEFT} pressed"),
+            format!("button {BTN_LEFT} released")
+        ]
+    );
+    assert_eq!(held(&world, &window), (Some((0, 0)), false));
+}
+
+#[test]
+fn the_administrator_s_chord_switches_to_the_login_prompt_s_console_and_reaches_no_client() {
+    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
+    let console = Recording::switching_to(2);
+    session.set_console(Some(console.clone()));
+    let mut world = World::kiosk(
+        session,
+        Kiosk {
+            administrator_key: atomos_kiosk_options::Chord::read("Ctrl+Alt+F12").ok(),
+            blank_after_us: None,
+        },
+    );
+    let _seat = world.seat();
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&window.surface, width, height, GREY);
+    world.point(10.0, 10.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    keys(&mut world);
+    // The desktop's switch to a terminal is the client's key.
+    pressed_together(&mut world, &[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2]);
+    assert_eq!(
+        keys(&mut world),
+        heard(&[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2])
+    );
+    assert_eq!(console.asked(), Vec::<u32>::new());
+    // The chord is the compositor's: the client hears its modifiers, never
+    // its key, and the session's console is switched to the second
+    // terminal.
+    pressed_together(&mut world, &[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F12]);
+    assert_eq!(
+        keys(&mut world),
+        [
+            format!("key {KEY_LEFTCTRL} pressed"),
+            format!("key {KEY_LEFTALT} pressed"),
+            format!("key {KEY_LEFTALT} released"),
+            format!("key {KEY_LEFTCTRL} released"),
+        ]
+    );
+    assert_eq!(console.asked(), [2]);
+    // Shift held as well is another chord: the client's.
+    let shifted = [KEY_LEFTCTRL, KEY_LEFTALT, 42, KEY_F12];
+    pressed_together(&mut world, &shifted);
+    assert_eq!(keys(&mut world), heard(&shifted));
+}
+
+/// A headless screen whose turning off is refused while `refusing`.
+#[derive(Debug)]
+struct Stubborn {
+    inner: Headless,
+    refusing: bool,
+}
+
+impl Screen for Stubborn {
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
+    }
+
+    fn blank(&mut self) -> Result<(), Error> {
+        if self.refusing {
+            return Err(Error::Io(std::io::Error::other("the monitor refused")));
+        }
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+
+    fn is_busy(&self, head: usize) -> bool {
+        self.inner.is_busy(head)
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
+        self.inner.render(head, desktop, area, interval_us)
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+}
+
+/// The lines the session said, with `wanted` among them, waited for.
+fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, String)> {
+    let mut said = Vec::new();
+    let started = Instant::now();
+    while !said
+        .iter()
+        .any(|(_, line): &(Priority, String)| line == wanted)
+    {
+        world.pump();
+        said.extend(world.session.take_said());
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never said {wanted:?}: {said:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    said
+}
+
+#[test]
+fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_reaches_nobody() {
+    let screen = Stubborn {
+        inner: screen_of_the_tests_size(),
+        refusing: true,
+    };
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::kiosk(
+        session,
+        Kiosk {
+            administrator_key: None,
+            blank_after_us: Some(1_000_000),
+        },
+    );
+    let _seat = world.seat();
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&window.surface, width, height, GREY);
+    world.point(10.0, 10.0);
+    world.told.take_heard();
+    world.session.take_said();
+    // Refused, it is tried again after another such time.
+    let said = said_until(
+        &mut world,
+        "the screen could not be turned off: the display's file descriptor failed: the monitor \
+         refused",
+    );
+    assert!(!world.session.is_blanked(), "{said:?}");
+    world.session.screen().refusing = false;
+    let said = said_until(&mut world, "the screen is off: 1 s without input");
+    assert_eq!(
+        said.last(),
+        Some(&(
+            Priority::Info,
+            "the screen is off: 1 s without input".to_owned()
+        ))
+    );
+    assert!(world.session.is_blanked() && world.session.screen().inner.is_blanked());
+    // Nothing is drawn while it is off: a frame asked for waits.
+    let frames = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    // Six refreshes' time and more, pumped.
+    for _ in 0..20 {
+        world.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(world.told.done.len(), frames, "no frame while off");
+    assert_eq!(world.session.deadline(), None);
+    // The key that wakes it reaches nobody, its release neither.
+    world.tap(KEY_A);
+    assert_eq!(keys(&mut world), Vec::<String>::new());
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Info,
+            "the screen is on again: input woke it".to_owned()
+        )]
+    );
+    assert!(!world.session.is_blanked());
+    world.until(|told| told.done.len() > frames, "the frame once on again");
+    // The next key is the client's.
+    world.tap(KEY_A);
+    assert_eq!(keys(&mut world), heard(&[KEY_A]));
+    // A button that wakes it presses nothing.
+    said_until(&mut world, "the screen is off: 1 s without input");
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert!(!world.session.is_blanked());
+    let buttons: Vec<String> = world
+        .told
+        .take_heard()
+        .into_iter()
+        .filter(|line| line.starts_with("button "))
+        .collect();
+    assert_eq!(buttons, Vec::<String>::new());
+    // A key held while the screen goes dark: its release wakes the screen
+    // and reaches the client, which would hear it held for ever otherwise.
+    world.key(KEY_A, true);
+    assert_eq!(keys(&mut world), [format!("key {KEY_A} pressed")]);
+    said_until(&mut world, "the screen is off: 1 s without input");
+    world.key(KEY_A, false);
+    assert_eq!(keys(&mut world), [format!("key {KEY_A} released")]);
+    assert!(!world.session.is_blanked());
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Info,
+            "the screen is on again: input woke it".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_session_back_in_front_turns_its_blank_screen_on() {
+    let bus = Bus::start("compositor-logind");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let session =
+        Session::new(screen_of_the_tests_size(), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::kiosk(
+        session,
+        Kiosk {
+            administrator_key: None,
+            blank_after_us: Some(1_000_000),
+        },
+    );
+    said_until(&mut world, "the screen is off: 1 s without input");
+    // Away, it does not blank; back, it is on again at once.
+    fake.say(common::logind::Say::Active(false, true));
+    let said = common::logind::said_by_logind(&mut world.session);
+    assert_eq!(
+        said,
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    assert_eq!(world.session.deadline(), None);
+    fake.say(common::logind::Say::Active(true, false));
+    let said = common::logind::said_by_logind(&mut world.session);
+    assert_eq!(
+        said,
+        [
+            (
+                Priority::Info,
+                "the screen is on again: the session is in front".to_owned()
+            ),
+            (Priority::Notice, "the session is in front again".to_owned()),
+        ]
+    );
+    assert!(!world.session.is_blanked());
+    assert!(!world.session.screen().is_blanked());
+}
+
+#[test]
+fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_since() {
+    let mut world = kiosk(Kiosk::default());
+    first_frame_said(&mut world);
+    // Drawn again: said no more.
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&window.surface, width, height, GREY);
+    world.pump();
+    assert!(
+        !world
+            .session
+            .take_said()
+            .iter()
+            .any(|(_, line)| line.contains("first frame")),
+    );
+    // The program leaves and connects again: its first frame since is
+    // said again.
+    let World {
+        mut session,
+        connection,
+        queue,
+        ..
+    } = world;
+    drop((window, queue, connection));
+    let started = Instant::now();
+    while !session
+        .take_said()
+        .iter()
+        .any(|(_, line)| line.starts_with("the kiosk's program left"))
+    {
+        session
+            .dispatch_clients(now_us().expect("the clock"))
+            .expect("the clients read");
+        assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
+    }
+    let mut world = World::kiosk(session, Kiosk::default());
+    first_frame_said(&mut world);
+}
+
+/// The kiosk's program shows a window, and its first frame is said, with
+/// a time from its connecting within the tests' patience.
+fn first_frame_said(world: &mut World) {
+    world.session.take_said();
+    let window = world.window();
+    let (width, height, _) = last_configure(world);
+    world.show(&window.surface, width, height, GREY);
+    let mut said = said_until_prefix(world, "the kiosk's program showed its first frame, ");
+    let line = said.pop().expect("the line").1;
+    let milliseconds: i64 = line
+        .strip_prefix("the kiosk's program showed its first frame, ")
+        .and_then(|rest| rest.strip_suffix(" ms after it connected"))
+        .and_then(|number| number.parse().ok())
+        .unwrap_or_else(|| panic!("{line}"));
+    let patience: i64 = Timeout::Answer
+        .duration()
+        .as_millis()
+        .try_into()
+        .expect("ms");
+    assert!((0..patience).contains(&milliseconds), "{line}");
+}
+
+/// The lines the session said up to the first that starts with `prefix`.
+fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)> {
+    let mut said = Vec::new();
+    let started = Instant::now();
+    while !said
+        .iter()
+        .any(|(_, line): &(Priority, String)| line.starts_with(prefix))
+    {
+        world.pump();
+        said.extend(world.session.take_said());
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never said {prefix:?}: {said:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    said
+}
+
+#[test]
+fn a_kiosk_client_that_cannot_be_served_is_said() {
+    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    // A stream the display cannot watch: a regular file, which epoll
+    // refuses.
+    let file = OwnedFd::from(std::fs::File::open("/proc/self/stat").expect("a file"));
+    session.accept(Accepted::Client(UnixStream::from(file)));
+    let said = session.take_said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with("a client could not be served: "),
+        "{said:?}"
+    );
+}
+
+/// What `stream`'s far end did: closed it (`true`), or kept it open and
+/// silent.
+fn closed(stream: &UnixStream) -> bool {
+    stream.set_nonblocking(true).expect("not waiting");
+    let mut byte = [0_u8; 1];
+    match (&*stream).read(&mut byte) {
+        Ok(read) => read == 0,
+        Err(error) => {
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock,
+                "{}",
+                atomos_error::said(&error)
+            );
+            false
+        }
+    }
+}
+
+/// A client connected through the kiosk's listening socket, as the session
+/// takes it: the client's end.
+fn connected<S: Screen>(session: &mut Session<S>) -> UnixStream {
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    session.accept(Accepted::Client(server));
+    client
+}
+
+#[test]
+fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
+    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    let first = connected(&mut session);
+    assert_eq!(
+        session.take_said(),
+        [(Priority::Info, "the kiosk's program connected".to_owned())]
+    );
+    // A second while the first is connected: closed at once, and said.
+    let second = connected(&mut session);
+    assert_eq!(
+        session.take_said(),
+        [(
+            Priority::Warning,
+            "refused a second client of the kiosk, while one is connected".to_owned()
+        )]
+    );
+    assert!(closed(&second));
+    assert!(!closed(&first));
+    // The first leaves: said once its end is read.
+    drop(first);
+    let started = Instant::now();
+    let mut said = Vec::new();
+    while said.is_empty() {
+        session
+            .dispatch_clients(now_us().expect("the clock"))
+            .expect("the clients read");
+        said = session.take_said();
+        assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
+    }
+    assert_eq!(
+        said,
+        [(
+            Priority::Info,
+            "the kiosk's program left; waiting for it to connect again".to_owned()
+        )]
+    );
+    // The next is served, and held open.
+    let third = connected(&mut session);
+    assert_eq!(
+        session.take_said(),
+        [(Priority::Info, "the kiosk's program connected".to_owned())]
+    );
+    session
+        .dispatch_clients(now_us().expect("the clock"))
+        .expect("the clients read");
+    assert!(!closed(&third));
+}
+
+#[test]
+fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
+    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
+    session.set_kiosk(Kiosk::default(), now_us().expect("the clock"));
+    let first = connected(&mut session);
+    drop(first);
+    // Its end read with the clients', before the next connects.
+    session
+        .dispatch_clients(now_us().expect("the clock"))
+        .expect("the clients read");
+    let _second = connected(&mut session);
+    let said: Vec<String> = session
+        .take_said()
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "the kiosk's program connected",
+            "the kiosk's program left; waiting for it to connect again",
+            "the kiosk's program connected",
+        ]
+    );
+}

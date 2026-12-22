@@ -872,6 +872,7 @@ can test.
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
+| `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
@@ -1304,6 +1305,12 @@ inherited from the workspace, each by the crate it is:
   updater's units record the hardware, which the writer holds a version to,
   and the updater carries none of the configuration's
   dependencies for it (§5d rule 28).
+- `atomos-kiosk-options` depends on nothing of this project. A kiosk's
+  administrator's chord and the time its screen stays lit are written in
+  the configuration and read again by the compositor they are handed to:
+  one grammar and one bound in a leaf both reach, or two readers drift
+  apart and what the configuration accepted is what the kiosk's compositor
+  refuses at its start.
 - `atomos-removal` depends on nothing of this project. The command line
   takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
@@ -6198,9 +6205,9 @@ for.
 
 **And none of atomos's own things bring one.** Our modules, the packages they
 install and the configurations they write never ship an X server: where atomos
-itself puts something on a screen — the kiosk — it does it on Wayland, with
-Weston. Nothing forbids an operator to install X; atomos simply never does it on
-their behalf.
+itself puts something on a screen — the desktop and the kiosk — it does it on
+Wayland, with the atomos Desktop's own compositor. Nothing forbids an
+operator to install X; atomos simply never does it on their behalf.
 
 **Enforcement:** the `mechanism` stage fails when the sources file a build
 writes does not carry all four components, and the package module is the only place a package is

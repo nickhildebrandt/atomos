@@ -508,6 +508,11 @@ impl Units for Machine {
     }
 
     fn processes(&mut self) -> Result<Vec<Process>, String> {
+        // The machine's user namespace: a right held in one of a process's
+        // own is no right over the machine's, and the `bpf` call asks for
+        // it in the machine's -- a browser's sandbox holds CAP_SYS_ADMIN in
+        // the namespaces it makes for each page.
+        let machine_s = std::fs::read_link("/proc/1/ns/user").ok();
         Ok(pids()?
             .into_iter()
             .filter_map(|pid| {
@@ -535,10 +540,12 @@ impl Units for Machine {
                         .and_then(|bits| u64::from_str_radix(bits.trim(), 16).ok())
                         .is_some_and(|bits| BPF_RIGHTS.iter().any(|right| bits & (1 << right) != 0))
                 };
+                let in_machine_s =
+                    std::fs::read_link(format!("/proc/{pid}/ns/user")).ok() == machine_s;
                 Some(Process {
                     unit,
                     pid: number,
-                    bpf: holds("CapPrm:") || holds("CapEff:"),
+                    bpf: in_machine_s && (holds("CapPrm:") || holds("CapEff:")),
                 })
             })
             .collect())

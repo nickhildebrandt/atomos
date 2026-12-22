@@ -2,7 +2,8 @@
 
 //! The headless screen: the desktop drawn on the GPU into a framebuffer
 //! nobody scans out, presented at the vertical blanks a display of the
-//! chosen refresh rate would have -- what tests, measurements and a nested
+//! chosen refresh rate would have, and turned off -- nothing drawn -- for
+//! want of input as a kiosk's monitor is -- what tests, measurements and a nested
 //! session draw on. Mutter's `MetaBackendNative` in headless mode and its
 //! virtual monitors play this part.
 //!
@@ -38,6 +39,8 @@ pub struct Headless {
     refresh_millihertz: u32,
     epoch_us: i64,
     last_shown_us: i64,
+    /// Whether it was turned off for want of input.
+    blanked: bool,
 }
 
 impl Headless {
@@ -63,6 +66,7 @@ impl Headless {
             refresh_millihertz,
             epoch_us,
             last_shown_us: 0,
+            blanked: false,
         })
     }
 
@@ -70,6 +74,12 @@ impl Headless {
     #[must_use]
     pub fn renderer_name(&self) -> &str {
         self.renderer.name()
+    }
+
+    /// Whether it is turned off for want of input ([`Screen::blank`]).
+    #[must_use]
+    pub const fn is_blanked(&self) -> bool {
+        self.blanked
     }
 
     /// The pixels last drawn, as RGBA rows from the top.
@@ -98,6 +108,21 @@ impl Screen for Headless {
             scale: Scale::ONE,
             serial: 1,
         }]
+    }
+
+    /// Busy while it is off: nothing is drawn.
+    fn is_busy(&self, _head: usize) -> bool {
+        self.blanked
+    }
+
+    /// Off: nothing scans it out, so this is all it does.
+    fn blank(&mut self) -> Result<(), session::Error> {
+        self.blanked = true;
+        Ok(())
+    }
+
+    fn unblank(&mut self) {
+        self.blanked = false;
     }
 
     fn renderer(&mut self) -> &mut Renderer {

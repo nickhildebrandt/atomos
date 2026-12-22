@@ -1406,8 +1406,10 @@ check_dependency_direction() {
         # And the velocity brake's catalogue and limits, which the project's
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
-        # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        # atomos's own reader (decision 0126): a leaf. And a kiosk's
+        # administrator's chord, read by the grammar its compositor reads it
+        # by: a leaf.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1490,6 +1492,9 @@ check_dependency_direction() {
         # the policy's SHA-256, an error said whole; nothing from the build
         # side.
         "atomos-brake: atomos-vault atomos-cryptography atomos-error"
+        # A key chord's one grammar, the configuration's and the kiosk's
+        # compositor's: a leaf.
+        "atomos-kiosk-options:"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -1934,11 +1939,12 @@ check_dependency_direction() {
         # does, and draws its activation tokens from the one place atomos
         # draws randomness (Q-204); and the program on them, GPL as it ports Mutter, which
         # nothing else depends on, speaking to logind over the system bus
-        # through atomos-dbus (decision 0150).
+        # through atomos-dbus (decision 0150); a kiosk's administrator's chord
+        # read by the grammar its configuration reads it by, a leaf.
         "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;

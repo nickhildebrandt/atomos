@@ -28,16 +28,23 @@
 //! symbol at its first level, and `Above_Tab` by the key above Tab, whatever
 //! its symbol in the layout, as Mutter resolves it.
 //!
+//! A kiosk keeps none of these ([`Keys::Kiosk`]): every key reaches the
+//! program it shows, but the administrator's chord where it has one
+//! ([`atomos_kiosk_options::Chord`]), which switches to the console of the
+//! machine's login prompt.
+//!
 //! Ctrl+Alt+Delete is no binding: GNOME's `logout` asks first, with a
 //! countdown, and ending the session at once loses every unsaved document
 //! to a habitual chord. It stays unbound until the session has a dialog that
 //! asks (`docs/desktop/ports/compositor.md`); until then it reaches the
 //! client with the focus, as any other key.
 
+use atomos_kiosk_options::Chord;
 use xkbcommon::xkb::{self, Keysym};
 
 use super::keyboard::Held;
 use crate::desktop::Side;
+use crate::kiosk::{ADMINISTRATOR_CONSOLE, pressed};
 
 /// The kernel's number of the key above Tab (`KEY_GRAVE`): GNOME's
 /// `Above_Tab`.
@@ -105,6 +112,28 @@ pub enum WorkspaceTarget {
     Last,
 }
 
+/// Which keys the compositor keeps for itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Keys {
+    /// GNOME's ([`binding`]), and the Super key alone for the overview:
+    /// the desktop's.
+    #[default]
+    Desktop,
+    /// None but the administrator's chord, where there is one: a kiosk's
+    /// ([`kiosk_binding`]).
+    Kiosk(Option<Chord>),
+}
+
+/// The binding a kiosk makes of the key whose symbol at its first level is
+/// `symbol`, with the modifiers `held`: the switch to the administrator's
+/// console for its `administrator` chord, and nothing else.
+#[must_use]
+pub fn kiosk_binding(administrator: Option<Chord>, symbol: Keysym, held: Held) -> Option<Action> {
+    administrator
+        .filter(|chord| pressed(*chord, symbol, held))
+        .map(|_| Action::SwitchToTerminal(ADMINISTRATOR_CONSOLE))
+}
+
 /// The binding the key `code`, whose symbol at its first level is
 /// `symbol`, makes with the modifiers `held`, where it makes one.
 #[must_use]
@@ -169,9 +198,10 @@ fn workspace_binding(raw: u32, held: Held) -> Option<Action> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_kiosk_options::Chord;
     use xkbcommon::xkb::{self, Keysym};
 
-    use super::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding};
+    use super::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding, kiosk_binding};
     use crate::desktop::Side;
     use crate::input::keyboard::Held;
 
@@ -364,5 +394,37 @@ mod tests {
             workspace(WorkspaceTarget::Left, true)
         );
         assert_eq!(binding(0, symbol(xkb::keysyms::KEY_Page_Up), ALT), None);
+    }
+
+    #[test]
+    fn a_kiosk_binds_its_administrator_s_chord_and_nothing_else() {
+        let control_alt = Held {
+            control: true,
+            ..ALT
+        };
+        let chord = Chord::read("Ctrl+Alt+F12").ok();
+        assert_eq!(
+            kiosk_binding(chord, symbol(xkb::keysyms::KEY_F12), control_alt),
+            Some(Action::SwitchToTerminal(2))
+        );
+        // GNOME's own keys are none of a kiosk's: each would leave it.
+        for (raw, held) in [
+            (xkb::keysyms::KEY_F2, control_alt),
+            (xkb::keysyms::KEY_F10, ALT),
+            (xkb::keysyms::KEY_Tab, ALT),
+            (xkb::keysyms::KEY_F4, ALT),
+            (xkb::keysyms::KEY_Escape, ALT),
+        ] {
+            assert!(
+                binding(0, symbol(raw), held).is_some(),
+                "{raw:#x} binds on a desktop"
+            );
+            assert_eq!(kiosk_binding(chord, symbol(raw), held), None, "{raw:#x}");
+        }
+        // Without a chord, not even that one.
+        assert_eq!(
+            kiosk_binding(None, symbol(xkb::keysyms::KEY_F12), control_alt),
+            None
+        );
     }
 }

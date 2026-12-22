@@ -88,14 +88,13 @@ fn manual_tree(
         .transpose()
 }
 
-/// The atomos Desktop, for a machine with a desktop session (M12.1):
-/// nothing for one without.
+/// The atomos Desktop, for a machine whose screen shows it -- a desktop
+/// session (M12.1), or a kiosk in its compositor: nothing for one without.
 fn desktop_tree(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
 ) -> Result<Option<atomos_engine::desktop::Desktop>> {
-    config
-        .desktop
+    atomos_config::schema::desktop::carried(config)
         .is_some()
         .then(|| crate::shipped_desktop(named))
         .transpose()

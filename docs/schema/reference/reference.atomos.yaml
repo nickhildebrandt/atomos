@@ -332,6 +332,14 @@ kiosk:
   # A page is shown by a browser on a display server, which follows from
   # `url`: `display` is written beside `command` alone, `graphical` or
   # `text` (branch.atomos.yaml).
+  # The one chord that leads out of a graphical kiosk, to the second
+  # console: two or more of Ctrl, Alt, Shift and Super, in that order, and a
+  # function key. Default: none, and no key leads out.
+  administrator_key: Ctrl+Alt+Shift+F12
+  # How long the screen of a graphical kiosk stays lit without input before
+  # it blanks, a second to a day; any key or touch lights it again and is
+  # not passed on. Default: never blank.
+  blank_after: 30min
 
 # The operator's own tests, each a claim the image carries: a name and one
 # kind. Default: none.
