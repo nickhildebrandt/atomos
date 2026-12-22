@@ -83,6 +83,7 @@ impl Desktop {
                 at: surface.output().state().location,
                 clip: None,
                 into: None,
+                opacity: 1.0,
             })
             .collect()
     }
@@ -106,7 +107,7 @@ impl Desktop {
 
     /// The session locks: every grab ends -- a popup's, the pointer's
     /// implicit one, a move, a resize and a snap -- the last press grants
-    /// nothing any more, the switcher's preview and the overview go, and
+    /// nothing any more, the switcher's popup and the overview go, and
     /// only the lock screen shows and takes input from the next frame on.
     fn engage(&mut self) {
         self.show_overview(false);
@@ -114,7 +115,7 @@ impl Desktop {
         self.dismiss_popups();
         self.end_pointer_grabs();
         self.pressed = None;
-        self.preview = None;
+        self.management.switcher = None;
         self.damaged = true;
         self.focus_keyboard();
     }

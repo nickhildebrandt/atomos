@@ -16,11 +16,29 @@
 //! back, as the desktop moves a thing to another place: over its one
 //! duration, 200 ms, on its move's curve, ease-out cubic (`atomos_motion`,
 //! decision 0257) -- where gnome-shell's own takes 250 ms and its
-//! `EASE_OUT_QUAD`. The motion is a function of the frame's predicted
-//! presentation time alone. While the
-//! overview shows, no application's window takes input: a click on a
-//! window's slot activates it and leaves the overview, a click on a
-//! workspace in the strip shows it, and a click anywhere else leaves.
+//! `EASE_OUT_QUAD`. The passage is a [`Transition`], so that it turns where
+//! it is when Super is pressed again mid-way. Each of a window's edges
+//! moves on its own and is rounded to its pixel, so that no edge steps
+//! back while the window grows or shrinks. While the overview shows, no
+//! application's window takes input: a click on a window's slot activates
+//! it and leaves the overview, a click on a workspace in the strip shows
+//! it, and a click anywhere else leaves.
+//!
+//! The window the pointer enters -- or, while no component of the shell's
+//! has the keyboard, the one the arrow keys and Tab went to -- is
+//! highlighted as `windowPreview.js` highlights it: lifted by 5 pixels each
+//! side (`WINDOW_ACTIVE_SIZE_INC`) as the desktop moves a thing, raised
+//! above its neighbours, with its close button on its corner and an
+//! outline fading in alongside as the desktop fades a thing in
+//! ([`super::chrome`]) -- both over the one duration, where gnome-shell's
+//! `WINDOW_SCALE_TIME` and `WINDOW_OVERLAY_FADE_TIME` are 200 ms on
+//! `EASE_OUT_QUAD`. The pointer leaving every window takes its highlight
+//! along; the keyboard's stays, as a preview with the key focus keeps its
+//! overlay. A click on the button asks the window's client to close it;
+//! Return chooses the window highlighted. A window is highlighted only once
+//! the overview is wholly open, as gnome-shell holds back a preview's
+//! overlay while its workspace moves; leaving, the one highlighted settles
+//! as the windows go back.
 
 use atomos_graphics::Colour;
 use atomos_motion::Curve;
@@ -30,8 +48,10 @@ use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
 use super::Desktop;
+use super::chrome::CLOSE_DIAMETER;
 use super::expose;
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
+use super::transition::Transition;
 
 /// How long the overview takes to open or leave, in microseconds: the
 /// desktop's one duration.
@@ -62,25 +82,246 @@ pub(super) const INDICATOR_WIDTH: i32 = 3;
 /// The space between two workspaces in the strip.
 pub(super) const THUMBNAIL_SPACING: i32 = 6;
 
+/// How far a highlighted window is lifted on each side, in pixels at the
+/// longer of its sides (`WINDOW_ACTIVE_SIZE_INC`).
+pub(super) const LIFT: i32 = 5;
+
+/// How long a window takes to lift or settle, its close button and outline
+/// fading with it, in microseconds: the desktop's one duration.
+pub(super) const LIFT_US: i64 = atomos_motion::MICROSECONDS;
+
+/// The width of a highlighted window's outline.
+pub(super) const OUTLINE_WIDTH: i32 = INDICATOR_WIDTH;
+
+/// A way the keyboard moves the highlight among the overview's windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    /// To the nearest window to the left.
+    Left,
+    /// To the right.
+    Right,
+    /// Above.
+    Up,
+    /// Below.
+    Down,
+    /// To the next in reading order, round the end: Tab.
+    Next,
+    /// To the one before: Shift+Tab.
+    Previous,
+}
+
 /// The overview's state.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Overview {
     /// Whether it is shown, or being opened.
     pub(super) shown: bool,
-    /// When it was last opened or left, in microseconds: the start of the
-    /// passage.
-    pub(super) since_us: Option<i64>,
-    /// Whether a passage starts with the next frame drawn.
-    pub(super) starting: bool,
+    /// How far it is open: 0 the desktop, 1 the overview.
+    pub(super) passage: Transition,
     /// Where the windows are laid out.
     pub(super) windows_area: Rectangle<Logical>,
     /// Where the workspaces' strip goes.
     pub(super) strip_area: Rectangle<Logical>,
     /// Each window's slot, by its surface.
     pub(super) slots: Vec<(ObjectId, Rectangle<Logical>)>,
+    /// The window highlighted, by its surface.
+    pub(super) highlighted: Option<ObjectId>,
+    /// Whether the keyboard moved the highlight there last: it stays when
+    /// the pointer leaves every window, as a preview with the key focus
+    /// keeps its overlay in gnome-shell.
+    pub(super) by_keyboard: bool,
+    /// The window the pointer is on, by its surface: the highlight follows
+    /// the pointer only as it enters another.
+    pub(super) pointed: Option<ObjectId>,
+    /// Whether the pointer is on the highlighted window's close button.
+    pub(super) on_close: bool,
+    /// Each window's lift, by its surface, while it is or was highlighted.
+    pub(super) lifts: Vec<(ObjectId, Lift)>,
 }
 
-/// The point `progress` of the way from `from` to `to`.
+/// A highlighted window's lift, as gnome-shell's preview has two: its size,
+/// which grows as the desktop moves a thing (`WINDOW_SCALE_TIME`), and its
+/// close button and outline, which fade in as the desktop fades a thing
+/// (`WINDOW_OVERLAY_FADE_TIME`) -- each 0 settled and 1 lifted, both from
+/// the same start over the same duration.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Lift {
+    /// How far it is grown about its centre.
+    size: Transition,
+    /// How far its close button and outline are shown.
+    overlay: Transition,
+}
+
+impl Lift {
+    /// A window in its slot, its overlay hidden.
+    const fn settled() -> Self {
+        Self {
+            size: Transition::resting(0.0, Curve::Move),
+            overlay: Transition::resting(0.0, Curve::Fade),
+        }
+    }
+
+    /// Asks it to lift, at 1, or settle, at 0 ([`Transition::go`]).
+    fn go(&mut self, to: f64, shown_us: i64, duration_us: i64) {
+        self.size.go(to, shown_us, duration_us);
+        self.overlay.go(to, shown_us, duration_us);
+    }
+
+    /// Starts it at the frame being drawn ([`Transition::start`]).
+    const fn start(&mut self, frame_us: i64) {
+        self.size.start(frame_us);
+        self.overlay.start(frame_us);
+    }
+
+    /// Whether it still moves at `at_us`, or waits to start.
+    fn is_moving(&self, at_us: i64) -> bool {
+        self.size.is_moving(at_us) || self.overlay.is_moving(at_us)
+    }
+
+    /// Whether it is asked to lift, not to settle.
+    fn lifting(&self) -> bool {
+        self.size.target() > 0.0
+    }
+}
+
+impl Default for Overview {
+    fn default() -> Self {
+        Self {
+            shown: false,
+            passage: Transition::resting(0.0, Curve::Move),
+            windows_area: Rectangle::default(),
+            strip_area: Rectangle::default(),
+            slots: Vec::new(),
+            highlighted: None,
+            by_keyboard: false,
+            pointed: None,
+            on_close: false,
+            lifts: Vec::new(),
+        }
+    }
+}
+
+/// `slot` lifted `lift` of the way: grown about its centre as gnome-shell
+/// scales a preview, by [`LIFT`] pixels each side at the longer side,
+/// rounded by its edges.
+#[must_use]
+pub(super) fn lifted(slot: Rectangle<Logical>, lift: f64) -> Rectangle<Logical> {
+    if lift <= 0.0 {
+        return slot;
+    }
+    let longest = f64::from(slot.size.width.max(slot.size.height).max(1));
+    let growth = f64::from(2 * LIFT) * lift / longest;
+    let (origin_x, origin_y) = (f64::from(slot.location.x), f64::from(slot.location.y));
+    let (width, height) = (f64::from(slot.size.width), f64::from(slot.size.height));
+    let (wider, taller) = (width * growth / 2.0, height * growth / 2.0);
+    let pixel = |value: f64| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a place on or near the output, held to i32"
+        )]
+        let whole = value
+            .round()
+            .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+        whole
+    };
+    let (x, y) = (pixel(origin_x - wider), pixel(origin_y - taller));
+    let (right, bottom) = (
+        pixel(origin_x + width + wider),
+        pixel(origin_y + height + taller),
+    );
+    Rectangle::new(
+        Point::new(x, y),
+        Size::new(right.saturating_sub(x), bottom.saturating_sub(y)),
+    )
+}
+
+/// Where the close button of a window drawn at `window` goes: its picture
+/// centred on the window's top right corner, as gnome-shell aligns it.
+#[must_use]
+pub(super) fn close_place(window: Rectangle<Logical>) -> Rectangle<Logical> {
+    let side = i32::try_from(super::chrome::CLOSE_SIDE).unwrap_or(i32::MAX);
+    let right = window.location.x.saturating_add(window.size.width);
+    Rectangle::new(
+        Point::new(
+            right.saturating_sub(side / 2),
+            window.location.y.saturating_sub(side / 2),
+        ),
+        Size::new(side, side),
+    )
+}
+
+/// Whether `(x, y)` is on the disc of the close button drawn at `place`.
+#[must_use]
+pub(super) fn on_close_button(place: Rectangle<Logical>, x: f64, y: f64) -> bool {
+    let centre_x = f64::from(place.location.x) + f64::from(place.size.width) / 2.0;
+    let centre_y = f64::from(place.location.y) + f64::from(place.size.height) / 2.0;
+    let (dx, dy) = (x - centre_x, y - centre_y);
+    // Squared, so that no `hypot` links `libm` (`tests/linked.rs`).
+    dx * dx + dy * dy <= (CLOSE_DIAMETER / 2.0) * (CLOSE_DIAMETER / 2.0)
+}
+
+/// The indices of `slots` in reading order: row by row from the top, and
+/// left to right in each. A row is the slots that share some height: the
+/// layout centres one row's windows on its middle, and bottom-aligns them
+/// where there are several rows (`expose`), so the tops of one row differ
+/// with their windows' heights, while the next row starts below the
+/// lowest of them.
+fn reading_order(slots: &[Rectangle<Logical>]) -> Vec<usize> {
+    let mut by_top: Vec<usize> = (0..slots.len()).collect();
+    by_top.sort_by_key(|at| (slots[*at].location.y, slots[*at].location.x));
+    let mut rows: Vec<(i32, Vec<usize>)> = Vec::new();
+    for at in by_top {
+        let slot = slots[at];
+        let bottom = slot.location.y.saturating_add(slot.size.height);
+        match rows.last_mut() {
+            Some((row_bottom, row)) if slot.location.y < *row_bottom => {
+                *row_bottom = (*row_bottom).max(bottom);
+                row.push(at);
+            }
+            _ => rows.push((bottom, vec![at])),
+        }
+    }
+    rows.into_iter()
+        .flat_map(|(_, mut row)| {
+            row.sort_by_key(|at| slots[*at].location.x);
+            row
+        })
+        .collect()
+}
+
+/// Whether `to` lies `direction` of `from` -- wholly beyond its edge that
+/// way, as `St`'s focus navigation keeps a candidate -- and how far: the
+/// distance between their centres along the way, with the distance across
+/// it weighed double, so that the window most nearly straight ahead wins.
+/// `None` where it does not lie that way.
+fn distance_towards(
+    from: Rectangle<Logical>,
+    to: Rectangle<Logical>,
+    direction: Direction,
+) -> Option<i64> {
+    let centre = |rect: Rectangle<Logical>| {
+        (
+            i64::from(rect.location.x) * 2 + i64::from(rect.size.width),
+            i64::from(rect.location.y) * 2 + i64::from(rect.size.height),
+        )
+    };
+    let ((fx, fy), (tx, ty)) = (centre(from), centre(to));
+    let right = |rect: Rectangle<Logical>| rect.location.x.saturating_add(rect.size.width);
+    let bottom = |rect: Rectangle<Logical>| rect.location.y.saturating_add(rect.size.height);
+    let (beyond, along, across) = match direction {
+        Direction::Left => (right(to) <= from.location.x, fx - tx, (ty - fy).abs()),
+        Direction::Right => (to.location.x >= right(from), tx - fx, (ty - fy).abs()),
+        Direction::Up => (bottom(to) <= from.location.y, fy - ty, (tx - fx).abs()),
+        Direction::Down => (to.location.y >= bottom(from), ty - fy, (tx - fx).abs()),
+        Direction::Next | Direction::Previous => return None,
+    };
+    beyond.then_some(along + 2 * across)
+}
+
+/// The point `progress` of the way from `from` to `to`: each edge
+/// `progress` of its way, rounded to its pixel, so that an edge moving one
+/// way never steps back however the rest rounds -- rounding the corner and
+/// the size each on its own would move the far edges by a pixel to and
+/// fro.
 #[must_use]
 pub(super) fn between(
     from: Rectangle<Logical>,
@@ -91,20 +332,26 @@ pub(super) fn between(
         let value = f64::from(from) + (f64::from(to) - f64::from(from)) * progress;
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "between two values of i32, so within it"
+            reason = "between two values within i32, held to it"
         )]
-        let whole = value.round() as i32;
+        let whole = value
+            .round()
+            .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
         whole
     };
+    let left = step(from.location.x, to.location.x);
+    let top = step(from.location.y, to.location.y);
+    let right = step(
+        from.location.x.saturating_add(from.size.width),
+        to.location.x.saturating_add(to.size.width),
+    );
+    let bottom = step(
+        from.location.y.saturating_add(from.size.height),
+        to.location.y.saturating_add(to.size.height),
+    );
     Rectangle::new(
-        Point::new(
-            step(from.location.x, to.location.x),
-            step(from.location.y, to.location.y),
-        ),
-        Size::new(
-            step(from.size.width, to.size.width),
-            step(from.size.height, to.size.height),
-        ),
+        Point::new(left, top),
+        Size::new(right.saturating_sub(left), bottom.saturating_sub(top)),
     )
 }
 
@@ -226,41 +473,10 @@ impl Desktop {
     /// desktop, 1 for the overview, between while it opens or leaves.
     #[must_use]
     pub fn overview_progress(&self) -> f64 {
-        let overview = &self.management.overview;
-        let elapsed = if overview.starting {
-            0
-        } else {
-            overview
-                .since_us
-                .map_or(ANIMATION_US, |since| self.management.frame_us - since)
-        };
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a span of microseconds of a passage, far below 2^52"
-        )]
-        let eased = Curve::Move.at(elapsed as f64 / ANIMATION_US as f64);
-        if overview.shown { eased } else { 1.0 - eased }
-    }
-
-    /// Whether the overview is opening or leaving at the frame being drawn.
-    pub(super) fn overview_moving(&self) -> bool {
-        let overview = &self.management.overview;
-        overview.starting
-            || overview
-                .since_us
-                .is_some_and(|since| self.management.frame_us - since < ANIMATION_US)
-    }
-
-    /// Sets the time of the frame being drawn: its predicted presentation,
-    /// in microseconds of `CLOCK_MONOTONIC`. A passage asked for since the
-    /// last frame starts at it.
-    pub fn set_frame_time(&mut self, at_us: i64) {
-        self.management.frame_us = at_us;
-        let overview = &mut self.management.overview;
-        if overview.starting {
-            overview.starting = false;
-            overview.since_us = Some(at_us);
-        }
+        self.management
+            .overview
+            .passage
+            .value(self.management.frame_us)
     }
 
     /// Opens the overview, or leaves it; the shell is told, and the keyboard
@@ -273,8 +489,27 @@ impl Desktop {
             return;
         }
         self.management.overview.shown = shown;
-        // The passage starts with the next frame drawn, at its time.
-        self.management.overview.starting = true;
+        // The passage starts with the next frame drawn, from where the
+        // last one showed it.
+        let shown_us = self.management.frame_us;
+        let (passage_us, lift_us) = (self.animated(ANIMATION_US), self.animated(LIFT_US));
+        self.management
+            .overview
+            .passage
+            .go(if shown { 1.0 } else { 0.0 }, shown_us, passage_us);
+        // No window is highlighted while the windows move to or from their
+        // slots; the pointer's is found again once they rest. Left, the
+        // window highlighted settles as the windows go back.
+        let overview = &mut self.management.overview;
+        overview.highlighted = None;
+        overview.pointed = None;
+        overview.on_close = false;
+        if shown {
+            overview.lifts.clear();
+        }
+        for (_, lift) in &mut overview.lifts {
+            lift.go(0.0, shown_us, lift_us);
+        }
         self.record(ShellChange::Overview(shown));
         if shown {
             // Opened, every slot is told anew: what the shell was told the
@@ -353,11 +588,24 @@ impl Desktop {
         for change in changes {
             self.record(change);
         }
+        // A window without a slot any more -- gone, or moved to another
+        // workspace -- is highlighted and lifted no longer.
+        let overview = &mut self.management.overview;
+        let slotted = |id: &ObjectId| overview.slots.iter().any(|(held, _)| held == id);
+        if !overview.highlighted.as_ref().is_some_and(slotted) {
+            overview.highlighted = None;
+            overview.on_close = false;
+        }
+        if !overview.pointed.as_ref().is_some_and(slotted) {
+            overview.pointed = None;
+        }
+        overview.lifts.retain(|(id, _)| slotted(id));
         self.damaged = true;
     }
 
     /// The slot of the window of `id`, where the overview has one.
-    pub(super) fn slot_of(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
+    #[must_use]
+    pub fn overview_slot(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
         self.management
             .overview
             .slots
@@ -406,6 +654,14 @@ impl Desktop {
     /// surface: a window's slot activates it, a workspace in the strip is
     /// shown, anywhere else leaves the overview.
     pub(super) fn overview_press(&mut self, x: f64, y: f64) {
+        if self.management.overview.on_close
+            && let Some(window) = self.management.overview.highlighted.clone()
+        {
+            // The close button: the window's client is asked to close it,
+            // and the overview stays.
+            self.close(&window);
+            return;
+        }
         let point = Point::<Logical>::new(whole(x), whole(y));
         if let Some(index) = self
             .thumbnails()
@@ -432,6 +688,197 @@ impl Desktop {
         }
     }
 
+    /// Whether the overview rests wholly open: its windows may be
+    /// highlighted.
+    fn overview_open(&self) -> bool {
+        let overview = &self.management.overview;
+        overview.shown && !overview.passage.is_moving(self.management.frame_us)
+    }
+
+    /// The window highlighted in the overview, by its surface.
+    #[must_use]
+    pub fn overview_highlighted(&self) -> Option<&ObjectId> {
+        self.management.overview.highlighted.as_ref()
+    }
+
+    /// Whether the pointer is on the close button of the window
+    /// highlighted.
+    #[must_use]
+    pub const fn is_on_close_button(&self) -> bool {
+        self.management.overview.on_close
+    }
+
+    /// How far the window of `id` is lifted at the frame being drawn, and
+    /// how far its close button and outline are shown, each from 0 to 1.
+    #[must_use]
+    pub(super) fn lift_of(&self, id: &ObjectId) -> (f64, f64) {
+        let at = self.management.frame_us;
+        self.management
+            .overview
+            .lifts
+            .iter()
+            .find(|(held, _)| held == id)
+            .map_or((0.0, 0.0), |(_, lift)| {
+                (lift.size.value(at), lift.overlay.value(at))
+            })
+    }
+
+    /// Whether any window is lifting or settling at the frame being drawn.
+    pub(super) fn lifts_moving(&self) -> bool {
+        let at = self.management.frame_us;
+        self.management
+            .overview
+            .lifts
+            .iter()
+            .any(|(_, lift)| lift.is_moving(at))
+    }
+
+    /// Highlights the window of `window`, or none: the one highlighted
+    /// before settles, the new one lifts.
+    pub(super) fn set_highlight(&mut self, window: Option<ObjectId>) {
+        if self.management.overview.highlighted == window {
+            return;
+        }
+        let shown_us = self.management.frame_us;
+        let lift_us = self.animated(LIFT_US);
+        let overview = &mut self.management.overview;
+        for (id, lift) in &mut overview.lifts {
+            if overview.highlighted.as_ref() == Some(id) {
+                lift.go(0.0, shown_us, lift_us);
+            }
+        }
+        if let Some(id) = &window {
+            if let Some((_, lift)) = overview.lifts.iter_mut().find(|(held, _)| held == id) {
+                lift.go(1.0, shown_us, lift_us);
+            } else {
+                let mut lift = Lift::settled();
+                lift.go(1.0, shown_us, lift_us);
+                overview.lifts.push((id.clone(), lift));
+            }
+        }
+        overview.highlighted = window;
+        overview.on_close = false;
+        self.damaged = true;
+    }
+
+    /// Starts the lifts asked for since the last frame at the frame of
+    /// `frame_us`, and forgets those settled.
+    pub(super) fn start_lifts(&mut self, frame_us: i64) {
+        let overview = &mut self.management.overview;
+        for (_, lift) in &mut overview.lifts {
+            lift.start(frame_us);
+        }
+        overview
+            .lifts
+            .retain(|(_, lift)| lift.lifting() || lift.is_moving(frame_us));
+    }
+
+    /// Where the window of `id` is drawn in the overview wholly open:
+    /// its slot, lifted as far as it is.
+    pub(super) fn drawn_slot(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
+        Some(lifted(self.overview_slot(id)?, self.lift_of(id).0))
+    }
+
+    /// Highlights the window the pointer at `x`, `y` enters -- `over_shell`
+    /// where a surface of the shell's is there -- while the overview rests
+    /// wholly open, as a preview shows its overlay on `enter-event`; the
+    /// pointer leaving every window takes the highlight with it unless the
+    /// keyboard put it there (`leave-event`). The close button, which
+    /// reaches beyond the window's corner, is part of it.
+    pub(super) fn hover_overview(&mut self, over_shell: bool, x: f64, y: f64) {
+        if !self.overview_open() {
+            return;
+        }
+        let overview = &self.management.overview;
+        let on_close = !over_shell
+            && overview
+                .highlighted
+                .as_ref()
+                .and_then(|id| self.drawn_slot(id))
+                .is_some_and(|drawn| on_close_button(close_place(drawn), x, y));
+        let point = Point::<Logical>::new(whole(x), whole(y));
+        let under = if on_close {
+            overview.highlighted.clone()
+        } else {
+            overview
+                .slots
+                .iter()
+                .rev()
+                .find(|(_, slot)| !over_shell && slot.contains(point))
+                .map(|(id, _)| id.clone())
+        };
+        if under != overview.pointed {
+            let keep = under.is_none() && overview.by_keyboard;
+            self.management.overview.pointed.clone_from(&under);
+            if !keep {
+                self.set_highlight(under);
+                self.management.overview.by_keyboard = false;
+            }
+        }
+        if self.management.overview.on_close != on_close {
+            self.management.overview.on_close = on_close;
+            self.damaged = true;
+        }
+    }
+
+    /// Moves the highlight `direction` among the overview's windows: from
+    /// the one highlighted, or, where none is, to the window with the
+    /// focus, else the first.
+    pub fn overview_navigate(&mut self, direction: Direction) {
+        if !self.overview_open() {
+            return;
+        }
+        let slots = &self.management.overview.slots;
+        let Some(first) = slots.first() else {
+            return;
+        };
+        let current = self
+            .management
+            .overview
+            .highlighted
+            .as_ref()
+            .and_then(|id| slots.iter().position(|(held, _)| held == id));
+        let next = match current {
+            None => self
+                .active
+                .as_ref()
+                .filter(|active| slots.iter().any(|(held, _)| held == *active))
+                .cloned()
+                .unwrap_or_else(|| first.0.clone()),
+            Some(index) => {
+                let rects: Vec<Rectangle<Logical>> = slots.iter().map(|(_, slot)| *slot).collect();
+                let order = reading_order(&rects);
+                let place = order.iter().position(|at| *at == index).unwrap_or(0);
+                let count = order.len();
+                match direction {
+                    Direction::Next => slots[order[(place + 1) % count]].0.clone(),
+                    Direction::Previous => slots[order[(place + count - 1) % count]].0.clone(),
+                    _ => {
+                        let from = slots[index].1;
+                        slots
+                            .iter()
+                            .filter_map(|(id, slot)| {
+                                Some((distance_towards(from, *slot, direction)?, id))
+                            })
+                            .min_by_key(|(distance, _)| *distance)
+                            .map_or_else(|| slots[index].0.clone(), |(_, id)| id.clone())
+                    }
+                }
+            }
+        };
+        self.set_highlight(Some(next));
+        self.management.overview.by_keyboard = true;
+    }
+
+    /// Return in the overview: the window highlighted is activated and the
+    /// overview left; where none is, nothing.
+    pub fn overview_choose(&mut self) {
+        if let Some(window) = self.management.overview.highlighted.clone() {
+            self.activate(&window);
+            self.show_overview(false);
+        }
+    }
+
     /// The overview's component's window, where it is shown.
     pub(super) fn overview_surface(&self) -> Option<WlSurface> {
         self.windows
@@ -453,9 +900,40 @@ fn whole(coordinate: f64) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use atomos_wayland::geometry::{Point, Rectangle, Size};
+    use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 
-    use super::{between, fitted, scaled};
+    use super::{
+        Direction, between, close_place, distance_towards, fitted, lifted, on_close_button,
+        reading_order, scaled,
+    };
+
+    /// A rectangle at `x`, `y` of `width` by `height`.
+    fn rect(x: i32, y: i32, width: i32, height: i32) -> Rectangle<Logical> {
+        Rectangle::new(Point::new(x, y), Size::new(width, height))
+    }
+
+    #[test]
+    fn tab_reads_the_slots_row_by_row_and_left_to_right_whatever_their_heights() {
+        // One row, centred on its middle: heights 120, 80 and 100 from the
+        // left, so the tops are 40, 60 and 50 -- by the tops alone, Tab
+        // would go left, right, middle.
+        let one_row = [
+            rect(0, 40, 100, 120),
+            rect(110, 60, 100, 80),
+            rect(220, 50, 100, 100),
+        ];
+        assert_eq!(reading_order(&one_row), [0, 1, 2]);
+        // Two rows, bottom-aligned, given in no order: the lower row's
+        // tallest starts above the upper row's bottom no more.
+        let two_rows = [
+            rect(150, 300, 100, 60),
+            rect(0, 20, 100, 180),
+            rect(0, 260, 120, 100),
+            rect(120, 120, 100, 80),
+        ];
+        assert_eq!(reading_order(&two_rows), [1, 3, 2, 0]);
+        assert_eq!(reading_order(&[]), Vec::<usize>::new());
+    }
 
     #[test]
     fn a_shape_is_fitted_into_an_area_centred_and_a_part_scaled_with_its_whole() {
@@ -488,5 +966,90 @@ mod tests {
             between(from, to, 0.5),
             Rectangle::new(Point::new(5, -5), Size::new(75, 38))
         );
+    }
+
+    #[test]
+    fn no_edge_steps_back_while_a_rectangle_moves_and_shrinks() {
+        // A window on its way to a slot a third its size: rounded corner
+        // and size each on its own, its right edge would go 1 pixel back
+        // and forth; rounded by its edges, every edge moves one way.
+        let from = Rectangle::new(Point::new(103, 61), Size::new(1001, 677));
+        let to = Rectangle::new(Point::new(440, 297), Size::new(334, 226));
+        let mut last = from;
+        for step in 0..=240 {
+            let now = between(from, to, f64::from(step) / 240.0);
+            let edges = |rect: Rectangle<Logical>| {
+                [
+                    rect.location.x,
+                    rect.location.y,
+                    rect.location.x + rect.size.width,
+                    rect.location.y + rect.size.height,
+                ]
+            };
+            let (before, after) = (edges(last), edges(now));
+            assert!(after[0] >= before[0] && after[1] >= before[1], "{step}");
+            assert!(after[2] <= before[2] && after[3] <= before[3], "{step}");
+            last = now;
+        }
+        assert_eq!(last, to);
+    }
+
+    #[test]
+    fn a_window_lifts_by_five_pixels_at_its_longer_side_about_its_centre() {
+        let slot = Rectangle::new(Point::new(100, 50), Size::new(400, 200));
+        assert_eq!(lifted(slot, 0.0), slot);
+        // 410 / 400 of its size: 5 more each side across, 2.5 up and down.
+        assert_eq!(
+            lifted(slot, 1.0),
+            Rectangle::new(Point::new(95, 48), Size::new(410, 205))
+        );
+        assert_eq!(
+            lifted(slot, 0.5),
+            Rectangle::new(Point::new(98, 49), Size::new(405, 202))
+        );
+    }
+
+    #[test]
+    fn the_close_button_sits_on_the_top_right_corner_and_is_its_disc() {
+        let window = Rectangle::new(Point::new(100, 50), Size::new(400, 200));
+        let place = close_place(window);
+        assert_eq!(
+            place,
+            Rectangle::new(Point::new(476, 26), Size::new(48, 48))
+        );
+        assert!(on_close_button(place, 500.0, 50.0));
+        assert!(on_close_button(place, 500.0 + 18.9, 50.0));
+        assert!(!on_close_button(place, 500.0 + 19.1, 50.0));
+        // The picture's corner is clear: no press there is the button's.
+        assert!(!on_close_button(place, 477.0, 27.0));
+    }
+
+    #[test]
+    fn the_nearest_window_straight_ahead_is_the_next_one_that_way() {
+        let at = |x, y| Rectangle::new(Point::new(x, y), Size::new(10, 10));
+        let from = at(100, 100);
+        assert_eq!(
+            distance_towards(from, at(150, 100), Direction::Right),
+            Some(100)
+        );
+        assert_eq!(distance_towards(from, at(150, 100), Direction::Left), None);
+        assert_eq!(
+            distance_towards(from, at(100, 40), Direction::Up),
+            Some(120)
+        );
+        assert_eq!(
+            distance_towards(from, at(100, 180), Direction::Down),
+            Some(160)
+        );
+        // Across the way weighs double: a window ahead but far aside is
+        // farther than one a little further straight ahead.
+        let aside = distance_towards(from, at(130, 160), Direction::Right).expect("ahead");
+        let straight = distance_towards(from, at(170, 100), Direction::Right).expect("ahead");
+        assert!(straight < aside);
+        // Overlapping the way, it is not beyond: not that way.
+        assert_eq!(distance_towards(from, at(105, 100), Direction::Right), None);
+        assert_eq!(distance_towards(from, at(100, 95), Direction::Up), None);
+        assert_eq!(distance_towards(from, at(0, 0), Direction::Next), None);
+        assert_eq!(distance_towards(from, at(0, 0), Direction::Previous), None);
     }
 }
