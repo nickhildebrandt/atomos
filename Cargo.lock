@@ -520,9 +520,11 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "proc-macro2",
  "proptest",
  "syn 3.0.10",
+ "thiserror",
 ]
 
 [[package]]

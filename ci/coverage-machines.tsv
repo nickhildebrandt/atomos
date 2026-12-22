@@ -9,10 +9,16 @@
 # between -- a tab, the lines it may be short by, a tab, then what it is and
 # why only a machine runs it; and, for a file its machines reach by their
 # timing, a tab and `varies: <why>`, where fewer lines are said, not failed.
-# The lines a file may be short by only fall: a figure higher than the
-# affected stage's base had fails the contract stage's check_machine_figures,
-# unless the owner granted it, a column `granted: <YYYY-MM-DD>` after the why
-# that the base's line did not carry (roadmap M0.124).
+# The lines a crate's files may be short by, summed with its gaps', only
+# fall against the change's base (CONTRIBUTING §10, rule C-LISTS-2), unless
+# the owner granted the rise: a column `granted: Q-<n>` before the why, a
+# settled question that names this list and that the base's list cites on
+# no row (roadmap M0.124, M0.161).
+# Data: each row is code only a running machine reaches, measured in it -- a
+# fact; its figure, the lines even its machines leave, only falls in its crate
+# together with the gaps' (C-LISTS-2).
+# kind: data
+# columns:	path	tests	#lines	why	[varies:]
 crates/atomos-compositor/src/input/libinput.rs	atomos-cli/qemu::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws	83	the seat's input devices through libinput: the udev context, each device opened through logind, set as GNOME sets it and its events read for the session; only a machine with input devices of its own brings them -- the desktop machine's; measured 2026-12-21 short by what its devices never do there: a pointer's motion, buttons and scrolling (no pointer event reaches it in the test), a device removed, the locks' lights, a touchpad's settings, a seat or a resume refused, and the context's Debug form; what the glue computes is the file's pure functions, covered by their unit tests, and the tests take a libinput seat with every device refused by a logind of their own
 crates/atomos-compositor/src/kms.rs	atomos-cli/qemu::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws	30	the screen on a DRM device: the card logind opened for the session, a connected connector, its mode and a CRTC chosen, the mode set, each frame's scanout buffer imported by its dma-buf and flipped, the flips read; only a machine with a display whose DRM master the compositor can become runs it -- the desktop machine's, bochs-drm's card behind QEMU's standard VGA; measured 2026-12-21 short by the refusals of the card and the kernel (a second opening, a framebuffer, a flip or a mode refused, the events unread), the handover to another session and back (set_active), which no test makes, and the choices among connectors, modes and CRTCs a card of one connector and a preferred mode never asks for; its mode arithmetic is timing.rs', and a refusal for want of DRM's master the session's Away, both covered by their unit tests
 crates/atomos-graphics/src/gbm.rs	atomos-cli/qemu::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws	22	a display on a DRM node's GBM device and the scanout surfaces made on it: the device opened by gbm, the config of XRGB8888 chosen, a GBM surface and its EGL window surface made, frames begun on it while a buffer is free, each swapped and its front buffer locked for scanout; GBM needs a DRM node with a GPU driver behind it -- the desktop machine's bochs-drm primary node, drawn on by Mesa's software rasteriser; measured 2026-12-21 short by the display's and the surface's teardown (the compositor serves until its machine is powered off), the device lent out (gbm_device), and the refusals: an EGL without EGL_KHR_platform_gbm, the software rasteriser on a render node or for EGL alone, a GBM surface refused, no free buffer; the file's pure decisions are covered whole by its unit tests, and the teardown by tests/gbm.rs, ignored and run by hand on a render node on radeonsi and under Valgrind's memcheck with 0 errors

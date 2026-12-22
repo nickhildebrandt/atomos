@@ -6,7 +6,11 @@
 # <path>:<words> for one file alone; or a path, for a file the check does not
 # read yet. Then a tab, and who fixes the name. Held by the contract stage,
 # which fails an identifier with such a word that no entry covers, and an
-# entry that covers nothing, so that the list only shrinks.
+# entry that covers nothing, so that a stale row cannot stay.
+# Data: each row is a word another API or program fixes -- a fact rules 14 and
+# 15 need.
+# kind: data
+# columns:	words	why
 Err	std's Result::Err
 Center	GTK's GtkAlign and GtkJustification, whose members gtk-rs names Center
 Img	GTK's GtkAccessibleRole IMG, whose member gtk-rs names AccessibleRole::Img

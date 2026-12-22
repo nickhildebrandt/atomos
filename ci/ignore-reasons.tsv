@@ -6,3 +6,6 @@
 # what ends the exception. Held by the contract stage, which fails an ignore
 # of neither form that is not here and an entry whose test has one of the two
 # forms now, or is gone.
+# Exceptions: each row admits an ignore of neither of rule 33's forms.
+# kind: exceptions
+# columns:	path	test	why

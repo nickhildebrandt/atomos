@@ -3,8 +3,12 @@
 # test -- is one of atomos-testkit's categories, `Timeout`; a pause the test
 # makes with `sleep` is passed over. A row covers each time its literal is
 # written in its file, with why it is no timeout; a row that covers nothing
-# fails, so that the list only shrinks.
-# path	the literal	why it is no timeout
+# fails, so that a stale row cannot stay.
+# Data: each row is a literal duration that is a test's subject; a row whose
+# verdict waits on the wall clock within its literal breaks §5d rule 45 and is
+# a debt, its last day and row (M0.162) before its why.
+# kind: data
+# columns:	path	the literal	why
 crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
 crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as its modification time
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time
@@ -13,50 +17,50 @@ crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its 
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
-crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(30)	the claim: the compositor serves on the screen within it of the kernel's start
-crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
-crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
+crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: no frame is to arrive within it
+crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(30)	until: 2027-01-31	row: M0.162	the claim: the compositor serves on the screen within it of the kernel's start
+crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
+crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	until: 2027-01-31	row: M0.162	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(3)	the outage's second part: how long the machine's cable stays pulled, which NetworkManager writes of
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(27)	the outage's last part: how long the receiver stays away after the cable is plugged in again
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(5)	a margin of the guest's clock against the host's at either end of the outage, which a record's time is held to
-crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
-crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	the claim: silence runs out within it
-crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
-crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	the bound under test, which a scripted answer outlasts
+crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	until: 2027-01-31	row: M0.162	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
+crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
+crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
+crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	how long a scripted socket takes to answer, past the bound under test
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(30)	a value handed to the code: the provider's wait, and the time computed with it
 crates/atomos-dyndns/src/main.rs	Duration::from_secs(1)	a time computed with: a change of address a second after the last update
 crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settings are read as
-crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(59)	the claim: an update a minute after the last, and not before
-crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(65)	the claim: an update a minute after the last, and not much after
+crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(59)	until: 2027-01-31	row: M0.162	the claim: an update a minute after the last, and not before
+crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(65)	until: 2027-01-31	row: M0.162	the claim: an update a minute after the last, and not much after
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
-crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	the claim: the watch returns when its patience is spent
+crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: the watch returns when its patience is spent
 crates/atomos-engine/src/build/mod.rs	Duration::from_millis(1500)	how long the steps took, said in the log line under test
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(300)	a limit handed to the code under test
-crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	a limit handed to the code under test, and the claim that a command past its own is stopped within it
+crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a limit handed to the code under test, and the claim that a command past its own is stopped within it
 crates/atomos-engine/src/variables.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(100)	a grace handed to the code under test, and the claim that it was waited
-crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	the claim: the watchdog waited at least this
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	until: 2027-01-31	row: M0.162	the claim: the watchdog waited at least this
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a value the code under test answers
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
-crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	the claim: an overrun is stopped within it
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	until: 2027-01-31	row: M0.162	the claim: an overrun is stopped within it
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
-crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	the claim: a run past its limit ends within it
+crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
-crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	the claim: a refusal takes no registry's time
-crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	the claim: a command past its bound is stopped, not waited for
+crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a refusal takes no registry's time
+crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a command past its bound is stopped, not waited for
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
 crates/atomos-https/src/tcp.rs	Duration::from_millis(15)	a time to connect too short to share above the least share
-crates/atomos-https/src/tcp.rs	Duration::from_millis(30)	a window: nothing is to arrive within it
+crates/atomos-https/src/tcp.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	a window: nothing is to arrive within it
 crates/atomos-https/src/tcp.rs	Duration::from_millis(4)	a time to connect shorter than the least share, which it is never given more than
 crates/atomos-https/src/tcp.rs	Duration::from_millis(5)	a value the code under test hands on
 crates/atomos-https/src/tcp.rs	Duration::from_nanos(5_019_607_843)	the share of ten seconds the first of eight addresses is given, computed
@@ -66,14 +70,14 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
-crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
+crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
-crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	the bound under test, which a keyring that never reads or answers outlasts
+crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test, which a keyring that never reads or answers outlasts
 crates/atomos-keyring/src/escrow.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the escrowed key says
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
@@ -86,25 +90,25 @@ crates/atomos-output/src/look.rs	Duration::from_millis(40)	a value the code unde
 crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
-crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	a window: nothing is to come back within it
+crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
 crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
 crates/atomos-testd/src/answer.rs	Duration::from_secs(1)	a limit handed to the code under test
-crates/atomos-testd/src/answer.rs	Duration::from_secs(10)	the claim: a command past its limit is stopped within it
+crates/atomos-testd/src/answer.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
 crates/atomos-testd/src/answer.rs	Duration::from_secs(130)	a value the code under test answers
 crates/atomos-testd/src/answer.rs	Duration::from_secs(310)	a value the code under test answers
 crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own
-crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	a window: a listener that does not answer within it is none
+crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	a window: a listener that does not answer within it is none
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
-crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	the claim: a page that does not answer is given up on within it
-crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	a window: QEMU is quiet within it
+crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
+crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/source.rs	Duration::from_millis(50)	the fetcher's idle bound under test, which a fetcher that holds its connection and says nothing outlasts
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/src/sealing/mod.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the printed key says
-crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	the claim: a vault too costly to open is refused within it
+crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a vault too costly to open is refused within it
 crates/atomos-scan/src/feeds/epss.rs	Duration::from_secs(1_797_163_220)	the moment a score_date names, 2026-12-12T00:00:00Z, which the reader is to read
 crates/atomos-scan/src/feeds/mod.rs	Duration::from_hours(24)	the freshness lifetimes asserted, in days, and a moment a day before another
 crates/atomos-scan/src/feeds/mod.rs	Duration::from_nanos(62_642_614)	the fraction of a second OSV's moment names, read to the nanosecond
@@ -179,10 +183,10 @@ crates/atomos-oci/tests/fetch.rs	Duration::from_secs(2)	how long some transfer w
 crates/atomos-oci/tests/fetch.rs	Duration::from_secs(3)	how long some transfer was in flight, a total a build's summary subtracts
 crates/atomos-engine/src/snapshot.rs	Duration::from_millis(1)	the first pause of a patience a test waits out: the subject, how the pauses double from it
 crates/atomos-engine/src/snapshot.rs	Duration::from_secs(3600)	the first pause of a patience that never waits: the subject, a pause no test reaches
-crates/atomos-engine/src/snapshot.rs	Duration::from_millis(40)	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
-crates/atomos-engine/src/snapshot.rs	Duration::from_millis(20)	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
+crates/atomos-engine/src/snapshot.rs	Duration::from_millis(40)	until: 2027-01-31	row: M0.162	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
+crates/atomos-engine/src/snapshot.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
 crates/atomos-engine/tests/common/mod.rs	Duration::from_millis(1)	the first pause of a patience with snapshot.debian.org a test waits out: the subject
-crates/atomos-engine/tests/lock.rs	Duration::from_millis(30)	the bound of a patience: the subject, how many questions fit before the build is refused
+crates/atomos-engine/tests/lock.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound of a patience: the subject, how many questions fit before the build is refused
 crates/atomos-cache/src/arriving.rs	Duration::from_hours(48)	how long ago a writer left an arriving file: the subject, older than the day after which a collection takes it
 crates/atomos-cache/src/arriving.rs	Duration::from_hours(1)	how long ago a file was written or a lock taken: the subject, within the day a collection leaves it
 crates/atomos-engine/src/snapshot.rs	Duration::from_hours(1)	how long after its release file was signed a test's build runs: the subject, within the period snapshot.debian.org imports in
@@ -206,10 +210,10 @@ crates/atomos-compositor/tests/common/logind.rs	Duration::from_millis(5)	how lon
 crates/atomos-compositor/tests/common/world.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
 crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over
 crates/atomos-console-host/tests/common/systemd.rs	Duration::from_millis(20)	how often the test's service manager looks at its stop flag between calls, a pause in its loop
-crates/atomos-console-host/tests/service.rs	Duration::from_millis(300)	a value handed to the code: how long the test's manager waits before it announces a job's end, and how long the service waits for a call before it ends; and a window: the terminal a left job holds is not to end within it
-crates/atomos-console-host/tests/service.rs	Duration::from_millis(900)	a window three times the service's idle time: no end is to be said within it while the shell runs, nor is the service to end; nor once the shell's unit is gone, whose end nobody can tell
-crates/atomos-console/tests/window.rs	Duration::from_millis(200)	a window: nothing is to arrive within it -- a paste of no text; no shell asked for by a tab closed before it asked
-crates/atomos-console/tests/window.rs	Duration::from_millis(800)	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
+crates/atomos-console-host/tests/service.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a value handed to the code: how long the test's manager waits before it announces a job's end, and how long the service waits for a call before it ends; and a window: the terminal a left job holds is not to end within it
+crates/atomos-console-host/tests/service.rs	Duration::from_millis(900)	until: 2027-01-31	row: M0.162	a window three times the service's idle time: no end is to be said within it while the shell runs, nor is the service to end; nor once the shell's unit is gone, whose end nobody can tell
+crates/atomos-console/tests/window.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: nothing is to arrive within it -- a paste of no text; no shell asked for by a tab closed before it asked
+crates/atomos-console/tests/window.rs	Duration::from_millis(800)	until: 2027-01-31	row: M0.162	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
 crates/atomos-console/tests/window/host.rs	Duration::from_millis(50)	how often the tests' host service looks for shells that ended between calls, a pause in its loop
 crates/atomos-dbus/src/peer_to_peer.rs	Duration::from_millis(50)	the deadline an acceptance is given, which a silent client is to outlast, and the error to name
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
@@ -272,8 +276,8 @@ crates/atomos-node/src/program.rs	Duration::from_secs(3)	WATCHDOG_USEC's value r
 crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven seconds read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six seconds after now read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first
-crates/atomos-node/src/watching.rs	Duration::from_millis(10)	a window in which nothing is written, whose end the test expects
-crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
+crates/atomos-node/src/watching.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	a window in which nothing is written, whose end the test expects
+crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
@@ -305,7 +309,7 @@ crates/atomos-wake/tests/serving.rs	Duration::from_secs(1)	a wake one second aft
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ahead, which the broker is to see due
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
-crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: the event is never to come within it
 crates/atomos-location/src/access_point.rs	Duration::from_secs(1)	a sighting's age, the subject: one second old is sent, past the longest age is not
 crates/atomos-location/src/access_point.rs	Duration::from_secs(9)	a sighting's age, the subject: the older of two of one address, which the younger replaces
 crates/atomos-location/src/lookup.rs	Duration::from_millis(1500)	a sighting's age, the subject: written in whole milliseconds into the request
@@ -329,7 +333,7 @@ crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait 
 crates/atomos-system-settings/tests/window/pages.rs	Duration::from_millis(200)	the deadline a test gives a service that is to stay silent: the test is about what the page says when it passes
 crates/atomos-scand/src/service.rs	Duration::from_millis(200)	the app's patience with a page made short, the wait whose end the test proves
 crates/atomos-scand/tests/service.rs	Duration::from_millis(300)	the service's idle time made short, the end the test proves
-crates/atomos-escl/tests/client.rs	Duration::from_millis(200)	the bound a silent scanner is held to, the test's subject
+crates/atomos-escl/tests/client.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound a silent scanner is held to, the test's subject
 crates/atomos-escl/tests/client.rs	Duration::from_millis(800)	how long the simulated feeder takes to settle after each page, a page asked for sooner finding it empty
 crates/atomos-escl/tests/client.rs	Duration::from_millis(500)	how long the simulated scanner takes to scan each page, so that a pause counted from a page's request rather than its arrival asks too soon
 crates/atomos-escl/tests/client.rs	Duration::from_secs(1)	the pause between feeder pages the quirk asks for, which each pause is held to and the test holds a request back by
@@ -454,7 +458,7 @@ crates/atomos-cli/src/testing/impairment.rs	Duration::from_micros(124_990)	how l
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(4_763 * 100)	how long a link held its frames, which its summary says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(400)	a delay handed to the switch, which no frame is to arrive before
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(30)	a delay's spread handed to the switch
-crates/atomos-cli/src/testing/switch.rs	Duration::from_secs(2)	a window: a measurement's stream of frames has ended when none arrives within it
+crates/atomos-cli/src/testing/switch.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	a window: a measurement's stream of frames has ended when none arrives within it
 crates/atomos-cli/src/testing/switch.rs	Duration::from_micros(500)	the spacing of a measurement's stream of frames
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(500)	a delay handed to the derivation, longer than a page's second takes there and back
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(300)	a delay handed to the derivation, between a plain and a TLS page's round trips in a second

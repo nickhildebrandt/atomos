@@ -40,11 +40,22 @@
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
 //!   one but `atomos_ci::process`, the exception's one module
 //!   ([`programs`](self)).
+//!
+//! Beside them, the rules over a change ([`ChangeRule`]), which read the
+//! tree against its base and the day of the run:
+//!
+//! - **C-LISTS-1** (§10), every list of `ci/` says whether it is data or
+//!   exceptions, and each exception is a debt that expires or the owner's
+//!   grant; **C-LISTS-2**, against the base, the exceptions and the figures
+//!   only fall but by the owner's grant ([`lists`]).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod change;
+mod day;
 mod ids;
+pub mod lists;
 mod markers;
 mod motion;
 mod programs;
@@ -53,6 +64,9 @@ pub mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+pub use change::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
+pub use day::Day;
 
 /// The files a commit holds, by their paths from the repository's root,
 /// each with its bytes, and its symbolic links, by their paths alone: a
@@ -161,6 +175,39 @@ impl Case {
             tree.insert_link(*path);
         }
         tree
+    }
+}
+
+/// What kind of check a rule is (decision 0279's classes, measurement
+/// 0182's classification): the five a check may be. A scan for a
+/// forbidden text, or a guard against one incident's symptom, is no class
+/// a rule can declare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Class {
+    /// It states what the thing is, against an oracle: a table matched to
+    /// the tree, a property over every input.
+    Positive,
+    /// It tests the construction that makes the wrong state impossible.
+    Construction,
+    /// It is a property over the inventory of the tests.
+    TestRegistry,
+    /// It holds a measured quantity to a bound.
+    Budget,
+    /// It holds an absence that is the security property itself.
+    Security,
+}
+
+impl Class {
+    /// The class's letter, as decision 0279 writes it.
+    #[must_use]
+    pub fn letter(self) -> char {
+        match self {
+            Self::Positive => 'P',
+            Self::Construction => 'C',
+            Self::TestRegistry => 'T',
+            Self::Budget => 'B',
+            Self::Security => 'S',
+        }
     }
 }
 
@@ -365,6 +412,24 @@ mod tests {
         breakers: &[],
         passers: &[],
     };
+
+    /// Partition: each class says its letter, as decision 0279 writes it.
+    /// Verifies: STD-HYG-10
+    #[test]
+    fn every_class_says_its_letter() {
+        use super::Class;
+        let letters: String = [
+            Class::Positive,
+            Class::Construction,
+            Class::TestRegistry,
+            Class::Budget,
+            Class::Security,
+        ]
+        .into_iter()
+        .map(Class::letter)
+        .collect();
+        assert_eq!(letters, "PCTBS");
+    }
 
     #[test]
     fn a_rule_s_panic_is_the_caller_s() {

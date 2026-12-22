@@ -1,0 +1,4 @@
+# kind: data
+# columns:	path	the literal	why
+a.rs	x	a fact
+b.rs	y	until: 2027-01-01	row: M0.8	a debt

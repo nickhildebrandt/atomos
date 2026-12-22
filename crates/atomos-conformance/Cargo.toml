@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail"
 
 [dependencies]
+# The calendar a debt's last day is read and counted in: the workspace's
+# one calendar, in place of one written here.
+jiff = { workspace = true }
 # Where in a file a finding is: the line and the column a syntax tree's
 # place says (decision 0200).
 proc-macro2 = { workspace = true }
@@ -16,6 +19,9 @@ proc-macro2 = { workspace = true }
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.
 syn = { workspace = true, features = ["full", "parsing", "visit"] }
+# What is wrong with a list of `ci/` as the lists' rules read it, each
+# condition a variant of its own (§5d rule 22).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every file a rule is handed, arbitrary: it finds or passes, and never

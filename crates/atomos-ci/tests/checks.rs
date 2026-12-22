@@ -34,6 +34,15 @@ const ADDED: &[(&str, &str)] = &[
     ("coverage", "check_property_names"),
 ];
 
+/// The checks the shell ran that are rules of the driver's own now, each
+/// with the rule it became: gone from the script and from the golden file,
+/// and held here to the rule that runs instead, so that a port is never a
+/// check lost.
+const PORTED: &[(&str, &str)] = &[
+    ("check_temporary_exceptions", "C-LISTS-1"),
+    ("check_machine_figures", "C-LISTS-2"),
+];
+
 /// The script whose stages the driver's jobs run.
 const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
 
@@ -189,6 +198,18 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
         assert!(
             set.remove(*check) || blessing,
             "{stage} no longer reaches {check}"
+        );
+    }
+    for (check, rule) in PORTED {
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is the rule {rule} now, and ci/legacy.sh still defines it"
+        );
+        assert!(
+            atomos_conformance::CHANGE_RULES
+                .iter()
+                .any(|held| held.paragraph == *rule),
+            "{check} became the rule {rule}, which the driver does not run"
         );
     }
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/checks/stages.txt");

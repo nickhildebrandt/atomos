@@ -8,7 +8,10 @@
 # time) or `non-security`. The contract stage (ci/cryptography.py) fails an
 # unlisted one, whatever its name, and a row that names no package.
 #
-# crate	kind	why
+# Data: each row classifies a package of the locks by what it does -- the fact
+# the cryptography check needs.
+# kind: data
+# columns:	crate	kind	why
 openssl	policy	Debian's OpenSSL, the one implementation of atomos's cryptography (Q-204, decision 0040)
 openssl-sys	policy	the binding's C declarations, linking libssl3t64
 openssl-macros	policy	the binding's own macros
