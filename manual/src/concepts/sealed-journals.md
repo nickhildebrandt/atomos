@@ -150,7 +150,7 @@ correction of 2023 needs).
 administrator's computer:
 
 ```text
-atomos journal verify office-gateway --from ./journal-copy \
+$ atomos journal verify office-gateway --from ./journal-copy \
     --escrow-sha256 SHA256:4dtW9a3eA2V61LwCvh+JM7s1i7mfTUxlmAW+Bxn5qeU
 ```
 

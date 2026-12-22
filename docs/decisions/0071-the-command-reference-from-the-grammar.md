@@ -3,6 +3,13 @@
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
 the implementation of roadmap M14.6 · **Paragraphs:** §4, §5d rule 4, §8a
 
+> **Amended 2026-12-22** ([decision 0285](0285-the-command-line-standard.md)):
+> the grammar is `atomos_cli::command_line` -- `atomos_cli::command_line::arguments`,
+> `atomos_cli::command_line::command()`, `atomos_cli::command_line::documented`
+> -- and the library holds the program's whole run, not the grammar alone:
+> `main` parses and hands over to `atomos_cli::program::run`. The paths
+> below are the ones of their day.
+
 ## Context
 
 The commands `atomos` takes were documented by hand in `docs/cli.md`, which

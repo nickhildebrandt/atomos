@@ -17,6 +17,14 @@ standard output. Two options are the same on every command — `--verbose` for
 everything that is logged, `--yes` for a run with nobody there — and are
 described [at the end](#how-it-speaks).
 
+**The command line follows [its standard](cli/standard.md)** (Q-422,
+Q-501): one grammar, closed lists of verbs and nouns, common flags of one
+meaning, one exit-code table, each rule with its check. Where a command
+on this page departs from it today, the departure is a row of
+`ci/cli-standard-gaps.tsv`, which the roadmap's blocks M3.41 to M3.45
+work down; [`cli/surface.txt`](cli/surface.txt) lists every command and
+flag as the program takes them.
+
 **A project is read machine by machine** (round 15,
 [projects](planning/projects.md)): in a directory with an
 `atomos.project.yaml`, `atomos validate`, `atomos build` and `atomos test`
@@ -1572,7 +1580,7 @@ as everywhere. A daily job runs it, builds and rolls out on 0 alone, and
 commits the file: the diff is the review.
 
 ```sh
-atomos lock update examples/office
+$ atomos lock update examples/office
 ```
 
 | Option | Meaning |
@@ -1614,7 +1622,7 @@ that could not be made -- a bill that does not read, a feed that could not
 be fetched or is not as it was kept -- and 2 a usage error, as everywhere.
 
 ```sh
-atomos scan --bill-of-materials gw.cdx.json
+$ atomos scan --bill-of-materials gw.cdx.json
 ```
 
 ```text
@@ -2113,7 +2121,7 @@ claims the image makes is refused before anything boots: a mistyped id would
 leave out nothing.
 
 ```text
-atomos test gw.efi --leave-out time:nts_audited/ --leave-out tests:nightly-check
+$ atomos test gw.efi --leave-out time:nts_audited/ --leave-out tests:nightly-check
 ```
 
 ### What crossed the wires
@@ -2464,10 +2472,10 @@ atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cac
 ```
 
 ```text
-atomos build office/atomos.project.yaml
-sudo atomos installer write /dev/sdb office/atomos.project.yaml
-atomos installer write office-medium.img office --sector-size 4096
-atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
+$ atomos build office/atomos.project.yaml
+$ sudo atomos installer write /dev/sdb office/atomos.project.yaml
+$ atomos installer write office-medium.img office --sector-size 4096
+$ atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
 ```
 
 | Option | |
@@ -2591,10 +2599,10 @@ known when the machine is delivered, not when it is built, and a second
 format is a second `write` of the same build, never a second build.
 
 ```text
-atomos build examples/ci/runner.atomos.yaml --output build/runner
-atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
-atomos installer write runner.vhd examples/ci/runner.atomos.yaml --images build
-atomos installer write runner-4k.qcow2 examples/ci/runner.atomos.yaml --images build --sector-size 4096
+$ atomos build examples/ci/runner.atomos.yaml --output build/runner
+$ atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
+$ atomos installer write runner.vhd examples/ci/runner.atomos.yaml --images build
+$ atomos installer write runner-4k.qcow2 examples/ci/runner.atomos.yaml --images build --sector-size 4096
 ```
 
 - **The machine named.** A virtual machine named alone -- by its file, or by
@@ -2689,10 +2697,10 @@ find no seal and stop at every start. `validate` and `build` hold it with
 stands in for Setup.
 
 ```text
-atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw
-atomos build box.atomos.yaml --settings box.settings.yaml -o dist/box
-sudo atomos install box.atomos.yaml --settings box.settings.yaml --image dist/box.efi
-sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image dist/laptop.efi \
+$ atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw
+$ atomos build box.atomos.yaml --settings box.settings.yaml -o dist/box
+$ sudo atomos install box.atomos.yaml --settings box.settings.yaml --image dist/box.efi
+$ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image dist/laptop.efi \
     --beside /dev/disk/by-id/usb-SanDisk_Extreme_55AE_323334-0:0
 ```
 

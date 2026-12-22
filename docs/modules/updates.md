@@ -652,10 +652,10 @@ A project that admits an administrator (`atomos admin init`); then, for
 each new build of a machine, from the project's directory:
 
 ```
-atomos publish gw.atomos.yaml --at gw.office.example.com
+$ atomos publish gw.atomos.yaml --settings gw.settings.yaml --at gw.office.example.com
 ```
 
-builds the machine's image, signs its manifest with your administrator key,
+builds the machine's image with the settings it was installed with, signs its manifest with your administrator key,
 pushes it -- and each barrier it requires before it -- to the machine, and
 waits until the machine runs it, proven and marked good. `--image` names a
 finished build instead.
