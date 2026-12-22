@@ -482,9 +482,9 @@ mod tests {
     /// # Safety
     ///
     /// `pointer` is an object [`made`] answered, not freed before.
-    // SAFETY: the tests' C object: the `# Safety` above is the caller's part.
+    // SAFETY: OS-5: the tests' C object: the `# Safety` above is the caller's part.
     unsafe fn free(pointer: *mut Counted) {
-        // SAFETY: the function's contract: a live object of `made`'s.
+        // SAFETY: OS-3: the function's contract: a live object of `made`'s.
         let object = unsafe { Box::from_raw(pointer) };
         FREED.lock().expect("the list of frees").push(object.number);
     }
@@ -494,9 +494,9 @@ mod tests {
     /// # Safety
     ///
     /// `pointer` is a live object of [`made`]'s.
-    // SAFETY: the tests' C object: the `# Safety` above is the caller's part.
+    // SAFETY: OS-3: the tests' C object: the `# Safety` above is the caller's part.
     unsafe fn copy(pointer: *mut Counted) -> *mut Counted {
-        // SAFETY: the function's contract: a live object of `made`'s.
+        // SAFETY: OS-3: the function's contract: a live object of `made`'s.
         let number = unsafe { (*pointer).number };
         Box::into_raw(Box::new(Counted { number }))
     }
@@ -551,7 +551,7 @@ mod tests {
     /// An owner of a new object, and the object's number.
     fn owner() -> (Owner, u32) {
         let pointer = made();
-        // SAFETY: the test reads the number of the live object it made.
+        // SAFETY: OS-3: the test reads the number of the live object it made.
         let number = unsafe { (*pointer).number };
         // SAFETY: OS-4, OS-5: a live object whose one reference is handed
         // over.
@@ -612,7 +612,7 @@ mod tests {
         assert_eq!(borrowed.as_ptr(), pointer);
         let changed: &mut OwnerRef = &mut owner;
         assert_eq!(changed.as_ptr(), pointer);
-        // SAFETY: the borrowed form's pointer is the owner's live object.
+        // SAFETY: OS-3: the borrowed form's pointer is the owner's live object.
         assert_eq!(unsafe { (*pointer).number }, number);
         let borrowed: &OwnerRef = std::borrow::Borrow::borrow(&owner);
         assert_eq!(borrowed.as_ptr(), pointer);
@@ -622,7 +622,7 @@ mod tests {
     #[test]
     fn a_generic_owner_frees_its_object_once_and_borrows_as_its_object() {
         let pointer = made();
-        // SAFETY: the test reads the number of the live object it made.
+        // SAFETY: OS-3: the test reads the number of the live object it made.
         let number = unsafe { (*pointer).number };
         // SAFETY: OS-4, OS-5: a live object whose one reference is handed
         // over.

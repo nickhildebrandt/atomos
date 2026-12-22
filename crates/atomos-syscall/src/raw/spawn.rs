@@ -20,8 +20,8 @@ unsafe impl Zeroable for libc::posix_spawn_file_actions_t {}
 // SAFETY: SC-4 -- integers, `sigset_t`s and a `sched_param` of integers.
 unsafe impl Zeroable for libc::posix_spawnattr_t {}
 
-// SAFETY: a declaration, no call: glibc's own prototype of the function,
-// whose every call below names the preconditions it rests on.
+// SAFETY: SC-17 -- a declaration, no call: glibc's own prototype of the
+// function, whose every call below names the preconditions it rests on.
 unsafe extern "C" {
     /// glibc 2.39's `pidfd_spawn(3)`: `posix_spawn(3)` answering a pidfd of
     /// the child rather than its ID. The `libc` crate does not declare it;
@@ -216,11 +216,18 @@ mod tests {
 
     use super::{FileAction, answered, spawn, spawned};
 
+    /// A pidfd number below nought is refused as an error, never owned by an
+    /// `OwnedFd`.
+    ///
+    /// Verifies: SC-5
     #[test]
     fn a_pidfd_below_nought_is_refused_rather_than_owned() {
         assert_eq!(spawned(-1).map(drop), Err(Errno::INVAL));
     }
 
+    /// The error of a spawn's function is the number it returns, never `errno`.
+    ///
+    /// Verifies: SC-13
     #[test]
     fn a_number_the_c_library_answers_is_its_error() {
         assert_eq!(answered(0), Ok(()));

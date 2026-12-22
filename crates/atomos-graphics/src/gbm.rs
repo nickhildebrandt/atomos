@@ -468,6 +468,8 @@ mod tests {
     /// no DRM node. Oracle: GR-16 as a type -- `raw::create_device` takes
     /// only a `DrmNode`, and none is made of a character device of another
     /// major number, a regular file or a directory.
+    ///
+    /// Verifies: GR-16
     #[test]
     fn a_drm_node_is_made_of_no_other_file_gr_16() {
         for path in ["/dev/null", "/proc/self/stat", "/"] {

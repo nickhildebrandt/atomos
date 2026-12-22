@@ -893,6 +893,11 @@ mod tests {
         slice.as_ptr().addr() as u64
     }
 
+    /// A resources request carries each list's address and count from one
+    /// slice, and a list not asked for as no address and no count, so the
+    /// kernel writes no element past a list.
+    ///
+    /// Verifies: SC-7
     #[test]
     fn a_resources_request_carries_each_list_by_its_own_address_and_length() {
         let (mut crtcs, mut connectors) = ([0_u32; 3], [0_u32; 5]);
@@ -1006,6 +1011,10 @@ mod tests {
         bytes
     }
 
+    /// A commit setting a property whose name ends in `_PTR` is refused with
+    /// `EPERM` before it is made, each property's name asked once.
+    ///
+    /// Verifies: SC-15
     #[test]
     fn a_property_the_kernel_writes_through_is_refused_before_the_commit() {
         let names = |property: u32| match property {
