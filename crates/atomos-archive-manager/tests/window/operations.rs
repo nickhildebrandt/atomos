@@ -1461,16 +1461,12 @@ fn closed_and_cancelled() {
     let operations = operations_of_application();
     let written = started(&session, Scope::Write, "cancelled", waiting);
     let writing = shown_operation(&operations, "cancelled");
-    let closed_when_cancelled = std::sync::Arc::new(std::sync::Mutex::new(None));
-    writing.cancellable().connect_cancelled({
-        let seen = closed_when_cancelled.clone();
-        let session = glib::SendWeakRef::from(session.downgrade());
-        move |_| {
-            let closed = session.upgrade().map(|session| session.is_closed());
-            *seen
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = closed;
-        }
+    // The cancel comes from the question's answer, on this thread.
+    let closed_when_cancelled = std::rc::Rc::new(std::cell::Cell::new(None));
+    writing.cancellable().connect_cancelled_local({
+        let seen = std::rc::Rc::clone(&closed_when_cancelled);
+        let session = session.downgrade();
+        move |_| seen.set(session.upgrade().map(|session| session.is_closed()))
     });
     window.close();
     let asked = question(&operations);
@@ -1480,9 +1476,7 @@ fn closed_and_cancelled() {
     until("the window closed", || !window.is_visible());
     until("the write stops", || written.borrow().is_some());
     assert_eq!(
-        *closed_when_cancelled
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        closed_when_cancelled.get(),
         Some(true),
         "the session had the window's close before the work heard of the cancel"
     );

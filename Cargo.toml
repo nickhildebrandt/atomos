@@ -189,6 +189,10 @@ bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] 
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
+# The channel a desktop crate's worker thread sends what it finds to the
+# main thread through, the one GLib's futures support builds on (decision
+# 0104, amended 2026-12-22).
+futures-channel = "0.3.34"
 # Mesa's buffer manager, scanout buffers for KMS (decision 0113), without
 # its drm-rs support, which would bring the drm crate the compositor no
 # longer takes (decision 0157): it makes a framebuffer of the

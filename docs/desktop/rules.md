@@ -609,6 +609,24 @@ reader integration.)*
 - **R12.4** No synchronous file, D-Bus or network call is made on the main
   thread. Nothing but the settings is read before the first frame; an
   app's own files are read after it.
+- **R12.5** *(added 2026-12-22, after Files' search aborted as its window
+  closed.)* A worker thread holds no GObject of the app's, strong or weak.
+  What it finds reaches the main thread as data, through the kit's
+  `worker`: `worker::run` hands each message to the main thread in order,
+  and `worker::run_for` does so for an object it holds only weakly,
+  upgraded on the main thread for each message, and cancels the work once
+  the object is gone (R12.3). The reason: an object an app makes of its
+  own is the main thread's, and its last reference dropped on a worker
+  runs its `dispose` there, which GLib's thread guard aborts. A
+  `glib::SendWeakRef` in a worker is such a reference, as its clone
+  upgrades it for a moment. Clippy refuses the type (`clippy.toml`'s
+  `disallowed-types`), and one test of the kit names it under an
+  `expect`, so that the ban can neither name a type gone nor stop firing
+  unnoticed. What goes through `worker` is messages; state shared as
+  `Send` data that the main thread reads when it chooses -- a cancel flag,
+  a progress counter a timer polls, as the Archive Manager's `Control` --
+  holds no object and stays as it is. A worker's panic is said to the
+  journal by `worker` with its message, and answered as an error (R12.2).
 
 ## 13. Errors
 
@@ -1709,7 +1727,7 @@ own test.
 | R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
-| R12.1-R12.4 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread |
+| R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
 | R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
 | R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it |

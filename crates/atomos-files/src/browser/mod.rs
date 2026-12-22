@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::worker;
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -37,6 +38,8 @@ use crate::settings::SortColumn;
 pub const SEARCH_TIME: Duration = Duration::from_secs(30);
 /// How many hits a search lists at most.
 pub const SEARCH_RESULTS: usize = 10_000;
+/// How many hits a search hands the main thread at once.
+pub const SEARCH_BATCH: usize = 64;
 /// How many folders deep a search goes.
 pub const SEARCH_DEPTH: usize = 64;
 /// How long after a change the folder is read again: a burst of changes
@@ -414,7 +417,10 @@ impl Browser {
     }
 
     /// Searches `folder` and below it for `query`, its hits listed in
-    /// batches as they are found.
+    /// batches as they are found. The search's worker holds no reference
+    /// to the browser: its batches reach it on the main thread through the
+    /// kit's worker (R12.5), so that a window closed while it searches lets
+    /// the browser go on the main thread, and the search stops (R12.3).
     fn searched(&self, folder: PathBuf, query: Query, cancel: Arc<AtomicBool>, generation: u64) {
         let imp = self.imp();
         imp.store.remove_all();
@@ -424,30 +430,20 @@ impl Browser {
             depth: SEARCH_DEPTH,
             deadline: Instant::now().checked_add(SEARCH_TIME),
         };
-        let browser = glib::SendWeakRef::from(self.downgrade());
-        let context = glib::MainContext::default();
         let starred = starred_file();
-        gio::spawn_blocking(move || {
+        let stop = Arc::clone(&cancel);
+        let search = move |batches: &worker::Sender<Vec<(Read, bool)>>| {
             let kept = Starred::load(&starred).ok();
             let mut batch = Vec::new();
-            let sent = |batch: Vec<Read>, done: Option<bool>| {
-                let batch = marked(batch, kept.as_ref());
-                let browser = browser.clone();
-                context.invoke(move || {
-                    if let Some(browser) = browser.upgrade() {
-                        browser.found(generation, &batch, done);
-                    }
-                });
-            };
-            let outcome = search::search(&folder, &query, &bounds, &cancel, &mut |hit: Hit| {
+            let outcome = search::search(&folder, &query, &bounds, &stop, &mut |hit: Hit| {
                 let location = hit
                     .path
                     .parent()
                     .map_or_else(String::new, |parent| parent.to_string_lossy().into_owned());
                 let content_type = content_type(&hit.path, &hit.entry);
                 batch.push((hit.path, hit.entry, content_type, location));
-                if batch.len() >= 64 {
-                    sent(std::mem::take(&mut batch), None);
+                if batch.len() >= SEARCH_BATCH {
+                    batches.send(marked(std::mem::take(&mut batch), kept.as_ref()));
                 }
             });
             // A search cut short by its bounds says so; one cancelled is
@@ -456,7 +452,23 @@ impl Browser {
                 outcome,
                 Ok(search::Outcome::Truncated | search::Outcome::PastDeadline)
             );
-            sent(batch, Some(incomplete));
+            (marked(batch, kept.as_ref()), incomplete)
+        };
+        let ran = worker::run_for(self, cancel, search, move |browser, batch| {
+            browser.found(generation, &batch, None);
+        });
+        // Its hits are listed at idle priority, after input and timers: a
+        // search that ends as the loading page's second passes shows that
+        // page first, whichever of the two the main loop finds first.
+        let context = glib::MainContext::ref_thread_default();
+        context.spawn_local_with_priority(glib::Priority::DEFAULT_IDLE, async move {
+            if let Some((browser, ended)) = ran.await {
+                // A search whose worker panicked, which the kit has said to
+                // the journal, ended before its end: what it found is shown,
+                // and said to be incomplete (R12.2).
+                let (rest, incomplete) = ended.unwrap_or((Vec::new(), true));
+                browser.found(generation, &rest, Some(incomplete));
+            }
         });
     }
 
