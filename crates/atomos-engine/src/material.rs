@@ -581,8 +581,9 @@ impl WireGuardPair {
     ///
     /// [`Error::Unusable`] where OpenSSL could not multiply the base point.
     pub fn the_tests(network: &str) -> Result<Self, Error> {
-        let mut secret = atomos_secret::Key::new(Box::new(atomos_cryptography::digest::sha256(
-            format!("atomos test device: {network}").as_bytes(),
+        let mut secret = atomos_secret::Key::new(Box::new(atomos_cryptography::digest::framed(
+            "atomos test device",
+            &[network.as_bytes()],
         )));
         clamped(secret.expose_secret_mut());
         let public = public_of(secret.expose_secret()).map_err(|error| Error::Unusable {
@@ -760,6 +761,14 @@ mod tests {
         assert_ne!(
             vpn.public(),
             WireGuardPair::the_tests("lab").expect("made").public()
+        );
+        // Its secret is the framed digest of the network (§13), never a
+        // digest of a sentence built around the name.
+        let mut sentence = atomos_cryptography::digest::sha256(b"atomos test device: vpn");
+        clamped(&mut sentence);
+        assert_ne!(
+            vpn.private(),
+            atomos_cryptography::base64::encode(&sentence)
         );
         let kept = WireGuardPair::kept("the test's", vpn.private()).expect("a key");
         assert_eq!(kept.public(), vpn.public(), "its halves belong together");

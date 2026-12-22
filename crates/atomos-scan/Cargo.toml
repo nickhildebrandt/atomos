@@ -7,6 +7,9 @@ publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [dependencies]
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
@@ -50,6 +53,11 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[build-dependencies]
+# The reduced form's epoch, worked out from the source that makes it (§13,
+# decision 0159).
+atomos-epoch = { workspace = true }
 
 [features]
 # Fetching the real feeds from their publishers. Off by default so that an

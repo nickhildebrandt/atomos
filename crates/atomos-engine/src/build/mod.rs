@@ -986,8 +986,8 @@ fn slotted(
 ) -> Result<System, Error> {
     use atomos_image::verity;
     image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
-    let derived =
-        |role: &str| crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
+    let named = crate::disks::Named(vec![config.name.value.clone()]);
+    let derived = |role: &str| named.digest(role);
     let mut uuid = [0u8; 16];
     uuid.copy_from_slice(&derived("verity uuid")[..16]);
     let verity = verity::write(&image, derived("verity salt"), uuid)?;

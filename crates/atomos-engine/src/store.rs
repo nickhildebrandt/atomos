@@ -35,12 +35,12 @@ use atomos_cache::collection::{Domain, Layout, Place};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::{Framed, framed, sha256};
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::digest::{self, Digest};
 
-use crate::keys::{self, Key};
+use crate::keys::Key;
 use crate::layer;
 
 /// Where a build looks first and leaves its results.
@@ -378,11 +378,10 @@ impl Cache {
     /// which lays the root from nothing, so that nothing else stands under a
     /// step (Q-375; until then, a base image's digest did, Q-078).
     fn address(key: &Key) -> String {
-        named(&[
-            b"atomos step from nothing",
-            &crate::epoch::STEPS.to_le_bytes(),
-            key.bytes(),
-        ])
+        named(
+            "atomos step from nothing",
+            &[&crate::epoch::STEPS.to_le_bytes(), key.bytes()],
+        )
     }
 
     /// Put a step's stored result into the image, if there is one.
@@ -682,12 +681,14 @@ impl Compressor for Remembering<'_> {
         let Some(store) = self.store else {
             return self.inner.compress(data);
         };
-        let name = named(&[
-            b"atomos compressed block",
-            &crate::epoch::BLOCKS.to_le_bytes(),
-            self.described.as_bytes(),
-            &keys::digest(data),
-        ]);
+        let name = named(
+            "atomos compressed block",
+            &[
+                &crate::epoch::BLOCKS.to_le_bytes(),
+                self.described.as_bytes(),
+                &sha256(data),
+            ],
+        );
         if self.serves
             && let Ok(Some(bytes)) = store.get(&name)
             && let Some(block) = opened(&name, &bytes)
@@ -808,7 +809,7 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let share = pieces.len().div_ceil(cores()).max(1);
     let hash = |pieces: &[&[u8]], hashes: &mut [[u8; NOTED]]| {
         for (piece, hash) in pieces.iter().zip(hashes) {
-            *hash = keys::digest(piece);
+            *hash = sha256(piece);
         }
     };
 
@@ -824,15 +825,15 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
         }
     });
 
-    let mut whole = Sha256::new();
     // The name it is kept under first: an entry that ended up under another
     // name -- moved, or written over by a writer that took the wrong file --
     // is not that name's, however whole its bytes are.
-    whole.update(&(name.len() as u64).to_le_bytes());
-    whole.update(name.as_bytes());
-    whole.update(&(entry.len() as u64).to_le_bytes());
+    let mut whole = Framed::new("atomos kept entry");
+    whole
+        .field(name.as_bytes())
+        .field(&(entry.len() as u64).to_le_bytes());
     for hash in &hashes {
-        whole.update(hash);
+        whole.field(hash);
     }
     whole.finish()
 }
@@ -868,8 +869,46 @@ pub const POOL: &str = "packages/pool";
 /// the images that ship ([`crate::deliver::tested`]).
 pub const TESTS: &str = "tests";
 
-/// What the test images are named with at the end.
-pub const TESTS_ENDING: &str = ".efi";
+/// What the test images are named with at the end: each is kept sealed,
+/// its hash in front ([`sealed_test_image`]), and is no EFI file as it is.
+pub const TESTS_ENDING: &str = ".sealed";
+
+/// What the test image made from the image `shipped` for the test daemon
+/// `testd` is kept under in [`TESTS`]: the framed digest of its domain, the
+/// code that fits an image for a test ([`crate::deliver::tested`]), and
+/// the two inputs' SHA-256 and whether it stands in for atomos Setup
+/// (`setup`, decision 0258: another image) -- so that a change to that code
+/// is a test image made again, never one of the old code served. An image
+/// whose tests place files is never kept (roadmap M3.151), so no file names
+/// one.
+#[must_use]
+pub fn test_image_name(shipped: &[u8], testd: &[u8], setup: bool) -> String {
+    let name = named(
+        "atomos test image",
+        &[
+            &crate::epoch::TESTED.to_le_bytes(),
+            &sha256(shipped),
+            &sha256(testd),
+            &[u8::from(setup)],
+        ],
+    );
+    format!("{name}{TESTS_ENDING}")
+}
+
+/// A test image as it is kept under `name`: with the hash noted in front
+/// that every entry of the cache carries (Q-080).
+#[must_use]
+pub fn sealed_test_image(name: &str, image: &[u8]) -> Vec<u8> {
+    sealed(name, image)
+}
+
+/// The test image in what was kept under `name`, where it still matches
+/// the hash noted for it: none for one cut short, damaged or moved, which
+/// is made again like one that was never kept.
+#[must_use]
+pub fn opened_test_image<'b>(name: &str, kept: &'b [u8]) -> Option<&'b [u8]> {
+    opened(name, kept)
+}
 
 /// Every place of a cache a collection keeps in bounds: the steps' results,
 /// the blobs, the recipes, the scan's feeds, Debian's packages and the test
@@ -914,33 +953,36 @@ pub fn domain(root: &std::path::Path) -> Domain {
 /// Where what a step used when it ran is kept: its own domain, and the
 /// address of the step's result.
 fn references_under(address: &str) -> String {
-    named(&[b"atomos step references", address.as_bytes()])
+    named("atomos step references", &[address.as_bytes()])
 }
 
 /// Where what was read of a package index is kept: its own domain, the source
 /// that reads it, and the index's hash.
 fn index_key(sha256: &str) -> String {
-    named(&[
-        b"atomos package index",
-        &crate::epoch::INDEX.to_le_bytes(),
-        sha256.as_bytes(),
-    ])
+    named(
+        "atomos package index",
+        &[&crate::epoch::INDEX.to_le_bytes(), sha256.as_bytes()],
+    )
 }
 
 /// Where a rescue shell is kept: its own domain, the code that takes it out
 /// of its package, and the package's hash.
 fn rescue_key(sha256: &str) -> String {
-    named(&[
-        b"atomos rescue shell",
-        &crate::epoch::RESCUE.to_le_bytes(),
-        sha256.as_bytes(),
-    ])
+    named(
+        "atomos rescue shell",
+        &[&crate::epoch::RESCUE.to_le_bytes(), sha256.as_bytes()],
+    )
 }
 
-/// Where a recipe's result is kept: its own domain, and the key the recipe
-/// worked out -- which already names the code that built it.
+/// Where a recipe's result is kept: its own domain, the engine's code that
+/// ran it -- the facility, its environment and its sandbox, which the
+/// recipe's own key cannot see (decision 0056) -- and the key the recipe
+/// worked out of its own code and inputs.
 fn recipe_key(key: &[u8; 32]) -> String {
-    named(&[b"atomos recipe result", key])
+    named(
+        "atomos recipe result",
+        &[&crate::epoch::RECIPES.to_le_bytes(), key],
+    )
 }
 
 /// Where the last answer about an outside is kept: its own domain, and the
@@ -950,31 +992,25 @@ fn remembered_under(source: &str) -> String {
     // their dates among them (Q-277, Q-328): one kept in an earlier form is
     // not found, and the build that cannot ask is told so, rather than read
     // with release files it never had.
-    named(&[
-        b"atomos upstream last answered, as verified",
-        source.as_bytes(),
-    ])
+    named(
+        "atomos upstream last answered, as verified",
+        &[source.as_bytes()],
+    )
 }
 
 /// Where a registry's token address is kept: its own domain, the registry and
 /// the repository, because a token is for one repository.
 fn token_source_under(registry: &str, repository: &str) -> String {
-    named(&[
-        b"atomos registry tokens from",
-        registry.as_bytes(),
-        repository.as_bytes(),
-    ])
+    named(
+        "atomos registry tokens from",
+        &[registry.as_bytes(), repository.as_bytes()],
+    )
 }
 
-/// A name in the store: the fields, each with its length in front so none can
-/// be written to look like the start of the next, hashed.
-fn named(fields: &[&[u8]]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update(&(field.len() as u64).to_le_bytes());
-        hasher.update(field);
-    }
-    hex::encode(hasher.finish())
+/// A name in the store: the [`framed`] digest of what kind of name it is
+/// and the fields it is made of, in hexadecimal.
+fn named(domain: &str, fields: &[&[u8]]) -> String {
+    hex::encode(framed(domain, fields))
 }
 
 /// A digest as the store spells a key: hexadecimal, without the algorithm.

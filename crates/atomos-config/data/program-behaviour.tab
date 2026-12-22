@@ -3,7 +3,7 @@
 # packaged configuration, measured by program-behaviour.py. Facts, one a
 # row, each with the run that measured it; no judgement. Not edited by hand.
 # The archive's state the table is of, in the lock list's own lines:
-archive 46d7f60d372e77468c0f1dae1963ee40ca306e8c91b09e0001b7fa4664e92f66
+archive 4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
@@ -22,7 +22,7 @@ index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7
 # The runs its rows were measured in: id, date, archive state, settle seconds
 # (on an idle machine; the load lengthens it), the generator's measurement,
 # and the generator that measured them (its SHA-256, the first 16 digits).
-run	20261222T215650Z	2026-12-22T21:56:50Z	46d7f60d372e77468c0f1dae1963ee40ca306e8c91b09e0001b7fa4664e92f66	6.0	1	f94a8c6ce80a87df
+run	20261222T215650Z	2026-12-22T21:56:50Z	4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4	6.0	1	f94a8c6ce80a87df
 # package	version	program	fact	value	run
 2ping	4.5-1.2	-	selected	system-service 2ping.service	20261222T215650Z
 2ping	4.5-1.2	2ping.service	listen	udp ipv4 0.0.0.0:15998 dev=- v6only=- reuseport=0	20261222T215650Z

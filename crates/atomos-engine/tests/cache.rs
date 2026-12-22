@@ -12,7 +12,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use atomos_cache::Store;
-use atomos_engine::keys::{Key, digest};
+use atomos_cryptography::digest::Framed;
+use atomos_cryptography::digest::sha256;
+use atomos_engine::keys::Key;
 use atomos_engine::layer;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
@@ -47,7 +49,7 @@ fn crate_key(seed: &[u8]) -> Key {
             .with("seed", String::from_utf8_lossy(seed)),
         &[atomos_engine::keys::AuxInput {
             name: "seed".to_owned(),
-            digest: digest(seed),
+            digest: sha256(seed),
         }],
     )
 }
@@ -316,7 +318,7 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 
 /// The digest of some bytes, as a registry writes it.
 fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
-    atomos_oci::digest::Digest::read(&format!("sha256:{}", hex::encode(digest(bytes))))
+    atomos_oci::digest::Digest::read(&format!("sha256:{}", hex::encode(sha256(bytes))))
         .expect("a digest")
 }
 
@@ -777,9 +779,9 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
         .expect("kept");
 
     // Framed the way the store frames an entry, sealed the way the engine
-    // seals one of less than a mebibyte -- the hash of the name it is kept
-    // under, its length, and its one piece's hash: only what is inside is
-    // foreign. The store keeps a name as a directory of its first two
+    // seals one of less than a mebibyte -- one framed digest of the name it
+    // is kept under, its length, and its one piece's hash (§13): only what
+    // is inside is foreign. The store keeps a name as a directory of its first two
     // characters and a file of the rest.
     let path = only_entry(&workspace);
     let name = format!(
@@ -791,9 +793,11 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
         path.file_name().expect("a file").to_string_lossy()
     );
     let foreign = b"not a layer";
-    let length = (foreign.len() as u64).to_le_bytes();
-    let named = [&(name.len() as u64).to_le_bytes()[..], name.as_bytes()].concat();
-    let mut sealed = digest(&[&named[..], &length[..], &digest(foreign)].concat()).to_vec();
+    let mut seal = Framed::new("atomos kept entry");
+    seal.field(name.as_bytes())
+        .field(&(foreign.len() as u64).to_le_bytes())
+        .field(&sha256(foreign));
+    let mut sealed = seal.finish().to_vec();
     sealed.extend_from_slice(foreign);
     let mut entry = b"atomosC1".to_vec();
     entry.extend_from_slice(&(sealed.len() as u64).to_le_bytes());
@@ -1011,70 +1015,4 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
     assert_eq!(first(&Cache::none()), 0);
     plan.steps[1].module = "unregistered";
     assert_eq!(run::first_to_run(&plan, &registry, &cache, None), 1);
-}
-
-/// Each list of sources the build script hashes into a kept result's name:
-/// its name and its string literals.
-fn epoch_lists() -> Vec<(String, Vec<String>)> {
-    let script = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/build.rs"))
-        .expect("the build script");
-    script
-        .split("\nconst ")
-        .skip(1)
-        .filter_map(|item| item.split_once(": &[&str] = &["))
-        .map(|(name, rest)| {
-            let list = rest.split("];").next().unwrap_or_default();
-            let sources = list
-                .split('"')
-                .skip(1)
-                .step_by(2)
-                .map(str::to_owned)
-                .collect();
-            (name.to_owned(), sources)
-        })
-        .collect()
-}
-
-#[test]
-fn a_kept_result_read_through_the_tar_reader_is_named_by_the_reader_too() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let lists = epoch_lists();
-    assert!(lists.len() >= 4, "the lists read: {lists:?}");
-    // The archive crate's sources a kept step is named by: the reader the
-    // package steps read their packages with.
-    let archive = |sources: &[String]| -> Vec<String> {
-        sources
-            .iter()
-            .filter(|source| source.starts_with("../atomos-archive/"))
-            .cloned()
-            .collect()
-    };
-    let step = lists
-        .iter()
-        .find(|(name, _)| name == "MAKES_A_STEP")
-        .map(|(_, sources)| archive(sources))
-        .expect("the step's list");
-    assert!(!step.is_empty(), "a step is named by the tar reader");
-    for (name, sources) in &lists {
-        let reads_tar = sources
-            .iter()
-            .filter(|source| {
-                source.starts_with("src/")
-                    && std::path::Path::new(source)
-                        .extension()
-                        .is_some_and(|extension| extension == "rs")
-            })
-            .any(|source| {
-                fs::read_to_string(root.join(source))
-                    .unwrap_or_else(|error| panic!("{source}: {}", atomos_error::said(&error)))
-                    .contains("atomos_archive::tar")
-            });
-        if reads_tar {
-            assert_eq!(
-                archive(sources),
-                step,
-                "{name} reads tar and is not named by the reader: {sources:?}"
-            );
-        }
-    }
 }

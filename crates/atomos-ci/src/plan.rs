@@ -368,6 +368,7 @@ fn jobs_of(
             job("deny-fuzz", Work::Deps(deps::Job::Deny { fuzz: true }), OWN),
             job("audit", Work::Deps(deps::Job::Audit), OWN),
             job("machete", Work::Deps(deps::Job::Machete), OWN),
+            job("features", Work::Deps(deps::Job::Features), OWN),
         ],
         Stage::Docs => vec![
             job("rules", Work::Rules(Set::Docs), OWN),
@@ -748,6 +749,7 @@ mod tests {
             job(Stage::Deps, Work::Deps(deps::Job::Deny { fuzz: true })),
             job(Stage::Deps, Work::Deps(deps::Job::Audit)),
             job(Stage::Deps, Work::Deps(deps::Job::Machete)),
+            job(Stage::Deps, Work::Deps(deps::Job::Features)),
         ]
         .map(|job| job.does());
         assert_eq!(
@@ -767,6 +769,8 @@ mod tests {
                 "cargo deny over the fuzz targets' graph",
                 "cargo audit against the advisory snapshot",
                 "cargo machete over the crates and the fuzz targets",
+                "what Cargo resolves in each build root, held to the file the cache epochs \
+                 read, in the driver",
             ]
         );
         // A stage of the shell is handed its arguments.

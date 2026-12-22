@@ -50,7 +50,10 @@
 //! hands it: adopted code's record and its advisories ([`adopted`]), which
 //! the `deps` stage asks.
 //!
-//! Beside the pipeline, the program gives the desktop's fluidity harness,
+//! Beside the pipeline, the driver writes down what cargo resolves for the
+//! cache epochs, which no build script may ask cargo for ([`features`]).
+//!
+//! Beside the pipeline, the program also gives the desktop's fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
 //! the product either, and reads no repository, so that the same program
@@ -68,6 +71,7 @@ pub mod commits;
 pub mod control_groups;
 pub mod deadline;
 pub mod deps;
+pub mod features;
 pub mod fold;
 pub mod frametrace;
 pub mod hardware;

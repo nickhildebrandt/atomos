@@ -63,8 +63,6 @@
 
 use std::io::Write;
 
-use atomos_cryptography::digest::Sha256;
-
 use crate::fat::{self, File};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::qcow2::{self, Packed};
@@ -683,10 +681,10 @@ pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
 /// An identifier derived from the disk's and what it is for: the same for
 /// the same disk in every build (§13), another for every disk.
 pub(crate) fn derived(disk: Guid, role: &str) -> Guid {
-    let mut hasher = Sha256::new();
-    hasher.update(&disk.bytes());
-    hasher.update(role.as_bytes());
-    let digest = hasher.finish();
+    let digest = atomos_cryptography::digest::framed(
+        "atomos disk part identifier",
+        &[&disk.bytes(), role.as_bytes()],
+    );
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     Guid::from_bytes(bytes)
@@ -915,4 +913,25 @@ pub fn beside(present: &[Present], sectors: u64, sector: sector::Size) -> Result
         needs: needs * one,
         free: free * one,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::derived;
+    use crate::gpt::Guid;
+
+    #[test]
+    fn an_identifier_derived_for_a_disk_is_its_own_kind_of_digest() {
+        // Technique: known answer against the bare digest; oracle: §13's
+        // framing -- a domain first, so that no other digest of the same
+        // bytes names it.
+        let disk = Guid::from_bytes([7; 16]);
+        let mut bare = [0u8; 16];
+        bare.copy_from_slice(
+            &atomos_cryptography::digest::sha256(&[&[7u8; 16][..], b"swap"].concat())[..16],
+        );
+        assert_ne!(derived(disk, "swap"), Guid::from_bytes(bare));
+        assert_ne!(derived(disk, "swap"), derived(disk, "root"));
+        assert_eq!(derived(disk, "swap"), derived(disk, "swap"));
+    }
 }

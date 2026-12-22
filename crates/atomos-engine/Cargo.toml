@@ -119,6 +119,9 @@ atomos-testkit = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }
+# The engine's source read by a parser independent of the epochs' lexer:
+# the oracle every derived epoch is held to (§7, decision 0159).
+syn = { workspace = true, features = ["full", "parsing", "visit"] }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

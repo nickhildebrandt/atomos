@@ -4,89 +4,120 @@
 //! module, worked out rather than typed.
 //!
 //! A kept step's result, a compressed block, what was read of an index, a
-//! rescue shell: each is kept under a key that says what it was made of, and
-//! not how atomos made it. A change to that -- how the sandbox runs a step,
-//! how the extractor lays the essential packages and orders the rest, how a
-//! result is written down -- must not be served what the old code made, and
-//! a number somebody raises by hand is a number somebody forgets (§13). So it
-//! is computed here, the way the modules' epochs are, from the source that
-//! makes it and the package version.
+//! rescue shell, a recipe's result, a test image: each is kept under a key
+//! that says what it was made of, and not how atomos made it. A change to
+//! that -- how the sandbox runs a step, which candidate a package resolves
+//! to, how a result is written down -- must not be served what the old code
+//! made, and a number somebody raises by hand is a number somebody forgets
+//! (§13). So it is worked out here, the way the modules' epochs are
+//! (decision 0159): each kind of result names the modules of this crate
+//! whose code makes it, and its epoch is everything those reach -- the
+//! modules of this crate, the crates their code names and every crate
+//! beneath -- never a list of places, which the code outgrows unseen.
 //!
 //! **No semantics**: moving a comment runs every step once more. That is one
 //! cold build; a stale result is a wrong image.
 
-use std::path::PathBuf;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
-/// The source that decides what a kept step holds besides its module: the
-/// sandbox a package step runs in — what goes into it, what comes back out of
-/// it — and how a step's result is written down. A module's own epoch cannot
-/// see this crate, and a change here (the setuid bits a tree lost on the way
-/// back, once) changes what every package step produces. And the extractor:
-/// which packages a step installs ([`resolve`]), in which order, and the
-/// essential packages' files laid before dpkg runs ([`bootstrap`]) -- and the
-/// tar reader that reads them.
-///
-/// [`resolve`]: src/resolve.rs
-/// [`bootstrap`]: src/bootstrap.rs
-const MAKES_A_STEP: &[&str] = &[
-    "src/sandbox",
-    "src/layer.rs",
-    "src/resolve.rs",
-    "src/bootstrap.rs",
-    "src/deb.rs",
-    "../atomos-archive/src/tar",
-    "../atomos-archive/src/limits.rs",
-    "../atomos-modulekit/src",
+/// Each kind of result the engine keeps, by the constant its epoch is
+/// written as, the modules of this crate whose code makes it -- the rest of
+/// what it reaches is worked out -- and what the constant says.
+const KEPT: [(&str, &[&str], &str); 6] = [
+    (
+        "STEPS",
+        &["run"],
+        "What every kept step is addressed by besides its key: the code that \
+         runs a step -- the sandbox, the environment its programs see, which \
+         packages it installs and in which order, the essential packages laid \
+         before dpkg runs -- and writes its result down.",
+    ),
+    (
+        "BLOCKS",
+        &["store"],
+        "What every kept compressed block is named by besides libzstd's \
+         version and the level: the code that keeps it and the compressor's.",
+    ),
+    (
+        "INDEX",
+        &["index"],
+        "What a kept package index table is named by besides the index's \
+         hash: the code that reads an index.",
+    ),
+    (
+        "RESCUE",
+        &["rescue"],
+        "What a kept rescue shell is named by besides its package's hash: the \
+         code that takes it out of the package.",
+    ),
+    (
+        "RECIPES",
+        &["facility"],
+        "What a kept recipe's result is named by besides the recipe's own key \
+         (decision 0056): the engine's code that ran it -- the facility, its \
+         environment and its sandbox.",
+    ),
+    (
+        "TESTED",
+        &["deliver"],
+        "What a kept test image is named by besides the image it is made from \
+         and the test daemon: the code that fits it for a test.",
+    ),
 ];
-
-/// The source that decides what is kept of a package index: how it is read.
-const READS_AN_INDEX: &[&str] = &["src/index.rs"];
-
-/// The source that decides what is kept of a rescue shell's package: how the
-/// program is taken out of it, and the tar reader it is read with.
-const TAKES_THE_RESCUE_SHELL: &[&str] = &[
-    "src/rescue.rs",
-    "../atomos-archive/src/tar",
-    "../atomos-archive/src/limits.rs",
-];
-
-/// The source that decides a kept compressed block besides libzstd's version
-/// and the level, which its name already says: the compressor that calls
-/// libzstd -- a frame written with other parameters is another block.
-const MAKES_A_BLOCK: &[&str] = &["../atomos-image/src/squashfs/mod.rs"];
 
 fn main() {
-    for source in MAKES_A_STEP
-        .iter()
-        .chain(MAKES_A_BLOCK)
-        .chain(READS_AN_INDEX)
-        .chain(TAKES_THE_RESCUE_SHELL)
-    {
-        println!("cargo:rerun-if-changed={source}");
+    let mut epochs = atomos_epoch::Epochs::read(
+        atomos_epoch::workspace_directory(),
+        (Path::new(""), env!("CARGO_PKG_NAME")),
+        env!("CARGO_PKG_VERSION"),
+        None,
+    )
+    .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
+    let mut generated = String::new();
+    for (constant, entries, says) in KEPT {
+        let derived = epochs
+            .of(entries)
+            .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
+        generated.push_str(&derived.comments(constant));
+        for line in wrapped(says) {
+            let _ = writeln!(generated, "/// {line}");
+        }
+        // And the constant's own name last, as the modules' epochs take
+        // the module's: two kinds whose code reaches the same closure would
+        // otherwise have one number -- not wrong, since each kind's key
+        // has a domain of its own, but a table of equal rows reads like a
+        // mistake.
+        let epoch = atomos_epoch::field(constant.as_bytes(), derived.epoch);
+        let _ = writeln!(
+            generated,
+            "pub(crate) const {constant}: u64 = {};",
+            atomos_epoch::literal(epoch)
+        );
     }
-    let generated = format!(
-        "/// What every kept step is addressed by besides its key: the source\n\
-         /// that runs a step and writes its result down, and the package version.\n\
-         pub(crate) const STEPS: u64 = {};\n\
-         /// What every kept compressed block is named by besides libzstd's\n\
-         /// version and the level: the source of the compressor that calls it.\n\
-         pub(crate) const BLOCKS: u64 = {};\n\
-         /// What a kept package index table is named by besides the index's\n\
-         /// hash: the source that reads an index.\n\
-         pub(crate) const INDEX: u64 = {};\n\
-         /// What a kept rescue shell is named by besides its package's hash:\n\
-         /// the source that takes it out of the package.\n\
-         pub(crate) const RESCUE: u64 = {};\n",
-        literal(epoch_of(MAKES_A_STEP)),
-        literal(epoch_of(MAKES_A_BLOCK)),
-        literal(epoch_of(READS_AN_INDEX)),
-        literal(epoch_of(TAKES_THE_RESCUE_SHELL)),
-    );
+    print!("{}", epochs.instructions());
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
     println!("cargo:rerun-if-changed={RELEASE_PATHS}");
     std::fs::write(out.join("release_paths.rs"), release_paths())
         .expect("a writable output directory");
+}
+
+/// A sentence as doc comment lines of at most 76 characters.
+fn wrapped(text: &str) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let line = lines.last_mut().expect("one line at least");
+        if !line.is_empty() && line.len() + 1 + word.len() > 76 {
+            lines.push(word.to_owned());
+        } else {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+    }
+    lines
 }
 
 /// Where the programs a release ships are built, as they carry it: the one
@@ -144,31 +175,4 @@ fn release_paths() -> String {
         );
     }
     generated
-}
-
-/// The hash of every file under these sources, and of the package version.
-///
-/// A source that cannot be read stops the build (§13): read as nothing, it
-/// would keep its epoch while its contents changed, and what it makes would
-/// be served from before the change.
-fn epoch_of(sources: &[&str]) -> u64 {
-    atomos_epoch::of(env!("CARGO_PKG_VERSION"), sources).unwrap_or_else(|error| {
-        panic!(
-            "{}: {}. The engine's cache epochs are computed from its source, and one that \
-             cannot be read is one whose changes would not reach the cache (§13)",
-            error.path.display(),
-            error.source
-        )
-    })
-}
-
-/// An epoch as a Rust literal, grouped so that it reads.
-fn literal(epoch: u64) -> String {
-    format!(
-        "0x{:04x}_{:04x}_{:04x}_{:04x}",
-        epoch >> 48,
-        (epoch >> 32) & 0xffff,
-        (epoch >> 16) & 0xffff,
-        epoch & 0xffff,
-    )
 }

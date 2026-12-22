@@ -415,7 +415,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
         // Made again, the same bytes (§13): a test image is kept in the cache
         // by the digest of the one it was made from.
         assert_eq!(
-            atomos_engine::keys::digest(
+            atomos_cryptography::digest::sha256(
                 &deliver::tested(
                     &shipped,
                     &deliver::Daemon::alone(b"a daemon"),
@@ -423,7 +423,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
                 )
                 .expect("again")
             ),
-            atomos_engine::keys::digest(&tested)
+            atomos_cryptography::digest::sha256(&tested)
         );
     }
     // What is no UKI is refused, not fitted.

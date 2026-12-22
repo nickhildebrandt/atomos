@@ -409,19 +409,16 @@ fn entry(
 }
 
 /// One digest over every file of `files`, in the order of their paths: its
-/// path's length and bytes, its mode, and its bytes' length and bytes.
+/// path, its mode and its bytes, each a field of one framed digest.
 fn digest(files: &BTreeMap<String, (u32, Vec<u8>)>) -> [u8; 32] {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut field = |bytes: &[u8]| {
-        hasher.update(&(bytes.len() as u64).to_le_bytes());
-        hasher.update(bytes);
-    };
+    let mut digest = atomos_cryptography::digest::Framed::new("atomos program workspace");
     for (path, (mode, bytes)) in files {
-        field(path.as_bytes());
-        field(&mode.to_le_bytes());
-        field(bytes);
+        digest
+            .field(path.as_bytes())
+            .field(&mode.to_le_bytes())
+            .field(bytes);
     }
-    hasher.finish()
+    digest.finish()
 }
 
 #[cfg(test)]

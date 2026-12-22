@@ -17,7 +17,11 @@ no word for removal; this format has one, because it is read and written by one
 program and can afford to say what it means.
 
 Every field is length-prefixed and every entry is in path order, so the same
-change is the same bytes ([§13](../../CONTRIBUTING.md)).
+change is the same bytes ([§13](../../CONTRIBUTING.md)). Every name in the
+cache is made the same way: the SHA-256 of what kind of name it is and of
+each field it is made of, every one framed by its length
+(`atomos_cryptography::digest::Framed`), so that no two lists of fields feed
+one stream of bytes and no step's key is ever a block's.
 
 ## What it is stored under
 
@@ -26,8 +30,19 @@ module's epoch, the step's inputs and what the step read. So an entry is only
 ever served to a step that would have produced it.
 
 The **epoch is computed, not maintained**: at compile time, from the module's
-own source, every module in the standard library it calls, the crates
-underneath and the package version. So a change to a base module invalidates
+own source, every module in the standard library it reaches, the crates
+underneath -- every file each compiles, wherever in the repository it is --
+the workspace's manifest, the toolchain the workspace pins, the features
+cargo turns on in each of those crates in every build that builds the
+module -- unified across one build, so another member's manifest can change
+them -- and the package version (`atomos-epoch`,
+[decision 0159](../decisions/0159-the-dependency-model-s-engine.md)). The
+features are read where running cargo is the job: `cargo xtask features
+regenerate` writes what cargo resolves to
+`crates/atomos-epoch/data/resolved-features.tsv`, the `deps` stage holds the
+file to it byte for byte, and a build from a file written from another lock
+or manifest takes every manifest into the epochs and warns until it is
+written anew. So a change to a base module invalidates
 every module that calls it — `apt` gaining one line re-runs sixteen of the
 office gateway's eighteen steps: the first one that installs a package, and
 every step after it, because each key covers its parent's. The two before it
@@ -38,11 +53,33 @@ served an image with the defect the change had just fixed.
 
 **And on the code that ran it.** A module's epoch sees the module's source and
 the crates it is built on, not the engine that runs a step: the sandbox a package
-step runs in, what goes into it and what comes back out, and how a step's result
-is written down. A change there changes what every package step produces — the
-setuid bits a tree once lost on the way back out of the sandbox were such a
-change — so that source gets an epoch of its own, computed the same way, and it
-is part of **where** every result is kept. Changing it runs every step once.
+step runs in, what goes into it and what comes back out, which candidate of a
+package the resolver picks by Debian's version order, the environment a step's
+programs see, and how a step's result is written down. A change there changes
+what every package step produces — the setuid bits a tree once lost on the way
+back out of the sandbox were such a change — so that code gets an epoch of its
+own, and it is part of **where** every result is kept. Changing it runs every
+step once.
+
+That epoch is **worked out the same way, never listed**. Each kind of result
+the engine keeps names the module of `atomos-engine` whose code makes it --
+the step runner for a step, the facility for a recipe's result, the reader for
+an index table, the rescue shell's taker, the store for a compressed block,
+the delivery for a test image -- and its epoch is everything that module
+reaches: every module of the engine its code goes through, transitively --
+`crate::` and `super::` paths, and an `impl` written in one module for
+another's type or trait, which whoever reaches the type or the trait runs --
+the crates those
+modules name, and every crate beneath them, from the lock and the manifests,
+with every file each compiles. A list of places kept by hand did this before,
+and the code outgrew it unseen: the resolver read Debian's version order from
+a module no list named. The build script writes what went into each number
+beside it, in the generated file -- the count of modules each reaches is
+read there, not here. Today all of the engine's kinds of kept results but the
+test image reach all but a few of its modules: its modules lean on each other
+(the index keeps its table through the store, the store names the index's
+types, the record's fetcher reaches the build), so each epoch is nearly the
+whole crate's -- correct, and as fine as the code's own shape allows.
 
 **And on nothing below the first step.** Until Q-375 a key covered what the
 configuration says and nothing about the base image it was laid on, so the
@@ -121,10 +158,14 @@ after it runs too.
 
 What the build facility builds ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md))
 is kept as a layer too, in a store of its own, `recipes/` -- under a key
-that is not the chain's: the recipe's own inputs, and nothing else. For
-OpenZFS ([the zfs module](../modules/zfs.md)) that is the module's epoch, the
+that is not the chain's: the recipe's own inputs, and the engine's code that
+ran it (decision 0056), and nothing else. For OpenZFS ([the zfs
+module](../modules/zfs.md)) the recipe's inputs are the module's epoch, the
 release and its SHA-256, the kernel's release, and every package of the build
-environment by name, version, architecture and checksum. So a step whose own
+environment by name, version, architecture and checksum; the engine adds the
+epoch of the facility -- the environment it lays, the sandbox it runs the
+recipe in, what it takes back out -- so that a change there builds the
+module again rather than serving what the old code built. So a step whose own
 key changed -- an earlier step's result, the archive's state, the db key it
 signs with -- runs again and still takes the module from the store: what was
 compiled once for a kernel is compiled once, whoever signs it and whatever
@@ -159,9 +200,9 @@ or the other, whole, and checked against its seal.
 Packing the tree is most of a warm build — compressing 240 MB at zstd level 15
 again, block by block ([measurement 0013](../measurements/0013-packing-the-image.md)).
 So the compressed blocks are kept too, each under the hash of what it holds, the
-compressor's description (libzstd's version and the level) and a number computed
-from the source of the compressor that calls libzstd, sealed like every other
-entry. A block whose bytes are the same is found rather than
+compressor's description (libzstd's version and the level) and the epoch of
+the code that keeps it and of the compressor that calls libzstd, worked out as
+the steps' is, sealed like every other entry. A block whose bytes are the same is found rather than
 compressed; a changed file is a changed block and nothing else moves; and the
 image is byte for byte what a cold build writes, because a block another libzstd
 made has another name. A build told to be fresh compresses everything and keeps
@@ -390,8 +431,8 @@ alone reaches -- what would go with it.
 
 **What is taken is only ever an entry**: in a store, a file named in
 hexadecimal in a folder of two hexadecimal characters, beginning with the
-store's own header; in `packages/pool` a `.deb` file and in `tests` an
-`.efi`, neither starting with a dot -- one being written does. A collection
+store's own header; in `packages/pool` a `.deb` file and in `tests` a
+`.sealed` test image, neither starting with a dot -- one being written does. A collection
 follows no link: a place reached through one is another cache's, as the
 prober's cache links the downloads of the cache it is in, and is neither
 walked nor collected; a store opened on a folder that holds anything but a

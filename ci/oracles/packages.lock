@@ -3,7 +3,7 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 46d7f60d372e77468c0f1dae1963ee40ca306e8c91b09e0001b7fa4664e92f66
+archive 4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
