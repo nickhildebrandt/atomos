@@ -9,7 +9,8 @@
 //! - **the internal programs** ([`INTERNAL_PROGRAMS`]) under
 //!   `/usr/lib/atomos` -- the compositor, the broker that wakes the machine,
 //!   the Clocks' alarm service and the Secret Service -- and
-//!   `/usr/libexec/atomos` -- Files's thumbnailer -- and **every app of the
+//!   `/usr/libexec/atomos` -- the helpers apps start, Files's thumbnailer
+//!   and the Archive Manager's archive reader -- and **every app of the
 //!   kit** ([`APPS`]) under `/usr/bin`: the release's own programs, as
 //!   cargo built them into the target directory -- the compositor into
 //!   [`COMPOSITOR_PROFILE`]'s directory, every other one into
@@ -540,15 +541,19 @@ pub(crate) mod tests {
         assert_eq!(tree.keys().cloned().collect::<BTreeSet<_>>(), expected);
     }
 
-    /// The internal programs the desktop lays, by name: the compositor, the
-    /// broker that wakes the machine, the alarm service and the Secret
-    /// Service, and Files's thumbnailer.
-    const INTERNAL_BY_NAME: [&str; 5] = [
+    /// The internal programs the desktop lays, by name -- the test's own
+    /// oracle for `INTERNAL_PROGRAMS`, the one list the bundle, the
+    /// packaging, the release's flags and the package check read: the
+    /// compositor, the broker that wakes the machine, the alarm service and
+    /// the Secret Service, and the helpers apps start, Files's thumbnailer
+    /// and the Archive Manager's archive reader.
+    const INTERNAL_BY_NAME: [&str; 6] = [
         "usr/lib/atomos/atomos-compositor",
         "usr/lib/atomos/atomos-wake",
         "usr/lib/atomos/atomos-clocks-alarms",
         "usr/lib/atomos/atomos-secret-service",
         "usr/libexec/atomos/atomos-files-thumbnailer",
+        "usr/libexec/atomos/atomos-archive-reader",
     ];
 
     /// The desktop's apps, by name: each one's program and identifier.

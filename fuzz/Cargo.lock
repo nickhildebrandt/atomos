@@ -51,18 +51,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-archive-encoder"
+version = "0.1.0"
+dependencies = [
+ "bzip2",
+ "flate2",
+ "liblzma",
+ "zstd",
+]
+
+[[package]]
 name = "atomos-archive-manager-model"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-encoder",
+ "atomos-confinement",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-archive-reader"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-manager-model",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-syscall",
  "bzip2",
  "flate2",
  "liblzma",
- "tempfile",
- "thiserror",
  "zstd",
 ]
 
@@ -496,6 +519,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-manager-model",
+ "atomos-archive-reader",
  "atomos-brake",
  "atomos-bus",
  "atomos-cache",

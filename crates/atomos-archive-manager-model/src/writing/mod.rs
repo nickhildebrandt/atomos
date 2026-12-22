@@ -26,6 +26,8 @@ use std::io::{self, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use atomos_archive::zip::{Error as ZipError, Writer as ZipWriter};
+
 use crate::codec::Level;
 use crate::control::Control;
 use crate::entry::{Entry, EntryKind};
@@ -295,7 +297,10 @@ fn rewrite(
 }
 
 /// Copies the kept entries of a ZIP archive into a new one as they are
-/// stored, then adds `additions`.
+/// stored, then adds `additions`. The archive's reader answers where each
+/// entry's stored bytes are, held to its listing ([`reading::records`]);
+/// the bytes themselves are copied from the archive's own descriptor
+/// without being decoded or parsed.
 #[expect(
     clippy::too_many_arguments,
     reason = "one rewrite of a ZIP archive, as rewrite's"
@@ -310,25 +315,21 @@ fn copy_zip(
     clock: &dyn Clock,
     control: &Control,
 ) -> Result<(), Error> {
+    let positions: Vec<usize> = kept.iter().map(|(entry, _)| entry.position).collect();
+    let records = reading::records(archive, &positions, control)?;
     // Each entry is copied whole as it is stored, read through a reader
     // that stops when the operation does.
     let mut source = BufReader::new(Stoppable {
-        inner: reading::opened(&archive.path)?,
+        inner: archive.source()?,
         control,
     });
-    let unbounded = crate::control::Limits {
-        entries: usize::MAX,
-        ..crate::control::Limits::default()
-    };
-    let read = reading::zip::opened(&archive.path, &mut source, &unbounded)
-        .map_err(|error| reading::settled(control, error))?;
     let failed = |error| copy_failed(control, &archive.path, target, error);
-    let mut writer = atomos_archive::zip::Writer::new(file).map_err(&failed)?;
-    for (entry, path) in kept {
+    let mut writer = ZipWriter::new(file).map_err(&failed)?;
+    for ((entry, path), record) in kept.iter().zip(&records) {
         control.checked()?;
-        let stored = reading::zip::stored(archive, &read, entry.position)?;
+        let name = path.to_string();
         writer
-            .copy(&mut source, stored, &path.to_string())
+            .copy(&mut source, &record.stored, &name)
             .map_err(&failed)?;
         control.advance(entry.size.unwrap_or(0));
     }
@@ -340,19 +341,17 @@ fn copy_zip(
 /// What a failure of copying a ZIP archive's entries from `source` into
 /// `target` is said as: [`Error::Cancelled`] where `control` was
 /// cancelled; a failure to write, or an entry the new archive cannot hold,
-/// the new archive's; anything else, the old one's, read through.
-fn copy_failed(
-    control: &Control,
-    source: &Path,
-    target: &Path,
-    error: atomos_archive::zip::Error,
-) -> Error {
+/// the new archive's; anything else -- its stored bytes cut short -- the
+/// old one's.
+fn copy_failed(control: &Control, source: &Path, target: &Path, error: ZipError) -> Error {
     reading::settled(
         control,
         match error {
-            atomos_archive::zip::Error::Write(_)
-            | atomos_archive::zip::Error::Unwritable { .. } => sink::zip_error(target, error),
-            other => reading::zip::unreadable(source)(other),
+            ZipError::Write(_) | ZipError::Unwritable { .. } => sink::zip_error(target, error),
+            other => damaged(
+                source,
+                std::io::Error::new(std::io::ErrorKind::InvalidData, other),
+            ),
         },
     )
 }
@@ -638,13 +637,12 @@ mod tests {
     use atomos_archive::zip;
 
     use super::sink::{self, Holder, Meta};
-    use super::{beside, copy_failed, copy_zip, relink, settle, synced_folder};
+    use super::{beside, copy_failed, relink, settle, synced_folder};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
     use crate::ledger::{self, Ledger, Partial, SUFFIX};
     use crate::path::EntryPath;
-    use crate::reading;
     use crate::sources::{Addition, AdditionKind};
     use crate::time::Utc;
 
@@ -740,45 +738,6 @@ mod tests {
             matches!(stopped, Error::Cancelled),
             "{}",
             atomos_error::said(&stopped)
-        );
-    }
-
-    #[test]
-    fn a_zip_archive_copied_into_a_file_that_cannot_be_written_is_said_as_the_new_one_s() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let old = folder.path().join("old.zip");
-        let mut writer = zip::Writer::new(
-            File::create(&old).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        writer
-            .put(&zip::Header::file("a"), &mut &b"a"[..], 1)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        writer
-            .finish()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let archive = reading::open(&old, &Limits::default(), &Control::new())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let entry = &archive.listing.entries()[0];
-        // The new archive's file, opened for reading alone.
-        let target = folder.path().join("new.zip");
-        fs::write(&target, b"").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let file =
-            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let result = copy_zip(
-            &archive,
-            file,
-            &target,
-            Level::Fast,
-            &[(entry, entry.path.clone())],
-            &[],
-            &Utc,
-            &Control::new(),
-        );
-        assert!(
-            matches!(&result, Err(Error::Write { path, .. }) if *path == target),
-            "{result:?}"
         );
     }
 

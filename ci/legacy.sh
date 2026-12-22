@@ -1991,7 +1991,7 @@ check_dependency_direction() {
         "atomos-picture-loader: atomos-confinement atomos-image-viewer-model atomos-picture atomos-syscall"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
-        # that every reader of an archive -- the Archive Manager's model,
+        # that every reader of an archive -- the Archive Manager's reader,
         # the build's, the scan's -- is the one reader under one set of
         # bounds.
         "atomos-archive:"
@@ -2001,7 +2001,18 @@ check_dependency_direction() {
         # a version and dpkg's status alike. Its signatures are the
         # engine's to check (decision 0024); it reads what was verified.
         "atomos-debian:"
-        "atomos-archive-manager-model: atomos-syscall atomos-archive atomos-matching atomos-syscall-process"
+        # The Archive Manager: the encoder, a leaf, the compressions'
+        # encoders and no decoder; the model on the formats' writers, the
+        # encoder and the kernel's interface, which its writing and its
+        # extraction go through, and on the helpers' launcher, which starts the one helper
+        # it allows -- the archive reader, which parses an archive it must
+        # not trust (decisions 0114 and 0139); the helper on the formats'
+        # readers, on the model, whose protocol it speaks, and on the
+        # confinement it lays; the program GPL as it ports File Roller, on
+        # the model and the desktop kit, never on the helper.
+        "atomos-archive-encoder:"
+        "atomos-archive-manager-model: atomos-confinement atomos-syscall atomos-archive atomos-archive-encoder atomos-matching atomos-syscall-process"
+        "atomos-archive-reader: atomos-archive atomos-archive-manager-model atomos-confinement atomos-error atomos-syscall"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, on the kernel's interface alone, which asks a client's
@@ -9305,10 +9316,12 @@ oracle_groups() {
         "atomos-system-settings:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # GNU tar and Info-ZIP's unzip, which read what the Archive
         # Manager's engine writes, and GNU tar's archives, which it reads
-        # (decision 0114): File Roller itself lists and extracts nothing
-        # from its command line. Debian's, pinned, never the machine's
-        # (decision 0077), gzip and xz with tar, which runs them.
-        "atomos-archive-manager-model:pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unzip unshare"
+        # through its reader (decisions 0114 and 0139): File Roller itself
+        # lists and extracts nothing from its command line. The reader's
+        # crate holds the tests, which start the reader as the engine does.
+        # Debian's, pinned, never the machine's (decision 0077), gzip and xz
+        # with tar, which runs them.
+        "atomos-archive-reader:pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unzip unshare"
         # The Text Editor's settings schema, compiled by GLib's compiler, held
         # to the committed fixture its window tests open settings from.
         "atomos-text-editor:/usr/bin/glib-compile-schemas"

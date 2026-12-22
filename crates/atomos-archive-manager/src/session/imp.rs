@@ -10,7 +10,7 @@ use adw::subclass::prelude::*;
 use atomos_archive_manager_model::control::Control;
 use atomos_archive_manager_model::format::Format;
 use atomos_archive_manager_model::path::EntryPath;
-use atomos_archive_manager_model::reading::Archive;
+use atomos_archive_manager_model::reading::{Archive, Reader};
 use glib::prelude::*;
 
 /// The session's subclass.
@@ -56,8 +56,13 @@ pub struct Session {
     pub(super) refused: Cell<u32>,
     /// The archive.
     pub(super) archive: RefCell<Option<Arc<Archive>>>,
+    /// The reader every archive is opened by: the installed one, unless
+    /// the window was given another.
+    pub(super) reader: RefCell<Reader>,
     /// A new archive's file and format, before its first files.
     pub(super) pending: RefCell<Option<(PathBuf, Format)>>,
+    /// The archive's file while it is being opened.
+    pub(super) opening: RefCell<Option<PathBuf>>,
     /// The folder shown.
     pub(super) folder: RefCell<EntryPath>,
     /// The folders gone back from, the latest last.
@@ -94,7 +99,9 @@ impl Default for Session {
             show_hidden: Cell::default(),
             refused: Cell::default(),
             archive: RefCell::default(),
+            reader: RefCell::new(Reader::at(crate::application::READER)),
             pending: RefCell::default(),
+            opening: RefCell::default(),
             folder: RefCell::default(),
             back: RefCell::default(),
             forward: RefCell::default(),

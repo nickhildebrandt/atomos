@@ -370,20 +370,44 @@ empty window beside the archive's while the unit runs it without
 
 Upstream has no other tests. The port adds:
 
-- model: unit tests per module; `tests/archives.rs` (every creatable type
+- model: unit tests per module, the reader's answers checked again among
+  them (`reading::members`, property tests over hostile names);
+  `tests/listing.rs` and `tests/properties.rs`;
+- the reader (`atomos-archive-reader`, decision 0114 as amended
+  2026-12-20), which every test that opens an archive needs:
+  `tests/archives.rs` (every creatable type
   round-tripped, add, delete, rename, convert, links, conflicts; and its
   oracles: GNU tar and Info-ZIP's unzip reading what the engine writes,
   and the engine reading what GNU tar writes, Debian's programs pinned and
   laid over the machine's in namespaces of the test's own, decision 0077),
   `tests/safety.rs` (every escape of the destination upstream had, F1-F7),
-  `tests/failures.rs` (every error said), `tests/properties.rs`;
-- a fuzz target `fuzz/targets/extract_archive.rs`: any bytes identified,
-  read, tested and extracted into a scratch folder, nothing written beside
-  it;
+  `tests/failures.rs` (every error said), `tests/properties.rs` (every
+  tree written reads back whole; a name written twice listed and extracted
+  as its latest; links out of the destination, with members written
+  through them, change nothing outside it), `tests/confined.rs` (the reader's traced
+  list and a breaker with its control for each layer and limit, the
+  deadline and Stop; a scripted reader's answers out of turn, one of each
+  the engine refuses at each step), `tests/serving.rs` (the reader's
+  work with the test as its engine: requests it cannot take, places it no
+  longer holds, an engine that leaves mid-work), `tests/budgets.rs`
+  (counted in processor time, §5d rule 45, each with its breaker: the
+  first entry within 10 ms at the 95th percentile; listing and extraction
+  at nine tenths of the speed in process beyond the reader's fixed start,
+  the slower of the two processes setting the speed, the median of fifteen
+  paired runs, judged in the affected and the coverage stage alike;
+  measurement 0195, whose paired distribution an ignored test of the file
+  measures);
+- fuzz targets `fuzz/targets/serve_archive.rs` (any bytes identified,
+  listed, read decoded, checked and as stored by the reader's own work,
+  every answer reading and in its turn) and
+  `fuzz/targets/read_archive_answer.rs` (any bytes read as a message of
+  the protocol's answers, back to back, and one at a time where they lie,
+  each answer's data borrowed from the message);
 - program: the window tests (`tests/window.rs`, `harness = false`) --
   every template constructed, behaviour through actions and keys, reference
   pictures (light, dark, high contrast, German), accessibility trees, the
-  keyboard walk, the command line through the built binary -- and the
+  keyboard walk, the command line through the program's application with
+  the reader the tests built -- and the
   translations test.
 
 ## 7. Translations

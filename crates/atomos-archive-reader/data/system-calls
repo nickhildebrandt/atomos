@@ -1,0 +1,9 @@
+# The system calls this helper makes once it is confined, from its trace (decision 0139).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk
+mmap
+mremap
+munmap
+pread64
+recvfrom
+sendmsg
