@@ -66,7 +66,9 @@ use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, early, escrow, give, issue, keep, networkmanager, peer, say, watch};
+use atomos_keyring::{
+    PROCESSES, VAULT, early, escrow, give, issue, keep, networkmanager, say, watch,
+};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
@@ -441,7 +443,7 @@ fn early_giving(
         sealed: Some(sealed),
         passphrase,
         user: give::ROOT,
-        unit_of: peer::unit_of,
+        processes: PathBuf::from(PROCESSES),
     })
 }
 
@@ -511,7 +513,7 @@ fn answer(
         kept: Arc::clone(&kept),
         issued: Arc::clone(&issued),
         user: give::ROOT,
-        unit_of: peer::unit_of,
+        processes: PathBuf::from(PROCESSES),
     };
     // It looks at once, so that a root about to end is said at every boot.
     if watching {
@@ -524,7 +526,7 @@ fn answer(
         table,
         vault: Arc::clone(&vault),
         kept,
-        unit_of: peer::unit_of,
+        processes: PathBuf::from(PROCESSES),
     };
     std::thread::spawn(move || give::serve(&giving, &giver));
     std::thread::spawn(move || keep::serve(&keeping, &keeper));
@@ -1009,21 +1011,28 @@ mod tests {
         ));
     }
 
-    /// The unit the early unit's tests say the kernel puts the asker in.
-    static ASKING_AS: Mutex<&str> = Mutex::new("");
-
     #[test]
     fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
         let at = directory();
         let socket = at.path().join("give");
         let key = EarlyKey::create().expect("a key");
         let expected = key.expose_secret().to_vec();
+        // The processes as the kernel shows them: this one, the asker, in
+        // the unit each step stands it in.
+        let processes = at.path().join("proc");
+        let asking_as = |unit: &str| {
+            atomos_testkit::peers::placed(
+                &processes,
+                std::process::id(),
+                &format!("/system.slice/{unit}"),
+            );
+        };
         let giving = early::Giving {
             key: Some(key),
             sealed: Some("$sealed$".to_owned()),
             passphrase: Some(phrase("right")),
             user: atomos_syscall::process::getuid().as_raw(),
-            unit_of: |_| Some((*ASKING_AS.lock().expect("held")).to_owned()),
+            processes: processes.clone(),
         };
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         // Asked once the unit says it is ready, as systemd waits for it: its
@@ -1047,7 +1056,7 @@ mod tests {
         );
         // systemd, for the unit that loads it, its end named as it names it:
         // the key, and the key sealed.
-        *ASKING_AS.lock().expect("held") = early::KEY_UNIT;
+        asking_as(early::KEY_UNIT);
         let credential = |name: &str| {
             let end = atomos_syscall::net::socket(
                 atomos_syscall::net::AddressFamily::UNIX,
@@ -1085,7 +1094,7 @@ mod tests {
         assert_eq!(credential(early::SEALED), Vec::<u8>::new());
         assert_eq!(credential("passphrase"), Vec::<u8>::new());
         // The keyring, which names no end.
-        *ASKING_AS.lock().expect("held") = early::KEYRING_UNIT;
+        asking_as(early::KEYRING_UNIT);
         let handed = early::fetch(&socket).expect("the passphrase");
         assert_eq!(handed.expose_secret(), "right");
         // Both given, it ends.
@@ -1097,7 +1106,7 @@ mod tests {
             sealed: None,
             passphrase: None,
             user: 0,
-            unit_of: |_| None,
+            processes: PathBuf::from("/nonexistent"),
         };
         assert!(matches!(
             early_given(giving, &at.path().join("absent/give"), None, until),

@@ -1474,8 +1474,8 @@ fn early_unit(way: atomos_config::schema::vault::Unlock, pool: &str) -> String {
          RuntimeDirectoryMode=0700\n\
          UMask=0077\n\
          LimitCORE=0\n\
-         {MACHINE_PIDS}=it reads which unit asks it for the early key from /proc/<pid>, by the \
-         number the kernel gives the process that asks\n\
+         {MACHINE_PIDS}=it reads which unit asks it for the early key from /proc/<pid>, the \
+         process the kernel names by its pidfd\n\
          ProtectSystem=strict\n\
          {questions}\
          ProtectHome=yes\n\
@@ -1553,8 +1553,8 @@ fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Str
          StandardError=journal+console\n\
          RuntimeDirectory=atomos-keyring\n\
          RuntimeDirectoryMode=0700\n\
-         {MACHINE_PIDS}=it reads which unit asks it from /proc/<pid>, by the number the kernel \
-         gives the process that asks\n\
+         {MACHINE_PIDS}=it reads which unit asks it from /proc/<pid>, the process the kernel \
+         names by its pidfd\n\
          UMask=0077\n\
          LimitCORE=0\n\
          ProtectSystem=strict\n\

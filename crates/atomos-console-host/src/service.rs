@@ -293,7 +293,8 @@ fn open(
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
 ) -> Result<Answer, Refused> {
-    let caller = caller::identify(connection, call).map_err(|refusal| denied(&refusal))?;
+    let caller = caller::identify(connection, call, &settings.kernel.processes)
+        .map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let request = Request::read(body.first()).map_err(|error| invalid(&error))?;
     let terminal = atomos_syscall::pseudo_terminal::open().map_err(|error| failed(&error))?;
@@ -331,7 +332,8 @@ fn inspect(
     settings: &Settings,
     call: &Message,
 ) -> Result<Answer, Refused> {
-    caller::identify(connection, call).map_err(|refusal| denied(&refusal))?;
+    caller::identify(connection, call, &settings.kernel.processes)
+        .map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let unit = body
         .first()

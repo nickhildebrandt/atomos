@@ -6,15 +6,17 @@
 //!
 //! A unit connects, writes the entry's name, a line break and the secret,
 //! and closes its side; the keyring answers `kept`, or `refused:` and why. Which
-//! unit it is, the kernel says: the process on the other end, and the control
-//! group systemd started it in -- never what the unit says it is. The table
+//! unit it is, the kernel says: the process on the other end, named by its
+//! pidfd, and the unit of the system's manager whose control group holds it,
+//! the process still there after (`atomos-peer`, decision 0216) -- never what
+//! the unit says it is. The table
 //! says which unit may keep which entry. An entry is kept once: a machine's
 //! key is made once, and nothing replaces it.
 
 use std::io::{Read as _, Write as _};
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -46,9 +48,11 @@ pub struct Keeper {
     pub vault: Arc<Vault>,
     /// The machine's runtime vault.
     pub kept: Arc<Mutex<Kept>>,
-    /// The unit a process is in, by its process id: [`crate::peer::unit_of`]
-    /// -- or, where a test is the one asking, the unit it stands for.
-    pub unit_of: fn(u32) -> Option<String>,
+    /// Where the kernel's processes are read, the unit a process is in
+    /// among them: [`crate::PROCESSES`] -- or, where a test is the one
+    /// asking, a directory of the test's own that says the unit it stands
+    /// for.
+    pub processes: PathBuf,
 }
 
 /// Answers whoever connects to `listener` for as long as it is there, each
@@ -100,14 +104,17 @@ fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
 /// Why what a unit handed over was not kept.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// Who asked could not be told.
+    /// Who asked was refused before anything else was asked of it: not
+    /// named, or gone, or its group not read.
     #[error(transparent)]
-    Untold(#[from] crate::peer::Untold),
+    Untold(#[from] atomos_peer::Refusal),
     /// A process in no unit.
-    #[error("process {pid} asked, and is in no unit the kernel names")]
+    #[error("process {pid} of user {uid} asked, and is in no unit of the system's manager")]
     Unitless {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
+        /// Its user.
+        uid: u32,
     },
     /// Nothing could be read.
     #[error("{unit} handed nothing over: {why}")]
@@ -177,10 +184,29 @@ pub struct Refused {
     pub why: String,
 }
 
-/// Keeps what the unit on the other end of `stream` hands over, and says so.
+/// Keeps what the unit on the other end of `stream` hands over, and says
+/// so: the process that asked judged first -- the system unit it runs in,
+/// by its pidfd ([`atomos_peer::Caller::system_unit`]) --, then answered.
 fn keep(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) -> Result<String, Error> {
-    let pid = crate::peer::of(stream.get_ref())?.process;
-    let unit = (keeper.unit_of)(pid).ok_or(Error::Unitless { pid })?;
+    let judged = atomos_peer::Caller::of(stream.get_ref())?.system_unit(&keeper.processes)?;
+    kept(stream, keeper, &judged)
+}
+
+/// [`keep`] for a caller `judged`: what its unit hands over.
+fn kept(
+    stream: &mut Uninterrupted<UnixStream>,
+    keeper: &Keeper,
+    judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
+) -> Result<String, Error> {
+    let unit = judged
+        .verdict()
+        .as_ref()
+        .ok_or(Error::Unitless {
+            pid: judged.pid(),
+            uid: judged.user().uid(),
+        })?
+        .unit
+        .clone();
     // Read into a buffer made once, which never grows and is wiped when it
     // goes: the secret passes through it. What is past the longest request
     // is not read, and is found too much below.

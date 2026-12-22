@@ -789,7 +789,7 @@ can test.
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, from the access points around, the site's position, the public address or the timezone -- a coarsened position for an approximate grant, and access points sent only for a precise one |
-| `atomos-peer` | A peer judged by its pidfd (decision 0216): whether the process at the other end of a Unix socket is in one of the units of a logged-in person's own service manager that a system service lets ask it, still there once judged -- the one way the wake broker and the location service judge who connected |
+| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-testd` | Assertion daemon running inside the guest |
@@ -897,7 +897,7 @@ can test.
 | `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
 | `atomos-system-settings-model` | The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports |
 | `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
-| `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named, a process placed in its session and GNOME Shell's authentication conversation |
+| `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation |
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -992,6 +992,7 @@ inherited from the workspace, each by the crate it is:
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
+  `atomos-peer`, by which it names who connected (decision 0216), on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
   `atomos-error`, which says an error whole, on `atomos-journal` and on
@@ -1051,13 +1052,19 @@ inherited from the workspace, each by the crate it is:
   its program is, the configuration says, with the desktop's other
   internal programs (`atomos_config::schema::desktop::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
-- `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERPIDFD`
-  and `poll(2)` name the peer and tell that it is still there (decision
-  0216), and on `atomos-syscall-process`, the error number they fail
-  with. It reads the files that say who a process is -- its pidfd's
-  information, logind's record of its person, the processes of a control
-  group -- and decides nothing else: whoever judges a caller by it
-  inherits no policy through it.
+- `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERCRED`,
+  `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
+  there (decision 0216), and on `atomos-syscall-process`, the error number
+  they fail with. It reads the files that say who a process is -- its
+  pidfd's information, logind's record of its person and its sessions, the
+  processes of a control group, the process's own control group -- and
+  decides nothing else: whoever names or judges a caller by it, the one
+  way every service does, inherits no policy through it. A service that
+  judges the user alone takes a `User` and opens nothing; one that judges
+  the process takes a `Caller`, whose judgment closes the pidfd and leaves
+  a `Judged` caller; each service's handler takes the one or the other.
+  `atomos-testd` depends on it too, to place the machine's processes in
+  the units that hold them by the same reader.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -1076,8 +1083,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-version`; of the libraries, on `netlink-packet-route` and
   `netlink-packet-core`, the route netlink family's messages, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
-  and its error number (decisions 0121, 0125), and on `atomos-varlink`, over which it
-  serves its model (decision 0136). It runs on the target, the one writer of
+  and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
+  serves its model (decision 0136), and on `atomos-peer`, by which it names
+  who connected (decision 0216). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -1099,18 +1107,20 @@ inherited from the workspace, each by the crate it is:
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
-  the descriptors beside them and the peer's credentials, and on
+  the descriptors beside them, and on
   `atomos-syscall-process`, the error number they fail with (decision
   0136). The Network Manager serves over it, and its engines, the firewall's
   writer and the agents that read the model call over it; the forecast
   service serves over it, and the Weather calls over it (decision 0206); it
-  knows no interface but Varlink's own service interface.
+  knows no interface but Varlink's own service interface, and names no
+  caller: a service names who connected by `atomos-peer` (decision 0216).
 - `atomos-power` depends on `atomos-journal`, through which it says what it
   does and tells systemd it is ready, on `atomos-error`, which says an
   error with its causes, on `atomos-syscall` and `atomos-syscall-process`,
   the kernel's announcements of its devices, the poll its loop waits in and
   the error number they fail with, on
-  `atomos-varlink`, over which it serves `org.atomos.Power`, and on
+  `atomos-varlink`, over which it serves `org.atomos.Power`, on
+  `atomos-peer`, by which it names who connected (decision 0216), and on
   `atomos-version` (decision 0202). It runs on the target, the one writer
   of the knobs its profiles set, and nothing from the build side reaches
   it.
@@ -1283,7 +1293,8 @@ inherited from the workspace, each by the crate it is:
   handed an agent of `atomos-https`, the one HTTPS client its requests go
   over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
   `atomos-cryptography` for the agent and the key a scanner is taken by, on
-  `atomos-varlink` for its interface, `atomos-syscall` and
+  `atomos-varlink` for its interface, `atomos-peer` for who connected,
+  `atomos-syscall` and
   `atomos-syscall-process` for the waits on a connection and a page's pipe
   and the error number they fail with, and on `atomos-journal`,
   `atomos-error` and `atomos-version` as every program; nothing depends on it but the fuzz
@@ -1440,7 +1451,8 @@ inherited from the workspace, each by the crate it is:
   the session bus (decision 0205). `atomos-search-feed` depends on
   `atomos-syscall`, on `atomos-mounts`, whose table a home's mount and the
   datasets beneath it are judged against, on `atomos-varlink`, which it
-  speaks, on `atomos-journal` and on `atomos-version`, and on nothing of
+  speaks, on `atomos-peer`, by which it names who connected, on
+  `atomos-journal` and on `atomos-version`, and on nothing of
   the session's: it is the privileged program, and `atomos-search` the
   person's (§5d rule 4). `atomos-desktop-testkit` is a harness, as `atomos-testkit`
   is, and is only ever a development dependency (§5d rule 3); it depends on

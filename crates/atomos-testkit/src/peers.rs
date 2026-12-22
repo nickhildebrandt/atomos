@@ -3,23 +3,33 @@
 //! What a test of a service that judges its callers by their pidfds stands
 //! the machine in by (atomos-peer, rulebook R22.35, decision 0216): the
 //! files that say who a process is, written under the test's own directory
-//! -- a control group's processes, logind's record of a person -- and a
+//! -- a control group's processes, logind's record of a person, a process's
+//! own control group ([`placed`]) -- and a
 //! run of the test's own binary that connects to a socket and ends, a
 //! process that connected and is gone: started through [`crate::run`],
 //! the one way the testkit starts a program -- and the wait, within a
 //! [`Timeout`], for a descriptor to become readable: a connection waiting
 //! on a listener, a pidfd whose process ended.
 //!
+//! **A connection handed over by a process that ended** ([`handed_over`])
+//! is the case a judgment by a process's number gets wrong: a process
+//! connects, hands its end to another (`SCM_RIGHTS`), and ends, and once
+//! it was waited for its number is free for whatever takes it next -- a
+//! process of the unit the service allows, as the test's files say. The
+//! test holds the connection and reads what the service answered it.
+//!
 //! The service's tests read their judgment's roots from [`Written`]; the
 //! testkit knows no service, and no type of atomos-peer's.
 
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
 
-use crate::run::Run;
+use crate::run::{Run, ended, test_started};
 use crate::timeout::Timeout;
 
 /// Where the files are written: the control groups' root and logind's
@@ -70,6 +80,108 @@ pub fn written(
         .expect("a record");
     }
     written
+}
+
+/// Writes, under `directory` -- a test's own in place of `/proc` --, that
+/// process `pid` runs in the control group `group` (a path from the
+/// hierarchy's root): its `cgroup` file, as the kernel writes the unified
+/// hierarchy's line. Written anew where it was there: a test may move the
+/// process between units.
+///
+/// # Panics
+///
+/// Where the file cannot be written: the test's own directory.
+pub fn placed(directory: &Path, pid: u32, group: &str) {
+    let process = directory.join(pid.to_string());
+    std::fs::create_dir_all(&process).expect("the process's directory");
+    std::fs::write(process.join("cgroup"), format!("0::{group}\n")).expect("its group");
+}
+
+/// A connection to `socket` that a run of this test binary made and handed
+/// over before it ended, and the number that run had -- ended and waited
+/// for, so free for any process, which the files may place anywhere. The
+/// run is the test `test` alone, with `variable` set; the test, finding it
+/// set, does its part by [`hand_over_where_asked`]: connects to `socket`,
+/// its end bound to the abstract `name` where one is given (as systemd
+/// names the end it asks a credential on), and hands that end over on a
+/// socket in `directory`. `directory` and `socket` are short paths: the run
+/// reaches them by name (`sun_path`, 108 bytes).
+///
+/// # Panics
+///
+/// Where the run cannot be started, does not hand a connection over within
+/// [`Timeout::Start`], or does not end well.
+#[must_use]
+pub fn handed_over(
+    (test, variable): (&str, &str),
+    socket: &Path,
+    name: Option<&str>,
+    directory: &Path,
+) -> (UnixStream, u32) {
+    let handing = directory.join("handing");
+    let listener = std::os::unix::net::UnixListener::bind(&handing).expect("bound");
+    let asked = format!(
+        "{}\n{}\n{}",
+        socket.display(),
+        name.unwrap_or_default(),
+        handing.display()
+    );
+    let mut child = test_started(test, variable, asked).expect("started");
+    assert!(waiting(&listener), "the run handed nothing over");
+    let (from, _) = listener.accept().expect("the run's connection");
+    assert!(
+        readable(&from, Timeout::Start),
+        "the run handed nothing over"
+    );
+    let mut byte = [0_u8; 1];
+    let received = atomos_syscall::net::recvmsg(&from, &mut byte, RecvFlags::empty())
+        .expect("what it handed over");
+    let connection: OwnedFd = received
+        .descriptors
+        .into_iter()
+        .next()
+        .expect("its end of the connection");
+    assert!(
+        ended(&child, Timeout::Start).expect("waited for"),
+        "the run ended"
+    );
+    assert!(
+        child.wait().expect("waited for").success(),
+        "the run ended well"
+    );
+    (UnixStream::from(connection), child.id())
+}
+
+/// The run's part of [`handed_over`]: where `variable` is set, connect as it
+/// says, hand the end over, and end the process; nothing where it is not.
+///
+/// # Panics
+///
+/// Where it cannot: the run ends with the failure, which the test that
+/// started it finds.
+pub fn hand_over_where_asked(variable: &str) {
+    let Some(asked) = std::env::var_os(variable) else {
+        return;
+    };
+    let asked = asked.into_string().expect("text");
+    let mut lines = asked.lines();
+    let (socket, name, handing) = (
+        lines.next().expect("the socket"),
+        lines.next().expect("the name"),
+        lines.next().expect("where to hand it"),
+    );
+    let end = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+        .expect("a socket");
+    if !name.is_empty() {
+        let named = SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name");
+        atomos_syscall::net::bind(&end, &named).expect("bound");
+    }
+    let address = SocketAddrUnix::new(Path::new(socket)).expect("an address");
+    atomos_syscall::net::connect(&end, &address).expect("connected");
+    let to = UnixStream::connect(handing).expect("connected to the test");
+    atomos_syscall::net::sendmsg(&to, b"x", &[end.as_fd()], SendFlags::empty())
+        .expect("handed over");
+    std::process::exit(0);
 }
 
 /// This process's user.
@@ -133,7 +245,10 @@ mod tests {
     use std::io::Write as _;
     use std::os::unix::net::{UnixListener, UnixStream};
 
-    use super::{Written, connected_and_ended, own_uid, readable, waiting, written};
+    use super::{
+        Written, connected_and_ended, hand_over_where_asked, handed_over, own_uid, placed,
+        readable, waiting, written,
+    };
     use crate::timeout::Timeout;
 
     /// The variable that makes this test binary's child connect.
@@ -185,6 +300,25 @@ mod tests {
         assert!(!at.groups.exists());
     }
 
+    // Requirement: a test stands a process in a group as the kernel says it
+    // (cgroups(7), "/proc/pid/cgroup"). Technique: one write and one
+    // rewrite; oracle: the file the kernel's format names.
+    #[test]
+    fn a_process_is_placed_in_its_group_as_the_kernel_writes_it_and_moved() {
+        let directory = tempfile::tempdir().expect("a directory");
+        placed(directory.path(), 42, "/system.slice/a.service");
+        let file = directory.path().join("42/cgroup");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("written"),
+            "0::/system.slice/a.service\n"
+        );
+        placed(directory.path(), 42, "/system.slice/b.service");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("written"),
+            "0::/system.slice/b.service\n"
+        );
+    }
+
     #[test]
     fn the_user_is_the_one_this_process_runs_as() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -193,6 +327,63 @@ mod tests {
         let owner =
             std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&file).expect("its owner"));
         assert_eq!(own_uid(), owner);
+    }
+
+    /// The variable that makes this test binary's child hand a connection
+    /// over.
+    const HANDING: &str = "ATOMOS_TESTKIT_PEERS_HANDING";
+
+    /// The child's part of [`handed_over`].
+    #[test]
+    fn a_child_hands_a_connection_over_where_its_variable_says() {
+        hand_over_where_asked(HANDING);
+    }
+
+    // Requirement: a test holds a connection whose connecting process ended
+    // and was waited for (the pid reuse case, R22.35). Technique: one run
+    // handing over, named and unnamed; oracle: the kernel's credentials of
+    // the connection (SO_PEERCRED) name the run's number, and the abstract
+    // name its end took.
+    #[test]
+    fn a_connection_a_run_made_is_handed_over_and_the_run_has_ended() {
+        use std::io::{Read as _, Write as _};
+        use std::os::linux::net::SocketAddrExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("socket");
+        let listener = UnixListener::bind(&socket).expect("listening");
+        let named = format!("atomos-testkit-handed-{}", std::process::id());
+        for name in [Some(named.as_str()), None] {
+            let at = tempfile::tempdir().expect("a directory");
+            let (mut connection, run) = handed_over(
+                (
+                    "peers::tests::a_child_hands_a_connection_over_where_its_variable_says",
+                    HANDING,
+                ),
+                &socket,
+                name,
+                at.path(),
+            );
+            let (mut accepted, address) = listener.accept().expect("its connection");
+            assert_eq!(
+                address.as_abstract_name(),
+                name.map(str::as_bytes),
+                "{name:?}"
+            );
+            let credentials =
+                atomos_syscall::net::sockopt::socket_peercred(&accepted).expect("its credentials");
+            assert_eq!(
+                credentials
+                    .pid
+                    .map(|pid| pid.as_raw_nonzero().get().unsigned_abs()),
+                Some(run)
+            );
+            // The connection is the test's now: what one end writes, the
+            // other reads.
+            connection.write_all(b"held").expect("written");
+            let mut read = [0_u8; 4];
+            accepted.read_exact(&mut read).expect("read");
+            assert_eq!(&read, b"held");
+        }
     }
 
     /// The child's part: connect to the socket its variable names, and end.

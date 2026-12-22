@@ -43,10 +43,11 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   `app-atomos-console-shell-<id>.service` on it, and passes the
   controlling side; `Inspect(s) -> (u, as)` reads the unit's cgroup for
   the status bits and the commands beside the shell. It admits only a
-  caller of the same user that the person's service manager places
-  (`GetUnitByPIDFD`, by the pidfd the bus hands of the caller) in an
-  instance of `app-atomos-de.ts13.atomos.Console@.service` -- not
-  transient, its unit file and every drop-in under `/usr`, the process
+  caller of the same user whose process -- named by the pidfd the bus
+  hands of the caller, its control group read by `atomos-peer` (decision
+  0216) -- runs in an instance of
+  `app-atomos-de.ts13.atomos.Console@.service`, as the person's service
+  manager describes that unit by its name -- run in the caller's own group (`ControlGroup`), not transient, its unit file and every drop-in under `/usr`, the process
   alive after the check (R22.35). It runs nothing itself; it watches each
   shell's main process (`PropertiesChanged` of `MainPID`, `ExecMainCode`,
   `ExecMainStatus`) and says its end, `Exited(s unit, i code, i status)`,

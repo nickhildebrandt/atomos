@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The unit a process runs in, of a person's own service manager: read
-//! from the process's control group (`/proc/<pid>/cgroup`), the process
-//! named by a pidfd and still there once read -- how a service of the
-//! person's own tells which app asks it (decision 0227), where a system
-//! service, which sees no other user's `/proc`, asks the unit's group
-//! instead ([`crate::judged`]).
+//! The unit a process runs in: read from the process's control group
+//! (`/proc/<pid>/cgroup`, [`group`], the one reader of that file), the
+//! process named by a pidfd and still there once read. In a person's own
+//! service manager ([`placed`]) -- how a service of the person's own tells
+//! which app asks it (decision 0227), where a system service, which sees
+//! no other user's `/proc`, asks the unit's group instead
+//! ([`crate::Caller::judged`]); in the system's manager ([`system`]) -- how
+//! the keyring, which runs as root, tells which system unit asks it, and
+//! the system unit that holds it ([`holder`]) -- how the test daemon counts
+//! the machine's processes to their units; and a logind session's scope
+//! ([`Group::session`]) -- how the polkit agent places a request's subject.
 //!
 //! **The format** (cgroups(7), "/proc/pid/cgroup"): one line per hierarchy,
 //! `<id>:<controllers>:<path>`; the unified hierarchy of cgroup v2, the one
@@ -45,13 +50,10 @@
 //! the manager's tree, and is refused rather than read as outside it,
 //! which would make an app the host.
 
-use std::os::fd::{AsFd, AsRawFd as _};
+use std::os::fd::AsFd;
 use std::path::Path;
 
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
-
-use crate::{Refusal, fdinfo};
+use crate::Refusal;
 
 /// The slice every app of the person's runs in (roadmap M22.3).
 pub const APP_SLICE: &str = "app.slice";
@@ -99,12 +101,12 @@ pub enum Error {
     NoApp(String),
 }
 
-/// Where a process runs in a person's manager: the slices, outermost
-/// first, and the unit.
+/// Where a process runs in a service manager -- a person's own or the
+/// system's: the slices, outermost first, and the unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placement {
     /// The slices the unit is in, as `["app.slice"]`; none for the
-    /// manager's own units.
+    /// manager's own units, as `init.scope`.
     pub slices: Vec<String>,
     /// The unit, as `app-atomos-org.gnome.Calculator@1.service`.
     pub unit: String,
@@ -144,91 +146,226 @@ impl Placement {
     }
 }
 
+/// A process's control group in the unified hierarchy, as its `cgroup`
+/// file names it ([`group`]): an absolute path whose every component names
+/// a group -- the one reader of that file every service places a process
+/// by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group<'a> {
+    /// The path, as the file says it.
+    path: &'a str,
+    /// Its components, outermost first; none for the root.
+    components: Vec<&'a str>,
+}
+
+/// The group a process's `cgroup` file, `text`, names in the unified
+/// hierarchy: the path of its `0::` line.
+///
+/// # Errors
+///
+/// [`Error::NotUnified`] where no line is the unified hierarchy's, and
+/// [`Error::Path`] for a path that is not absolute or has an empty
+/// component, `.` or `..` -- a group seen from another namespace among
+/// them.
+pub fn group(text: &str) -> Result<Group<'_>, Error> {
+    let path = text
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .ok_or(Error::NotUnified)?;
+    let below = path
+        .strip_prefix('/')
+        .ok_or_else(|| Error::Path(path.to_owned()))?;
+    let components: Vec<&str> = if below.is_empty() {
+        Vec::new()
+    } else {
+        below.split('/').collect()
+    };
+    if components
+        .iter()
+        .any(|component| component.is_empty() || *component == "." || *component == "..")
+    {
+        return Err(Error::Path(path.to_owned()));
+    }
+    Ok(Group { path, components })
+}
+
+/// Whether `component`, a group's name, is a slice's: a unit's type is its
+/// suffix, as systemd compares it -- exactly.
+fn is_slice(component: &str) -> bool {
+    component
+        .rsplit_once('.')
+        .is_some_and(|(_, kind)| kind == "slice")
+}
+
+/// The unit `components` -- a path's, from a manager's root -- place a
+/// process in: the slices they begin with, then the first component that
+/// is none, the groups after it being the unit's own; `None` where every
+/// component is a slice.
+fn unit_below(components: &[&str]) -> Option<Placement> {
+    let slices: Vec<String> = components
+        .iter()
+        .take_while(|component| is_slice(component))
+        .map(|slice| (*slice).to_owned())
+        .collect();
+    let unit = components.get(slices.len())?;
+    Some(Placement {
+        slices,
+        unit: (*unit).to_owned(),
+    })
+}
+
+impl<'a> Group<'a> {
+    /// The path, as the file says it.
+    #[must_use]
+    pub fn path(&self) -> &'a str {
+        self.path
+    }
+
+    /// The unit of the system's service manager whose own group this is:
+    /// the slices from the root, then the unit, and nothing below it.
+    /// `None` for the root and a slice, which hold no process of a unit,
+    /// and for a group below a unit -- one a unit that delegates made, a
+    /// person's manager's among them --: what runs there is that unit's
+    /// own business, never the unit itself to whoever judges a system
+    /// unit's caller (fail closed).
+    #[must_use]
+    pub fn system(&self) -> Option<Placement> {
+        self.holder()
+            .filter(|placement| placement.slices.len() + 1 == self.components.len())
+    }
+
+    /// The unit of the system's service manager that holds the group: the
+    /// slices from the root, then the unit, whether the group is the
+    /// unit's own or one below it that the unit made. `None` for the root
+    /// and a slice. What a process is counted to -- a person's process to
+    /// their manager, `user@<uid>.service`, whatever its own unit is
+    /// called --, never what it is granted as ([`Group::system`]).
+    #[must_use]
+    pub fn holder(&self) -> Option<Placement> {
+        unit_below(&self.components)
+    }
+
+    /// The ID of the logind session of user `uid`'s whose scope the group
+    /// is: `session-<id>.scope` in `user-<uid>.slice` of `user.slice`,
+    /// as `sd_pid_get_session(3)` finds it. A session's scope delegates
+    /// nothing, so a group below one is none of it.
+    #[must_use]
+    pub fn session(&self, uid: u32) -> Option<&'a str> {
+        match self.components.as_slice() {
+            ["user.slice", person, scope] if *person == format!("user-{uid}.slice") => scope
+                .strip_prefix("session-")
+                .and_then(|rest| rest.strip_suffix(".scope"))
+                .filter(|id| !id.is_empty()),
+            _ => None,
+        }
+    }
+
+    /// Where in user `uid`'s own service manager the group is: `None`
+    /// where it is outside it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoUnit`] for a group of the manager that is no unit's: a
+    /// slice, or the manager itself.
+    pub fn manager(&self, uid: u32) -> Result<Option<Placement>, Error> {
+        let manager = [
+            "user.slice".to_owned(),
+            format!("user-{uid}.slice"),
+            format!("user@{uid}.service"),
+        ];
+        let Some(below) = self
+            .components
+            .strip_prefix(&manager.each_ref().map(String::as_str)[..])
+        else {
+            return Ok(None);
+        };
+        unit_below(below)
+            .map(Some)
+            .ok_or_else(|| Error::NoUnit(self.path.to_owned()))
+    }
+}
+
 /// Reads a process's `cgroup` file, `text`, for user `uid`: where in that
-/// user's manager the process runs, or `None` where it runs outside it.
+/// user's manager the process runs ([`Group::manager`]), or `None` where it
+/// runs outside it.
 ///
 /// # Errors
 ///
 /// [`Error`] for a file that names no group of the unified hierarchy, no
 /// path, or a group of the manager that is no unit's.
 pub fn read(text: &str, uid: u32) -> Result<Option<Placement>, Error> {
-    let path = text
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))
-        .ok_or(Error::NotUnified)?;
-    let components: Vec<&str> = path
-        .strip_prefix('/')
-        .ok_or_else(|| Error::Path(path.to_owned()))?
-        .split('/')
-        .collect();
-    if path != "/"
-        && components
-            .iter()
-            .any(|component| component.is_empty() || *component == "." || *component == "..")
-    {
-        return Err(Error::Path(path.to_owned()));
-    }
-    let manager = [
-        "user.slice".to_owned(),
-        format!("user-{uid}.slice"),
-        format!("user@{uid}.service"),
-    ];
-    let Some(below) = components.strip_prefix(&manager.each_ref().map(String::as_str)[..]) else {
-        return Ok(None);
-    };
-    let slices: Vec<String> = below
-        .iter()
-        // A unit's type is its suffix, as systemd compares it: exactly.
-        .take_while(|component| {
-            component
-                .rsplit_once('.')
-                .is_some_and(|(_, kind)| kind == "slice")
-        })
-        .map(|slice| (*slice).to_owned())
-        .collect();
-    let unit = below
-        .get(slices.len())
-        .ok_or_else(|| Error::NoUnit(path.to_owned()))?;
-    Ok(Some(Placement {
-        slices,
-        unit: (*unit).to_owned(),
-    }))
+    group(text)?.manager(uid)
 }
 
 /// Where the process `pidfd` names runs in user `uid`'s manager, its
 /// files read under `processes` (`/proc` on a machine): `None` where it
 /// runs outside it. The process must be still there once its group is
-/// read -- a pidfd is readable once its process ended -- or what was read
-/// may be another's that took its number.
+/// read: a process that ended, whose number another may have taken by
+/// then, was never what was read.
 ///
 /// # Errors
 ///
-/// [`Refusal::Unnamed`] for a descriptor that is no pidfd, [`Refusal::Gone`]
-/// for a process that ended, [`Refusal::Unplaced`] for a group file that
-/// does not read, and what reading it or the kernel failed with.
+/// [`Refusal::Unnamed`] for a descriptor that is no pidfd,
+/// [`Refusal::Unreadable`] where its group cannot be read,
+/// [`Refusal::Unplaced`] where that does not read, [`Refusal::Gone`] where
+/// the process ended while it was read.
 pub fn placed(pidfd: &impl AsFd, uid: u32, processes: &Path) -> Result<Option<Placement>, Refusal> {
-    let information = Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string());
-    let pid = fdinfo::read(&crate::read(&information)?).map_err(Refusal::Unnamed)?;
+    grouped(pidfd, processes, |group| {
+        group.manager(uid).map_err(Refusal::Unplaced)
+    })
+}
+
+/// The unit of the system's service manager the process `pidfd` names
+/// runs in ([`Group::system`]), its files read under `processes` (`/proc`
+/// on a machine): `None` where its group is no unit's own. The process must
+/// be still there once its group is read, as for [`placed`].
+///
+/// # Errors
+///
+/// As [`placed`]'s.
+pub fn system(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, Refusal> {
+    grouped(pidfd, processes, |group| Ok(group.system()))
+}
+
+/// The unit of the system's service manager that holds the process
+/// `pidfd` names ([`Group::holder`]), its files read under `processes`:
+/// `None` where a slice or the root holds it. The process must be still
+/// there once its group is read, as for [`placed`].
+///
+/// # Errors
+///
+/// As [`placed`]'s.
+pub fn holder(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, Refusal> {
+    grouped(pidfd, processes, |group| Ok(group.holder()))
+}
+
+/// What `reading` says of the group of the process `pidfd` names, its
+/// files read under `processes`, the process still there once it is said.
+fn grouped<T>(
+    pidfd: &impl AsFd,
+    processes: &Path,
+    reading: impl FnOnce(&Group<'_>) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    crate::alive(pidfd, |pid| of_process(processes, pid, reading)).map(|(_, read)| read)
+}
+
+/// What `reading` says of the group of process `pid`, its `cgroup` file
+/// read under `processes` -- by a number the caller holds a pidfd of, and
+/// asks the pidfd about after ([`crate::alive`]).
+pub(crate) fn of_process<T>(
+    processes: &Path,
+    pid: u32,
+    reading: impl FnOnce(&Group<'_>) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
     let text = crate::read(&processes.join(pid.to_string()).join("cgroup"))?;
-    let placement = read(&text, uid).map_err(Refusal::Unplaced)?;
-    let mut watched = [PollFd::new(pidfd, PollFlags::IN)];
-    let nought = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    atomos_syscall::event::poll(&mut watched, Some(&nought)).map_err(crate::untold)?;
-    if watched[0].revents().is_empty() {
-        Ok(placement)
-    } else {
-        Err(Refusal::Gone)
-    }
+    reading(&group(&text).map_err(Refusal::Unplaced)?)
 }
 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Placement, TERMINAL_PREFIX, is_terminal, read};
+    use super::{Error, Placement, TERMINAL_PREFIX, group, is_terminal, read};
 
     #[test]
     fn a_unit_of_the_person_s_manager_is_read_with_its_slices() {
@@ -413,6 +550,147 @@ mod tests {
         );
     }
 
+    // Requirement: a group names the path it was read from, the one a
+    // placement is checked against (the fuzz target `check_polkit_request`,
+    // decision 0216 amended 2026-12-22). Technique: equivalence classes -- the root, a nested group, the
+    // unified line after a legacy one; oracle: the path of the `0::` line,
+    // byte for byte.
+    #[test]
+    fn a_group_keeps_its_path_as_the_file_says_it() {
+        for (text, path) in [
+            ("0::/\n", "/"),
+            (
+                "0::/system.slice/ssh.service\n",
+                "/system.slice/ssh.service",
+            ),
+            ("1:cpu:/x\n0::/init.scope\n", "/init.scope"),
+        ] {
+            assert_eq!(group(text).expect("a group").path(), path, "{text}");
+        }
+    }
+
+    // Requirement: the keyring gives a system unit's secret to that unit
+    // alone (Q-128, decision 0216 amended 2026-12-22). Technique:
+    // equivalence classes of systemd's group layout (systemd.unit(5),
+    // "Slice=", "Delegate="); oracle: the unit whose own group systemd
+    // made at the path, and none for a group a delegated unit made.
+    #[test]
+    fn a_group_is_the_system_s_unit_below_its_slices_and_a_delegated_group_is_none() {
+        for (text, expected) in [
+            (
+                "0::/system.slice/ssh.service\n",
+                Some(placed(&["system.slice"], "ssh.service")),
+            ),
+            (
+                "0::/system.slice/system-getty.slice/getty@tty1.service\n",
+                Some(placed(
+                    &["system.slice", "system-getty.slice"],
+                    "getty@tty1.service",
+                )),
+            ),
+            // A unit that delegates: the groups it makes are its own, and
+            // none of them the unit.
+            ("0::/system.slice/atomos-node.service/payload/inner\n", None),
+            ("0::/system.slice/atomos-node.service/payload\n", None),
+            // systemd itself, at the root.
+            ("0::/init.scope\n", Some(placed(&[], "init.scope"))),
+            // A person's session and a person's manager are system units;
+            // a unit of the person's manager is none of the system's, never
+            // a system unit of the same name.
+            (
+                "0::/user.slice/user-1000.slice/session-3.scope\n",
+                Some(placed(
+                    &["user.slice", "user-1000.slice"],
+                    "session-3.scope",
+                )),
+            ),
+            (
+                "0::/user.slice/user-1000.slice/user@1000.service\n",
+                Some(placed(
+                    &["user.slice", "user-1000.slice"],
+                    "user@1000.service",
+                )),
+            ),
+            (
+                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/ssh.service\n",
+                None,
+            ),
+            // The version 1 hierarchy beside it is passed over.
+            (
+                "1:name=systemd:/x.service\n0::/system.slice/a.service\n",
+                Some(placed(&["system.slice"], "a.service")),
+            ),
+            // The root and a slice hold no unit's process.
+            ("0::/\n", None),
+            ("0::/system.slice\n", None),
+            ("0::/user.slice/user-1000.slice\n", None),
+        ] {
+            assert_eq!(group(text).expect("a group").system(), expected, "{text}");
+        }
+    }
+
+    // Requirement: the polkit agent places a request's subject in a session
+    // as sd_pid_get_session(3) does (decision 0244). Technique: boundary
+    // values of the session scope's path; oracle: logind's layout
+    // (systemd-logind(8): session-<id>.scope in user-<uid>.slice).
+    #[test]
+    fn a_session_is_its_person_s_scope_and_nothing_below_or_beside_it() {
+        for (path, uid, expected) in [
+            (
+                "/user.slice/user-1000.slice/session-3.scope",
+                1000,
+                Some("3"),
+            ),
+            (
+                "/user.slice/user-1000.slice/session-c1.scope",
+                1000,
+                Some("c1"),
+            ),
+            ("/user.slice/user-1000.slice/session-3.scope", 1001, None),
+            ("/user.slice/user-10000.slice/session-3.scope", 1000, None),
+            ("/user.slice/user-1000.slice/session-.scope", 1000, None),
+            ("/user.slice/user-1000.slice/session-3.service", 1000, None),
+            (
+                "/user.slice/user-1000.slice/session-3.scope/beneath",
+                1000,
+                None,
+            ),
+            ("/user.slice/user-1000.slice/other.scope", 1000, None),
+            ("/user.slice/user-1000.slice/user@1000.service", 1000, None),
+            ("/system.slice/user-1000.slice/session-3.scope", 1000, None),
+            ("/user.slice/session-3.scope", 1000, None),
+            ("/", 1000, None),
+        ] {
+            let text = format!("0::{path}\n");
+            assert_eq!(
+                group(&text).expect("a group").session(uid),
+                expected,
+                "{path} {uid}"
+            );
+        }
+    }
+
+    // Requirement: the manager's own groups that are no unit's are refused,
+    // and a person's groups outside the manager are not the manager's.
+    // Technique: equivalence classes; oracle: systemd's user manager layout
+    // (user@.service(5)).
+    #[test]
+    fn a_group_outside_the_person_s_manager_is_not_the_manager_s() {
+        for path in [
+            "/user.slice/user-1000.slice/session-3.scope",
+            "/user.slice/user-1000.slice",
+            "/system.slice/user@1000.service/app.slice/a.service",
+            "/",
+        ] {
+            let text = format!("0::{path}\n");
+            assert_eq!(
+                group(&text).expect("a group").manager(1000),
+                Ok(None),
+                "{path}"
+            );
+        }
+    }
+
     proptest! {
         #[test]
         fn a_unit_below_its_slices_is_placed_in_them(
@@ -443,6 +721,26 @@ mod tests {
                 }
                 Ok(None) => prop_assert!(false, "{placement:?} read as the host"),
                 Err(error) => prop_assert!(matches!(error, Error::NoApp(_))),
+            }
+        }
+
+        // Invariant: a group's system unit is its last component, after
+        // only slices, and never itself a slice; a session's ID is the
+        // scope's, of the person asked about.
+        #[test]
+        fn a_group_read_places_within_its_own_path(text in "(0::)?/?[a-z0-9@./-]{0,60}(\n[^\n]{0,20})?", uid in 0_u32..3) {
+            if let Ok(read) = group(&text) {
+                prop_assert!(read.path().starts_with('/'));
+                if let Some(placement) = read.system() {
+                    let mut path = placement.slices.clone();
+                    path.push(placement.unit.clone());
+                    prop_assert_eq!(read.path(), format!("/{}", path.join("/")));
+                    prop_assert!(!super::is_slice(&placement.unit));
+                    prop_assert!(placement.slices.iter().all(|slice| super::is_slice(slice)));
+                }
+                if let Some(id) = read.session(uid) {
+                    prop_assert_eq!(read.path(), format!("/user.slice/user-{uid}.slice/session-{id}.scope"));
+                }
             }
         }
 

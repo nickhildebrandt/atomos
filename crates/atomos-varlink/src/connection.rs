@@ -48,16 +48,6 @@ pub enum Descriptors {
     Taken,
 }
 
-/// The process at the other end, as the kernel said it when it connected
-/// (`SO_PEERCRED`): never what the process says it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Peer {
-    /// Its effective user.
-    pub uid: u32,
-    /// Its effective group.
-    pub gid: u32,
-}
-
 /// What a read found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filled {
@@ -164,20 +154,6 @@ impl Connection {
             output: VecDeque::new(),
             queued: 0,
         }
-    }
-
-    /// The process at the other end.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Socket`], where the kernel could not say.
-    pub fn peer(&self) -> Result<Peer, Error> {
-        let peer =
-            atomos_syscall::net::sockopt::socket_peercred(&self.stream).map_err(Error::Socket)?;
-        Ok(Peer {
-            uid: peer.uid.as_raw(),
-            gid: peer.gid.as_raw(),
-        })
     }
 
     /// One read of what came, as much as a message may still need.
@@ -349,6 +325,9 @@ impl Connection {
     }
 }
 
+/// The connection's socket, as the kernel knows it: who is at its other end
+/// is `atomos-peer`'s to name (`User::of`, `Caller::of`, decision 0216), the one way
+/// every service names a caller -- a Varlink connection says nothing of it.
 impl AsFd for Connection {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.stream.as_fd()

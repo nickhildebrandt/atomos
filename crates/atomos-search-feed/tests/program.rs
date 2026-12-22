@@ -8,7 +8,8 @@ use atomos_testkit::run::Run;
 
 #[test]
 fn it_serves_its_standard_input_and_says_what_failed() {
-    // A pipe where the socket unit passes a connection: no peer to ask.
+    // A pipe where the socket unit passes a connection: no peer the kernel
+    // can name.
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-search-feed"))
         .stdin("")
         .output()
@@ -17,7 +18,10 @@ fn it_serves_its_standard_input_and_says_what_failed() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
-        said.starts_with("<4>atomos-search-feed: the Varlink exchange failed: "),
+        said.starts_with(
+            "<4>atomos-search-feed: the kernel could not say who connected: Socket operation on \
+             non-socket (os error 88)"
+        ),
         "{said}"
     );
 }

@@ -11,7 +11,7 @@
 //! it is in.
 
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
@@ -23,6 +23,7 @@ use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_secret::SecretBox;
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{EarlyKey, Runtime, Vault};
 
@@ -73,14 +74,30 @@ fn table() -> Table {
     table
 }
 
-/// The unit the test is, to the keeper: the one the table lets keep, for
-/// any process asking.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the keeper's question is whose unit a process is, which can have no answer"
-)]
-fn the_keeper(_: u32) -> Option<String> {
-    Some("keeper.service".to_owned())
+/// The unit the table lets keep, which the test stands for.
+const KEEPER: &str = "keeper.service";
+
+/// A directory in `at` standing for `/proc`, which says this process runs
+/// in `unit` of the system's manager -- in none, a slice's group, for
+/// `None`: where the keyring reads which unit asks it.
+fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
+    let processes = at.join("proc");
+    let group = unit.map_or_else(
+        || "/system.slice".to_owned(),
+        |unit| format!("/system.slice/{unit}"),
+    );
+    atomos_testkit::peers::placed(&processes, std::process::id(), &group);
+    processes
+}
+
+/// The part of an end's name systemd makes at random: 16 hexadecimal
+/// digits, this process's number and a count of its own, so that no two
+/// ends of this binary's tests -- threads of one process -- and of another
+/// run of it share an abstract name, which is the network namespace's.
+fn random_part() -> String {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{:08x}{count:08x}", std::process::id())
 }
 
 /// What the keyring gives over a connection whose end is named as systemd
@@ -103,7 +120,7 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
         None,
     )
     .expect("a socket");
-    let name = format!("{:016x}/unit/{unit}/{credential}", std::process::id());
+    let name = format!("{}/unit/{unit}/{credential}", random_part());
     atomos_syscall::net::bind(
         &end,
         &atomos_syscall::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
@@ -259,14 +276,14 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         )
         .expect("a runtime vault"),
     ));
-    let serving = |name: &str, unit_of: fn(u32) -> Option<String>| {
+    let serving = |name: &str, unit: Option<&str>| {
         let socket = socket_in(&open, name);
         let listener = UnixListener::bind(&socket).expect("bound");
         let keeper = Keeper {
             table: table(),
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
-            unit_of,
+            processes: processes(&at.join(format!("{name}-processes")), unit),
         };
         std::thread::spawn(move || keep::serve(&listener, &keeper));
         socket
@@ -287,7 +304,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     };
 
     // No line with a name, or one that is no text: refused.
-    let keeping = serving("keep", the_keeper);
+    let keeping = serving("keep", Some(KEEPER));
     let answer = answered(&keeping, b"ssh_host_ed25519_key");
     assert!(
         answer.starts_with("refused: ") && answer.contains("handed over no name"),
@@ -298,11 +315,16 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     // From a process in no unit: refused before anything it hands over is
     // read -- so asked with nothing, which leaves nothing unread to reset
     // the connection before the answer.
-    let nowhere = serving("nowhere", |_| None);
+    // The process is said by the number it had while it was judged.
+    let nowhere = serving("nowhere", None);
     let answer = answered(&nowhere, b"");
-    assert!(
-        answer.contains("is in no unit the kernel names"),
-        "{answer}"
+    assert_eq!(
+        answer,
+        format!(
+            "refused: process {} of user {} asked, and is in no unit of the system's manager\n",
+            std::process::id(),
+            atomos_syscall::process::getuid().as_raw()
+        )
     );
 
     // The pool gone from under its file: not kept, and not held in memory
@@ -366,7 +388,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
     let me = atomos_syscall::process::getuid().as_raw();
-    let giving = |user: u32, unit_of: fn(u32) -> Option<String>| {
+    let giving = |user: u32, unit: Option<&str>| {
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
         // Besides what the others are given: an entry in neither half of
@@ -379,19 +401,26 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
                  issue\tssh.service\tnts.pem\tnts.key\tgw.office.example.com\n",
             )
             .expect("a table");
+        let processes = processes(
+            &temporary
+                .path()
+                .join(format!("{user}-{}", unit.unwrap_or("none"))),
+            unit,
+        );
         let giver = Giver {
             table,
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
             issued: Arc::new(RwLock::new(Issued::default())),
             user,
-            unit_of,
+            processes: processes.clone(),
         };
         std::thread::spawn(move || give::serve(&listener, &giver));
+        processes
     };
 
     // Asked from within ssh.service, as systemd asks for it.
-    giving(me, |_| Some("ssh.service".to_owned()));
+    giving(me, Some("ssh.service"));
     // From the runtime half, and from the vault the image carries.
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
@@ -413,7 +442,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
     // asker's to choose, the unit it is in is not.
-    giving(me, |_| Some("evil.service".to_owned()));
+    giving(me, Some("evil.service"));
     assert_eq!(
         asked_as_systemd(&socket, "evil.service", "ssh_host_ed25519_key"),
         b""
@@ -425,28 +454,215 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 
     // From a process in no unit, or as another user than systemd sets a
     // unit's credentials up as, the same name gets nothing.
-    giving(me, |_| None);
+    giving(me, None);
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
-    giving(me.wrapping_add(1), |_| Some("ssh.service".to_owned()));
+    giving(me.wrapping_add(1), Some("ssh.service"));
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
 
-    // A unit gone before its credential is written -- the keyring asking
-    // the kernel after it left -- costs nobody else theirs: the next is
-    // given its own.
-    giving(me, |_| {
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        Some("ssh.service".to_owned())
-    });
+    // A unit gone before its credential is written costs nobody else
+    // theirs: the next is given its own. The keyring is held at who asks
+    // -- its read of the asker's group waits on a named pipe -- until the
+    // asker has closed its end, so that the write is refused every time.
+    let processes = giving(me, Some("ssh.service"));
+    let group = held_at_the_group(&processes);
     drop(connected_as_systemd(&socket, "ssh.service", "token"));
+    released(&group, "/system.slice/ssh.service");
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "token"),
         b"the token"
+    );
+}
+
+/// The variable that makes this test binary a run that connects to the
+/// keyring and hands its connection over (`atomos_testkit::peers`).
+const HANDING: &str = "ATOMOS_KEYRING_RUNTIME_HANDING";
+
+/// The test that is the run's part.
+const HANDING_TEST: &str = "a_run_connects_and_hands_its_connection_over_where_its_variable_says";
+
+/// The run's part: connect as its variable says, hand the connection over,
+/// and end.
+#[test]
+fn a_run_connects_and_hands_its_connection_over_where_its_variable_says() {
+    atomos_testkit::peers::hand_over_where_asked(HANDING);
+}
+
+/// Holds the keyring at who asks: this process's `cgroup` file under
+/// `processes` made a named pipe, which the keyring's read of it waits on
+/// until [`released`] writes the group into it. The pipe.
+fn held_at_the_group(processes: &Path) -> PathBuf {
+    let group = processes
+        .join(std::process::id().to_string())
+        .join("cgroup");
+    std::fs::remove_file(&group).expect("the file it was");
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
+        &group,
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a named pipe");
+    group
+}
+
+/// The keyring held at `pipe` let go, the asker in the control group
+/// `group`: written once the keyring opens the pipe to read it -- within
+/// [`Timeout::Answer`], or the test fails, never waits on --, and the pipe
+/// a file again.
+fn released(pipe: &Path, group: &str) {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    // Opened for writing without waiting: refused (`ENXIO`) until the
+    // keyring opens it for reading.
+    let mut writer = loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(
+                i32::try_from(atomos_syscall::fs::OFlags::NONBLOCK.bits()).expect("a flag"),
+            )
+            .open(pipe)
+        {
+            Ok(writer) => break writer,
+            // `ENXIO` (fifo(7)): nobody has it open for reading yet.
+            Err(error) if Errno::from_io_error(&error) == Some(Errno::NXIO) => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the keyring never read who asks"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    };
+    std::io::Write::write_all(&mut writer, format!("0::{group}\n").as_bytes())
+        .expect("written to the keyring");
+    drop(writer);
+    std::fs::remove_file(pipe).expect("the pipe removed");
+    std::fs::write(pipe, format!("0::{group}\n")).expect("a file again");
+}
+
+/// A shallow directory of the test's own (§5d rule 31): a run reaches its
+/// sockets by name, which a deep directory could make longer than an
+/// address holds (`sun_path`, 108 bytes).
+fn short() -> tempfile::TempDir {
+    atomos_testkit::shallow::directory("keyring")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+// Requirement: a unit's credential goes to that unit's process alone,
+// named by the kernel, never by a number another process may hold by then
+// (Q-128, rulebook R22.35, decision 0216 amended 2026-12-22). Technique:
+// breaker -- the process that asked as systemd for ssh.service hands its
+// connection over and ends, and the files place its number in
+// ssh.service, as a process that took the number would be; oracle: the
+// connection is given nothing, and the control -- a process of ssh.service
+// asking itself, after it -- is given the credential.
+#[test]
+fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_the_unit_s() {
+    let at = short();
+    let socket = at.path().join("give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let name = format!("{}/unit/ssh.service/token", random_part());
+    let (mut connection, run) = atomos_testkit::peers::handed_over(
+        (HANDING_TEST, HANDING),
+        &socket,
+        Some(&name),
+        at.path(),
+    );
+    let processes = processes(at.path(), Some("ssh.service"));
+    atomos_testkit::peers::placed(&processes, run, "/system.slice/ssh.service");
+    let vault = Arc::new(a_vault());
+    let giver = Giver {
+        table: table(),
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(
+            Kept::open(
+                Place::Memory,
+                vault.runtime_key().expect("a key"),
+                &vault,
+                None,
+            )
+            .expect("a runtime vault"),
+        )),
+        issued: Arc::new(RwLock::new(Issued::default())),
+        user: atomos_syscall::process::getuid().as_raw(),
+        processes,
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+    let mut handed = Vec::new();
+    std::io::Read::read_to_end(&mut connection, &mut handed).expect("read");
+    assert_eq!(handed, b"");
+    // The control: a process of ssh.service, asking itself.
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "token"),
+        b"the token"
+    );
+}
+
+// Requirement: what a unit hands over is kept for that unit alone, named
+// by the kernel (Q-016, Q-128, R22.35). Technique: breaker -- the process
+// that connected hands its connection over and ends, its number placed in
+// the unit the table lets keep; oracle: the keyring refuses and says the
+// process ended, nothing is kept, and the control -- this process of that
+// unit handing the same over -- is kept.
+#[test]
+fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_the_keeper_s() {
+    use std::io::Read as _;
+    let at = short();
+    let socket = at.path().join("keep");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let (mut connection, run) =
+        atomos_testkit::peers::handed_over((HANDING_TEST, HANDING), &socket, None, at.path());
+    let processes = processes(at.path(), Some(KEEPER));
+    atomos_testkit::peers::placed(&processes, run, &format!("/system.slice/{KEEPER}"));
+    let vault = Arc::new(a_vault());
+    let kept = Arc::new(Mutex::new(
+        Kept::open(
+            Place::Memory,
+            vault.runtime_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("a runtime vault"),
+    ));
+    let keeper = Keeper {
+        table: table(),
+        vault: Arc::clone(&vault),
+        kept: Arc::clone(&kept),
+        processes,
+    };
+    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    // Refused before anything it hands over is read: asked with nothing,
+    // which leaves nothing unread to reset the connection before the
+    // answer.
+    connection
+        .shutdown(std::net::Shutdown::Write)
+        .expect("all written");
+    let mut answer = String::new();
+    connection.read_to_string(&mut answer).expect("an answer");
+    assert_eq!(
+        answer,
+        "refused: the process that connected ended while it was judged\n"
+    );
+    assert!(
+        !kept
+            .lock()
+            .expect("not poisoned")
+            .holds("ssh_host_ed25519_key")
+    );
+    // The control: this process, of the keeper's unit.
+    assert_eq!(
+        keep::hand_over(&socket, "ssh_host_ed25519_key", b"the host key")
+            .expect("the keyring answered")
+            .map_err(|refused| refused.to_string()),
+        Ok(())
     );
 }
 
@@ -478,7 +694,7 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         kept: Arc::new(Mutex::new(kept)),
         issued: Arc::new(RwLock::new(Issued::default())),
         user: atomos_syscall::process::getuid().as_raw(),
-        unit_of: |_| Some("atomos-pool-key-data.service".to_owned()),
+        processes: processes(temporary.path(), Some("atomos-pool-key-data.service")),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
 
@@ -521,7 +737,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         table: table(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
-        unit_of: the_keeper,
+        processes: processes(at, Some(KEEPER)),
     };
     std::thread::spawn(move || keep::serve(&listener, &keeper));
 
@@ -623,7 +839,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
-        unit_of: |_| Some("signer.service".to_owned()),
+        processes: processes(temporary.path(), Some("signer.service")),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
     let signer_has = |credential: &str| {
@@ -688,7 +904,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
-        unit_of: |_| Some("chrony.service".to_owned()),
+        processes: processes(temporary.path(), Some("chrony.service")),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
     let chrony_has = |credential: &str| {
@@ -772,7 +988,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
-        unit_of: |_| Some("atomos-kea@lan.service".to_owned()),
+        processes: processes(temporary.path(), Some("atomos-kea@lan.service")),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
     let kea_has = |credential: &str| {
@@ -949,13 +1165,11 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     assert!(why.contains("before 1970"), "{why}");
 }
 
-/// The unit the early unit's tests say the kernel puts the asker in.
-static EARLY_ASKER: Mutex<&str> = Mutex::new("");
-
 /// The early unit, answering at `socket` until it has given all it holds or
-/// `until`: whatever the test says the kernel says of the asker.
+/// `until`: the unit of the asker read under `processes`, whatever the test
+/// says the kernel says of it ([`asking_as`]).
 fn early_unit(
-    socket: &Path,
+    (socket, processes): (&Path, &Path),
     key: Option<EarlyKey>,
     passphrase: Option<&str>,
     user: u32,
@@ -968,17 +1182,19 @@ fn early_unit(
         sealed: None,
         passphrase: passphrase.map(|one| SecretBox::new(one.into())),
         user,
-        unit_of: |_| {
-            let unit = *EARLY_ASKER.lock().expect("held");
-            (!unit.is_empty()).then(|| unit.to_owned())
-        },
+        processes: processes.to_owned(),
     };
     std::thread::spawn(move || early::serve(&listener, giving, until))
 }
 
-/// Asked of the early unit as `unit`, in the kernel's word.
-fn asking_as(unit: &'static str) {
-    *EARLY_ASKER.lock().expect("held") = unit;
+/// Asked of the early unit as `unit` -- in no unit for none --, in the
+/// kernel's word as the test's directory `processes` says it.
+fn asking_as(processes: &Path, unit: Option<&str>) {
+    let group = unit.map_or_else(
+        || "/system.slice".to_owned(),
+        |unit| format!("/system.slice/{unit}"),
+    );
+    atomos_testkit::peers::placed(processes, std::process::id(), &group);
 }
 
 #[test]
@@ -990,30 +1206,34 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let expected = key.expose_secret().to_vec();
     let me = atomos_syscall::process::getuid().as_raw();
     let until = std::time::Instant::now() + Timeout::Answer.duration();
-    let served = early_unit(&socket, Some(key), Some("typed once"), me, until);
+    let processes = temporary.path().join("proc");
+    asking_as(&processes, None);
+    let at = (socket.as_path(), processes.as_path());
+    let served = early_unit(at, Some(key), Some("typed once"), me, until);
 
     // A unit it gives nothing, a process in none, and the keyring naming
     // its end for the key: nothing, and nothing taken.
-    asking_as("evil.service");
+    asking_as(&processes, Some("evil.service"));
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
     assert!(early::fetch(&socket).is_none());
-    asking_as("");
+    asking_as(&processes, None);
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
-    asking_as(early::KEYRING_UNIT);
+    asking_as(&processes, Some(early::KEYRING_UNIT));
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
     // The unit that loads the key, asking unnamed or for another
     // credential: nothing.
-    asking_as(early::KEY_UNIT);
+    asking_as(&processes, Some(early::KEY_UNIT));
     assert!(early::fetch(&socket).is_none());
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, "other"), b"");
     // A unit that reads nothing more before its key is written costs it
     // nothing: asked again, it is given it. The early unit is held at who
-    // asks -- the lock the test's kernel answers under -- until the asker
-    // has shut its reading side, so the write is refused every time.
-    let held = EARLY_ASKER.lock().expect("held");
+    // asks -- its read of the asker's group waits on a named pipe -- until
+    // the asker has shut its reading side, so the write is refused every
+    // time.
+    let group = held_at_the_group(&processes);
     let gone = connected_as_systemd(&socket, early::KEY_UNIT, early::KEY);
     gone.shutdown(std::net::Shutdown::Read).expect("shut");
-    drop(held);
+    released(&group, &format!("/system.slice/{}", early::KEY_UNIT));
     let mut nothing = Vec::new();
     std::io::Read::read_to_end(&mut &gone, &mut nothing).expect("read");
     assert_eq!(nothing, b"");
@@ -1025,22 +1245,19 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     );
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
     // The keyring: the passphrase, and then the early unit ends.
-    asking_as(early::KEYRING_UNIT);
+    asking_as(&processes, Some(early::KEYRING_UNIT));
     let handed = early::fetch(&socket).expect("the passphrase");
     assert_eq!(handed.expose_secret(), "typed once");
     served.join().expect("served").expect("all given");
     assert!(early::fetch(&socket).is_none(), "nothing answers any more");
 
-    // One test, not two: the kernel's word the tests stand in for is one
-    // for the whole binary, and two tests at once would each change it.
-    //
     // Its patience run out before anybody asked: the key, or the
     // passphrase, is given to nobody, and it ends.
     for (key, passphrase) in [
         (Some(EarlyKey::create().expect("a key")), None),
         (None, Some("p")),
     ] {
-        early_unit(&socket, key, passphrase, me, std::time::Instant::now())
+        early_unit(at, key, passphrase, me, std::time::Instant::now())
             .join()
             .expect("served")
             .expect("ended");
@@ -1049,25 +1266,25 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     // itself -- is not given; and another user than root is given nothing.
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     let served = early_unit(
-        &socket,
+        at,
         Some(EarlyKey::create().expect("a key")),
         None,
         me.wrapping_add(1),
         until,
     );
-    asking_as(early::KEY_UNIT);
+    asking_as(&processes, Some(early::KEY_UNIT));
     assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
     drop(served);
     let served = early_unit(
-        &socket,
+        at,
         Some(EarlyKey::create().expect("a key")),
         None,
         me,
         until,
     );
-    asking_as(early::KEYRING_UNIT);
+    asking_as(&processes, Some(early::KEYRING_UNIT));
     assert!(early::fetch(&socket).is_none());
-    asking_as(early::KEY_UNIT);
+    asking_as(&processes, Some(early::KEY_UNIT));
     assert_eq!(
         asked_as_systemd(&socket, early::KEY_UNIT, early::KEY).len(),
         atomos_vault::EARLY_KEY
@@ -1079,6 +1296,53 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let answered = std::thread::spawn(move || drop(silent.accept()));
     assert!(early::fetch(&socket_in(&open, "silent")).is_none());
     answered.join().expect("answered");
+}
+
+// Requirement: the early key goes to the unit that loads it alone, named by
+// the kernel (Q-399, R22.35). Technique: breaker -- the process that asked
+// as systemd for that unit hands its connection over and ends, its number
+// placed in the unit; oracle: the connection is given nothing, and the key
+// is given once all the same to the unit's process asking after it (the
+// control), which a share given away could not be.
+#[test]
+fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_the_unit_s() {
+    let at = short();
+    let socket = at.path().join("give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let name = format!("{}/unit/{}/{}", random_part(), early::KEY_UNIT, early::KEY);
+    let (mut connection, run) = atomos_testkit::peers::handed_over(
+        (HANDING_TEST, HANDING),
+        &socket,
+        Some(&name),
+        at.path(),
+    );
+    let processes = at.path().join("proc");
+    asking_as(&processes, Some(early::KEY_UNIT));
+    atomos_testkit::peers::placed(
+        &processes,
+        run,
+        &format!("/system.slice/{}", early::KEY_UNIT),
+    );
+    let key = EarlyKey::create().expect("a key");
+    let expected = key.expose_secret().to_vec();
+    let giving = Giving {
+        key: Some(key),
+        sealed: None,
+        passphrase: None,
+        user: atomos_syscall::process::getuid().as_raw(),
+        processes,
+    };
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    let served = std::thread::spawn(move || early::serve(&listener, giving, until));
+    let mut given = Vec::new();
+    std::io::Read::read_to_end(&mut connection, &mut given).expect("read");
+    assert_eq!(given, b"");
+    // The control: the unit's process, asking itself.
+    assert_eq!(
+        asked_as_systemd(&socket, early::KEY_UNIT, early::KEY),
+        expected
+    );
+    served.join().expect("served").expect("all given");
 }
 
 #[test]
@@ -1103,7 +1367,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         sealed: None,
         passphrase: None,
         user: 0,
-        unit_of: |_| None,
+        processes: PathBuf::from("/nonexistent"),
     };
     assert!(
         early::serve(
@@ -1120,7 +1384,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         sealed: Some("$sealed$".to_owned()),
         passphrase: None,
         user: 0,
-        unit_of: |_| None,
+        processes: PathBuf::from("/nonexistent"),
     };
     assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
 }

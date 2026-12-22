@@ -23,6 +23,10 @@ atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
 # The scanners of the local network, asked by DNS-SD over multicast DNS.
 atomos-mdns = { workspace = true }
+# Who connected, named by the kernel: the user of the process at the
+# other end as it connected, which is all this service judges -- no pidfd
+# opened (decision 0216).
+atomos-peer = { workspace = true }
 # The kernel: the socket's family, and the waits on a connection and a
 # page's pipe (decision 0125).
 atomos-syscall = { workspace = true }

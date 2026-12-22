@@ -22,8 +22,8 @@ use atomos_polkit_agent::interface;
 use glib::prelude::*;
 
 use crate::fakes::{
-    self, ENDED, IN_MANAGER, IN_OTHER_SESSION, IN_SESSION, Identity, Monitor, OF_ANOTHER_PERSON,
-    OF_THE_SYSTEM, Script, UNPLACED, uid,
+    self, ENDED, IN_A_MANAGER_S_SLICE, IN_MANAGER, IN_OTHER_SESSION, IN_SESSION, Identity, Monitor,
+    OF_ANOTHER_PERSON, OF_THE_SYSTEM, Script, UNPLACED, uid,
 };
 use crate::{Rig, answer, answered, settled, until};
 
@@ -125,6 +125,10 @@ fn breaker_a_request_for_another_session_is_refused() {
         (Some(OF_ANOTHER_PERSON), "another person's subject"),
         (Some(OF_THE_SYSTEM), "a system service"),
         (Some(UNPLACED), "a subject whose groups do not read"),
+        (
+            Some(IN_A_MANAGER_S_SLICE),
+            "a subject in a group of the manager that is no unit's",
+        ),
         (Some(ENDED), "a subject that ended"),
         (None, "a request that names no subject"),
     ] {
@@ -158,6 +162,27 @@ fn breaker_a_request_for_another_session_is_refused() {
     assert!(
         rig.said.lines().iter().any(|line| line.contains(&format!(
             "process {IN_OTHER_SESSION} is not of this session"
+        ))),
+        "{:?}",
+        rig.said.lines()
+    );
+    // Each refusal is said as what it is: a group that reads, of no unit,
+    // is no group that does not read.
+    for said in [
+        format!(
+            "process {IN_A_MANAGER_S_SLICE} is in its person's manager, and in none of its units"
+        ),
+        format!("the groups of process {UNPLACED} do not read"),
+    ] {
+        assert!(
+            rig.said.lines().iter().any(|line| line.contains(&said)),
+            "{said}: {:?}",
+            rig.said.lines()
+        );
+    }
+    assert!(
+        !rig.said.lines().iter().any(|line| line.contains(&format!(
+            "the groups of process {IN_A_MANAGER_S_SLICE} do not read"
         ))),
         "{:?}",
         rig.said.lines()

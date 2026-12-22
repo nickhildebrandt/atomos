@@ -36,8 +36,7 @@ carries no copyright line of its own.
 New in the port, with no upstream counterpart: the helper's line protocol
 as polkit 127 and later speak it on their socket (`helper`; upstream uses
 `libpolkit-agent-1`), the bounds of a request polkitd hands over
-(`request`), the placement of a request's subject in the agent's session
-(`placement`, decision 0244), the identities offered as a list, a
+(`request`), the identities offered as a list, a
 conversation that ends before the helper says a word as the service
 unavailable, and an answer the helper would cut refused before it is
 written.

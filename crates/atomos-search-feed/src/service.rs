@@ -73,8 +73,8 @@ pub enum Scope {
     Directory,
 }
 
-/// The one connection `stream` served, its peer judged by the kernel
-/// (`SO_PEERCRED`) and its home against the mount table `table` reads once
+/// The one connection `stream` served, its peer's user named by the kernel
+/// (`atomos-peer`, decision 0216) and its home against the mount table `table` reads once
 /// the home came, the group marking `scope`: answered and, where granted,
 /// relayed until the peer ends it.
 ///
@@ -104,7 +104,9 @@ fn served(
     // asking what the service is keeps no privileged process.
     let deadline = Instant::now() + patience;
     let mut connection = Connection::new(stream, LIMIT, Descriptors::Taken);
-    let peer = connection.peer().map_err(Error::Varlink)?;
+    // Who connected, as the kernel says (decision 0216): the user the grant
+    // is judged for.
+    let peer = atomos_peer::User::of(&connection).map_err(Error::Caller)?;
     let info = info();
     let (call, descriptors) = loop {
         let received = next(&mut connection, deadline)?;
@@ -128,7 +130,7 @@ fn served(
         }
         break (call, received.descriptors);
     };
-    let (group, datasets) = match granting(&call, descriptors, peer.uid, table, scope) {
+    let (group, datasets) = match granting(&call, descriptors, peer, table, scope) {
         Ok(granted) => granted,
         Err((refusal, error)) => {
             // A peer gone before it hears why is no further error.
@@ -174,7 +176,7 @@ fn interface_of(method: &str) -> &str {
 fn granting(
     call: &Call,
     mut descriptors: Vec<OwnedFd>,
-    peer: u32,
+    peer: atomos_peer::User,
     table: impl FnOnce() -> Result<Vec<Mount>, atomos_mounts::Error>,
     scope: Scope,
 ) -> Result<(OwnedFd, Vec<Dataset>), (Refusal, Error)> {
@@ -189,7 +191,7 @@ fn granting(
     }
     let home = descriptors.remove(0);
     let mounts = table().map_err(|error| (Refusal::MountsUnreadable, Error::Mounts(error)))?;
-    let datasets = grant::granted(peer, &home, &mounts).map_err(refused)?;
+    let datasets = grant::granted(peer.uid(), &home, &mounts).map_err(refused)?;
     let group = marked(&home, &datasets, scope).map_err(|errno| refused(Refusal::Kernel(errno)))?;
     Ok((group, datasets))
 }

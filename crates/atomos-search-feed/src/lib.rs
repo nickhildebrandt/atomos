@@ -95,6 +95,9 @@ pub enum Error {
     /// or silent.
     #[error("the Varlink exchange failed")]
     Varlink(#[source] atomos_varlink::connection::Error),
+    /// The kernel could not say who connected (`atomos-peer`).
+    #[error(transparent)]
+    Caller(atomos_peer::Refusal),
     /// The feed's service could not be reached.
     #[error("the feed's service at {} cannot be reached", path.display())]
     Unreachable {

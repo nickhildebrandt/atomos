@@ -13,9 +13,6 @@
 //!   before anything of it is shown;
 //! - [`accounts`]: the identities polkitd offers, named from the account
 //!   database, and the one GNOME Shell chooses first;
-//! - [`placement`]: where a process is, by the control group the kernel
-//!   says it is in -- the agent's own session's scope, its person's
-//!   service manager, or elsewhere -- as sd-login places it for polkitd;
 //! - [`conversation`]: one authentication's dialog, GNOME Shell's state
 //!   machine: what each line of the helper and each act of the person
 //!   changes on the screen;
@@ -28,6 +25,5 @@
 pub mod accounts;
 pub mod conversation;
 pub mod helper;
-pub mod placement;
 pub mod request;
 pub mod text;

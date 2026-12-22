@@ -339,8 +339,10 @@ fn admit(
     journal: &Journal,
     start: impl FnOnce(Work) -> std::io::Result<()>,
 ) {
-    let uid = match connection.peer() {
-        Ok(peer) => peer.uid,
+    // Who connected, as the kernel says (`atomos-peer`, decision 0216): the
+    // user its calls are answered for, which is all this service judges.
+    let user = match atomos_peer::User::of(&connection) {
+        Ok(user) => user,
         Err(error) => {
             journal.say(
                 Priority::Warning,
@@ -349,6 +351,7 @@ fn admit(
             return refused(connection);
         }
     };
+    let uid = user.uid();
     if !open.admitted(uid) {
         return refused(connection);
     }
@@ -359,7 +362,7 @@ fn admit(
     let started = start(Box::new(move || {
         // The one connection handed to it: the hand is gone after it.
         for connection in taking {
-            answered(connection, uid, &service, QUIET, SENDING);
+            answered(connection, user, &service, QUIET, SENDING);
         }
         opened.left(uid);
     }));
@@ -386,17 +389,18 @@ fn refused(mut connection: Connection) {
     let _ = connection.flush();
 }
 
-/// Each call `connection` sends answered for `uid`, in turn, until it
-/// ends, breaks the protocol, is quiet for `quiet` or does not take a
-/// reply within `sending`.
+/// Each call `connection` sends answered for `user` -- the user the
+/// kernel named at its other end, which only the kernel makes --, in turn,
+/// until it ends, breaks the protocol, is quiet for `quiet` or does not
+/// take a reply within `sending`.
 fn answered(
     mut connection: Connection,
-    uid: u32,
+    user: atomos_peer::User,
     service: &Service,
     quiet: Duration,
     sending: Duration,
 ) {
-    let Err(Over) = conversed(&mut connection, uid, service, quiet, sending);
+    let Err(Over) = conversed(&mut connection, user, service, quiet, sending);
 }
 
 /// A connection not answered further: it ended, broke the protocol, was
@@ -414,7 +418,7 @@ impl From<connection::Error> for Over {
 /// The calls of `connection` answered for `uid`, until it is [`Over`].
 fn conversed(
     connection: &mut Connection,
-    uid: u32,
+    user: atomos_peer::User,
     service: &Service,
     quiet: Duration,
     sending: Duration,
@@ -430,7 +434,7 @@ fn conversed(
             let reply = info().answer(&call).unwrap_or_else(|| {
                 interface::called(&call).map_or_else(
                     |failure| failure.reply(),
-                    |request| service.answer(request, uid).reply(),
+                    |request| service.answer(request, user.uid()).reply(),
                 )
             });
             connection.send(&reply.json(), Vec::new());
@@ -535,7 +539,8 @@ mod tests {
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         let (service, read) = service(directory.path());
         let began = Instant::now();
-        answered(connection(ours), 1_000, &service, SHORT, SHORT);
+        let user = atomos_peer::User::of(&ours).expect("named");
+        answered(connection(ours), user, &service, SHORT, SHORT);
         assert!(began.elapsed() >= SHORT);
         // Ended: its caller reads the end, and nothing was asked.
         let mut rest = Vec::new();
@@ -557,9 +562,10 @@ mod tests {
         drop(theirs);
         let (service, read) = service(directory.path());
         let began = Instant::now();
+        let user = atomos_peer::User::of(&ours).expect("named");
         answered(
             connection(ours),
-            1_000,
+            user,
             &service,
             Timeout::Answer.duration(),
             SHORT,
@@ -651,6 +657,59 @@ mod tests {
         );
         assert_eq!(open.lock().all, 0);
         assert!(open.lock().users.is_empty());
+    }
+
+    /// The variable that makes this test binary a run that connects to a
+    /// socket and hands its connection over (`atomos_testkit::peers`).
+    const HANDING: &str = "ATOMOS_FORECASTS_TEST_HANDING";
+
+    /// The run's part: connect as its variable says, hand the connection
+    /// over, and end.
+    #[test]
+    fn a_run_hands_its_connection_over_where_its_variable_says() {
+        atomos_testkit::peers::hand_over_where_asked(HANDING);
+    }
+
+    // Requirement: a connection is counted and answered for the user that
+    // made it, as the kernel named it when it connected (decision 0206,
+    // decision 0216 amended 2026-12-22), never by whichever process holds
+    // its number now. Technique: a connection whose process ended and was
+    // waited for before it was admitted; oracle: getuid(2) -- it is admitted
+    // as the test's own user, and a thread is started for it.
+    #[test]
+    fn a_connection_whose_process_ended_is_admitted_as_its_user_s() {
+        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): the run connects to the socket by its path.
+        let at = atomos_testkit::shallow::directory("forecasts").expect("a directory");
+        let path = at.path().join("s");
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
+        let (_handed, _) = atomos_testkit::peers::handed_over(
+            (
+                "program::tests::a_run_hands_its_connection_over_where_its_variable_says",
+                HANDING,
+            ),
+            &path,
+            None,
+            at.path(),
+        );
+        let (taken, _) = listener.accept().expect("its connection");
+        let said = Said::default();
+        let open = Arc::new(Opened::new());
+        let mut started = false;
+        admit(
+            connection(taken),
+            &Arc::new(service(directory.path()).0),
+            &open,
+            &Journal::new(said.clone()),
+            |_| {
+                started = true;
+                Ok(())
+            },
+        );
+        assert!(started, "{}", said.lines());
+        let own = atomos_syscall::process::getuid().as_raw();
+        assert_eq!(open.lock().users.get(&own), Some(&1));
+        assert_eq!(said.lines(), "");
     }
 
     #[test]

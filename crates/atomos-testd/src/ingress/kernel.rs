@@ -511,9 +511,23 @@ impl Units for Machine {
         Ok(pids()?
             .into_iter()
             .filter_map(|pid| {
-                let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
-                let unit = machine_s_unit(&cgroup)?.to_owned();
+                // The process by its pidfd, whatever takes its number while
+                // it is read: placed by the one reader of its group, and
+                // still there once its status is read too.
+                let number: u32 = pid.parse().ok()?;
+                let named =
+                    atomos_syscall_process::process::Pid::from_raw(i32::try_from(number).ok()?)?;
+                let pidfd = atomos_syscall::process::pidfd_open(
+                    named,
+                    atomos_syscall::process::PidfdFlags::empty(),
+                )
+                .ok()?;
+                let placement = atomos_peer::unit::holder(&pidfd, Path::new("/proc")).ok()??;
+                let unit = machine_s_unit(&placement)?.to_owned();
                 let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+                if atomos_syscall::process::pidfd_ended(&pidfd).unwrap_or(true) {
+                    return None;
+                }
                 let holds = |key: &str| {
                     status
                         .lines()
@@ -523,7 +537,7 @@ impl Units for Machine {
                 };
                 Some(Process {
                     unit,
-                    pid: pid.parse().ok()?,
+                    pid: number,
                     bpf: holds("CapPrm:") || holds("CapEff:"),
                 })
             })

@@ -156,8 +156,9 @@ fn served(found: &[&Scanner]) -> Served {
                 return;
             };
             let service = Arc::clone(&service);
+            let user = atomos_peer::User::of(&stream).expect("named");
             std::thread::spawn(move || {
-                let _ = serving::converse(&service, stream);
+                let _ = serving::converse(&service, stream, user);
             });
         }
     });

@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_peer::{
-    InSession, Refusal, Roots, SessionKind, UserUnit, group_of, judged, judged_pidfd,
-    judged_process, judged_session, judged_session_process, user_of,
+    Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_pidfd,
+    judged_process, judged_session_process,
 };
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
@@ -95,6 +95,11 @@ impl Place {
     }
 }
 
+/// The caller at the other end of `stream`, as the kernel names it.
+fn caller(stream: &impl std::os::fd::AsFd) -> Caller {
+    Caller::of(stream).expect("the kernel names the peer")
+}
+
 /// The child's part: connect to the socket its variable names, and end.
 #[test]
 fn a_connecting_child_connects_and_ends_when_it_is_one() {
@@ -116,10 +121,17 @@ fn a_peer_in_a_unit_allowed_of_a_logged_in_person_passes() {
     let uid = own_uid();
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
-    assert!(matches!(judged(&ours, uid, &roots, &[ASKING]), Ok(0)));
+    assert!(matches!(
+        caller(&ours)
+            .judged(&roots, &[ASKING])
+            .map(|judged| *judged.verdict()),
+        Ok(0)
+    ));
     // As which unit: its index among those allowed.
     assert!(matches!(
-        judged(&ours, uid, &roots, &[OTHER, ASKING]),
+        caller(&ours)
+            .judged(&roots, &[OTHER, ASKING])
+            .map(|judged| *judged.verdict()),
         Ok(1)
     ));
 }
@@ -151,33 +163,30 @@ fn a_peer_in_a_unit_not_allowed_or_of_a_person_not_logged_in_is_refused() {
         let place = Place::new();
         let roots = place.roots(uid, pid, &unit, state);
         assert_eq!(
-            judged(&ours, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+            caller(&ours)
+                .judged(&roots, &[ASKING])
+                .map_err(|refusal| said(&refusal)),
             Err(why.clone())
         );
         let place = Place::new();
         let roots = place.roots(uid, pid, &ASKING, Some("active"));
         assert!(
-            judged(&ours, uid, &roots, &[ASKING]).is_ok(),
+            caller(&ours).judged(&roots, &[ASKING]).is_ok(),
             "{why}: the control"
         );
     }
 }
 
+// Requirement: a caller is named by the kernel alone (R22.35, decision
+// 0216). Technique: error guessing, a descriptor of another kind; oracle:
+// socket(7)'s ENOTSOCK.
 #[test]
 fn a_descriptor_that_is_no_socket_names_nobody() {
-    let place = Place::new();
-    let uid = own_uid();
-    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
     let file = std::fs::File::open("/dev/null").expect("a file");
     assert_eq!(
-        judged(&file, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
-        Err(
-            "the kernel could not say who connected: Socket operation on non-socket (os error 88)"
-                .to_owned()
-        )
-    );
-    assert_eq!(
-        user_of(&file).map_err(|refusal| said(&refusal)),
+        Caller::of(&file)
+            .map_err(|refusal| said(&refusal))
+            .map(|caller| caller.user().uid()),
         Err(
             "the kernel could not say who connected: Socket operation on non-socket (os error 88)"
                 .to_owned()
@@ -185,35 +194,53 @@ fn a_descriptor_that_is_no_socket_names_nobody() {
     );
 }
 
+// Requirement: a unit allowed that names no group is refused before any
+// file is read or the process is asked about (decision 0216, point 1).
+// Technique: a caller whose process is gone -- asked first, it would refuse
+// as gone; oracle: the refusal is the name's.
 #[test]
-fn a_unit_allowed_that_is_none_is_refused_before_the_kernel_is_asked() {
-    // A descriptor that is no socket: asked, the kernel would refuse it.
+fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     let place = Place::new();
+    let listener = place.listening();
     let uid = own_uid();
+    assert!(connected_and_ended(CONNECTING, CHILD, &place.socket()));
+    assert!(waiting(&listener), "the child connected");
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
-    let file = std::fs::File::open("/dev/null").expect("a file");
     let unnamed = UserUnit {
         slice: ASKING.slice,
         name: "../escape.service",
     };
     assert_eq!(
-        judged(&file, uid, &roots, &[ASKING, unnamed]).map_err(|refusal| said(&refusal)),
+        caller(&accepted)
+            .judged(&roots, &[ASKING, unnamed])
+            .map_err(|refusal| said(&refusal)),
         Err("\"../escape.service\" is no unit's name".to_owned())
     );
     // The control: on a socket of this process, every unit named, it passes.
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
-    assert!(matches!(judged(&ours, uid, &roots, &[ASKING]), Ok(0)));
     assert!(matches!(
-        judged(&ours, uid, &roots, &[ASKING, unnamed]),
+        caller(&ours)
+            .judged(&roots, &[ASKING])
+            .map(|judged| *judged.verdict()),
+        Ok(0)
+    ));
+    assert!(matches!(
+        caller(&ours).judged(&roots, &[ASKING, unnamed]),
         Err(Refusal::Unnamable { .. })
     ));
 }
 
+// Requirement: a connection speaks for the user its process ran as when it
+// connected (decision 0136 point 6), named alike by the user alone and with
+// the process. Technique: both ends of a pair; oracle: getuid(2).
 #[test]
 fn the_user_of_a_connection_is_the_one_its_process_ran_as() {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
-    assert_eq!(user_of(&ours).ok(), Some(own_uid()));
-    assert_eq!(user_of(&theirs).ok(), Some(own_uid()));
+    for end in [&ours, &theirs] {
+        assert_eq!(User::of(end).expect("named").uid(), own_uid());
+        assert_eq!(caller(end).user(), User::of(end).expect("named"));
+    }
 }
 
 #[test]
@@ -239,16 +266,21 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     assert_eq!(
-        judged(&accepted, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+        caller(&accepted)
+            .judged(&roots, &[ASKING])
+            .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
     assert!(child.wait().expect("waited for").success());
 }
 
+// Requirement: a process whose number is free for any other is never
+// judged by that number (R22.35). Technique: the peer waited for before
+// it is named -- its number reusable --, the files saying that number is
+// in the unit allowed; oracle: the kernel names no process, and the user
+// that connected still speaks for the connection.
 #[test]
-fn a_peer_that_was_waited_for_is_named_by_nobody() {
-    // Waited for, the child's number is free for anybody: the kernel names
-    // no process for the connection at all.
+fn a_peer_that_was_waited_for_is_named_by_nobody_but_its_user_remains() {
     let place = Place::new();
     let listener = place.listening();
     let uid = own_uid();
@@ -266,12 +298,23 @@ fn a_peer_that_was_waited_for_is_named_by_nobody() {
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     // The control: by its number, the process is in the unit allowed.
     assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
-    let refusal = judged(&accepted, uid, &roots, &[ASKING]).expect_err("refused");
-    assert!(
-        matches!(refusal, Refusal::Untold(_) | Refusal::Gone),
-        "{}",
-        said(&refusal)
-    );
+    assert_eq!(caller(&accepted).user().uid(), uid);
+    for refusal in [
+        caller(&accepted)
+            .judged(&roots, &[ASKING])
+            .expect_err("refused"),
+        caller(&accepted)
+            .judged_session(&roots, &[DESKTOP])
+            .expect_err("refused"),
+        caller(&accepted)
+            .system_unit(Path::new("/proc"))
+            .expect_err("refused"),
+        caller(&accepted)
+            .placed(Path::new("/proc"))
+            .expect_err("refused"),
+    ] {
+        assert!(matches!(refusal, Refusal::Gone), "{}", said(&refusal));
+    }
 }
 
 /// A pidfd of the process numbered `pid`, as a bus hands one over.
@@ -377,24 +420,21 @@ fn a_peer_that_leads_a_session_allowed_passes_as_its_leader() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     // The control: in no session yet, it is refused.
     assert!(matches!(
-        judged_session(&ours, uid, &roots, &[DESKTOP]),
+        caller(&ours).judged_session(&roots, &[DESKTOP]),
         Err(Refusal::Sessionless { .. })
     ));
     in_a_session(&roots, uid, std::process::id());
     assert_eq!(
-        judged_session(&ours, uid, &roots, &[DESKTOP]).ok(),
+        caller(&ours)
+            .judged_session(&roots, &[DESKTOP])
+            .ok()
+            .map(|judged| judged.verdict().clone()),
         Some(InSession {
             kind: 0,
             id: "c1".to_owned(),
             leader: true
         })
     );
-    // A descriptor that is no socket names nobody.
-    let file = std::fs::File::open("/dev/null").expect("a file");
-    assert!(matches!(
-        judged_session(&file, uid, &roots, &[DESKTOP]),
-        Err(Refusal::Untold(_))
-    ));
 }
 
 #[test]
@@ -415,7 +455,9 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
     assert!(judged_session_process(uid, pid, &roots, &[DESKTOP]).is_ok());
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     assert_eq!(
-        judged_session(&accepted, uid, &roots, &[DESKTOP]).map_err(|refusal| said(&refusal)),
+        caller(&accepted)
+            .judged_session(&roots, &[DESKTOP])
+            .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
     assert!(child.wait().expect("waited for").success());

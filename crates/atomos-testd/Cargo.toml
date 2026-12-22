@@ -35,6 +35,11 @@ atomos-ingress = { workspace = true }
 # the provider's zone server the prober runs.
 atomos-journal = { workspace = true }
 atomos-mounts = { workspace = true }
+# A process of the machine's own placed in the unit that holds it by the one
+# reader of its control group, by its pidfd (decision 0216 amended
+# 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right
+# to the `bpf` call.
+atomos-peer = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }

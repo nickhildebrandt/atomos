@@ -72,3 +72,113 @@ one thing.
 - M22.2 builds on it for system units, whose fragment, drop-ins and
   transience the system's manager says: a transient unit refused, the
   fragment and drop-ins under `/usr`, and the keyring moved onto it.
+
+## Amended 2026-12-22: every caller named and judged by it
+
+The architecture review of 2026-12-22 (round 1, A4) found four other ways
+of judging a caller beside this crate: the keyring read
+`/proc/<pid>/cgroup` by the number `SO_PEERCRED` gave -- the reuse of a
+process's number this decision exists to close, in the process that hands
+out the vault's secrets --; `atomos-varlink` handed its services a
+`Peer` of `SO_PEERCRED` alone; the Console's host service asked the
+person's manager `GetUnitByPIDFD`; and the polkit agent's model read the
+cgroup file with a parser of its own. `atomos-peer` is now the one way to
+name a caller and to read where its process runs for a judgment of it:
+
+1. **`User`, `Caller` and `Judged`**, by what each establishes. A
+   `User` is the user at the other end of a socket as the kernel named it
+   when the process there connected (`SO_PEERCRED`), and nothing more: a
+   service that judges the user alone takes it and opens nothing of the
+   process. A `Caller` names the process too, by its pidfd
+   (`SO_PEERPIDFD`), both kept by the kernel from `connect(2)`; each
+   judgment of it -- `judged` (a unit of the person's manager),
+   `judged_session` (a logind session), `system_unit` (a unit of the
+   system's manager) -- takes the caller and closes its pidfd as it ends,
+   and leaves a `Judged` caller: the user, the process's number while it
+   was judged (for the journal), and the verdict. A process that ended
+   since is no error in naming it -- its user still speaks for the
+   connection, as decision 0136 point 6 says -- but every judgment of the
+   process refuses it (`Refusal::Gone`: no task, which Linux 6.12 answers
+   `EINVAL` and later kernels `ESRCH`). Only the kernel makes a `User`
+   and only a judgment a `Judged`: each service's handler of a
+   connection's requests takes the one it judges by as a parameter its
+   type requires -- the power service's and the Network Manager's record
+   of a connection holds its `User`; the scan service's conversation and
+   each answer of it take the `User` admitted; the search feed's grant
+   and the forecast service's conversation take the `User`; the Secret
+   Service's own socket (decision 0242) admits the person's `User` and
+   places the process by `Caller::placed`, the unit of the person's own
+   manager it runs in; the keyring's three sockets answer a `Judged` caller;
+   the wake broker and the location service take a connection in for a
+   `Judged` caller, the login daemon reads its caller's role from one.
+   The stream functions `user_of`, `judged` and `judged_session` became
+   these; `judged_pidfd`, `judged_process` and `judged_session_process`
+   stay for a pidfd a bus hands over and for a process number a test or
+   polkitd names.
+2. **`unit::group`** is the one reader of `/proc/<pid>/cgroup`: the
+   unified hierarchy's path, each component checked. It places a process
+   in a unit of the system's manager (`Group::system`: the slices from the
+   root, then the unit whose own group it is -- a group below a unit, one
+   a unit that delegates made, a person's manager's among them, is no
+   system unit at all, failing closed), in a unit of a person's own
+   manager (`Group::manager`), or in a logind session's scope
+   (`Group::session`, as `sd_pid_get_session(3)`). What a process is
+   counted to rather than granted as is `Group::holder`: the system unit
+   whose group, or a group below it, holds the process -- how the test
+   daemon's `bpf-unheld` places every process of the machine's, by its
+   pidfd (`unit::holder`), where it read the last component by the bare
+   number before.
+3. **The keyring's sockets** (give, keep, the early unit) judge the system
+   unit by `Caller::system_unit`: the process the pidfd names, its group
+   read under a root of processes (`/proc`, a test's own directory in a
+   test), and the process still there after. `peer.rs` is deleted. It
+   read the last component of the path: a person's unit named as a system
+   unit -- `user@1000.service/app.slice/ssh.service` -- read as
+   `ssh.service`; it is no system unit now. The process must be in the
+   unit's own group, as systemd's process that fetches a credential is,
+   and as the old reading required by the last component's name.
+4. **`atomos-varlink`** knows no caller: a `Connection` lends its socket
+   (`AsFd`), and each service names the caller by `User::of`. The power
+   service, the Network Manager, the scan service, the search feed and
+   the forecast service (decision 0206) judge by the user as their decisions say, and open no pidfd; a
+   judgment of the unit or the session, which none of them makes yet,
+   would take a `Caller`. **An acknowledged departure from the brief**
+   (the coordinator, 2026-12-22): the brief had `atomos-varlink` hand over
+   the peer's pidfd; the protocol crate stays free of the judgment
+   instead, and each service judges its caller by `atomos-peer` itself.
+5. **The Console's host service** places its caller by `unit::placed`
+   (the pidfd the bus hands over) and asks the person's manager to
+   describe that unit by its name (`GetUnit`, then its `ControlGroup`,
+   which must be the caller's group -- the manager's own slices and the
+   unit, never a group of the unit's name the caller made elsewhere in
+   the person's tree, which `GetUnitByPIDFD` ruled out by asking the
+   manager --, then its `Transient`, `FragmentPath` and `DropInPaths`),
+   the process still there after.
+6. **The polkit agent** places a request's subject by `unit::group`; its
+   model's `placement` is deleted (decision 0244, point 4, amended alike).
+
+Point 2 of the decision stands: the crate decides no policy. Which users,
+units or sessions may ask stays each service's -- 0136's table of
+accounts, 0202's seat, 0224's bound per user, the keyring's tables.
+
+- **Alternatives:** `atomos-varlink` handing the `Caller` itself (a
+  dependency of the protocol crate on the judgment, for one line in each
+  service); the Console's host keeping `GetUnitByPIDFD` (the manager reads
+  the same group of the same process, so it is a second way to one answer,
+  and a call on the bus besides);
+  `Caller::of` failing for a process gone (a Varlink call sent whole by a
+  program that ended before it was accepted -- `varlinkctl --oneway` --
+  would be refused by services that judge the user alone).
+- **Not here:** the transient impostor and the fragment under `/usr` for
+  system units (M22.2); the D-Bus broker's credentials of a connection,
+  which it reports to others rather than judges (decision 0228); the
+  Console app's check of its host service, which asks the person's manager
+  `GetUnitByPIDFD` -- an app in a sandbox of its own (M22.3) may not see
+  the host's process in its `/proc`, and whether an app may keep that call
+  to the manager at all is decision 0227's and M22.3's to settle; and the
+  CI driver's reading of its own control group (`atomos-ci`), which judges
+  no caller and places no other process; and the `EXTERNAL` authentication
+  of `atomos-dbus`'s peer-to-peer connections (decision 0242), which holds
+  the user a client claims to the one the kernel names (`SO_PEERCRED`), as
+  the D-Bus Specification has every server do -- the protocol's own
+  handshake, as the broker's is, before any service judges the caller.

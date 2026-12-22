@@ -201,3 +201,16 @@ source -- with the socket units enabled and `polkit-agent-helper-1`
 installed without its set-user-ID bit, as its own block (polkit128).
 trixie's 126 cannot authenticate through the agent, and its helper's
 CVE-2026-4897 stays open there.
+
+## Amended 2026-12-22: the subject placed by `atomos-peer`
+
+Point 4's model no longer holds the subject's placement. A process's
+control group file is read by one reader, `atomos-peer`'s `unit::group`
+(decision 0216, amended the same day), which places the subject in a
+session's scope (`Group::session`) or in a unit of the person's manager
+(`Group::manager`); the agent's `session` module asks it, and the
+model's `placement` is deleted. The judgment of point 6 is unchanged,
+but for one case it now refuses: a subject in a group of the person's
+manager that is no unit's -- the manager's own group or one of its
+slices, which hold no process of a unit -- is not taken for the
+manager's.

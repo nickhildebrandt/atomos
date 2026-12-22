@@ -227,17 +227,25 @@ impl Broker {
                 return;
             }
         };
-        let uid = match self.admitted(&stream) {
-            Ok(uid) => uid,
-            Err(refused) => {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!("a connection is refused: {}", said(&refused)),
-                );
-                return;
-            }
-        };
+        match self.admitted(&stream) {
+            Ok(judged) => self.took(&judged, stream, journal),
+            Err(refused) => say(
+                journal,
+                Priority::Warning,
+                format_args!("a connection is refused: {}", said(&refused)),
+            ),
+        }
+    }
+
+    /// A connection of a caller `judged`, taken: its user's alarms are
+    /// its to set from now on.
+    fn took(
+        &mut self,
+        judged: &atomos_peer::Judged<usize>,
+        stream: UnixStream,
+        journal: &mut dyn Write,
+    ) {
+        let uid = judged.user().uid();
         let connection = self.next;
         self.next += 1;
         let effects = self.table.take(uid, connection);
@@ -250,14 +258,13 @@ impl Broker {
         self.carry_out(effects, journal);
     }
 
-    /// The user of a connection just accepted, where the bounds admit
-    /// another of theirs and the process that connected may ask.
-    fn admitted(&mut self, stream: &UnixStream) -> Result<u32, Refused> {
-        let uid = atomos_peer::user_of(stream)?;
-        self.table.may_connect(uid, boot_time())?;
-        // The one unit allowed: which one passed tells nothing more.
-        atomos_peer::judged(stream, uid, &self.roots, &[peer::UNIT])?;
-        Ok(uid)
+    /// The caller of a connection just accepted, judged, where the bounds
+    /// admit another of its user's and the process that connected may ask
+    /// -- as the one unit allowed, which tells nothing more.
+    fn admitted(&mut self, stream: &UnixStream) -> Result<atomos_peer::Judged<usize>, Refused> {
+        let caller = atomos_peer::Caller::of(stream)?;
+        self.table.may_connect(caller.user().uid(), boot_time())?;
+        Ok(caller.judged(&self.roots, &[peer::UNIT])?)
     }
 
     /// A record that came on a connection, answered; or the connection's

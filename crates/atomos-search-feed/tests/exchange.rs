@@ -308,3 +308,55 @@ fn the_frames_that_follow_a_grant_are_read_from_the_bytes_of_its_reply_on() {
     assert!(matches!(ended, Error::Ended), "{ended:?}");
     granting.join().expect("granted");
 }
+
+/// The variable that makes this test binary a run that connects to the
+/// feed's socket and hands its connection over (`atomos_testkit::peers`).
+const HANDING: &str = "ATOMOS_SEARCH_FEED_TEST_HANDING";
+
+/// The run's part: connect as its variable says, hand the connection over,
+/// and end.
+#[test]
+fn a_run_hands_its_connection_over_where_its_variable_says() {
+    atomos_testkit::peers::hand_over_where_asked(HANDING);
+}
+
+// Requirement: a grant is judged for the user the connection was made as
+// (`SO_PEERCRED`, named by atomos-peer, decision 0216), never refused for
+// a process that has ended since. Technique: a connection whose process
+// ended before the service took it; oracle: the service answers it -- here
+// the refusal a grant without a home earns -- rather than ending it
+// unanswered for want of a caller.
+#[test]
+fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s() {
+    // Shallow (§5d rule 31): the run connects to the socket by its path.
+    let place = atomos_testkit::shallow::directory("search-feed").expect("a place");
+    let path = place.path().join("feed");
+    let listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
+    let (stream, _) = atomos_testkit::peers::handed_over(
+        (
+            "a_run_hands_its_connection_over_where_its_variable_says",
+            HANDING,
+        ),
+        &path,
+        None,
+        place.path(),
+    );
+    let served = std::thread::spawn(move || {
+        let (connection, _) = listener.accept().expect("a connection");
+        atomos_search_feed::service::serve(
+            connection,
+            || Ok(Vec::new()),
+            atomos_search_feed::service::Scope::Directory,
+        )
+    });
+    let mut client = Client::over(stream, LIMIT);
+    let mut call = Call::new(GRANT, Map::new());
+    call.upgrade = true;
+    let answer = client.call(&call, Vec::new(), PATIENCE).expect("answered");
+    assert_eq!(Refusal::of(&answer.reply), Refusal::NoHome { passed: 0 });
+    let ended = served.join().expect("served").expect_err("refused");
+    assert!(
+        matches!(&ended, Error::Refused(Refusal::NoHome { passed: 0 })),
+        "{ended:?}"
+    );
+}

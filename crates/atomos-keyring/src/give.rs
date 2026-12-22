@@ -11,7 +11,9 @@
 //! process it starts the unit with, before that becomes the unit's program:
 //! as root, and already in the unit's control group. A name is believed only
 //! where the kernel says the same of the process on the other end -- root,
-//! and in the unit it names -- because anybody could give their end any name.
+//! and in the unit of the system's manager it names, read by the process's
+//! pidfd and the process still there after (`atomos-peer`, decision 0216)
+//! -- because anybody could give their end any name.
 //! The table says which entry each unit's credential is; anything else is
 //! given nothing. A pool's key is no entry: it is derived from the vault for
 //! the pool the table names, each time it is asked for (Q-131).
@@ -19,6 +21,7 @@
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -54,9 +57,11 @@ pub struct Giver {
     /// The user systemd sets a unit's credentials up as: [`ROOT`] -- or,
     /// where a test is the one asking, the test's.
     pub user: u32,
-    /// The unit a process is in, by its process id: [`crate::peer::unit_of`]
-    /// -- or, where a test is the one asking, the unit it stands for.
-    pub unit_of: fn(u32) -> Option<String>,
+    /// Where the kernel's processes are read, the unit a process is in
+    /// among them: [`crate::PROCESSES`] -- or, where a test is the one
+    /// asking, a directory of the test's own that says the unit it stands
+    /// for.
+    pub processes: PathBuf,
 }
 
 /// Root's user id: what systemd's process for a unit runs as until it is the
@@ -78,7 +83,11 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             Ok(said) => say!(Priority::Info, "{said}"),
             // Closed with nothing written: the unit's credential is empty,
             // never somebody else's.
-            Err(why) => say!(Priority::Warning, "a credential was not given: {why}"),
+            Err(why) => say!(
+                Priority::Warning,
+                "a credential was not given: {}",
+                atomos_error::said(&why)
+            ),
         },
         std::thread::sleep,
     );
@@ -110,15 +119,17 @@ pub fn asked(name: &[u8]) -> Option<(&str, &str)> {
 /// Why a unit was not given its credential.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// Who asked could not be told.
+    /// Who asked was refused before anything else was asked of it: not
+    /// named, or gone, or its group not read.
     #[error(transparent)]
-    Untold(#[from] crate::peer::Untold),
+    Untold(#[from] atomos_peer::Refusal),
     /// Asked as another user than systemd's.
     #[error(
-        "process {pid} asked as user {user}, and systemd sets a unit's credentials up as {expected}"
+        "process {pid} of user {user} asked, and systemd sets a unit's credentials up as user \
+         {expected}"
     )]
     Stranger {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
         /// Its user.
         user: u32,
@@ -137,10 +148,10 @@ enum Error {
     /// Asked for another unit's credential than its own.
     #[error(
         "process {pid} asked for {unit}'s credential {credential}, and is in {}",
-        within.as_deref().unwrap_or("no unit the kernel names")
+        within.as_deref().unwrap_or("no unit of the system's manager")
     )]
     Elsewhere {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
         /// The unit it named.
         unit: String,
@@ -192,14 +203,26 @@ enum Error {
     },
 }
 
-/// Gives the unit on the other end of `stream` its credential, and says so.
+/// Gives the unit on the other end of `stream` its credential, and says so:
+/// the process that asked judged first -- the system unit it runs in, by
+/// its pidfd ([`atomos_peer::Caller::system_unit`]) --, then answered.
 fn give(stream: &mut Uninterrupted<UnixStream>, giver: &Giver) -> Result<String, Error> {
-    let peer = crate::peer::of(stream.get_ref())?;
-    let pid = peer.process;
-    if peer.user != giver.user {
+    let judged = atomos_peer::Caller::of(stream.get_ref())?.system_unit(&giver.processes)?;
+    handed(stream, giver, &judged)
+}
+
+/// [`give`] to a caller `judged`: systemd's user, in the unit its end of
+/// the connection names.
+fn handed(
+    stream: &mut Uninterrupted<UnixStream>,
+    giver: &Giver,
+    judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
+) -> Result<String, Error> {
+    let user = judged.user().uid();
+    if user != giver.user {
         return Err(Error::Stranger {
-            pid,
-            user: peer.user,
+            pid: judged.pid(),
+            user,
             expected: giver.user,
         });
     }
@@ -212,10 +235,13 @@ fn give(stream: &mut Uninterrupted<UnixStream>, giver: &Giver) -> Result<String,
         .and_then(asked)
         .ok_or(Error::Unnamed)?;
     // The name is the asker's to choose; the unit it is in is not.
-    let within = (giver.unit_of)(pid);
+    let within = judged
+        .verdict()
+        .as_ref()
+        .map(|placement| placement.unit.clone());
     if within.as_deref() != Some(unit) {
         return Err(Error::Elsewhere {
-            pid,
+            pid: judged.pid(),
             unit: unit.to_owned(),
             credential: credential.to_owned(),
             within,

@@ -5,15 +5,15 @@
 //! the kernel writes them (`/proc/<pid>/cgroup`), the account database the
 //! identities are named from, and the request's action, cookie and
 //! subject. The input is cut at its NUL bytes into those parts. Each part
-//! is read or refused, never a panic; a placement is the person's own
-//! slice; every identity named is one asked for, and the one chosen first
+//! is read or refused, never a panic; a placement (`atomos-peer`'s reader
+//! of a process's group) is the person's own slice; every identity named is one asked for, and the one chosen first
 //! is among them; the account found as polkitd's is a user the file
 //! names; a request judged has a user and a cookie the helper can be
 //! given.
 
+use atomos_peer::unit;
 use atomos_polkit_agent_model::accounts;
 use atomos_polkit_agent_model::helper;
-use atomos_polkit_agent_model::placement::{self, Placement};
 use atomos_polkit_agent_model::request::{Request, SUBJECT_PID};
 
 /// One run.
@@ -26,16 +26,14 @@ fn exercise(data: &[u8]) {
     let action = parts.next().unwrap_or_default();
     let cookie = parts.next().unwrap_or_default();
     let pid = parts.next().unwrap_or_default();
-    if let Ok(group) = placement::group(&cgroup) {
-        assert!(group.starts_with('/'));
-        match placement::placement(group, 1000) {
-            Placement::Scope(scope) => {
-                assert_eq!(group, format!("/user.slice/user-1000.slice/{scope}"));
-            }
-            Placement::Manager => {
-                assert!(group.starts_with("/user.slice/user-1000.slice/user@1000.service"));
-            }
-            Placement::Elsewhere => {}
+    // The subject placed as the agent places it, by atomos-peer's reader.
+    if let Ok(group) = unit::group(&cgroup) {
+        assert!(group.path().starts_with('/'));
+        if let Some(id) = group.session(1000) {
+            assert_eq!(group.path(), format!("/user.slice/user-1000.slice/session-{id}.scope"));
+        }
+        if let Ok(Some(_)) = group.manager(1000) {
+            assert!(group.path().starts_with("/user.slice/user-1000.slice/user@1000.service/"));
         }
     }
     let uids = [1000, 0, 1001];

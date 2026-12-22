@@ -156,9 +156,19 @@ enum Crowded {
     Unknown,
 }
 
-/// A connection of `user` admitted to `open`, or why not.
-fn admitted(open: &mut Open, user: Option<u32>) -> Result<u32, Crowded> {
-    let user = user.ok_or(Crowded::Unknown)?;
+/// A connection of `user`, as the kernel named it, admitted to `open`, or
+/// why not.
+fn admission(
+    open: &mut Open,
+    user: Result<atomos_peer::User, atomos_peer::Refusal>,
+) -> Result<atomos_peer::User, Crowded> {
+    let user = user.map_err(|_| Crowded::Unknown)?;
+    admitted(open, user.uid())?;
+    Ok(user)
+}
+
+/// A connection of user `user` admitted to `open`, or why not.
+fn admitted(open: &mut Open, user: u32) -> Result<u32, Crowded> {
     if open.by_user.values().sum::<usize>() >= MOST_CONNECTIONS {
         return Err(Crowded::Service);
     }
@@ -249,12 +259,12 @@ pub fn serve<D: Discovery + 'static>(
                 continue;
             }
         };
-        let user = atomos_syscall::net::sockopt::socket_peercred(&stream)
-            .ok()
-            .map(|credentials| credentials.uid.as_raw());
-        let admission = admitted(
+        // Who connected, as the kernel says (`atomos-peer`, decision 0216):
+        // the user the connections are counted by, and the calls answered
+        // for.
+        let admission = admission(
             &mut open.lock().unwrap_or_else(PoisonError::into_inner),
-            user,
+            atomos_peer::User::of(&stream),
         );
         let user = match admission {
             Ok(user) => user,
@@ -268,14 +278,14 @@ pub fn serve<D: Discovery + 'static>(
         };
         let leaving = Leaving {
             open: Arc::clone(&open),
-            user,
+            user: user.uid(),
         };
         let answering = Arc::clone(service);
         // A thread the machine cannot make is a panic, and the service's
         // end: systemd starts it again at the next connection.
         std::thread::spawn(move || {
             let _leaving = leaving;
-            if let Err(error) = converse(&answering, stream) {
+            if let Err(error) = converse(&answering, stream, user) {
                 answering.say(
                     Priority::Info,
                     format_args!("a connection ended: {}", said(&error)),
@@ -338,18 +348,23 @@ pub enum Unanswered {
     Sending(#[from] std::io::Error),
 }
 
-/// The calls of the app at `stream`, each answered in turn until it closes
+/// The calls of the app at `stream`, each answered in turn for `user` --
+/// the user the kernel named at its other end as the connection was
+/// admitted (`atomos_peer::User::of`, decision 0216) -- until it closes
 /// the connection.
 ///
 /// # Errors
 ///
 /// [`Unanswered`], which ends the connection.
-pub fn converse<D: Discovery>(service: &Service<D>, stream: UnixStream) -> Result<(), Unanswered> {
+pub fn converse<D: Discovery>(
+    service: &Service<D>,
+    stream: UnixStream,
+    user: atomos_peer::User,
+) -> Result<(), Unanswered> {
     let mut conversation = Conversation {
         connection: Connection::new(stream, LIMIT, Descriptors::Refused),
         patience: service.patience(),
     };
-    let user = conversation.connection.peer()?.uid;
     let info = Info {
         vendor: "atomos".to_owned(),
         product: "atomos-scand".to_owned(),
@@ -401,15 +416,15 @@ pub fn converse<D: Discovery>(service: &Service<D>, stream: UnixStream) -> Resul
 fn answered<D: Discovery>(
     service: &Service<D>,
     request: &Request,
-    user: u32,
+    user: atomos_peer::User,
     conversation: &mut Conversation,
 ) -> Reply {
     let answered = match request {
         Request::List => Ok(service.list()),
         Request::Capabilities(scanner) => service.described(scanner, conversation),
-        Request::Scan(asked) => service.scan(asked, user, conversation),
+        Request::Scan(asked) => service.scan(asked, user.uid(), conversation),
         Request::Confirm(scanner, fingerprint) => {
-            service.confirm(scanner, *fingerprint, user, conversation)
+            service.confirm(scanner, *fingerprint, user.uid(), conversation)
         }
     };
     answered.unwrap_or_else(|refusal| refusal.reply())
@@ -424,7 +439,8 @@ mod tests {
     use atomos_journal::notify::Supervisor;
 
     use super::{
-        Crowded, Ended, MOST_CONNECTIONS, MOST_PER_USER, Open, admitted, ended, left, say,
+        Crowded, Ended, MOST_CONNECTIONS, MOST_PER_USER, Open, admission, admitted, ended, left,
+        say,
     };
 
     /// What systemd was told.
@@ -489,17 +505,16 @@ mod tests {
             by_user: BTreeMap::new(),
             ended: Instant::now(),
         };
-        assert_eq!(admitted(&mut open, None), Err(Crowded::Unknown));
         for _ in 0..MOST_PER_USER {
-            assert_eq!(admitted(&mut open, Some(1000)), Ok(1000));
+            assert_eq!(admitted(&mut open, 1000), Ok(1000));
         }
-        assert_eq!(admitted(&mut open, Some(1000)), Err(Crowded::User(1000)));
+        assert_eq!(admitted(&mut open, 1000), Err(Crowded::User(1000)));
         let mut user = 2000;
         while open.by_user.values().sum::<usize>() < MOST_CONNECTIONS {
-            assert_eq!(admitted(&mut open, Some(user)), Ok(user));
+            assert_eq!(admitted(&mut open, user), Ok(user));
             user += 1;
         }
-        assert_eq!(admitted(&mut open, Some(user)), Err(Crowded::Service));
+        assert_eq!(admitted(&mut open, user), Err(Crowded::Service));
         assert_eq!(
             Crowded::Service.to_string(),
             format!("{MOST_CONNECTIONS} connections are answered already")
@@ -517,11 +532,37 @@ mod tests {
         left(&mut open, 2000);
         assert!(!open.by_user.contains_key(&2000));
         assert!(open.ended >= before);
-        assert_eq!(admitted(&mut open, Some(user)), Ok(user));
+        assert_eq!(admitted(&mut open, user), Ok(user));
         left(&mut open, 1000);
         assert_eq!(open.by_user.get(&1000), Some(&(MOST_PER_USER - 1)));
         // A user unknown to it changes nothing but the time.
         left(&mut open, 7);
         assert_eq!(open.by_user.values().sum::<usize>(), MOST_CONNECTIONS - 1);
+    }
+
+    // Requirement: a connection is admitted as the user the kernel names
+    // at its other end, and one the kernel names nobody at is closed
+    // (decision 0224, decision 0216 amended 2026-12-22). Technique:
+    // equivalence classes -- a socket of this process's, a descriptor that
+    // is no socket; oracle: getuid(2), and socket(7)'s ENOTSOCK.
+    #[test]
+    fn a_connection_is_admitted_as_the_user_the_kernel_names() {
+        let mut open = Open {
+            by_user: BTreeMap::new(),
+            ended: Instant::now(),
+        };
+        let (ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let own = atomos_syscall::process::getuid().as_raw();
+        assert_eq!(
+            admission(&mut open, atomos_peer::User::of(&ours)).map(atomos_peer::User::uid),
+            Ok(own)
+        );
+        assert_eq!(open.by_user.get(&own), Some(&1));
+        let file = std::fs::File::open("/dev/null").expect("a file");
+        assert_eq!(
+            admission(&mut open, atomos_peer::User::of(&file)).map(atomos_peer::User::uid),
+            Err(Crowded::Unknown)
+        );
+        assert_eq!(open.by_user.values().sum::<usize>(), 1);
     }
 }
