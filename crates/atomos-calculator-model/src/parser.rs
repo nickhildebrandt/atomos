@@ -255,19 +255,35 @@ impl Tree {
         start..end
     }
 
-    /// The characters from the leftmost leaf below `left` to the rightmost
-    /// leaf below `right`, where upstream reports a failed operation.
+    /// The characters from the first written below `left` to the last
+    /// written below `right`, where upstream reports a failed operation.
+    ///
+    /// By what is written, not by the tree's left and right: a postfix
+    /// operator -- `%`, `!` -- holds its operand as its right, written
+    /// before it, so that upstream's walk down the right of `0%%` ends at
+    /// the `0`, before the walk down its left, which ends at the last `%`,
+    /// and `71/0%%` failed over the span 5..4.
     #[must_use]
     pub fn operands_span(&self, left: NodeId, right: NodeId) -> Range<usize> {
-        let mut leftmost = left;
-        while let Some(next) = self.nodes[leftmost].left {
-            leftmost = next;
+        self.written(left).start..self.written(right).end
+    }
+
+    /// The characters of every token below a node, itself included: from
+    /// the first written to the last. A node without a token below it is
+    /// spanned as [`Tree::span`] spans it.
+    fn written(&self, id: NodeId) -> Range<usize> {
+        let mut written: Option<Range<usize>> = None;
+        let mut below = vec![id];
+        while let Some(node) = below.pop() {
+            if let (Some(first), Some(last)) = (self.first_token(node), self.last_token(node)) {
+                written = Some(written.map_or(first.span.start..last.span.end, |seen| {
+                    seen.start.min(first.span.start)..seen.end.max(last.span.end)
+                }));
+            }
+            below.extend(self.nodes[node].left);
+            below.extend(self.nodes[node].right);
         }
-        let mut rightmost = right;
-        while let Some(next) = self.nodes[rightmost].right {
-            rightmost = next;
-        }
-        self.span(leftmost).start..self.span(rightmost).end
+        written.unwrap_or_else(|| self.span(id))
     }
 }
 
