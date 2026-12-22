@@ -261,3 +261,67 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
             .contains("if named /dev/udmabuf; then\n    setfacl -m \"u:${who}:rw\" /dev/udmabuf\n")
     );
 }
+
+/// `ci/host-setup.sh`'s command line, as an ordinary user runs it: read
+/// before root is asked for, so that a wrong one is refused as anyone runs
+/// it. Boundary values of `--slots` (1 and 99 the ends, 0 and 100 just
+/// outside), words that are no count, a count missing, and a row the list
+/// does not have are each refused with status 1 and the reason; a right
+/// line gets as far as the refusal to run without root.
+#[test]
+fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
+    let run = |arguments: &[&str]| {
+        let out = std::process::Command::new("bash")
+            .arg(HOST_SETUP)
+            .args(arguments)
+            .env_remove("SUDO_USER")
+            .output()
+            .expect("bash runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let root = std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|out| out.stdout.trim_ascii() == b"0");
+    for count in ["0", "100", "abc", "1x", "-1", ""] {
+        assert_eq!(
+            run(&["--slots", count]),
+            (
+                Some(1),
+                format!("host-setup: --slots takes a count from 1 to 99, not '{count}'\n")
+            ),
+            "--slots {count:?}"
+        );
+    }
+    assert_eq!(
+        run(&["--slots"]),
+        (
+            Some(1),
+            "host-setup: --slots takes a count from 1 to 99, not ''\n".to_owned()
+        )
+    );
+    let (status, said) = run(&["--slots", "2", "no-such-row"]);
+    assert_eq!(status, Some(1));
+    assert!(
+        said.ends_with("/ci/tools.tsv\n")
+            && said.starts_with("host-setup: no-such-row is no row of "),
+        "{said}"
+    );
+    if !root {
+        for arguments in [
+            &["--slots", "1", "subordinate-ids"][..],
+            &["--slots", "99", "subordinate-ids"][..],
+            &["subordinate-ids"][..],
+        ] {
+            let (status, said) = run(arguments);
+            assert_eq!(status, Some(1), "{arguments:?}");
+            assert!(
+                said.starts_with("host-setup: run it as root: sudo bash "),
+                "{arguments:?}: {said}"
+            );
+        }
+    }
+}

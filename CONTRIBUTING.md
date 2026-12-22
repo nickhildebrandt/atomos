@@ -96,6 +96,41 @@ the machine's own in a namespace of the test's (`cargo xtask oracles`,
 [decision 0077](docs/decisions/0077-oracles-from-pinned-debian-packages.md)),
 and never installed.
 
+A machine that runs the gates of several pieces of work at once -- a gate
+host -- runs each as a Unix user of its own, a slot:
+`sudo bash ci/host-setup.sh --slots <count>` makes `lane01` to
+`lane<count>`, so that the kernel keeps every gate's processes and files from
+every other gate's (`kill(2)` and `ptrace(2)` across users fail with `EPERM`,
+a write into another slot's files with `EACCES`), not a convention that a
+stray `pkill` breaks.
+Each slot is in the group `lanes`, and in `kvm` for the virtual machines. The
+group `lanes` grants nothing of the machine's own: it is what the slots
+share, for a gate host's shared work directories -- a directory of the group,
+mode 1775, where every slot makes its own entries and removes none of
+another's. Each slot has subordinate IDs of its own for the build sandbox
+([decision 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md));
+lingers, so that a gate run as a unit of its user manager outlives the
+connection that started it; and builds with the person's toolchain, cargo
+programs, AFL++ and advisory snapshot, read-only, each directory on the way
+made passable for the slot alone and proved reached. Cargo's own home is the
+slot's, its crate registry among it, filled by its own fetches -- the
+workspace's 310 crates in 4.4 s, measured 2026-12-22 -- but for the index
+entries of the crates adopted code follows, which no fetch of the
+workspace's brings: the advisory snapshot's refresh keeps those beside the
+database, and a slot links them read-only with it (section 10, "The advisory
+snapshot, a portable job"). A slot installs no toolchain and no cargo
+program: a gate host that gates a tree pinning another toolchain or another
+version of a program installs it as the person first, each version in a
+place of its own, put first on that gate's `PATH` alone.
+A registry's path is part of every crate's build fingerprint, so a target
+another user built rebuilds its crates.io units (319 of 322, as long as a
+cold build): a piece of work keeps its slot, and its targets stay that
+slot's. The kernel contains what a slot's own session does; which slot a
+piece of work logs in as is the host's rule, not the kernel's. No slot is
+told that another user's checkout is safe (`safe.directory`): a checkout a
+slot's gate reads is its own, Git directory and all, as `ci/revision.py`
+demands.
+
 ## §3 `unsafe` and the no-C policy
 
 Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
@@ -4476,7 +4511,7 @@ than after a QEMU boot, and the tiers that run each:
 | `flakes` | the L1--L2 tests and the oracles of the crates changed since the last release, and of those depending on them, run 42 rounds, every binary beside others, each round under another row of thread count, zone, umask and network (`ci/flakes.py`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | release |
 | `effect` | the acceptance tests, L3--L4, machines booted | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
-| `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |
+| `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
@@ -4498,17 +4533,34 @@ within the day is caught at the next refresh rather than at the commit: the
 trade that lets a commit be judged with the network down, and never failed
 by it.
 
+The yanked check of the versions adopted code follows (`cargo audit` of
+`ci/adopted.py lock`, decision 0125) reads crates.io's index entries of
+crates no fetch of the workspace's brings. The refresh keeps those too,
+beside the database (`atomos-index`, a cargo home of their own, fetched by
+`cargo audit` itself so that they are in the form it reads): the crates of
+every checkout a refresh was given (`ci/advisory-snapshot.py refresh .`;
+`atomos-index.lock` records them, a union by name, with the Rust release
+the checkout pins, which names the index's directory), refreshed anew by the
+timer, which has no checkout; the database is stamped before them, so that
+entries that cannot be fetched fail the refresh without leaving the
+advisories stale, and one refresh runs at a time. The `deps` stage links
+them into a cargo home of the run's own, read-only -- `cargo audit` takes
+its lock there -- and names each crate whose entry the snapshot does not
+hold: its yanked versions are not judged until a refresh from a checkout
+that adopts it.
+
 Every scheduled job of the CI is written as a **portable job**: what it runs,
 how often and what it needs, so that the systemd timers of today become a
 schedule of GitLab's or GitHub's later without a second definition.
 
 | Job | Runs | When | Needs | Today |
 | --- | --- | --- | --- | --- |
-| advisory snapshot | `ci/advisory-snapshot.py refresh` | every six hours, and at once after a start that missed one; at least daily | the network to RustSec's repository, `cargo-deny` | `ci/jobs/atomos-advisory-snapshot.{service,timer}`, a user's timer, set up by `ci/advisory-snapshot.py install` on every machine that runs stage 1 or 2 |
+| advisory snapshot | `ci/advisory-snapshot.py refresh` | every six hours, and at once after a start that missed one; at least daily | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | `ci/jobs/atomos-advisory-snapshot.{service,timer}`, a user's timer, set up by `ci/advisory-snapshot.py install` on every machine that runs stage 1 or 2 |
 
 `ci/advisory-snapshot.py` answers its fixed cases of the age rule first --
 the edges of the 24 hours, a stamp ahead of the clock, one of no moment, no
-copy and two -- and fails where one is answered wrongly.
+copy and two -- and of the union of the crates it keeps index entries of,
+and fails where one is answered wrongly.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/` (`ci/build-sweep.py`), a unit at a time

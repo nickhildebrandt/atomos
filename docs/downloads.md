@@ -142,4 +142,8 @@ rustup from `static.rust-lang.org`, the crates of the lock list and
 cargo-deb from `crates.io`, and Vale from GitHub (`ci/install-vale.sh`,
 held to its pinned SHA-256). The source is not fetched: the README's clone
 is answered from a Git bundle of the commit under test, which the stage
-hands the machine.
+hands the machine. The same stage makes a gate host's slots on a second
+machine of the same image (`ci/slots-install.sh`), which fetches Debian's
+package `acl` alone: the person's toolchain and programs are stand-ins
+there, and the advisory snapshot's refresh is answered without the
+network.

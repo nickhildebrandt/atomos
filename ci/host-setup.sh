@@ -9,22 +9,36 @@
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
 # every row:
 #
-#     sudo bash ci/host-setup.sh [<name> ...]
+#     sudo bash ci/host-setup.sh [--slots <count>] [<name> ...]
+#
+# --slots <count> makes the machine a gate host that runs up to <count>
+# gates at once, each as a Unix user of its own (below, "A gate host's
+# slots"); the rows named, or every row, are set up as without it.
 #
 # It touches nothing of the machine's network: every measurement and test
 # runs in a network namespace of its own or in a virtual machine, never in
 # the host's, so no rule for sudo is needed for them either.
 set -euo pipefail
 
-if [ "$(id -u)" -ne 0 ]; then
-    echo "host-setup: run it as root: sudo bash $0" >&2
-    exit 1
-fi
-# Whom the device access below is for: the user who ran sudo.
-who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 here=$(cd "$(dirname "$0")" && pwd)
 # The checkout this script is part of, where the advisory snapshot is kept.
 checkout=$(dirname "$here")
+
+# The command line first, read before anything is asked of the machine, so
+# that a wrong one is refused as anyone runs it.
+# The gate slots asked for: none, or 1 to 99 (two digits name each).
+slots=0
+if [ "${1:-}" = --slots ]; then
+    slots=${2:-}
+    case "$slots" in
+        [1-9] | [1-9][0-9]) ;;
+        *)
+            echo "host-setup: --slots takes a count from 1 to 99, not '$slots'" >&2
+            exit 1
+            ;;
+    esac
+    shift 2
+fi
 
 # The rows to set up: those named, each a name of the list; none named,
 # every row.
@@ -43,6 +57,13 @@ else
     done
 fi
 named() { [ -n "${wanted[$1]:-}" ]; }
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "host-setup: run it as root: sudo bash $0" >&2
+    exit 1
+fi
+# Whom the device access below is for: the user who ran sudo.
+who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 
 # Whether PipeWire's session daemon was there before: where this setup
 # brings it to the machine, its user units are masked below, as on the gate
@@ -71,10 +92,21 @@ fi
 
 # The local advisory snapshot the deps stage judges against, refreshed now
 # and by its timer from here on, at least daily (CONTRIBUTING §10, "The
-# advisory snapshot, a portable job"): stages 1 and 2 never fetch it.
+# advisory snapshot, a portable job"): stages 1 and 2 never fetch it. The
+# timer is the person's user manager's, reached through its runtime
+# directory: a login shell inside the session sudo was run from is given
+# none (pam_systemd sets it for a new session alone).
+# Its refresh needs the person's cargo-deny and cargo-audit, which `cargo
+# xtask setup` installs after this script: where they are not there yet,
+# the timer is installed and refreshes it once they are.
 runuser -l "$who" -c \
-    "cd $(printf '%q' "$checkout") \
-     && ci/advisory-snapshot.py refresh \
+    "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
+     && cd $(printf '%q' "$checkout") \
+     && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
+            ci/advisory-snapshot.py refresh .; \
+        else \
+            echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
+        fi \
      && ci/advisory-snapshot.py install"
 
 # Vale, which Debian does not package, at the version and hash the manual's
@@ -87,14 +119,18 @@ fi
 # newgidmap (decision 0055): 65536 of each for the user, past every range
 # given already, where the user has none -- Debian's adduser gives every
 # account it makes one, an older account may lack it.
-if named subordinate-ids; then
+subordinate_ids() {
+    local kind first
     for kind in uid gid; do
-        if ! grep -q "^${who}:" "/etc/sub${kind}"; then
+        if ! grep -q "^${1}:" "/etc/sub${kind}"; then
             first=$(awk -F: 'BEGIN { end = 100000 } $2 + $3 > end { end = $2 + $3 } END { print end }' \
                 "/etc/sub${kind}")
-            usermod "--add-sub${kind}s" "${first}-$((first + 65535))" "$who"
+            usermod "--add-sub${kind}s" "${first}-$((first + 65535))" "$1"
         fi
     done
+}
+if named subordinate-ids; then
+    subordinate_ids "$who"
 fi
 
 # The virtual 10 GbE links between test machines are fast only with the
@@ -127,6 +163,145 @@ fi
 if named perf-events; then
     echo 'kernel.perf_event_paranoid = 2' > /etc/sysctl.d/60-atomos-perf.conf
     sysctl -p /etc/sysctl.d/60-atomos-perf.conf
+fi
+
+# A gate host's slots (--slots <count>): <count> Unix users, lane01 to
+# lane<count>, each the user of one gate that runs on the machine beside
+# others, so that the kernel keeps every gate's processes from every other
+# gate: kill(2) and a write to another's files need the other's user or a
+# capability no slot has. Each slot
+#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm and
+#    /dev/vhost-net are the kvm group's (the QEMU tests). The group lanes
+#    grants nothing of this machine's own: it is what the slots share, for a
+#    gate host's shared work directories -- a directory of the group lanes,
+#    mode 1775, where every slot makes its own entries and removes none of
+#    another's (the build VMs' /srv/work; their coordination makes them);
+#  - has subordinate IDs of its own (the build sandbox, decision 0055);
+#  - lingers: its user manager runs with no login, so that a gate run as a
+#    unit of it outlives the connection that started it;
+#  - builds with the person's toolchain and cargo programs, read-only:
+#    RUSTUP_HOME is the person's, and the person's cargo programs are on its
+#    PATH (~/.cargo/env, which a gate sources); cargo's own home is the
+#    slot's, with its crate registry, its locks and its cache, filled by its
+#    own fetches -- the workspace's 310 crates in 4.4 s, measured on
+#    2026-12-22 -- but for the index entries of the crates adopted code
+#    follows, which no fetch of the workspace's brings (below);
+#  - judges against the person's advisory snapshot, read-only: each entry of
+#    the person's ~/.cargo/advisory-dbs -- the database's copy, its stamp and
+#    the index entries the yanked check reads, all refreshed together
+#    (ci/advisory-snapshot.py) -- is linked into the slot's own, where cargo
+#    deny and cargo audit take their locks, so that the one refresh serves
+#    every slot;
+#  - fuzzes with the person's AFL++, built by cargo afl, linked read-only.
+# What a slot links it reaches: each directory between the person's home and
+# a linked place that the slot cannot pass is made passable for it alone --
+# searchable, not readable, an entry for the slot user (the build sandbox
+# leaves every supplementary group, atomos-engine, decision 0055) -- and the
+# slot then proves it reaches each.
+# Root acts on the person's paths and the system's alone: everything inside a
+# slot's home is done by the slot itself, which follows no link but its own.
+# No slot is told that another user's checkout is safe (safe.directory): a
+# checkout a slot's gate reads is its own, Git directory and all, as
+# ci/revision.py demands.
+# Idempotent: a slot made before is brought to this state again.
+
+# passable <slot> <path>: each directory from the person's home down to <path>
+# searchable for <slot>.
+passable() {
+    local dir=$person_home rest=${2#"$person_home"/} name
+    while :; do
+        runuser -u "$1" -- test -x "$dir" || setfacl -m "u:${1}:x" "$dir"
+        [ -n "$rest" ] || break
+        name=${rest%%/*}
+        [ "$name" = "$rest" ] && rest="" || rest=${rest#*/}
+        dir=$dir/$name
+        [ -d "$dir" ] || break
+    done
+}
+
+# What a slot does in its own home, as itself: <rustup home> <cargo home>
+# <data home> <person> <slot>.
+# shellcheck disable=SC2016 # expanded by the slot's shell
+slot_home='
+set -euo pipefail
+rustup_home=$1 cargo=$2 data=$3 person=$4 slot=$5
+mkdir -p ~/.cargo/advisory-dbs ~/.local/share
+{
+    printf "# Written by ci/host-setup.sh for the gate slot %s: the toolchain and the\n" "$slot"
+    printf "# cargo programs of %s, read-only; cargo'"'"'s own home is this slot'"'"'s.\n" "$person"
+    printf "export RUSTUP_HOME=%q\n" "$rustup_home"
+    printf "case \":\$PATH:\" in\n    *:%q:*) ;;\n" "$cargo/bin"
+    printf "    *) export PATH=%q:\"\$PATH\" ;;\nesac\n" "$cargo/bin"
+} > ~/.cargo/env
+grep -qxF ". \"\$HOME/.cargo/env\"" ~/.profile 2>/dev/null \
+    || printf "%s\n" ". \"\$HOME/.cargo/env\"" >> ~/.profile
+# The snapshot'"'"'s entries, each linked; links to entries no longer there
+# removed. A link replaces a link, never goes into a directory of the same
+# name (-T): such a directory, the slot'"'"'s own making, is left and said.
+find ~/.cargo/advisory-dbs -mindepth 1 -maxdepth 1 -type l -delete
+for entry in "$cargo"/advisory-dbs/*; do
+    [ -e "$entry" ] || continue
+    case "${entry##*/}" in *.lock) continue ;; esac
+    ln -sfnT "$entry" ~/.cargo/advisory-dbs/"${entry##*/}" \
+        || echo "host-setup: $slot'"'"'s ${entry##*/} is not a link; left as it is" >&2
+done
+if [ -d "$data/afl.rs" ]; then
+    ln -sfnT "$data/afl.rs" ~/.local/share/afl.rs \
+        || echo "host-setup: $slot'"'"'s afl.rs is not a link; left as it is" >&2
+fi
+# What it uses, reached: the toolchain'"'"'s and the programs'"'"' places passed
+# through, what it links read as well.
+for place in "$rustup_home" "$cargo/bin"; do
+    [ -x "$place" ] || { echo "host-setup: $slot cannot pass $place" >&2; exit 1; }
+done
+for place in ~/.cargo/advisory-dbs/* ~/.local/share/afl.rs; do
+    [ -L "$place" ] || continue
+    [ -r "$place" ] && { [ ! -d "$place" ] || [ -x "$place" ]; } \
+        || { echo "host-setup: $slot cannot read $place" >&2; exit 1; }
+done
+'
+
+# shellcheck disable=SC2016 # expanded by the person's shell
+if [ "$slots" -gt 0 ]; then
+    person_home=$(getent passwd "$who" | cut -d: -f6)
+    person_cargo=$(runuser -l "$who" -c 'printf %s "${CARGO_HOME:-$HOME/.cargo}"')
+    person_rustup=$(runuser -l "$who" -c 'printf %s "${RUSTUP_HOME:-$HOME/.rustup}"')
+    person_data=$(runuser -l "$who" -c 'printf %s "${XDG_DATA_HOME:-$HOME/.local/share}"')
+    # The slots' way to the person's places is opened with setfacl (passable,
+    # above): its row is set up with them, or the machine has it already.
+    if ! command -v setfacl >/dev/null; then
+        echo "host-setup: --slots needs setfacl, which this machine lacks: name the row of ci/tools.tsv that installs it as well" >&2
+        exit 1
+    fi
+    getent group lanes >/dev/null || groupadd --system lanes
+    refused=()
+    groups=lanes
+    if getent group kvm >/dev/null; then groups=lanes,kvm; fi
+    for number in $(seq 1 "$slots"); do
+        slot=$(printf 'lane%02d' "$number")
+        if id -u "$slot" >/dev/null 2>&1; then
+            usermod --append --groups "$groups" "$slot"
+        else
+            useradd --create-home --shell /bin/bash --user-group --groups "$groups" \
+                --comment "atomos gate slot $number" "$slot"
+        fi
+        subordinate_ids "$slot"
+        loginctl enable-linger "$slot"
+        for place in "$person_rustup" "$person_cargo/bin" "$person_cargo/advisory-dbs" "$person_data/afl.rs"; do
+            if [ -e "$place" ] && [ "${place#"$person_home"/}" != "$place" ]; then
+                passable "$slot" "$place"
+            fi
+        done
+        # A slot whose home refuses it (a link of its own making where an entry
+        # is due) is said and left; the others are set up all the same.
+        runuser -u "$slot" -- bash -c "$slot_home" slot-home \
+            "$person_rustup" "$person_cargo" "$person_data" "$who" "$slot" \
+            || refused+=("$slot")
+    done
+    if [ "${#refused[@]}" -gt 0 ]; then
+        echo "host-setup: the slot(s) ${refused[*]} could not be set up in their homes (above)" >&2
+        exit 1
+    fi
 fi
 
 echo "host-setup: done"

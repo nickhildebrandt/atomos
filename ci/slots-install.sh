@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# A gate host's slots (CONTRIBUTING §2, `ci/host-setup.sh --slots`) made on
+# a new Debian 13 machine, booted from Debian's own cloud image, twice -- the
+# second run has to leave the first's state as it was -- and then held to
+# what the script promises: the group `lanes`, a system group; the users
+# `lane01` and `lane02` in it, each with one range of subordinate IDs of its
+# own, none overlapping another's, and lingering; each slot's environment,
+# written once; the person's advisory snapshot linked entry by entry, the
+# locks not, and AFL++'s place linked, each reached by the slot without its
+# groups (as the build sandbox runs) through a home and a data directory
+# closed to everyone else; `kill(2)` and `ptrace(2)` of one slot's process
+# by the other refused with EPERM. Last, a slot that makes its cargo home a
+# link to the other's: a third run follows no link of its making, and the
+# other slot's entries stay.
+#
+#   ci/slots-install.sh
+#
+# The person's toolchain, cargo programs, snapshot and AFL++ are stand-ins
+# -- what the script links and opens a way to, not what it runs -- and the
+# snapshot's refresh, which runs in the setup, is answered by stand-ins of
+# cargo-deny and cargo-audit that write what the real ones would, without
+# the network (the refresh itself: crates/atomos-ci/tests/advisory_snapshot.rs).
+# The scripts are this checkout's ci/ and rust-toolchain.toml as they
+# stand, uncommitted changes included.
+#
+# Exit 0: every check held. 1: a run or a check failed. 2: it could not run
+# here -- a tool, KVM, or the pinned image.
+#
+# Nothing is downloaded here (docs/downloads.md): an image that is not there,
+# or is not the one pinned, fails with the command that fetches and checks
+# it. The machine fetches Debian's package acl, as a person's does.
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
+WORK="${ATOMOS_DISTRO_WORK:-/var/tmp/atomos-distros/work}"
+# A boot and cloud-init in about three minutes (readme-install.sh's
+# measurement); three runs of the setup, one package installed, in seconds.
+BOOTED_WITHIN=600
+STEPS_WITHIN=900
+MACHINE_WITHIN=$((BOOTED_WITHIN * 2 + STEPS_WITHIN))
+CLOUD_CPUS=2
+CLOUD_MEMORY=4G
+CLOUD_DISK=20G
+
+[ $# -eq 0 ] || { echo "usage: ci/slots-install.sh" >&2; exit 2; }
+say() { printf '  %s\n' "$*"; }
+refused() { printf 'slots-install: %s\n' "$*" >&2; exit 1; }
+
+for tool in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen python3 sha256sum tar; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "slots-install: $tool is not installed" >&2; exit 2; }
+done
+[ -w /dev/kvm ] || { echo "slots-install: /dev/kvm is not there to use" >&2; exit 2; }
+
+# shellcheck source=ci/cloud-machine.sh
+. "$REPO_ROOT/ci/cloud-machine.sh"
+private_directory "$(dirname "$IMAGES")"
+private_directory "$IMAGES"
+private_directory "$WORK"
+base="$(debian_13_image "$IMAGES")" || exit 2
+
+# The checkout's ci/ as it stands, Python's caches left out, and the Rust
+# release it pins (the snapshot's refresh fetches the index entries with it).
+scripts="$WORK/slots-install.tar"
+tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ ci rust-toolchain.toml
+
+dir="$WORK/slots-install"
+say "debian-13 ($DEBIAN_13_IMAGE), $CLOUD_CPUS processors, $CLOUD_MEMORY"
+cloud_machine_boot slots-install "$base" "$dir" "$MACHINE_WITHIN" "$BOOTED_WITHIN" \
+    || refused "the machine was not up and set up within $BOOTED_WITHIN s (see $dir/serial.log)"
+trap cloud_machine_stop EXIT
+"${CLOUD_SSH[@]}" "cat /etc/debian_version" | sed 's/^/  machine: /'
+"${CLOUD_SCP[@]}" "$scripts" "t@127.0.0.1:atomos-ci.tar"
+
+# The machine's part, as the person `t`, who may sudo.
+cat >"$dir/checks.sh" <<'CHECKS'
+set -uo pipefail
+failed=0
+ok() { echo "ok    $*"; }
+no() { echo "FAIL  $*"; failed=1; }
+expect() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: wanted [$2], got [$3]"; fi; }
+mkdir -p atomos && tar --extract --file atomos-ci.tar --directory atomos && cd atomos || exit 1
+
+# The person's places, stand-ins; the home and the data directory closed to
+# everyone else, as a hardened person's are.
+mkdir -p ~/.rustup/toolchains ~/.cargo/bin ~/.local/share/afl.rs
+echo afl >~/.local/share/afl.rs/marker
+chmod 0700 ~ ~/.local ~/.local/share
+cat >~/.cargo/bin/cargo-deny <<'STAND_IN'
+#!/bin/sh
+# `cargo-deny fetch db`: one copy of the database, where the configuration's
+# db-path names.
+while [ $# -gt 0 ]; do [ "$1" = --config ] && config=$2; shift; done
+db=$(sed -n 's/^db-path = "\(.*\)"$/\1/p' "$config")
+mkdir -p "$db/advisory-db-0123456789abcdef/crates"
+STAND_IN
+cat >~/.cargo/bin/cargo-audit <<'STAND_IN'
+#!/bin/sh
+# `cargo audit`: the index entry of every crate of the lock --file names.
+while [ $# -gt 0 ]; do [ "$1" = --file ] && lock=$2; shift; done
+cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
+sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
+    mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
+done
+STAND_IN
+chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit
+# shellcheck disable=SC2016 # the person's shell expands it
+printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
+# shellcheck disable=SC2016
+grep -qxF '. "$HOME/.cargo/env"' ~/.profile || echo '. "$HOME/.cargo/env"' >>~/.profile
+
+sudo apt-get update -q >/dev/null || exit 1
+for run in 1 2; do
+    # shellcheck disable=SC2024 # the output is the person's file, on purpose
+    sudo bash ci/host-setup.sh --slots 2 acl subordinate-ids >"$HOME/setup-$run.out" 2>&1
+    expect "host-setup --slots 2, run $run" 0 "$?"
+done
+tail -n 5 ~/setup-2.out | sed 's/^/      /'
+
+gid=$(getent group lanes | cut -d: -f3)
+if [ -n "$gid" ] && [ "$gid" -lt 1000 ]; then ok "lanes is a system group ($gid)"; else no "lanes: [$gid]"; fi
+groups=(lanes); if getent group kvm >/dev/null; then groups=(kvm lanes); fi
+# Without its groups, as the build sandbox runs.
+as_slot() { sudo setpriv --reuid="$slot" --regid="$slot" --clear-groups -- "$@"; }
+for slot in lane01 lane02; do
+    home=$(getent passwd "$slot" | cut -d: -f6)
+    expect "$slot is in ${groups[*]}" "$(printf '%s\n' "$slot" "${groups[@]}" | sort | paste -sd' ')" \
+        "$(id -nG "$slot" | tr ' ' '\n' | sort | paste -sd' ')"
+    for kind in uid gid; do
+        expect "$slot has one range of sub${kind}s" 1 "$(grep -c "^$slot:" "/etc/sub$kind")"
+    done
+    if [ -e "/var/lib/systemd/linger/$slot" ]; then ok "$slot lingers"; else no "$slot does not linger"; fi
+    # shellcheck disable=SC2016
+    expect "$slot's profile reads its environment once" 1 \
+        "$(sudo grep -cxF '. "$HOME/.cargo/env"' "$home/.profile")"
+    expect "$slot's RUSTUP_HOME is the person's" "RUSTUP_HOME=$HOME/.rustup" \
+        "$(sudo -u "$slot" bash -lc 'echo "RUSTUP_HOME=$RUSTUP_HOME"')"
+    expect "$slot links the snapshot's entries, not its locks" \
+        "advisory-db-0123456789abcdef>$HOME/.cargo/advisory-dbs/advisory-db-0123456789abcdef atomos-index>$HOME/.cargo/advisory-dbs/atomos-index atomos-refreshed>$HOME/.cargo/advisory-dbs/atomos-refreshed" \
+        "$(sudo find "$home/.cargo/advisory-dbs" -mindepth 1 -maxdepth 1 -printf '%f>%l\n' | sort | paste -sd' ')"
+    expect "$slot links AFL++'s place" "$HOME/.local/share/afl.rs" "$(sudo readlink "$home/.local/share/afl.rs")"
+    expect "$slot without its groups reads AFL++'s place" afl "$(as_slot cat "$home/.local/share/afl.rs/marker" 2>&1)"
+    expect "$slot without its groups reads the index entries" calloop \
+        "$(as_slot cat "$home/.cargo/advisory-dbs/atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/st/an/calloop" 2>&1)"
+    expect "$slot without its groups passes the toolchain's place" yes "$(as_slot test -x "$HOME/.rustup" && echo yes)"
+done
+expect "no two ranges of subordinate IDs overlap" "" "$(for kind in uid gid; do
+    sort -t: -k2,2n "/etc/sub$kind" | awk -F: 'NR > 1 && $2 < end { print FILENAME ": " $1 } { end = $2 + $3 }'
+done)"
+expect "nobody else may enter the person's home" "" "$(sudo -u nobody test -x "$HOME" && echo entered)"
+
+# One slot's process, from the other: kill(2) and ptrace(2) refused.
+# A session of its own: sudo's terminal hangs up what is left in its own.
+pid=$(sudo -u lane02 bash -c 'setsid sleep 600 </dev/null >/dev/null 2>&1 & echo $!')
+said=$(sudo -u lane01 kill -TERM "$pid" 2>&1; echo "rc=$?")
+case "$said" in *"Operation not permitted"*"rc=1") ok "lane01's kill of lane02's process: EPERM" ;; *) no "lane01's kill said: $said" ;; esac
+expect "lane01's ptrace attach to lane02's process: EPERM" "-1 Operation not permitted" \
+    "$(sudo -u lane01 python3 -c 'import ctypes, os, sys; c = ctypes.CDLL(None, use_errno=True); r = c.ptrace(16, int(sys.argv[1]), 0, 0); print(r, os.strerror(ctypes.get_errno()))' "$pid" 2>&1)"
+expect "lane02's process lives on" alive "$(sudo kill -0 "$pid" && echo alive)"
+sudo kill "$pid"
+
+# A slot's cargo home made a link to the other's: the next run follows it
+# nowhere -- lane02's entries stay as they were -- refuses lane01 and says
+# so, and sets lane02 up all the same: the stamp's link lane02 removed is
+# there again.
+before=$(sudo find /home/lane02/.cargo/advisory-dbs -mindepth 1 -printf '%f>%l\n' | sort | paste -sd' ')
+sudo -u lane01 bash -c 'cd && mv .cargo .cargo.own && ln -s /home/lane02/.cargo .cargo'
+sudo -u lane02 rm /home/lane02/.cargo/advisory-dbs/atomos-refreshed
+# shellcheck disable=SC2024
+sudo bash ci/host-setup.sh --slots 2 acl subordinate-ids >"$HOME/setup-3.out" 2>&1
+expect "a third run, over lane01's link, fails and names lane01" \
+    "1|host-setup: the slot(s) lane01 could not be set up in their homes (above)" \
+    "$?|$(tail -n 1 "$HOME/setup-3.out")"
+expect "lane02's entries untouched by it, and its own set up again" "$before" \
+    "$(sudo find /home/lane02/.cargo/advisory-dbs -mindepth 1 -printf '%f>%l\n' | sort | paste -sd' ')"
+exit "$failed"
+CHECKS
+"${CLOUD_SCP[@]}" "$dir/checks.sh" "t@127.0.0.1:checks.sh"
+status=0
+"${CLOUD_SSH[@]}" "timeout $STEPS_WITHIN bash checks.sh" </dev/null >"$dir/checks.out" 2>&1 || status=$?
+cat "$dir/checks.out"
+[ "$status" -eq 0 ] || refused "a gate host's slots, made twice on a new Debian 13, failed a check (exit $status; the setup's own output in the machine's ~/setup-*.out)"
+say "a gate host's slots, made twice on a new Debian 13, hold"
