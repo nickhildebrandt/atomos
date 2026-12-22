@@ -16,6 +16,10 @@ atomos-error = { workspace = true }
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# Who connected, named by the kernel: the user of the process at the
+# other end as it connected, which is all this service judges -- no pidfd
+# opened (decision 0216).
+atomos-peer = { workspace = true }
 # The socket systemd hands it, and the waits in poll(2) (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).

@@ -17,14 +17,16 @@ atomos-cryptography = { workspace = true }
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
+# Which unit of the system's manager asks: the process at the other end of
+# a socket named by its pidfd, its control group read, and the process
+# still there after (decision 0216, amended 2026-12-22).
+atomos-peer = { workspace = true }
 # Every secret it holds -- a passphrase, a sealed key, the hypervisor's
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
 atomos-secret = { workspace = true }
-# The kernel's word on who is at the other end of a socket, and the
-# filesystem the runtime vault is on (decision 0033).
+# The filesystem the runtime vault is on (decision 0033).
 atomos-syscall = { workspace = true }
-atomos-syscall-process = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
@@ -35,6 +37,9 @@ thiserror = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
+# The error a named pipe nobody reads answers a writer that would not wait
+# on it (`ENXIO`, fifo(7)), by its one definition: tests/runtime.rs.
+atomos-syscall-process = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The intermediate the keyring issues, held to its root by OpenSSL itself,

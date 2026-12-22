@@ -795,19 +795,14 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
 
 #[test]
 fn a_connection_is_refused_to_a_stranger_an_untold_user_and_a_full_socket() {
+    let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
     let refused = |user, open| refusal(user, 1000, open);
     assert_eq!(
         refused(Ok(1001), 0).as_deref(),
         Some("user 1001 is not the person")
     );
     assert_eq!(
-        refused(
-            Err(atomos_peer::Refusal::Untold(std::io::Error::other(
-                "no peer"
-            ))),
-            0
-        )
-        .as_deref(),
+        refused(Err(&untold), 0).as_deref(),
         Some("the kernel could not say who connected: no peer")
     );
     assert_eq!(
@@ -937,7 +932,10 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let (entries, fds) = named(vec![pidfd()]);
     assert_eq!(told_by(entries, fds, &app), in_app);
     // A socket's peer, by the kernel's pidfd of it.
-    assert_eq!(told(identified_peer(&theirs, uid, &app)), in_app);
+    assert_eq!(
+        told(identified_peer(atomos_peer::Caller::of(&theirs), &app)),
+        in_app
+    );
     // Outside the person's manager.
     let own = app.join(std::process::id().to_string());
     std::fs::write(own.join("cgroup"), "0::/system.slice/cron.service\n").expect("written");
@@ -970,8 +968,11 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     );
     let (reader, _writer) = std::io::pipe().expect("a pipe");
     assert!(
-        untold(told(identified_peer(&reader, uid, &app)))
-            .starts_with("the kernel named no process at the socket's other end")
+        untold(told(identified_peer(
+            atomos_peer::Caller::of(&reader),
+            &app
+        )))
+        .starts_with("the kernel named no process at the socket's other end")
     );
 }
 

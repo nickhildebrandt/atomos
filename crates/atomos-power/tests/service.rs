@@ -1189,3 +1189,44 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
         "{journal}"
     );
 }
+
+/// The variable that makes this test binary a run that connects to the
+/// service and hands its connection over (`atomos_testkit::peers`).
+const HANDING: &str = "ATOMOS_POWER_TEST_HANDING";
+
+/// The run's part: connect as its variable says, hand the connection over,
+/// and end.
+#[test]
+fn a_run_hands_its_connection_over_where_its_variable_says() {
+    atomos_testkit::peers::hand_over_where_asked(HANDING);
+}
+
+// Requirement: decision 0202 -- the user in front may change the profile,
+// judged by the user the connection was made as (`SO_PEERCRED`, named by
+// atomos-peer, decision 0216), never by whichever process holds the
+// connection now. Technique: a connection made by a run that ended before
+// its call was sent; oracle: the change is made and written, as on the
+// test's own connection.
+#[test]
+fn a_connection_whose_process_ended_speaks_for_the_user_that_made_it() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let at = atomos_testkit::shallow::directory("power-handing")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (stream, _) = atomos_testkit::peers::handed_over(
+        (
+            "a_run_hands_its_connection_over_where_its_variable_says",
+            HANDING,
+        ),
+        &service.run.path().join("org.atomos.Power"),
+        None,
+        at.path(),
+    );
+    let mut handed = Client::over(stream, LONGEST * 16);
+    let chosen = asked(
+        &mut handed,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    assert_eq!(chosen, Reply::new(Map::new()));
+    assert_eq!(preference(&service.sysfs()), "performance");
+    service.stopped();
+}

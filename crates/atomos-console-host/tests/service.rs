@@ -22,7 +22,9 @@ use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
 use common::systemd::{Fault, State, Systemd, Unit};
-use common::world::{CONSOLE, Making, PATIENCE, World, console, dictionary, strings};
+use common::world::{
+    CONSOLE, Making, PATIENCE, World, console, dictionary, in_the_manager, strings, uid,
+};
 
 /// A terminal's controlling side, read on a thread of its own.
 struct Terminal {
@@ -355,10 +357,13 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
     }
 }
 
+// Requirement: a shell is started only for a process of the Console's unit
+// (R22.35, M22.24). Technique: equivalence classes of where the caller's
+// process runs; oracle: the refusal says why, and nothing is started.
 #[test]
-fn a_caller_the_manager_places_in_no_unit_is_refused() {
+fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
     let mut world = World::new(
-        "console-unloaded",
+        "console-unplaced",
         Making {
             caller: None,
             ..Making::default()
@@ -369,10 +374,64 @@ fn a_caller_the_manager_places_in_no_unit_is_refused() {
         panic!("{refused:?}");
     };
     assert_eq!(name, interface::ACCESS_DENIED);
-    assert!(
-        text.starts_with("the service manager could not say what the caller's unit is"),
-        "{text}"
+    assert_eq!(
+        text,
+        "the caller runs in no unit of the person's service manager"
     );
+    assert_eq!(world.started().len(), 0, "no shell started");
+    world.end().expect("the service ends with its bus");
+}
+
+// Requirement: as above. Technique: a group named as the Console's
+// instance that the manager has no unit of (one the caller made in its
+// own subtree); oracle: refused, said, and nothing started.
+#[test]
+fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
+    let mut world = World::new("console-unloaded", Making::default());
+    atomos_testkit::peers::placed(
+        &world.kernel.path().join("proc"),
+        std::process::id(),
+        &in_the_manager("app-atomos-de.ts13.atomos.Console@9.service"),
+    );
+    let refused = world.open(Vec::new()).expect_err("refused");
+    let connection::Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(
+        text,
+        "the service manager has no unit \"app-atomos-de.ts13.atomos.Console@9.service\" loaded"
+    );
+    assert_eq!(world.started().len(), 0, "no shell started");
+    world.end().expect("the service ends with its bus");
+}
+
+// Requirement: the caller is the unit the manager runs in its group, never
+// a group of that unit's name the caller made elsewhere in the person's
+// tree (decision 0216 amended 2026-12-22; the manager's `ControlGroup`, as
+// `GetUnitByPIDFD` asked it before). Technique: breaker -- the caller's
+// group named as the Console's unit in a slice of the caller's own; oracle:
+// refused, said, and nothing started, where the Console's own group is
+// served (the other tests).
+#[test]
+fn a_caller_in_a_group_of_the_console_s_name_elsewhere_is_refused() {
+    let mut world = World::new("console-elsewhere", Making::default());
+    let uid = uid();
+    atomos_testkit::peers::placed(
+        &world.kernel.path().join("proc"),
+        std::process::id(),
+        &format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/made.slice/{CONSOLE}"),
+    );
+    let refused = world.open(Vec::new()).expect_err("refused");
+    let connection::Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(
+        text,
+        format!("the service manager runs {CONSOLE} elsewhere than the caller's group")
+    );
+    assert_eq!(world.started().len(), 0, "no shell started");
     world.end().expect("the service ends with its bus");
 }
 
@@ -380,13 +439,18 @@ fn a_caller_the_manager_places_in_no_unit_is_refused() {
 /// process of its own, and on which bus.
 const CALLER: &str = "ATOMOS_CONSOLE_HOST_TEST_CALLER";
 
-/// A caller whose process ends while it is identified is refused, though
-/// the manager placed it in the Console's unit (R22.35: the pidfd alive
-/// after the check): whatever holds its connection then was never placed.
+// Requirement: R22.35, the pidfd alive after the check. Technique: breaker
+// -- the caller, a process of its own placed in the Console's unit, is
+// ended while it is identified (after its group was read, before the
+// manager described its unit); oracle: it is refused -- whatever holds its
+// connection then was never placed -- and the next caller is served.
 #[test]
 fn a_caller_that_ends_while_it_is_identified_is_refused() {
     if let Some(address) = std::env::var_os(CALLER) {
-        // The caller, in a process of its own, which the manager ends.
+        // The caller, in a process of its own, which the manager ends: it
+        // calls once the test has placed it, as its standard input says.
+        let mut placed = [0_u8; 1];
+        std::io::Read::read_exact(&mut std::io::stdin(), &mut placed).expect("placed");
         let address = address.to_str().expect("an address");
         let mut connection = Connection::open(address, PATIENCE).expect("the bus");
         let call = Message::method_call(interface::PATH, interface::OPEN)
@@ -408,17 +472,41 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         },
     );
     world.listen_for_ends();
-    let status = std::process::Command::new(std::env::current_exe().expect("this test"))
+    let mut caller = std::process::Command::new(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
             "a_caller_that_ends_while_it_is_identified_is_refused",
             "--test-threads=1",
         ])
         .env(CALLER, world.bus.address())
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .status()
+        .spawn()
         .expect("the caller ran");
+    let pid = caller.id();
+    atomos_testkit::peers::placed(
+        &world.kernel.path().join("proc"),
+        pid,
+        &in_the_manager(CONSOLE),
+    );
+    world.systemd.state.lock().expect("the state").ending = Some(
+        atomos_syscall::process::pidfd_open(
+            atomos_syscall_process::process::Pid::from_raw(
+                i32::try_from(pid).expect("a process number"),
+            )
+            .expect("not nought"),
+            atomos_syscall::process::PidfdFlags::empty(),
+        )
+        .expect("a pidfd"),
+    );
+    std::io::Write::write_all(caller.stdin.as_mut().expect("its standard input"), b"x")
+        .expect("told");
+    assert!(
+        atomos_testkit::run::ended(&caller, Timeout::Answer).expect("waited for"),
+        "the caller ended"
+    );
+    let status = caller.wait().expect("waited for");
     assert_eq!(
         std::os::unix::process::ExitStatusExt::signal(&status),
         Some(9),

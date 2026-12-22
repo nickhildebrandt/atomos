@@ -127,8 +127,9 @@ impl<D: Discovery + 'static> Served<D> {
     fn connect(&self) -> Client {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let service = Arc::clone(&self.service);
+        let user = atomos_peer::User::of(&theirs).expect("named");
         std::thread::spawn(move || {
-            let _ = serving::converse(&service, theirs);
+            let _ = serving::converse(&service, theirs, user);
         });
         Client::over(ours, 1024 * 1024)
     }
@@ -663,7 +664,8 @@ fn a_reply_sent_where_calls_are_answered_ends_the_connection() {
     let served = service_of(Vec::new());
     let (mut ours, theirs) = UnixStream::pair().expect("a pair");
     let service = Arc::clone(&served.service);
-    let conversing = std::thread::spawn(move || serving::converse(&service, theirs));
+    let user = atomos_peer::User::of(&theirs).expect("named");
+    let conversing = std::thread::spawn(move || serving::converse(&service, theirs, user));
     ours.write_all(b"{\"parameters\":{}}\0").expect("sent");
     let mut rest = Vec::new();
     Uninterrupted::new(ours, Timeout::Answer.duration())
@@ -1323,7 +1325,8 @@ fn an_app_that_takes_no_reply_within_the_service_s_patience_is_let_go() {
     });
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let service = Arc::clone(&served.service);
-    let conversing = std::thread::spawn(move || serving::converse(&service, theirs));
+    let user = atomos_peer::User::of(&theirs).expect("named");
+    let conversing = std::thread::spawn(move || serving::converse(&service, theirs, user));
     let mut client = Client::over(ours, 1024 * 1024);
     // More replies than its socket holds, and none read.
     for _ in 0..100 {
@@ -1345,4 +1348,48 @@ fn an_app_that_takes_no_reply_within_the_service_s_patience_is_let_go() {
         }
         other => panic!("not let go: {other:?}"),
     }
+}
+
+/// The variable that makes this test binary a run that connects to the
+/// service and hands its connection over (`atomos_testkit::peers`).
+const HANDING: &str = "ATOMOS_SCAND_TEST_HANDING";
+
+/// The run's part: connect as its variable says, hand the connection over,
+/// and end.
+#[test]
+fn a_run_hands_its_connection_over_where_its_variable_says() {
+    atomos_testkit::peers::hand_over_where_asked(HANDING);
+}
+
+// Requirement: an app's connection is counted and answered as its user's
+// (decision 0224; the caller named by atomos-peer, decision 0216), the
+// user it connected as, never refused for a process that has ended since.
+// Technique: a connection whose process ended before the service took it;
+// oracle: it is admitted and answered as a connection of the test's own.
+#[test]
+fn a_connection_whose_process_ended_before_it_was_taken_is_answered_as_its_user_s() {
+    let served = service_of(Vec::new());
+    // Shallow (§5d rule 31): the run connects to the socket by its path.
+    let at = atomos_testkit::shallow::directory("scand").expect("a directory");
+    let path = at.path().join("s");
+    let listener = UnixListener::bind(&path).expect("a socket");
+    let (stream, _) = atomos_testkit::peers::handed_over(
+        (
+            "a_run_hands_its_connection_over_where_its_variable_says",
+            HANDING,
+        ),
+        &path,
+        None,
+        at.path(),
+    );
+    let service = Arc::clone(&served.service);
+    let listening = std::thread::spawn(move || {
+        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+    });
+    let mut client = Client::over(stream, 1024 * 1024);
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.error, None);
+    assert_eq!(answer.reply.parameters["scanners"], json!([]));
+    drop(client);
+    assert_eq!(listening.join().expect("ended"), Ok(Ended::Idle));
 }

@@ -11,7 +11,6 @@
 //! order and answered after ([`start`]'s `deferred`).
 
 use std::collections::VecDeque;
-use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_console_model::unit::Unit;
@@ -62,9 +61,6 @@ pub enum Error {
     /// A value of a message could not be made.
     #[error("a value of a message to the service manager could not be made")]
     Value(#[from] atomos_dbus::value::Error),
-    /// A descriptor could not be handed on.
-    #[error("a descriptor could not be handed to the service manager")]
-    Descriptor(#[source] std::io::Error),
     /// An answer of another shape than its method's.
     #[error("the service manager's answer to {0} is not of its method's shape")]
     Unexpected(&'static str),
@@ -103,29 +99,6 @@ pub fn object_of(name: &str) -> String {
         }
     }
     path
-}
-
-/// The unit the process `process`, a descriptor of it, runs in, as the
-/// manager places it (`GetUnitByPIDFD`): by the process the descriptor
-/// names, never by a number another process may have by then, and by the
-/// unit whose control group holds it, whatever groups were made below
-/// that.
-///
-/// # Errors
-///
-/// [`Error`] where the manager could not be asked, or does not know the
-/// process -- one that ended among them.
-pub fn unit_of(connection: &mut Connection, process: &OwnedFd) -> Result<Unit, Error> {
-    let handed = process.try_clone().map_err(Error::Descriptor)?;
-    let ask = call("GetUnitByPIDFD", vec![Value::UnixFd(0)])?.with_fds(vec![handed]);
-    let answer = connection.call(&ask, PATIENCE)?;
-    let path = answer
-        .body()?
-        .first()
-        .and_then(Value::string_or_path)
-        .ok_or(Error::Unexpected("GetUnitByPIDFD"))?
-        .to_owned();
-    described(connection, &path)
 }
 
 /// The unit at `path` as the manager describes it: its name, whether it is

@@ -1686,3 +1686,49 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         })
     );
 }
+
+/// The variable that makes this test binary a run that connects to the
+/// socket and hands its connection over (`atomos_testkit::peers`).
+const HANDING: &str = "ATOMOS_NETWORK_MANAGER_TEST_HANDING";
+
+/// The run's part: connect as its variable says, hand the connection over,
+/// and end.
+#[test]
+fn a_run_hands_its_connection_over_where_its_variable_says() {
+    atomos_testkit::peers::hand_over_where_asked(HANDING);
+}
+
+// Requirement: decision 0136 point 6 -- a caller is the user the kernel
+// says it connected as (`SO_PEERCRED`, named by atomos-peer, decision
+// 0216), fixed at `connect` and not subject to the reuse of a process's
+// number. Technique: a connection whose process ended before the server
+// took it; oracle: the server takes it, and it reads what the test's
+// account reads and is refused what it does not -- its user's row.
+#[test]
+fn a_connection_whose_process_ended_before_it_was_taken_is_its_user_s() {
+    let mut socket = Socket::of(READER);
+    let at = atomos_testkit::shallow::directory("nm-handing").expect("a directory");
+    let (stream, _) = atomos_testkit::peers::handed_over(
+        (
+            "a_run_hands_its_connection_over_where_its_variable_says",
+            HANDING,
+        ),
+        &socket.path,
+        None,
+        at.path(),
+    );
+    let mut client = Client::over(stream, LIMIT);
+    let reply = socket.ask(
+        &mut client,
+        &ours("Subscribe", json!({ "kinds": ["servedLease"] })),
+    );
+    assert_eq!(reply.error, None);
+    let reply = socket.ask(
+        &mut client,
+        &ours("Subscribe", json!({ "kinds": ["servedLease", "network"] })),
+    );
+    assert_eq!(
+        said(&reply),
+        (Some("org.varlink.service.PermissionDenied"), json!({}))
+    );
+}

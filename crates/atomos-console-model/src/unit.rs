@@ -2,9 +2,10 @@
 
 //! The units the Console and its host service hold each other to, as the
 //! desktop's rulebook asks of a privileged D-Bus method's caller (R22.35):
-//! the unit a process runs in, which the person's service manager names
-//! for a descriptor of the process (`GetUnitByPIDFD`), not transient, its
-//! unit file and every drop-in under `/usr`.
+//! the unit a process runs in -- the service by the control group of the
+//! process a descriptor names (`atomos-peer`, decision 0216), the Console
+//! by the person's service manager's answer for it (`GetUnitByPIDFD`) --,
+//! not transient, its unit file and every drop-in under `/usr`.
 //!
 //! Both directions are checked. The service starts a shell only for an
 //! instance of the Console's app unit ([`console`]); the Console hands the

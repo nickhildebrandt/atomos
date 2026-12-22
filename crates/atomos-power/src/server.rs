@@ -65,11 +65,13 @@ enum Stream {
     Holding,
 }
 
-/// One connection.
+/// One connection: its calls are answered for its user, whom only the
+/// kernel names ([`atomos_peer::User`], decision 0216): no call is served
+/// of a connection whose caller was not named.
 #[derive(Debug)]
 struct Caller {
     connection: Connection,
-    uid: u32,
+    user: atomos_peer::User,
     stream: Option<Stream>,
 }
 
@@ -111,19 +113,23 @@ enum Error {
     /// The peer sent a reply where calls are answered.
     #[error("it sent a reply where calls are answered")]
     Reply,
+    /// The kernel could not say who connected.
+    #[error(transparent)]
+    Caller(#[from] atomos_peer::Refusal),
 }
 
 /// The next connection `listener` has waiting, taken, and the user on its
-/// other end, as the kernel says it; none where none waits.
-fn taken(listener: &UnixListener) -> Result<Option<(u32, Connection)>, Error> {
+/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
+/// user the seat rule judges; none where none waits.
+fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
     let stream = match listener.accept() {
         Ok((stream, _)) => stream,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
         Err(error) => return Err(Error::Accept(error)),
     };
     let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let peer = connection.peer()?;
-    Ok(Some((peer.uid, connection)))
+    let user = atomos_peer::User::of(&connection)?;
+    Ok(Some((user, connection)))
 }
 
 /// What one round reads and changes besides the connection it reads.
@@ -159,7 +165,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
                     Priority::Notice,
                     format!(
                         "a call of uid {} was refused: {}",
-                        caller.uid,
+                        caller.user.uid(),
                         said(&failure)
                     ),
                 )),
@@ -193,7 +199,9 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
             reply.continues = more;
             Some(reply)
         }
-        Request::SetProfile(_) | Request::HoldProfile { .. } if !round.seat.permits(caller.uid) => {
+        Request::SetProfile(_) | Request::HoldProfile { .. }
+            if !round.seat.permits(caller.user.uid()) =>
+        {
             Some(Failure::PermissionDenied.reply())
         }
         Request::SetProfile(profile) => Some(match round.policy.choose(profile) {
@@ -214,7 +222,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
                 profile,
                 application,
                 reason,
-                uid: caller.uid,
+                uid: caller.user.uid(),
             };
             Some(if let Err(refused) = round.policy.hold(id, hold) {
                 refusal(refused)
@@ -378,7 +386,7 @@ impl Server {
     /// connections keep the person from the machine's power.
     fn accept(&mut self, seat: &Seat) {
         loop {
-            let (uid, connection) = match taken(&self.listener) {
+            let (user, connection) = match taken(&self.listener) {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
@@ -386,10 +394,11 @@ impl Server {
                     return;
                 }
             };
+            let uid = user.uid();
             let own = self
                 .callers
                 .values()
-                .filter(|caller| caller.uid == uid)
+                .filter(|caller| caller.user == user)
                 .count();
             if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
                 self.notes.push((
@@ -406,7 +415,7 @@ impl Server {
                 self.next,
                 Caller {
                     connection,
-                    uid,
+                    user,
                     stream: None,
                 },
             );
@@ -482,7 +491,7 @@ impl Server {
             if let Some(Some(why)) = ended.get(&id) {
                 self.notes.push((
                     Priority::Notice,
-                    format!("a connection of uid {} was ended: {why}", caller.uid),
+                    format!("a connection of uid {} was ended: {why}", caller.user.uid()),
                 ));
             }
             if caller.stream == Some(Stream::Holding) {

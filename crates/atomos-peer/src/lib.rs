@@ -3,9 +3,16 @@
 //! A peer judged by its pidfd (rulebook R22.35, decision 0216): whether the
 //! process at the other end of a Unix socket is one of the units of a
 //! person's own service manager that a system service lets ask it, the
-//! person logged in. The one way every such service judges who connected:
-//! the broker that wakes the machine (decision 0138) and the location
-//! service (decision 0201).
+//! person logged in. The one way every service names who connected and
+//! judges it, by what the service's policy asks of the caller: a [`User`]
+//! where the user alone is judged (the power service, the Network Manager,
+//! the scan service, the search feed, the forecast service), which opens
+//! nothing; a [`Caller`], judged into a [`Judged`] caller, where its
+//! process is (the broker that wakes the machine, decision 0138; the
+//! location service, decision 0201; the login daemon; the keyring; the
+//! Secret Service's own socket, decision 0242). A service's handler of a
+//! connection's requests takes the one or the other as a parameter its
+//! type requires.
 //!
 //! A connection is judged once, when it is accepted, before a byte of it is
 //! read:
@@ -13,7 +20,7 @@
 //! 1. the kernel names the process at the other end by a pidfd
 //!    (`SO_PEERPIDFD`), which names that process for as long as it is open,
 //!    whatever reuses its number, and the user it ran as when it connected
-//!    (`SO_PEERCRED`, [`user_of`]);
+//!    (`SO_PEERCRED`): a [`Caller`];
 //! 2. logind says the person is logged in ([`logind`]);
 //! 3. the process is one of the control group that is exactly one of the
 //!    units allowed, a [`UserUnit`] of that person's own service manager
@@ -23,7 +30,7 @@
 //! 4. the process is still there after all of that: its pidfd is not yet
 //!    readable, as a pidfd is once its process ends. A process that ended
 //!    while it was judged, whose number another may have taken, was never
-//!    what was judged.
+//!    what was judged. The pidfd is closed as the judgment ends.
 //!
 //! **What it holds, and what it does not.** The boundary is the user: a
 //! connection speaks for the user the kernel names, and a service that
@@ -53,11 +60,9 @@ pub mod members;
 pub mod session;
 pub mod unit;
 
-use std::os::fd::{AsFd, AsRawFd as _};
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 use logind::State;
@@ -210,53 +215,235 @@ pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
     )
 }
 
-/// The user the process at the other end of `stream` ran as when it
-/// connected, as the kernel keeps it (`SO_PEERCRED`): the user a connection
-/// speaks for, and what [`judged`] is told.
+/// The user at the other end of a Unix socket, as the kernel named it when
+/// the process there connected (`SO_PEERCRED`): the user the connection
+/// speaks for, whatever that process does since. What a service takes that
+/// judges its caller by the user alone -- the power service, the Network
+/// Manager, the scan service, the search feed and the forecast service: it
+/// opens nothing, and holds nothing of the process.
 ///
-/// # Errors
-///
-/// [`Refusal::Untold`] where the kernel cannot say, as for a descriptor
-/// that is no socket.
-pub fn user_of(stream: &impl AsFd) -> Result<u32, Refusal> {
-    let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
-    Ok(credentials.uid.as_raw())
+/// Only the kernel makes one ([`User::of`], [`Judged::user`]): a service's
+/// handler of a connection's requests takes the `User` (or the [`Judged`])
+/// as a parameter, so that no handler can be written that serves a
+/// connection whose caller was not named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct User {
+    /// The user's ID.
+    uid: u32,
 }
 
-/// Whether the process at the other end of `stream`, running as `uid`, may
-/// ask, and as which unit: named by its pidfd, judged under `roots` against
-/// the units `allowed` ([`judged_process`]), and still there. The unit is
-/// its index in `allowed`. `uid` is what the
-/// kernel says of the connection ([`user_of`]), the caller's to ask --
-/// before it, as a service that bounds what each user may ask does.
+impl User {
+    /// The user at the other end of `stream`, named by the kernel.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Untold`] where the kernel cannot say who connected, as
+    /// for a descriptor that is no socket.
+    pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
+        let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
+        Ok(Self {
+            uid: credentials.uid.as_raw(),
+        })
+    }
+
+    /// The user's ID.
+    #[must_use]
+    pub fn uid(self) -> u32 {
+        self.uid
+    }
+}
+
+/// The process at the other end of a Unix socket, as the kernel named it
+/// when it connected: its [`User`] (`SO_PEERCRED`) and the process itself
+/// by its pidfd (`SO_PEERPIDFD`), which names that process whatever later
+/// takes its number. What a service takes that judges its caller's process
+/// -- its unit or its session: the wake broker, the location service, the
+/// login daemon, the keyring and the Secret Service. Each judgment takes the caller and closes
+/// its pidfd as it ends: the process is held no longer than it is judged,
+/// and what is left is the [`Judged`] caller.
 ///
-/// # Errors
-///
-/// [`Refusal`] for anything that is not a unit allowed of a person who is
-/// logged in, or that cannot be told; [`Refusal::Unnamable`] for a unit
-/// allowed that is none, before anything is read.
-pub fn judged(
-    stream: &impl AsFd,
-    uid: u32,
-    roots: &Roots,
-    allowed: &[UserUnit<'_>],
-) -> Result<usize, Refusal> {
-    named(allowed)?;
-    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream).map_err(untold)?;
-    judged_pidfd(&pidfd, uid, roots, allowed)
+/// The kernel keeps both from the moment of `connect(2)`: a caller named
+/// after its process ended is still the user that connected, and a
+/// judgment of its process refuses it ([`Refusal::Gone`]).
+#[derive(Debug)]
+pub struct Caller {
+    /// The user it ran as when it connected.
+    user: User,
+    /// Its pidfd, or what the kernel answered where it named none.
+    process: Result<OwnedFd, Errno>,
+}
+
+impl Caller {
+    /// The process at the other end of `stream`, named by the kernel.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Untold`] where the kernel cannot say who connected, as
+    /// for a descriptor that is no socket. A process that ended since it
+    /// connected is no error here: its user still speaks for the
+    /// connection, and a judgment of the process refuses it.
+    pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
+        Ok(Self {
+            user: User::of(stream)?,
+            process: atomos_syscall::net::sockopt::socket_peerpidfd(stream),
+        })
+    }
+
+    /// The user the process ran as when it connected: the user the
+    /// connection speaks for -- for a bound a service holds each user to
+    /// before it judges the process.
+    #[must_use]
+    pub fn user(&self) -> User {
+        self.user
+    }
+
+    /// The process's pidfd.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Gone`] where the process ended and was waited for before
+    /// the kernel was asked -- its number free for any other: Linux 6.12
+    /// answers `EINVAL` then (`pidfd_prepare` finds no task), later
+    /// kernels `ESRCH` --, and [`Refusal::Untold`] for any other answer of
+    /// the kernel's, as for a table of descriptors that is full.
+    fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
+        match &self.process {
+            Ok(pidfd) => Ok(pidfd.as_fd()),
+            Err(Errno::SRCH | Errno::INVAL) => Err(Refusal::Gone),
+            Err(errno) => Err(untold(*errno)),
+        }
+    }
+
+    /// What `judgment` says of the process, as the process numbered when
+    /// it was said, and still there once said ([`alive`]).
+    fn judged_by<T>(
+        self,
+        judgment: impl FnOnce(u32, u32) -> Result<T, Refusal>,
+    ) -> Result<Judged<T>, Refusal> {
+        let uid = self.user.uid;
+        let (pid, verdict) = alive(&self.pidfd()?, |pid| judgment(uid, pid))?;
+        Ok(Judged {
+            user: self.user,
+            pid,
+            verdict,
+        })
+    }
+
+    /// Whether the process may ask, and as which unit: judged under `roots`
+    /// against the units `allowed` of its user's own service manager
+    /// ([`judged_process`]), and still there. The verdict is the unit's
+    /// index in `allowed`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`] for anything that is not a unit allowed of a person who
+    /// is logged in, or that cannot be told; [`Refusal::Unnamable`] for a
+    /// unit allowed that is none, before anything is read.
+    pub fn judged(self, roots: &Roots, allowed: &[UserUnit<'_>]) -> Result<Judged<usize>, Refusal> {
+        named(allowed)?;
+        self.judged_by(|uid, pid| listed(uid, pid, roots, allowed))
+    }
+
+    /// Whether the process is one of a logind session of a kind `allowed`,
+    /// and of which: judged under `roots` ([`judged_session_process`]), and
+    /// still there -- [`Caller::judged`] for a caller that a session's scope
+    /// holds rather than a unit.
+    ///
+    /// # Errors
+    ///
+    /// As [`judged_session_process`]'s; [`Refusal::Gone`] where the process
+    /// ended while it was judged, [`Refusal::Unnamed`] where its pidfd
+    /// names none.
+    pub fn judged_session(
+        self,
+        roots: &Roots,
+        allowed: &[SessionKind<'_>],
+    ) -> Result<Judged<InSession>, Refusal> {
+        self.judged_by(|uid, pid| judged_session_process(uid, pid, roots, allowed))
+    }
+
+    /// Where in its own user's service manager the process runs, its files
+    /// read under `processes` (`/proc` on a machine), and still there once
+    /// read ([`unit::placed`]): `None` where it runs outside that manager
+    /// -- how a person's own service tells which of the person's units
+    /// connected to its socket.
+    ///
+    /// # Errors
+    ///
+    /// As [`Caller::system_unit`]'s; [`Refusal::Unplaced`] also for a group
+    /// of the manager that is no unit's.
+    pub fn placed(self, processes: &Path) -> Result<Judged<Option<unit::Placement>>, Refusal> {
+        self.judged_by(|uid, pid| {
+            unit::of_process(processes, pid, |group| {
+                group.manager(uid).map_err(Refusal::Unplaced)
+            })
+        })
+    }
+
+    /// The unit of the system's service manager whose own group holds the
+    /// process, its files read under `processes` (`/proc` on a machine),
+    /// and still there once read ([`unit::system`]): `None` where its group
+    /// is no unit's own.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Gone`] where the process ended before it was named or
+    /// while it was read, [`Refusal::Untold`] where the kernel could not
+    /// name it otherwise, [`Refusal::Unnamed`] where its pidfd names no
+    /// process, [`Refusal::Unreadable`] where its control group's file
+    /// cannot be read, [`Refusal::Unplaced`] where that does not read.
+    pub fn system_unit(self, processes: &Path) -> Result<Judged<Option<unit::Placement>>, Refusal> {
+        self.judged_by(|_, pid| unit::of_process(processes, pid, |group| Ok(group.system())))
+    }
+}
+
+/// A [`Caller`] its process judged: the user it speaks for, the process
+/// as it was numbered while it was judged -- for the journal, its pidfd
+/// closed since --, and the verdict. Only a judgment makes one: a
+/// service's handler that takes it serves no connection whose process was
+/// not judged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged<T> {
+    /// The user the connection speaks for.
+    user: User,
+    /// The process's number while it was judged.
+    pid: u32,
+    /// What the judgment said.
+    verdict: T,
+}
+
+impl<T> Judged<T> {
+    /// The user the connection speaks for.
+    #[must_use]
+    pub fn user(&self) -> User {
+        self.user
+    }
+
+    /// The process's number while it was judged: what the journal says of
+    /// it, never a name of the process since.
+    #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// What the judgment said.
+    #[must_use]
+    pub fn verdict(&self) -> &T {
+        &self.verdict
+    }
 }
 
 /// Whether the process `pidfd` names, running as `uid`, may ask, and as
-/// which unit: [`judged`] for a pidfd had otherwise than from the socket
-/// itself -- one a bus hands over as a message's sender's
+/// which unit: [`Caller::judged`] for a pidfd had otherwise than from a
+/// socket -- one a bus hands over as a message's sender's
 /// (`GetConnectionCredentials`' `ProcessFD`), the bus's word for who sent
 /// it. Judged under `roots` against the units `allowed`
 /// ([`judged_process`]), and still there.
 ///
 /// # Errors
 ///
-/// As [`judged`]'s; [`Refusal::Unnamed`] for a descriptor that is no pidfd,
-/// whose information names no process.
+/// As [`Caller::judged`]'s; [`Refusal::Unnamed`] for a descriptor that is
+/// no pidfd, whose information names no process.
 pub fn judged_pidfd(
     pidfd: &impl AsFd,
     uid: u32,
@@ -264,53 +451,24 @@ pub fn judged_pidfd(
     allowed: &[UserUnit<'_>],
 ) -> Result<usize, Refusal> {
     named(allowed)?;
-    alive(pidfd, |pid| listed(uid, pid, roots, allowed))
+    alive(pidfd, |pid| listed(uid, pid, roots, allowed)).map(|(_, unit)| unit)
 }
 
-/// Whether the process at the other end of `stream`, running as `uid`, is
-/// one of a logind session of a kind `allowed`, and of which: named by its
-/// pidfd, judged under `roots` ([`judged_session_process`]), and still
-/// there -- [`judged`] for a system service's caller that a session's
-/// scope holds rather than a unit.
-///
-/// # Errors
-///
-/// As [`judged_session_process`]'s; [`Refusal::Untold`] where the kernel
-/// cannot name the process, [`Refusal::Unnamed`] where its pidfd names
-/// none, [`Refusal::Gone`] where it ended while it was judged.
-pub fn judged_session(
-    stream: &impl AsFd,
-    uid: u32,
-    roots: &Roots,
-    allowed: &[SessionKind<'_>],
-) -> Result<InSession, Refusal> {
-    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream).map_err(untold)?;
-    alive(&pidfd, |pid| {
-        judged_session_process(uid, pid, roots, allowed)
-    })
-}
-
-/// What `judged` says of the process `pidfd` names, where that process is
-/// still there once it is said: the pidfd is readable once its process
-/// ended, and what was judged was the process that connected only if it is
-/// there now.
+/// What `judged` says of the process `pidfd` names, and that process's
+/// number, where that process is still there once it is said: the pidfd is
+/// readable once its process ended, and what was judged was the process
+/// that connected only if it is there now.
 fn alive<T>(
     pidfd: &impl AsFd,
     judged: impl FnOnce(u32) -> Result<T, Refusal>,
-) -> Result<T, Refusal> {
+) -> Result<(u32, T), Refusal> {
     let text = read(&Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string()))?;
     let pid = fdinfo::read(&text).map_err(Refusal::Unnamed)?;
     let verdict = judged(pid)?;
-    let mut watched = [PollFd::new(pidfd, PollFlags::IN)];
-    let nought = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    atomos_syscall::event::poll(&mut watched, Some(&nought)).map_err(untold)?;
-    if watched[0].revents().is_empty() {
-        Ok(verdict)
-    } else {
+    if atomos_syscall::process::pidfd_ended(pidfd).map_err(untold)? {
         Err(Refusal::Gone)
+    } else {
+        Ok((pid, verdict))
     }
 }
 
@@ -404,7 +562,7 @@ pub fn judged_session_process(
 /// in `allowed` the answer; a unit that does not run has no group, and
 /// lists nobody. What the kernel says of the connection
 /// -- the user, the process and that it is still there -- is the caller's
-/// to ask ([`judged`]).
+/// to ask ([`Caller::judged`]).
 ///
 /// # Errors
 ///
@@ -503,11 +661,12 @@ mod tests {
     use std::path::Path;
 
     use atomos_error::said;
+    use atomos_syscall_process::Errno;
     use atomos_testkit::peers::written;
 
     use super::logind::State;
     use super::{
-        InSession, Refusal, Roots, SessionKind, UserUnit, group_of, judged_process,
+        Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_process,
         judged_session_process,
     };
 
@@ -810,6 +969,30 @@ mod tests {
             judged_process(1000, 42, &roots, &[dotted]),
             Err(Refusal::Outside { pid: 42, uid: 1000 })
         ));
+    }
+
+    // Requirement: a caller whose process the kernel cannot name is judged
+    // by nothing of its process (R22.35). Technique: each answer of
+    // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
+    // and pidfd_open(2) -- no task is a process gone, anything else is
+    // untold.
+    #[test]
+    fn a_caller_whose_process_is_not_named_is_gone_or_untold_by_the_kernel_s_answer() {
+        for (errno, gone) in [
+            (Errno::SRCH, true),
+            (Errno::INVAL, true),
+            (Errno::MFILE, false),
+            (Errno::NODATA, false),
+        ] {
+            let caller = Caller {
+                user: User { uid: 1000 },
+                process: Err(errno),
+            };
+            assert_eq!(caller.user().uid(), 1000);
+            let refusal = caller.pidfd().map(drop).expect_err("no process");
+            assert_eq!(matches!(refusal, Refusal::Gone), gone, "{errno:?}");
+            assert_eq!(matches!(refusal, Refusal::Untold(_)), !gone, "{errno:?}");
+        }
     }
 
     #[test]

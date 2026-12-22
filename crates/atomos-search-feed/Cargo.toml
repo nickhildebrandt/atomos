@@ -17,6 +17,10 @@ atomos-journal = { workspace = true }
 # The mount table, which a home's mount and the datasets beneath it are
 # judged against before they are granted a feed (decision 0205).
 atomos-mounts = { workspace = true }
+# Who connected, named by the kernel: the user of the process at the
+# other end as it connected, which is all this service judges -- no pidfd
+# opened (decision 0216).
+atomos-peer = { workspace = true }
 # fanotify, statx, openat2, capabilities and no_new_privs (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

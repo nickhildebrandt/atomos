@@ -15,9 +15,11 @@
 //! subject's session, which it finds by the process's group
 //! (`sd_pid_get_session(3)`), or, for a process of the person's own
 //! service manager, by the person's display session
-//! (`sd_uid_get_display(3)`). The agent places the subject the same way
-//! ([`placement`]), from the kernel's word on its group
-//! (`/proc/<pid>/cgroup`), and shows the dialog only for a subject in its
+//! (`sd_uid_get_display(3)`). The agent places the subject the same way,
+//! from the kernel's word on its group (`/proc/<pid>/cgroup`), read by
+//! `atomos-peer`'s one reader of that file ([`atomos_peer::unit::group`]:
+//! a session's scope, or a unit of the person's manager), and shows the
+//! dialog only for a subject in its
 //! own session's scope, or in its person's manager while its session is
 //! the display session. Anything else -- another session of the person's,
 //! another person's process, a system service, a subject polkitd did not
@@ -32,8 +34,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_peer::unit;
 use atomos_peer::{Roots, SessionKind};
-use atomos_polkit_agent_model::placement::{self, Placement};
 
 /// The kind of session the agent belongs to: a person's desktop session,
 /// opened through the PAM service of `atomos-desktop@.service`.
@@ -68,10 +70,9 @@ impl Places {
 pub struct Session {
     /// The person's user.
     uid: u32,
-    /// Its ID, which polkitd registers the agent for.
+    /// Its ID, which polkitd registers the agent for: its scope is
+    /// `session-<id>.scope`.
     id: String,
-    /// Its scope's unit, `session-<id>.scope`.
-    scope: String,
 }
 
 /// Why the agent has no session: its process is in no open desktop
@@ -102,7 +103,17 @@ pub enum Foreign {
         pid: u32,
         /// Why.
         #[source]
-        source: placement::Error,
+        source: unit::Error,
+    },
+    /// The process is in a group of its person's manager that is no
+    /// unit's: a slice, or the manager itself (decision 0244).
+    #[error("process {pid} is in its person's manager, and in none of its units")]
+    Unitless {
+        /// The process.
+        pid: u32,
+        /// Where.
+        #[source]
+        source: unit::Error,
     },
     /// The process is of another session, another person, or the system.
     #[error("process {pid} is not of this session")]
@@ -114,9 +125,8 @@ pub enum Foreign {
 
 impl Session {
     /// The session of process `pid`, running as `uid`, as the files under
-    /// `places` say. Its scope is the one logind names for its ID,
-    /// `session-<id>.scope` (its record's `SCOPE=`), whose processes
-    /// `atomos-peer` read to find the agent's.
+    /// `places` say: logind's record of it names its scope (`SCOPE=`), whose
+    /// processes `atomos-peer` read to find the agent's.
     ///
     /// # Errors
     ///
@@ -125,11 +135,7 @@ impl Session {
     pub fn of(places: &Places, uid: u32, pid: u32) -> Result<Self, Sessionless> {
         let found = atomos_peer::judged_session_process(uid, pid, &places.peer, &[KIND])
             .map_err(Sessionless)?;
-        Ok(Self {
-            scope: format!("session-{}.scope", found.id),
-            id: found.id,
-            uid,
-        })
+        Ok(Self { id: found.id, uid })
     }
 
     /// Its ID.
@@ -155,11 +161,18 @@ impl Session {
         let path = places.processes.join(pid.to_string()).join("cgroup");
         let text =
             std::fs::read_to_string(&path).map_err(|source| Foreign::Unreadable { pid, source })?;
-        let group = placement::group(&text).map_err(|source| Foreign::Unplaced { pid, source })?;
-        let ours = match placement::placement(group, self.uid) {
-            Placement::Scope(scope) => scope == self.scope,
-            Placement::Manager => self.displayed(&places.peer.users),
-            Placement::Elsewhere => false,
+        let group = unit::group(&text).map_err(|source| Foreign::Unplaced { pid, source })?;
+        // In a session's scope, the process is that session's; in its
+        // person's manager, the display session's (sd_uid_get_display(3)).
+        let ours = match group.session(self.uid) {
+            Some(id) => id == self.id,
+            None => {
+                group
+                    .manager(self.uid)
+                    .map_err(|source| Foreign::Unitless { pid, source })?
+                    .is_some()
+                    && self.displayed(&places.peer.users)
+            }
         };
         if ours {
             Ok(())

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A bus of the test's own with a service manager and the service on it,
-//! and a client: the test itself, whose process the manager places in the
-//! unit the test chooses -- the Console's, as the image installs it, where
-//! it chooses none other.
+//! and a client: the test itself, whose process the kernel's files the
+//! world writes place in the unit the test chooses -- the Console's, as
+//! the image installs it, where it chooses none other.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -37,6 +37,17 @@ pub(crate) fn console() -> Unit {
     }
 }
 
+/// The test's user.
+pub(crate) fn uid() -> u32 {
+    atomos_syscall::process::getuid().as_raw()
+}
+
+/// The control group of `unit`, an app's, of the person's manager.
+pub(crate) fn in_the_manager(unit: &str) -> String {
+    let uid = uid();
+    format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}")
+}
+
 /// A world: the bus, the manager, the service and the client.
 pub(crate) struct World {
     /// The service manager.
@@ -53,8 +64,9 @@ pub(crate) struct World {
 
 /// How the world is made.
 pub(crate) struct Making {
-    /// The unit the manager places the test's process in, by its name, as
-    /// the manager has it: none where it knows no unit of the process.
+    /// The unit the kernel's files place the test's process in, by its
+    /// name, as the manager has it: none where they place it in no unit of
+    /// the person's manager.
     pub(crate) caller: Option<(String, Unit)>,
     /// The manager's behaviour.
     pub(crate) state: State,
@@ -76,12 +88,23 @@ impl World {
     /// The world `making` says.
     pub(crate) fn new(name: &str, mut making: Making) -> Self {
         let bus = Bus::start(name);
-        if let Some((name, unit)) = making.caller {
-            making.state.units.insert(name.clone(), unit);
-            making.state.caller = Some(name);
-        }
-        let systemd = Systemd::start(bus.address(), making.state);
         let kernel = tempfile::TempDir::new().expect("a directory");
+        // The test's process, in the unit chosen of the person's manager,
+        // or in a session's scope, outside it.
+        let group = match making.caller {
+            Some((name, mut unit)) => {
+                // Where the manager runs it is where the kernel's files
+                // place the caller.
+                let group = in_the_manager(&name);
+                unit.group.clone_from(&group);
+                making.state.units.insert(name.clone(), unit);
+                making.state.caller = Some(name);
+                group
+            }
+            None => format!("/user.slice/user-{}.slice/session-2.scope", uid()),
+        };
+        atomos_testkit::peers::placed(&kernel.path().join("proc"), std::process::id(), &group);
+        let systemd = Systemd::start(bus.address(), making.state);
         let settings = Settings {
             shell: PathBuf::from("/bin/sh"),
             kernel: Kernel {

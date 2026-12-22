@@ -117,7 +117,7 @@ impl Hush {
 /// Who `stream`'s process is, as the kernel and logind say, judged under
 /// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
 /// ran as, and the session of one of [`caller::SESSIONS`] it is in
-/// (`atomos_peer::judged_session`), as `caller::of` reads them. A process
+/// (`atomos_peer::Caller::judged_session`), as `caller::of` reads them. A process
 /// that cannot be judged -- in no session answered, ended while it was
 /// judged, outside the daemon's PID namespace -- is nobody it answers, and
 /// why is said, as `hush` lets it: once a minute, with how many more were
@@ -130,11 +130,10 @@ pub fn identified(
     roots: &Roots,
     hush: &Hush,
 ) -> Caller {
-    let judged = atomos_peer::user_of(stream).and_then(|uid| {
-        atomos_peer::judged_session(stream, uid, roots, &caller::SESSIONS).map(|found| (uid, found))
-    });
+    let judged = atomos_peer::Caller::of(stream)
+        .and_then(|named| named.judged_session(roots, &caller::SESSIONS));
     match judged {
-        Ok((uid, found)) => caller::of(&found, uid, greeter, people),
+        Ok(judged) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
         Err(refusal) => {
             if let Some(more) = hush.heard(Instant::now()) {
                 say!(

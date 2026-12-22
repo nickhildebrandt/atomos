@@ -37,7 +37,7 @@
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::io::Write;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -197,9 +197,9 @@ pub enum Unidentified {
     /// The bus handed over no pidfd.
     #[error("the bus handed over no pidfd of it")]
     Unnamed,
-    /// The kernel handed over no pidfd of the socket's peer.
+    /// The kernel named nobody at the socket's other end.
     #[error("the kernel named no process at the socket's other end")]
-    Untold(#[source] std::io::Error),
+    Untold(#[source] atomos_peer::Refusal),
     /// Where its process runs could not be read.
     #[error("where its process runs could not be read")]
     Unplaced(#[source] atomos_peer::Refusal),
@@ -531,7 +531,10 @@ impl Serving<'_> {
     /// A connection to the socket taken, where it is the person's.
     fn accept(&mut self, listener: &UnixListener, journal: &mut dyn Write) {
         while let Ok((stream, _)) = listener.accept() {
-            let user = atomos_peer::user_of(&stream);
+            // Named once, as it is accepted (decision 0216): its user is
+            // refused or admitted, its process then placed.
+            let caller = atomos_peer::Caller::of(&stream);
+            let user = caller.as_ref().map(|caller| caller.user().uid());
             if let Some(why) = refusal(user, self.uid, self.peers.len()) {
                 say(
                     journal,
@@ -540,7 +543,7 @@ impl Serving<'_> {
                 );
                 continue;
             }
-            let program = told(identified_peer(&stream, self.uid, self.processes));
+            let program = told(identified_peer(caller, self.processes));
             match PeerConnection::accept(OwnedFd::from(stream), self.guid, AUTHENTICATION) {
                 Ok(peer) => {
                     self.peers.push((self.next_peer, peer, program));
@@ -609,7 +612,7 @@ impl Serving<'_> {
 /// the person `own` as the kernel says (`user`), or `open` connections are
 /// as many as there may be.
 #[must_use]
-pub fn refusal(user: Result<u32, atomos_peer::Refusal>, own: u32, open: usize) -> Option<String> {
+pub fn refusal(user: Result<u32, &atomos_peer::Refusal>, own: u32, open: usize) -> Option<String> {
     match user {
         Ok(uid) if uid != own => Some(format!("user {uid} is not the person")),
         Err(error) => Some(said(&error)),
@@ -656,23 +659,26 @@ pub fn identified(
     atomos_peer::unit::placed(&pidfd, uid, processes).map_err(Unidentified::Unplaced)
 }
 
-/// Where the process at the other end of the socket `stream` runs, of
-/// user `uid`'s, its files under `processes`: [`identified`] for a peer of
-/// the provider's own socket, its pidfd the kernel's (`SO_PEERPIDFD`).
+/// Where the process of a `caller` of the provider's own socket runs in
+/// its user's service manager -- the user [`refusal`] held to the person
+/// --, its files under `processes`, and still there once read
+/// (`atomos_peer::Caller::placed`): [`identified`] for a peer of the
+/// provider's own socket.
 ///
 /// # Errors
 ///
-/// [`Unidentified::Untold`] where the kernel names no process,
-/// [`Unidentified::Unplaced`] where where it runs could not be read.
+/// [`Unidentified::Untold`] where the kernel named nobody at the socket's
+/// other end, [`Unidentified::Unplaced`] where where its process runs could
+/// not be read, or it ended.
 pub fn identified_peer(
-    stream: &impl AsFd,
-    uid: u32,
+    caller: Result<atomos_peer::Caller, atomos_peer::Refusal>,
     processes: &Path,
 ) -> Result<Option<Placement>, Unidentified> {
-    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream)
-        .map_err(std::io::Error::from)
-        .map_err(Unidentified::Untold)?;
-    atomos_peer::unit::placed(&pidfd, uid, processes).map_err(Unidentified::Unplaced)
+    let judged = caller
+        .map_err(Unidentified::Untold)?
+        .placed(processes)
+        .map_err(Unidentified::Unplaced)?;
+    Ok(judged.verdict().clone())
 }
 
 /// The program a caller is, from what telling it came to.

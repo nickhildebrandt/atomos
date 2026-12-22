@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named, a process placed in its session and GNOME Shell's authentication conversation"
+description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation"
 
 [dependencies]
 # The desktop's one message type, which the agent's messages are named by

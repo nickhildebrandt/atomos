@@ -38,6 +38,9 @@ pub(crate) const OF_THE_SYSTEM: u32 = 4646;
 pub(crate) const UNPLACED: u32 = 4747;
 /// A subject that has no directory: ended.
 pub(crate) const ENDED: u32 = 4848;
+/// A subject in a group of the person's manager that is no unit's: a
+/// slice of it.
+pub(crate) const IN_A_MANAGER_S_SLICE: u32 = 4949;
 
 /// The account of the test's own user in the world's account database,
 /// which the fake polkitd runs as.
@@ -93,6 +96,10 @@ impl World {
                 format!("/user.slice/user-{}.slice/session-9.scope", uid + 1),
             ),
             (OF_THE_SYSTEM, "/system.slice/udisks2.service".to_owned()),
+            (
+                IN_A_MANAGER_S_SLICE,
+                format!("{slice}/user@{uid}.service/app.slice"),
+            ),
         ] {
             world.write(&format!("proc/{pid}/cgroup"), &format!("0::{group}\n"));
         }

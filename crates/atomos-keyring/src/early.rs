@@ -28,14 +28,15 @@
 //! gives it as it gives a key it opened, the key sealed beside it.
 //!
 //! Each is given once, to the unit the kernel says is on the other end --
-//! never to what it says it is -- and the process ends when both have been,
-//! or once [`PATIENCE`] has passed: a passphrase held for nobody is held for
-//! no longer than that.
+//! the process named by its pidfd, in a unit of the system's manager, still
+//! there after (`atomos-peer`, decision 0216), never what it says it is --
+//! and the process ends when both have been, or once [`PATIENCE`] has
+//! passed: a passphrase held for nobody is held for no longer than that.
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -208,9 +209,11 @@ pub struct Giving {
     /// The user systemd and the keyring ask as: root -- or, where a test is
     /// the one asking, the test's.
     pub user: u32,
-    /// The unit a process is in, by its process id: [`crate::peer::unit_of`]
-    /// -- or, where a test is the one asking, the unit it stands for.
-    pub unit_of: fn(u32) -> Option<String>,
+    /// Where the kernel's processes are read, the unit a process is in
+    /// among them: [`crate::PROCESSES`] -- or, where a test is the one
+    /// asking, a directory of the test's own that says the unit it stands
+    /// for.
+    pub processes: PathBuf,
 }
 
 impl Giving {
@@ -285,7 +288,11 @@ fn serve_from(
                     Ok(said) => say!(Priority::Info, "{said}"),
                     // Closed with nothing written: nothing given, never
                     // somebody else's.
-                    Err(why) => say!(Priority::Warning, "nothing was given: {why}"),
+                    Err(why) => say!(
+                        Priority::Warning,
+                        "nothing was given: {}",
+                        atomos_error::said(&why)
+                    ),
                 }
             }
             Err(error)
@@ -312,13 +319,14 @@ fn serve_from(
 /// Why something was not given.
 #[derive(Debug, thiserror::Error)]
 enum Refused {
-    /// Who asked could not be told.
+    /// Who asked was refused before anything else was asked of it: not
+    /// named, or gone, or its group not read.
     #[error(transparent)]
-    Untold(#[from] crate::peer::Untold),
+    Untold(#[from] atomos_peer::Refusal),
     /// Asked as another user.
-    #[error("process {pid} asked as user {user}, and only {expected} is given anything")]
+    #[error("process {pid} of user {user} asked, and only user {expected} is given anything")]
     Stranger {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
         /// Its user.
         user: u32,
@@ -328,7 +336,7 @@ enum Refused {
     /// The name its end has names another unit, or what is not held.
     #[error("process {pid} in {within} asked for {asked:?}, which is not that unit's to have")]
     Elsewhere {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
         /// The unit it is in.
         within: String,
@@ -338,10 +346,10 @@ enum Refused {
     /// Asked by a process in no unit this gives anything.
     #[error(
         "process {pid} in {} asked, and only {KEY_UNIT} and {KEYRING_UNIT} are given anything",
-        within.as_deref().unwrap_or("no unit the kernel names")
+        within.as_deref().unwrap_or("no unit of the system's manager")
     )]
     Nobody {
-        /// The process.
+        /// The process, as numbered while it was judged.
         pid: u32,
         /// The unit it is in.
         within: Option<String>,
@@ -368,16 +376,30 @@ enum Refused {
 /// ([`crate::give::asked`]), and the name must be what the kernel says; the
 /// keyring names none, and is known by the kernel's word alone.
 fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused> {
-    let peer = crate::peer::of(stream)?;
-    let pid = peer.process;
-    if peer.user != giving.user {
+    let judged = atomos_peer::Caller::of(&*stream)?.system_unit(&giving.processes)?;
+    shared(stream, giving, &judged)
+}
+
+/// [`give`] to a caller `judged`: the one user, in one of the two units,
+/// asking for its own share.
+fn shared(
+    stream: &mut UnixStream,
+    giving: &mut Giving,
+    judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
+) -> Result<String, Refused> {
+    let pid = judged.pid();
+    let user = judged.user().uid();
+    if user != giving.user {
         return Err(Refused::Stranger {
             pid,
-            user: peer.user,
+            user,
             expected: giving.user,
         });
     }
-    let within = (giving.unit_of)(pid);
+    let within = judged
+        .verdict()
+        .as_ref()
+        .map(|placement| placement.unit.clone());
     let named = stream.peer_addr().ok().and_then(|address| {
         address
             .as_abstract_name()
@@ -532,7 +554,7 @@ mod tests {
             sealed: None,
             passphrase: None,
             user: u32::MAX,
-            unit_of: |_| None,
+            processes: std::path::PathBuf::from("/nonexistent"),
         };
         let ended = serve_from(
             |_| {

@@ -27,6 +27,9 @@ atomos-gettext = { workspace = true }
 # The instance a browse finds, which the scan service the tests stand up
 # is handed.
 atomos-mdns = { workspace = true }
+# The user at the other end of a connection the test's service accepted,
+# named by the kernel as the service names it (decision 0216).
+atomos-peer = { workspace = true }
 # The scan service itself, answering on a connection of the test's: the
 # client is held to the interface as the service speaks it.
 atomos-scand = { workspace = true }

@@ -13,15 +13,21 @@
 //! does not is refused: a process number read from it could name another
 //! process by the time it is used.
 //!
-//! The unit is the manager's answer for that descriptor
-//! (`GetUnitByPIDFD`, [`manager::unit_of`]): the unit whose control group
-//! holds the process, by the process itself. A group the caller made below
-//! its own unit's, under any name -- one that ends like the Console's
-//! instance among them -- is its unit's still; and a process that ended is
-//! no process the manager places. Roadmap M22.2's `atomos-peer` is to hold
-//! this identification for every service.
+//! The unit is the one whose control group holds the process the
+//! descriptor names, as `atomos-peer` reads it for every service (decision
+//! 0216, [`atomos_peer::unit::placed`]): the process's group in the
+//! person's service manager, read by the descriptor and the process still
+//! there after. A group the caller made below its own unit's, under any
+//! name -- one that ends like the Console's instance among them -- is its
+//! unit's still. The manager then says where it runs that unit
+//! (`ControlGroup`), which must be the group the caller's names -- a group
+//! of the unit's name the caller made elsewhere in the person's tree is
+//! refused --, and describes it by its name ([`manager::unit`],
+//! [`manager::described`]): whether it is transient, its file and its
+//! drop-ins, which only the manager knows.
 
 use std::os::fd::OwnedFd;
+use std::path::Path;
 
 use atomos_console_model::unit::{self, Unit};
 use atomos_dbus::connection::{self, Connection};
@@ -55,21 +61,45 @@ pub enum Refusal {
     /// The caller's unit is not the Console's, as the image installed it.
     #[error("the caller may not start a shell")]
     Unit(#[from] unit::Refusal),
+    /// The caller's process could not be placed: its group does not read,
+    /// or it ended while it was read.
+    #[error("the caller's unit could not be told")]
+    Unplaced(#[from] atomos_peer::Refusal),
+    /// The caller's process runs in no unit of the person's manager.
+    #[error("the caller runs in no unit of the person's service manager")]
+    Outside,
     /// The service manager could not say what the caller's unit is.
     #[error("the service manager could not say what the caller's unit is")]
     Manager(#[from] manager::Error),
+    /// The service manager has no unit loaded of the name the caller's
+    /// group has.
+    #[error("the service manager has no unit {0:?} loaded")]
+    Unloaded(String),
+    /// The manager runs the unit the caller's group is named as in another
+    /// group: the caller made a group of that name elsewhere in the
+    /// person's tree.
+    #[error("the service manager runs {unit} elsewhere than the caller's group")]
+    Elsewhere {
+        /// The unit's name.
+        unit: String,
+    },
     /// The caller's process ended while it was identified: what holds its
     /// connection now was never placed in a unit.
     #[error("the caller ended while it was identified")]
     Ended,
 }
 
-/// The caller of `call`, identified, where it is the Console.
+/// The caller of `call`, identified, where it is the Console: its process's
+/// group read under `processes` (`/proc` on a machine).
 ///
 /// # Errors
 ///
 /// [`Refusal`] where it cannot be identified or is not the Console.
-pub fn identify(connection: &mut Connection, call: &Message) -> Result<Caller, Refusal> {
+pub fn identify(
+    connection: &mut Connection,
+    call: &Message,
+    processes: &Path,
+) -> Result<Caller, Refusal> {
     let sender = call.sender().ok_or(Refusal::NoSender)?.to_string();
     let ask = Message::method_call(connection::BUS_PATH, "GetConnectionCredentials")
         .and_then(|ask| ask.with_interface(connection::BUS))
@@ -79,13 +109,35 @@ pub fn identify(connection: &mut Connection, call: &Message) -> Result<Caller, R
     let mut answer = connection.call(&ask, manager::PATIENCE)?;
     let (user, process) = credentials(&mut answer)?;
     same_user(user, atomos_syscall::process::getuid().as_raw())?;
-    let unit = manager::unit_of(connection, &process)?;
+    let placed = atomos_peer::unit::placed(&process, user, processes)?.ok_or(Refusal::Outside)?;
+    let object = manager::unit(connection, &placed.unit)?
+        .ok_or_else(|| Refusal::Unloaded(placed.unit.clone()))?;
+    // The manager's own word on where it runs that unit: the caller's group
+    // is that unit's -- the manager's slices and the unit -- never a group
+    // of the same name the caller made elsewhere in the person's tree.
+    let group = manager::property(connection, &object, manager::SERVICE, "ControlGroup")?;
+    if group.string() != Some(in_the_manager(user, &placed).as_str()) {
+        return Err(Refusal::Elsewhere { unit: placed.unit });
+    }
+    let unit = manager::described(connection, &object)?;
     unit::console(&unit)?;
     // R22.35: the process placed is still there after the check.
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {
         return Err(Refusal::Ended);
     }
     Ok(Caller { unit })
+}
+
+/// The group of user `user`'s manager that `placed` names: the manager's
+/// own, then the slices, then the unit -- as systemd names a unit's group
+/// from the hierarchy's root (`ControlGroup`).
+fn in_the_manager(user: u32, placed: &atomos_peer::unit::Placement) -> String {
+    let mut path = format!("/user.slice/user-{user}.slice/user@{user}.service");
+    for component in placed.slices.iter().chain([&placed.unit]) {
+        path.push('/');
+        path.push_str(component);
+    }
+    path
 }
 
 /// Whether `user`, the caller's, is `own`, the service's.

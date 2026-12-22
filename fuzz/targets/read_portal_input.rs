@@ -115,6 +115,12 @@ fn group(rest: &[u8]) {
     let Ok(text) = std::str::from_utf8(rest) else {
         return;
     };
+    // The system's unit a group is: after its slices alone, never a slice
+    // itself, and a part of the path (the keyring's reading).
+    if let Some(system) = unit::group(text).ok().and_then(|group| group.system()) {
+        assert!(!system.unit.rsplit_once('.').is_some_and(|(_, kind)| kind == "slice"), "a slice taken for a unit");
+        assert!(text.contains(&system.unit), "a unit the text does not name");
+    }
     if let Ok(Some(placement)) = unit::read(text, 1000) {
         assert!(
             placement.slices.iter().all(|slice| slice

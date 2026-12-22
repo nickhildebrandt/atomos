@@ -33,7 +33,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_syscall::event::PollFlags;
-use atomos_varlink::connection::{Connection, Descriptors, Filled, Peer};
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value, json};
@@ -91,17 +91,22 @@ pub enum Error {
     /// A reply came where calls are answered.
     #[error("a reply came where calls are answered")]
     Reply,
+    /// The kernel could not say who connected.
+    #[error(transparent)]
+    Caller(#[from] atomos_peer::Refusal),
 }
 
 /// The calls of one connection read in one round at most: the others wait
 /// for the next, which comes at once.
 pub const CALLS: usize = 16;
 
-/// One connection, and who is on its other end.
+/// One connection, and who is on its other end: its user, whom only the
+/// kernel names ([`atomos_peer::User`], decision 0216), so that no call is
+/// served of a connection whose caller was not named.
 #[derive(Debug)]
 struct Caller {
     connection: Connection,
-    uid: u32,
+    user: atomos_peer::User,
     who: String,
     scope: Scope,
     /// Whether it is root or an account of the table.
@@ -119,7 +124,7 @@ impl Caller {
     fn described(&self) -> Value {
         json!({
             "who": self.who,
-            "uid": self.uid,
+            "uid": self.user.uid(),
             "subscribed": match &self.stream {
                 Some(Stream::Subscribed(kinds)) => {
                     kinds.iter().map(|kind| kind.word()).collect::<Vec<_>>()
@@ -226,7 +231,7 @@ fn subscribed(
     if !kinds.iter().all(|kind| caller.scope.reads(*kind)) {
         return Failure::PermissionDenied.reply();
     }
-    if more && !held.open(caller.uid) {
+    if more && !held.open(caller.user.uid()) {
         return too_many();
     }
     let objects: Vec<Value> = model
@@ -236,7 +241,7 @@ fn subscribed(
         .map(|(key, entry)| wired(key, entry))
         .collect();
     if more {
-        held.opened(caller.uid);
+        held.opened(caller.user.uid());
         caller.stream = Some(Stream::Subscribed(kinds));
     }
     let mut reply = Reply::new(fields([
@@ -338,17 +343,19 @@ fn handed(
     None
 }
 
-/// The next connection `listener` has waiting, taken, and who is on its
-/// other end; none where none waits.
-fn taken(listener: &UnixListener) -> Result<Option<(Peer, Connection)>, Error> {
+/// The next connection `listener` has waiting, taken, and the user on its
+/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
+/// user the table of decision 0136 point 6 is read by; none where none
+/// waits.
+fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
     let stream = match listener.accept() {
         Ok((stream, _)) => stream,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
         Err(error) => return Err(Error::Accept(error)),
     };
     let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let peer = connection.peer()?;
-    Ok(Some((peer, connection)))
+    let user = atomos_peer::User::of(&connection)?;
+    Ok(Some((user, connection)))
 }
 
 /// What one round of serving reads and changes besides the connection it
@@ -413,11 +420,11 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
         Request::Subscribe(kinds) => {
             let reply = subscribed(caller, (kinds, more), &mut round.held, model);
             if reply.error.is_none() {
-                seen(round.seen, caller.uid, model.generation);
+                seen(round.seen, caller.user.uid(), model.generation);
             }
             Some(reply)
         }
-        Request::Configured(networks) => Some(if more && !round.held.open(caller.uid) {
+        Request::Configured(networks) => Some(if more && !round.held.open(caller.user.uid()) {
             too_many()
         } else {
             let said = readiness(model, &networks);
@@ -426,7 +433,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
                 ("networks", said.clone()),
             ]));
             if more {
-                round.held.opened(caller.uid);
+                round.held.opened(caller.user.uid());
                 caller.stream = Some(Stream::Configured { networks, said });
                 caller.allowance = QUEUE;
                 reply.continues = true;
@@ -441,7 +448,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
         }),
         Request::Acknowledge(generation) => Some(if !scope.acknowledges {
             Failure::PermissionDenied.reply()
-        } else if generation > round.seen.get(&caller.uid).copied().unwrap_or(0) {
+        } else if generation > round.seen.get(&caller.user.uid()).copied().unwrap_or(0) {
             // Only what its account was sent since the start: a generation
             // of before a restart, or of a stream never sent, holds nothing.
             Failure::InvalidParameter("generation".to_owned()).reply()
@@ -576,7 +583,7 @@ impl Server {
         let mut held = Held::default();
         for caller in self.callers.values() {
             if caller.stream.is_some() {
-                held.opened(caller.uid);
+                held.opened(caller.user.uid());
             }
         }
         let mut round = Round {
@@ -612,7 +619,7 @@ impl Server {
     /// past [`CONNECTIONS`] together, are ended at once.
     fn accept(&mut self) {
         loop {
-            let (peer, connection) = match taken(&self.listener) {
+            let (user, connection) = match taken(&self.listener) {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
@@ -620,14 +627,15 @@ impl Server {
                     return;
                 }
             };
-            let (who, scope) = self.scopes.scope(peer.uid);
-            let listed = self.scopes.listed(peer.uid);
+            let uid = user.uid();
+            let (who, scope) = self.scopes.scope(uid);
+            let listed = self.scopes.listed(uid);
             let held: Vec<(u32, bool)> = self
                 .callers
                 .values()
-                .map(|caller| (caller.uid, caller.listed))
+                .map(|caller| (caller.user.uid(), caller.listed))
                 .collect();
-            if let Some(most) = full(&held, (peer.uid, listed)) {
+            if let Some(most) = full(&held, (uid, listed)) {
                 self.notes.push((
                     Priority::Warning,
                     format!("a connection of {who} was ended at once: it holds {most} already"),
@@ -639,7 +647,7 @@ impl Server {
                 self.next,
                 Caller {
                     connection,
-                    uid: peer.uid,
+                    user,
                     who,
                     scope,
                     listed,
@@ -708,7 +716,7 @@ impl Server {
                 );
                 continue;
             }
-            seen(&mut self.seen, caller.uid, delta.generation);
+            seen(&mut self.seen, caller.user.uid(), delta.generation);
             caller.reply(reply, true);
         }
     }

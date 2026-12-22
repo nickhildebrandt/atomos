@@ -697,7 +697,7 @@ fn accepted(
                 return;
             }
         };
-        let (person, caller) = match judged(&stream, &running.peers, &callers) {
+        let judged = match judged(&stream, &running.peers, &callers) {
             Ok(judged) => judged,
             Err(refusal) => {
                 accepting.refused = accepting.refused.saturating_add(1);
@@ -715,19 +715,26 @@ fn accepted(
                 continue;
             }
         };
-        if !has_room(held, person) {
+        if !has_room(held, judged.user().uid()) {
             continue;
         }
-        held.insert(
-            *next,
-            Held {
-                connection: Connection::new(stream, LONGEST, Descriptors::Refused),
-                role: Role::Calling,
-                person,
-                may: running.callers[caller].methods.clone(),
-            },
-        );
+        held.insert(*next, holding(&judged, stream, running));
         *next += 1;
+    }
+}
+
+/// A connection of a caller `judged`, held: its calls are its user's, and
+/// may be what the unit it was judged as may call.
+fn holding(
+    judged: &atomos_peer::Judged<usize>,
+    stream: std::os::unix::net::UnixStream,
+    running: &Running,
+) -> Held {
+    Held {
+        connection: Connection::new(stream, LONGEST, Descriptors::Refused),
+        role: Role::Calling,
+        person: judged.user().uid(),
+        may: running.callers[*judged.verdict()].methods.clone(),
     }
 }
 
@@ -740,17 +747,15 @@ fn has_room(held: &BTreeMap<u64, Held>, person: u32) -> bool {
         < CONNECTIONS
 }
 
-/// The person at the other end of `stream`, and which of `callers` it is
-/// in: of a logged-in person, in one of `callers` of that person's service
-/// manager, as the kernel names it.
+/// The caller at the other end of `stream`, judged: of a logged-in
+/// person, in one of `callers` of that person's service manager -- the
+/// verdict its index --, as the kernel names it.
 fn judged(
     stream: &std::os::unix::net::UnixStream,
     peers: &atomos_peer::Roots,
     callers: &[atomos_peer::UserUnit<'_>],
-) -> Result<(u32, usize), atomos_peer::Refusal> {
-    let uid = atomos_peer::user_of(stream)?;
-    let caller = atomos_peer::judged(stream, uid, peers, callers)?;
-    Ok((uid, caller))
+) -> Result<atomos_peer::Judged<usize>, atomos_peer::Refusal> {
+    atomos_peer::Caller::of(stream)?.judged(peers, callers)
 }
 
 /// The boot clock now, which counts the time the machine sleeps; the

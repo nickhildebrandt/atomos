@@ -10,6 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use atomos_peer::unit::Placement;
+
 /// A network's Kea, as it runs now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Kea {
@@ -105,19 +107,22 @@ pub(crate) trait Units {
     fn processes(&mut self) -> Result<Vec<Process>, String>;
 }
 
-/// The unit of the machine's own a process runs in, read from its
-/// `/proc/<pid>/cgroup`, `cgroup`: a service of atomos's, outside the
-/// test's own slice ([`atomos_test_world::TEST_SLICE`]). None for a process of
-/// any other unit, and none for one of the test's, whatever its unit is
-/// called -- placed apart by where it runs, which no unit of the image's
-/// is, never by its name.
-pub(crate) fn machine_s_unit(cgroup: &str) -> Option<&str> {
-    let path = cgroup.lines().find_map(|line| line.strip_prefix("0::"))?;
-    let unit = path.rsplit('/').next()?;
+/// The unit of the machine's own a process runs in, as the one reader of
+/// its control group places it (`atomos_peer::unit::holder`, decision 0216
+/// amended 2026-12-22): a service of atomos's that holds the process --
+/// its own group, or one below it the unit made --, outside the test's own
+/// slice ([`atomos_test_world::TEST_SLICE`]). None for a process of any
+/// other unit, a person's manager's among them whatever its own unit is
+/// called, and none for one of the test's, whatever its unit is called --
+/// placed apart by where it runs, which no unit of the image's is, never
+/// by its name.
+pub(crate) fn machine_s_unit(placement: &Placement) -> Option<&str> {
+    let unit = placement.unit.as_str();
     let atomos_s = unit.starts_with("atomos") && unit.ends_with(".service");
-    let test_s = path
-        .split('/')
-        .any(|part| part == atomos_test_world::TEST_SLICE);
+    let test_s = placement
+        .slices
+        .iter()
+        .any(|slice| slice == atomos_test_world::TEST_SLICE);
     (atomos_s && !test_s).then_some(unit)
 }
 
@@ -443,17 +448,39 @@ pub(crate) mod tests {
         assert_eq!(machine.rescan(), Err("rescan refused".to_owned()));
     }
 
+    /// The unit of the machine's own that a process whose group file
+    /// says `text` runs in, as the daemon places it.
+    fn of(text: &str) -> Option<String> {
+        let placement = atomos_peer::unit::group(text).ok()?.holder()?;
+        machine_s_unit(&placement).map(str::to_owned)
+    }
+
+    // Requirement: the daemon counts each process of the machine's own to
+    // the atomos unit that holds it, and none of the test's (decision 0086,
+    // decision 0216 amended 2026-12-22). Technique: equivalence classes of
+    // systemd's group layout (systemd.unit(5), "Slice=", "Delegate=");
+    // oracle: the unit whose group, or a group below it, holds the process.
     #[test]
     fn a_process_is_the_machine_s_by_its_unit_and_the_test_s_by_its_slice() {
         assert_eq!(
-            machine_s_unit("0::/system.slice/atomos-ingress-clients.service\n"),
+            of("0::/system.slice/atomos-ingress-clients.service\n").as_deref(),
             Some("atomos-ingress-clients.service")
         );
         assert_eq!(
-            machine_s_unit(
-                "1:name=x:/\n0::/system.slice/system-atomos\\x2dkea.slice/atomos-kea@lan.service\n"
-            ),
+            of("1:name=x:/\n0::/system.slice/system-atomos\\x2dkea.slice/atomos-kea@lan.service\n")
+                .as_deref(),
             Some("atomos-kea@lan.service")
+        );
+        // A group a unit made below its own is that unit's.
+        assert_eq!(
+            of("0::/system.slice/atomos-a.service/payload\n").as_deref(),
+            Some("atomos-a.service")
+        );
+        // A person's unit of an atomos name is their manager's, never the
+        // machine's.
+        assert_eq!(
+            of("0::/user.slice/user-0.slice/user@0.service/app.slice/atomos-a.service\n"),
+            None
         );
         // The test's own, by where they run: whatever their unit is called.
         for unit in [
@@ -462,7 +489,7 @@ pub(crate) mod tests {
             "atomos-x.service",
         ] {
             assert_eq!(
-                machine_s_unit(&format!(
+                of(&format!(
                     "0::/atomos.slice/{}/{unit}\n",
                     atomos_test_world::TEST_SLICE
                 )),
@@ -471,15 +498,9 @@ pub(crate) mod tests {
             );
         }
         // Another's unit, a scope, a slice of its own and no unified line.
-        assert_eq!(machine_s_unit("0::/system.slice/chrony.service\n"), None);
-        assert_eq!(
-            machine_s_unit("0::/user.slice/user-0.slice/session-1.scope\n"),
-            None
-        );
-        assert_eq!(machine_s_unit("0::/atomos.slice\n"), None);
-        assert_eq!(
-            machine_s_unit("1:name=x:/system.slice/atomos-a.service\n"),
-            None
-        );
+        assert_eq!(of("0::/system.slice/chrony.service\n"), None);
+        assert_eq!(of("0::/user.slice/user-0.slice/session-1.scope\n"), None);
+        assert_eq!(of("0::/atomos.slice\n"), None);
+        assert_eq!(of("1:name=x:/system.slice/atomos-a.service\n"), None);
     }
 }

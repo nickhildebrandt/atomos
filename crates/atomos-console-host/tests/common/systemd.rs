@@ -2,7 +2,7 @@
 
 //! A service manager of the test's own: a connection on a thread of the
 //! test that holds systemd's name on the test's bus and answers as the
-//! person's systemd does -- `GetUnit`, `GetUnitByPIDFD`, a unit's
+//! person's systemd does -- `GetUnit`, a unit's
 //! properties one by one and whole, `Subscribe` and `StartTransientUnit`,
 //! whose shell it starts as systemd would, on its terminal as the
 //! controlling one (`setsid --ctty`), whose job's end it announces
@@ -57,13 +57,15 @@ pub(crate) struct State {
     /// How the main process of each unit whose shell ended ended: the
     /// code and status `waitid(2)` says.
     pub(crate) ended: BTreeMap<String, (i32, i32)>,
-    /// The unit it places the caller's process in (`GetUnitByPIDFD`):
-    /// none where it knows no unit of the process.
+    /// The unit the caller's process runs in, as the kernel's files the
+    /// world writes say: `GetUnit` answers for it whatever the fault.
     pub(crate) caller: Option<String>,
     /// The main process every unit names (`MainPID`).
     pub(crate) main: u32,
-    /// The error `GetUnitByPIDFD` answers with, where one is set.
+    /// The error `GetUnit` answers with, where one is set.
     pub(crate) busy: Option<&'static str>,
+    /// The process [`Fault::EndsCaller`] ends: a pidfd of it.
+    pub(crate) ending: Option<std::os::fd::OwnedFd>,
     /// Where it departs from systemd's behaviour, if anywhere.
     pub(crate) fault: Fault,
 }
@@ -80,8 +82,9 @@ pub(crate) enum Fault {
     Silent,
     /// It leaves `Subscribe` unanswered.
     Deaf,
-    /// The next `GetUnitByPIDFD` ends the process it is asked about, a
-    /// caller of a process of its own, before it answers.
+    /// The next `GetUnit` ends the process [`State::ending`] names, a
+    /// caller of a process of its own whose group was read, before it
+    /// answers.
     EndsCaller,
     /// It says each change of a unit that is no shell's, again and again,
     /// as a busy session's manager does.
@@ -259,8 +262,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         }
         match member.as_str() {
             "Subscribe" => Message::method_return(call),
-            "GetUnit" => get_unit(call, &body, &state),
-            "GetUnitByPIDFD" => get_unit_by_pidfd(call, &mut state),
+            "GetUnit" => get_unit(call, &body, &mut state),
             "Get" => get(call, &body, &state),
             "GetAll" => get_all(call, &state),
             "ListUnitsByPatterns" => list_units(call, &state),
@@ -304,9 +306,26 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
 }
 
 /// The answer to `GetUnit`: the unit's path where it is loaded.
-fn get_unit(call: &Message, body: &[Value], state: &State) -> Result<Message, message::Error> {
+fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message, message::Error> {
     let name = body[0].string().expect("a name").to_owned();
-    if state.fault == Fault::Unreadable {
+    if state.fault == Fault::EndsCaller {
+        state.fault = Fault::None;
+        // Placed in its unit, and ended before the answer is read; once.
+        let process = state.ending.take().expect("the process to end");
+        atomos_syscall::process::pidfd_send_signal(
+            &process,
+            atomos_syscall_process::process::Signal::KILL,
+        )
+        .expect("the caller ended");
+        assert!(
+            atomos_testkit::peers::readable(&process, Timeout::Answer),
+            "the caller ends"
+        );
+    }
+    if let Some(error) = state.busy {
+        return Message::error(call, error, "the manager is busy");
+    }
+    if state.fault == Fault::Unreadable && state.caller.as_ref() != Some(&name) {
         Message::error(
             call,
             "org.freedesktop.DBus.Error.LimitsExceeded",
@@ -325,64 +344,6 @@ fn get_unit(call: &Message, body: &[Value], state: &State) -> Result<Message, me
             &format!("Unit {name} not loaded."),
         )
     }
-}
-
-/// The answer to `GetUnitByPIDFD`: the caller's unit, its path, name and
-/// invocation, where the descriptor handed is a pidfd of the test's own
-/// process -- the one every client of these tests runs in.
-fn get_unit_by_pidfd(call: &Message, state: &mut State) -> Result<Message, message::Error> {
-    let [process] = call.fds() else {
-        panic!(
-            "GetUnitByPIDFD is handed one descriptor, not {}",
-            call.fds().len()
-        );
-    };
-    if state.fault == Fault::EndsCaller {
-        state.fault = Fault::None;
-        // Placed in its unit, and ended before the answer is read; once.
-        atomos_syscall::process::pidfd_send_signal(
-            process,
-            atomos_syscall_process::process::Signal::KILL,
-        )
-        .expect("the caller ended");
-        let started = std::time::Instant::now();
-        while atomos_syscall::process::pidfd_ended(process) != Ok(true) {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "the caller ends"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    } else {
-        let information = std::fs::read_to_string(format!(
-            "/proc/self/fdinfo/{}",
-            std::os::fd::AsRawFd::as_raw_fd(process)
-        ))
-        .expect("the descriptor's information");
-        assert!(
-            information.contains(&format!("\nPid:\t{}\n", std::process::id())),
-            "GetUnitByPIDFD is handed a pidfd of the caller: {information}"
-        );
-    }
-    if let Some(error) = state.busy {
-        return Message::error(call, error, "the manager is busy");
-    }
-    let Some(name) = state.caller.clone() else {
-        return Message::error(
-            call,
-            "org.freedesktop.systemd1.NoUnitForPID",
-            "the process belongs to no unit",
-        );
-    };
-    Message::method_return(call).and_then(|answer| {
-        answer.with_body(vec![
-            Value::ObjectPath(
-                atomos_dbus::names::ObjectPath::read(&path_of(&name)).expect("a path"),
-            ),
-            name.into(),
-            Value::Array(Array::new(Type::Byte, Vec::new()).expect("ay")),
-        ])
-    })
 }
 
 /// The answer to `ListUnitsByPatterns`: the units of the shells whose main

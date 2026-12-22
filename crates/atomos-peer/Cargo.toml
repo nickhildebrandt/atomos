@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A peer judged by its pidfd (decision 0216): whether the process at the other end of a Unix socket is in one of the units of a logged-in person's own service manager that a system service lets ask it, still there once judged -- the one way the wake broker and the location service judge who connected"
+description = "A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected"
 
 [dependencies]
 # The kernel: a socket's peer as a pidfd, and whether its process is still

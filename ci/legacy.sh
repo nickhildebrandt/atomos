@@ -1995,15 +1995,18 @@ check_dependency_direction() {
         # 0139).
         # And DHCP's messages, read and written by the one codec the
         # machine's client speaks (decision 0137): the server a breaker and
-        # the prober run, the flood's discoveries and their answers.
-        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret"
+        # the prober run, the flood's discoveries and their answers. And
+        # the one reader of a process's control group, by its pidfd, which
+        # places the machine's processes in their units (decision 0216).
+        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side; and NetworkManager and systemd asked
-        # over D-Bus through atomos's own client (decision 0150).
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-secret"
+        # over D-Bus through atomos's own client (decision 0150); and which
+        # system unit asks it, by the asker's pidfd (decision 0216).
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The login daemon (roadmap M22.16): PAM through atomos-syscall
         # (DQ-12), systemd asked over D-Bus through atomos's own client
@@ -2072,8 +2075,9 @@ check_dependency_direction() {
         # towards, a journal line and systemd told as every service does,
         # and what it says to --version; nothing from the build side. And
         # the model's interface, org.atomos.NetworkManager, over atomos's
-        # own Varlink (decision 0136).
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process"
+        # own Varlink (decision 0136), its caller named by atomos-peer
+        # (decision 0216).
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
@@ -2081,9 +2085,9 @@ check_dependency_direction() {
         "atomos-varlink: atomos-syscall atomos-syscall-process"
         # The power service (decision 0202): what it says and systemd told,
         # the kernel's announcements of its devices and its loop's poll, the
-        # interface it serves over Varlink, and its version; nothing from the
-        # build side.
-        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process"
+        # interface it serves over Varlink, its caller named by atomos-peer
+        # (decision 0216), and its version; nothing from the build side.
+        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-peer"
         # DHCPv4 and the IPv4 address a link learns (decision 0137): the
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
@@ -2202,8 +2206,9 @@ check_dependency_direction() {
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall atomos-syscall-process"
         # The weather forecasts of a desktop machine (decision 0206): MET
-        # Norway's over atomos's HTTPS, served over Varlink.
-        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        # Norway's over atomos's HTTPS, served over Varlink, its caller named
+        # by atomos-peer (decision 0216).
+        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # atomos's own D-Bus broker, its core (decision 0228): the codec it
         # reads and writes every message by, the sockets and the wait it
         # runs on, and the journal's line a refusal is said in -- reached by
@@ -2219,10 +2224,11 @@ check_dependency_direction() {
         # the agent the one HTTPS client made, its documents read by the one
         # XML reader, and reaching nothing else of this project; and the
         # scan service over both, its key judged, its interface Varlink, its
-        # waits the kernel's.
+        # caller named by atomos-peer (decision 0216), its waits the
+        # kernel's.
         "atomos-mdns: atomos-cryptography atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
-        "atomos-scand: atomos-cryptography atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-scand: atomos-cryptography atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
@@ -2420,12 +2426,12 @@ check_dependency_direction() {
         # client side of the privileged step's library. The privileged step
         # itself, on the kernel's interface, the kernel's mount table, by
         # which it judges a home and the datasets beneath it, Varlink, which
-        # it speaks, and the leaves every program says its version, its
+        # it speaks, atomos-peer, which names who connected, and the leaves every program says its version, its
         # journal's priority and its errors through -- and on nothing of the
         # session's.
         "atomos-matching:"
         "atomos-search: atomos-matching atomos-search-feed atomos-syscall atomos-syscall-process"
-        "atomos-search-feed: atomos-error atomos-journal atomos-mounts atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-search-feed: atomos-error atomos-journal atomos-mounts atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # The System Monitor: the model reads the kernel's files under /proc
         # and the mount table through the one parser of each, and signals a
         # process through its pidfd, so it alone stands on the kernel's

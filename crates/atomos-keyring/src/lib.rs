@@ -24,6 +24,11 @@ use atomos_journal::Priority;
 /// it was written, every entry sealed.
 pub const VAULT: &str = "/usr/lib/atomos/vault";
 
+/// Where the kernel shows the processes, the control group of each among
+/// them: which unit of the system's manager asks the keyring is read there,
+/// by the pidfd of the process that asks (`atomos-peer`, decision 0216).
+pub const PROCESSES: &str = "/proc";
+
 /// The shared objects the program is linked against, beside the loader:
 /// Debian's, by the names decision 0039 gives them. The program's own test
 /// holds it to them, and the keyring module's oracle asks Debian which
@@ -42,7 +47,6 @@ pub mod give;
 pub mod issue;
 pub mod keep;
 pub mod networkmanager;
-pub mod peer;
 pub mod periods;
 pub mod runtime;
 pub mod secrets;

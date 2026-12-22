@@ -276,12 +276,17 @@ fn more_descriptors_than_wait_at_once_end_the_connection() {
     );
 }
 
+// Requirement: a service names a connection's caller from its socket
+// (decision 0216 amended 2026-12-22). Technique: the descriptor a
+// connection lends; oracle: the kernel's credentials of the pair's other
+// end (SO_PEERCRED), this process's.
 #[test]
-fn the_peer_is_the_kernel_s_word_for_it() {
+fn a_connection_lends_its_socket_to_whoever_asks_the_kernel_who_is_at_the_other_end() {
     let (connection, _theirs) = pair(Descriptors::Refused, 64);
-    let peer = connection.peer().expect("the peer");
-    assert_eq!(peer.uid, atomos_syscall::process::getuid().as_raw());
-    assert_eq!(peer.gid, atomos_syscall::process::getgid().as_raw());
+    let credentials =
+        atomos_syscall::net::sockopt::socket_peercred(&connection).expect("the kernel's word");
+    assert_eq!(credentials.uid, atomos_syscall::process::getuid());
+    assert_eq!(credentials.gid, atomos_syscall::process::getgid());
 }
 
 #[test]
