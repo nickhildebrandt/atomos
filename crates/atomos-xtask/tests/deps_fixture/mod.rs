@@ -27,7 +27,7 @@ const PASSING: &str =
 /// A member's manifest: `name`, described by `sentence`, with `more`.
 fn member(name: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n{more}"
+        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n{more}"
     )
 }
 

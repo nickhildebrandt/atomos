@@ -64,6 +64,14 @@
 //!   own lines, every run of it is of the `MEASUREMENT` its generator
 //!   says, and `program-controls.tab` is held to its attempts both ways
 //!   ([`catalogue`](self)).
+//! - **C-FORM-1** (§5d rule 2), a member manifest's keys in the Rust Style
+//!   Guide's order ([`form`](self));
+//! - **C-FORM-2** (§5d rule 6), a crate root's attributes in their order,
+//!   and no lint level but §3's ([`form`](self));
+//! - **C-ERROR-1** (§5d rule 22), every `Result` in a signature names its
+//!   error ([`errors`](self));
+//! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
+//!   a running test ([`preconditions`](self));
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -108,6 +116,8 @@ mod change;
 pub mod commits;
 mod day;
 pub mod documents;
+mod errors;
+mod form;
 mod gtk;
 pub mod licences;
 pub mod lists;
@@ -115,6 +125,7 @@ pub mod manifests;
 mod markers;
 mod motion;
 pub mod order;
+mod preconditions;
 mod programs;
 mod records;
 pub mod secret_scan;
@@ -179,6 +190,16 @@ impl Tree {
             .iter()
             .filter(|(path, _)| places.iter().any(|place| path.starts_with(place)))
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+    }
+
+    /// Whether a file of the tree lies under `place`, found without
+    /// reading the others.
+    #[must_use]
+    pub fn holds_under(&self, place: &str) -> bool {
+        self.files
+            .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
+            .next()
+            .is_some_and(|(path, _)| path.starts_with(place))
     }
 
     /// How many files and links the tree holds.
@@ -283,7 +304,9 @@ impl Class {
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
     /// The paragraph of CONTRIBUTING.md it holds, or the rulebook's rule,
-    /// which names it: `§15.15`, `R6.5`.
+    /// which names it: `§15.15`, `R6.5`; or, for a rule that has one, its
+    /// stable id of decision 0279, which CONTRIBUTING writes beside the
+    /// rule's paragraph: `C-FORM-1`.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
@@ -347,6 +370,10 @@ pub const RULES: &[Rule] = &[
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     licences::RULE,
+    form::MANIFESTS,
+    form::ROOTS,
+    errors::RULE,
+    preconditions::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -439,10 +466,13 @@ mod tests {
                 "\u{a7}5d.49",
                 "\u{a7}9",
                 "\u{a7}8 records",
-                "\u{a7}13"
+                "\u{a7}13",
+                "C-FORM-1",
+                "C-FORM-2",
+                "C-ERROR-1"
             ]
         );
-        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
+        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
             paragraphs(Set::Docs),
             [

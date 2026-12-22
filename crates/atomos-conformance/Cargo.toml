@@ -26,12 +26,15 @@ regex = { workspace = true }
 # A Rust file read as the compiler reads it, once, and visited by every rule
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.
-syn = { features = ["full", "parsing", "visit"], workspace = true }
+# Its printing gives a type's place, whose source text a finding quotes in
+# the form it asks for.
+syn = { features = ["full", "parsing", "printing", "visit"], workspace = true }
 # What is wrong with a list of `ci/` as the lists' rules read it, each
 # condition a variant of its own (§5d rule 22).
 thiserror = { workspace = true }
 # The manifests, the locks and cargo-deny's configuration, read as Cargo
-# reads them (§4, §5, §5d rules 1 and 2, §11; decision 0200).
+# reads them, each key with its place (§4, §5, §5d rules 1 and 2, §11,
+# C-FORM-1; decision 0200).
 toml = { workspace = true }
 # A heading's anchor as the shell's checker made GitHub's: its text in
 # compatibility decomposition, before its accents are dropped (§8).
