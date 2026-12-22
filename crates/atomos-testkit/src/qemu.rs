@@ -134,11 +134,19 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 /// adds the disk it starts from and whatever else it needs, as the
 /// description's fields, and starts it with [`Machine::start`]:
 ///
-/// ```ignore
-/// let described = machine::Machine {
-///     disks: vec![booted_from(&disk)],
-///     ..described(&workspace)
+/// ```
+/// use std::path::Path;
+///
+/// use atomos_qemu::machine::Machine;
+/// use atomos_testkit::qemu::{MEMORY, booted_from, described};
+///
+/// let workspace = Path::new("/var/tmp/machine");
+/// let machine = Machine {
+///     disks: vec![booted_from(&workspace.join("disk.qcow2"))],
+///     ..described(workspace)
 /// };
+/// assert_eq!(machine.memory, MEMORY);
+/// assert_eq!(machine.disks[0].file, workspace.join("disk.qcow2"));
 /// ```
 ///
 /// # Panics
