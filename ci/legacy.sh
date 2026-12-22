@@ -1497,7 +1497,7 @@ GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
 GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
 GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
 GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
-GPL_CRATES+=(atomos-image-viewer-model)
+GPL_CRATES+=(atomos-image-viewer-model atomos-picture atomos-picture-loader)
 GPL_CRATES+=(atomos-camera atomos-camera-model)
 GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
 GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
@@ -2349,6 +2349,14 @@ check_dependency_direction() {
         # GTK-free, so that the Image Viewer's model and its sandboxed
         # reader both may depend on it.
         "atomos-openraster: atomos-archive atomos-cryptography atomos-png atomos-xml"
+        # The decode helper (decision 0247): the client on the helpers'
+        # launcher, which starts it, on the one metadata reader, which reads
+        # again the record it hands over (decision 0233), and on the
+        # kernel's interface, which checks a frame's sealed memory; the
+        # helper on the client's protocol, which it answers, on the same
+        # reader, which it runs, and on the confinement it lays.
+        "atomos-picture: atomos-confinement atomos-image-viewer-model atomos-syscall atomos-syscall-process"
+        "atomos-picture-loader: atomos-confinement atomos-image-viewer-model atomos-picture atomos-syscall"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
         # that every reader of an archive -- the Archive Manager's model,

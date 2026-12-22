@@ -25,8 +25,15 @@
 //! stopped and continued or its cgroup frozen and thawed, as a session
 //! being suspended does. No trace shows it until that happens, so no list
 //! made from one would hold it.
-//! Its answer for a call depends on nothing but the call's number, so the
-//! kernel decides each allowed call once and caches it.
+//!
+//! A list may hold `clone`, for a helper that works on threads of its own:
+//! the filter lets it run only as the C library makes a thread, in the
+//! process's memory and namespaces -- never a process, never a namespace
+//! -- and answers `clone3`, whose flags no filter can read, as a call the
+//! kernel does not have, so that the C library falls back to `clone`
+//! (decision 0139, as amended for the decode helper by decision 0247).
+//! Its answer for any other call depends on nothing but the call's number,
+//! so the kernel decides each allowed call once and caches it.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -98,12 +105,8 @@ pub const REFUSED: &[(&str, &str)] = &[
     ("bpf", "it loads programs into the kernel"),
     ("chroot", "it changes the view of the file system"),
     (
-        "clone",
-        "it makes a process or a thread, in namespaces of its own among them; a helper works on one thread",
-    ),
-    (
         "clone3",
-        "it makes a process or a thread, its flags -- namespaces among them -- where no filter reads them",
+        "it makes a process or a thread, its flags -- namespaces among them -- where no filter reads them; a list that holds `clone` has it answered as unsupported, and the C library falls back to `clone`",
     ),
     (
         "execve",
@@ -246,6 +249,23 @@ impl Comparison {
 /// module's documentation says why).
 const RESTART_SYSCALL: u32 = 219;
 
+/// `clone`'s number on x86-64.
+const CLONE: u32 = 56;
+
+/// `clone3`'s number on x86-64.
+const CLONE3: u32 = 435;
+
+/// The flags of a thread as the C library makes one (glibc's
+/// `create_thread`): `CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND |
+/// CLONE_THREAD | CLONE_SYSVSEM`, the thread sharing the process's memory,
+/// files and signals, in its namespaces, with no signal at its end.
+const THREAD: u32 = 0x0005_0f00;
+
+/// The flags a thread's `clone` carries besides, which say where its
+/// thread-local storage lies and where its ID is written and cleared:
+/// `CLONE_SETTLS | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID`.
+const THREAD_ADDRESSES: u32 = 0x0038_0000;
+
 /// Whether a call a trace shows belongs on a list: every one but
 /// `restart_syscall`, which every filter lets run already.
 fn listable(call: SystemCall) -> bool {
@@ -325,7 +345,12 @@ impl AllowList {
 
     /// The filter of the list: a call of another architecture or of x32's
     /// ABI ends the process, a call on the list runs, and any other ends
-    /// the process.
+    /// the process. `clone` on the list runs only as the C library makes a
+    /// thread -- its flags a thread's, nothing more, and none in its high
+    /// word -- and any other `clone`, a process's or one in namespaces of
+    /// its own, ends the process; `clone3`, whose flags lie in memory no
+    /// filter reads, is answered as unsupported, so that the C library
+    /// makes its thread by `clone`.
     #[must_use]
     pub fn filter(&self) -> Vec<Instruction> {
         let mut numbers: Vec<u32> = self
@@ -334,6 +359,8 @@ impl AllowList {
             .map(|entry| entry.call.number())
             .collect();
         numbers.sort_unstable();
+        let threads = numbers.contains(&CLONE);
+        numbers.retain(|&number| number != CLONE);
         let mut program = vec![
             Instruction::load_architecture(),
             Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
@@ -344,6 +371,20 @@ impl AllowList {
             Instruction::jump_if_equal(RESTART_SYSCALL, 0, 1),
             Instruction::give(Action::Allow),
         ];
+        if threads {
+            program.extend([
+                Instruction::jump_if_equal(CLONE3, 0, 1),
+                Instruction::give(Action::Unsupported),
+                Instruction::jump_if_equal(CLONE, 0, 7),
+                Instruction::load_first_argument_high(),
+                Instruction::jump_if_equal(0, 0, 4),
+                Instruction::load_first_argument_low(),
+                Instruction::and(!THREAD_ADDRESSES),
+                Instruction::jump_if_equal(THREAD, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+            ]);
+        }
         for number in numbers {
             program.push(Instruction::jump_if_equal(number, 0, 1));
             program.push(Instruction::give(Action::Allow));
@@ -584,6 +625,56 @@ io_uring_setup  # a faster read
                 Instruction::give(Action::Allow),
                 Instruction::jump_if_equal(0, 0, 1),
                 Instruction::give(Action::Allow),
+                Instruction::jump_if_equal(1, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_with_clone_lets_only_a_thread_s_clone_run_and_answers_clone3_unsupported() {
+        use atomos_syscall::seccomp::{
+            AUDIT_ARCH_X86_64, Action, Instruction, X32_SYSTEM_CALL_BIT,
+        };
+        // The numbers are x86-64's, and the flags glibc's `create_thread`.
+        assert_eq!(call("clone").number(), super::CLONE);
+        assert_eq!(call("clone3").number(), super::CLONE3);
+        assert!(super::why_refused(call("clone3")).is_some());
+        assert_eq!(super::why_refused(call("clone")), None);
+        let (vm, fs, files, sighand, thread, sysvsem) =
+            (0x100, 0x200, 0x400, 0x800, 0x1_0000, 0x4_0000);
+        assert_eq!(super::THREAD, vm | fs | files | sighand | thread | sysvsem);
+        let (settls, parent_settid, child_cleartid) = (0x8_0000, 0x10_0000, 0x20_0000);
+        assert_eq!(
+            super::THREAD_ADDRESSES,
+            settls | parent_settid | child_cleartid
+        );
+        let list = AllowList::read("write\nclone\n").expect("a list");
+        assert_eq!(
+            list.filter(),
+            [
+                Instruction::load_architecture(),
+                Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
+                Instruction::give(Action::KillProcess),
+                Instruction::load_system_call(),
+                Instruction::jump_if_at_least(X32_SYSTEM_CALL_BIT, 0, 1),
+                Instruction::give(Action::KillProcess),
+                Instruction::jump_if_equal(219, 0, 1),
+                Instruction::give(Action::Allow),
+                // clone3 is answered unsupported.
+                Instruction::jump_if_equal(435, 0, 1),
+                Instruction::give(Action::Unsupported),
+                // clone runs with a thread's flags, and only with them.
+                Instruction::jump_if_equal(56, 0, 7),
+                Instruction::load_first_argument_high(),
+                Instruction::jump_if_equal(0, 0, 4),
+                Instruction::load_first_argument_low(),
+                Instruction::and(!0x0038_0000),
+                Instruction::jump_if_equal(0x0005_0f00, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+                // The rest of the list, clone not in it again.
                 Instruction::jump_if_equal(1, 0, 1),
                 Instruction::give(Action::Allow),
                 Instruction::give(Action::KillProcess),

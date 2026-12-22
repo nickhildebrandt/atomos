@@ -264,6 +264,11 @@ atomos-openraster = { path = "../crates/atomos-openraster" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The decode helper's messages and requests (`read_picture_message`), and
+# a picture worked as the helper works it, JPEG and PNG
+# (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
+atomos-picture = { path = "../crates/atomos-picture" }
+atomos-picture-loader = { path = "../crates/atomos-picture-loader" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
@@ -1191,3 +1196,15 @@ path = "targets/read_openraster_svg.rs"
 [[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
+
+[[bin]]
+name = "read_picture_message"
+path = "targets/read_picture_message.rs"
+
+[[bin]]
+name = "decode_picture_jpeg"
+path = "targets/decode_picture_jpeg.rs"
+
+[[bin]]
+name = "decode_picture_png"
+path = "targets/decode_picture_png.rs"
