@@ -51,7 +51,6 @@ window.panel-window {
   padding: 0 12px;
   color: #ffffff;
   font-weight: bold;
-  transition-duration: 150ms;
 }
 
 .panel .panel-button:not(menubutton):hover,

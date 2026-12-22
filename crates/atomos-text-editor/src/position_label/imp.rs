@@ -2,9 +2,8 @@
 
 //! The position label's subclass.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 
-use adw::prelude::*;
 use gtk::subclass::prelude::*;
 
 /// The position label's subclass.
@@ -19,8 +18,8 @@ pub struct PositionLabel {
     pub(super) column: TemplateChild<gtk::Label>,
     /// The pending start of the fade.
     pub(super) hide_source: RefCell<Option<glib::SourceId>>,
-    /// The fade, made at the first.
-    pub(super) fade: RefCell<Option<adw::TimedAnimation>>,
+    /// The fade, the kit's, made at the first.
+    pub(super) fade: OnceCell<atomos_desktop_kit::motion::FadeOut>,
 }
 
 #[glib::object_subclass]
@@ -48,8 +47,8 @@ impl ObjectImpl for PositionLabel {
         if let Some(source) = self.hide_source.take() {
             source.remove();
         }
-        if let Some(fade) = self.fade.take() {
-            fade.reset();
+        if let Some(fade) = self.fade.get() {
+            fade.stop();
         }
         self.dispose_template();
         // The box is no template child of its own: unparented here.

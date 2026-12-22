@@ -451,6 +451,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
+ "atomos-motion",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -630,6 +631,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-motion",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
@@ -1256,6 +1258,13 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-motion"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]

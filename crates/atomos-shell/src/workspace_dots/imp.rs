@@ -15,11 +15,6 @@ use crate::workspace_item::WorkspaceItem;
 /// StBoxLayout { spacing: 5px }`).
 const SPACING: f64 = 5.0;
 
-/// How long the active dot takes to move (`js/ui/workspacesView.js`,
-/// `WORKSPACE_SWITCH_TIME`, 250 ms), eased out cubically as upstream's
-/// adjustment eases.
-const MOVE: u32 = 250;
-
 /// The workspace indicator's subclass.
 #[derive(Debug, Default, glib::Properties)]
 #[properties(wrapper_type = super::WorkspaceDots)]
@@ -30,8 +25,8 @@ pub struct WorkspaceDots {
     /// The active position, eased between two workspaces' indices.
     #[property(get, set = Self::set_position)]
     pub(super) position: Cell<f64>,
-    /// The animation that eases the position.
-    pub(super) animation: OnceCell<adw::TimedAnimation>,
+    /// The kit's move of the position, made when first needed.
+    pub(super) animation: OnceCell<atomos_desktop_kit::motion::Move>,
     /// The model's handler, while it has one.
     pub(super) handler: RefCell<Option<glib::SignalHandlerId>>,
 }
@@ -63,29 +58,20 @@ impl WorkspaceDots {
 /// position eased to the active one.
 fn changed(dots: &super::WorkspaceDots) {
     let target = active(dots);
-    let animation = animation(dots);
-    animation.set_value_from(dots.position());
-    animation.set_value_to(target);
-    animation.play();
+    animation(dots).play(dots.position(), target);
     dots.queue_resize();
 }
 
-/// The animation that eases the dots' position, made when first needed.
-fn animation(dots: &super::WorkspaceDots) -> &adw::TimedAnimation {
-    dots.imp().animation.get_or_init(|| {
-        let target = adw::PropertyAnimationTarget::new(dots, "position");
-        adw::TimedAnimation::builder()
-            .widget(dots)
-            .duration(MOVE)
-            .easing(adw::Easing::EaseOutCubic)
-            .target(&target)
-            .build()
-    })
+/// The kit's move of the dots' position, made when first needed.
+fn animation(dots: &super::WorkspaceDots) -> &atomos_desktop_kit::motion::Move {
+    dots.imp()
+        .animation
+        .get_or_init(|| atomos_desktop_kit::motion::Move::new(dots, dots, "position"))
 }
 
 /// Makes the dots stand at the active one at once.
 pub(super) fn settle(dots: &super::WorkspaceDots) {
-    animation(dots).skip();
+    animation(dots).stop();
     dots.set_position(active(dots));
 }
 

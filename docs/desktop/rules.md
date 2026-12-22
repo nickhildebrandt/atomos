@@ -943,6 +943,11 @@ test kit's conformance check holds every app to it.
   | **Dialog** | libadwaita's | libadwaita's | `adw::Dialog` |
   | **Tabs**: a tab for another, and the pane that follows the selected tab | at once, as libadwaita has it | none | `adw::TabView`; the following pane's `gtk::Stack` given `motion::instant` |
   | **Reload**: the same view with new data (another folder), as the data arrives | fade in from nothing | 200 ms, libadwaita's `ease` | `motion::Reload` |
+  | **Fade out**: what goes (a passing label, a flash's white, a capture's flash in the compositor) | fade out from whole | 200 ms, libadwaita's `ease` | `motion::FadeOut`; the compositor by `atomos_motion` |
+  | **Flash**: a surface lit (a console's bell on its header) | lit at once, faded back | 200 ms, CSS's `ease`, which is libadwaita's | the kit's stylesheet, by the class `motion::FLASH` |
+  | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` |
+  | **Pulse**: a state that asks to be seen (a paused time) | dimmed to 55 % and back, until it stops | a second each way, libadwaita's `ease` | `motion::Pulse` |
+  | **A control's state** (hovered, pressed, checked) | libadwaita's stylesheet's | libadwaita's | libadwaita; no stylesheet of atomos's sets a transition |
   | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` |
 
   - Peer views crossfade, never slide: a slide says where the next view
@@ -957,13 +962,19 @@ test kit's conformance check holds every app to it.
   - Choosing a subpanel from a sibling subpanel pushes it over the panel's
     page in one motion; one reached from another panel arrives with the
     crossfade to its panel.
-- **R20.7 One duration, two curves.** Every transition the kit gives lasts
-  `motion::DURATION`, 200 ms -- the default of GTK's stack and of
-  libadwaita's view stack, Material 3's `short4` -- and a disclosure
-  GTK's revealer's 250 ms. The kit's fades take libadwaita's `ease`, its
-  slides GTK's ease-out cubic; a revealer is GTK's ease-out cubic whether
-  it slides or fades; hierarchy is libadwaita's spring. No app sets a
-  transition's type, duration or curve: no template sets
+- **R20.7 One duration, two curves.** Every transition of atomos's own
+  lasts `atomos_motion::MILLISECONDS`, 200 ms -- the default of GTK's
+  stack and of libadwaita's view stack, Material 3's `short4` -- and a
+  disclosure GTK's revealer's 250 ms; a pulse a second each way. What
+  fades takes libadwaita's `ease` (`Curve::Fade`, CSS's `ease`), what
+  moves or slides ease-out cubic (`Curve::Move`); a revealer is GTK's
+  ease-out cubic whether it slides or fades; hierarchy is libadwaita's
+  spring. The values and the curves are the leaf crate `atomos-motion`'s
+  alone: the kit's `motion` gives them to libadwaita's animations, and
+  the compositor computes its frames by them. No other source names a
+  curve or libadwaita's animations, and no stylesheet but the kit's sets
+  a transition or an animation (the repository rule §5d.49, CONTRIBUTING's rule 49). No
+  app sets a transition's type, duration or curve: no template sets
   `transition-type` (but a revealer's edge), `transition-duration` or
   `enable-transitions`, as a property, by a breakpoint's setter or by a
   binding, and no app's code calls their setters or makes a stack

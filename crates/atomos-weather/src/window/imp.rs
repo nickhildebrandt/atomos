@@ -161,8 +161,8 @@ pub struct Window {
     pub(super) ticker: RefCell<Option<glib::SourceId>>,
     /// The portal's session, while `automatic-location` is on.
     pub(super) watch: RefCell<Option<Watch>>,
-    /// The hourly view's paging.
-    pub(super) paging: RefCell<Option<adw::TimedAnimation>>,
+    /// The hourly view's paging, the kit's move, made at the first.
+    pub(super) paging: OnceCell<atomos_desktop_kit::motion::Move>,
     /// The settings and their handler of `automatic-location`'s changes,
     /// disconnected as the window ends.
     pub(super) location_changed: RefCell<Option<(gio::Settings, glib::SignalHandlerId)>>,
@@ -211,7 +211,7 @@ impl Default for Window {
             awaiting_current: Cell::new(false),
             ticker: RefCell::default(),
             watch: RefCell::default(),
-            paging: RefCell::default(),
+            paging: OnceCell::new(),
             location_changed: RefCell::default(),
         }
     }

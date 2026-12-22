@@ -8,20 +8,32 @@ digraph "Each kind of change and how it moves" {
     content [label="Another view, or\na view's state", class="check"];
     hierarchy [label="A page and the\npage it opens", class="check"];
     reload [label="The same view,\nnew contents", class="check"];
+    goes [label="Something that\ngoes", class="check"];
+    moves [label="Something to\nanother place", class="check"];
+    asks [label="A state that asks\nto be seen", class="check"];
     face [label="A button's face", class="check"];
     fade [label="Cross-fade\n200 ms", class="good accent"];
     slide [label="Slide in from the side\nand back out", class="good"];
     fadein [label="Fade in\n200 ms", class="good"];
+    fadeout [label="Fade out\n200 ms", class="good"];
+    move [label="Move, slowing\nas it arrives\n200 ms", class="good"];
+    pulse [label="Dim and brighten\na second each way", class="good"];
     now [label="At once", class="good"];
     off [label="Animations off", class="refused"];
 
     change -> content;
     change -> hierarchy;
     change -> reload;
+    change -> goes;
+    change -> moves;
+    change -> asks;
     change -> face;
     content -> fade;
     hierarchy -> slide;
     reload -> fadein;
+    goes -> fadeout;
+    moves -> move;
+    asks -> pulse;
     face -> now;
     off -> now [label="every change"];
 }

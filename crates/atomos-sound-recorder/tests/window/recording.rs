@@ -143,6 +143,8 @@ fn paused_kept_named() {
     // The page fades out first, and is hidden when the crossfade ends.
     until("the crossfade ends", || !pages.is_transition_running());
     assert!(!page.blinking(), "a hidden page does not blink");
+    page.blink();
+    assert!(!page.blinking(), "asked while hidden, it does not blink");
     window.set_page("recorder");
     settled();
     assert!(page.blinking(), "and blinks on as it shows");

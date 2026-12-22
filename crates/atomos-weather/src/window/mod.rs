@@ -58,9 +58,6 @@ glib::wrapper! {
             gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
-/// How long the hourly view takes to page, in milliseconds.
-pub const PAGING: u32 = 400;
-
 /// How often "Updated ..." is written again, in seconds: it counts in
 /// minutes.
 pub const TICK: u32 = 60;
@@ -809,19 +806,11 @@ impl Window {
             earlier,
             self.direction() == gtk::TextDirection::Rtl,
         );
-        if let Some(running) = imp.paging.take() {
-            running.skip();
-        }
-        let animation = adw::TimedAnimation::builder()
-            .widget(&*imp.hourly_scroller)
-            .value_from(adjustment.value())
-            .value_to(to)
-            .duration(PAGING)
-            .easing(adw::Easing::EaseOutCubic)
-            .target(&adw::PropertyAnimationTarget::new(&adjustment, "value"))
-            .build();
-        animation.play();
-        imp.paging.replace(Some(animation));
+        imp.paging
+            .get_or_init(|| {
+                atomos_desktop_kit::motion::Move::new(&*imp.hourly_scroller, &adjustment, "value")
+            })
+            .play(adjustment.value(), to);
     }
 
     /// Shows the paging buttons over the hourly view where it can page.

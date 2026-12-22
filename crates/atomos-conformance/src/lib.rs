@@ -24,6 +24,11 @@
 //! - **§5d.48**, no secret printed: outside the tests, no type that derives
 //!   `Debug` has a field named as a secret that holds it as plain text or
 //!   bytes ([`secrets`](self));
+//! - **§5d.49**, the desktop's one motion: no crate's code outside its
+//!   tests but `atomos-motion` and the kit's motion module names
+//!   libadwaita's animations or easings or a curve of its own, and no
+//!   stylesheet but the kit's sets a transition or an animation
+//!   ([`motion`](self));
 //! - **§8**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
@@ -41,6 +46,7 @@
 
 mod ids;
 mod markers;
+mod motion;
 mod programs;
 mod secrets;
 pub mod syntax;
@@ -178,7 +184,13 @@ pub struct Rule {
 }
 
 /// Every rule, in the order of their paragraphs.
-pub const RULES: &[Rule] = &[secrets::PRINTED, ids::RULE, markers::RULE, programs::RULE];
+pub const RULES: &[Rule] = &[
+    secrets::PRINTED,
+    motion::RULE,
+    ids::RULE,
+    markers::RULE,
+    programs::RULE,
+];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose

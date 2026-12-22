@@ -14,3 +14,17 @@
   color: var(--card-fg-color);
   box-shadow: 0 0 0 1px var(--border-color);
 }
+
+/* The one flash of a surface (decision 0257, the rulebook's R20.6): a
+ * window given motion::FLASH lights its header bars at once in the colour
+ * its app gives as --flash-color, and they go back over motion::DURATION
+ * on libadwaita's ease -- CSS's own `ease`. A console's bell is one. */
+@keyframes flash {
+  from {
+    background-color: var(--flash-color);
+  }
+}
+
+window.flash .top-bar {
+  animation: flash 200ms ease;
+}

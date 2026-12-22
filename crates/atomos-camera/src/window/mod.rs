@@ -521,16 +521,11 @@ impl Window {
         });
         if taken {
             self.happen(Event::Command(Command::TakePicture));
-            // The flash, upstream's: white fading out over 400 ms.
-            let flash = &*self.imp().flash;
-            adw::TimedAnimation::new(
-                flash,
-                1.0,
-                0.0,
-                400,
-                adw::PropertyAnimationTarget::new(flash, "opacity"),
-            )
-            .play();
+            // The flash: white, faded out by the kit (R20.6's fade out).
+            let imp = self.imp();
+            imp.flashing
+                .get_or_init(|| atomos_desktop_kit::motion::FadeOut::new(&*imp.flash))
+                .play();
         }
     }
 

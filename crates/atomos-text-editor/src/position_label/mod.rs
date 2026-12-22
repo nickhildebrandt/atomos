@@ -5,7 +5,7 @@
 //! `EditorPositionLabel`, `src/editor-position-label.c`, and its fade,
 //! `_editor_widget_hide_with_fade_delay` in `src/editor-utils.c`).
 //!
-//! The fade is libadwaita's timed animation of the label's opacity, which
+//! The fade is the kit's fade out (the desktop's rulebook, R20.6), which
 //! follows the desktop's choice to reduce animation; the label is shown
 //! again at once where the cursor jumps while it fades.
 
@@ -19,9 +19,6 @@ use gtk::subclass::prelude::*;
 /// How long the position stays before it fades: upstream's
 /// `HIDE_POSITION_DELAY_SECONDS`.
 pub const SHOWN: Duration = Duration::from_secs(1);
-
-/// How long the fade lasts, in milliseconds: upstream's.
-pub const FADE_MILLISECONDS: u32 = 500;
 
 glib::wrapper! {
     /// The position label.
@@ -43,8 +40,8 @@ impl PositionLabel {
     pub fn show(&self, line: u32, column: u32) {
         self.set_position(line, column);
         let imp = self.imp();
-        if let Some(fade) = imp.fade.borrow().as_ref() {
-            fade.reset();
+        if let Some(fade) = imp.fade.get() {
+            fade.stop();
         }
         if let Some(source) = imp.hide_source.take() {
             source.remove();
@@ -65,24 +62,23 @@ impl PositionLabel {
         imp.hide_source.replace(Some(source));
     }
 
-    /// Fades the label out, and hides it when the fade ends.
+    /// Fades the label out by the kit's fade (R20.6), and hides it when the
+    /// fade ends.
     fn fade(&self) {
-        let imp = self.imp();
-        let mut fade = imp.fade.borrow_mut();
-        let animation = fade.get_or_insert_with(|| {
-            let target = adw::PropertyAnimationTarget::new(self, "opacity");
-            let animation = adw::TimedAnimation::new(self, 1.0, 0.0, FADE_MILLISECONDS, target);
-            animation.set_easing(adw::Easing::EaseOutCubic);
-            animation.connect_done(glib::clone!(
-                #[weak(rename_to = label)]
-                self,
-                move |_| {
-                    label.set_visible(false);
-                    label.set_opacity(1.0);
-                }
-            ));
-            animation
-        });
-        animation.play();
+        self.imp()
+            .fade
+            .get_or_init(|| {
+                let fade = atomos_desktop_kit::motion::FadeOut::new(self);
+                fade.connect_done(glib::clone!(
+                    #[weak(rename_to = label)]
+                    self,
+                    move || {
+                        label.set_visible(false);
+                        label.set_opacity(1.0);
+                    }
+                ));
+                fade
+            })
+            .play();
     }
 }

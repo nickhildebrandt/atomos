@@ -42,8 +42,8 @@ pub struct TimerRow {
     /// The button that removes the timer.
     #[template_child]
     pub(super) delete_button: TemplateChild<gtk::Button>,
-    /// The blink of a paused countdown.
-    pub(super) blink: OnceCell<adw::TimedAnimation>,
+    /// The pulse of a paused countdown, the kit's.
+    pub(super) blink: OnceCell<motion::Pulse>,
     /// The timer the row shows.
     #[property(get, set, construct_only)]
     pub(super) item: OnceCell<TimerItem>,
@@ -72,10 +72,7 @@ impl ObjectSubclass for TimerRow {
 impl ObjectImpl for TimerRow {
     fn constructed(&self) {
         self.parent_constructed();
-        motion::instant(&self.name_stack);
         motion::instant(&self.start_stack);
-        motion::instant(&self.reset_stack);
-        motion::instant(&self.delete_stack);
         self.obj().bind();
     }
 }

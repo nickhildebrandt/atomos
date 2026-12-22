@@ -845,6 +845,7 @@ can test.
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
+| `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1026,7 +1027,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-syscall-process`; on `atomos-dbus`, which it speaks to logind
   and to the session's bus through; and on `atomos-peer`, by which it
   judges every caller of its privileged interfaces by the pidfd the bus
-  hands over (decision 0219).
+  hands over (decision 0219); and on `atomos-motion`, whose duration and
+  curves its overview and a capture's flash move by, as the apps do
+  (decision 0257).
+- `atomos-motion` depends on nothing: the desktop's one motion, which the
+  kit and the compositor both reach.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -1462,7 +1467,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-places` depends on `atomos-matching` alone of this project, by
   which its search matches (decision 0205): the table, its reader, its
   search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
-  `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain` and
+  `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
+  `atomos-motion` -- the desktop's one motion, which it gives libadwaita's
+  animations (decision 0257) -- and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
@@ -2618,6 +2625,36 @@ field whose name says nothing of it (atomos-testd's `Handed.logins`,
 private SSH keys, was one: its `Debug` is written by hand now) or whose
 type alone is named as one (`struct Password { value: String }`), a key
 held as text, and an item a macro writes from its variables.
+
+49. **The desktop's one motion: no program moves by a duration or a curve
+    of its own.** The desktop has one duration and two curves -- one for
+    what fades, one for what moves -- and they are the leaf crate
+    `atomos-motion`'s (decision 0257, the desktop's rulebook R20.6 and
+    R20.7). An app moves by the kit's kinds, `atomos_desktop_kit::motion`,
+    which give them to libadwaita's animations; the compositor, which
+    draws without GTK, computes its frames by them; a surface flashes by
+    the kit's stylesheet. So no crate's code but `atomos-motion` and the
+    kit's motion module names libadwaita's animations or easings or a
+    curve of its own, and no stylesheet but the kit's sets a transition or
+    an animation: a control's state moves as libadwaita's stylesheet has
+    it, and a size a breakpoint chooses changes at once.
+
+**Enforcement of rule 49:** the lint stage's repository rule
+(`atomos-conformance`, decision 0200), §5d.49, "the desktop's one
+motion". It reads every crate's Rust under `src/` and its build script
+from the index as the compiler reads it, outside the tests and the
+documentation comments, and fails a name of libadwaita's
+`TimedAnimation`, `SpringAnimation`, `PropertyAnimationTarget`,
+`CallbackAnimationTarget` or `Easing`, however imported or renamed and in
+a macro's tokens too, a name `ease`, `ease_...` or `EASE_...`, and a
+string that holds a `cubic-bezier`; and every stylesheet under a crate's
+`data/` but the kit's, comments aside, for a transition, an animation or
+keyframes; the rule's own source, whose cases write what it finds, it
+does not read. It fails a file it cannot read; `tests/repository.rs` holds the
+working tree to it alike, and its breakers and passers are its own test.
+Beyond the reading, and held by review: a motion computed by hand without
+a curve's name -- a value stepped on a timer, an opacity set on each tick
+(R20.12).
 
 ### The glossary
 

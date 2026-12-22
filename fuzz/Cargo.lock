@@ -146,6 +146,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
+ "atomos-motion",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -765,6 +766,10 @@ dependencies = [
  "thiserror",
  "tracing",
 ]
+
+[[package]]
+name = "atomos-motion"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-mounts"

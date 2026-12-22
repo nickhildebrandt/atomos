@@ -12,7 +12,8 @@
 //! Start, Pause and Reset are the row's actions on its timer, Delete the
 //! face's `timer.remove` with the timer's identifier; the icon buttons,
 //! which upstream named by their tooltips alone, have accessible names
-//! (F28). A paused countdown blinks; the blink follows the timer's state,
+//! (F28). A paused countdown pulses, lit in the accent, by the kit's pulse
+//! (the desktop's rulebook, R20.6); the pulse follows the timer's state,
 //! so it goes on when the list sorts the row elsewhere (F24). The row tells
 //! its timer while it is shown, so that the countdown is redrawn every
 //! second then and not otherwise (F8).
@@ -33,12 +34,6 @@ glib::wrapper! {
         @extends gtk::ListBoxRow, gtk::Widget,
         @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
 }
-
-/// The blink's span: 0 to 1 dimmed, 1 to 2 in the accent.
-const BLINK_TO: f64 = 2.0;
-
-/// The blink's period, in milliseconds.
-const BLINK_MILLISECONDS: u32 = 2000;
 
 impl TimerRow {
     /// The row of a timer.
@@ -101,30 +96,22 @@ impl TimerRow {
         imp.reset_button.set_visible(item.paused());
         imp.start_stack
             .set_visible_child_name(if item.running() { "pause" } else { "start" });
-        // A blink stopped is reset, which dims the countdown; the state
-        // lights it after.
+        // A paused countdown is lit, and pulses; otherwise the pulse stops,
+        // the countdown whole, and the state lights it or dims it.
         if item.paused() {
+            self.light(true);
             self.blink().play();
         } else {
-            self.blink().reset();
+            self.blink().stop();
             self.light(item.running());
         }
     }
 
-    /// The blink of a paused countdown: dimmed and lit by turns, every
-    /// second, for as long as it plays (a repeat count of 0).
-    fn blink(&self) -> &adw::TimedAnimation {
-        self.imp().blink.get_or_init(|| {
-            let target = adw::CallbackAnimationTarget::new(glib::clone!(
-                #[weak(rename_to = row)]
-                self,
-                move |value| row.light(value >= 1.0)
-            ));
-            let blink = adw::TimedAnimation::new(self, 0.0, BLINK_TO, BLINK_MILLISECONDS, target);
-            blink.set_repeat_count(0);
-            blink.set_easing(adw::Easing::Linear);
-            blink
-        })
+    /// The pulse of a paused countdown, the kit's, made when first needed.
+    fn blink(&self) -> &atomos_desktop_kit::motion::Pulse {
+        self.imp()
+            .blink
+            .get_or_init(|| atomos_desktop_kit::motion::Pulse::new(&*self.imp().countdown_label))
     }
 
     /// Lights the countdown in the accent, or dims it.
@@ -142,7 +129,7 @@ impl TimerRow {
     /// Whether the countdown blinks.
     #[must_use]
     pub fn is_blinking(&self) -> bool {
-        self.blink().state() == adw::AnimationState::Playing
+        self.blink().is_playing()
     }
 }
 

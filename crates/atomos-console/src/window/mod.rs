@@ -46,8 +46,9 @@ const CLASSES: [(Indicator, &str); 3] = [
     (Indicator::Container, "container"),
 ];
 
-/// The window's class while the selected tab's bell rings.
-const BELL: &str = "bell";
+/// The window's class while the selected tab's bell rings: the kit's
+/// flash of its header.
+const BELL: &str = atomos_desktop_kit::motion::FLASH;
 
 /// The icon of each indicator on a tab.
 #[must_use]

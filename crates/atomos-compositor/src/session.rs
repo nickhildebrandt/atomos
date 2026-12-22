@@ -42,7 +42,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
-use atomos_graphics::Renderer;
+use atomos_graphics::{Rect, Renderer};
 use atomos_journal::Priority;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity, ShellRole};
@@ -60,7 +60,7 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::Display;
 
-use crate::capture::{self, Asked, FLASH_US, Flash, Picture};
+use crate::capture::{self, Asked, Flash, Picture};
 use crate::cursor;
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
@@ -273,6 +273,8 @@ pub struct Session<S> {
     /// Whether a component's pidfd became readable since the components
     /// were last reaped: they are, in the turn's [`Session::advance`].
     component_ended: bool,
+    /// The area of the last capture, whose flash the next frame starts.
+    flashing: Option<Rect>,
     /// The last capture's flash, while it shows.
     flash: Option<Flash>,
     /// When the last capture was taken.
@@ -338,6 +340,7 @@ impl<S: Screen> Session<S> {
             shell: None,
             started_components: Vec::new(),
             component_ended: false,
+            flashing: None,
             flash: None,
             captured_us: None,
         };
@@ -762,13 +765,14 @@ impl<S: Screen> Session<S> {
 
     /// A picture of the desktop as `asked` -- the whole output or an area
     /// of it, the pointer in it or not -- taken at `now_us` and shown to
-    /// the person by its flash, which the next frames draw
-    /// ([`crate::capture`]). Captures are [`FLASH_US`] apart.
+    /// the person by its flash, which the next frames draw from its start
+    /// ([`crate::capture`]). A capture waits for the last one's flash to
+    /// end.
     ///
     /// # Errors
     ///
     /// [`capture::Error`]: the session not in front of its seat, an area
-    /// not wholly on the output, the last capture too recent, or the
+    /// not wholly on the output, the last capture still flashing, or the
     /// renderer failing.
     pub fn capture(&mut self, asked: Asked, now_us: i64) -> Result<Picture, capture::Error> {
         if !self.in_front {
@@ -776,11 +780,12 @@ impl<S: Screen> Session<S> {
         }
         let size = self.screen.size();
         let area = capture::area(asked.area, size)?;
-        if let Some(since_us) = self
-            .captured_us
-            .map(|captured_us| now_us.saturating_sub(captured_us))
-            .filter(|since_us| *since_us < FLASH_US)
-        {
+        // Each capture is shown on its own: the next waits until the last
+        // one's flash has ended.
+        if self.flashing.is_some() || self.flash.is_some() {
+            let since_us = self
+                .captured_us
+                .map_or(0, |captured_us| now_us.saturating_sub(captured_us));
             return Err(capture::Error::TooSoon { since_us });
         }
         let picture = capture::take(
@@ -791,7 +796,7 @@ impl<S: Screen> Session<S> {
             asked.cursor,
         )?;
         self.captured_us = Some(now_us);
-        self.flash = Some(Flash::new(area, now_us));
+        self.flashing = Some(area);
         self.clock.schedule_update(now_us);
         Ok(picture)
     }
@@ -882,6 +887,10 @@ impl<S: Screen> Session<S> {
         // frame is presented.
         let presented_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
         self.desktop.set_frame_time(presented_us);
+        // A capture's flash starts in the first frame that draws it.
+        if let Some(area) = self.flashing.take() {
+            self.flash = Some(Flash::new(area, presented_us));
+        }
         let flash = self
             .flash
             .and_then(|flash| Some((flash.area(), flash.colour(presented_us)?)));

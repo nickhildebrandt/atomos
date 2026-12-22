@@ -450,7 +450,6 @@
                                                       </property>
                                                       <style>
                                                         <class name="card"/>
-                                                        <class name="forecast-card"/>
                                                       </style>
                                                     </object>
                                                 </child>

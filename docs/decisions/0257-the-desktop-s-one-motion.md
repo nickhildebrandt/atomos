@@ -55,21 +55,37 @@ The toolkits give the pieces but no standard:
 |---|---|
 | content (peer views, a view's states) | crossfade |
 | hierarchy | libadwaita's push and pop |
-| tabs | libadwaita's tab view, at once |
+| tabs, and the pane that follows the selected tab | libadwaita's tab view, at once |
 | a popover's steps | GTK's popover-menu slide |
 | disclosure | the revealer's own |
 | dialogs | libadwaita's |
 | reload | fade in |
+| what goes (a passing label, a flash's white) | fade out |
+| a surface flashed (a console's bell) | lit at once, faded back |
+| a thing to another place (a view paged, a marker, the overview's windows) | move |
+| a state that asks to be seen (a paused time) | pulse |
+| a control's state (hovered, pressed) | libadwaita's stylesheet's |
 | a control's face, or a size a breakpoint chooses | none |
 
 - **Peers crossfade, never slide.** A slide claims a spatial order that a
   sidebar's items or a view switcher's pages do not have. This is
   libadwaita's own choice for `AdwViewStack` and Material 3's fade
   through.
-- **One duration**, 200 ms, for every transition the kit gives, and the
-  toolkits' own curves (libadwaita's `ease` for fades, GTK's ease-out
-  cubic for slides, libadwaita's spring for hierarchy). No app writes a
-  curve (R20.5).
+- **One duration**, 200 ms, for every transition of atomos's own, and two
+  curves: libadwaita's `ease` (CSS's `ease`) for what fades, ease-out
+  cubic for what moves; libadwaita's spring for hierarchy. A pulse is a
+  second each way, dimmed to libadwaita's `.dimmed`, 55 %. No program
+  writes a duration or a curve (R20.5, R20.7).
+- **Desktop-wide, by construction.** The values and curves are one leaf
+  crate's, `atomos-motion`, on nothing: the kit gives them to
+  libadwaita's animations, and the compositor, which draws without GTK,
+  computes its overview's move and a capture's flash by them. Where
+  gnome-shell took 250 ms and `EASE_OUT_QUAD` for its overview and
+  500 ms for its flash, atomos takes the one duration and curves. The
+  apps' own easings -- a camera's 400 ms flash, a label's 500 ms fade, a
+  paging's 400 ms, two blinks on two curves, the shell's 250 ms dots, a
+  console's bell, and stylesheet transitions copied from upstream -- are
+  gone into the kit's kinds.
 
 **One implementation, `atomos_desktop_kit::motion`.**
 
@@ -79,6 +95,12 @@ The toolkits give the pieces but no standard:
   content stack becomes an `AdwViewStack`, so that every crossfade is
   libadwaita's and on one curve; a `GtkStack`'s linear crossfade is used
   nowhere.
+  It also makes each view the accessible child of its own page:
+  libadwaita 1.7 leaves a view added in code the stack's, and GTK then
+  tells it a second time as the sibling of the view before -- the
+  Calculator's panel, made when its view is first chosen, was told twice
+  to a screen reader. A test of the kit's holds it; the fix belongs
+  upstream, and goes when libadwaita has it.
 - `steps(&gtk::Stack)`: GTK's popover-menu slide.
 - `instant(&gtk::Stack)`: type none, duration 0. This differs from a
   `GtkStack` as GTK makes it (type none, 200 ms), so an undeclared stack
@@ -91,6 +113,12 @@ The toolkits give the pieces but no standard:
   place's first items are listed, not when the place is named: the read
   is asynchronous, and a fade begun at the name would fade the place
   left back in.
+- `FadeOut`, `Move` and `Pulse`, made the same way; `FLASH`, a class the
+  kit's stylesheet flashes a window's header bars by, in the colour the
+  app's stylesheet gives. The opacity kinds hold their widget weakly, as
+  libadwaita's animations do, so that a widget may keep its own motion.
+- `easing(Curve)`, libadwaita's easing of each of `atomos-motion`'s
+  curves; the kit's test holds both curves to libadwaita's own values.
 - `Transition::of(&widget)` reads the kind back.
 
 **The guard is the conformance check every app's window test already
@@ -114,6 +142,12 @@ requires):
   breakpoint's setter or a binding -- or code. Revealers are held there
   alone: libadwaita's own revealers have durations of their own
   (`AdwTabBar`'s 200 ms), and an app sets none.
+- The repository rule §5d.49 (`atomos-conformance`, decision 0200, with
+  its breakers and passers) holds the rest of the workspace: no Rust
+  source but `atomos-motion`'s and the kit's motion module names a curve,
+  libadwaita's animations or easings, and no stylesheet but the kit's
+  sets a transition or an animation or names keyframes. That reaches the compositor and every component, not
+  only the apps a conformance test checks.
 - "An app switches main content without the kit's transition" is
   therefore a failing test, not a review finding -- for a stack. Content
   replaced in a container without a stack, and a content stack declared
@@ -148,10 +182,19 @@ harness.
 - A new app inherits the check through `conformance::violations`: it
   cannot ship a stack without a declared motion.
 - `GtkStack` remains only for popover steps and control faces.
+- The compositor's motions (M22.6, M22.7, M22.12) take the same
+  duration and curves; a shell's or compositor's motion still to come
+  takes them too, and §5d.49 refuses one of its own.
+- A capture's flash, and with it the spacing between two captures, is
+  200 ms, not gnome-shell's 500 ms; the overview opens in 200 ms on
+  ease-out cubic, not gnome-shell's 250 ms on `EASE_OUT_QUAD`: one
+  duration (the coordinator's decision of 2026-12-22, the block's
+  questions Q3 and Q4). The flash counts its 200 ms from the first frame
+  that draws it, as the overview counts its move, so a late first frame
+  still shows it white, and a capture waits until the last one's flash
+  has ended (decision 0219, point 6, amended).
 - **Not done here.** The kernel-judged frame gate on the laptop (M22.103),
-  and the finer reduced-motion preference until GTK has it. The shell's
-  and compositor's own animations (M22.6, M22.7, M22.12) follow
-  R20.1-R20.5 and FL-4; this decision is the apps'.
+  and the finer reduced-motion preference until GTK has it.
 
 ## Alternatives not taken
 
@@ -162,6 +205,12 @@ harness.
   stack's duration 0 tells it from GTK's default.
 - **Keeping `GtkStack` for content with a crossfade.** GTK's crossfade is
   linear and libadwaita's eased: two curves for one kind.
+- **The compositor keeping gnome-shell's durations and curves.** It is
+  the same desktop: an overview that moves on another curve and duration
+  than the apps' is the patchwork this decision removes.
+- **Per-app easings kept where upstream had them.** Faithful to each
+  upstream, but each upstream chose alone; that is the GNOME the owner
+  wants the desktop not to be.
 - **A wrapper widget around each stack.** `GtkStack` and `AdwViewStack`
   are final types, and a wrapper would change every app's API for what
   one call at construction does.
