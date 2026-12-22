@@ -251,6 +251,18 @@ backup:
   # A choice, written where a pool holds the backups; 90d is recommended.
   keep: 180d
 
+# The one password policy (decision 0270) every password a person of the
+# project chooses is held to: NIST SP 800-63B-4's, with no rule of
+# composition, no expiry, the shipped list of compromised passwords and a
+# growing wait after failures that never locks for good. Written only to
+# depart from the standard. Default: none -- the standard.
+passwords:
+  # The fewest characters a password may have, 8 to 64, counted in its
+  # normal form; below 15 the warning passwords-below-standard, right only
+  # where every login also asks a second factor; 15 itself is the standard
+  # and not written. Default: 15.
+  minimum_length: 20
+
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and
 # how many every administrator together may (under `project`), before the
@@ -380,6 +392,8 @@ acknowledge:
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
     because: the desks show positions in Google Maps alone, under the project's agreement
+  - warning: unbuilt-password-policy
+    because: the minimum is held once the login daemon is in the images (M6.29)
 
 # Each single machine's SSH host key, which the project's SSH host
 # authority certifies at every build of the machine, for its names (decision

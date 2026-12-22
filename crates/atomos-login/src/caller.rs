@@ -13,8 +13,8 @@
 //! opened through which PAM service, whose, and whether the process is the
 //! one that opened it.
 //!
-//! Two callers are answered, each only as **its session's leader** -- the
-//! unit's main process, the compositor:
+//! Three callers are answered. Two of them only as **their session's
+//! leader** -- the unit's main process, the compositor:
 //!
 //! - **the greeter**: the leader of a session of class `greeter` opened
 //!   through the PAM service `atomos-greeter`, running as the greeter's
@@ -22,6 +22,15 @@
 //! - **a lock screen**: the leader of a session of class `user` opened
 //!   through `atomos-desktop`, running as a person of this machine, who
 //!   may authenticate that one person and nobody else.
+//!
+//! The third is **root**: a program of the machine's own that PAM runs for
+//! the text console's `login`, polkit's helper and every other service of
+//! Debian's (`atomos-login verify`, which `pam_exec` starts), so that every
+//! way a person types their password at the machine goes through this
+//! daemon -- one normal form, one list, one throttle (decision 0270). Root
+//! may authenticate any person and start no session: the program that
+//! asked opens its own. Root reads the passwords' hashes anyway; what it
+//! gains here is nothing it lacks, and every guess it hands is counted.
 //!
 //! The roles themselves -- the greeter's window, the lock screen -- are
 //! not the leader: the compositor connects, and hands the connection to
@@ -56,6 +65,9 @@ pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
 /// their index.
 pub const SESSIONS: [SessionKind<'static>; 2] = [GREETER_SESSION, DESKTOP_SESSION];
 
+/// The user whose processes are answered as [`Caller::Root`]: root's.
+pub const ROOT: u32 = 0;
+
 /// The session unit's template, whose instance is the person's account.
 pub const SESSION_TEMPLATE: &str = "atomos-desktop@";
 
@@ -69,6 +81,9 @@ pub enum Caller {
         /// The person's account.
         account: String,
     },
+    /// Root: PAM's own program for a service of the machine's -- the
+    /// console's `login`, polkit's helper.
+    Root,
     /// Anybody else.
     Other,
 }
@@ -80,17 +95,19 @@ impl Caller {
         match self {
             Self::Greeter => "the greeter",
             Self::Session { .. } => "a lock screen",
+            Self::Root => "a service of the machine's, through PAM",
             Self::Other => "a caller of no kind answered",
         }
     }
 
     /// The caller's own account, as PAM is told who asks: the greeter's,
-    /// or the person's whose lock screen it is.
+    /// the person's whose lock screen it is, or root's.
     #[must_use]
     pub fn account(&self) -> &str {
         match self {
             Self::Greeter => GREETER_ACCOUNT,
             Self::Session { account } => account,
+            Self::Root => "root",
             Self::Other => "",
         }
     }
@@ -218,8 +235,13 @@ mod tests {
         };
         assert_eq!(lock.who(), "a lock screen");
         assert_eq!(Caller::Other.who(), "a caller of no kind answered");
+        assert_eq!(
+            Caller::Root.who(),
+            "a service of the machine's, through PAM"
+        );
         assert_eq!(Caller::Greeter.account(), "atomos-greeter");
         assert_eq!(lock.account(), "alice");
+        assert_eq!(Caller::Root.account(), "root");
         assert_eq!(Caller::Other.account(), "");
     }
 

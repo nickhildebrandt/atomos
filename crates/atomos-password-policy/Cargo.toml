@@ -1,0 +1,37 @@
+[package]
+name = "atomos-password-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk"
+
+[dependencies]
+# The fingerprint a password is looked up by in the list of compromised
+# passwords: SHA-256, the one place atomos chooses cryptography (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# The one folding of case, accents and compatibility forms a password is
+# compared with the words of its context in (decision 0205).
+atomos-matching = { workspace = true }
+# A password normalised, held in the one secret type: wiped when it goes and
+# never printed (decision 0156).
+atomos-secret = { workspace = true }
+thiserror = { workspace = true }
+# A password's normal form, NFKC (NIST SP 800-63B-4, 3.1.1.2).
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# The digests the list's record holds, written as hex in the one way
+# (decision 0053).
+hex = { workspace = true }
+# The policy, the list's reader and the attempts' reader held to any input
+# (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

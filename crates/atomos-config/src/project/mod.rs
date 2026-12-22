@@ -101,6 +101,10 @@ pub struct Project {
     /// 0268).
     #[serde(default)]
     pub revoked_host_keys: Vec<Spanned<String>>,
+    /// The one password policy of the project's persons (decision 0270):
+    /// the standard where it writes none.
+    #[serde(default)]
+    pub passwords: Option<crate::schema::passwords::Passwords>,
     /// The velocity brake's limits (decision 0097): for each class of
     /// security-critical acts, how many one administrator may make in an
     /// hour and a day before the next waits for an approval.
@@ -619,6 +623,9 @@ impl Project {
         }
         if let Some(brake) = &self.brake {
             crate::schema::brake::validate(path, brake)?;
+        }
+        if let Some(passwords) = &self.passwords {
+            crate::schema::passwords::validate(path, passwords)?;
         }
         if let Some(dns) = &self.dns {
             let networks: Vec<&str> = self
@@ -1421,6 +1428,7 @@ fn assemble_one(
             },
         ),
         brake: project.brake.clone(),
+        passwords: project.passwords.clone(),
         administration: administration(project, project_path),
         pair,
         ssh_hosts,
@@ -1768,6 +1776,13 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         .flat_map(crate::schema::brake::Brake::rates)
     {
         take(at(rate), "brake", "brake");
+    }
+    if let Some(passwords) = &config.passwords {
+        take(
+            at(&passwords.minimum_length),
+            "passwords.minimum_length",
+            "passwords.minimum_length",
+        );
     }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");

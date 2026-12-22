@@ -845,7 +845,8 @@ can test.
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
-| `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password, the lockout, and the person's session started |
+| `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started |
+| `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
@@ -1547,7 +1548,15 @@ inherited from the workspace, each by the crate it is:
   file format both a test and, once the desktop module installs an app, the
   build write.
   `atomos-matching` depends on nothing of this project: a folding and a
-  score are pure. `atomos-search` depends on `atomos-matching`, on
+  score are pure.
+  `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
+  fingerprints its list, and on `atomos-matching`, whose folding compares a
+  password with the names it must not be made of, and on nothing else of
+  this project. Its judgement and its list decide and do nothing; its
+  throttle writes the one file its caller gives it. It is the one judge of
+  a password, which `atomos-login`,
+  `atomos-config` and `atomos-cli` ask, and every place a password is set
+  asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over

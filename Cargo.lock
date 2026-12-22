@@ -318,6 +318,7 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-output",
+ "atomos-password-policy",
  "atomos-peer",
  "atomos-pools",
  "atomos-provider-simulator",
@@ -483,6 +484,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1138,6 +1140,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-password-policy",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
@@ -1424,6 +1427,20 @@ dependencies = [
  "proptest",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-password-policy"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-matching",
+ "atomos-secret",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -6,12 +6,15 @@
 //! The greeter, an unprivileged GTK 4 program in the compositor's greeter
 //! mode, lists the machine's people and hands the daemon what a person
 //! typed; the daemon runs PAM's transaction (`authentication`) for the
-//! account, counts every failed attempt against the machine's lockout
-//! (`lockout`), and once the person is authenticated asks systemd to start
-//! that person's session unit (`session`). A session's lock screen asks the
-//! same daemon whether its own person's password is right, and nobody else
-//! is answered (`caller`). The interface is Varlink, `io.atomos.Login`
-//! (`protocol`).
+//! account with the answer in its normal form, counts every failed attempt
+//! against that account in the project's password policy's throttle
+//! (`atomos-password-policy`, decision 0270), and once the person is
+//! authenticated asks systemd to start that person's session unit
+//! (`session`). A session's lock screen asks the same daemon whether its
+//! own person's password is right, and so does every other service of the
+//! machine's through PAM (`verify`): the console's `login` and polkit's
+//! helper; nobody else is answered (`caller`). The interface is Varlink,
+//! `io.atomos.Login` (`protocol`).
 //!
 //! A library beside the program so that the fuzz target reads calls as the
 //! daemon does, and a test can serve the daemon on a socket and a bus of
@@ -24,16 +27,22 @@ use atomos_journal::Priority;
 
 pub mod authentication;
 pub mod caller;
-pub mod lockout;
 pub mod people;
 pub mod protocol;
 pub mod server;
 pub mod session;
+pub mod verify;
 
 /// The shared objects the program is linked against, beside the loader:
 /// Debian's, by the names decision 0039 gives them -- PAM's library among
-/// them (DQ-12).
-pub const LINKED: [&str; 3] = ["libc.so.6", "libgcc_s.so.1", "libpam.so.0"];
+/// them (DQ-12), and OpenSSL's, whose SHA-256 the list of compromised
+/// passwords is looked up by (decision 0270).
+pub const LINKED: [&str; 4] = [
+    "libc.so.6",
+    "libcrypto.so.3",
+    "libgcc_s.so.1",
+    "libpam.so.0",
+];
 
 /// Says `text` to the journal at `priority`, on standard error, which
 /// journald reads: the one place the daemon writes a line (§5d rule 27).

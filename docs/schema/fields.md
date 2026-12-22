@@ -364,6 +364,8 @@ row of each.
 | `networks.wireguard.peers.name` | identity | Refused: the device's name, which the files made for it carry |
 | `networks.wireguard.peers.tunnel` | choice | choice-not-written: on every peer; split is recommended |
 | `networks.wireguard.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the provider forwards |
+| `passwords` | part | the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270) |
+| `passwords.minimum_length` | standard | Refused: the block's one field: `passwords` is written only to depart from the standard's fifteen, from 8 to 64, and below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is turned away |
 | `proprietary` | choice | choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders |
 | `recovery` | record | none, before `atomos admin init` makes the recovery key |
 | `recovery.created` | record | Refused: written by atomos's admin commands and signed; never by hand |

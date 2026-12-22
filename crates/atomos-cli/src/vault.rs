@@ -970,13 +970,16 @@ pub(crate) fn show(
     Ok(())
 }
 
-/// What the passphrase of an administrator's key has to be at least (Q-223):
-/// whoever comes by the key's file -- a backup, a laptop left behind -- can
-/// try passphrases against it for as long as they like.
-const SHORTEST: usize = 12;
-
 /// Whether `passphrase` is one to encrypt an administrator's key under:
-/// twelve characters at least, and more than one of them.
+/// held to the password policy's standard (decision 0270) -- fifteen
+/// characters at least, not on the list of compromised passwords, no word
+/// of atomos's made into one -- whatever a project writes for its persons:
+/// the key is the person's for every project they administer, and whoever
+/// comes by its file -- a backup, a laptop left behind -- can try
+/// passphrases against it offline for as long as they like. And typed in
+/// its normal form already: OpenSSH, which reads the key too, takes the
+/// bytes typed and normalises nothing, so a passphrase that changes under
+/// normalisation would open the key in one and not the other.
 pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<()> {
     let typed = passphrase.expose_secret();
     anyhow::ensure!(
@@ -984,18 +987,27 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<()> {
         "an empty passphrase -- an empty line, or standard input that ended -- encrypts the key \
          under nothing; no key was made"
     );
-    let characters = typed.chars().count();
-    let distinct = typed
-        .chars()
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
-    if characters < SHORTEST || distinct < 4 {
-        anyhow::bail!(
-            "that passphrase is too weak for an administrator's key, which whoever comes by its \
-             file can try passphrases against: {SHORTEST} characters at least, and not one or \
-             two repeated -- a few words do"
-        );
-    }
+    let list = atomos_password_policy::blocklist::Blocklist::shipped()
+        .context("reading the list of compromised passwords this release ships")?;
+    let normal = atomos_password_policy::policy::Policy::default()
+        .judge(
+            typed,
+            &atomos_password_policy::policy::Context::default(),
+            &list,
+        )
+        .map_err(|refusal| {
+            anyhow::anyhow!(
+                "that passphrase is too weak for an administrator's key, which whoever comes by \
+                 its file can try passphrases against: {}; no key was made",
+                atomos_error::said(&refusal)
+            )
+        })?;
+    anyhow::ensure!(
+        atomos_cryptography::secret::equal(normal.expose_secret().as_bytes(), typed.as_bytes()),
+        "that passphrase holds characters of another form than their normal one -- full-width \
+         letters, a ligature, an accent typed apart -- and OpenSSH, which reads the key too, \
+         takes the bytes as typed: type it in plain characters; no key was made"
+    );
     Ok(())
 }
 
@@ -1268,8 +1280,43 @@ mod tests {
 
     use super::{
         Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
-        of_the_machine, opened, passphrase_of, shadow, write, write_project,
+        of_the_machine, opened, passphrase_of, shadow, strong, write, write_project,
     };
+
+    /// What `strong` says of `passphrase`: `None` where it is taken.
+    fn judged(passphrase: &str) -> Option<String> {
+        strong(&SecretBox::from(passphrase.to_owned().into_boxed_str()))
+            .err()
+            .map(|error| atomos_error::said(&*error))
+    }
+
+    #[test]
+    fn an_administrator_s_passphrase_is_held_to_the_policy_s_standard() {
+        assert_eq!(judged("tulips under a violet harbour"), None);
+        let said = judged("abc123abc123").expect("refused");
+        assert!(
+            said.starts_with("that passphrase is too weak for an administrator's key")
+                && said.contains("needs at least 15")
+                && said.ends_with("; no key was made"),
+            "{said}"
+        );
+        // On the list, and a word of atomos's.
+        assert!(
+            judged("qwertyuiopasdfghjkl").is_some_and(|said| said.contains("breaches")),
+            "a listed password is taken"
+        );
+        assert!(
+            judged("atomos-atomos-2026").is_some_and(|said| said.contains("\"atomos\"")),
+            "atomos's own name is taken"
+        );
+        // Empty, and typed in another form than its normal one.
+        assert!(judged("").is_some_and(|said| said.starts_with("an empty passphrase")));
+        assert!(
+            judged("tulips under a violet \u{FB01}eld")
+                .is_some_and(|said| said.contains("OpenSSH")),
+            "a passphrase OpenSSH would read otherwise is taken"
+        );
+    }
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
         SecretBox::new(Box::new(text.as_bytes().to_vec()))

@@ -820,6 +820,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          machine's file: its limits and their warnings are the brake's tests' (decision 0097)",
     ),
     (
+        "passwords",
+        "the project's `passwords` block, taken from it as it is assembled, never written by a \
+         machine's file: nothing in an image reads it before the login's wiring (M6.29), and \
+         its range and its warning are the configuration's tests' (decision 0270)",
+    ),
+    (
         "administration",
         "taken from the administrators and machines a project lists as it is assembled, never \
          written; the warning of a lone administrator is the brake's tests' (decision 0097)",

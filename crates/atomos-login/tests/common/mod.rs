@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the daemon's tests share: a bed -- the accounts, a PAM stack of the
-//! test's own, the lockout's file and the socket, in a directory of the
+//! test's own, the attempts' file and the socket, in a directory of the
 //! test's -- with the daemon served on it from a thread, each connection
 //! taken for the caller the test names; and a client that speaks Varlink.
 
@@ -15,10 +15,11 @@ use std::time::Duration;
 
 use atomos_dbus::connection::Error;
 use atomos_login::caller::Caller;
-use atomos_login::lockout::Lockout;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
+use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::throttle::Throttle;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 use serde_json::Value;
@@ -37,6 +38,16 @@ const CHECKER: &str = "/bin/sh -c [test \"$(tr -d '\\000')\" = right]";
 
 /// A module that takes three seconds, longer than a test's daemon waits.
 const SLEEPER: &str = "/bin/sleep 3";
+
+/// A password on the list of compromised passwords the release ships.
+pub(crate) const LISTED: &str = "password1234";
+
+/// The stack that authenticates by the checker's verdict, the checker
+/// told to accept [`LISTED`] instead of `right`.
+pub(crate) const CHECKED_LISTED: &str = "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet /bin/sh -c [test \"$(tr -d '\\000')\" = password1234]\n\
+                           auth requisite pam_deny.so\n\
+                           auth required pam_permit.so\n\
+                           account required pam_permit.so\n";
 
 /// The stack that authenticates by the checker's verdict.
 pub(crate) const CHECKED: &str = "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet CHECKER\n\
@@ -82,13 +93,13 @@ pub(crate) struct Bed {
 
 /// What a bed is made with.
 pub(crate) struct Made {
-    /// The stack, in which `CHECKER`, `SLEEPER` and `FAILURES` -- the
-    /// lockout's file -- stand for theirs.
+    /// The stack, in which `CHECKER`, `SLEEPER` and `ATTEMPTS` -- the
+    /// attempts' file -- stand for theirs.
     pub(crate) stack: &'static str,
     pub(crate) step_within: Duration,
     pub(crate) answer_within: Duration,
     pub(crate) refuse: bool,
-    pub(crate) failures_in_missing_directory: bool,
+    pub(crate) attempts_in_missing_directory: bool,
 }
 
 impl Default for Made {
@@ -98,7 +109,7 @@ impl Default for Made {
             step_within: Timeout::Answer.duration(),
             answer_within: Timeout::Answer.duration(),
             refuse: false,
-            failures_in_missing_directory: false,
+            attempts_in_missing_directory: false,
         }
     }
 }
@@ -119,13 +130,13 @@ impl Bed {
             made.stack
                 .replace("CHECKER", CHECKER)
                 .replace("SLEEPER", SLEEPER)
-                .replace("FAILURES", &root.join("failures").to_string_lossy()),
+                .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
         )
         .expect("the stack");
-        let failures = if made.failures_in_missing_directory {
-            root.join("missing").join("failures")
+        let attempts = if made.attempts_in_missing_directory {
+            root.join("missing").join("attempts")
         } else {
-            root.join("failures")
+            root.join("attempts")
         };
         let socket = root.join("socket");
         let callers = Arc::new(Mutex::new(VecDeque::new()));
@@ -137,7 +148,8 @@ impl Bed {
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
             confdir: Some(pam),
-            lockout: Mutex::new(Lockout::open(&failures, NOW).0),
+            throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
+            list: Blocklist::shipped().expect("the shipped list reads"),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
             answer_within: made.answer_within,
@@ -170,9 +182,9 @@ impl Bed {
         Client::connect(&self.socket)
     }
 
-    /// The lockout's file.
-    pub(crate) fn failures(&self) -> String {
-        std::fs::read_to_string(self.directory.path().join("failures")).unwrap_or_default()
+    /// The attempts' file.
+    pub(crate) fn attempts(&self) -> String {
+        std::fs::read_to_string(self.directory.path().join("attempts")).unwrap_or_default()
     }
 }
 

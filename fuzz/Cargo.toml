@@ -102,6 +102,10 @@ atomos-journal = { path = "../crates/atomos-journal" }
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+# The list of compromised passwords, the login daemon's failed attempts and
+# a new password judged (`read_password_blocklist`, `read_password_attempts`,
+# `check_password`).
+atomos-password-policy = { path = "../crates/atomos-password-policy" }
 # A kernel module's `.modinfo`, which the kernel step reads every module of
 # the image's kernel for (`read_modinfo`).
 atomos-modules = { path = "../crates/atomos-modules" }
@@ -389,6 +393,18 @@ path = "targets/read_layer.rs"
 [[bin]]
 name = "read_login_call"
 path = "targets/read_login_call.rs"
+
+[[bin]]
+name = "read_password_blocklist"
+path = "targets/read_password_blocklist.rs"
+
+[[bin]]
+name = "read_password_attempts"
+path = "targets/read_password_attempts.rs"
+
+[[bin]]
+name = "check_password"
+path = "targets/check_password.rs"
 
 [[bin]]
 name = "read_tar"

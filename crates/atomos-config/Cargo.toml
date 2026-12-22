@@ -31,6 +31,9 @@ atomos-hardware = { workspace = true }
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
 atomos-ingress = { workspace = true }
+# The project's password policy (decision 0270): the minimum its
+# `passwords` block writes, held to the policy's range.
+atomos-password-policy = { workspace = true }
 # The journal's sealing key is held as a secret: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }

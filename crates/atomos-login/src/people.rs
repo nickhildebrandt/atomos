@@ -8,6 +8,8 @@
 //! (below 1000, or `nobody`'s 65534) and accounts without a login shell
 //! are never listed and never authenticated.
 
+use atomos_password_policy::throttle::is_account_name;
+
 use crate::protocol::Person;
 
 /// The first id of a person's account (`UID_MIN`).
@@ -31,17 +33,6 @@ pub struct Account {
     pub person: Person,
     /// Its user id.
     pub uid: u32,
-}
-
-/// Whether `account` is a name a person's account can have: Debian's
-/// `NAME_REGEX`, `^[a-z][-a-z0-9_]*$`, at most 32 bytes.
-#[must_use]
-pub fn is_account_name(account: &str) -> bool {
-    let mut bytes = account.bytes();
-    bytes.next().is_some_and(|first| first.is_ascii_lowercase())
-        && bytes
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
-        && account.len() <= 32
 }
 
 /// The persons' accounts `passwd` lists, ordered by the name shown, as
@@ -126,26 +117,6 @@ mod tests {
             read(passwd),
             [account("sam1", "sam", 1000), account("sam2", "Sam", 1001)]
         );
-    }
-
-    #[test]
-    fn an_account_s_name_is_debian_s() {
-        for good in ["a", "anna-lena", "x_1", &"a".repeat(32)] {
-            assert!(is_account_name(good), "{good}");
-        }
-        for bad in [
-            "",
-            "1a",
-            "-a",
-            "A",
-            "a b",
-            "a@b",
-            "a.b",
-            &"a".repeat(33),
-            "\u{e4}",
-        ] {
-            assert!(!is_account_name(bad), "{bad}");
-        }
     }
 
     proptest::proptest! {

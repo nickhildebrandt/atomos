@@ -1892,7 +1892,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1908,7 +1908,7 @@ check_dependency_direction() {
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
         # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -2019,8 +2019,9 @@ check_dependency_direction() {
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The login daemon (roadmap M22.16): PAM through atomos-syscall
         # (DQ-12), systemd asked over D-Bus through atomos's own client
-        # (decision 0150); nothing from the build side.
-        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
+        # (decision 0150), and the one password policy, its list and its
+        # throttle (decision 0270); nothing from the build side.
+        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
@@ -2461,6 +2462,11 @@ check_dependency_direction() {
         # journal's priority and its errors through -- and on nothing of the
         # session's.
         "atomos-matching:"
+        # The one password policy (decision 0270): SHA-256 of its list from
+        # the policy's crate, the folding of names from atomos-matching; its
+        # judgement and its list decide and do nothing, its throttle writes
+        # the one file it is given, and both sides ask it.
+        "atomos-password-policy: atomos-cryptography atomos-matching atomos-secret"
         "atomos-search: atomos-matching atomos-search-feed atomos-syscall atomos-syscall-process"
         "atomos-search-feed: atomos-error atomos-journal atomos-mounts atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # The System Monitor: the model reads the kernel's files under /proc

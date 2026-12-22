@@ -56,6 +56,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .as_ref()
             .map_or_default(crate::schema::brake::raised),
     );
+    out.extend(
+        config
+            .passwords
+            .as_ref()
+            .and_then(crate::schema::passwords::below_standard),
+    );
     out.extend(single_administrator(config));
     // The project's machines trust its own root, and it is not made: an
     // operational finding, which the build of a machine of it ends.

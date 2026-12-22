@@ -83,3 +83,4 @@ crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_g
 crates/atomos-desktop-kit/src/colour.rs:color	libadwaita's adw::AccentColor, the palette of the label colours
 crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GTK's Widget::color, which the tests read the drawn colours by
 crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)
+crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
