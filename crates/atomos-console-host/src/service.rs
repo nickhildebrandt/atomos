@@ -373,12 +373,9 @@ fn failed(error: &dyn std::error::Error) -> Refused {
     (interface::FAILED, atomos_error::said(error))
 }
 
-/// A line for the journal, on standard error, which journald reads (§5d
-/// rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// A line for the journal, through the process's journal (§5d rule 27,
+/// decision 0256), from the line that calls it.
+#[track_caller]
 pub fn say(priority: Priority, line: &str) {
-    eprintln!("{priority}atomos-console-host: {line}");
+    atomos_journal::say(priority, &format!("atomos-console-host: {line}"));
 }
