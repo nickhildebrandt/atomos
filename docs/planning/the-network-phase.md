@@ -245,6 +245,17 @@ loopback, and a consumer-only machine gets NetworkManager's own management. The
 claim is a real lookup on the running machine in each case, and a machine with a
 resolver carries something to ask it with.
 
+**2026-12-22** (archreview-r5 R5-1, roadmap M3 resolverfacts): the answer is
+derived once, `Config::resolution`, and every place that acts on it reads
+that -- six had decided it apart, and a server at a fixed address with a
+`dns` block ran a TLS-forwarding Unbound nobody asked while NetworkManager
+asked its upstream in the clear. Such a machine now asks its own Unbound, as
+a provider does, so that the block's TLS name and DNSSEC hold -- the owner's
+answer of the same day (item 11.8: the newest rules win, STD-SEC-59 and
+Q-634), which amends this section: a declared upstream is used on every
+machine, serving networks or not, and the project's own names are asked of
+the project's resolver that runs the network the machine is on.
+
 ## The steps, once the questions are answered
 
 1. **The global NetworkManager configuration** — the package, the service,

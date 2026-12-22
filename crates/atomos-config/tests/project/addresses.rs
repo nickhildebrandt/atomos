@@ -55,12 +55,12 @@ fn single_machines<'a>(names: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// Its address on `lan`, as assembled.
-fn on_lan_at(machine: &atomos_config::schema::Config) -> &str {
+fn on_lan_at(machine: &atomos_config::schema::Config) -> String {
     machine
         .networks
         .iter()
         .find(|network| network.name.value == "lan")
-        .map(|network| network.address.value.as_str())
+        .map(|network| network.address.value.to_string())
         .expect("on lan")
 }
 
@@ -274,7 +274,10 @@ fn an_absent_address_on_a_network_nobody_provides_is_taken_by_dhcp() {
         .iter()
         .find(|network| network.name.value == "lab")
         .expect("probe is on lab");
-    assert_eq!(lab.address.value, "dhcp");
+    assert_eq!(
+        lab.address.value,
+        atomos_config::schema::networks::Addressing::Dhcp
+    );
     assert!(!lab.written_address());
 }
 
@@ -331,7 +334,10 @@ fn a_name_passes_a_tunnel_s_peer_s_address_and_leaves_an_unreadable_one_to_its_c
     let files = "networks:\n  - network: vpn\n    role: consumer\n";
     let at_the_peer = TUNNELLED.replace("address: 10.99.0.2", "address: 10.99.0.14");
     let machines = assembled(&at_the_peer, &[TUNNEL_END, files]).expect("the office assembles");
-    assert_eq!(machines[1].networks[0].address.value, "10.99.0.15/24");
+    assert_eq!(
+        machines[1].networks[0].address.value.to_string(),
+        "10.99.0.15/24"
+    );
     let moved = address_decided(&machines[1]);
     assert!(
         moved.because.ends_with(

@@ -19,6 +19,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::schema::dns::{Forwarding, Resolution};
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -56,11 +57,13 @@ const RESOLVER: &str = "/etc/resolv.conf";
 /// `127.0.0.1` rather than one of the upstream resolvers: the machine's own
 /// Unbound knows the names of the networks it serves, and a machine that
 /// asked the upstream directly would be the one machine on its network that
-/// cannot resolve its own.
+/// cannot resolve its own -- and would ask it as Unbound does not: in the
+/// clear, and with no answer's signatures checked.
 const ASKS_ITSELF: &str = "\
-# This machine provides a network, so it runs the resolver -- and it asks it.
-# Where the resolver forwards to is the `dns` block of the configuration, and
-# the names of the networks it serves are known here and nowhere upstream.
+# This machine runs its own resolver, and asks it. Where that resolver
+# forwards to, and how, is the `dns` block of the configuration; the names
+# of the networks this machine serves, where it serves any, are known there
+# and nowhere upstream.
 nameserver 127.0.0.1
 ";
 
@@ -96,9 +99,10 @@ fn bind(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 
 /// The step that installs the backend.
 ///
-/// Who writes `/etc/resolv.conf` follows from the roles and from nothing else
-/// (Q-053): a machine that provides a network runs the resolver and asks
-/// itself, one that only joins takes what DHCP named. And `pppd` comes with it
+/// Who writes `/etc/resolv.conf` follows from where the machine asks about
+/// names, its one derived answer ([`Config::resolution`], Q-053): a machine
+/// that runs its own resolver asks itself, any other takes what its
+/// networks name, which the backend writes. And `pppd` comes with it
 /// where a network dials PPPoE (Q-112), and a wired network whose address is
 /// written here keeps it while its cable is out. All three are in the step
 /// because they decide what it writes.
@@ -133,10 +137,9 @@ fn backend(config: &Config) -> Step {
     )
     .with(
         "resolution",
-        if serves_a_network(config) {
-            "this machine"
-        } else {
-            "whoever answers"
+        match config.resolution() {
+            Resolution::Local(_) => "this machine",
+            Resolution::Assigned | Resolution::Absent => "whoever answers",
         },
     )
     .with("addresses written", {
@@ -191,14 +194,6 @@ fn missing(what: &str) -> Error {
         module: ID,
         problem: format!("a step with no {what} in it, which the planner does not produce"),
     }
-}
-
-/// Whether this machine serves a network of its own.
-fn serves_a_network(config: &Config) -> bool {
-    config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider)
 }
 
 /// The networks this machine serves with a pool, in the order written.
@@ -273,6 +268,28 @@ fn alone() -> Step {
     .with("upstream", String::new())
     .with("rebinding", "allowed")
     .with("dnssec", "checked")
+}
+
+/// The input of the resolver's step that names the project's zones, a line
+/// each: the zone, then the resolvers that answer it, apart by spaces.
+const PROJECT: &str = "project";
+
+/// The resolver's `step`, told the zones of the project's names it asks
+/// the project's resolvers for ([`Config::project_zones`]), where it asks
+/// any.
+fn of_the_project(step: Step, config: &Config) -> Step {
+    let zones = config.project_zones();
+    if zones.is_empty() {
+        return step;
+    }
+    step.with(
+        PROJECT,
+        zones
+            .iter()
+            .map(|zone| format!("{} {}", zone.zone, zone.resolvers.join(" ")))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
 }
 
 /// The input of the step that hands addresses out: the networks, by name,
@@ -409,7 +426,7 @@ fn serving<'a>(
     .writes(Place::path(unbound::served_file(&network.name.value)))
     .declared("networks", at(&network.name))
     .with("network", &network.name.value)
-    .with("address", &network.address.value)
+    .with("address", network.address.value.to_string())
     .with("host", config.host_name());
     // A pair's network: its virtual address, what its clients are told, and
     // the pair's name, which it answers to (decision 0128).
@@ -663,6 +680,18 @@ fn upstream(step: &Step, resolvers: &str) -> Upstream {
         tls: step.inputs.get("tls").cloned(),
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
+        project: step.inputs.get(PROJECT).map_or_default(|lines| {
+            lines
+                .lines()
+                .filter_map(|line| {
+                    let mut words = line.split(' ');
+                    Some(unbound::Zone {
+                        name: words.next()?.to_owned(),
+                        resolvers: words.map(str::to_owned).collect(),
+                    })
+                })
+                .collect()
+        }),
     }
 }
 
@@ -706,11 +735,18 @@ impl Module for Networks {
         // Where this machine asks is one fact about the machine, so it is one
         // step -- and it comes first, because a served network whose resolver
         // has nowhere to forward to is a network that answers only for the
-        // names it already knows.
-        if let Some(block) = &config.dns {
-            steps.push(systemd::Failed::carried(forwarding(block), config));
-        } else if serves_a_network(config) {
-            steps.push(systemd::Failed::carried(alone(), config));
+        // names it already knows. A machine that asks what its networks name
+        // runs no resolver at all.
+        match config.resolution() {
+            Resolution::Local(Forwarding::Upstream(block)) => steps.push(systemd::Failed::carried(
+                of_the_project(forwarding(block), config),
+                config,
+            )),
+            Resolution::Local(Forwarding::Alone) => steps.push(systemd::Failed::carried(
+                of_the_project(alone(), config),
+                config,
+            )),
+            Resolution::Assigned | Resolution::Absent => {}
         }
 
         // Every network it serves is under the instance's domain, which a
@@ -793,8 +829,7 @@ impl Module for Networks {
                     &SystemFile {
                         path: RESOLVER.to_owned(),
                         contents: ASKS_ITSELF.to_owned(),
-                        because: "this machine provides a network, so it runs the resolver \
-                                  (Q-053)"
+                        because: "this machine runs its own resolver, and asks it (Q-053)"
                             .to_owned(),
                     },
                 );
@@ -865,12 +900,19 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .inputs
         .get("full_name")
         .ok_or_else(|| missing("full_name"))?;
-    // The check step refused a served network whose address is not one.
-    let subnet = atomos_config::schema::networks::subnet(address).unwrap_or_default();
-    // The address the configuration gave, without its prefix length:
-    // what a client is told is where to send packets, not how large the
-    // network is.
-    let address = address.split('/').next().unwrap_or(address).to_owned();
+    // A served network's address is a fixed one, as the planner writes it.
+    let fixed: atomos_config::schema::networks::Fixed =
+        address.parse().map_err(|_| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{address:?} is no served network's address with its prefix length, which the \
+                 planner does not produce"
+            ),
+        })?;
+    let subnet = fixed.subnet();
+    // The address without its prefix length: what a client is told is where
+    // to send packets, not how large the network is.
+    let address = fixed.host().to_string();
     let domain = step.inputs.get("domain").cloned();
     let shared = step
         .inputs

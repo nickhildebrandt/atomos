@@ -129,7 +129,7 @@ fn named(config: &Config) -> Vec<Expectation> {
     config
         .networks
         .iter()
-        .filter(|network| network.address.value != "pppoe")
+        .filter(|network| !network.dials())
         .filter(|network| {
             network.written_address()
                 || config.device_of().is_some()

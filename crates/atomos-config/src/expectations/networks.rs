@@ -20,7 +20,7 @@ use super::{
 };
 use crate::schema::Config;
 use crate::schema::networks::{
-    Authentication, Network, Role, mask, parse_cidr, pppoe_port, pppoe_vlan,
+    Addressing, Authentication, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan,
 };
 
 /// Everything the network block claims.
@@ -229,10 +229,10 @@ fn connection(network: &Network) -> Vec<Expectation> {
         Expectation {
             // Another address, or none asked for; a session's type, which
             // nothing changes, by the profile gone.
-            breaker: match network.address.value.as_str() {
-                "pppoe" => taken_away(name),
-                "dhcp" => modified(name, "ipv4.method disabled"),
-                address => modified(
+            breaker: match network.address.value {
+                Addressing::Pppoe => taken_away(name),
+                Addressing::Dhcp => modified(name, "ipv4.method disabled"),
+                Addressing::Fixed(address) => modified(
                     name,
                     &format!("ipv4.addresses {}", another_address(address)),
                 ),
@@ -245,28 +245,29 @@ fn connection(network: &Network) -> Vec<Expectation> {
             // A PPPoE profile is a connection of its own type, whose address
             // method is `auto` like a DHCP one's: what tells it apart is the
             // type, so that is what is asked.
-            check: match network.address.value.as_str() {
-                "pppoe" => Check::CommandOutputContains {
+            check: match network.address.value {
+                Addressing::Pppoe => Check::CommandOutputContains {
                     argv: nmcli(&["-g", "connection.type", "connection", "show", name]),
                     needle: "pppoe".to_owned(),
                 },
-                address => Check::CommandOutputContains {
-                    argv: nmcli(&[
-                        "-g",
-                        "ipv4.method,ipv4.addresses",
-                        "connection",
-                        "show",
-                        name,
-                    ]),
-                    // Each value on a line of its own, the method first: the
-                    // whole of both, so that 10.0.0.1/2 cannot pass on
-                    // 10.0.0.1/24.
-                    needle: if address == "dhcp" {
-                        "auto\n".to_owned()
-                    } else {
-                        format!("manual\n{address}\n")
-                    },
-                },
+                address @ (Addressing::Dhcp | Addressing::Fixed(_)) => {
+                    Check::CommandOutputContains {
+                        argv: nmcli(&[
+                            "-g",
+                            "ipv4.method,ipv4.addresses",
+                            "connection",
+                            "show",
+                            name,
+                        ]),
+                        // Each value on a line of its own, the method first:
+                        // the whole of both, so that 10.0.0.1/2 cannot pass
+                        // on 10.0.0.1/24.
+                        needle: match address.fixed() {
+                            None => "auto\n".to_owned(),
+                            Some(fixed) => format!("manual\n{fixed}\n"),
+                        },
+                    }
+                }
             },
         },
     ];
@@ -274,7 +275,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
     // gone, as the profile writer writes it: given up after four tries
     // otherwise, and five minutes of nothing (measurement 0059). That the
     // machine then takes one again is the disturbed world's to show.
-    if network.address.value == "dhcp" && network.wifi.is_none() {
+    if network.address.value == Addressing::Dhcp && network.wifi.is_none() {
         claims.push(Expectation {
             breaker: modified(name, "connection.autoconnect-retries 4"),
             id: format!("networks:asks_again/{name}"),
@@ -300,14 +301,18 @@ fn connection(network: &Network) -> Vec<Expectation> {
 /// came of it.
 fn up(network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
-    let address = match network.address.value.as_str() {
+    let address = match network.address.value {
         // The session's device and its address are the PPPoE claims'.
-        "pppoe" => return Vec::new(),
-        "dhcp" => format!("ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"),
+        Addressing::Pppoe => return Vec::new(),
+        Addressing::Dhcp => {
+            format!("ip -4 -o address show dev '{name}' scope global | grep -q ' inet '")
+        }
         // As the kernel writes it, which is the one way the schema takes it,
         // with the space after it, so that 10.0.0.1/2 cannot pass on
         // 10.0.0.1/24.
-        address => format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '"),
+        Addressing::Fixed(address) => {
+            format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '")
+        }
     };
     vec![Expectation {
         breaker: Breaker::Commands {
@@ -440,7 +445,11 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     // services: claims' to ask.
     let served = format!("/etc/unbound/atomos.d/10-{name}.conf");
     let pooled = format!("/etc/kea/subnets/{name}.json");
-    let own = network.address.value.split('/').next().unwrap_or_default();
+    let own = network
+        .address
+        .value
+        .fixed()
+        .map_or_else(String::new, |fixed| fixed.host().to_string());
 
     // The first network this machine hands addresses out on, whose Kea the
     // breaker of a joined network's claim makes serve that one too.
@@ -982,9 +991,14 @@ fn nobodys(config: &Config) -> String {
     const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];
     let held = |address: [u8; 4]| {
         config.networks.iter().any(|network| {
-            parse_cidr(&network.address.value).is_some_and(|(octets, prefix)| {
-                (u32::from_be_bytes(octets) ^ u32::from_be_bytes(address)) & mask(prefix) == 0
-            })
+            network
+                .address
+                .value
+                .fixed()
+                .map(Fixed::cidr)
+                .is_some_and(|(octets, prefix)| {
+                    (u32::from_be_bytes(octets) ^ u32::from_be_bytes(address)) & mask(prefix) == 0
+                })
         })
     };
     let [a, b, c, d] = NOBODYS
@@ -1207,15 +1221,15 @@ const BROKEN_SSID: &str = "atomos-broken";
 const LEAKED: &str = "/etc/NetworkManager/system-connections/zz-atomos-broken";
 
 /// An address that is nobody's (RFC 5737), for a moment where another was.
-const ANOTHER: &str = "198.51.100.254";
+const ANOTHER: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 51, 100, 254);
 
 /// A card's address that is nobody's: locally administered, in the block
 /// IANA keeps for documentation (RFC 7042).
 const ANOTHER_CARD: &str = "02:00:5e:00:53:01";
 
 /// An address and prefix other than `address`.
-fn another_address(address: &str) -> String {
-    if address == format!("{ANOTHER}/32") {
+fn another_address(address: Fixed) -> String {
+    if address.host() == ANOTHER && address.prefix() == 32 {
         "198.51.100.253/32".to_owned()
     } else {
         format!("{ANOTHER}/32")

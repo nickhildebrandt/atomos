@@ -784,7 +784,10 @@ fn a_network_with_a_pppoe_block_takes_the_session_s_address() {
         .iter()
         .find(|network| network.name.value == "uplink")
         .expect("gw is on uplink");
-    assert_eq!(uplink.address.value, "pppoe");
+    assert_eq!(
+        uplink.address.value,
+        atomos_config::schema::networks::Addressing::Pppoe
+    );
 }
 
 #[test]

@@ -238,8 +238,10 @@ pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
 /// The settings only *bind* names; the image declared them. So a name that
 /// rule refuses is a binding to nothing in any image, and it is cheaper to say
 /// that now than when the installer looks for it. The two rules are written
-/// twice because this crate depends on nothing (Q-054), and
-/// `the_names_settings_take_are_the_names_an_image_gives` keeps them one rule.
+/// twice because this crate depends on no crate of the configuration's
+/// (Q-054), and `the_names_settings_take_are_the_names_an_image_gives` and
+/// `the_host_names_settings_take_are_the_names_a_machine_is_given` keep
+/// them one rule.
 fn named_by_an_image(value: &str, longest: usize) -> bool {
     value.len() <= longest
         && value.starts_with(|first: char| first.is_ascii_lowercase())
@@ -259,28 +261,23 @@ fn printable(value: &str) -> bool {
     !value.chars().any(char::is_control)
 }
 
-/// A name the kernel and DNS will both take.
+/// A name a machine's configuration could give it: the image is built for
+/// the machine its settings name, and refuses one whose configuration names
+/// it otherwise, so a name no configuration gives is a binding to no image.
 ///
-/// One label, not a fully qualified name: the domain is the image's business and
-/// the same for a fleet, while this is the one word that differs per machine.
+/// One label, not a fully qualified name -- one the kernel and DNS both take:
+/// the domain is the image's business and the same for a fleet, while this
+/// is the one word that differs per machine.
 fn hostname(name: &str) -> Result<(), Error> {
-    let usable = |name: &str| {
-        !name.is_empty()
-            && name.len() <= 63
-            && name
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-            && !name.starts_with('-')
-            && !name.ends_with('-')
-    };
-    if usable(name) {
+    if named_by_an_image(name, 63) {
         return Ok(());
     }
     Err(Error::Unusable {
         field: "hostname",
         value: name.to_owned(),
-        expected: "1 to 63 characters of a-z, 0-9 and hyphen, not starting or ending with one, \
-                   and one label rather than a fully qualified name",
+        expected: "1 to 63 characters of a-z, 0-9 and hyphen, starting with a letter and not \
+                   ending with a hyphen: one label, a machine's name as its configuration gives \
+                   it, rather than a fully qualified name",
     })
 }
 

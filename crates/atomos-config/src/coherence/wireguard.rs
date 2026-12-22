@@ -6,7 +6,7 @@
 
 use super::{Anchor, Contradiction, Error, Location, location};
 use crate::schema::Config;
-use crate::schema::networks::{Network, mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::networks::{Fixed, Network, mask, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 
 /// Check every access against the rest of the file.
@@ -236,7 +236,7 @@ fn peers_sit_on_their_network(
 ) -> Result<(), Error> {
     // A network this machine runs has an address with a prefix: level one
     // refused the rest, and every peer's address parsed there too.
-    let Some((octets, prefix)) = parse_cidr(&network.address.value) else {
+    let Some((octets, prefix)) = network.address.value.fixed().map(Fixed::cidr) else {
         return Ok(());
     };
     let mask = mask(prefix);
@@ -425,7 +425,7 @@ mod tests {
                  149.112.112.112]\n",
             )
             .expect("a machine");
-            config.networks[0].address.value = network.to_owned();
+            config.networks[0].address.value = network.parse().expect("an address");
             config.wireguard[0].peers.value[0].address.value = peer.to_owned();
             assert!(
                 peers_sit_on_their_network(

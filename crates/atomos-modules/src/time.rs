@@ -62,7 +62,7 @@ use std::fmt::Write as _;
 
 use atomos_config::choices::TIME_SERVERS;
 use atomos_config::schema::Config;
-use atomos_config::schema::networks::{Role, subnet};
+use atomos_config::schema::networks::Role;
 use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -222,7 +222,8 @@ impl Module for Time {
             .networks
             .iter()
             .filter(|network| network.role.value == Role::Provider)
-            .filter_map(|network| subnet(&network.address.value))
+            .filter_map(|network| network.address.value.fixed())
+            .map(atomos_config::schema::networks::Fixed::subnet)
             .collect();
 
         let time = config.time.as_ref().map(|time| &time.value);

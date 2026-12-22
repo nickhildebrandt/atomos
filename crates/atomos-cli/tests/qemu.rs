@@ -101,6 +101,10 @@ mod answered;
 // `real-world` feature.
 #[path = "qemu/real_world.rs"]
 mod real_world;
+// A server behind somebody else's router asks the resolvers it names
+// through its own (M3.188).
+#[path = "qemu/resolving.rs"]
+mod resolving;
 
 use std::path::Path;
 use std::time::Duration;

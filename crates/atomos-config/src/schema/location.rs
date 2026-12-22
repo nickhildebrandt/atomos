@@ -149,7 +149,9 @@ pub struct Room {
 /// desktop session and the project names one.
 #[must_use]
 pub fn key(config: &super::Config) -> Option<&Spanned<VaultRef>> {
-    config.desktop.as_ref()?;
+    if !config.has_a_desktop() {
+        return None;
+    }
     config.location.as_ref()?.value.key.as_ref()
 }
 

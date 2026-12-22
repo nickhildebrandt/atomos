@@ -115,12 +115,53 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
     assert!(forwarding.because.contains("consumer"), "{forwarding:?}");
 
     // And a machine on no network of its own making says that instead, rather
-    // than blaming a role nobody wrote.
+    // than blaming a role nobody wrote -- and that it asks nobody.
     let alone = decided("");
     assert!(
         about(&alone, "forwarding").because.contains("no network"),
         "{alone:?}"
     );
+    assert_eq!(
+        about(&alone, "resolver").decided,
+        "none: it asks nothing beyond itself"
+    );
+}
+
+#[test]
+fn a_machine_whose_dns_block_names_its_resolvers_asks_them_through_its_own() {
+    // A server behind somebody else's router: its address fixed on a network
+    // nobody here runs, its resolvers in its `dns` block -- asked by its own
+    // resolver, which checks their answers, and it forwards no packet.
+    let behind = "networks:\n  - name: office\n    range: 192.168.40.0/24\n    \
+                  internet: outbound\n";
+    let source = "networks:\n  - network: office\n    address: 192.168.40.10\n    \
+                  gateway: 192.168.40.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let decisions = decided_on(behind, source);
+    let resolver = about(&decisions, "resolver");
+    assert_eq!(resolver.decided, "this machine, on the loopback");
+    assert_eq!(
+        resolver.because,
+        "its `dns` block names the resolvers it asks"
+    );
+    assert_eq!(about(&decisions, "forwarding").decided, "off");
+    let dnssec = about(&decisions, "dnssec");
+    assert_eq!(
+        dnssec.decided,
+        "every answer checked against the root's keys"
+    );
+    assert_eq!(dnssec.because, "it asks its own resolver");
+
+    // Without the block, and no way out, nothing names it one.
+    let decisions = decided_on(
+        "networks:\n  - name: office\n    range: 192.168.40.0/24\n    internet: none\n",
+        "networks:\n  - network: office\n    address: 192.168.40.10\n",
+    );
+    let resolver = about(&decisions, "resolver");
+    assert_eq!(
+        resolver.decided,
+        "none: it asks nothing beyond its networks"
+    );
+    assert!(resolver.because.contains("fixed"), "{resolver:?}");
 }
 
 /// An installation with one pool, which is what makes it persistent.

@@ -15,12 +15,18 @@ project says of each network and of the domain:
 
 - **The backend, once per machine.** If any network is declared,
   [`networkmanager`](networkmanager.md) is installed and settled.
-- **Who the machine itself asks about names** ([Q-053](../QUESTIONS.md#settled)).
-  A machine that provides a network runs the resolver, so `/etc/resolv.conf`
-  says `nameserver 127.0.0.1` and [`unbound`](unbound.md) also listens on the
-  loopback. A machine that only joins networks takes what DHCP or PPPoE names:
-  its `/etc/resolv.conf` is a link to the file NetworkManager writes under
-  `/run`, so that NetworkManager, confined, never writes into `/etc`.
+- **Who the machine itself asks about names** ([Q-053](../QUESTIONS.md#settled)),
+  one derived answer -- `Config::resolution` in `atomos-config` -- that the
+  resolver file, the resolver, NetworkManager's settings and profiles, the
+  decision `atomos validate` prints and the claims all read, so that no two
+  of them can disagree:
+
+  | The machine | It asks | What follows |
+  | --- | --- | --- |
+  | Provides a network, a `WireGuard` network of its own among them | Its own resolver | `/etc/resolv.conf` says `nameserver 127.0.0.1`, [`unbound`](unbound.md) also listens on the loopback, NetworkManager is told the file is not its to write |
+  | Provides none, and its `dns` block names its resolvers -- a server behind somebody else's router, or a machine on any network at all | Its own resolver, as well | The same: Unbound asks the block's resolvers over TLS and checks every answer, as the block says, which a resolver named to NetworkManager would be asked in the clear and unchecked (the owner's answer of 2026-12-22, item 11.8, amending Q-053). On a network the project's machine runs, the project's names -- the instance's domain, and the network's reverse zones -- are asked of that machine's resolver, which alone knows them |
+  | Only joins networks, by DHCP or PPPoE, or at a fixed address on a network the project's machine runs, with no `dns` block | What its networks name | `/etc/resolv.conf` is a link to the file NetworkManager writes under `/run`, so that NetworkManager, confined, never writes into `/etc`; beside a fixed address, its profile names the address of the network's provider, whose resolver knows the project's names. No resolver of its own runs |
+  | Holds fixed addresses on networks nobody here runs, none its way out, and has no `dns` block | Nobody | The same link, and nothing in the file it points at |
 - **Where the resolver forwards to** — the `dns` block, written by `unbound`.
 - **Every `provider` network served**: its names by [`unbound`](unbound.md),
   its subdomain answered here, and where it has a pool, addresses by
@@ -53,7 +59,7 @@ The build log shows it as these steps, in this order:
 | Step | When | Why it is a step of its own |
 | --- | --- | --- |
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
-| `Configure DNS forwarding (Unbound): <a>, <b>`, or `… over TLS: …` | A `dns` block exists | Where the machine asks is one fact about the machine |
+| `Configure DNS forwarding (Unbound): <a>, <b>`, or `… over TLS: …` | A `dns` block exists: the machine asks its own resolver | Where the machine asks is one fact about the machine |
 | `Configure DNS for this machine's own names alone (Unbound): it has no way out` | The machine provides a network and has no way out (Q-268) | The same fact, with nobody to ask |
 | `Configure DHCP (Kea) on: <a>, <b>` | A `provider` network has `dhcp` | Kea is one server for every network it hands addresses out on; on a member of a router pair the step also says each network's failover, a line each |
 | `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
@@ -220,8 +226,8 @@ sandbox. Besides the served-network assertions listed on the
 | --- | --- |
 | Two `provider` networks, one with a pool, plan as the backend step, the upstream step, the DHCP step and one step per network, in that order | Something owns the interfaces before anything is served, and a second network does not redo the first |
 | A step with no network, and a backend step with no resolution, are refused | A machine whose resolver file was picked by a default asks somewhere nobody chose |
-| A providing machine gets `nameserver 127.0.0.1`, the loopback file, and `dns=none` with `rc-manager=unmanaged` | It asks itself, and NetworkManager keeps its hands off |
-| A machine that only joins gets `dns=default` with `rc-manager=symlink`, `/etc/resolv.conf` as a link to `../run/NetworkManager/resolv.conf`, and no loopback file | The other right answer — written where NetworkManager's confinement lets it write |
+| Over the kinds of machine Q-053 tells apart -- a provider, a tunnel's end, a fixed address with a `dns` block, DHCP, PPPoE, a fixed address on a network the project runs, a fixed address alone -- the resolver file, Unbound there or not, NetworkManager's `dns=`, each profile's resolver, the `resolver` decision and the claims give one answer, the one the table above writes out | Six places once decided it, and a server with a fixed address ran a TLS-forwarding Unbound nobody asked while it asked its upstream in the clear (archreview-r5) |
+| A providing machine gets `rc-manager=unmanaged`, one that only joins `rc-manager=symlink`, and no DHCP server answers on the loopback | NetworkManager keeps its hands off the file it does not write, and writes the other only under `/run` |
 | A machine that serves nothing writes no upstream file | The check refuses resolvers there; this is the same rule from the other side |
 | Of several ways out, each is left off the routes while its link is down, in `/etc/sysctl.d/70-atomos-ways-out.conf`; a machine with one has no such file | A fixed address keeps its route while its cable is out (`ignore-carrier`), and the kernel would go on sending by it |
 
@@ -424,16 +430,32 @@ machines:
     instances: one
 ```
 
-**`dns` is for a machine that serves.** A machine that only joins networks is
-told where to ask by whoever runs them, so a `dns` block there is refused as a
-field that does nothing.
+**`dns` names where the machine's own resolver asks, on every machine that
+writes one** (the owner's answer of 2026-12-22, item 11.8: the newest rules
+win, STD-SEC-59 and Q-634). A machine that serves, a server behind somebody
+else's router at a fixed address and a machine that only joins networks by
+DHCP or PPPoE alike run Unbound on the loopback and ask it: it asks the
+block's resolvers over TLS under the name they prove, and checks every answer,
+rather than taking whatever a network hands out in the clear. The project's
+own names it asks of the project's machine that runs the network it is on,
+which alone knows them (`dns:asks_the_project/<zone>`) -- in the clear on
+that network, and unchecked, since nobody signs them: the trust a machine
+without a resolver of its own places in that machine for every name, here
+for the project's names alone, and said among its decisions until
+[M5.132](../planning/roadmap.md)'s TLS to the router covers that way too.
+A laptop that joins the office by DHCP asks Quad9 so, whatever resolver the
+office hands out:
 
-```yaml refused dns.upstream
+```yaml
 # laptop.atomos.yaml
 networks:
   - network: office
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+
+acknowledge:
+  - warning: state-in-memory
+    because: the threat feeds it keeps are fetched again at every start
 ```
 
 **The run has to leave room for the gateway.** A `dhcp` that contains its

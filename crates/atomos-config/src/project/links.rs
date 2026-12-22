@@ -434,7 +434,7 @@ fn half(
             "write `port:` on the link: one port answers one tunnel",
         ));
     }
-    let address = first.split('/').next().unwrap_or(first);
+    let address = first.host();
     Ok(LinkEnd {
         name: link.name.value.clone(),
         entered: at(&link.name),
@@ -449,13 +449,11 @@ fn half(
             named,
             address: provided(far)
                 .first()
-                .and_then(|(_, address)| address.split('/').next())
-                .unwrap_or_default()
-                .to_owned(),
+                .map_or_default(|(_, address)| address.host().to_string()),
             endpoint: reached(far).map(|host| format!("{host}:{port}")),
             carries: provided(far)
                 .iter()
-                .filter_map(|(_, address)| range(address))
+                .map(|(_, address)| address.subnet())
                 .collect(),
             key: None,
         },
@@ -465,22 +463,16 @@ fn half(
 /// The networks a machine provides, by name, with its address on each --
 /// none the internet is behind, which is always one somebody else runs
 /// (Q-330): what is behind it, which its site is.
-fn provided(machine: &Config) -> Vec<(String, String)> {
+fn provided(machine: &Config) -> Vec<(String, crate::schema::networks::Fixed)> {
     machine
         .networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
-        .filter(|network| crate::schema::networks::parse_cidr(&network.address.value).is_some())
-        .map(|network| (network.name.value.clone(), network.address.value.clone()))
+        .filter_map(|network| {
+            let fixed = network.address.value.fixed()?;
+            Some((network.name.value.clone(), fixed))
+        })
         .collect()
-}
-
-/// The range an address with its prefix is in: `192.168.10.1/24` is in
-/// `192.168.10.0/24`.
-fn range(address: &str) -> Option<String> {
-    let (octets, prefix) = crate::schema::networks::parse_cidr(address)?;
-    let first = u32::from_be_bytes(octets) & crate::schema::networks::mask(prefix);
-    Some(format!("{}/{prefix}", std::net::Ipv4Addr::from(first)))
 }
 
 /// Where a machine is reached from the internet, where it is: its exposed
@@ -489,10 +481,12 @@ fn range(address: &str) -> Option<String> {
 /// network, which nothing on the internet answers.
 fn reached(machine: &Config) -> Option<String> {
     let public = machine.exposed_network()?;
-    if crate::schema::networks::parse_cidr(&public.address.value).is_some() {
-        return public.address.value.split('/').next().map(str::to_owned);
+    if let Some(fixed) = public.address.value.fixed() {
+        return Some(fixed.host().to_string());
     }
-    machine.dyndns.as_ref()?;
+    if !machine.keeps_its_domain() {
+        return None;
+    }
     machine
         .domain
         .as_ref()
@@ -517,15 +511,5 @@ mod tests {
             refused.contains("a link whose key's name is longer than the vault takes"),
             "{refused}"
         );
-    }
-
-    #[test]
-    fn a_range_is_the_network_an_address_is_in() {
-        assert_eq!(
-            super::range("192.168.10.1/24").as_deref(),
-            Some("192.168.10.0/24")
-        );
-        assert_eq!(super::range("10.1.2.3/8").as_deref(), Some("10.0.0.0/8"));
-        assert_eq!(super::range("dhcp"), None);
     }
 }

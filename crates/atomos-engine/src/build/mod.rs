@@ -577,7 +577,7 @@ impl Prepared {
             &self.plan,
             (
                 config.vault.is_some(),
-                config.dyndns.is_some(),
+                config.keeps_its_domain(),
                 config.ships_its_journal(),
             ),
         )
@@ -1342,7 +1342,7 @@ fn fit_the_vault(
         .write(KEYRING, vaulted.keyring, 0o755)
         .map_err(tree)?;
     // The program that keeps the domain, whose secret the keyring gives it.
-    match (vaulted.dyndns, config.dyndns.is_some()) {
+    match (vaulted.dyndns, config.keeps_its_domain()) {
         (Some(program), true) => {
             deliver::loadable(rootfs, program, "atomos-dyndns")?;
             rootfs
