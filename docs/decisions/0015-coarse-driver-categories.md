@@ -1,7 +1,7 @@
 # 0015 — Five coarse driver categories, and the Debian standard underneath
 
 **Date:** 2026-09-27
-**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end; what reaches an image from `non-free` and `non-free-firmware` amended by [0118](0118-one-consent-for-everything-proprietary.md)
+**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end; what reaches an image from `non-free` and `non-free-firmware` amended by [0118](0118-one-consent-for-everything-proprietary.md); the sound server moved to the `media` module by [0220](0220-the-media-stack-is-a-module-of-its-own.md)
 
 
 > **Superseded in part 2026-12-16** (Q-466; marked 2026-12-20,
@@ -102,7 +102,11 @@ Three levels, and the first is the one that would otherwise rot:
   deliberately does not: no Xorg driver, no other vendor's firmware, and nothing
   at all when the block is absent.
 - **Expectations** the running machine answers: dpkg believes the driver is
-  installed, and the sound server starts for whoever logs in.
+  installed, and the sound server starts for whoever logs in. (Amended by
+  [0220](0220-the-media-stack-is-a-module-of-its-own.md): the sound server
+  is the `media` module's, which a desktop session brings too, and its
+  claim `media:sound/starts_for_a_person`; the `audio` category keeps
+  ALSA's routing, its tools and the firmware.)
 
 What is deliberately *not* claimed is that any of the hardware works: the test
 machine is a virtual one with no graphics card, no sound card and no wireless

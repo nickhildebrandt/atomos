@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Identity, Network, Port, QEMU, Reboot, Serial, SerialNumber, Start, TESTD_PORT, Written,
+    Identity, Network, Port, QEMU, Reboot, Serial, SerialNumber, Sound, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -169,6 +169,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::None,
+        sound: Sound::None,
         measurement: None,
     }
 }

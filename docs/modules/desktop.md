@@ -29,13 +29,14 @@ app's Help opens, and **the browser** it opens in, offline.
   `target/release/desktop` (`ci/release-flags.sh`'s `release_desktop`, with
   `atomos-manual-build desktop build`).
 - **Their libraries and what those load**, Debian's packages: GTK 4,
-  libadwaita, GtkSourceView, GStreamer, libinput, GBM, EGL and Mesa's
-  drivers (the software rasteriser among them), the keymaps, Cantarell and
-  DejaVu, the Adwaita and hicolor icon themes, the MIME database, the SVG
-  loader, GStreamer's plugins, PipeWire with WirePlumber and its PulseAudio
-  server, dconf, and the person's own bus (`dbus-user-session`)
-  (`atomos_modules::desktop::PACKAGES`). No X server, Xwayland, Mutter,
-  gnome-shell, GDM or Weston.
+  libadwaita, GtkSourceView, GStreamer's core and base libraries, libinput,
+  GBM, EGL and Mesa's drivers (the software rasteriser among them), the
+  keymaps, Cantarell and DejaVu, the Adwaita and hicolor icon themes, the
+  MIME database, the SVG loader, dconf, and the person's own bus
+  (`dbus-user-session`) (`atomos_modules::desktop::PACKAGES`). No X server,
+  Xwayland, Mutter, gnome-shell, GDM or Weston. GStreamer's plugins and
+  PipeWire with WirePlumber and its PulseAudio server are the
+  [`media`](media.md) module's, which a desktop session brings.
 - **The session**, `atomos-desktop.service`: a unit of atomos's that opens a
   login session for the person on the first console through PAM
   (`/etc/pam.d/atomos-desktop`), as logind keeps every session, and runs

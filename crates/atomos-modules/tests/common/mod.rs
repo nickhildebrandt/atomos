@@ -15,7 +15,8 @@
 //! Then the ways a test builds a configuration on it, the sandboxes it builds
 //! with ([`sandboxes`]), reading the files back ([`files`]), and the units
 //! the unit module renders ([`units`]), and an administrator admitted to
-//! a fixture of atomos-cli's as its tests admit one ([`administrators`]).
+//! a fixture of atomos-cli's as its tests admit one ([`administrators`]),
+//! and Debian's package index an oracle asks ([`index`]).
 
 #![expect(
     dead_code,
@@ -25,6 +26,7 @@
 pub(crate) mod administrators;
 pub(crate) mod debian;
 pub(crate) mod files;
+pub(crate) mod index;
 pub(crate) mod oracle;
 pub(crate) mod projects;
 pub(crate) mod sandboxes;

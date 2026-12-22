@@ -9,8 +9,8 @@
 //! claim that fails for the right reason is a claim nobody reads.
 //!
 //! So what is claimed is what is **in the image and settled about it**: dpkg
-//! believes the driver is installed, and the sound server starts for a user
-//! who logs in.
+//! believes the driver is installed. That the sound server starts for a
+//! person who logs in is the media stack's claim (decision 0220).
 //!
 //! One package name per category, not all of them: the claim is that the
 //! category was installed, and eleven claims that say so eleven times are eleven
@@ -35,7 +35,9 @@ fn keystone(driver: Hardware, firmware: bool) -> &'static str {
         (Hardware::AmdGraphics | Hardware::IntelGraphics | Hardware::NvidiaGraphics, false) => {
             "libgl1-mesa-dri"
         }
-        (Hardware::Audio, _) => "pipewire",
+        // The routing a current laptop's sound card has none without; the
+        // sound server is the media stack's (decision 0220).
+        (Hardware::Audio, _) => "alsa-ucm-conf",
         (Hardware::Wifi, _) => "wpasupplicant",
     }
 }
@@ -70,23 +72,7 @@ pub(super) fn derive(
             check: super::installed(keystone(driver, firmware)),
         });
 
-        match driver {
-            // Audio is the one category with something to enable, and it is
-            // Debian's own packages that enable it: their maintainer scripts
-            // make these links when they are installed, and §12a says that
-            // decision is theirs and stands. What is claimed is that it
-            // happened — a sound server nothing starts is a sound server that
-            // is not there.
-            Hardware::Audio => out.push(Expectation {
-                breaker: Breaker::OfItsKind,
-                id: "hardware:audio/starts_for_a_user".to_owned(),
-                level: Level::One,
-                origin,
-                check: Check::SymlinkTargetEndsWith {
-                    path: "/etc/systemd/user/sockets.target.wants/pipewire.socket".to_owned(),
-                    suffix: "pipewire.socket".to_owned(),
-                },
-            }),
+        if driver == Hardware::Wifi {
             // The claim is what the kernel answers, not what was written
             // (Q-067): `iw reg get` asks the regulatory core which country it
             // is using, and a database that did not load, a signature the
@@ -98,7 +84,7 @@ pub(super) fn derive(
             // which a machine with a radio is never in: its site's zone or
             // its site's `country` names one (Q-518) -- and the configured
             // one again.
-            Hardware::Wifi => out.push(Expectation {
+            out.push(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!("iw reg set {}", crate::country::WORLD),
                     mends: format!("iw reg set {country}"),
@@ -110,8 +96,7 @@ pub(super) fn derive(
                     argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
                     needle: format!("country {country}:"),
                 },
-            }),
-            Hardware::AmdGraphics | Hardware::IntelGraphics | Hardware::NvidiaGraphics => {}
+            });
         }
     }
 

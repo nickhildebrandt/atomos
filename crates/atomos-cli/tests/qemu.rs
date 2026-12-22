@@ -45,6 +45,10 @@ mod sealed;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
+// A person's desktop session: a timer waking the suspended machine
+// (decision 0138), and sound played and recorded through a card (0220).
+#[path = "qemu/desktop_session.rs"]
+mod desktop_session;
 
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
@@ -353,28 +357,6 @@ fn a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots() {
 }
 
 // --- a desktop session --------------------------------------------------------
-
-#[test]
-fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
-    // Decision 0138, and measurement 0127: `ada`, logged in, starts a timer
-    // of 90 seconds through the alarm service's interface; the service asks
-    // the broker to wake the machine 30 seconds before it ends; the machine
-    // suspends to memory, and its real-time clock wakes it -- QEMU says
-    // SUSPEND, then WAKEUP, and nothing of the host's asked for either --
-    // and the timer ends. Then the breakers: a transient unit under the
-    // service's name is refused while the unit is there, and the service's
-    // own program run in another unit is refused by the broker, where the
-    // unit's own process was held (the control).
-    use acceptance::alarms::{
-        a_desktop_to_log_in_to, a_timer_wakes_the_machine, hardware_said, only_the_service_asks,
-    };
-
-    let at = workspace("built-alarms");
-    let desktop = a_desktop_to_log_in_to(&at);
-    hardware_said(&desktop);
-    a_timer_wakes_the_machine(&desktop);
-    only_the_service_asks(&desktop);
-}
 
 #[test]
 fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {

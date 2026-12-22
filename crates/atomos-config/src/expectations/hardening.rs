@@ -294,6 +294,11 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
+/// The name of the drop-in that confines a package's unit, beside the
+/// unit, for a daemon of the machine's or a person's alike: after the unit
+/// module's conditions (`10-atomos`), so that it is read last.
+pub const HARDENING_DROP_IN: &str = "90-atomos-hardening.conf";
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when

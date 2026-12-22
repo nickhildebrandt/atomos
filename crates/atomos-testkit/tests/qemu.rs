@@ -2768,13 +2768,14 @@ proptest::proptest! {
         // enough from the hour's end that the clock, running from it while
         // the machine is held, is still in it when asked.
         clock in proptest::option::of((1970_u32..2100, 1_u32..13, 1_u32..29, 0_u32..24, 0_u32..50)),
-        (listens, ports, display) in (
+        (listens, ports, display, sound) in (
             proptest::prelude::any::<bool>(),
             0_usize..3,
             proptest::prop_oneof![
                 proptest::strategy::Just(machine::Display::None),
                 proptest::strategy::Just(machine::Display::Vga),
             ],
+            proptest::sample::select(vec![machine::Sound::None, machine::Sound::Hda]),
         ),
     ) {
         // The description's own refusals are its unit tests'; here every
@@ -2828,6 +2829,7 @@ proptest::proptest! {
                 })
                 .collect(),
             display,
+            sound,
             ..described(&at)
         };
         // The ends of its switch ports that are not QEMU's own, and its QMP:

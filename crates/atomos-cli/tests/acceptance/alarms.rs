@@ -87,6 +87,59 @@ impl Desktop {
         }
     }
 
+    /// `ssh` to `ada`, with `script` to run: its bytes in and out are the
+    /// caller's, unread as text.
+    fn ssh_as_ada(&self, script: &str) -> Command {
+        let mut ssh = Command::new("ssh");
+        ssh.args(["-q", "-i"]).arg(&self.key).args([
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-p",
+            &self.port.to_string(),
+            "ada@127.0.0.1",
+            script,
+        ]);
+        ssh
+    }
+
+    /// The bytes of `ada`'s file at `path`, as they are.
+    pub(crate) fn read_as_ada(&self, path: &str) -> Vec<u8> {
+        let out = self
+            .ssh_as_ada(&format!("cat {path}"))
+            .stdin(Stdio::null())
+            .output()
+            .expect("ssh runs");
+        assert!(
+            out.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    }
+
+    /// `bytes` written to `ada`'s file at `path`.
+    pub(crate) fn write_as_ada(&self, path: &str, bytes: &[u8]) {
+        use std::io::Write as _;
+        let mut ssh = self
+            .ssh_as_ada(&format!("cat > {path}"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("ssh runs");
+        ssh.stdin
+            .take()
+            .expect("its input")
+            .write_all(bytes)
+            .expect("written");
+        assert!(ssh.wait().expect("it ends").success(), "{path} not written");
+    }
+
     /// What `script` says, run by `ada`.
     pub(crate) fn as_ada(&self, script: &str) -> String {
         self.run("ada", script)
@@ -145,6 +198,20 @@ impl Desktop {
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
+    a_desktop_with(at, |network| machine::Machine {
+        memory: machine::mebibytes(2048),
+        cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+        ..described(at)
+    })
+}
+
+/// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with
+/// no disk yet, its card plugged into the network the test reaches SSH
+/// through.
+pub(crate) fn a_desktop_with(
+    at: &Path,
+    hardware: impl Fn(machine::Network) -> machine::Machine,
+) -> Desktop {
     let key = at.join("key");
     let made = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -166,11 +233,9 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                memory: machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
-                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 ports: vec![asked(at)],
-                ..described(at)
+                ..hardware(network)
             },
         )
     });

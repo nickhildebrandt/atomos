@@ -69,6 +69,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
@@ -272,7 +273,7 @@ fn pools(config: &Config) -> Option<Step> {
     }
     for written in [
         format!("{ZED}.d/20-atomos.conf"),
-        format!("{ZED}.d/90-atomos-hardening.conf"),
+        format!("{ZED}.d/{HARDENING_DROP_IN}"),
         format!("multi-user.target.wants/{ZED}"),
     ] {
         step = step.writes(unit(&written));

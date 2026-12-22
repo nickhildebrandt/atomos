@@ -142,13 +142,7 @@ fn audio_names_what_recommends_would_have_brought() {
     // configuration is a recommends of the sound library. Without it a modern
     // laptop has a sound card and no way to reach its speakers.
     let (_, asked) = build_asking("hardware: [audio]\n");
-    for name in [
-        "pipewire",
-        "wireplumber",
-        "alsa-ucm-conf",
-        "alsa-topology-conf",
-        "firmware-sof-signed",
-    ] {
+    for name in ["alsa-ucm-conf", "alsa-topology-conf", "firmware-sof-signed"] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
 }
@@ -183,7 +177,6 @@ fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alon
         "libgl1-mesa-dri",
         "mesa-vulkan-drivers",
         "vulkan-tools",
-        "pipewire",
         "alsa-ucm-conf",
         "wpasupplicant",
         "wireless-regdb",

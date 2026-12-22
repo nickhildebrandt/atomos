@@ -1,0 +1,124 @@
+== /etc/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of the user unit pipewire-pulse.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# PipeWire's PulseAudio server, for programs that speak PulseAudio's protocol, on a
+# unix socket in the person's runtime directory, with no network.
+#
+# The unit is a package's, run by the person's own service manager; this is
+# what such a manager can lay on it that the service lives with (decision 0220).
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+UMask=0077
+KeyringMode=private
+InaccessiblePaths=-%t/systemd
+ReadWritePaths=%t/pulse
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+== /etc/systemd/user/pipewire.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of the user unit pipewire.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# PipeWire moves every stream of sound and video between the person's programs and
+# the devices, on unix sockets in the person's runtime directory, with no network.
+#
+# The unit is a package's, run by the person's own service manager; this is
+# what such a manager can lay on it that the service lives with (decision 0220).
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+UMask=0077
+KeyringMode=private
+InaccessiblePaths=-%t/systemd
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+== /etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the locks of the user unit pipewire.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Socket]
+# pipewire.service locks each of its sockets by a file beside it,
+# which it cannot make in its read-only runtime directory: made here,
+# by the person's manager, with the sockets (decision 0220).
+ExecStartPre=/usr/bin/touch %t/pipewire-0.lock %t/pipewire-0-manager.lock
+== /etc/systemd/user/wireplumber.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of the user unit wireplumber.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# WirePlumber, PipeWire's session manager, finds the devices as udev announces them
+# (AF_NETLINK) and keeps the person's choices of devices and volumes in its state.
+# Bluetooth headsets, and the family they need, are M22.20's to add.
+#
+# The unit is a package's, run by the person's own service manager; this is
+# what such a manager can lay on it that the service lives with (decision 0220).
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+UMask=0077
+KeyringMode=private
+InaccessiblePaths=-%t/systemd
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+StateDirectory=wireplumber

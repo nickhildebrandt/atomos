@@ -199,7 +199,19 @@ undone; none is taken before the one before it has been read back.
    network; Wi-Fi's, the graphics' and the sound's firmware loaded (the
    kernel's log: GuC, iwlwifi, SOF); step 1's check of the release key,
    again; every claim of the machine asked (`atomos test`'s claims on the
-   machine itself). *Undone:* step 6's.
+   machine itself). Two laptop checks of the media stack, which no virtual
+   machine can make (decision 0220): **sound on the real card** -- SOF's
+   card in `/proc/asound/cards`, its UCM profile chosen (`wpctl status`
+   names the speaker and the headphone jack as UCM's devices, not a plain
+   ALSA PCM), a tone played to the speakers heard, and one recorded from
+   the built-in microphone read back above the silence; and **hardware
+   video decoding through VA-API** (`proprietary: true`, `intel_graphics`)
+   -- `vainfo` lists the iHD driver's decode profiles (H.264, HEVC, VP9,
+   AV1 where the GPU has them), and GStreamer's registry holds `vah264dec`,
+   `vah265dec`, `vavp9dec` and `vaav1dec` for each, read with
+   `gst-inspect-1.0`, which the check brings (`gstreamer1.0-tools` is not
+   in the image). They are laptop checks, not stage 3's: stage 3 runs on
+   the build VM (Q-586), and the laptop only signs. *Undone:* step 6's.
 8. **The old slot A taken away, days later**, once the desktop has started
    unattended, been suspended and resumed, and signed: `sda3` and `sda4`
    (`runner-a`, `runner-a-verity`) deleted and the old UKI removed from the

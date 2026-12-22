@@ -13,9 +13,10 @@
 //!   libadwaita, GtkSourceView and GStreamer for the apps, libinput, GBM and
 //!   EGL for the compositor; Mesa's drivers, the keymaps, the fonts, the
 //!   Adwaita and hicolor icon themes, the MIME database, the SVG loader the
-//!   themes' symbolic icons need, GStreamer's plugins and PipeWire, which
-//!   the Sound Recorder records through (decision 0111); dconf, which keeps
-//!   a person's settings; and the person's own **session bus**
+//!   themes' symbolic icons need, and dconf, which keeps a person's
+//!   settings (GStreamer's plugins and PipeWire, which the Sound Recorder
+//!   records through, decision 0111, are the `media` module's on every
+//!   desktop, decision 0220); and the person's own **session bus**
 //!   (`dbus-user-session`), which every GLib app's GDBus talks on
 //!   (decision 0150).
 //! - **The session** ([`SESSION`]): a unit of atomos's that opens a login
@@ -191,15 +192,6 @@ pub const PACKAGES: &[&str] = &[
     "hicolor-icon-theme",
     "shared-mime-info",
     "librsvg2-common",
-    // Sound: GStreamer's plugins, and PipeWire with its session manager and
-    // its PulseAudio server, which the Sound Recorder's device monitor
-    // lists the microphones through.
-    "gstreamer1.0-plugins-base",
-    "gstreamer1.0-plugins-good",
-    "gstreamer1.0-pipewire",
-    "pipewire",
-    "pipewire-pulse",
-    "wireplumber",
     // The person's settings, kept; and the person's own bus.
     "dconf-gsettings-backend",
     "dbus-user-session",

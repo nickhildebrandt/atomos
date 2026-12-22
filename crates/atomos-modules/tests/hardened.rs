@@ -291,6 +291,66 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     eprintln!("{unit}: {bare_score} / {score}");
 }
 
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
+    // Decision 0220, measurement 0157: PipeWire's three user units under
+    // their drop-ins -- each over its ceiling as Debian ships it, so that a
+    // drop-in that did not apply fails. A user unit is scored as its file
+    // merged with the drop-in, which is how systemd reads the two: `--root`
+    // reads no user units.
+    use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
+
+    let image = common::build("hardware: [audio]\n", &Nothing);
+    for unit in SOUND_UNITS {
+        let shipped = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/fixtures/units/{unit}")),
+        )
+        .expect("Debian's unit");
+        let drop_in = text(
+            &image,
+            &format!("/etc/systemd/user/{unit}.d/90-atomos-hardening.conf"),
+        );
+        let scored = |text: &str| {
+            let directory = tempfile::Builder::new()
+                .prefix(&format!("atomos-hardened-{unit}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
+            let file = directory.path().join(unit);
+            std::fs::write(&file, text).expect("written");
+            let out = std::process::Command::new("systemd-analyze")
+                .args(["security", "--offline=true"])
+                .arg(format!("--threshold={SOUND_EXPOSURE}"))
+                .arg(&file)
+                .output()
+                .expect("systemd-analyze runs");
+            let said = String::from_utf8_lossy(&out.stdout).into_owned();
+            let score = said
+                .lines()
+                .find(|line| line.contains("Overall exposure level"))
+                .unwrap_or_default()
+                .to_owned();
+            (out.status.success(), score, said)
+        };
+        let (bare_passes, bare_score, _) = scored(&shipped);
+        let (passes, score, said) = scored(&format!("{shipped}\n{drop_in}"));
+        assert!(
+            !said.contains("System call deny list defined"),
+            "{unit} runs on a deny list:\n{said}"
+        );
+        assert!(
+            !bare_passes,
+            "Debian's {unit} alone is under the ceiling: {bare_score}"
+        );
+        assert!(
+            passes,
+            "{unit} is over its ceiling of {SOUND_EXPOSURE}: {score}"
+        );
+        eprintln!("{unit}: {bare_score} / {score}");
+    }
+}
+
 /// A daemon that needs nothing, for the writer's own tests.
 const QUIET: Daemon = Daemon {
     unit: "quiet.service",

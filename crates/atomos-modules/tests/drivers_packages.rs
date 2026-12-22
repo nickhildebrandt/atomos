@@ -7,7 +7,11 @@
 
 #![cfg(feature = "network")]
 
+mod common;
+
 use atomos_config::proprietary::{Parts, patent_pool};
+
+use common::index::{ARCHIVE, Index};
 
 /// The one thing this file cannot answer on its own: a name in a list is a name
 /// somebody typed, and a typo in one is a build that fails after it has already
@@ -225,85 +229,4 @@ fn a_graphical_kiosk_carries_codecs_under_patent_pools_by_debian_s_own_records()
 fn an_index_apt_could_not_fetch_whole_fails_as_unfetched() {
     // Port 9, discard, which nothing on a test machine listens on.
     let _ = Index::fetched("http://127.0.0.1:9/debian", atomos_config::debian::RELEASE);
-}
-
-/// Where the index is fetched from: Debian's own redirector.
-const ARCHIVE: &str = "http://deb.debian.org/debian";
-
-/// Debian's package index of one release, fetched by apt into a directory of
-/// the test's own and asked there: apt's answer, with none of the build
-/// machine's state in it.
-struct Index {
-    root: tempfile::TempDir,
-}
-
-impl Index {
-    /// The index of `suite` -- every component the driver categories draw
-    /// on -- fetched from `archive`, a mirror of Debian's, and verified
-    /// against Debian's keyring.
-    fn fetched(archive: &str, suite: &str) -> Self {
-        let root = tempfile::Builder::new()
-            .prefix("atomos-drivers-index-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let keyring = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../atomos-engine/data/debian-archive-keyring.pgp");
-        for directory in ["state/lists/partial", "cache/archives/partial", "parts"] {
-            std::fs::create_dir_all(root.path().join(directory)).expect("apt's directories");
-        }
-        std::fs::write(
-            root.path().join("sources.list"),
-            format!(
-                "deb [signed-by={}] {archive} {suite} main contrib non-free non-free-firmware\n",
-                keyring.display()
-            ),
-        )
-        .expect("the source");
-        let index = Self { root };
-        // apt ends 0 where an index file could not be fetched, or was
-        // fetched and refused -- a hash that does not match the release's
-        // while a mirror syncs -- and goes on without it: the names it holds
-        // would then read as no packages. `--error-on=any` (apt 2.1.16, and
-        // trixie's 3.0) makes every such warning an error, so an index cut
-        // short fails here, with apt's reason, and never as names missing.
-        let fetched = index.run("apt-get", &["update", "--error-on=any"]);
-        assert!(
-            fetched.status.success(),
-            "apt could not fetch {suite}'s index: {}{}",
-            String::from_utf8_lossy(&fetched.stdout),
-            String::from_utf8_lossy(&fetched.stderr)
-        );
-        index
-    }
-
-    /// `apt-cache`, asked of this index alone.
-    fn ask(&self, arguments: &[&str]) -> std::process::Output {
-        self.run("apt-cache", arguments)
-    }
-
-    fn run(&self, program: &str, arguments: &[&str]) -> std::process::Output {
-        let at = |directory: &str| self.root.path().join(directory).display().to_string();
-        let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
-        let options = [
-            format!("Dir::State={}", at("state")),
-            format!("Dir::Cache={}", at("cache")),
-            format!("Dir::Etc::SourceList={}", at("sources.list")),
-            format!("Dir::Etc::SourceParts={}", at("parts")),
-            format!("Dir::Etc::Preferences={}", at("preferences")),
-            format!("Dir::Etc::PreferencesParts={}", at("parts")),
-            "Debug::NoLocking=1".to_owned(),
-            format!("APT::Sandbox::User={user}"),
-            "Acquire::Languages=none".to_owned(),
-        ];
-        let mut command = std::process::Command::new(program);
-        // apt's reason in the words a log reader searches for.
-        command.env("LC_ALL", "C");
-        for option in &options {
-            command.args(["-o", option]);
-        }
-        command
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_error::said(&error)))
-    }
 }

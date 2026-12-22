@@ -5336,7 +5336,7 @@ breaker_power_writer_beside() {
 
 check_one_hypervisor_command_line() {
     local listed="$REPO_ROOT/ci/qemu-command-lines.tsv"
-    local own="crates/atomos-qemu/src/machine.rs"
+    local own="crates/atomos-qemu/src/machine"
     local said='(^|[^[:alnum:]_-])-(drive|blockdev|netdev|device|chardev|tpmdev|qmp|mon|machine|fw_cfg|smbios|rtc)([^[:alnum:]_-]|$)|qemu-system-[[:alnum:]_]+'
     local -A excepted=()
     local entry reason file relpath line text inspected=0 kept=0
@@ -5352,7 +5352,7 @@ check_one_hypervisor_command_line() {
     fi
     while IFS= read -r file; do
         relpath="$(rel "$file")"
-        [ "$relpath" = "$own" ] && continue
+        case "$relpath" in "$own"/*) continue ;; esac
         inspected=$((inspected + 1))
         local found
         found="$(grep -nE "$said" "$file" || true)"
@@ -5363,7 +5363,7 @@ check_one_hypervisor_command_line() {
             continue
         fi
         while IFS=: read -r line text; do
-            fail "$relpath:$line says QEMU's command line, which $own alone says (§5)"
+            fail "$relpath:$line says QEMU's command line, which $own/ alone says (§5)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
         done <<<"$found"
         action "describe the machine (atomos_qemu::machine::Machine) and start QEMU with what arguments() says; a source that must name them goes on ci/qemu-command-lines.tsv with why"
@@ -5373,7 +5373,7 @@ check_one_hypervisor_command_line() {
         fail "ci/qemu-command-lines.tsv lists $entry, which names none of QEMU's options now (§5)"
         action "take the line out: the list only shrinks"
     done
-    note "$inspected source(s) say nothing of QEMU's command line but $own, $kept excepted on ci/qemu-command-lines.tsv"
+    note "$inspected source(s) say nothing of QEMU's command line but $own/, $kept excepted on ci/qemu-command-lines.tsv"
 }
 
 check_long_files() {

@@ -33,14 +33,24 @@ without, as the machine's configuration has it:
   shared library, which OpenGL needs, carries the same decoders, which no
   interface reaches without the VA-API and VDPAU drivers. That last clause
   is the warning's own, word for word: what `false` cannot take out is
-  said where it is acknowledged.
+  said where it is acknowledged;
+- **the desktop session's codecs under patent pools**, where the machine
+  has a desktop session: GStreamer's bad, ugly and libav sets are not
+  installed, so its apps play no H.264, HEVC or AAC and decode nothing
+  through the graphics card — nor VP8, VP9 or AV1, whose decoders are
+  FFmpeg's and the bad set's, libvpx's never played through; Vorbis, Opus,
+  FLAC and Theora play
+  ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)).
+  libvpx's decoders, which Debian's good set carries, are ranked so that no
+  player autoplugs them (R22.18); AV1 without the consent, through dav1d's
+  GStreamer element and an atomos-built `va` plugin, is roadmap M22.146.
 
 Going without the processor's security fixes and the firmware the hardware
 needs is a risk the project accepts: every machine of the project that would
 take any of it raises the warning until the project's `acknowledge` names it
 with the reason. A machine that would take nothing proprietary anyway — a
-virtual machine without a graphics category, whose processor runs the
-microcode its host loads — raises nothing.
+virtual machine without a graphics category or a desktop session, whose
+processor runs the microcode its host loads — raises nothing.
 
 The build holds every image of the project to it, whatever asks for a
 package — a module, or the machine's `packages` — and refuses, naming each
@@ -84,10 +94,11 @@ What `false` does not change: NVIDIA cards are driven by nouveau either way
 built by Debian with Vulkan Video's H.264 and H.265 decoding in them, and
 Mesa's shared library carries the same decoders — a residue only a build of
 Mesa of atomos's own would remove (roadmap M3.77); and the free decoders of
-royalty-free formats, AV1's dav1d and VP9's libvpx among them, are nobody's
-consent. A list of sources is as complete as its last reading of the
-archive: a new package that carries such a codec is refused once the list
-names it.
+royalty-free formats are nobody's consent, though under `false` none of
+VP8, VP9 and AV1 has one that plays yet: libvpx is never played through
+(R22.18), and dav1d's GStreamer element is M22.146's. A list of sources
+is as complete as its last reading of the archive: a new package that
+carries such a codec is refused once the list names it.
 
 ## What to do
 

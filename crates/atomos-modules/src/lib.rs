@@ -42,6 +42,7 @@ pub mod limits;
 pub mod locale;
 pub mod machine_unique;
 pub mod manuals;
+pub mod media;
 pub mod memory;
 pub mod networkmanager;
 pub mod networks;
@@ -92,6 +93,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
         Box::new(unbound::Unbound),
         Box::new(kea::Kea),
         Box::new(drivers::Drivers),
+        Box::new(media::Media),
         Box::new(systemd::SystemdUnit),
         Box::new(hostname::Hostname),
         Box::new(identity::Identity),
