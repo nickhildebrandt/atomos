@@ -6,10 +6,14 @@ the way it professionally, academically, scientifically belongs"; about
 10:35: every quality characteristic, in depth; the coordinator's additions
 of about 10:40; 11:25: the specification is the structural memory of every
 decision, old ones and amendments included; about 13:58: construction
-instead of absence checks, section 14), phase 1 of three: the
+instead of absence checks, section 14; at intake, the coordinator:
+one registry of bare ids, the trace form `Verifies: <id>`, and the
+desktop rulebook's R-ids as the desktop's requirement ids, section 1),
+phase 1 of three: the
 framework is written, the specification of requirements and the audit of
 every test (phase 2, roadmap M0.129, M0.130) and the gates (phase 3, M0.131
-to M0.133) are not built yet. **Three questions are the owner's**, and the
+to M0.133) are not built yet. **Three questions are the owner's** (Q-642,
+Q-553, Q-554), and the
 framework is built on the recommended answer to each ([below](#the-owners-questions)) ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
@@ -299,7 +303,7 @@ test §7 and the module contract require stays required.
 Every requirement atomos must meet is written once, in
 `docs/specification/`, a page per area -- a feature or a crate's purpose
 -- as a row of one table: a stable identifier (`REQ-<AREA>-<n>`, never
-reused), the requirement in one EARS sentence, its source and the
+reused, claimed with `claim-number.sh REQ-<AREA>`), the requirement in one EARS sentence, its source and the
 source's latest amendment, its status, its quality characteristic, its
 integrity level and how it is verified.
 
@@ -307,7 +311,7 @@ integrity level and how it is verified.
 owner, 11:25). Its sources are every decision record, the oldest
 included, with its amendments; every settled question of
 `docs/QUESTIONS.md`; `docs/planning/decided.md`; the roadmap's rows;
-CONTRIBUTING; the desktop rulebook; and the schema's pages. A requirement
+CONTRIBUTING; and the schema's pages. A requirement
 cites the decision and its latest amendment. A superseded decision's
 requirements stay as rows, marked superseded and pointing at what
 superseded them, so that the history of what was required is read where
@@ -325,6 +329,23 @@ The prefix is `REQ-` because the project's prose is full of other
 hyphenated numbers (`CRC-32`, `SHA-256`, `Q-339`, `R-41`) that a short
 area name would collide with.
 
+**One registry of ids** (amended 2026-12-22 at intake, the coordinator's
+decision of 14:30 and archreview-r10 R10-14). The specification is one
+book of ids among several that the one registry (roadmap M0.2) knows:
+the specification's pages (`REQ-SEC-1`), the standards (`STD-SEC-32`,
+`CLI-004`) and the desktop rulebook (`R22.35`). Every id is bare -- no
+book prefix -- and unique across the registry, which refuses an id with
+a prefix, an id no book defines and an id two books define. **The
+desktop rulebook's R-ids are the desktop's requirement ids.** A rule of
+the rulebook is not written again as a `REQ-` row, which would give it a
+second id while briefs, the roadmap and the ports' pages cite the R-id;
+its tests trace to it as `Verifies: R22.35`, and what a row of the
+specification adds -- source, status, quality key and level -- the
+rulebook records beside each rule. Phase 2's desktop slice (M0.129)
+begins with the rulebook's sections 22, the session's and the
+services' rules, and 16, performance, where the budgets of R16.3 and
+R22.9 stood unverified (ESC-2).
+
 ### 2. Traceability, both ways
 
 Every test names, in the first line of its doc comment, the requirements
@@ -337,8 +358,15 @@ it:
 fn a_vault_with_a_line_changed_added_or_taken_away_does_not_open() { ... }
 ```
 
-A gate (M0.131, in `atomos-ci`, Rust) reads the specification and every
-test's line and fails: a test that names no requirement, or one that does
+**The trace form is `Verifies: <id>`**, the one form of every lane
+(the coordinator, 2026-12-22): `Verifies: ` and one id or more, bare and
+known to the registry, separated by `, `, the list ending at the first
+character that continues no id; no `Holds:` and no `Requirement:`.
+`Technique:` and `Oracle:` follow on the same line.
+
+A gate (M0.131, in `atomos-ci`, Rust), on the registry's reader of the
+trace line rather than a second reader, reads the specification and
+every test's line and fails: a test that names no requirement, or one that does
 not exist or is superseded; a requirement in force that no test verifies,
 unless it is verified by inspection or analysis, named; a technique its
 row demands that no test of it uses; a decision, question or amendment
@@ -473,7 +501,7 @@ not model, a flaky test passed over, a gate that did not run), the gate
 that would have caught it and the gate added, in the same block. The
 strategy's own measure is escapes per month by class.
 
-### 9. Flaky tests (proposed: the owner's question 2)
+### 9. Flaky tests (proposed: the owner's question Q-553)
 
 §7's rule stands: a flaky test -- one that passes now and then -- is a
 defect, mended at its cause, never retried until it passes. Proposed: a
@@ -495,7 +523,7 @@ a known flake until it is mended.
 - **Undefined behaviour**: AddressSanitizer through the stable toolchain's
   `-gnuasan` target (M0.135), over the tests of every crate with `unsafe`
   or a foreign library and over every fuzz target, outside the stages, on
-  the owner's answer to question 1. Not MemorySanitizer, which needs
+  the owner's answer to Q-642. Not MemorySanitizer, which needs
   every linked library instrumented. UndefinedBehaviorSanitizer is for C:
   Rust's safe code has no undefined behaviour to find, and its `unsafe`
   is ASan's and the tests'; the C libraries atomos links are Debian's,
@@ -539,13 +567,13 @@ its steps. Mutation testing tests the tests.
 | M0.131 | Phase 3a: the traceability check in `atomos-ci`, with breakers and a list of untraced tests that only shrinks |
 | M0.132 | Phase 3b: coverage by integrity level -- regions for critical code, from llvm-cov's export |
 | M0.133 | Phase 3c: mutation thresholds by integrity level in the router's runs |
-| M0.134 | The quarantine with its statistics (question 2) |
-| M0.135 | AddressSanitizer runs on the stable `-gnuasan` target (question 1) |
+| M0.134 | The quarantine with its statistics (Q-553) |
+| M0.135 | AddressSanitizer runs on the stable `-gnuasan` target (Q-642) |
 | M0.136 | Crash consistency: an update's and the vault's writes recorded and replayed at every flush |
 | M0.137 | Performance regressions judged by statistics |
 | M0.138 | The long run's resources judged by their slope (Q-266, M0.78) |
 | M0.139 | Faults and partitions for atomos's own distributed parts |
-| M0.140 | Bounded proofs of critical pure decisions (question 1) |
+| M0.140 | Bounded proofs of critical pure decisions (Q-642) |
 | M0.141 | Pseudo-localisation of every window |
 | M0.142 | The desktop's budgets on real hardware, the test laptop in the loop |
 | M0.155 | Phase 2's first item: every absence check classified, converted to construction and a positive test, or kept with its reason (section 14) |
@@ -556,7 +584,7 @@ its steps. Mutation testing tests the tests.
   and how deep each part is tested, which stage 2 and the review hold.
 - Outside the stages, beside fuzzing and mutation on the router's VM:
   AddressSanitizer runs and bounded proofs, each on the owner's answer to
-  question 1. They share that VM's six processors with fuzzing and
+  Q-642. They share that VM's six processors with fuzzing and
   mutation; each row measures its load first, and its share of the VM's
   time is said before it runs.
 - Endurance is the long run Q-266 already asks, widened by the owner on
@@ -669,7 +697,7 @@ conversion yields a positive requirement or a security invariant of it.
 
 ## The owner's questions
 
-1. **Analysis toolchains outside the stages.** §2 forbids depending on
+1. **Q-642, analysis toolchains outside the stages.** §2 forbids depending on
    anything unstable, and CONTRIBUTING refused cargo-fuzz because
    libFuzzer needs a sanitizer flag ("§2 is not bent for it"). The
    sanitizer *targets* need no unstable flag and ship with the pinned
@@ -681,12 +709,12 @@ conversion yields a positive requirement or a security invariant of it.
    Kani admitted as an analysis tool on the router's VM alone, in no
    stage, its harnesses under `#[cfg(kani)]` (M0.140). Otherwise: no
    sanitizers, and exhaustive enumeration in place of proofs.
-2. **The quarantine** (section 9). A quarantined test fails no gate for up
+2. **Q-553, the quarantine** (section 9). A quarantined test fails no gate for up
    to fourteen days, while it still runs, is counted and makes the run
    exit 2. Recommended: yes, replacing the informal lists. Otherwise: the
    `flakes` stage and every gate keep failing on a known flaky test until
    it is mended, as today.
-3. **Contrast as a measured ratio.** The rulebook's R11.6 holds contrast
+3. **Q-554, contrast as a measured ratio.** The rulebook's R11.6 holds contrast
    through Adwaita's named colours and a high-contrast and a dark
    reference picture (R1.5: what GTK and libadwaita give, tested). WCAG
    2.2 asks 4.5:1 for text and 3:1 for controls (1.4.3, 1.4.11), which

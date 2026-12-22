@@ -391,7 +391,7 @@ bidirectional characters security; no attribution to a tool a rule of
 positive; bidirectional characters security; ASCII letters an allow-list,
 a positive form already), `toolchain` (the pin positive; `#![feature]`
 refused by stable rustc, E0554, as long as nothing sets
-`RUSTC_BOOTSTRAP`, which decision 0259's question 1 would admit for an
+`RUSTC_BOOTSTRAP`, which decision 0259's Q-642 would admit for an
 analysis toolchain alone), `hardening` (the baseline matched to its
 table positive; no other unit writer a rule, for a typed `Unit` and its
 one writer), `schema_words` (words positive; a list of refused words a
@@ -467,7 +467,7 @@ every one of the second.
   measured: 7 regions in three crates beyond what their lines show, each
   an error path.
 - AddressSanitizer is available without bending §2's letter; its use is
-  the owner's question 1 of decision 0259.
+  the owner's question Q-642 of decision 0259.
 - Of the 101 `check_` functions of `ci/legacy.sh`, 31 hold a project
   rule by an absence scan and 12 more in part; 23 of the 31 have a
   construction that makes the scan redundant. Six are security
