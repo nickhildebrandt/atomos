@@ -28,7 +28,7 @@ fn main() -> std::process::ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return std::process::ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let Some(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok() else {
         say(
             journal,

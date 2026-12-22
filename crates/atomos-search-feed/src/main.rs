@@ -22,13 +22,20 @@ use atomos_search_feed::service::{self, Scope};
 const USAGE: &str =
     "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)";
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
+/// Says `text` to the journal at `priority`, through the process's
+/// journal (decision 0256), from the line that calls it: the one place the
+/// program writes a line (§5d rule 27).
+#[track_caller]
 fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("{priority}atomos-search-feed: {text}");
+    atomos_journal::say(priority, &format!("atomos-search-feed: {text}"));
 }
 
 fn main() -> ExitCode {
+    // It ends when its work is done, often right after its last line:
+    // journald learns a datagram's unit from its sender's /proc, which an
+    // ended process no longer has, and a stream's as it is opened (decision
+    // 0256).
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));

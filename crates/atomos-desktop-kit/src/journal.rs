@@ -1,37 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A line for the journal, as every atomos program inside an image says one
-//! (§5d rule 27): `<N>` and the text on standard error, which the journal
-//! reads with its priority wherever the session started the app. A failure
-//! is said whole, with every cause under it (§5d rule 39).
-
-use std::fmt::Write as _;
-use std::io::Write;
+//! (§5d rule 27): through atomos-journal's journal of the process, which
+//! speaks journald's native protocol where the app's standard error is
+//! journald's, as the session starts it (decision 0256). A failure is said
+//! whole, with every cause under it (§5d rule 39).
 
 use atomos_journal::Priority;
 
-/// Says `text` to the journal at `priority`, a line of its own for each of
-/// its lines. Where standard error is gone, there is nobody to tell.
+/// Says `text` to the journal at `priority`, through the process's journal
+/// (decision 0256), from the line that calls it: each of its lines a line
+/// of the journal's where it is written as text.
+#[track_caller]
 pub fn say(priority: Priority, text: &str) {
-    let _ = written(&mut std::io::stderr().lock(), priority, text);
-}
-
-/// Writes `text` to `out` as the journal's lines at `priority`.
-fn written(out: &mut impl Write, priority: Priority, text: &str) -> Result<(), std::io::Error> {
-    out.write_all(lines(priority, text).as_bytes())
-}
-
-/// `text` as the journal's lines at `priority`: each of its lines prefixed.
-fn lines(priority: Priority, text: &str) -> String {
-    let mut lines = String::new();
-    for part in text.lines() {
-        let _ = writeln!(lines, "{priority}{part}");
-    }
-    lines
+    atomos_journal::say(priority, text);
 }
 
 /// Says `error` to the journal at `priority`, after `what` failed: its
 /// message and every cause under it.
+#[track_caller]
 pub fn failed(priority: Priority, what: &str, error: &dyn std::error::Error) {
     say(priority, &failure(what, error));
 }
@@ -40,6 +27,7 @@ pub fn failed(priority: Priority, what: &str, error: &dyn std::error::Error) {
 /// failed ([`failed`]); a success says nothing. For a call whose failure the
 /// app only reports -- a signal to the shell not sent on a connection gone
 /// -- and that no test can make fail on a working machine.
+#[track_caller]
 pub fn failed_if<T, E: std::error::Error>(result: Result<T, E>, priority: Priority, what: &str) {
     if let Err(error) = result {
         failed(priority, what, &error);
@@ -57,23 +45,7 @@ pub fn failure(what: &str, error: &dyn std::error::Error) -> String {
 mod tests {
     use atomos_journal::Priority;
 
-    use super::{failed, failed_if, failure, lines, say, written};
-
-    #[test]
-    fn each_line_of_a_text_is_a_journal_line_of_its_priority() {
-        assert_eq!(
-            lines(Priority::Error, "the variables\ncould not be read"),
-            format!("{0}the variables\n{0}could not be read\n", Priority::Error)
-        );
-        assert_eq!(lines(Priority::Notice, ""), "");
-        let mut out = Vec::new();
-        written(&mut out, Priority::Info, "started\nand ready")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(
-            String::from_utf8_lossy(&out),
-            format!("{0}started\n{0}and ready\n", Priority::Info)
-        );
-    }
+    use super::{failed, failed_if, failure, say};
 
     #[test]
     fn a_failure_is_said_with_its_cause() {
