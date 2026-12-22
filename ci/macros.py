@@ -75,7 +75,9 @@ def listed(path):
             line = line.rstrip("\n")
             if not line or line.startswith("#"):
                 continue
-            fields = line.split("\t")
+            # A debt's and a grant's columns, which the driver's rule C-LISTS-1 holds
+            # (CONTRIBUTING §10), passed over.
+            fields = [field for field in line.split("\t") if not field.startswith(("until: ", "row: ", "granted: "))]
             if len(fields) != 3 or not fields[1].isdigit():
                 rows[f"line {number}"] = (None, line)
                 continue

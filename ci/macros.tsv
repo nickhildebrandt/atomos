@@ -3,8 +3,12 @@
 # code a generator's macro writes, `repetition:` for the same item written for
 # many types or forms, `debt:` for a macro that is neither, a language of its
 # own inside logic, kept only until it is removed. The count is met exactly:
-# a new macro is a new row someone reads, a macro gone lowers its row, and the
-# list only shrinks.
+# a new macro is a new row someone reads, and a macro gone lowers its row.
+# Data: a `generated:` or `repetition:` row is a form rule 44 admits; a
+# `debt:` row admits a breach and is a debt, its last day and row (M0.166)
+# before its why.
+# kind: data
+# columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
 crates/atomos-config/src/schema/brake.rs	1	repetition: the same written() for each block of per-class rates
@@ -14,13 +18,13 @@ crates/atomos-conformance/src/documents/standards.rs	1	repetition: the head of a
 crates/atomos-cryptography/src/tls/uninterrupted.rs	1	repetition: Socket for each of the standard library's sockets
 crates/atomos-dbus/src/names.rs	1	repetition: the kinds of bus name, one checked type each
 crates/atomos-dyndns/src/main.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
-crates/atomos-jinja/src/compiler/lexer.rs	1	debt: with_paren_balance is control flow in the lexer's logic, adopted from minijinja; to be a method
-crates/atomos-jinja/src/compiler/parser.rs	9	debt: syntax_error, expect_token, matches_token, skip_token, with_recursion_guard, const_val and respan are control flow in the parser's logic, adopted from minijinja, to be functions; binop and unaryop are repetition
+crates/atomos-jinja/src/compiler/lexer.rs	1	until: 2027-02-28	row: M0.166	debt: with_paren_balance is control flow in the lexer's logic, adopted from minijinja; to be a method
+crates/atomos-jinja/src/compiler/parser.rs	9	until: 2027-02-28	row: M0.166	debt: syntax_error, expect_token, matches_token, skip_token, with_recursion_guard, const_val and respan are control flow in the parser's logic, adopted from minijinja, to be functions; binop and unaryop are repetition
 crates/atomos-jinja/src/functions.rs	1	repetition: the function traits for each arity of tuple
-crates/atomos-jinja/src/macros.rs	2	debt: ok and some are control flow, adopted from minijinja; to be ? with the conversions written out
+crates/atomos-jinja/src/macros.rs	2	until: 2027-02-28	row: M0.166	debt: ok and some are control flow, adopted from minijinja; to be ? with the conversions written out
 crates/atomos-jinja/src/value/argtypes.rs	5	repetition: the argument and value conversions for each tuple arity and primitive type
 crates/atomos-jinja/src/value/object.rs	1	repetition: the object helpers for each object type
-crates/atomos-jinja/src/vm/mod.rs	7	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
+crates/atomos-jinja/src/vm/mod.rs	7	until: 2027-02-28	row: M0.166	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
 crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers

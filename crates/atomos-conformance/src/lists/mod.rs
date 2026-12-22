@@ -1,0 +1,966 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The lists of `ci/` (CONTRIBUTING §10, rules C-LISTS-1 and C-LISTS-2;
+//! decision 0279 §5; the owner, 2026-12-22: "exceptions expire and cannot
+//! be forgotten").
+//!
+//! Every `ci/*.tsv` says in its header whether it is **data** -- each row
+//! states a fact a rule needs, with why -- or **exceptions** -- each row
+//! admits a breach of a rule -- and which columns its rows have
+//! (`declaration`). A row that admits a breach is a **debt**, its last day
+//! (`until:`, at most 92 days ahead) and the roadmap row whose work ends it
+//! (`row:`) in columns of their own, or stands by the owner's **grant**, a
+//! settled question (`granted: Q-<n>`), which carries its date (`row`).
+//!
+//! - `ROWS` holds each list to what it says it is: a list without its
+//!   declaration, a row not of its columns, a data row without its reason,
+//!   an exception that is neither a debt nor a grant, a debt past its day,
+//!   too long or whose row is built (90 % or more: a row built and landed
+//!   waits there until stage 3), and a grant that names no settled question.
+//! - `BASE` holds the change against its base: a breach added to a list
+//!   the base has, a debt's last day moved later or dropped, a breach made
+//!   data, a list of exceptions made data, a keyed column changed in a
+//!   list whose rows except a whole, a grant in a new list, and the sum of
+//!   a figure over a crate's rows in every list that counts that unit
+//!   risen beyond what its granted rows rose by -- each only by the
+//!   owner's grant: a question settled on the base, never by the change
+//!   itself, that names the list and that the list's base cites on no row,
+//!   a grant given for what it comes with.
+//!
+//! Two lists are outside these rules while the owner decides them (`OPEN`),
+//! and the lists a program writes are judged as the data it wrote
+//! (`WRITTEN`): their rows need no reason and admit no breach by hand, and
+//! their figures are held all the same.
+
+mod cases;
+mod declaration;
+mod records;
+mod row;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use self::declaration::{Declaration, Kind, declared};
+use self::records::{Question, is_question, is_row, questions, roadmap};
+use self::row::{Row, rows};
+use crate::{Change, ChangeRule, Class, Day, Finding, Tree};
+
+/// The id of the rule over the lists' rows.
+const ROWS_ID: &str = "C-LISTS-1";
+
+/// The id of the rule over the change against its base.
+const BASE_ID: &str = "C-LISTS-2";
+
+/// The roadmap, whose rows end debts.
+const ROADMAP: &str = "docs/planning/roadmap.md";
+
+/// The owner's questions, whose settled answers are the owner's grants.
+const QUESTIONS: &str = "docs/QUESTIONS.md";
+
+/// How many days ahead a debt's last day may be: about a quarter of a year
+/// (the owner's condition of 2026-12-22, a temporary exception goes soon).
+const HORIZON_DAYS: i64 = 92;
+
+/// The share of a roadmap row from which it counts as built: a row built
+/// and landed waits at 90 % until stage 3 has passed (the roadmap's own
+/// rule), so the work that ends the debt is there.
+const BUILT_SHARE: u32 = 90;
+
+/// How many days before its last day a debt is said to end soon.
+pub const NOTICE_DAYS: i64 = 14;
+
+/// A list the rules leave, wholly or its rows, to a question the owner has
+/// not answered.
+#[derive(Debug, Clone, Copy)]
+struct Open {
+    /// The list.
+    list: &'static str,
+    /// Whether the list is left whole; else its rows need neither a reason
+    /// nor a debt's columns, and its figures are held all the same.
+    whole: bool,
+}
+
+/// The data lists whose reason marks a row as a debt by its first word: a
+/// row so marked carries a debt's columns, so that no debt stands as data.
+const DEBT_REASONS: &[(&str, &str)] = &[("ci/macros.tsv", "debt:")];
+
+/// The lists the rules leave open, each with the question that decides it.
+const OPEN: &[Open] = &[
+    // The guard of removed components and its allowances: standardsgate's
+    // question F5 (decision 0259 §14 would delete the guard) -- left as it
+    // is, declaration and rows.
+    Open {
+        list: "ci/stale-components-allowed.tsv",
+        whole: true,
+    },
+    // The coverage gaps' content, and whether each row becomes a debt: the
+    // owner's question F-C3 (the coverage catch-up, cirust6's harness
+    // coverage). Its figures only fall per crate all the same (archreview
+    // r6, item 1).
+    Open {
+        list: "ci/coverage-gaps.tsv",
+        whole: false,
+    },
+];
+
+/// The lists a program of the workspace writes, each beside its writer:
+/// judged as the data the program wrote, not as a list kept by hand -- a
+/// row needs no reason, the program is its reason, and admits no breach of
+/// its own; its figures only fall per crate all the same (the coordinator,
+/// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
+/// runs writes these three.
+const WRITTEN: &[(&str, &str)] = &[
+    ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
+    ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
+    ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
+];
+
+/// The rule over the lists' rows.
+pub(crate) const ROWS: ChangeRule = ChangeRule {
+    paragraph: ROWS_ID,
+    holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
+            is of those columns; a data row says why; an exception is a debt -- its last day, at \
+            most 92 days ahead and not passed, and the roadmap row that ends it, not yet built -- \
+            or the owner's grant, a settled question",
+    class: Class::Positive,
+    places: &["ci/", ROADMAP, QUESTIONS],
+    check: held_rows,
+    breakers: cases::ROWS_BREAKERS,
+    passers: cases::ROWS_PASSERS,
+};
+
+/// The rule over the change against its base.
+pub(crate) const BASE: ChangeRule = ChangeRule {
+    paragraph: BASE_ID,
+    holds: "against the base, a list gains a breach, a debt's last day moves later or goes, a \
+            breach or a list of exceptions becomes data, an exception widens, a new list stands \
+            by a grant and a crate's figure rises only by the owner's grant: a question settled \
+            on the base that names the list and that the base's list cites nowhere",
+    class: Class::Budget,
+    places: &["ci/", QUESTIONS],
+    check: held_against_base,
+    breakers: cases::BASE_BREAKERS,
+    passers: cases::BASE_PASSERS,
+};
+
+/// How the rules treat `list`: open wholly, its rows open -- left to the
+/// owner's question, or written by a program -- or held.
+fn open(list: &str) -> Option<Open> {
+    OPEN.iter()
+        .copied()
+        .find(|open| open.list == list)
+        .or_else(|| {
+            WRITTEN
+                .iter()
+                .find(|(written, _)| *written == list)
+                .map(|(written, _)| Open {
+                    list: written,
+                    whole: false,
+                })
+        })
+}
+
+/// Every list of `tree`: a `.tsv` file directly in `ci/`, with its text.
+fn lists(tree: &Tree) -> Vec<(&str, String)> {
+    tree.under(&["ci/"])
+        .filter(|(path, _)| {
+            path.strip_prefix("ci/").is_some_and(|name| {
+                !name.contains('/')
+                    && std::path::Path::new(name)
+                        .extension()
+                        .is_some_and(|extension| extension == "tsv")
+            })
+        })
+        .map(|(path, bytes)| (path, String::from_utf8_lossy(bytes).into_owned()))
+        .collect()
+}
+
+/// A list read: its declaration and its rows.
+struct Read {
+    declaration: Declaration,
+    rows: Vec<Row>,
+}
+
+/// Every list of `tree` the rules hold and whose declaration reads, by its
+/// path: what the base is compared by.
+fn read_lists(tree: &Tree) -> BTreeMap<String, Read> {
+    let mut read = BTreeMap::new();
+    for (path, text) in lists(tree) {
+        let open = open(path);
+        if open.is_some_and(|open| open.whole) {
+            continue;
+        }
+        if let Ok(declaration) = declared(&text, open.is_some()) {
+            let (rows, _) = rows(&text, &declaration);
+            read.insert(path.to_owned(), Read { declaration, rows });
+        }
+    }
+    read
+}
+
+/// A finding of the rule `rule` at `line` of `path`.
+fn finding(rule: &'static str, path: &str, line: usize, message: String) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule,
+        message,
+    }
+}
+
+/// What a row is about, said on one line.
+fn said(row: &Row) -> String {
+    row.subject.replace('\t', " ")
+}
+
+/// Every place of the change's tree that breaks [`ROWS`].
+fn held_rows(change: &Change) -> Vec<Finding> {
+    let tree = &change.tree;
+    let listed = lists(tree);
+    if listed.is_empty() {
+        return vec![finding(
+            ROWS_ID,
+            "ci/",
+            0,
+            "ci/ holds no list: the lists moved, or the tree is not the repository's".to_owned(),
+        )];
+    }
+    let text = |path: &str| {
+        tree.under(&[path])
+            .find(|(found, _)| *found == path)
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+    };
+    let records = Records {
+        roadmap: text(ROADMAP).map(|text| roadmap(&text)),
+        questions: text(QUESTIONS).map(|text| questions(&text)),
+        today: change.today,
+    };
+    let mut findings = Vec::new();
+    for (path, text) in listed {
+        let open = open(path);
+        if open.is_some_and(|open| open.whole) {
+            continue;
+        }
+        let declaration = match declared(&text, open.is_some()) {
+            Ok(declaration) => declaration,
+            Err(wrong) => {
+                findings.extend(
+                    wrong
+                        .into_iter()
+                        .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
+                );
+                continue;
+            }
+        };
+        let (rows, wrong) = rows(&text, &declaration);
+        findings.extend(
+            wrong
+                .into_iter()
+                .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
+        );
+        let excepted = declaration.kind == Kind::Exceptions && open.is_none();
+        let marked = DEBT_REASONS
+            .iter()
+            .find(|(list, _)| *list == path)
+            .map(|(_, word)| *word);
+        for row in &rows {
+            if let Some(word) = marked
+                && row.why.starts_with(word)
+                && !row.is_debt()
+            {
+                findings.push(finding(
+                    ROWS_ID,
+                    path,
+                    row.line,
+                    format!(
+                        "says {} is a debt ({word}) and has no debt's columns: add until: \
+                         <YYYY-MM-DD> and row: M<milestone>.<item> before its why",
+                        said(row)
+                    ),
+                ));
+            }
+            findings.extend(
+                records
+                    .wrong(row, excepted)
+                    .into_iter()
+                    .map(|why| finding(ROWS_ID, path, row.line, why)),
+            );
+        }
+    }
+    findings
+}
+
+/// What a row's debt and grant are read against.
+struct Records {
+    /// The roadmap's rows, where the tree has the roadmap.
+    roadmap: Option<BTreeMap<String, String>>,
+    /// The owner's questions, where the tree has them.
+    questions: Option<BTreeMap<String, Question>>,
+    /// The day of the run.
+    today: Day,
+}
+
+impl Records {
+    /// What is wrong with `row`'s debt and grant, a row of an exception list
+    /// where `excepted`.
+    fn wrong(&self, row: &Row, excepted: bool) -> Vec<String> {
+        let mut wrong = Vec::new();
+        let subject = said(row);
+        match (&row.until, &row.ended_by, &row.granted) {
+            (Some(_), None, _) => wrong.push(format!(
+                "says until when {subject} stands, and not the roadmap row whose work ends it: add \
+                 row: M<milestone>.<item> after until:"
+            )),
+            (None, Some(_), _) => wrong.push(format!(
+                "names the row that ends {subject}, and not its last day: add until: \
+                 <YYYY-MM-DD> before row:"
+            )),
+            (None, None, None) if excepted => wrong.push(format!(
+                "admits a breach, {subject}, and is neither a debt -- until: <YYYY-MM-DD> and row: \
+                 M<milestone>.<item> -- nor the owner's grant, granted: Q-<n>"
+            )),
+            _ => {}
+        }
+        if let Some(until) = &row.until {
+            wrong.extend(self.day_wrong(&subject, until));
+        }
+        if let Some(ended_by) = &row.ended_by {
+            wrong.extend(self.row_wrong(&subject, ended_by));
+        }
+        if let Some(grant) = &row.granted {
+            wrong.extend(self.grant_wrong(grant));
+        }
+        wrong
+    }
+
+    /// What is wrong with the last day `until` of `subject`.
+    fn day_wrong(&self, subject: &str, until: &str) -> Option<String> {
+        let horizon = self.today.plus(HORIZON_DAYS);
+        match Day::written(until) {
+            None => Some(format!(
+                "until: {until} is no day of the calendar, written YYYY-MM-DD"
+            )),
+            Some(day) if day < self.today => Some(format!(
+                "{subject} expired on {until}: end the breach and take the row off -- a later day \
+                 is the owner's to grant (granted: Q-<n>)"
+            )),
+            Some(day) if day > horizon => Some(format!(
+                "{subject} stands until {until}, more than {HORIZON_DAYS} days after {}: a debt \
+                 ends soon, set until: no later than {horizon}",
+                self.today
+            )),
+            Some(_) => None,
+        }
+    }
+
+    /// What is wrong with the row `ended_by` that ends `subject`.
+    fn row_wrong(&self, subject: &str, ended_by: &str) -> Option<String> {
+        if !is_row(ended_by) {
+            return Some(format!(
+                "row: {ended_by} is no roadmap row, written M<milestone>.<item>"
+            ));
+        }
+        let Some(roadmap) = &self.roadmap else {
+            return Some(format!(
+                "{ROADMAP} is not there: the row {ended_by} that ends {subject} cannot be read"
+            ));
+        };
+        match roadmap.get(ended_by).map(String::as_str) {
+            None => Some(format!(
+                "{subject} is ended by {ended_by}, which the roadmap does not hold: name the row \
+                 whose work ends it"
+            )),
+            Some(done) => match done.parse::<u32>() {
+                Err(_) => Some(format!(
+                    "the roadmap's row {ended_by}, which ends {subject}, says no share done: \
+                     {done}: give the row its Done column, a whole number of per cent"
+                )),
+                Ok(share) if share >= BUILT_SHARE => Some(format!(
+                    "{subject} outlived {ended_by}, which ends it and is built ({share} %): end the \
+                     breach and take the row off -- or, where {ended_by} cannot, tie it to the row \
+                     that can, with the owner's grant"
+                )),
+                Ok(_) => None,
+            },
+        }
+    }
+
+    /// What is wrong with the grant `grant`.
+    fn grant_wrong(&self, grant: &str) -> Option<String> {
+        if !is_question(grant) {
+            return Some(format!(
+                "granted: {grant} is no question, written Q-<n>: the owner's grant is a settled \
+                 question, which carries its date"
+            ));
+        }
+        let Some(questions) = &self.questions else {
+            return Some(format!(
+                "{QUESTIONS} is not there: the grant {grant} cannot be read"
+            ));
+        };
+        match questions.get(grant) {
+            None => Some(format!(
+                "cites the grant {grant}, which {QUESTIONS} does not hold"
+            )),
+            Some(question) if question.open => Some(format!(
+                "cites {grant}, which is open: only a settled question is the owner's grant"
+            )),
+            Some(_) => None,
+        }
+    }
+}
+
+/// Whether `row` of a list of `kind` admits a breach: a debt, or any row
+/// of an exception list the rules hold.
+fn is_breach(kind: Kind, held: bool, row: &Row) -> bool {
+    row.is_debt() || (kind == Kind::Exceptions && held)
+}
+
+/// The crate a path counts to: `crates/<name>`, or its first part.
+fn crate_of(path: &str) -> String {
+    match path.strip_prefix("crates/") {
+        Some(rest) => format!("crates/{}", rest.split('/').next().unwrap_or_default()),
+        None => path.split('/').next().unwrap_or_default().to_owned(),
+    }
+}
+
+/// Every place of the change that breaks [`BASE`]. A base that declares no
+/// list at all -- `develop` before the rule came in -- has nothing to
+/// compare with.
+fn held_against_base(change: &Change) -> Vec<Finding> {
+    let base = read_lists(&change.base);
+    if base.is_empty() {
+        return Vec::new();
+    }
+    // The owner's questions as the base has them: a question the change
+    // itself writes and settles grants nothing (§15, only the owner grants).
+    let questions = change
+        .base
+        .under(&[QUESTIONS])
+        .find(|(path, _)| *path == QUESTIONS)
+        .map_or_else(BTreeMap::new, |(_, bytes)| {
+            questions(&String::from_utf8_lossy(bytes))
+        });
+    let now = read_lists(&change.tree);
+    let mut findings = Vec::new();
+    let mut granted: BTreeMap<&str, BTreeMap<usize, u64>> = BTreeMap::new();
+    for (path, read) in &now {
+        let before = base.get(path);
+        let grants = Grants::of(path, before, &questions);
+        let mut found = against_base(path, read, before, &grants);
+        found.sort();
+        findings.extend(found);
+        granted.insert(path, granted_rises(read, before, &grants));
+    }
+    findings.extend(figures_risen(&base, &now, &granted));
+    findings
+}
+
+/// What each row of `read` the owner granted in the change may raise its
+/// figure by, by its line: its rise over the base's row of its subject in
+/// the same list, `before`, or its whole figure where the row is new.
+fn granted_rises(read: &Read, before: Option<&Read>, grants: &Grants) -> BTreeMap<usize, u64> {
+    read.rows
+        .iter()
+        .filter(|row| grants.given(row))
+        .filter_map(|row| {
+            let (_, figure) = row.figure.as_ref()?;
+            let was = before
+                .and_then(|before| before.rows.iter().find(|was| was.subject == row.subject))
+                .and_then(|was| was.figure.as_ref())
+                .map_or(0, |(_, figure)| *figure);
+            Some((row.line, figure.saturating_sub(was)))
+        })
+        .collect()
+}
+
+/// What counts as the owner's grant for a row added or widened in a list:
+/// a settled question that names the list by its path, `ci/<name>.tsv`,
+/// and that the base's list cites on no row -- a grant given for what it
+/// comes with.
+struct Grants<'a> {
+    /// The list's path, which the question names.
+    name: &'a str,
+    /// The grants the base's list cites.
+    cited: BTreeSet<&'a str>,
+    /// The owner's questions as the base has them.
+    questions: &'a BTreeMap<String, Question>,
+}
+
+impl<'a> Grants<'a> {
+    /// The grants of the list at `path`, whose base is `before`.
+    fn of(
+        path: &'a str,
+        before: Option<&'a Read>,
+        questions: &'a BTreeMap<String, Question>,
+    ) -> Self {
+        Grants {
+            name: path,
+            cited: before.map_or_else(BTreeSet::new, |before| {
+                before
+                    .rows
+                    .iter()
+                    .filter_map(|row| row.granted.as_deref())
+                    .collect()
+            }),
+            questions,
+        }
+    }
+
+    /// Whether `row` cites a grant given for this change.
+    fn given(&self, row: &Row) -> bool {
+        row.granted.as_deref().is_some_and(|grant| {
+            !self.cited.contains(grant)
+                && self
+                    .questions
+                    .get(grant)
+                    .is_some_and(|question| !question.open && question.text.contains(self.name))
+        })
+    }
+}
+
+/// The findings of the list `read` at `path` against its base, `before`.
+///
+/// Rows are matched by subject, each base row to one row of the change. A
+/// row of the change that matches none is new: in a list the base has, it
+/// is a breach more, unless it takes the place of a base row gone with
+/// every other column the same -- a subject renamed, its debt, grant,
+/// reason and keyed columns kept -- or the owner granted it. A list the
+/// base held as exceptions that declares itself data stands only by a grant
+/// on one of its rows. A list the base has not is new as a whole (decision 0279
+/// §6: a new check lists its breaches as debts), and only a grant in it is
+/// asked for.
+fn against_base(path: &str, read: &Read, before: Option<&Read>, grants: &Grants) -> Vec<Finding> {
+    let held = open(path).is_none();
+    let breach = |row: &Row| is_breach(read.declaration.kind, held, row);
+    let mut findings = Vec::new();
+    let Some(before) = before else {
+        return read
+            .rows
+            .iter()
+            .filter(|row| row.granted.is_some() && !row.is_debt() && !grants.given(row))
+            .map(|row| {
+                finding(
+                    BASE_ID,
+                    path,
+                    row.line,
+                    ungranted(row, grants.name, "stands in a list the base has not"),
+                )
+            })
+            .collect();
+    };
+    let was_breach = |row: &Row| is_breach(before.declaration.kind, held, row);
+    if held
+        && before.declaration.kind == Kind::Exceptions
+        && read.declaration.kind == Kind::Data
+        && !read.rows.iter().any(|row| grants.given(row))
+    {
+        findings.push(finding(
+            BASE_ID,
+            path,
+            0,
+            format!(
+                "declares itself data, which the base held as exceptions: a list of breaches no \
+                 longer held is the owner's to grant -- cite granted: Q-<n> on a row, a settled \
+                 question that names {path} and that the list cites nowhere else"
+            ),
+        ));
+    }
+    let whole = read.declaration.whole.is_some();
+    let mut found =
+        |row: &Row, message: String| findings.push(finding(BASE_ID, path, row.line, message));
+    let mut unmatched: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    for row in &before.rows {
+        unmatched.entry(row.subject.as_str()).or_default().push(row);
+    }
+    let mut added = Vec::new();
+    for row in &read.rows {
+        let was = unmatched
+            .get_mut(row.subject.as_str())
+            .and_then(|rows| (!rows.is_empty()).then(|| rows.remove(0)));
+        match was {
+            Some(was) => {
+                if let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
+                    && !grants.given(row)
+                {
+                    found(row, message);
+                }
+            }
+            None if breach(row) => added.push(row),
+            None => {}
+        }
+    }
+    let mut gone: Vec<&Row> = unmatched
+        .into_values()
+        .flatten()
+        .filter(|row| was_breach(row))
+        .collect();
+    for row in added {
+        // A subject renamed: the gone row's every column but its subject
+        // kept -- its debt, its grant, its reason and its keyed columns.
+        let debt = |gone: &&Row| {
+            (
+                &gone.until,
+                &gone.ended_by,
+                &gone.granted,
+                &gone.why,
+                &gone.keyed,
+            ) == (
+                &row.until,
+                &row.ended_by,
+                &row.granted,
+                &row.why,
+                &row.keyed,
+            )
+        };
+        if let Some(at) = gone.iter().position(debt) {
+            gone.remove(at);
+        } else if !grants.given(row) {
+            found(
+                row,
+                ungranted(row, grants.name, "is a breach the base's list had not"),
+            );
+        }
+    }
+    findings
+}
+
+/// What a row added without the owner's grant is told.
+fn ungranted(row: &Row, name: &str, what: &str) -> String {
+    format!(
+        "{} {what}: end a breach instead, or cite the owner's grant beside it, granted: Q-<n>, a \
+         settled question that names {name} and that the list cites nowhere else",
+        said(row)
+    )
+}
+
+/// How `row` widens `was`, the base's row of its subject, where it does: a
+/// later last day, a last day dropped, a keyed column changed in a list
+/// whose rows except a `whole` -- `lines: 3-9` dropped excepts the file --
+/// or a breach made data; `breaches` says whether each is a breach.
+fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<String> {
+    let (breach, was_breach) = breaches;
+    let subject = said(row);
+    let grant = "the owner's to grant, granted: Q-<n>, a settled question that names the list and \
+                 that it cites nowhere else";
+    match (
+        was.until.as_deref().and_then(Day::written),
+        row.until.as_deref().and_then(Day::written),
+    ) {
+        (Some(earlier), Some(later)) if later > earlier => {
+            return Some(format!(
+                "moves the last day of {subject} from {earlier} to {later} against the base: a \
+                 later day is {grant}"
+            ));
+        }
+        (Some(earlier), None) if row.until.is_none() => {
+            return Some(format!(
+                "drops the last day of {subject}, {earlier} on the base: a breach without end is \
+                 {grant}"
+            ));
+        }
+        _ => {}
+    }
+    if whole && row.keyed != was.keyed {
+        return Some(format!(
+            "changes what {subject} excepts from `{}` on the base to `{}`: a row without its keyed \
+             column excepts the whole, and a wider exception is {grant}",
+            was.keyed.join(" "),
+            row.keyed.join(" ")
+        ));
+    }
+    (was_breach && !breach).then(|| {
+        format!(
+            "makes {subject} data, which the base's list held as a breach: end the breach and take \
+             the row off, or it is {grant}"
+        )
+    })
+}
+
+/// What a crate's figure of one unit sums to, over every list that counts
+/// that unit.
+#[derive(Default)]
+struct Sum<'a> {
+    /// On the change's tree.
+    head: u64,
+    /// On the base's.
+    base: u64,
+    /// What the rows of the crate the owner granted in this change raised
+    /// it by.
+    granted: u64,
+    /// The first row of the crate on the change's tree: its list and line.
+    first: Option<(&'a str, usize)>,
+}
+
+/// The findings of every crate whose figure rose against the base by more
+/// than its rows granted in the change raised it (`granted`, each row's
+/// rise by its line, by list). A subject a base's list excepted whole in a unit (`# whole:`)
+/// and now counted in it is narrowed, not risen: it counts to neither sum.
+fn figures_risen(
+    base: &BTreeMap<String, Read>,
+    now: &BTreeMap<String, Read>,
+    granted: &BTreeMap<&str, BTreeMap<usize, u64>>,
+) -> Vec<Finding> {
+    let mut whole: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for (path, read) in base {
+        if let Some(unit) = &read.declaration.whole {
+            let held = open(path).is_none();
+            for row in &read.rows {
+                if row.keyed.is_empty() && is_breach(read.declaration.kind, held, row) {
+                    whole.insert((unit.as_str(), row.first.as_str()));
+                }
+            }
+        }
+    }
+    let mut sums: BTreeMap<(String, String), Sum> = BTreeMap::new();
+    for (path, read) in now {
+        for row in &read.rows {
+            let Some((unit, figure)) = &row.figure else {
+                continue;
+            };
+            if whole.contains(&(unit.as_str(), row.first.as_str())) {
+                continue;
+            }
+            let sum = sums
+                .entry((unit.clone(), crate_of(&row.first)))
+                .or_default();
+            sum.head = sum.head.saturating_add(*figure);
+            sum.first.get_or_insert((path.as_str(), row.line));
+            if let Some(rise) = granted
+                .get(path.as_str())
+                .and_then(|rises| rises.get(&row.line))
+            {
+                sum.granted = sum.granted.saturating_add(*rise);
+            }
+        }
+    }
+    for read in base.values() {
+        for row in &read.rows {
+            if let Some((unit, figure)) = &row.figure {
+                let sum = sums
+                    .entry((unit.clone(), crate_of(&row.first)))
+                    .or_default();
+                sum.base = sum.base.saturating_add(*figure);
+            }
+        }
+    }
+    sums.iter()
+        .filter(|(_, sum)| sum.head > sum.base.saturating_add(sum.granted))
+        .filter_map(|((unit, krate), sum)| {
+            let (path, line) = sum.first?;
+            Some(finding(
+                BASE_ID,
+                path,
+                line,
+                format!(
+                    "raises the {unit} of {krate} from {} to {} against the base, summed over \
+                     every list that counts them, {} of them granted: lower them, or cite the \
+                     owner's grant on the rows that raise them, granted: Q-<n>, a settled question \
+                     that names their list and that it cites nowhere else",
+                    sum.base, sum.head, sum.granted
+                ),
+            ))
+        })
+        .collect()
+}
+
+/// Every debt of `tree` whose last day is within [`NOTICE_DAYS`] of
+/// `today`, said a line each: what the driver says before the day comes.
+#[must_use]
+pub fn ending(tree: &Tree, today: Day) -> Vec<String> {
+    let notice = today.plus(NOTICE_DAYS);
+    let mut said_rows = Vec::new();
+    for (path, read) in read_lists(tree) {
+        for row in &read.rows {
+            let Some(until) = row.until.as_deref().and_then(Day::written) else {
+                continue;
+            };
+            if until >= today && until <= notice {
+                said_rows.push(format!(
+                    "{path}:{}: {} ends on {until}: its row {} is to end it before",
+                    row.line,
+                    said(row),
+                    row.ended_by.as_deref().unwrap_or("?")
+                ));
+            }
+        }
+    }
+    said_rows
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{BASE, ROWS, crate_of, ending};
+    use crate::{Change, Day, Pair, Tree};
+
+    /// An exception list of figures, one row a debt for each of `rows`: its
+    /// name's number, its crate's, its figure, and whether the owner granted
+    /// it.
+    fn figures(rows: impl IntoIterator<Item = (usize, u8, u64, bool)>) -> String {
+        let header = "# kind: exceptions\n# columns:\tpath\t#lines\twhy\n".to_owned();
+        rows.into_iter()
+            .fold(header, |text, (name, krate, figure, granted)| {
+                let grant = if granted { "\tgranted: Q-1" } else { "" };
+                text + &format!(
+                    "crates/c{krate}/src/x{name}.rs\t{figure}\tuntil: 2027-01-31\trow: M0.8{grant}\twhy\n"
+                )
+            })
+    }
+
+    /// The findings of [`BASE`] over the list `base` and the list `now`.
+    fn against(base: &str, now: &str) -> Vec<String> {
+        let tree = |text: &str| {
+            let mut tree = Tree::new();
+            tree.insert("ci/a.tsv", text);
+            tree
+        };
+        let change = Change {
+            base: tree(base),
+            tree: tree(now),
+            today: Day::written("2026-12-22").expect("a day"),
+        };
+        (BASE.check)(&change)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    proptest! {
+        /// Property (metamorphic, over the comparison of C-LISTS-2): a list
+        /// equal to its base breaks nothing; one shrunk from it -- rows
+        /// taken off, figures lowered -- breaks nothing; one whose rows are
+        /// renamed, each debt kept, breaks nothing; one breach more,
+        /// ungranted, always does.
+        /// Verifies: C-LISTS-2
+        #[test]
+        fn a_list_only_falls_against_its_base(
+            rows in proptest::collection::vec((0_u8..4, 0_u64..6, any::<bool>()), 0..8),
+            kept in proptest::collection::vec(any::<bool>(), 8),
+            lowered in proptest::collection::vec(0_u64..3, 8),
+        ) {
+            let numbered = || {
+                rows.iter()
+                    .enumerate()
+                    .map(|(name, (krate, figure, granted))| (name, *krate, *figure, *granted))
+            };
+            let base = figures(numbered());
+            prop_assert_eq!(against(&base, &base), Vec::<String>::new());
+            let shrunk = figures(
+                numbered()
+                    .filter(|(name, ..)| kept[*name])
+                    .map(|(name, krate, figure, granted)| {
+                        (name, krate, figure.saturating_sub(lowered[name]), granted)
+                    }),
+            );
+            prop_assert_eq!(against(&base, &shrunk), Vec::<String>::new());
+            let renamed = figures(numbered()).replace("/src/x", "/src/renamed");
+            prop_assert_eq!(against(&base, &renamed), Vec::<String>::new());
+            let grown = format!(
+                "{base}crates/new/src/x.rs\t0\tuntil: 2027-01-31\trow: M0.8\twhy\n"
+            );
+            let found = against(&base, &grown);
+            prop_assert!(
+                found.iter().any(|finding| {
+                    finding.contains("crates/new/src/x.rs is a breach the base's list had not")
+                }),
+                "{:?}",
+                found
+            );
+        }
+
+        /// Property: any text as a list is read, every finding of either
+        /// rule in that list or `ci/`, never a panic.
+        /// Verifies: C-LISTS-1, C-LISTS-2
+        #[test]
+        fn any_list_is_read_without_a_panic(base in ".{0,300}", now in ".{0,300}") {
+            let tree = |text: &str| {
+                let mut tree = Tree::new();
+                tree.insert("ci/a.tsv", text);
+                tree
+            };
+            let change = Change {
+                base: tree(&base),
+                tree: tree(&now),
+                today: Day::from_unix_days(20_809),
+            };
+            for finding in crate::check_change(crate::CHANGE_RULES, &change) {
+                prop_assert_eq!(finding.path, "ci/a.tsv");
+            }
+        }
+    }
+
+    fn change(pair: &Pair) -> Change {
+        pair.change().expect("a day")
+    }
+
+    /// Partition: a path of a crate counts to the crate, any other to its
+    /// first part.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_figure_counts_to_its_crate() {
+        assert_eq!(crate_of("crates/atomos-a/src/x.rs"), "crates/atomos-a");
+        assert_eq!(crate_of("crates/atomos-a"), "crates/atomos-a");
+        assert_eq!(crate_of("fuzz/targets/x.rs"), "fuzz");
+        assert_eq!(crate_of("x"), "x");
+    }
+
+    /// The rules' messages say what to do, whole: the oracle is CONTRIBUTING
+    /// §10's account of each failure and its remedy, read on one breaker of
+    /// each rule.
+    /// Verifies: C-LISTS-1, C-LISTS-2
+    #[test]
+    fn a_finding_says_what_is_wrong_and_what_to_do() {
+        let found = |rule: &crate::ChangeRule, name: &str| {
+            let pair = rule
+                .breakers
+                .iter()
+                .find(|pair| pair.name == name)
+                .unwrap_or_else(|| panic!("no breaker '{name}'"));
+            (rule.check)(&change(pair))
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            found(&ROWS, "a debt whose day has passed"),
+            [
+                "ci/a.tsv:3:0: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
+              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1)"
+            ]
+        );
+        assert_eq!(
+            found(&BASE, "a crate's lines risen in a list of their own"),
+            [
+                "ci/a.tsv:3:0: raises the lines of crates/a from 1 to 2 against the base, summed \
+              over every list that counts them, 0 of them granted: lower them, or cite the owner's \
+              grant on the rows that raise them, granted: Q-<n>, a settled question that names \
+              their list and that it cites nowhere else (C-LISTS-2)"
+            ]
+        );
+    }
+
+    /// Boundary: a debt is said from fourteen days before its last day to
+    /// that day, and no other row is.
+    /// Verifies: C-LISTS-1
+    #[test]
+    fn a_debt_is_said_in_its_last_fourteen_days() {
+        let mut tree = Tree::new();
+        tree.insert(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\n\
+             a.rs\tuntil: 2027-01-05\trow: M0.8\twhy\n\
+             b.rs\tuntil: 2027-01-06\trow: M0.8\twhy\n\
+             c.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n\
+             d.rs\tgranted: Q-1\twhy\n",
+        );
+        tree.insert("ci/stale-components-allowed.tsv", "a\tb\tc\td\n");
+        let today = Day::written("2026-12-22").expect("a day");
+        assert_eq!(
+            ending(&tree, today),
+            ["ci/a.tsv:3: a.rs ends on 2027-01-05: its row M0.8 is to end it before"]
+        );
+        assert_eq!(ending(&Tree::new(), today), Vec::<String>::new());
+    }
+}

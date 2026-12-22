@@ -18,7 +18,8 @@ use std::collections::BTreeSet;
 
 use pulldown_cmark::HeadingLevel;
 
-use super::{Day, missing, module, read};
+use super::{missing, module, read};
+use crate::day::Day;
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
@@ -258,7 +259,7 @@ fn cut(page: String, text: &str) -> Cut {
         .iter()
         .filter_map(|section| last_checked(&text[section.clone()]))
         .next_back()
-        .and_then(|written| Some((Day::read(written)?, written.to_owned())));
+        .and_then(|written| Some((Day::written(written)?, written.to_owned())));
     if checked.is_none() {
         findings.push(finding(
             "says how it is cut to atomos and not when it was checked",
@@ -290,7 +291,7 @@ pub fn due_again(tree: &Tree, today: Day) -> Vec<String> {
         .into_iter()
         .filter_map(|cut| {
             let (day, written) = cut.checked?;
-            let age = today.unix_days() - day.unix_days();
+            let age = today.days_since(day);
             (age > RECHECK_DAYS).then(|| {
                 format!(
                     "{} was last checked against its sources on {written}, {age} days ago, and is due \
@@ -305,7 +306,7 @@ pub fn due_again(tree: &Tree, today: Day) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{RULE, due_again, is_measurement, last_checked};
-    use crate::documents::Day;
+    use crate::day::Day;
 
     #[test]
     fn every_breaker_is_found_for_what_it_breaks() {
@@ -352,11 +353,11 @@ mod tests {
         // Boundary: 183 days is within the half year, 184 past it; the
         // oracle is the legacy check's wording of the skip.
         let tree = RULE.passers[0].tree();
-        let day = |year, month, day| Day::new(year, month, day).expect("a day");
-        assert_eq!(due_again(&tree, day(2026, 12, 22)), Vec::<String>::new());
-        assert_eq!(due_again(&tree, day(2027, 4, 18)), Vec::<String>::new());
+        let day = |text: &str| Day::written(text).expect("a day");
+        assert_eq!(due_again(&tree, day("2026-12-22")), Vec::<String>::new());
+        assert_eq!(due_again(&tree, day("2027-04-18")), Vec::<String>::new());
         assert_eq!(
-            due_again(&tree, day(2027, 4, 19)),
+            due_again(&tree, day("2027-04-19")),
             [
                 "docs/modules/kiosk.md was last checked against its sources on 2026-10-17, 184 days \
                  ago, and is due again (\u{a7}12e)"
@@ -371,18 +372,18 @@ mod tests {
             "## Cut to atomos\n\n**Checked:** 2026-10-17\n",
         );
         assert_eq!(
-            due_again(&sourceless, day(2027, 4, 19)),
+            due_again(&sourceless, day("2027-04-19")),
             [
                 "docs/modules/kiosk.md was last checked against its sources on 2026-10-17, 184 days \
                  ago, and is due again (\u{a7}12e)"
             ]
         );
         assert_eq!(
-            due_again(&RULE.breakers[1].tree(), day(2030, 1, 1)),
+            due_again(&RULE.breakers[1].tree(), day("2030-01-01")),
             Vec::<String>::new()
         );
         assert_eq!(
-            due_again(&RULE.breakers[2].tree(), day(2030, 1, 1)),
+            due_again(&RULE.breakers[2].tree(), day("2030-01-01")),
             Vec::<String>::new()
         );
     }

@@ -64,6 +64,10 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("deps", "check_licence_boundary", "graph", ""),
     ("deps", "check_linked_from_debian", "graph", ""),
     ("deps", "check_published_or_adopted", "graph", ""),
+    // The lists' rules over a change (decision 0279 \u{a7}5, M0.161): rules
+    // the lint stage's job judges the change by, against its base.
+    ("lint", "check_temporary_exceptions", "rules", "C-LISTS-1"),
+    ("lint", "check_machine_figures", "rules", "C-LISTS-2"),
 ];
 
 /// The checks of the shell a slice replaced by a construction rather than
@@ -248,10 +252,17 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             .unwrap_or_else(|| panic!("{stage} has no job {job}"))
             .work;
         if let Work::Rules(set) = work {
-            assert!(
-                atomos_conformance::of(*set)
+            // The lint set's job judges the change too, by the rules over
+            // a change.
+            let changed = *set == atomos_conformance::Set::Lint
+                && atomos_conformance::CHANGE_RULES
                     .iter()
-                    .any(|rule| rule.paragraph == *paragraph),
+                    .any(|rule| rule.paragraph == *paragraph);
+            assert!(
+                changed
+                    || atomos_conformance::of(*set)
+                        .iter()
+                        .any(|rule| rule.paragraph == *paragraph),
                 "{check}: no rule {paragraph} in {stage}/{job}"
             );
         }

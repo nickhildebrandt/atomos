@@ -4,6 +4,9 @@
 # as written after the crate's path, a tab, and what it is for. The unsafe stage holds
 # every Rust source to the list (atomos-conformance's rule R6.5); the unsafe in the
 # expansions is counted again at each gtk-rs upgrade.
+# Data: each row is a gtk-rs macro R6.5 admits, each a decision of its own.
+# kind: data
+# columns:	name	why
 wrapper	glib::wrapper!: the public type of a GObject subclass (R3.5)
 object_subclass	#[glib::object_subclass]: registers a subclass's type (R6.2)
 Properties	#[derive(glib::Properties)]: a ViewModel's properties (R4.2, R6.2)

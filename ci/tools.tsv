@@ -19,6 +19,9 @@
 # itself is built with: the driver links no C library (docs/host-tools.md).
 # `cargo xtask setup --for <stage>` sets up what the stages named need, as a
 # run of them checks it; README's build and package, `--for package`.
+# Data: each row is a tool a machine needs and the stages that need it.
+# kind: data
+# columns:	kind	name	version	stages	why
 package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	Vale and the toolchain's release are fetched with it

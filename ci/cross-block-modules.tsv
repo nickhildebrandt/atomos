@@ -4,6 +4,10 @@
 # <path>, a tab, then what the module holds that is no block's. Held by the
 # contract stage, which fails a module there that is neither named as one of
 # schema/ is nor listed here, and an entry whose file is gone.
+# Data: each row says what a module holds that is no one block's -- the fact
+# rule 19 needs to name it so.
+# kind: data
+# columns:	path	why
 crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
 crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)

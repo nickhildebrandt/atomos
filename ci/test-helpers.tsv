@@ -4,3 +4,7 @@
 # <crate>, a tab, the name, a tab, then why the two files cannot share one
 # helper and what ends the exception. Held by the contract stage, which fails
 # a name defined twice that is not here and an entry defined once or not at all.
+# Exceptions: each row admits a test helper defined twice in one crate's
+# tests.
+# kind: exceptions
+# columns:	crate	name	why

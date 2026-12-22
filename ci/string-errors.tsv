@@ -5,3 +5,6 @@
 # gives it a type. Held by the contract stage, which fails such a function in
 # a library crate's src/, outside tests and atomos-cli, that is not listed,
 # and an entry whose function no longer returns a string error.
+# Exceptions: each row admits a library function whose error is a string.
+# kind: exceptions
+# columns:	path	function	why
