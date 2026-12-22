@@ -2,53 +2,93 @@
 
 //! `kiosk` — one thing on the machine's screen, as one account (Q-109, Q-113).
 //!
-//! **A page**: **Weston**, in its kiosk shell, runs from a unit of atomos's as
-//! the account the block names, in a login session on the first console; in
-//! it **Chromium**, in kiosk mode, shows the page and goes nowhere but its
-//! origin and the ones `allow` lists. **An application**: Weston again, with
-//! the command in it instead of the browser -- or, on `display: text`, the
-//! command alone on the first console, drawing in text. Weston starts what it
-//! shows itself and stops when it does, so a program that exits is a unit
-//! that restarts rather than an empty screen. A kiosk that needs root runs as
-//! root, and the build says so every time.
+//! **A page**: the atomos Desktop's compositor, in its kiosk profile, runs
+//! from a unit of atomos's as a service account of its own, in a login
+//! session on the first console; beside it, in a unit of its own and as the
+//! account the block names, **Chromium**, in kiosk mode, shows the page and
+//! goes nowhere but its origin and the ones `allow` lists. **An application**: the compositor
+//! again, with the command in the second unit instead of the browser -- or,
+//! on `display: text`, the command alone on the first console, drawing in
+//! text, in the one unit.
+//!
+//! The kiosk logs in by its own unit, started at boot, strictly apart from
+//! the desktop's session and the greeter: no login daemon, no greeter, no
+//! password, nothing a passer-by could type into (the owner, 2026-12-22).
+//! The check step refuses a kiosk beside a desktop session, and the build
+//! refuses an image that carries its unit beside any other session on a
+//! console (`atomos_engine::audit::the_kiosk_logs_in_alone`).
 //!
 //! ## What this module decides, and no configuration can
 //!
-//! - **Wayland, and no X server** (§12c): Weston's own X support is switched
-//!   off, and nothing installed here brings one. An application shown in
-//!   Weston speaks Wayland.
+//! - **Wayland, and no X server** (§12c): the compositor has no X support,
+//!   and nothing installed here brings one. An application shown in it
+//!   speaks Wayland.
+//! - **The compositor alone, and one client.** No shell, no dock, no top bar,
+//!   no notification, no overview, no app of the desktop's: the compositor
+//!   serves one socket, in a runtime directory only its own group reaches --
+//!   the program's unit is in it -- and one client on it at a time; a second
+//!   is refused while the first is connected. The program's windows are full
+//!   screen, undecorated, and stay so. The compositor starts no program
+//!   (CONTRIBUTING §3): the program's own unit does, bound to the
+//!   compositor's, and starts it again with a backoff when it ends -- a
+//!   second, growing to ten, never given up
+//!   ([`Restart::Persisting`]) -- while the compositor keeps the screen and
+//!   says in the journal that the program left and connected again. The
+//!   compositor's unit is started again the same way, and by systemd's
+//!   watchdog too: its loop tells systemd it is alive every five seconds,
+//!   and one silent for ten -- stopped by a signal, or caught in a loop --
+//!   is killed and started again.
+//! - **Each program its own account** (CONTRIBUTING §12b). The compositor
+//!   runs as `atomos-kiosk-screen`, which this module makes; the program
+//!   as the account the block names, the first of a PID namespace of its
+//!   own: it sees no process but its own, and has neither the right nor a
+//!   number to signal the compositor by. The login session is the
+//!   compositor's, which logind lets its own account alone end.
+//! - **Each its own devices.** The compositor is given the screen and the
+//!   input by logind; the program none of them, and the graphics card's
+//!   render node alone, where `drivers` names one.
+//! - **No way out by keys.** Every key reaches the program: no switch of
+//!   the console, no window switcher, no closing shortcut -- but the
+//!   administrator's chord, where the block names one, which switches to
+//!   the second console and its login prompt.
 //! - **The first console.** logind hands a session the screen only while its
 //!   console is the one in front, and nothing would switch to another; its
 //!   getty makes way.
-//! - **Nothing that wanders off.** The screen never blanks and never locks;
-//!   Chromium has no developer tools, downloads, sign-in, sync, password
-//!   manager, extensions, printing, camera, microphone or screen capture,
-//!   puts no device chooser and no Cast dialog in front of whoever walks past,
-//!   lets nobody past a certificate warning, asks nobody anything on its own
-//!   that a switch or a policy can stop -- no safe-browsing lookups, no
-//!   translation, no suggestions, no metrics, no component updates, no time
-//!   from Google -- and is refused every address but its page's origin and
-//!   the allowed ones, by the managed policy it ships with. Debian's wrapper
-//!   script is not used: it turns background networking back on.
+//! - **A screen that never blanks**, unless `blank_after` says how long it
+//!   stays lit; the machine's own sleep is `sleep`'s.
+//! - **Nothing that wanders off.** Chromium has no developer tools,
+//!   downloads, sign-in, sync, password manager, extensions, printing,
+//!   camera, microphone or screen capture, puts no device chooser and no
+//!   Cast dialog in front of whoever walks past, lets nobody past a
+//!   certificate warning, asks nobody anything on its own that a switch or a
+//!   policy can stop -- no safe-browsing lookups, no translation, no
+//!   suggestions, no metrics, no component updates, no time from Google --
+//!   and is refused every address but its page's origin and the allowed
+//!   ones, by the managed policy it ships with. Debian's wrapper script is
+//!   not used: it turns background networking back on.
 //! - **Confined as far as it goes**: the baseline every unit of atomos's
 //!   carries, and for a browser the one case it is
 //!   ([`systemd::Exception::Browser`]). It reaches the network, writes in a
 //!   state directory of its own -- in memory of its own, rebuilt at every
 //!   start (decision 0094) -- opens the graphics card's render node when
 //!   `drivers` names one, and holds no other device: the screen and the input
-//!   are logind's to hand over.
-//! - **Waits for the network**, which a page is shown from.
+//!   are logind's to hand the compositor. The compositor reaches no network.
+//! - **The program waits for the network**, which a page is shown from.
 //!
 //! ## What it takes from where it already lives
 //!
-//! The keyboard is the machine's (`keyboard`), written into Weston's
-//! configuration, and the language is the machine's locale, which every
-//! service starts with -- and which decides whether Chromium needs its other
-//! languages installed. Neither is a field of the block's own (§11c).
+//! The keyboard is the machine's (`keyboard`), which the compositor reads
+//! from `/etc/default/keyboard`, and the language is the machine's locale,
+//! which every service starts with -- and which decides whether Chromium
+//! needs its other languages installed. Neither is a field of the block's
+//! own (§11c).
 
 use std::collections::BTreeMap;
 
-use atomos_config::schema::kiosk::{Display, Listed, STATE, UNIT};
+use atomos_config::schema::desktop::COMPOSITOR;
+use atomos_config::schema::kiosk::{
+    Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG,
+};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -56,27 +96,22 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Device, Exception, Kind, Network, Restart, Screen, Service, Session, User,
+    self, Device, Exception, GroupAccess, Kind, Network, Pids, Recovery, Restart, Screen, Service,
+    Session, Stopped, User,
 };
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "kiosk";
 
-/// The compositor, for a kiosk on Weston.
-const COMPOSITOR: &str = "weston";
-
 /// The PAM service the session is opened through, and its file.
 const PAM: &str = "atomos-kiosk";
 
 /// Where it is.
 const PAM_FILE: &str = "/etc/pam.d/atomos-kiosk";
-
-/// Weston's configuration, passed to it by name so that nothing in a home
-/// directory can stand in for it.
-const WESTON: &str = "/etc/xdg/weston/weston.ini";
 
 /// Chromium's policy: what Debian's build reads as the administrator's.
 const POLICY: &str = "/etc/chromium/policies/managed/atomos-kiosk.json";
@@ -94,14 +129,34 @@ const STATE_SHARE: u8 = 10;
 /// The console the session is on.
 const CONSOLE: u8 = 1;
 
+/// The waits before a unit starts the kiosk's program or its compositor
+/// again: a second, growing to ten in four steps, and never given up.
+///
+/// Ten seconds at the longest, because systemd counts a unit's restarts for
+/// as long as it is not stopped, never from its last stable run: measured
+/// 2026-12-22 on systemd 257.13, a unit whose fifth run lasted 34 s and
+/// ended alone was started again after the longest wait, and every time
+/// after. Once a kiosk has ended a few times in its life, every later end
+/// waits the longest -- a screen empty for ten seconds, not a minute --
+/// while a crash loop still starts the program no more than once in ten.
+const RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 4,
+    last: "10s",
+};
+
 /// The browser itself, not Debian's wrapper around it.
 const CHROMIUM: &str = "/usr/lib/chromium/chromium";
+
+/// The compositor's socket in its runtime directory, which the program is
+/// told of.
+const SOCKET: &str = "wayland-0";
 
 /// What Chromium is started with, each because of something.
 const CHROMIUM_FLAGS: &[&str] = &[
     // The page, the whole screen, and nothing around it.
     "--kiosk",
-    // Weston's Wayland, never an X server.
+    // The compositor's Wayland, never an X server.
     "--ozone-platform=wayland",
     // No first-run page, no question about the default browser, no dialog
     // about a crash before: there is nobody to answer them.
@@ -182,8 +237,15 @@ impl Module for Kiosk {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the memory module, whose package opens the kiosk's session.
-        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
+        // After the memory module, whose package opens the kiosk's session;
+        // and after the accounts, beside which the compositor's own is made.
+        &[
+            systemfile::ID,
+            systemd::ID,
+            apt::ID,
+            account::ID,
+            crate::memory::ID,
+        ]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -192,7 +254,6 @@ impl Module for Kiosk {
         };
         let kiosk = &kiosk.value;
         let account = kiosk.account();
-        let keyboard = config.keyboard.value.as_str();
         let graphics = atomos_config::schema::hardware::chosen(&config.hardware)
             .into_iter()
             .any(atomos_config::schema::hardware::Hardware::is_graphics);
@@ -239,7 +300,20 @@ impl Module for Kiosk {
                 plain.dedup();
                 (allowed, denied, plain)
             });
-        let presented = Shown::said(account, &shows, display == Display::Text, graphics);
+        // What a graphical kiosk's compositor is told beyond what it shows,
+        // each into the step, so that a change of either is a change of the
+        // plan: the administrator's chord as the compositor reads it, and
+        // how many seconds the screen stays lit.
+        let key = kiosk
+            .administrator_key
+            .as_ref()
+            .map_or_else(String::new, |key| key.value.to_string());
+        let blank = kiosk
+            .blank_after
+            .as_ref()
+            .map_or_else(String::new, |lit| lit.value.seconds().to_string());
+        let presented = Shown::said(account, &shows, display == Display::Text, graphics)
+            .on((key.as_str(), blank.as_str()));
         let step = Step::new(
             ID,
             format!("Configure kiosk session: {summary} as {account}"),
@@ -253,6 +327,16 @@ impl Module for Kiosk {
             step
         } else {
             apt::installing(step, packages.iter().copied())
+        };
+        // A graphical kiosk's compositor runs as a service account of its
+        // own, made here: the four account files read to choose its ids,
+        // and written with its lines.
+        let step = if display == Display::Graphical {
+            account::DATABASES.iter().fold(step, |step, file| {
+                step.reads(Place::path(file)).writes(Place::path(file))
+            })
+        } else {
+            step
         };
         let step = written(&presented)
             .into_iter()
@@ -270,7 +354,8 @@ impl Module for Kiosk {
             .with("allowed", allowed.join(" "))
             .with("denied", denied.join(" "))
             .with("plain", plain.join(" "))
-            .with("keyboard", keyboard)
+            .with("administrator_key", key.clone())
+            .with("blank_after", blank.clone())
             .with("graphics", if graphics { "yes" } else { "no" })
             // Into the key: what it installs follows the locale, which is
             // no input of its own. The run installs what the step declared.
@@ -285,15 +370,19 @@ impl Module for Kiosk {
                 problem: format!("a step with no {name} in it, which the planner does not produce"),
             })
         };
-        let (user, said, keyboard) = (input("user")?, input("shows")?, input("keyboard")?);
+        let (user, said) = (input("user")?, input("shows")?);
         let shown = Shown::said(
             user,
             said,
             input("display")? == "text",
             input("graphics")? == "yes",
-        );
+        )
+        .on((input("administrator_key")?, input("blank_after")?));
 
         apt::install(build, &Request::declared(step)?)?;
+        if !shown.text {
+            account::install(build.image, &Account::service(SCREEN_ACCOUNT))?;
+        }
         systemfile::install(
             build.image,
             &SystemFile {
@@ -302,17 +391,6 @@ impl Module for Kiosk {
                 because: "the session the kiosk runs in (kiosk.user)".to_owned(),
             },
         )?;
-        if !shown.text {
-            systemfile::install(
-                build.image,
-                &SystemFile {
-                    path: WESTON.to_owned(),
-                    contents: weston(keyboard),
-                    because: "the kiosk's compositor, on the machine's keyboard (keyboard)"
-                        .to_owned(),
-                },
-            )?;
-        }
         if let What::Page(_) = shown.what {
             let allowed: Vec<&str> = input("allowed")?.split_whitespace().collect();
             let denied: Vec<&str> = input("denied")?.split_whitespace().collect();
@@ -333,7 +411,9 @@ impl Module for Kiosk {
             STATE_SHARE,
             "What the kiosk keeps, in memory of its own: a tenth of it",
         )?;
-        systemd::install(build.image, &unit(&shown))
+        units(&shown)
+            .iter()
+            .try_for_each(|unit| systemd::install(build.image, unit))
     }
 }
 
@@ -354,14 +434,19 @@ enum What<'a> {
 struct Shown<'a> {
     user: &'a str,
     what: What<'a>,
-    /// On the console, in text, rather than in Weston.
+    /// On the console, in text, rather than in the compositor.
     text: bool,
     graphics: bool,
+    /// The chord that takes an administrator to the second console, as the
+    /// compositor reads it.
+    administrator_key: Option<String>,
+    /// How many seconds the screen stays lit with nobody touching it.
+    blank_after: Option<String>,
 }
 
 impl<'a> Shown<'a> {
     /// What a step says the kiosk shows -- `shows`, [`PAGE`] or [`COMMAND`]
-    /// and what follows -- as `user`, in text or in Weston.
+    /// and what follows -- as `user`, in text or in the compositor.
     fn said(user: &'a str, shows: &'a str, text: bool, graphics: bool) -> Self {
         let what = if let Some(url) = shows.strip_prefix(PAGE) {
             What::Page(url)
@@ -379,34 +464,48 @@ impl<'a> Shown<'a> {
             what,
             text,
             graphics,
+            administrator_key: None,
+            blank_after: None,
+        }
+    }
+
+    /// The same, its screen as a step says it: the chord and the seconds,
+    /// each empty where nothing is said.
+    fn on<K: AsRef<str>, B: AsRef<str>>(self, (key, blank): (K, B)) -> Self {
+        let given = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        Self {
+            administrator_key: given(key.as_ref()),
+            blank_after: given(blank.as_ref()),
+            ..self
         }
     }
 }
 
 /// Every place the step writes, the packages it installs aside: the session's
-/// PAM service, the compositor's configuration on Weston, the browser's
-/// policy for a page, the state's memory, and the unit.
+/// PAM service, the browser's policy for a page, the state's memory, and the
+/// units.
 fn written(shown: &Shown<'_>) -> Vec<Place> {
     let mut places = vec![Place::path(PAM_FILE)];
-    if !shown.text {
-        places.push(Place::path(WESTON));
-    }
     if let What::Page(_) = shown.what {
         places.push(Place::path(POLICY));
     }
     places.extend(systemd::written_at_boot(&format!("/var/lib/{STATE}")));
-    places.extend(systemd::written_by(&unit(shown)));
+    for unit in units(shown) {
+        places.extend(systemd::written_by(&unit));
+    }
     places
 }
 
-/// What a kiosk installs: a session always, the compositor on Weston, and for
-/// a page the browser, as every module installs it ([`crate::browser`]).
+/// What a kiosk installs: on a graphical display what the atomos Desktop's
+/// compositor runs on -- the compositor itself is laid by the build, from
+/// the desktop's bundle -- and for a page the browser, as every module
+/// installs it ([`crate::browser`]).
 fn installed(display: Display, page: bool) -> Vec<&'static str> {
     // What opens its session in logind, `libpam-systemd`, is every image's:
     // the memory module installs it for every login (Q-229).
     let mut packages = Vec::new();
     if display == Display::Graphical {
-        packages.push(COMPOSITOR);
+        packages.extend(crate::desktop::COMPOSITOR_PACKAGES);
     }
     if page {
         packages.extend(crate::browser::PACKAGES);
@@ -422,23 +521,6 @@ fn session() -> String {
      session  required  pam_unix.so\n\
      session  required  pam_systemd.so\n"
         .to_owned()
-}
-
-/// Weston's configuration: the kiosk shell, no X, a screen that never blanks,
-/// the machine's keyboard, and telling systemd when it is up.
-fn weston(keyboard: &str) -> String {
-    format!(
-        "[core]\n\
-         shell=kiosk\n\
-         xwayland=false\n\
-         idle-time=0\n\
-         require-input=false\n\
-         modules=systemd-notify.so\n\
-         \n\
-         [keyboard]\n\
-         keymap_model=pc105\n\
-         keymap_layout={keyboard}\n"
-    )
 }
 
 /// The policy, one line each, in a fixed order: what the browser may do, and
@@ -472,37 +554,28 @@ fn policy(allowed: &[&str], denied: &[&str], plain: &[&str]) -> String {
     format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
-/// The unit: what the kiosk shows, as its account, in a session on the
-/// console -- in Weston, or on the console itself.
-fn unit(shown: &Shown<'_>) -> Service {
+/// The units: on the console one, the program in a session on it; on a
+/// graphical display two, the compositor in the session and the program
+/// beside it, bound to it.
+fn units(shown: &Shown<'_>) -> Vec<Service> {
+    if shown.text {
+        vec![program(shown, UNIT)]
+    } else {
+        vec![compositor(shown), program(shown, PROGRAM_UNIT)]
+    }
+}
+
+/// The program's unit, as `name`: what the kiosk shows, as its account --
+/// on the console in the kiosk's session, or as a client of the compositor.
+fn program(shown: &Shown<'_>, name: &str) -> Service {
     // What is started: the browser and the page, or the command.
-    let program: Vec<String> = match &shown.what {
+    let start: Vec<String> = match &shown.what {
         What::Page(url) => std::iter::once(CHROMIUM)
             .chain(CHROMIUM_FLAGS.iter().copied())
             .chain(std::iter::once(*url))
             .map(str::to_owned)
             .collect(),
         What::Application(words) => words.iter().map(|&word| word.to_owned()).collect(),
-    };
-    // The compositor's runtime directory is the unit's own, which systemd
-    // makes before the confinement exists. The one logind makes for the
-    // session under /run/user comes after it, and inside the confinement it is
-    // not there; and the session's variable for it is set last of all, which
-    // is why it is set again here, in front of the compositor.
-    let start: Vec<String> = if shown.text {
-        program
-    } else {
-        [
-            "/usr/bin/env",
-            &format!("XDG_RUNTIME_DIR=/run/{STATE}"),
-            "/usr/bin/weston",
-            &format!("--config={WESTON}"),
-            "--",
-        ]
-        .iter()
-        .map(|&word| word.to_owned())
-        .chain(program)
-        .collect()
     };
     let description = match &shown.what {
         What::Page(url) => format!("The kiosk, showing {url}"),
@@ -511,53 +584,142 @@ fn unit(shown: &Shown<'_>) -> Service {
             words.first().copied().unwrap_or_default()
         ),
     };
-    let mut service = Service::new(UNIT, description)
-        .reaching(Network::Internet)
-        .wanted_by("multi-user.target");
+    let mut service = Service::new(name, description).reaching(Network::Internet);
     if let What::Page(_) = shown.what {
         service = service.excepted(Exception::Browser);
     }
     service.start = start;
-    service.kind = if shown.text {
-        Kind::Simple
-    } else {
-        Kind::Notify
-    };
+    service.kind = Kind::Simple;
     service.user = User::Fixed(shown.user.to_owned());
-    service.restart = Restart::Always;
-    service.session = Some(Session {
-        pam: PAM.to_owned(),
-        console: CONSOLE,
-        screen: if shown.text {
-            Screen::Text
-        } else {
-            Screen::NodesBound
-        },
-        bus: None,
-    });
+    service.restart = Restart::Persisting(RECOVERY);
     service.directories.state.push(STATE.to_owned());
     // Not on the layer underneath: the file system of its own it is bounded
     // by is mounted first.
     service.mounts.push(format!("/var/lib/{STATE}"));
-    service.directories.runtime.push(STATE.to_owned());
-    service.environment = BTreeMap::from([
-        // The account has no home: what it keeps lives in the state directory.
-        ("HOME".to_owned(), format!("/var/lib/{STATE}")),
-        // A session on the seat. logind starts the account's own service
-        // manager beside one, as it does for every class that can hold the
-        // screen, and nothing here runs in it.
-        ("XDG_SESSION_CLASS".to_owned(), "user".to_owned()),
-        (
-            "XDG_SESSION_TYPE".to_owned(),
-            if shown.text { "tty" } else { "wayland" }.to_owned(),
-        ),
-    ]);
+    // The account has no home: what it keeps lives in the state directory.
+    let mut environment = BTreeMap::from([("HOME".to_owned(), format!("/var/lib/{STATE}"))]);
+    if shown.text {
+        // The session on the console, which is the program's own.
+        service = service.wanted_by("multi-user.target");
+        service.session = Some(Session {
+            pam: PAM.to_owned(),
+            console: CONSOLE,
+            screen: Screen::Text,
+            bus: None,
+        });
+        service.directories.runtime.push(STATE.to_owned());
+        environment.extend([
+            ("XDG_SESSION_CLASS".to_owned(), "user".to_owned()),
+            ("XDG_SESSION_TYPE".to_owned(), "tty".to_owned()),
+        ]);
+    } else {
+        // A client of the compositor, by its socket in the compositor's
+        // runtime directory -- the compositor's unit's, which this one
+        // neither makes nor removes -- as a member of the compositor's
+        // account's group, which alone reaches it. Started by the
+        // compositor's unit once it serves, and stopped with it.
+        let compositor = format!("{UNIT}.service");
+        service.groups.push(SCREEN_ACCOUNT.to_owned());
+        // In front of a person, who could lead it astray: it sees no process
+        // but its own, and has no number to signal the compositor by. The
+        // first of its namespace is given no SIGTERM it has no handler for,
+        // so a program that has none is killed five seconds into its stop,
+        // which stands between the screen and the next program.
+        service.pids = Pids::Own;
+        service.stopped = Stopped::WithinSeconds;
+        service.bound_to.push(compositor.clone());
+        service.after.push(compositor);
+        environment.extend([
+            ("XDG_RUNTIME_DIR".to_owned(), format!("/run/{STATE}")),
+            ("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned()),
+        ]);
+        if let What::Application(_) = shown.what {
+            // Where the machine's graphics has no driver of its own, Mesa
+            // draws in software: by softpipe, which interprets, never by
+            // llvmpipe, which compiles each shader into machine code while
+            // it runs and so needs memory both writable and executable --
+            // what `MemoryDenyWriteExecute` forbids an application, as it
+            // does the compositor. A page's browser compiles its scripts as
+            // it runs them, and is excepted from it.
+            environment.insert("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned());
+        }
+        // No device but the render node, where it computes on a card: the
+        // console, the card's primary node and the input are the
+        // compositor's, from logind. Held by the device policy of the
+        // unit's own control group, which the program never leaves, as no
+        // session takes it to logind's scope.
+        if shown.graphics {
+            service.devices.push(Device::GraphicsCompute);
+        }
+    }
+    service.environment = environment;
     // What it shows may be on the network the machine joins, or served by a
     // service of its own.
     service.wants.push("network-online.target".to_owned());
     service.after.push("network-online.target".to_owned());
-    if shown.graphics && !shown.text {
-        service.devices.push(Device::GraphicsCompute);
+    service
+}
+
+/// The compositor's unit: the kiosk's login session on the first console,
+/// and in it the atomos Desktop's compositor in its kiosk profile, serving
+/// the program's unit, which it starts once it serves.
+fn compositor(shown: &Shown<'_>) -> Service {
+    // The compositor's runtime directory is the unit's own, which systemd
+    // makes before the confinement exists. The one logind makes for the
+    // session under /run/user comes after it, and inside the confinement it is
+    // not there; and the session's variable for it is set last of all, which
+    // is why it is set again here, in front of the compositor.
+    let mut start = vec![
+        "/usr/bin/env".to_owned(),
+        format!("XDG_RUNTIME_DIR=/run/{STATE}"),
+        COMPOSITOR.to_owned(),
+    ];
+    if let Some(key) = &shown.administrator_key {
+        start.extend(["--administrator-key".to_owned(), key.clone()]);
     }
+    if let Some(seconds) = &shown.blank_after {
+        start.extend(["--blank-after".to_owned(), seconds.clone()]);
+    }
+    start.push("--kiosk".to_owned());
+    let mut service = Service::new(UNIT, "The kiosk's screen, in its own session")
+        // No network: the program reaches it by its socket, and udev says
+        // over netlink that a screen or a keyboard came or went -- which it
+        // says in the machine's own network namespace alone.
+        .reaching(Network::Kernel)
+        .wanted_by("multi-user.target");
+    service.start = start;
+    // Up once it says it serves the screen and its socket; alive while its
+    // loop says so.
+    service.kind = Kind::Notify;
+    service.watchdog = Some(WATCHDOG.to_owned());
+    // An account of its own, never the program's: the session is its own,
+    // which the program can neither end nor signal.
+    service.user = User::Fixed(SCREEN_ACCOUNT.to_owned());
+    service.restart = Restart::Persisting(RECOVERY);
+    service.session = Some(Session {
+        pam: PAM.to_owned(),
+        console: CONSOLE,
+        screen: Screen::NodesFromLogind,
+        bus: None,
+    });
+    service.directories.runtime.push(STATE.to_owned());
+    // Its group, the program's, enters the runtime directory to connect to
+    // the socket, which the compositor makes the group's to write.
+    service.directories.group_access = GroupAccess::Connect;
+    service.environment = [
+        // A session on the seat. logind starts the account's own service
+        // manager beside one, as it does for every class that can hold the
+        // screen, and nothing here runs in it.
+        ("XDG_SESSION_CLASS", "user"),
+        ("XDG_SESSION_TYPE", "wayland"),
+        // Where the machine's graphics has no driver of its own, Mesa draws
+        // in software, by softpipe: the compositor's memory is never both
+        // writable and executable, as the desktop's is not (`crate::desktop`).
+        ("GALLIUM_DRIVER", "softpipe"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    service.wants.push(format!("{PROGRAM_UNIT}.service"));
     service
 }

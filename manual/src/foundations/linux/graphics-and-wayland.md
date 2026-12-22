@@ -110,7 +110,7 @@ program, to whoever passes, with no desktop around it and no means of
 leaving it. On Wayland it is a compositor with a *kiosk shell*, which shows
 one window full screen and nothing else, and in it a browser in kiosk mode
 or the program. Weston, the reference compositor of the Wayland project,
-has such a shell.
+has such a shell; so has `cage`, a compositor made for nothing else.
 
 ## Caveats
 
@@ -134,9 +134,15 @@ has such a shell.
 
 - Nothing atomos ships brings an X server: a graphical atomos machine is
   Wayland only, with no X11 session.
-- A kiosk is Weston in its kiosk shell, run as a declared service account and
-  never as root, in a login session on the first console, with Chromium
-  showing the page and kept to the addresses the project allows.
+- A kiosk is the atomos Desktop's compositor in its kiosk profile: no
+  shell, one socket served to one client at a time, the program shown full
+  screen on the output -- started by a unit of its own, and again when it
+  ends -- and no key leading out but the one the project names. The
+  compositor runs as a service account of its own, in a login session of
+  its own on the first console -- never on a machine with a session for
+  people -- and the program beside it as a declared service account, never
+  as root and never as the compositor's. The program is Chromium showing a
+  page, kept to the addresses the project allows, or one the project names.
   [Run a kiosk](../../guides/services/run-a-kiosk.md) is the guide to it.
 - The atomos Desktop has a compositor of atomos's own, a port of GNOME's
   Mutter onto atomos's own fork of the Smithay protocol frontend, drawn
@@ -144,8 +150,8 @@ has such a shell.
   [The atomos Desktop](../../desktop/index.md) describes the apps that run
   on it.
 - A kiosk may open the graphics card's render node only when the machine's
-  hardware names a graphics category; otherwise Weston and Chromium draw with
-  Mesa's software renderer.
+  hardware names a graphics category; otherwise the compositor and the
+  program draw with Mesa's software renderer.
 
 ## Specifications
 

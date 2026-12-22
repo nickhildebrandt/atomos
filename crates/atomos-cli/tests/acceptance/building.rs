@@ -143,13 +143,6 @@ pub(crate) fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     built(at, configuration, true, None)
 }
 
-/// The same, for the one machine these settings describe (Q-052).
-pub(crate) fn build_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
-    let file = at.join("machine.settings.yaml");
-    std::fs::write(&file, settings).expect("a writable settings file");
-    built(at, configuration, true, Some(&file))
-}
-
 /// A wire between two machines, as QEMU is told of one end: a Unix socket in
 /// `at`, which the machine that starts first listens on and the other
 /// connects to. A file in the test's own directory, where a port on the
@@ -223,14 +216,7 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
          ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual",
         manual.display()
     );
-    let desktop = release.join("desktop");
-    assert!(
-        desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
-        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build --release --workspace --bins && . ci/release-flags.sh && release_desktop \
-         target",
-        desktop.display()
-    );
+    let desktop = the_desktop();
     let build = atomos_build(at, configuration, None).args([
         "--manual".as_ref(),
         manual.as_os_str(),
@@ -243,6 +229,42 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
         true,
         passphrase_typed(configuration, &[]),
     )
+}
+
+/// [`build_from`], for the one machine these settings describe (Q-052),
+/// handed the atomos Desktop as [`built_with_its_desktop`] is: for a kiosk
+/// on a graphical display, whose compositor is the desktop's and the one
+/// part of it the image carries (M22.15).
+pub(crate) fn build_for_with_its_compositor(
+    at: &Path,
+    configuration: &str,
+    settings: &str,
+) -> Vec<u8> {
+    let file = at.join("machine.settings.yaml");
+    std::fs::write(&file, settings).expect("a writable settings file");
+    let desktop = the_desktop();
+    let build = atomos_build(at, configuration, Some(&file))
+        .args(["--desktop".as_ref(), desktop.as_os_str()]);
+    built_by(
+        build,
+        (at, configuration),
+        true,
+        passphrase_typed(configuration, &[]),
+    )
+}
+
+/// The atomos Desktop as the effect stage lays it beside the programs it
+/// builds ([`atomos_testkit::measured::programs`]), its compositor there.
+fn the_desktop() -> PathBuf {
+    let desktop = atomos_testkit::measured::programs().join("desktop");
+    assert!(
+        desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build --release --workspace --bins && . ci/release-flags.sh && release_desktop \
+         target",
+        desktop.display()
+    );
+    desktop
 }
 
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
@@ -838,3 +860,28 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
 /// A virtual machine with nothing else to it, written as a disk and as its
 /// UKI on its own.
 pub(crate) const SIGNED_CONFIGURATION: &str = "data/machines/signed/signed.atomos.yaml";
+
+/// Says how large what the build made is, each file the build wrote beside
+/// its image and how many packages its record lists: how large a kiosk's
+/// image is against a desktop's, said by the tests that boot each.
+pub(crate) fn say_what_was_built(at: &Path) {
+    let mut written: Vec<(String, u64)> = std::fs::read_dir(at)
+        .expect("the workspace")
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("image."))
+        .filter_map(|entry| {
+            let size = entry.metadata().ok()?.len();
+            Some((entry.file_name().to_string_lossy().into_owned(), size))
+        })
+        .collect();
+    written.sort();
+    for (name, size) in &written {
+        println!("built {name}: {size} bytes");
+    }
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
+    )
+    .expect("the record is JSON");
+    let packages = record["packages"].as_array().map_or(0, Vec::len);
+    println!("built with {packages} packages installed");
+}
