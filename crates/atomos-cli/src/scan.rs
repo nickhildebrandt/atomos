@@ -33,7 +33,7 @@ use atomos_config::warnings::{self, Warning};
 use atomos_output::{Output, Summary};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
-use atomos_scan::finding::{Affected, Status, Vulnerability};
+use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
 use atomos_scan::report::{self, Image, Report};
 use atomos_scan::scanning::{self, Scanned};
 use atomos_scan::verdict::{self, Verdict};
@@ -109,14 +109,18 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     })
 }
 
-/// What a scan says of the `blocking` findings that fail it.
+/// What a scan says of the `blocking` findings that fail it: a critical one
+/// rated by GitHub's word alone is none of them (decision 0287).
 fn held_back(blocking: usize) -> String {
     let (finding, holds) = if blocking == 1 {
         ("finding", "holds")
     } else {
         ("findings", "hold")
     };
-    format!("{blocking} {finding} {holds} the scan to failing: critical, or exploited in the wild")
+    format!(
+        "{blocking} {finding} {holds} the scan to failing: critical by a CVSS score or as \
+         malicious code, or exploited in the wild"
+    )
 }
 
 /// The notice a scan that took the feeds the report at `feeds` names
@@ -193,6 +197,7 @@ fn scanned(
             keeper.feeds(
                 &scanning::ecosystem(&scanned),
                 &scanning::packages(&scanned),
+                &scanning::crates(&scanned),
                 taking,
             )
         },
@@ -232,9 +237,10 @@ fn plural(count: usize, word: &str) -> String {
 }
 
 /// What a scan found of `image`, as a table: the image, its counts, every
-/// finding most severe first, the packages they are of, and what could not
-/// be assessed. The version that fixes a finding is last, where a long one
-/// has the room the rest leave.
+/// finding most severe first, the packages they are of, the advisories of
+/// its crates that are no vulnerability, and what could not be assessed.
+/// The version that fixes a finding is last, where a long one has the room
+/// the rest leave.
 fn table(image: &Image) -> Summary {
     let name = image
         .image
@@ -247,12 +253,15 @@ fn table(image: &Image) -> Summary {
     if let Some(release) = &image.release {
         summary.row(["Debian", release.as_str()]);
     }
+    let assessed = image.assessed;
     summary.row([
         "Assessed".to_owned(),
         format!(
-            "{} source {}",
-            image.assessed,
-            plural(image.assessed, "package")
+            "{} source {}, {} {}",
+            assessed.source_packages,
+            plural(assessed.source_packages, "package"),
+            assessed.crates,
+            plural(assessed.crates, "crate")
         ),
     ]);
     let counts = image.counts;
@@ -283,26 +292,27 @@ fn table(image: &Image) -> Summary {
         }
         summary.section("Packages");
         for (package, found) in packages(&image.vulnerabilities) {
-            let held: Vec<&str> = package
-                .binaries
-                .iter()
-                .chain(&package.carried_by)
-                .map(String::as_str)
-                .collect();
-            // An upstream release atomos built is said as what it is.
-            let version = package.upstream.as_ref().map_or_else(
-                || package.version.clone(),
-                |project| format!("{project} {}", package.version),
-            );
+            // An upstream release atomos built, and a crate, are said as
+            // what they are.
+            let version = match &package.upstream {
+                Some(project) => format!("{project} {}", package.version),
+                None if package.ecosystem == atomos_scan::feeds::osv::CRATES_IO => {
+                    format!("crate {}", package.version)
+                }
+                None => package.version.clone(),
+            };
             summary.row([
                 package.name.clone(),
                 version,
-                format!(
-                    "{found} {}, held by {}",
-                    plural(found, "finding"),
-                    held.join(", ")
-                ),
+                format!("{found} {}{}", plural(found, "finding"), held_by(package)),
             ]);
+        }
+    }
+    if !image.maintenance.is_empty() {
+        summary.section("Maintenance: advisories of no vulnerability");
+        summary.row(["KIND", "ADVISORY", "PACKAGE", "GITHUB'S RATING", "FIXED IN"]);
+        for advised in &image.maintenance {
+            summary.row(maintained(advised));
         }
     }
     if !image.unassessed.is_empty() {
@@ -312,6 +322,23 @@ fn table(image: &Image) -> Summary {
         }
     }
     summary
+}
+
+/// Which of the image's packages hold `package`, as its row says it: built
+/// from it or carrying it -- nothing where the bill names none, a crate of
+/// no program's.
+fn held_by(package: &Affected) -> String {
+    let held: Vec<&str> = package
+        .binaries
+        .iter()
+        .chain(&package.carried_by)
+        .map(String::as_str)
+        .collect();
+    if held.is_empty() {
+        String::new()
+    } else {
+        format!(", held by {}", held.join(", "))
+    }
 }
 
 /// Each package `vulnerabilities` are of, in the order its first is listed
@@ -355,6 +382,24 @@ fn row(vulnerability: &Vulnerability) -> [String; 6] {
     ]
 }
 
+/// One advisory of maintenance, as a row of the table: what it is, its
+/// name, the crate at its version, the rating a mirror of it gives, and the
+/// version beyond it.
+fn maintained(advised: &Maintenance) -> [String; 5] {
+    [
+        advised.informational.clone(),
+        advised.id.clone(),
+        format!("{} {}", advised.package.name, advised.package.version),
+        advised
+            .rating
+            .map_or_else(|| "-".to_owned(), |rating| rating.word().to_owned()),
+        advised
+            .fixed
+            .clone()
+            .unwrap_or_else(|| "not yet".to_owned()),
+    ]
+}
+
 /// The feeds a scan took, as a table: each by its name, when it was
 /// fetched, the moment its content is of and its digest -- what `--feeds`
 /// takes again.
@@ -391,9 +436,12 @@ mod tests {
     use atomos_scan::feeds::epss::Likelihood;
     use atomos_scan::feeds::kev::Exploited;
     use atomos_scan::fetch::Taking;
-    use atomos_scan::finding::{Affected, Severity, Status, Vulnerability};
+    use atomos_scan::finding::{Affected, Maintenance, Severity, Status, Vulnerability};
 
-    use super::{anchored, held_back, plural, reproduced, reproduction, row, taking, verb};
+    use super::{
+        anchored, held_back, held_by, maintained, plural, reproduced, reproduction, row, taking,
+        verb,
+    };
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
         Vulnerability {
@@ -414,9 +462,22 @@ mod tests {
             exploited: None,
             epss: None,
             debian: None,
+            advisory: None,
             description: String::new(),
             sources: BTreeSet::new(),
         }
+    }
+
+    #[test]
+    fn a_package_is_said_held_by_what_holds_it_and_by_nothing_where_nothing_does() {
+        let mut package = found(Status::Fixable, None).package;
+        package.binaries = BTreeSet::from(["openssh-server".to_owned()]);
+        package.carried_by = BTreeSet::from(["a-program".to_owned()]);
+        assert_eq!(held_by(&package), ", held by openssh-server, a-program");
+        // A crate the bill names within no program.
+        package.binaries.clear();
+        package.carried_by.clear();
+        assert_eq!(held_by(&package), "");
     }
 
     #[test]
@@ -445,6 +506,28 @@ mod tests {
         let unfixed = row(&found(Status::Unfixed, None));
         assert_eq!(unfixed[3..], ["no", "-", "not yet"]);
         assert_eq!(row(&found(Status::Undetermined, None))[5], "undetermined");
+    }
+
+    #[test]
+    fn an_advisory_of_maintenance_is_a_row_of_its_kind_its_crate_and_a_mirror_s_rating() {
+        let mut unfixed = found(Status::Unfixed, None);
+        unfixed.id = "CVE-2021-38187".to_owned();
+        unfixed.package.name = "anymap".to_owned();
+        unfixed.package.version = "0.12.1".to_owned();
+        let mut advised = Maintenance::of(unfixed, "unmaintained".to_owned());
+        assert_eq!(
+            maintained(&advised),
+            [
+                "unmaintained",
+                "CVE-2021-38187",
+                "anymap 0.12.1",
+                "-",
+                "not yet"
+            ]
+        );
+        advised.rating = Some(Severity::Critical);
+        advised.fixed = Some("1.0.0".to_owned());
+        assert_eq!(maintained(&advised)[3..], ["critical", "1.0.0"]);
     }
 
     #[test]
@@ -485,7 +568,7 @@ mod tests {
         assert_eq!(taking(None).expect("live"), Taking::Live);
         let directory = tempfile::tempdir().expect("a directory");
         let report = directory.path().join("report.json");
-        std::fs::write(&report, b"{\"version\": 1, \"result\": {\"feeds\": []}}").expect("written");
+        std::fs::write(&report, b"{\"version\": 2, \"result\": {\"feeds\": []}}").expect("written");
         assert_eq!(
             taking(Some(&report)).expect("pinned"),
             Taking::Pinned(Vec::new())
@@ -505,11 +588,13 @@ mod tests {
         );
         assert_eq!(
             held_back(1),
-            "1 finding holds the scan to failing: critical, or exploited in the wild"
+            "1 finding holds the scan to failing: critical by a CVSS score or as malicious code, \
+             or exploited in the wild"
         );
         assert_eq!(
             held_back(505),
-            "505 findings hold the scan to failing: critical, or exploited in the wild"
+            "505 findings hold the scan to failing: critical by a CVSS score or as malicious \
+             code, or exploited in the wild"
         );
         assert_eq!(verb(&Taking::Live), "Fetch");
         assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
@@ -525,7 +610,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a cache");
         let root = directory.path();
         let report = root.join("scan.json");
-        std::fs::write(&report, b"{\"version\":1}").expect("a report");
+        std::fs::write(&report, b"{\"version\":2}").expect("a report");
         assert_eq!(anchored(Some(&report)), Anchor::File(report.clone()));
         assert_eq!(anchored(None), Anchor::Named("scan".to_owned()));
         // Two feeds, as two fetches took them a day apart.

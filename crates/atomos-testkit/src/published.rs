@@ -143,6 +143,7 @@ impl Published {
     /// `/tracker/data/json`, gzip-encoded where a request takes it, its
     /// `Last-Modified` `at`; OSV's archive of Debian's records at
     /// `/osv/Debian/all.zip`, the fixtures' records and one modified `at`;
+    /// OSV's archive of the crates' at `/osv/crates.io/all.zip`, alike;
     /// NVD's feed of each of
     /// [`YEARS`] and its `.meta` under `/nvd/`, and the `.meta` of its feed
     /// of recent changes, last modified `at`; CISA's catalogue at
@@ -187,10 +188,7 @@ impl Published {
                 ..tagged(fixture("tracker.json"), "tracker-1")
             },
         );
-        published.publish(
-            "/osv/Debian/all.zip",
-            tagged(osv_archive(directory, moment), "osv-1"),
-        );
+        published.publish_osv(directory, moment);
         for year in YEARS {
             published.publish(
                 &format!("/nvd/nvdcve-2.0-{year}.json.gz"),
@@ -262,6 +260,29 @@ impl Published {
         published
     }
 
+    /// OSV's archives of the fixtures in `directory`, current at `at`:
+    /// Debian's at `/osv/Debian/all.zip`, the crates' at
+    /// `/osv/crates.io/all.zip`, each tagged.
+    fn publish_osv(&self, directory: &Path, at: SystemTime) {
+        for (path, archive, tag) in [
+            ("/osv/Debian/all.zip", osv_archive(directory, at), "osv-1"),
+            (
+                "/osv/crates.io/all.zip",
+                crates_archive(directory, at),
+                "osv-crates-1",
+            ),
+        ] {
+            self.publish(
+                path,
+                Document {
+                    body: archive,
+                    entity_tag: Some(format!("\"{tag}\"")),
+                    ..Document::default()
+                },
+            );
+        }
+    }
+
     /// Publish `document` at `path`, in place of what was there.
     pub fn publish(&self, path: &str, document: Document) {
         self.documents
@@ -315,18 +336,7 @@ impl Published {
 /// If the fixtures' records cannot be read.
 fn osv_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
     let at = jiff::Timestamp::try_from(at).expect("a moment after 1970");
-    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(directory.join("osv-debian"))
-        .expect("the fixture's records")
-        .map(|entry| {
-            let path = entry.expect("a record").path();
-            let name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .expect("a record's name")
-                .to_owned();
-            (name, std::fs::read(&path).expect("a record"))
-        })
-        .collect();
+    let mut files = records(&directory.join("osv-debian"));
     files.push((
         "DEBIAN-CVE-2026-7.json".to_owned(),
         format!(
@@ -342,6 +352,56 @@ fn osv_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
     ));
     files.sort();
     archive(&files)
+}
+
+/// OSV's archive of the crates of `crates.io` as it is published at `at`:
+/// the records of the fixtures in `directory`, each a file of
+/// `osv-crates/` -- RustSec's, GitHub's and OpenSSF's, as OSV's archive
+/// held them -- and RustSec's advisory published last, modified at `at`,
+/// of a crate an image of the fixtures does not hold. Each file under its
+/// name, in the order of the names.
+///
+/// # Panics
+///
+/// If the fixtures' records cannot be read.
+fn crates_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
+    let at = jiff::Timestamp::try_from(at).expect("a moment after 1970");
+    let mut files = records(&directory.join("osv-crates"));
+    files.push((
+        "RUSTSEC-2026-9999.json".to_owned(),
+        format!(
+            concat!(
+                r#"{{"id": "RUSTSEC-2026-9999", "schema_version": "1.7.3", "modified": "{}", "#,
+                r#""summary": "Published by RustSec last.", "#,
+                r#""affected": [{{"package": {{"name": "unheld", "ecosystem": "crates.io"}}, "#,
+                r#""ranges": [{{"type": "SEMVER", "events": [{{"introduced": "0.0.0-0"}}]}}]}}]}}"#
+            ),
+            at
+        )
+        .into_bytes(),
+    ));
+    files.sort();
+    archive(&files)
+}
+
+/// Every file of `directory`, by its name, and its bytes.
+///
+/// # Panics
+///
+/// If the directory or a file of it cannot be read.
+fn records(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    std::fs::read_dir(directory)
+        .expect("the fixture's records")
+        .map(|entry| {
+            let path = entry.expect("a record").path();
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("a record's name")
+                .to_owned();
+            (name, std::fs::read(&path).expect("a record"))
+        })
+        .collect()
 }
 
 /// A ZIP archive of `files`, as OSV's publisher writes one, by atomos's
