@@ -133,7 +133,7 @@ pub trait Object: fmt::Debug + Send + Sync {
     /// # Errors
     ///
     /// The formatter's, where the output refused what was written.
-    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error>
     where
         Self: Sized + 'static,
     {
@@ -166,7 +166,7 @@ pub trait Object: fmt::Debug + Send + Sync {
 pub(crate) fn table(
     f: &mut fmt::Formatter<'_>,
     entries: impl Iterator<Item = (Value, Value)>,
-) -> fmt::Result {
+) -> Result<(), fmt::Error> {
     ok!(f.write_str("{"));
     for (index, (key, value)) in entries.enumerate() {
         if index > 0 {
@@ -389,8 +389,8 @@ trait Erased: Any + Send + Sync {
         method: &str,
         args: &[Value],
     ) -> Result<Value, Error>;
-    fn render(self: Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result;
-    fn debug(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result;
+    fn render(self: Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error>;
+    fn debug(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error>;
 }
 
 impl<T: Object + 'static> Erased for T {
@@ -435,11 +435,11 @@ impl<T: Object + 'static> Erased for T {
         Object::call_method(&self, state, method, args)
     }
 
-    fn render(self: Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn render(self: Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         Object::render(&self, f)
     }
 
-    fn debug(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn debug(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         fmt::Debug::fmt(self, f)
     }
 }
@@ -519,7 +519,7 @@ impl DynObject {
     }
 
     /// Writes the object as a template prints it.
-    pub(crate) fn render(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    pub(crate) fn render(&self, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         Arc::clone(&self.0).render(f)
     }
 

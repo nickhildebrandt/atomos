@@ -452,7 +452,7 @@ fn fonts(cache: &Path) -> String {
 
 /// Makes `view` a directory of links to every entry of `system` but
 /// [`HIDDEN_DATA`].
-fn shared(system: &Path, view: &Path) -> io::Result<()> {
+fn shared(system: &Path, view: &Path) -> Result<(), io::Error> {
     std::fs::create_dir(view)?;
     for entry in std::fs::read_dir(system)? {
         let name = entry?.file_name();

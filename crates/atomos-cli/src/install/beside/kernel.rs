@@ -11,7 +11,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_syscall::fs::OFlags;
 
 use super::Plan;
@@ -35,7 +35,7 @@ pub(super) fn esp_device(
     disk: &Path,
     numbers: Option<(u32, u32)>,
     (nodes, mounts): (&Path, &[atomos_mounts::Mount]),
-) -> Result<Option<(File, Alignment)>> {
+) -> Result<Option<(File, Alignment)>, Error> {
     let Some((major, minor)) = numbers else {
         return Ok(None);
     };
@@ -69,7 +69,7 @@ pub(super) fn esp_known(
     at: &Path,
     ((major, minor), plan): ((u32, u32), &Plan),
     devices: &Path,
-) -> Result<Option<(u32, u32)>> {
+) -> Result<Option<(u32, u32)>, Error> {
     let disk = devices.join(format!("{major}:{minor}"));
     // In bytes: the kernel says where a partition starts, and how large it
     // is, in units of 512 bytes whatever the disk's own sectors are, and

@@ -136,7 +136,7 @@ impl<'a> Channel<'a> {
     ///
     /// What reading `from` said, and [`Gone`] as an error of the kind
     /// `BrokenPipe`.
-    pub(crate) fn data(&self, from: &mut dyn Read) -> io::Result<()> {
+    pub(crate) fn data(&self, from: &mut dyn Read) -> Result<(), io::Error> {
         loop {
             if MAXIMUM_MESSAGE - self.filled.get() < 3 + SMALLEST_PIECE {
                 self.flushed()

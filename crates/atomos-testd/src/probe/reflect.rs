@@ -1079,7 +1079,7 @@ fn opened(
     own: Ipv4Addr,
     protocol: Protocol,
     joined: bool,
-) -> std::io::Result<UdpSocket> {
+) -> Result<UdpSocket, std::io::Error> {
     use socket2::{Domain, Socket, Type};
 
     let socket = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
@@ -1144,7 +1144,10 @@ const POLLED_EVERY: Duration = Duration::from_millis(20);
 /// A datagram read from `socket` within [`POLLED_EVERY`], and its sender;
 /// none where nothing came. A signal that interrupts the wait never ends
 /// it early: the read is made again for what is left of the bound.
-fn polled(socket: &UdpSocket, buffer: &mut [u8]) -> std::io::Result<Option<(usize, SocketAddr)>> {
+fn polled(
+    socket: &UdpSocket,
+    buffer: &mut [u8],
+) -> Result<Option<(usize, SocketAddr)>, std::io::Error> {
     match Uninterrupted::new(socket, POLLED_EVERY).received(|socket| socket.recv_from(buffer)) {
         Ok(read) => Ok(Some(read)),
         Err(error)
@@ -1203,7 +1206,7 @@ fn announced_by(
     own: Ipv4Addr,
     devices: &[Announcement],
     wire: &Medium,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let group = wire.group(protocol);
     let messages: Vec<Vec<u8>> = devices
         .iter()
@@ -1251,7 +1254,7 @@ fn answer_searches(
     protocol: Protocol,
     devices: &[Announcement],
     buffer: &mut [u8],
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     if protocol == Protocol::Mdns {
         std::thread::sleep(POLLED_EVERY);
         return Ok(());
@@ -1300,7 +1303,7 @@ fn heard_from(
     (own, machine): (Ipv4Addr, Ipv4Addr),
     (lasting, wire): (Duration, &Medium),
     out: &mut dyn std::io::Write,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let group = wire.group(protocol);
     let hearing = (wire.open)(
         SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, group.port()),

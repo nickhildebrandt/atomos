@@ -60,7 +60,7 @@ impl fmt::Display for NormalizedPath {
 
 /// `character` of a name, written as RFC 9535's `normal-single-quoted`
 /// writes it.
-fn written(formatter: &mut fmt::Formatter<'_>, character: char) -> fmt::Result {
+fn written(formatter: &mut fmt::Formatter<'_>, character: char) -> Result<(), fmt::Error> {
     match character {
         '\u{8}' => formatter.write_str("\\b"),
         '\t' => formatter.write_str("\\t"),

@@ -26,7 +26,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::error::Location;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Role;
@@ -48,13 +48,18 @@ use crate::reading::{self, Place, Reading};
 ///
 /// A name that is no name a feed could list, and a configuration that does
 /// not read as `atomos validate` reads it.
-pub(crate) fn why(name: &str, config: Option<&Path>, output: &Output) -> Result<()> {
+pub(crate) fn why(name: &str, config: Option<&Path>, output: &Output) -> Result<(), Error> {
     why_asking(name, config, output, &Asking::of_the_workstation())
 }
 
 /// [`why`], the machine, its resolvers and Feodo Tracker asked as `asking`
 /// asks them.
-fn why_asking(name: &str, config: Option<&Path>, output: &Output, asking: &Asking) -> Result<()> {
+fn why_asking(
+    name: &str,
+    config: Option<&Path>,
+    output: &Output,
+    asking: &Asking,
+) -> Result<(), Error> {
     let name = name::read(name).context("the name to ask about")?;
     let reading::Located {
         places, reminders, ..
@@ -324,7 +329,7 @@ fn explained(
     name: &Name,
     asking: &Asking,
     output: &Output,
-) -> Result<(Summary, Option<String>)> {
+) -> Result<(Summary, Option<String>), Error> {
     let route = output.route(format!(
         "Ask why {name} is refused, on {}",
         place.file().display()

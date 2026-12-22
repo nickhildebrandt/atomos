@@ -520,7 +520,7 @@ impl Server {
     /// # Errors
     ///
     /// Where it cannot be bound or made not to wait.
-    pub fn bind(path: &Path, scopes: Scopes) -> io::Result<Self> {
+    pub fn bind(path: &Path, scopes: Scopes) -> Result<Self, io::Error> {
         // A socket a stop left behind is replaced: nothing listens on it.
         match std::fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -536,7 +536,7 @@ impl Server {
     /// # Errors
     ///
     /// Where it cannot be made not to wait.
-    pub fn listening(listener: UnixListener, scopes: Scopes) -> io::Result<Self> {
+    pub fn listening(listener: UnixListener, scopes: Scopes) -> Result<Self, io::Error> {
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,

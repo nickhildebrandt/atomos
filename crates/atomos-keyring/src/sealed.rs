@@ -34,7 +34,7 @@ pub const TO_SEAL: &str = "/run/atomos-keyring/seal/passphrase";
 /// # Errors
 ///
 /// The file is there and cannot be read or taken away, or is no text.
-pub fn opened(path: &Path) -> std::io::Result<Option<SecretString>> {
+pub fn opened(path: &Path) -> Result<Option<SecretString>, std::io::Error> {
     let Some(read) = read(path)? else {
         return Ok(None);
     };
@@ -49,7 +49,7 @@ pub fn opened(path: &Path) -> std::io::Result<Option<SecretString>> {
 /// # Errors
 ///
 /// The file is there and cannot be read, or is no text.
-pub fn kept(path: &Path) -> std::io::Result<Option<SecretString>> {
+pub fn kept(path: &Path) -> Result<Option<SecretString>, std::io::Error> {
     read(path)?
         .map(|read| as_text(read.expose_secret()))
         .transpose()
@@ -61,7 +61,7 @@ const LONGEST: usize = 4096;
 
 /// What is at `path`, read whole into [`Bytes`] -- at most [`LONGEST`]
 /// bytes -- or none where nothing is.
-fn read(path: &Path) -> std::io::Result<Option<Bytes>> {
+fn read(path: &Path) -> Result<Option<Bytes>, std::io::Error> {
     let mut file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -73,7 +73,7 @@ fn read(path: &Path) -> std::io::Result<Option<Bytes>> {
 /// `read` as the passphrase it holds: one line ending taken away, as the
 /// hypervisor's credential's is -- what seals it writes none (decision
 /// 0258), and a passphrase ends with none either.
-fn as_text(read: &[u8]) -> std::io::Result<SecretString> {
+fn as_text(read: &[u8]) -> Result<SecretString, std::io::Error> {
     let text = std::str::from_utf8(read).map_err(|_| {
         std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -94,7 +94,7 @@ fn as_text(read: &[u8]) -> std::io::Result<SecretString> {
 /// # Errors
 ///
 /// What the file system said.
-pub fn left_to_seal(path: &Path, passphrase: &SecretString) -> std::io::Result<()> {
+pub fn left_to_seal(path: &Path, passphrase: &SecretString) -> Result<(), std::io::Error> {
     if let Some(directory) = path.parent() {
         match std::fs::DirBuilder::new().mode(0o700).create(directory) {
             Ok(()) => {}

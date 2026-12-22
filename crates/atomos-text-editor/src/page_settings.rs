@@ -649,7 +649,7 @@ fn read_as_latin1(document: &Document) {
 /// panicked, none -- the page keeps its other settings, the document its
 /// line ends and encoding -- the journal saying why.
 fn editorconfig_answered(
-    answer: std::thread::Result<std::io::Result<EditorconfigRead>>,
+    answer: Result<Result<EditorconfigRead, std::io::Error>, Box<dyn std::any::Any + Send>>,
 ) -> (Layer, WrittenWith) {
     match crate::worker::joined(answer) {
         Ok(read) => {
@@ -775,7 +775,7 @@ pub fn preferences(preferences: &gio::Settings) -> Settings {
 ///
 /// Where the document's path cannot be matched against its files at all
 /// (not absolute, or longer than the model takes).
-fn editorconfig_read(document: &std::path::Path) -> std::io::Result<EditorconfigRead> {
+fn editorconfig_read(document: &std::path::Path) -> Result<EditorconfigRead, std::io::Error> {
     let candidates = editorconfig::candidates(document).map_err(std::io::Error::other)?;
     let mut files: Vec<(PathBuf, editorconfig::File)> = Vec::new();
     let mut passed_over = Vec::new();

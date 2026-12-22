@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::anyhow;
 use atomos_config::schema::operator_tests::LONGEST_BODY;
 use atomos_modulekit::sources::{Error, Source, Sources};
 
@@ -41,7 +41,7 @@ fn kind_at(fields: &[String]) -> usize {
 /// # Errors
 ///
 /// As [`super::carried`] and [`filled`].
-pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried> {
+pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried, anyhow::Error> {
     let mut carried = super::carried(uki)?;
     carried.claims = filled(&carried.claims, places)?;
     Ok(carried)
@@ -58,7 +58,7 @@ pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carri
 /// which no source is followed through -- or holds more than
 /// [`LONGEST_BODY`] bytes: said with the claim and the file, before
 /// anything is booted.
-fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String> {
+fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, anyhow::Error> {
     let in_project = format!("{}: ", atomos_config::project::FILE);
     let mut filled = String::with_capacity(claims.len());
     for line in claims.split_inclusive('\n') {

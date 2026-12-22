@@ -43,7 +43,7 @@ impl Watch {
     ///
     /// Where inotify cannot be had, or the kernel watches neither the
     /// directory nor the one above it.
-    pub fn of(directory: &Path) -> std::io::Result<Self> {
+    pub fn of(directory: &Path) -> Result<Self, std::io::Error> {
         let descriptor = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
@@ -62,7 +62,7 @@ impl Watch {
 
     /// The directory watched, where it is there now and may be read:
     /// whether it is.
-    fn watched(&mut self) -> std::io::Result<bool> {
+    fn watched(&mut self) -> Result<bool, std::io::Error> {
         if self.watching {
             return Ok(true);
         }
@@ -94,7 +94,7 @@ impl Watch {
     ///
     /// Where the instance cannot be waited on, or the directory made
     /// meanwhile cannot be watched.
-    pub fn waited(&mut self, longest: Duration) -> std::io::Result<bool> {
+    pub fn waited(&mut self, longest: Duration) -> Result<bool, std::io::Error> {
         let timeout = Timespec::from(longest);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
         let ready = atomos_syscall::event::poll(&mut watched, Some(&timeout))?;

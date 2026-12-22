@@ -61,7 +61,7 @@ impl<W: Write> Encoder<W> {
     /// level outside 1 to 9, which their libraries meet by aborting; and
     /// what the encoder's library says where it cannot start: a preset
     /// liblzma does not have, or a level libzstd refuses.
-    pub fn new(encoding: Encoding, writer: W) -> io::Result<Self> {
+    pub fn new(encoding: Encoding, writer: W) -> Result<Self, io::Error> {
         Ok(Self(match encoding {
             Encoding::Plain => Inner::Plain(writer),
             Encoding::Gzip(level) => Inner::Gzip(flate2::write::GzEncoder::new(
@@ -90,7 +90,7 @@ impl<W: Write> Encoder<W> {
     /// # Errors
     ///
     /// What the encoder says where the stream's end cannot be written.
-    pub fn finish(self) -> io::Result<W> {
+    pub fn finish(self) -> Result<W, io::Error> {
         match self.0 {
             Inner::Plain(writer) => Ok(writer),
             Inner::Gzip(encoder) => encoder.finish(),
@@ -139,7 +139,11 @@ impl<W: Write> Write for Encoder<W> {
 }
 
 /// `level`, where `levels` holds it; refused as `method`'s otherwise.
-fn within(level: u32, levels: std::ops::RangeInclusive<u32>, method: &str) -> io::Result<u32> {
+fn within(
+    level: u32,
+    levels: std::ops::RangeInclusive<u32>,
+    method: &str,
+) -> Result<u32, io::Error> {
     if levels.contains(&level) {
         Ok(level)
     } else {
@@ -151,7 +155,7 @@ fn within(level: u32, levels: std::ops::RangeInclusive<u32>, method: &str) -> io
 }
 
 /// The raw LZMA stream's encoder at `preset`.
-fn lzma_encoder(preset: u32) -> io::Result<liblzma::stream::Stream> {
+fn lzma_encoder(preset: u32) -> Result<liblzma::stream::Stream, io::Error> {
     liblzma::stream::LzmaOptions::new_preset(preset)
         .and_then(|options| liblzma::stream::Stream::new_lzma_encoder(&options))
         .map_err(io::Error::from)

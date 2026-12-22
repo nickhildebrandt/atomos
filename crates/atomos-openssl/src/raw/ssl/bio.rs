@@ -21,7 +21,6 @@ use std::any::Any;
 use std::io::{self, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
-use std::thread;
 
 use libc::{c_char, c_int, c_long, c_void};
 
@@ -183,7 +182,7 @@ fn retriable(error: &io::Error) -> bool {
 /// `BIO_set_retry_*`).
 fn answer<S>(
     state: &mut State<S>,
-    outcome: thread::Result<io::Result<usize>>,
+    outcome: Result<Result<usize, io::Error>, Box<dyn Any + Send>>,
     length: usize,
     mark: impl FnOnce(),
 ) -> c_int {

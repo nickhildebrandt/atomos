@@ -535,7 +535,7 @@ fn added(
 /// where there is no such file; none, said in the journal, where it could
 /// not be read or read as rules -- a directory whose rules cannot be known
 /// shows what they would have hidden rather than hiding it all.
-fn rules_of(text: std::io::Result<Option<Vec<u8>>>) -> Option<Rules> {
+fn rules_of(text: Result<Option<Vec<u8>>, std::io::Error>) -> Option<Rules> {
     match text.map(|text| text.map(|text| gitignore::read(&text))) {
         Ok(Some(Ok(rules))) => Some(rules),
         Ok(None) => None,

@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
 use atomos_output::Output;
@@ -31,7 +31,7 @@ use crate::reading;
 /// # Errors
 ///
 /// As [`ordered`].
-pub(crate) fn command(arguments: &Arguments, output: &Output) -> Result<()> {
+pub(crate) fn command(arguments: &Arguments, output: &Output) -> Result<(), Error> {
     let asked = Asked {
         config: arguments.config.as_deref(),
         pools: &arguments.pool,
@@ -67,7 +67,11 @@ pub(crate) struct Asked<'a> {
 /// backs up, a pool it does not have, a moment that is none, a confirmation
 /// with no restore order to confirm, or a file that cannot be read or
 /// written.
-pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Result<PathBuf> {
+pub(crate) fn ordered(
+    asked: &Asked<'_>,
+    now: SystemTime,
+    output: &Output,
+) -> Result<PathBuf, Error> {
     let places = reading::places(asked.config)?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -150,7 +154,7 @@ pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Re
 /// The pools `asked` names of `name`'s `config`, or every one where it names
 /// none -- each one the machine has, and the moment, where it names one, a
 /// moment.
-fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<Vec<String>> {
+fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<Vec<String>, Error> {
     let pools: Vec<String> = if asked.pools.is_empty() {
         config
             .pools
@@ -187,7 +191,7 @@ fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<Vec<String>>
 }
 
 /// The orders `file` holds, none where there is no such file.
-fn carried(file: &Path) -> Result<Vec<Order>> {
+fn carried(file: &Path) -> Result<Vec<Order>, Error> {
     let before = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -234,7 +238,7 @@ fn told(asked: &Asked<'_>, name: &str, pools: &[String], file: &Path, output: &O
 
 /// `orders` written as `file` in `keys`, whole or not at all: a file of the
 /// moment beside it, synced, then renamed over it.
-fn written(keys: &Path, file: &Path, orders: &[Order]) -> Result<()> {
+fn written(keys: &Path, file: &Path, orders: &[Order]) -> Result<(), Error> {
     std::fs::create_dir_all(keys).with_context(|| format!("creating {}", keys.display()))?;
     let mut text = String::from(
         "# Written by atomos restore: the restore orders the next image carries (Q-300).\n",
@@ -304,7 +308,7 @@ mod tests {
         keys: &Path,
         asked: (&[String], Option<&str>, bool),
         seconds: u64,
-    ) -> anyhow::Result<String> {
+    ) -> Result<String, anyhow::Error> {
         let (pools, at, confirm) = asked;
         let file = ordered(
             &Asked {

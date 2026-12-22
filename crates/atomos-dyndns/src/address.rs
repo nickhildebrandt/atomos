@@ -84,7 +84,7 @@ const LOCAL: u16 = 2;
 struct Netlink(OwnedFd);
 
 impl Socket for Netlink {
-    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+    fn set_read_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
             atomos_syscall::net::sockopt::Timeout::Recv,
@@ -92,7 +92,7 @@ impl Socket for Netlink {
         )?)
     }
 
-    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+    fn set_write_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
             atomos_syscall::net::sockopt::Timeout::Send,
@@ -114,7 +114,7 @@ impl Watch {
     /// # Errors
     ///
     /// What the kernel said.
-    pub fn new() -> std::io::Result<Self> {
+    pub fn new() -> Result<Self, std::io::Error> {
         let socket = atomos_syscall::net::netlink::socket(
             atomos_syscall::net::netlink::ROUTE,
             Waiting::Blocks,
@@ -135,7 +135,7 @@ impl Watch {
     /// What the kernel said, but that nothing came, or that announcements
     /// were lost (`ENOBUFS`) -- which says that something changed, and is
     /// answered as any announcement is: by asking again.
-    pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
+    pub fn wait(&self, patience: Duration) -> Result<(), std::io::Error> {
         use atomos_syscall_process::Errno;
         let mut buffer = vec![0u8; 16 * 1024];
         // A signal -- the unit frozen and thawed -- is no announcement: the
@@ -177,7 +177,7 @@ fn waited_out(error: &std::io::Error) -> bool {
 /// # Errors
 ///
 /// What the kernel said.
-pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
+pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Blocks)?;
     // Its index asked of the kernel each time, over the socket at hand

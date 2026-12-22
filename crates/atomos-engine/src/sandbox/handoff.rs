@@ -44,7 +44,7 @@ fn longest_encoding(commands: &[Vec<String>]) -> usize {
 /// end is not the pipe's -- the part that writes them holds the pipe open
 /// for as long as the next part runs ([`handed_on`]), so that the pipe ending
 /// early says the writer is gone.
-pub(super) fn framed(to: &mut impl std::io::Write, commands: &[u8]) -> std::io::Result<()> {
+pub(super) fn framed(to: &mut impl std::io::Write, commands: &[u8]) -> Result<(), std::io::Error> {
     to.write_all(
         &u64::try_from(commands.len())
             .unwrap_or(u64::MAX)
@@ -123,7 +123,7 @@ pub(super) fn decoded(bytes: &[u8]) -> Result<atomos_secret::SecretBox<Vec<Vec<S
 pub(super) fn handed_on<'a>(
     start: impl FnOnce(std::process::Stdio) -> super::Start<'a>,
     commands: &[u8],
-) -> std::io::Result<std::process::ExitStatus> {
+) -> Result<std::process::ExitStatus, std::io::Error> {
     let (reader, mut writer) = std::io::pipe()?;
     let mut child = super::started(start(reader.into()))?;
     let written = framed(&mut writer, commands);

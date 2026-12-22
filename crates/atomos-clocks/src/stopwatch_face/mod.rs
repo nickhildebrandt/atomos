@@ -564,7 +564,9 @@ fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), glib::Error> {
 
 /// What the worker thread that wrote the stopwatches returned; its panic
 /// an error, which the journal says as it says a failed write (R12.2).
-fn joined(stored: std::thread::Result<Result<(), glib::Error>>) -> Result<(), glib::Error> {
+fn joined(
+    stored: Result<Result<(), glib::Error>, Box<dyn std::any::Any + Send>>,
+) -> Result<(), glib::Error> {
     stored.unwrap_or_else(|_| {
         Err(glib::Error::new(
             gio::IOErrorEnum::Failed,

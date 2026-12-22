@@ -16,7 +16,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::Pulling;
 use atomos_config::schema::backup::pulled_claim;
 
@@ -71,11 +71,11 @@ pub(super) struct Hub<'a, L> {
 /// asks for it -- until a test of it is true or a patience is over:
 /// everything it said, or why it stopped or halted.
 pub(super) type Watch<L> =
-    fn(&mut L, &str, Duration, &mut dyn FnMut(&str) -> bool) -> Result<String>;
+    fn(&mut L, &str, Duration, &mut dyn FnMut(&str) -> bool) -> Result<String, Error>;
 
 /// What says a line to the hub's daemon, and what watches it:
 /// [`qemu::Running::tell`] and [`qemu::Running::watch`], or a test's.
-pub(super) type Line<L> = (fn(&mut L, &str) -> Result<()>, Watch<L>);
+pub(super) type Line<L> = (fn(&mut L, &str) -> Result<(), Error>, Watch<L>);
 
 /// Whether `said`, what the hub said since it was asked, answers the ask of
 /// `claim`: the claim held, or did not -- why is the hub's own to say.
@@ -94,7 +94,7 @@ pub(super) fn meanwhile<L: Send, R>(
     hub: Option<Hub<'_, L>>,
     line: Line<L>,
     during: impl FnOnce() -> R,
-) -> (R, Result<()>) {
+) -> (R, Result<(), Error>) {
     let Some(hub) = hub else {
         return (during(), Ok(()));
     };
@@ -117,8 +117,8 @@ pub(super) fn meanwhile<L: Send, R>(
 pub(super) fn pulled<L: Send, T>(
     hub: Option<Hub<'_, L>>,
     line: Line<L>,
-    during: impl FnOnce() -> Result<T>,
-) -> Result<T> {
+    during: impl FnOnce() -> Result<T, Error>,
+) -> Result<T, Error> {
     let (came, asked) = meanwhile(hub, line, during);
     together(came, asked)
 }
@@ -127,7 +127,7 @@ pub(super) fn pulled<L: Send, T>(
 /// hub that pulls it ended, `asked`, as one: the hub's stop or halt is the
 /// run's failure too -- a machine whose hub went away cannot have its
 /// backups fetched -- said beside the machine's own, where it has one.
-fn together<T>(came: Result<T>, asked: Result<()>) -> Result<T> {
+fn together<T>(came: Result<T, Error>, asked: Result<(), Error>) -> Result<T, Error> {
     match (came, asked) {
         (came, Ok(())) => came,
         (Ok(_), Err(hub)) => Err(hub.context("the hub that pulls the machine")),
@@ -154,7 +154,7 @@ impl Drop for Over<'_> {
 /// passphrase it asks for typed, its stop or halt the end of the asking. A
 /// line that cannot be said to yet -- the hub's hypervisor still making its
 /// socket -- is said to again after the pause.
-fn asking<L>(hub: Hub<'_, L>, (tell, watched): Line<L>, over: &AtomicBool) -> Result<()> {
+fn asking<L>(hub: Hub<'_, L>, (tell, watched): Line<L>, over: &AtomicBool) -> Result<(), Error> {
     let Hub { line, claim, pause } = hub;
     let ask = format!("ask {claim}");
     let waiting_for = format!("an answer to {ask:?}");

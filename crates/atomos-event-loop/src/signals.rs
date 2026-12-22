@@ -75,7 +75,7 @@ impl EventSource for Signals {
     type Event = Signal;
     type Ret = ();
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
     where
         F: FnMut(Signal),
     {

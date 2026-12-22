@@ -16,14 +16,14 @@ pub trait Medium {
     /// # Errors
     ///
     /// What the disk said.
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()>;
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error>;
 
     /// `bytes` written onto the disk at byte `at`.
     ///
     /// # Errors
     ///
     /// What the disk said.
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()>;
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error>;
 
     /// Everything stored so far on the disk itself, past every cache, before
     /// anything stored after: what puts one write before another where a
@@ -32,19 +32,19 @@ pub trait Medium {
     /// # Errors
     ///
     /// What the disk said.
-    fn settled(&self) -> std::io::Result<()>;
+    fn settled(&self) -> Result<(), std::io::Error>;
 }
 
 impl Medium for File {
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         self.read_exact_at(bytes, at)
     }
 
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         self.write_all_at(bytes, at)
     }
 
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self) -> Result<(), std::io::Error> {
         self.sync_data()
     }
 }

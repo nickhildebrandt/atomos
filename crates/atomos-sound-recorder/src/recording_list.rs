@@ -758,7 +758,7 @@ fn recording(path: &Path, info: &gio::FileInfo) -> Recording {
 
 /// Writes `bytes` to `path` in `directory`, which it makes: through a file
 /// beside it and a rename, so that a reader never sees half a cache.
-fn written(directory: &Path, path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
+fn written(directory: &Path, path: &PathBuf, bytes: &[u8]) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(directory)?;
     let mut partial = path.clone().into_os_string();
     partial.push(".partial");

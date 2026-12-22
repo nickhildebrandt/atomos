@@ -149,8 +149,8 @@ impl Keyboard {
     ///
     /// [`Error::Compile`] when XKB cannot compile `us` either.
     pub fn machine(
-        read: io::Result<String>,
-        devices: io::Result<Vec<Keys>>,
+        read: Result<String, io::Error>,
+        devices: Result<Vec<Keys>, io::Error>,
     ) -> Result<(Self, Vec<(Priority, String)>), Error> {
         let (layout, why) = layout::chosen(read);
         let (devices, unlisted) = match devices {

@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_image::load_option::LoadOption;
 
 use super::super::boot_entry::Efivars;
@@ -58,7 +58,7 @@ pub(super) fn of(
     (at, device, numbers): (&Path, bool, (u32, u32)),
     machine: &Machine,
     (devices, certificate): (&Path, &Path),
-) -> Result<Starting> {
+) -> Result<Starting, Error> {
     let needed = !ours.fallback;
     // For another machine's firmware, the partition alone: this machine
     // cannot say how that one names the disk.

@@ -348,7 +348,7 @@ impl Store {
     /// A file of its own in the staging directory, made where no other is:
     /// a name already taken -- by another process with the same number, in
     /// another container -- is passed over rather than written into.
-    fn temporary(&self) -> std::io::Result<(PathBuf, std::fs::File)> {
+    fn temporary(&self) -> Result<(PathBuf, std::fs::File), std::io::Error> {
         loop {
             let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let temporary = self
@@ -445,7 +445,7 @@ impl Writing<'_> {
     /// The entry kept under `key`, as [`Writing::keep`] keeps it -- unless
     /// what was `written` into it failed, which is said as a failure to keep
     /// it, and nothing is left behind.
-    fn finish(mut self, key: &str, written: std::io::Result<()>) -> Result<(), Error> {
+    fn finish(mut self, key: &str, written: Result<(), std::io::Error>) -> Result<(), Error> {
         let store = self.store;
         let (directory, path) = store.entry(key)?;
         // Keys are spread by their first two characters, because a cache with

@@ -35,7 +35,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
 use atomos_output::{Output, Summary};
@@ -53,7 +53,11 @@ use crate::{reading, vault};
 /// # Errors
 ///
 /// As [`approved`].
-pub(crate) fn command(arguments: &ApproveArguments, yes: bool, output: &Output) -> Result<()> {
+pub(crate) fn command(
+    arguments: &ApproveArguments,
+    yes: bool,
+    output: &Output,
+) -> Result<(), Error> {
     let project = reading::found(arguments.config.as_deref())?;
     let today = Day::of(std::time::SystemTime::now());
     let shown = |summary: &Summary| {
@@ -163,8 +167,8 @@ pub(crate) fn approved(
     project: &Path,
     arguments: &ApproveArguments,
     (asking, today): (&vault::Asking, Day),
-    shown: &dyn Fn(&Summary) -> Result<()>,
-) -> Result<Approved> {
+    shown: &dyn Fn(&Summary) -> Result<(), Error>,
+) -> Result<Approved, Error> {
     let read = crate::admin::read(project)?;
     let name = read.name.value.clone();
     // An approval's signers are owners: a machine verifies its approvals
@@ -274,7 +278,7 @@ fn forecasts(
     administrators: &[atomos_vault::administrator::Administrator],
     targets: &[Target],
     now: &atomos_brake::clock::Reading,
-) -> Result<Vec<Forecast>> {
+) -> Result<Vec<Forecast>, Error> {
     let verifier = atomos_update::verifier::Ed25519 { administrators };
     let mut forecasts = Vec::with_capacity(targets.len());
     for target in targets {
@@ -307,7 +311,7 @@ fn forecasts(
 /// # Errors
 ///
 /// Another reason than the one there, or none at all.
-fn reason(there: Option<&approval::Signed>, given: Option<&String>) -> Result<String> {
+fn reason(there: Option<&approval::Signed>, given: Option<&String>) -> Result<String, Error> {
     match (there, given) {
         (Some(there), Some(because)) => {
             anyhow::ensure!(
@@ -381,7 +385,7 @@ fn completed(
     (targets, forecasts): (&[Target], &[Forecast]),
     released: Vec<Vec<String>>,
     now: atomos_brake::clock::Reading,
-) -> Result<()> {
+) -> Result<(), Error> {
     for ((target, forecast), by) in targets.iter().zip(forecasts).zip(released) {
         if target.planned {
             published(&target.directory)?;
@@ -409,7 +413,7 @@ fn completed(
 /// is; a machine with nothing to approve; a publication of another project
 /// or machine; `--against` or `--keys` for more than one; or one with
 /// nothing to count against.
-fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<Vec<Target>> {
+fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<Vec<Target>, Error> {
     anyhow::ensure!(
         !(arguments.statements.is_empty() && arguments.machines.is_empty()),
         "name what to approve: a statement a machine said it blocked, or --machine for a \
@@ -506,7 +510,7 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
 fn counted_against(
     (machine, directory, file): (&str, &Path, &str),
     against: Option<&Path>,
-) -> Result<Declared> {
+) -> Result<Declared, Error> {
     if let Some(against) = against {
         let bytes =
             std::fs::read(against).with_context(|| format!("reading {}", against.display()))?;
@@ -538,7 +542,7 @@ fn counted_against(
 ///
 /// A project file that does not read, or `--keys` for more than one
 /// machine.
-fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, PathBuf)>> {
+fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, PathBuf)>, Error> {
     if let Some(keys) = &arguments.keys {
         let [machine] = arguments.machines.as_slice() else {
             anyhow::bail!(
@@ -572,7 +576,7 @@ fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, P
 fn holding(
     stores: &[(String, PathBuf)],
     digest: [u8; 32],
-) -> Result<Option<(String, &'static str)>> {
+) -> Result<Option<(String, &'static str)>, Error> {
     for (machine, directory) in stores {
         for file in [PLANNED, MANIFEST] {
             let at = directory.join(file);
@@ -595,7 +599,7 @@ fn holding(
 ///
 /// One that cannot be read or does not read, or a publication beside which
 /// there is another or none.
-fn beside(targets: &[Target], forecasts: &[Forecast]) -> Result<Option<approval::Signed>> {
+fn beside(targets: &[Target], forecasts: &[Forecast]) -> Result<Option<approval::Signed>, Error> {
     let mut there: Option<(PathBuf, Vec<u8>)> = None;
     for (target, forecast) in targets.iter().zip(forecasts) {
         let at = target.directory.join(approval_file(forecast.statement));
@@ -680,7 +684,7 @@ fn signing_key(
         Option<&PublicKey>,
     ),
     (asking, today): (&vault::Asking, Day),
-) -> Result<(PrivateKey, PublicKey)> {
+) -> Result<(PrivateKey, PublicKey), Error> {
     if arguments.recovery {
         let theirs = recovery.context(
             "the project has no recovery key: `atomos admin recovery-key` makes one, while an \
@@ -742,7 +746,7 @@ fn approval_file(statement: [u8; 32]) -> String {
 /// # Errors
 ///
 /// What the file system said.
-fn written(directory: &Path, statement: [u8; 32], text: &str) -> Result<()> {
+fn written(directory: &Path, statement: [u8; 32], text: &str) -> Result<(), Error> {
     let at = directory.join(approval_file(statement));
     let staged = PathBuf::from(format!("{}.new", at.display()));
     std::fs::write(&staged, text)
@@ -760,7 +764,7 @@ fn written(directory: &Path, statement: [u8; 32], text: &str) -> Result<()> {
 /// # Errors
 ///
 /// What the file system said.
-fn published(directory: &Path) -> Result<()> {
+fn published(directory: &Path) -> Result<(), Error> {
     store::kept_before(directory)?;
     let at = directory.join(MANIFEST);
     std::fs::rename(directory.join(PLANNED), &at)

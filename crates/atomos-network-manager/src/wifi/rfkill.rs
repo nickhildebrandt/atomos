@@ -220,7 +220,7 @@ impl Switches {
     /// # Errors
     ///
     /// What opening it failed with.
-    pub fn open(path: &Path) -> io::Result<Self> {
+    pub fn open(path: &Path) -> Result<Self, io::Error> {
         let device = OpenOptions::new()
             .read(true)
             .write(true)
@@ -235,7 +235,7 @@ impl Switches {
     /// # Errors
     ///
     /// What reading failed with, but that nothing more came.
-    pub fn events(&mut self) -> io::Result<Vec<Result<Event, Error>>> {
+    pub fn events(&mut self) -> Result<Vec<Result<Event, Error>>, io::Error> {
         let mut events = Vec::new();
         let mut buffer = [0_u8; LONGEST_EVENT];
         // A read that does not wait is never interrupted (signal(7)).
@@ -256,7 +256,7 @@ impl Switches {
     /// # Errors
     ///
     /// What writing failed with.
-    pub fn switch(&mut self, kind: Kind, blocked: bool) -> io::Result<()> {
+    pub fn switch(&mut self, kind: Kind, blocked: bool) -> Result<(), io::Error> {
         self.device.write_all(&switch_all(kind, blocked))
     }
 }

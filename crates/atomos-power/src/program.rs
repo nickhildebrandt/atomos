@@ -385,7 +385,7 @@ fn remembered(file: &Path, journal: &mut dyn Write) -> Option<Profile> {
 /// `profile` kept at `file`: written beside it, made lasting, and renamed
 /// over it, the rename made lasting too -- so that a power cut leaves the
 /// one or the other, whole.
-fn remember(file: &Path, profile: Profile) -> io::Result<()> {
+fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
     let beside = file.with_extension("new");
     let mut kept = File::create(&beside)?;
     kept.write_all(format!("{}\n", profile.word()).as_bytes())?;

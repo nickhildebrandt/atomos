@@ -38,7 +38,7 @@ pub(crate) mod store;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_output::Output;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::Verdict;
@@ -78,7 +78,7 @@ pub(crate) fn command(
     arguments: &crate::command_line::arguments::PublishArguments,
     yes: bool,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let places = reading::places(arguments.config.as_deref())?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -176,7 +176,7 @@ pub(crate) struct Asked<'a> {
 /// # Errors
 ///
 /// Any does not hold, saying how the machine is updated instead.
-fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<()> {
+fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
     anyhow::ensure!(
         config.device_of().is_none(),
         "{name} is a class, whose devices would answer with one key between them: it runs no \
@@ -205,7 +205,7 @@ fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<()> {
 ///
 /// The machine is none a version is pushed to, or the file is not there or
 /// holds no P-384 public key.
-fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin> {
+fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, Error> {
     use atomos_config::schema::vault::{receiver_entry, receiver_public_file};
     let (config, _) = reading::assembled(project, name)?;
     pushable(&config, name)?;
@@ -234,7 +234,7 @@ fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin> {
 /// # Errors
 ///
 /// A key no owner of the project holds, or one past its days.
-fn signer(project: &Path, key: &PrivateKey) -> Result<String> {
+fn signer(project: &Path, key: &PrivateKey) -> Result<String, Error> {
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
@@ -267,7 +267,11 @@ fn signer(project: &Path, key: &PrivateKey) -> Result<String> {
 /// [`store::LOCK_WAIT`], a hop the machine refuses or does not settle on in
 /// time, or a version that cannot be kept. What the prune after the last
 /// hop cannot take away is a warning ([`store::unpruned`]), never an error.
-pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> Result<String> {
+pub(crate) fn published(
+    asked: &Asked<'_>,
+    link: &dyn Link,
+    output: &Output,
+) -> Result<String, Error> {
     let reading::Place::Machine { project, name, .. } = asked.place else {
         anyhow::bail!("a version is published to a machine of a project: name the machine's file");
     };
@@ -347,7 +351,7 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
 
 /// That `report` is of the machine `machine` of `project`: nothing is
 /// pushed to a machine that says it is another.
-fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<()> {
+fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<(), Error> {
     anyhow::ensure!(
         report.project == project && report.machine == machine,
         "the machine reached says it is {} of {}, and this publishes {machine} of {project}: \
@@ -387,7 +391,7 @@ fn pushed(
     hop: &Hop,
     link: &dyn Link,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let machine = publishing.whose.1;
     let signed = signed_for(store, publishing, hop, output)?;
     let files = link::Kept {
@@ -428,11 +432,11 @@ fn signed_for(
     publishing: &Publishing<'_>,
     hop: &Hop,
     output: &Output,
-) -> Result<Vec<u8>> {
+) -> Result<Vec<u8>, Error> {
     let (project_name, machine) = publishing.whose;
     let directory = store.root();
     let today = Day::of(std::time::SystemTime::now());
-    let held = |file: &str| -> Result<Option<Vec<u8>>> {
+    let held = |file: &str| -> Result<Option<Vec<u8>>, Error> {
         Ok(crate::brake::manifest_in(directory, file)?
             .filter(|(_, signed)| {
                 let manifest = &signed.manifest;
@@ -499,7 +503,7 @@ impl Waiting<'_> {
     /// # Errors
     ///
     /// It fell back, or did not settle in time.
-    fn settled(&self, version: &str) -> Result<Report> {
+    fn settled(&self, version: &str) -> Result<Report, Error> {
         let deadline = Instant::now() + self.patience.settling;
         let mut away = false;
         loop {
@@ -560,7 +564,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use anyhow::Result;
+    use anyhow::Error;
     use atomos_output::Output;
     use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
@@ -644,7 +648,7 @@ mod tests {
     }
 
     impl Link for Machine {
-        fn report(&self) -> Result<Vec<u8>> {
+        fn report(&self) -> Result<Vec<u8>, Error> {
             let mut state = self.state.borrow_mut();
             anyhow::ensure!(!state.unreachable, "no route to the machine");
             if let Some(before) = state.before.clone().filter(|_| state.lingers > 0) {
@@ -687,7 +691,7 @@ mod tests {
             Ok(said.into_bytes())
         }
 
-        fn push(&self, files: &dyn Files) -> Result<Verdict> {
+        fn push(&self, files: &dyn Files) -> Result<Verdict, Error> {
             let mut state = self.state.borrow_mut();
             if let Some(store) = state.store.clone() {
                 let held = Store::at(store, Duration::ZERO).is_err();
@@ -923,7 +927,7 @@ mod tests {
 
         /// `atomos publish` of the build at `image` to `machine`, which is
         /// waited for until it settles within [`Timeout::Answer`].
-        fn published(&self, image: &Path, machine: &Machine) -> Result<String> {
+        fn published(&self, image: &Path, machine: &Machine) -> Result<String, Error> {
             self.publishing(image, machine, false, Timeout::Answer.duration())
         }
 
@@ -939,7 +943,7 @@ mod tests {
             machine: &Machine,
             planned: bool,
             settling: Duration,
-        ) -> Result<String> {
+        ) -> Result<String, Error> {
             let place = self.place();
             let keys = self.keys();
             published(
@@ -1560,7 +1564,7 @@ mod tests {
     }
 
     impl Link for Away<'_> {
-        fn report(&self) -> Result<Vec<u8>> {
+        fn report(&self) -> Result<Vec<u8>, Error> {
             let reached = self.machine.state.borrow().written.len();
             anyhow::ensure!(
                 u32::try_from(reached).unwrap_or(u32::MAX) < self.after,
@@ -1569,7 +1573,7 @@ mod tests {
             self.machine.report()
         }
 
-        fn push(&self, files: &dyn Files) -> Result<Verdict> {
+        fn push(&self, files: &dyn Files) -> Result<Verdict, Error> {
             self.machine.push(files)
         }
     }
@@ -1579,7 +1583,7 @@ mod tests {
     struct Answering(Verdict);
 
     impl Link for Answering {
-        fn report(&self) -> Result<Vec<u8>> {
+        fn report(&self) -> Result<Vec<u8>, Error> {
             Ok(Report {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
@@ -1593,7 +1597,7 @@ mod tests {
             .into_bytes())
         }
 
-        fn push(&self, _: &dyn Files) -> Result<Verdict> {
+        fn push(&self, _: &dyn Files) -> Result<Verdict, Error> {
             Ok(self.0.clone())
         }
     }

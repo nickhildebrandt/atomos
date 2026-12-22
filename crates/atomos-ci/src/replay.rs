@@ -483,7 +483,7 @@ fn built(
     targets: &[Target<'_>],
     log: &mut File,
     within: Duration,
-) -> std::io::Result<Result<(), Outcome>> {
+) -> Result<Result<(), Outcome>, std::io::Error> {
     // The cargo that runs the driver, as every cargo the driver starts.
     let mut program = setting.within(Program::cargo()).args([
         "build",
