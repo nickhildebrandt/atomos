@@ -478,8 +478,8 @@ impl Machine {
             }
             assert!(
                 Instant::now() < deadline,
-                "no round within {patience:?} of asking:\n{}",
-                said.get(from..).unwrap_or_default()
+                "{}",
+                crate::timed::unanswered(patience, said.get(from..).unwrap_or_default())
             );
             std::thread::sleep(Duration::from_millis(200));
         }

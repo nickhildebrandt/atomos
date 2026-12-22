@@ -13309,16 +13309,22 @@ deadlines_of() {
 # what it said in <results>/<test>.log, and how it came out
 # in <results>/<test>.done -- its status, its seconds, and the most memory it
 # held at once, in mebibytes: what its programs hold and what their machines'
-# memory is, never the page cache, which the kernel gives back. Measured in a
-# scope of its own, as the kernel counts it; `-` where it runs in none.
+# memory is, never the page cache, which the kernel gives back. In a run laid
+# in control groups, $5 the run's scope (atomos_ci::control_groups): the test
+# moves into its group under tests/ before it starts anything, so that its
+# machines are born there, is told its group under builds/, where
+# atomos-testkit moves every program it runs to its end, and is measured in
+# both, as the kernel counts them; `-` where $5 is empty and it runs in none.
 # shellcheck disable=SC2016 # expanded by the shell that runs it
 ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
 began="$(date +%s.%N)"
-if [ "$5" = scoped ]; then
-    stat="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.stat"
+if [ -n "$5" ]; then
+    builds="$("$ATOMOS_CI_DRIVER" control-groups enter "$5" "$3" $$)" || exit 2
+    export ATOMOS_ACCEPTANCE_BUILDS="$builds"
+    own="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
     printf 0 >"$4/$3.peak"
     while kill -0 $$ 2>/dev/null && sleep 2; do
-        now="$(awk "\$1 == \"anon\" || \$1 == \"shmem\" { s += \$2 } END { print int(s / 1048576) }" "$stat" 2>/dev/null)"
+        now="$(awk "\$1 == \"anon\" || \$1 == \"shmem\" { s += \$2 } END { print int(s / 1048576) }" "$own/memory.stat" "$builds/memory.stat" 2>/dev/null)"
         [ "${now:-0}" -gt "$(cat "$4/$3.peak")" ] && printf %s "$now" >"$4/$3.peak"
     done &
     sampler=$!
@@ -13354,6 +13360,42 @@ needs_of() {
         }' "$file" -
 }
 
+# The shell that calls it, $BASHPID, moved into a scope of the user's
+# service manager named $1 (a unit `$1.scope`), its control group delegated
+# to it (`Delegate=yes`): the scope `systemd-run --user --scope` makes for
+# the program it starts, asked for here for a shell that runs on and keeps
+# everything it knows, by the manager's StartTransientUnit with its process
+# named. Waited for until the scope is active, its start job done, as
+# systemd-run waits for it, ten seconds at most: the manager attaches the
+# process again as the job ends, and a process moved to a group of the
+# scope's own before then was put back into the scope (2026-12-22).
+# Against the user's other units -- another checkout's gate on the machine
+# -- it weighs $2 of them (`CPUWeight=`, a unit's default 100 each, 10000
+# at most): its delegation turns the processor controller on among them,
+# which until then shared the processors thread by thread, and a run of
+# twenty tests weighed as one unit got 3 to 11 of 64 processors beside two
+# gates, its builds past their deadlines (atomos-build5, 2026-12-22).
+delegated_scope() {
+    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10))
+    local weight=$(( $2 * 100 > 10000 ? 10000 : $2 * 100 ))
+    if ! busctl --user --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+        org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
+        4 PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
+        CPUWeight t "$weight" 0; then
+        printf 'the user'"'"'s service manager made no scope %s for the acceptance tests\n' "$unit" >&2
+        return 1
+    fi
+    until systemctl --user --quiet is-active "$unit" \
+        && read -r listed <"/proc/$self/cgroup" && [ "${listed##*/}" = "$unit" ]; do
+        if [ "$SECONDS" -ge "$until" ]; then
+            printf 'the shell %s was not in the active %s within ten seconds of asking: %s\n' \
+                "$self" "$unit" "${listed:-}" >&2
+            return 1
+        fi
+        sleep 0.1
+    done
+}
+
 # `tests`, in order, run in `dir` by `binary` with what each said in
 # `results`, each to its deadline by the times kept in `history`:
 # ACCEPTANCE_JOBS at a time at most, and only as many as the
@@ -13361,6 +13403,21 @@ needs_of() {
 # order does not; one at least. MOST_AT_ONCE is the most that ran together.
 # With `--ignored` first, the tests are ignored ones, a measurement's, and
 # run as such.
+#
+# Where the user has a service manager, the run is one scope of it,
+# delegated, and its tree laid there by the driver (`cargo xtask
+# control-groups`, atomos_ci::control_groups): every test, with the machines
+# it boots, in a group of its own under tests/, and the programs it runs to
+# their end -- its image builds -- in one under builds/, at a tenth of the
+# weight and three quarters of the machine at most, so that a machine that
+# boots, and is timed, gets the processors it asks for, and the host room to
+# serve it, whatever the builds beside it do (QA's effect runs of
+# 2026-12-22: the desktop at 41.8 s and 39.9 s past its 30 s beside twenty
+# builds, 8.1 s alone). What a test left running when it ends -- a machine its test,
+# killed at its deadline, could not stop -- is killed with its groups, and
+# the scope is stopped once the run ends, with whatever is left in it.
+# Where there is no service manager, the tests run in the stage's own
+# group, unmeasured.
 run_acceptance() {
     local ignored=""
     if [ "$1" = --ignored ]; then
@@ -13369,11 +13426,8 @@ run_acceptance() {
     fi
     local dir="$1" binary="$2" results="$3" memory="$4" history="$5"
     shift 5
-    local tests=("$@") scoped=unscoped
-    if systemd-run --user --scope -q true 2>/dev/null; then
-        scoped=scoped
-    fi
-    local -A need=() deadline=() test_of=()
+    local tests=("$@")
+    local -A need=() deadline=()
     local held name
     while IFS=$'\t' read -r held name; do
         need[$name]="$held"
@@ -13387,8 +13441,61 @@ run_acceptance() {
     while IFS=$'\t' read -r held name; do
         deadline[$name]="$held"
     done < <(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")
-    local pending=("${tests[@]}") used=0 going=0 index=0 i pick test ended
     MOST_AT_ONCE=0
+    if ! systemd-run --user --scope -q true 2>/dev/null; then
+        acceptance_admitted "" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
+        return
+    fi
+    ACCEPTANCE_RUNS=$((${ACCEPTANCE_RUNS:-0} + 1))
+    local unit="atomos-acceptance-$BASHPID-$ACCEPTANCE_RUNS" most="$results/most-at-once" ended=0
+    (
+        # However the run ends -- the stage's group signalled, its bound
+        # reached -- its scope is stopped with all that is still in it: the
+        # builds run in process groups of their own, which a signal to the
+        # stage's group does not reach.
+        # shellcheck disable=SC2064 # the unit of this run, fixed as it starts
+        trap "systemctl --user stop --no-block '$unit.scope' 2>/dev/null" EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        trap 'exit 129' HUP
+        # The machine's processors, which the builds are held to three
+        # quarters of, counted before the scope, which is then the shell's
+        # and the driver's alone.
+        processors="$(nproc)" || exit "$UNLAID"
+        delegated_scope "$unit" "$ACCEPTANCE_JOBS" || exit "$UNLAID"
+        # Named outside the command's substitution, whose own shell
+        # $BASHPID would be there.
+        runner="$BASHPID"
+        laid_in="$("$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors")" \
+            || exit "$UNLAID"
+        acceptance_admitted "$laid_in" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
+        printf '%s\n' "$MOST_AT_ONCE" >"$most"
+    ) || ended=$?
+    systemctl --user stop "$unit.scope" 2>/dev/null
+    if [ "$ended" -eq "$UNLAID" ]; then
+        fail "the acceptance tests' scope could not be laid out (above), and none of them ran"
+        return
+    fi
+    if ! read -r MOST_AT_ONCE 2>/dev/null <"$most"; then
+        fail "how many acceptance tests ran at once could not be written down in $(rel "$most")"
+        MOST_AT_ONCE=0
+    fi
+    rm -f -- "$most"
+}
+
+# What run_acceptance's run ends with where its scope or its tree could not
+# be laid, and no test ran.
+UNLAID=70
+
+# The loop of run_acceptance, its `need` and `deadline` its caller's: each
+# test started as it is admitted -- in the run's control groups, laid in
+# the scope `laid` and the test's groups killed when it ends, or with
+# `laid` empty in none -- and waited for. MOST_AT_ONCE is the most that ran together.
+acceptance_admitted() {
+    local laid="$1" dir="$2" binary="$3" results="$4" ignored="$5"
+    shift 5
+    local -A test_of=()
+    local pending=("$@") used=0 going=0 i pick test ended
     while [ ${#pending[@]} -gt 0 ] || [ "$going" -gt 0 ]; do
         while [ "$going" -lt "$ACCEPTANCE_JOBS" ] && [ ${#pending[@]} -gt 0 ]; do
             pick=-1
@@ -13403,20 +13510,13 @@ run_acceptance() {
             test="${pending[pick]}"
             unset 'pending[pick]'
             pending=("${pending[@]}")
-            index=$((index + 1))
-            if [ "$scoped" = scoped ]; then
-                # In a scope of its own, stopped when it ends: what the test
-                # left running -- a machine it booted -- goes with it.
-                (
-                    unit="atomos-acceptance-$$-$index"
-                    ATOMOS_TIER="$TIER" systemd-run --user --scope -q --unit="$unit" -- bash -c "$ONE_ACCEPTANCE_TEST" \
-                        _ "$dir" "$binary" "$test" "$results" scoped "${deadline[$test]}" "$ignored"
-                    systemctl --user stop "$unit.scope" 2>/dev/null
-                ) &
-            else
+            (
                 ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
-                    _ "$dir" "$binary" "$test" "$results" unscoped "${deadline[$test]}" "$ignored" &
-            fi
+                    _ "$dir" "$binary" "$test" "$results" "$laid" "${deadline[$test]}" "$ignored"
+                if [ -n "$laid" ]; then
+                    "$ATOMOS_CI_DRIVER" control-groups end "$laid" "$test"
+                fi
+            ) &
             test_of[$!]="$test"
             used=$(( used + need[$test] ))
             going=$((going + 1))
@@ -13656,7 +13756,7 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
 # ignored tests of atomos-cli's acceptance target built with its
 # `real-world` feature, which no other stage builds them with -- DoT to the
 # real Quad9 among them (measurement 0176). Each is run as an acceptance test
-# is, by its name and with --ignored, in a scope of its own; what it said is
+# is, by its name and with --ignored, in its run's control groups; what it said is
 # said here, in the run's log, and its time and how it came out are kept in
 # the history beside the acceptance tests'. A gate's verdict never depends on
 # the world outside the host (§7): a measurement that fails is said, as a

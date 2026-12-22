@@ -4125,10 +4125,10 @@ A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
-The `effect` stage runs every acceptance test as a process of its own, in a
-scope of its own that is stopped when it ends, as many at a time as the
-machine has room for when the tests start — three threads each, at least
-one, and of the memory free then, four gigabytes kept for the rest of the
+The `effect` stage runs every acceptance test as a process of its own, in
+control groups of its own whose processes are killed when it ends, as many
+at a time as the machine has room for when the tests start — three threads
+each, at least one, and of the memory free then, four gigabytes kept for the rest of the
 machine, each the most it held at once in its last five runs, ten
 gigabytes where it was never measured (round 15's 3.3, Q-288,
 [measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
@@ -4154,6 +4154,43 @@ never below the machine's own. A run more than six spreads above its level,
 and a minute over it, fails the run; one more than three is said; three in a
 row above it that agree with each other move its level, and are said
 ([Q-286](docs/QUESTIONS.md#settled)).
+A run's tests share one scope of the user's service manager, delegated to
+the run (`Delegate=yes`), which the stage's shell asks for and the driver
+lays its control groups in (`cargo xtask control-groups`,
+`atomos_ci::control_groups`): each
+test -- its process, the machines it boots and the stand-ins they reach --
+in a group of its own under `tests/`, at `cpu.weight` 1000, and the
+programs it runs to their end, its image builds above all, which
+atomos-testkit's run module starts through a shell that moves itself there
+before it becomes the program, so that all they start is born there
+(`atomos_testkit::contention`), in one under `builds/`, at 100 and never
+more than three quarters of the machine's processors (`cpu.max`). Where
+both want every processor the run is given, the tests and their machines
+get ten in eleven; where they want fewer, as they mostly do, the builds take
+the rest, but for the quarter kept for the host's own work for the
+machines -- their memory given as they touch it, a core's other thread.
+Against the user's other units -- another checkout's gate on the same
+machine -- the scope weighs as many units as it runs tests at once: its
+delegation turns the processor controller on among them, which until then
+shared the processors thread by thread, and a run weighed as one unit left
+its twenty builds 3 to 11 of 64 processors beside two gates and failed
+their deadlines. The desktop's compositor, bounded at 30 s, served at 41.8
+s and 39.9 s beside twenty image builds and at 8.1 s alone before (QA,
+2026-12-22); with its machine weighed alone and no ceiling, still at 34.2
+s, its machine waiting for a processor in 1 to 4 % of its boot but 11.6 s
+of it spent while the kernel cleared its memory; with the weights and the
+ceiling, at 25.0 s, and at 8.7 s once every build was born in its group,
+booting at a load of 416 on 64 processors beside twenty tests and eighteen
+builds. It still shares the processors with the other tests' machines.
+The machines `atomos test` boots are its own program's, and run with its
+builds. The disks are not weighed: the user's service manager is delegated
+no `io` controller on Debian 13, and the build machines' disks run without
+a scheduler that honours a weight. A timed bound on a boot is held by
+`atomos_testkit::timed::within`, by the kernel's clock on the console, and a
+boot past it names its slowest stretch -- the longest silence of its console
+by then, with the lines around it -- and the load it met: the host's
+pressure stall information for processors and disks, the test's own
+group's, and how many other tests and builds of its run ran beside it.
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept outside
 the build directory, which a sweep or `cargo clean` empties, under

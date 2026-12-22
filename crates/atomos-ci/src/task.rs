@@ -19,6 +19,9 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
+//! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
+//!   of a run of acceptance tests, its guests weighed above its builds
+//!   ([`crate::control_groups`]);
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -89,6 +92,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "judge" => judge(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
+        "control-groups" => crate::control_groups::main(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -122,6 +126,9 @@ fn usage() -> String {
          \x20                    the deadline of each name on standard input, by its runs\n\
          \x20 deadlines --replay <history>...\n\
          \x20                    stage histories replayed against the deadlines of the jobs\n\
+         \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
+         \x20                    the control groups of a run of acceptance tests: its guests\n\
+         \x20                    weighed above its builds, each test's killed when it ends\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\

@@ -96,6 +96,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `groff` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
 | `acl` | Debian 13's | effect, measurements | setfacl, which gives the person vhost-net in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme | the hypervisor every acceptance test starts its machines on (section 15.9) |
+| `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
 | `graphviz` | Debian 13's | docbuild, package | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |

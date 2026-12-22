@@ -459,9 +459,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
     println!("the compositor served {after:?} after the kernel started");
-    assert!(
-        after < SERVED_WITHIN,
-        "the compositor served {after:?} after the kernel started, past {SERVED_WITHIN:?}"
+    atomos_testkit::timed::within(
+        "the compositor served",
+        &machine.said(),
+        after,
+        SERVED_WITHIN,
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);

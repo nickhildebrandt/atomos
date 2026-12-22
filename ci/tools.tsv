@@ -99,6 +99,7 @@ package	mandoc	-	tests	reads the manual pages atomos writes (decision 0071)
 package	groff	-	tests	reads the manual pages atomos writes (decision 0071)
 package	acl	-	effect,measurements	setfacl, which gives the person vhost-net in ci/host-setup.sh
 package	qemu-system-x86	-	effect,measurements,readme	the hypervisor every acceptance test starts its machines on (section 15.9)
+package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
 package	graphviz	-	docbuild,package	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)

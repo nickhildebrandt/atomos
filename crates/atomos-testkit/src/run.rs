@@ -83,7 +83,7 @@
 use std::ffi::OsStr;
 use std::io::{PipeReader, PipeWriter, Write};
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -107,7 +107,29 @@ pub struct Run {
     within: Timeout,
     /// Whether standard error is the same pipe as standard output.
     merged: bool,
+    /// The group of the test's builds its program moves itself into before
+    /// it runs, where the test's run of acceptance tests names one
+    /// ([`crate::contention`]): the program is then started through
+    /// [`PLACING_SHELL`].
+    builds: Option<PathBuf>,
 }
+
+/// The shell a program is started through in its run's control groups:
+/// running [`PLACING`], its own process moves itself into the group and
+/// then becomes the program, so that nothing the program starts is born
+/// outside the group -- a move after the program started would leave
+/// behind whatever it had forked by then.
+const PLACING_SHELL: &str = "/bin/sh";
+
+/// What [`PLACING_SHELL`] runs: its own ID, the program's to be, written to
+/// the processes of the group, `$0`; then the program and its arguments,
+/// `$@`, in its place. Where the group cannot take it, the shell says so on
+/// standard error and ends, and the program never runs.
+const PLACING: &str = "echo $$ >\"$0/cgroup.procs\" && exec \"$@\"";
+
+/// The arguments [`PLACING_SHELL`] is given before the program: `-c`,
+/// [`PLACING`] and the group.
+const PLACING_ARGUMENTS: usize = 3;
 
 /// A run that did not come to its end.
 #[derive(Debug, thiserror::Error)]
@@ -178,11 +200,32 @@ impl Run {
     /// [`Timeout::Answer`], and its two streams apart.
     #[must_use]
     pub fn new(program: impl AsRef<OsStr>) -> Self {
+        Self::placed(program, crate::contention::group())
+    }
+
+    /// [`Run::new`], started in `builds` where it names a group: through
+    /// [`PLACING_SHELL`], which moves itself there before it becomes the
+    /// program.
+    fn placed(program: impl AsRef<OsStr>, builds: Option<PathBuf>) -> Self {
+        let command = match &builds {
+            Some(group) => {
+                let mut command = Command::new(PLACING_SHELL);
+                command.args([
+                    OsStr::new("-c"),
+                    OsStr::new(PLACING),
+                    group.as_os_str(),
+                    program.as_ref(),
+                ]);
+                command
+            }
+            None => Command::new(program),
+        };
         Self {
-            command: Command::new(program),
+            command,
             input: Vec::new(),
             within: Timeout::default(),
             merged: false,
+            builds,
         }
     }
 
@@ -263,12 +306,18 @@ impl Run {
         }
     }
 
-    /// What is followed of this run: the program and its arguments, and its
-    /// deadline from now.
+    /// What is followed of this run: the program and its arguments -- not
+    /// the shell that places it -- and its deadline from now.
     fn following(&self) -> Following {
+        let placing = if self.builds.is_some() {
+            1 + PLACING_ARGUMENTS
+        } else {
+            0
+        };
         Following {
             ran: std::iter::once(self.command.get_program())
                 .chain(self.command.get_args())
+                .skip(placing)
                 .map(OsStr::to_string_lossy)
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -1012,6 +1061,47 @@ mod tests {
             )) && said.contains("No such file or directory"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn in_a_run_s_control_groups_a_program_runs_only_once_it_is_in_its_test_s_builds_group() {
+        // A stand-in of the group the run names. The program reads the
+        // group's processes as its first deed and finds its own ID there:
+        // it was placed before it ran, so that whatever it starts is born
+        // in the group.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let builds = directory.path().to_path_buf();
+        std::fs::write(builds.join("cgroup.procs"), "").expect("its processes");
+        let run = Run::placed("/bin/sh", Some(builds.clone()))
+            .args(["-c", "cat \"$0\"; echo $$"])
+            .args([builds.join("cgroup.procs")]);
+        assert_eq!(
+            run.following().ran,
+            format!(
+                "/bin/sh -c cat \"$0\"; echo $$ {}",
+                builds.join("cgroup.procs").display()
+            )
+        );
+        let said = ran(run);
+        let lines: Vec<&str> = std::str::from_utf8(&said.stdout)
+            .expect("its IDs")
+            .lines()
+            .collect();
+        assert!(said.status.success(), "{said:?}");
+        assert_eq!(lines.len(), 2, "{said:?}");
+        assert_eq!(lines[0], lines[1], "{said:?}");
+        // A group that cannot take it: the shell says which, and the
+        // program never runs.
+        let gone = builds.join("gone");
+        let said = ran(Run::placed("/bin/sh", Some(gone.clone())).args(["-c", "echo ran"]));
+        assert!(!said.status.success(), "{said:?}");
+        assert!(said.stdout.is_empty(), "{said:?}");
+        assert!(
+            String::from_utf8_lossy(&said.stderr).contains(&gone.display().to_string()),
+            "{said:?}"
+        );
+        // Outside a run, as every unit test is, a program is placed nowhere.
+        assert_eq!(Run::new("/bin/true").builds, None);
     }
 
     #[test]

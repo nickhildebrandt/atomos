@@ -35,6 +35,9 @@
 //! And a run of the acceptance tests [`measured`] for coverage, each
 //! machine's programs counting onto a share of its own.
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
+//! And the builds a test runs weighed below the test and its machines, and the
+//! load a timed bound met: [`contention`]; and a boot held to a bound by
+//! the kernel's clock, a failure naming its slowest stretch: [`timed`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -44,6 +47,7 @@
 
 pub mod accepting;
 pub mod bus;
+pub mod contention;
 pub mod credentials;
 pub mod escl;
 pub mod executable;
@@ -69,6 +73,7 @@ pub mod served;
 pub mod shallow;
 pub mod sockets;
 pub mod systemd;
+pub mod timed;
 pub mod timeout;
 pub mod transcript;
 pub mod variants;
