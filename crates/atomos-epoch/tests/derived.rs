@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_epoch::resolved;
+use atomos_cargo::resolved;
 use atomos_epoch::source::{Crate, ROOT};
 use atomos_epoch::workspace::Workspace;
 use atomos_epoch::{Derived, Epochs, Error};
@@ -659,11 +659,11 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
 #[test]
 fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     // Technique: consistency check against the repository; oracle: the
-    // driver's generator (`cargo xtask features`), which hashes the lock
-    // and the manifests with its own copy of FNV-1a -- the file the gate
-    // holds byte for byte to what cargo resolves records the hash this
-    // crate works out, or the two copies have drifted and every build
-    // would take the file for stale.
+    // driver's generator (`cargo xtask features`), which takes the members
+    // from cargo's own metadata -- the file the gate holds byte for byte to
+    // what cargo resolves records the inputs this crate works out from its
+    // reading of the root manifest, or the two member lists differ and
+    // every build would take the file for stale.
     let root = atomos_epoch::workspace_directory();
     let workspace = Workspace::read(root).expect("the repository's workspace");
     let text = std::fs::read_to_string(root.join(resolved::PATH)).expect("checked in");

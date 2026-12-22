@@ -40,6 +40,7 @@ members = [
     "crates/atomos-test-world",
     "crates/atomos-removal",
     "crates/atomos-kiosk-options",
+    "crates/atomos-cargo",
     "crates/atomos-epoch",
     "crates/atomos-revision",
     "crates/atomos-version",
@@ -362,6 +363,7 @@ atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
+atomos-cargo = { path = "crates/atomos-cargo", version = "0.1.0" }
 atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
 atomos-config = { path = "crates/atomos-config", version = "0.1.0" }

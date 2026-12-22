@@ -162,6 +162,6 @@ crates/atomos-ci/src/deps/sources.rs	forks	"patch.crates-io.a.path = \"x\"\n",	t
 crates/atomos-ci/tests/deps.rs	forks	"\n[patch.crates-io]\n",	the refusal: a workspace the deps stage's graph job must refuse (decision 0149)
 crates/atomos-ci/tests/deps.rs	forks	".cargo/config.toml", "[patch.crates-io]\n");	the refusal: a configuration the deps stage's graph job must refuse (decision 0149)
 crates/atomos-ci/tests/deps.rs	forks	"[patch.crates-io]\nserde = { path = \"../serde\" }\n",	the refusal: what a configuration the deps stage's graph job must refuse includes (decision 0149)
-crates/atomos-epoch/src/manifest.rs	forks	"[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",	the refusal: a manifest the reader refuses (decision 0149)
-crates/atomos-epoch/src/manifest.rs	forks	"[[patch.crates-io]]\n",	the refusal: a manifest the reader refuses (decision 0149)
+crates/atomos-cargo/src/manifest.rs	forks	"[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",	the refusal: a manifest the reader refuses (decision 0149)
+crates/atomos-cargo/src/manifest.rs	forks	"[[patch.crates-io]]\n",	the refusal: a manifest the reader refuses (decision 0149)
 crates/atomos-ci/src/deps/sources.rs	forks	"[patch.crates-io]\na = { path = \"x\" }\n",	the refusal: a case the check of rule 4 must refuse (decision 0149)

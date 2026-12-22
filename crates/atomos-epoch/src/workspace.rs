@@ -9,15 +9,16 @@
 //! A crate is the workspace's when the workspace's manifest gives it a
 //! `path` in `[workspace.dependencies]`; any other crate comes from a
 //! registry, pinned by the lock, and is taken into an epoch by its version,
-//! source and checksum ([`crate::lock::Package::pinned`]).
+//! source and checksum ([`atomos_cargo::lock::Package::pinned`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_cargo::Unread;
+use atomos_cargo::lock::Lock;
+use atomos_cargo::manifest::Manifest;
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 
-use crate::lock::Lock;
-use crate::manifest::Manifest;
 use crate::{Error, built};
 
 /// The workspace's manifest and lock, read.
@@ -51,7 +52,7 @@ pub struct Foundation {
     /// it, in the lock's order.
     pub pinned: Vec<String>,
     /// Every crate of both, as its name and version, `name version`: how
-    /// the resolved features name it ([`crate::resolved`]).
+    /// the resolved features name it ([`atomos_cargo::resolved`]).
     pub versions: BTreeSet<String>,
 }
 
@@ -68,7 +69,7 @@ impl Workspace {
         let manifest_path = root.join("Cargo.toml");
         let lock_path = root.join("Cargo.lock");
         let manifest = manifest_of(&manifest_path)?;
-        let lock = crate::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Cargo {
+        let lock = atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Cargo {
             path: lock_path.clone(),
             why,
         })?;
@@ -212,15 +213,17 @@ impl Workspace {
 
 /// A file of the workspace, as text.
 fn text_of(path: &Path) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|source| Error::Unread {
-        path: path.to_path_buf(),
-        source,
+    std::fs::read_to_string(path).map_err(|source| {
+        Error::Unread(Unread {
+            path: path.to_path_buf(),
+            source,
+        })
     })
 }
 
 /// What a manifest of the workspace says of the crates a build links.
 fn manifest_of(path: &Path) -> Result<Manifest, Error> {
-    crate::manifest::read(&text_of(path)?).map_err(|why| Error::Cargo {
+    atomos_cargo::manifest::read(&text_of(path)?).map_err(|why| Error::Cargo {
         path: path.to_path_buf(),
         why,
     })

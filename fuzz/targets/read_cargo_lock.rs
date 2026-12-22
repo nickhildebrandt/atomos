@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `Cargo.lock`, as `atomos-epoch` reads the versions the modules' cache
+//! A `Cargo.lock`, as `atomos-cargo` reads the versions the modules' cache
 //! epochs pin (decision 0159; CONTRIBUTING.md 7: every parser boundary --
 //! the workspace's lock, which every dependency change rewrites). What is
 //! checked, and nothing more:
@@ -12,7 +12,7 @@
 //! - every package read has its name and version, and a dependency
 //!   resolved is a package of the name it names.
 
-use atomos_epoch::lock::{self, Lock};
+use atomos_cargo::lock::{self, Lock};
 
 /// A string as TOML's basic strings write it.
 fn quoted(text: &str) -> String {
