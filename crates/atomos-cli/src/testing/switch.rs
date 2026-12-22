@@ -3,7 +3,9 @@
 //! The switch on a segment of a project's test world
 //! ([the plan](../../../../docs/planning/the-project-test-world.md)): the
 //! cards of every machine on one wire, and the prober's, joined as a switch
-//! on a desk joins them.
+//! on a desk joins them -- on every wire of the machine under test, the
+//! prober's alone beside it, and a provider's, whose port is patched into
+//! the provider's own end.
 //!
 //! QEMU's socket networks join two ends and no more, so the test runs the
 //! switch itself, as it runs a PPPoE provider: a datagram socket per port,
@@ -13,22 +15,30 @@
 //! not know to every other port, and never sends a frame back where it came
 //! from. A VLAN tag is part of the frame, passed as it is.
 //!
+//! Its links are degraded and cleared as the [`Conditions`] it is handed
+//! say ([`super::impairment`], M3.175): each frame a port sends on is held,
+//! or lost, by that port's line, and a held frame is sent by the line out, a
+//! thread of its own, when it is to leave. A clear link sends at once, from
+//! the port the frame came in on, as the switch always did.
+//!
 //! Its sockets are bound and sent to through the run's directory's
 //! descriptor ([`atomos_qemu::directory`]), as a run's directory under a
 //! deep cache and a long network name together are longer than a socket's
 //! address holds.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
+
+use super::impairment::{Conditions, Line};
 
 /// How long a port waits for a frame before it looks whether it is to stop.
 const LOOKING: Duration = Duration::from_millis(100);
@@ -42,9 +52,14 @@ type Address = [u8; 6];
 
 /// One segment's switch, running until it is dropped.
 pub(crate) struct Switch {
-    /// Each port's ends: the card's, which QEMU binds, and the switch's.
+    /// Each port's ends: the card's, which QEMU binds -- or, patched, the
+    /// end the switch sends to, which is not its own -- and the switch's.
     ends: Vec<(PathBuf, PathBuf)>,
+    /// Which ports are patched.
+    patched: Vec<bool>,
     stop: Arc<AtomicBool>,
+    /// Woken to stop: the line out, which waits for its next frame's time.
+    shared: Arc<Ports>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -65,6 +80,20 @@ struct Ports {
     _directory: Directory,
     /// Which port each source address was last seen on.
     learned: Mutex<HashMap<Address, usize>>,
+    /// The links of the segment, degraded or clear.
+    conditions: Arc<Conditions>,
+    /// Each port's line out, and the frames held on it.
+    held: Mutex<Held>,
+    /// Told when a frame is held, or the switch stops.
+    waiting: Condvar,
+}
+
+/// Each port's line out, and the frames held on it until they leave, in
+/// the order they came: a frame stays here until it is sent, so that one
+/// after it is held behind it rather than sent past it.
+struct Held {
+    lines: Vec<Line>,
+    frames: Vec<VecDeque<(Instant, Vec<u8>)>>,
 }
 
 impl Ports {
@@ -91,6 +120,84 @@ impl Ports {
             _ => (0..self.cards.len()).filter(|port| *port != from).collect(),
         }
     }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `frame`, in at `now`, sent on to each of `onward` as its line lets
+    /// it: at once where nothing holds it, held where the link holds it or
+    /// a frame before it still is, or lost.
+    fn forward(&self, onward: &[usize], frame: &[u8], now: Instant) {
+        let mut at_once = Vec::with_capacity(onward.len());
+        {
+            let mut held = self.held();
+            for &to in onward {
+                match self.conditions.departure(&mut held.lines[to], now) {
+                    None => {}
+                    Some(leaves) if leaves <= now && held.frames[to].is_empty() => {
+                        at_once.push(to);
+                    }
+                    Some(leaves) => {
+                        held.frames[to].push_back((leaves, frame.to_vec()));
+                        self.waiting.notify_one();
+                    }
+                }
+            }
+        }
+        for to in at_once {
+            self.send(to, frame);
+        }
+    }
+
+    /// Sent by name, from the port the card is on: a card QEMU has not bound
+    /// yet, or no longer has, loses the frame, as a cable not plugged in
+    /// does.
+    fn send(&self, to: usize, frame: &[u8]) {
+        let _ = self.sockets[to].send_to(frame, &self.cards[to]);
+    }
+
+    /// The line out, until `stop`: each held frame sent when it is to leave,
+    /// and taken off its line only once it is sent.
+    fn line_out(&self, stop: &AtomicBool) {
+        let mut held = self.held();
+        while !stop.load(Ordering::Relaxed) {
+            let now = Instant::now();
+            let due: Vec<(usize, Vec<u8>)> = held
+                .frames
+                .iter()
+                .enumerate()
+                .flat_map(|(to, frames)| {
+                    frames
+                        .iter()
+                        .take_while(|(leaves, _)| *leaves <= now)
+                        .map(move |(_, frame)| (to, frame.clone()))
+                })
+                .collect();
+            if due.is_empty() {
+                let next = held
+                    .frames
+                    .iter()
+                    .filter_map(|frames| frames.front().map(|(leaves, _)| *leaves))
+                    .min()
+                    .map_or(LOOKING, |leaves| leaves.saturating_duration_since(now));
+                held = self
+                    .waiting
+                    .wait_timeout(held, next.min(LOOKING))
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+                continue;
+            }
+            drop(held);
+            for (to, frame) in &due {
+                self.send(*to, frame);
+            }
+            held = self.held();
+            for (to, _) in &due {
+                held.frames[*to].pop_front();
+            }
+        }
+    }
 }
 
 /// The six bytes at `at` of `frame`, where it is long enough to hold them.
@@ -98,40 +205,87 @@ fn address(frame: &[u8], at: usize) -> Option<Address> {
     frame.get(at..at + 6)?.try_into().ok()
 }
 
+/// A port of a switch: one a card is to be plugged into, or one patched
+/// into a datagram end that is there already -- a provider's, which sends
+/// to the card's socket and listens at its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Port {
+    /// A card's, its ends named after the switch.
+    Card,
+    /// Patched into what a card would have been plugged into: the switch
+    /// binds the card's end and sends to the other.
+    Patched(Network),
+}
+
 impl Switch {
-    /// A switch of `ports` ports, its sockets in `at`, named after `name`:
-    /// each port's end `<name>-<port>.switch.sock`, the card's
-    /// `<name>-<port>.card.sock`.
+    /// A switch of `ports`, its sockets in `at`, named after `name` -- each
+    /// card's port's end `<name>-<port>.switch.sock`, the card's
+    /// `<name>-<port>.card.sock` -- its links as `conditions` say.
     ///
     /// # Errors
     ///
     /// Where `at` cannot be opened, or a socket not be made or has no
-    /// address.
-    pub(crate) fn start(at: &Path, name: &str, ports: usize) -> std::io::Result<Self> {
+    /// address, or a patched port's end is no datagram one.
+    pub(crate) fn start(
+        at: &Path,
+        name: &str,
+        ports: &[Port],
+        conditions: Arc<Conditions>,
+    ) -> std::io::Result<Self> {
         let directory = Directory::open(at)?;
         let address = |socket: &Path| directory.address(socket).map_err(std::io::Error::from);
-        let mut sockets = Vec::with_capacity(ports);
-        let mut cards = Vec::with_capacity(ports);
-        let mut ends = Vec::with_capacity(ports);
-        for port in 0..ports {
-            let ours = at.join(format!("{name}-{port}.switch.sock"));
-            let card = at.join(format!("{name}-{port}.card.sock"));
-            // Neither left over from an earlier run.
+        let mut sockets = Vec::with_capacity(ports.len());
+        let mut cards = Vec::with_capacity(ports.len());
+        let mut ends = Vec::with_capacity(ports.len());
+        for (index, port) in ports.iter().enumerate() {
+            let (ours, card) = match port {
+                Port::Card => (
+                    at.join(format!("{name}-{index}.switch.sock")),
+                    at.join(format!("{name}-{index}.card.sock")),
+                ),
+                Port::Patched(Network::Datagram { local, remote }) => {
+                    (local.clone(), remote.clone())
+                }
+                Port::Patched(other) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("a switch's port is patched into a datagram end, not {other:?}"),
+                    ));
+                }
+            };
+            // Neither left over from an earlier run; a patched port's other
+            // end is the provider's own.
             let _ = std::fs::remove_file(&ours);
-            let _ = std::fs::remove_file(&card);
+            if *port == Port::Card {
+                let _ = std::fs::remove_file(&card);
+            }
             let socket = UnixDatagram::bind(address(&ours)?)?;
             cards.push(address(&card)?);
             ends.push((card, ours));
             sockets.push(socket);
+        }
+        // Each line's draws seeded apart, from the system's randomness: no
+        // machine under test can guess which of its frames are lost.
+        let mut lines = Vec::with_capacity(ports.len());
+        for _ in ports {
+            let seed =
+                atomos_cryptography::random::public_array::<8>().map_err(std::io::Error::other)?;
+            lines.push(Line::seeded(u64::from_le_bytes(seed)));
         }
         let shared = Arc::new(Ports {
             sockets,
             cards,
             _directory: directory,
             learned: Mutex::new(HashMap::new()),
+            conditions,
+            held: Mutex::new(Held {
+                lines,
+                frames: vec![VecDeque::new(); ports.len()],
+            }),
+            waiting: Condvar::new(),
         });
         let stop = Arc::new(AtomicBool::new(false));
-        let workers = (0..ports)
+        let mut workers: Vec<JoinHandle<()>> = (0..ports.len())
             .map(|port| {
                 let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
                 std::thread::spawn(move || {
@@ -143,26 +297,27 @@ impl Switch {
                         let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
                             continue;
                         };
-                        for to in shared.onward(port, &frame[..length]) {
-                            // Sent to by name, from the port the card is on:
-                            // a card QEMU has not bound yet, or no longer
-                            // has, loses the frame, as a cable not plugged
-                            // in does.
-                            let _ = shared.sockets[to].send_to(&frame[..length], &shared.cards[to]);
-                        }
+                        let frame = &frame[..length];
+                        shared.forward(&shared.onward(port, frame), frame, Instant::now());
                     }
                 })
             })
             .collect();
+        {
+            let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
+            workers.push(std::thread::spawn(move || shared.line_out(&stop)));
+        }
         Ok(Self {
             ends,
+            patched: ports.iter().map(|port| *port != Port::Card).collect(),
             stop,
+            shared,
             workers,
         })
     }
 
-    /// What the card on `port` is plugged into: its end, sending to the
-    /// switch's.
+    /// What the card on `port`, a card's, is plugged into: its end, sending
+    /// to the switch's.
     pub(crate) fn network(&self, port: usize) -> Network {
         let (card, ours) = &self.ends[port];
         Network::Datagram {
@@ -175,11 +330,20 @@ impl Switch {
 impl Drop for Switch {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        {
+            // Under the line's lock, so that the line out is either before
+            // its look at the stop or waiting, and so told.
+            let _held = self.shared.held();
+            self.shared.waiting.notify_all();
+        }
         for worker in self.workers.drain(..) {
             let _ = worker.join();
         }
-        for (card, ours) in &self.ends {
-            let _ = std::fs::remove_file(card);
+        // A patched port's other end is the provider's, to take away.
+        for ((card, ours), patched) in self.ends.iter().zip(&self.patched) {
+            if !patched {
+                let _ = std::fs::remove_file(card);
+            }
             let _ = std::fs::remove_file(ours);
         }
     }
@@ -189,14 +353,26 @@ impl Drop for Switch {
 mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
-    use std::time::Duration;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::Network;
     use atomos_testkit::timeout::Timeout;
 
-    use super::Switch;
+    use super::super::impairment::{Conditions, Impairment};
+    use super::{Port, Switch};
+
+    /// A switch of `ports` cards' ports whose links nothing degrades.
+    fn clear(at: &std::path::Path, name: &str, ports: usize) -> std::io::Result<Switch> {
+        Switch::start(
+            at,
+            name,
+            &vec![Port::Card; ports],
+            Arc::new(Conditions::default()),
+        )
+    }
 
     /// A card on a port, as QEMU's end of it is: bound where the switch
     /// sends to it, sending to the switch's end -- each by its address
@@ -269,7 +445,7 @@ mod tests {
         let at = atomos_testkit::qemu::deeper_than_an_address(temporary.path());
         let at = at.as_path();
         let name = "l".repeat(63);
-        let switch = Switch::start(at, &name, 3).expect("a switch");
+        let switch = clear(at, &name, 3).expect("a switch");
         assert_eq!(
             switch.network(2),
             Network::Datagram {
@@ -327,13 +503,11 @@ mod tests {
     #[test]
     fn a_switch_whose_directory_is_none_or_whose_sockets_have_no_address_is_not_started() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let missing =
-            Switch::start(&temporary.path().join("missing"), "lan", 1).expect_err("no directory");
+        let missing = clear(&temporary.path().join("missing"), "lan", 1).expect_err("no directory");
         assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
         // A name so long that even the directory's descriptor leaves its
         // socket no address.
-        let unaddressed =
-            Switch::start(temporary.path(), &"l".repeat(90), 1).expect_err("no address");
+        let unaddressed = clear(temporary.path(), &"l".repeat(90), 1).expect_err("no address");
         assert_eq!(unaddressed.kind(), std::io::ErrorKind::InvalidInput);
         assert!(
             unaddressed
@@ -342,5 +516,279 @@ mod tests {
             "{}",
             atomos_error::said(&unaddressed)
         );
+    }
+
+    /// The run's directory of a switch test, and a directory held on it.
+    fn directory_of(temporary: &tempfile::TempDir) -> Directory {
+        Directory::open(temporary.path()).expect("the run's directory")
+    }
+
+    /// The `index`th frame of a stream, a broadcast from A that says its
+    /// place.
+    fn numbered(index: u32) -> Vec<u8> {
+        frame(
+            BROADCAST,
+            A,
+            &[b"\x88\xb5".as_slice(), &index.to_be_bytes()].concat(),
+        )
+    }
+
+    /// Once the switch has taken `frames` frames while the links are
+    /// degraded -- the event a test waits for before it clears them, so that
+    /// none is cleared before the switch saw it -- within the patience an
+    /// answer is given.
+    fn taken(conditions: &Conditions, frames: u64) {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while conditions.counted().frames < frames {
+            assert!(Instant::now() < deadline, "the switch took no frame");
+            std::thread::yield_now();
+        }
+    }
+
+    /// The place a frame of [`numbered`] says.
+    fn place(frame: &[u8]) -> u32 {
+        u32::from_be_bytes(frame[14..18].try_into().expect("four bytes"))
+    }
+
+    #[test]
+    fn a_degraded_switch_holds_or_loses_each_frame_and_a_cleared_one_passes_them_in_order() {
+        // Requirement: M3.175, every frame held by the delay and dropped by
+        // the loss, and every frame passed once the link is clear, none
+        // overtaking one held. Technique: a scenario over the switch's real
+        // sockets; oracle: the profile's least delay, a lower bound that
+        // load only lengthens (CONTRIBUTING rule 45), and the order sent.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let conditions = Arc::new(Conditions::default());
+        let switch = Switch::start(
+            temporary.path(),
+            "lan",
+            &[Port::Card, Port::Card],
+            Arc::clone(&conditions),
+        )
+        .expect("a switch");
+        let directory = directory_of(&temporary);
+        let (a, b) = (
+            Card::on(&directory, "lan", 0),
+            Card::on(&directory, "lan", 1),
+        );
+
+        // Everything lost.
+        conditions.impose(Impairment::Loss {
+            per_million: 1_000_000,
+        });
+        a.send(&numbered(0));
+        taken(&conditions, 1);
+        assert!(b.silent(), "a lost frame never arrives");
+        let counted = conditions.clear();
+        assert_eq!((counted.frames, counted.lost), (1, 1));
+
+        // Each held for its least at the least, all in the order sent.
+        let least = Duration::from_millis(400);
+        conditions.impose(Impairment::Delay {
+            least,
+            spread: Duration::from_millis(30),
+        });
+        let sent: Vec<Instant> = (0..10)
+            .map(|index| {
+                let at = Instant::now();
+                a.send(&numbered(index));
+                at
+            })
+            .collect();
+        for (index, at) in sent.iter().enumerate() {
+            let heard = b.heard().expect("a held frame arrives");
+            assert!(at.elapsed() >= least, "held {:?}", at.elapsed());
+            assert_eq!(place(&heard), u32::try_from(index).expect("a place"));
+        }
+        let counted = conditions.clear();
+        assert_eq!((counted.frames, counted.lost), (10, 0));
+        assert!(counted.shortest >= Some(least), "{counted:?}");
+
+        // Cleared while a frame is held: the next one comes behind it.
+        conditions.impose(Impairment::Delay {
+            least,
+            spread: Duration::ZERO,
+        });
+        let held = Instant::now();
+        a.send(&numbered(20));
+        taken(&conditions, 1);
+        conditions.clear();
+        a.send(&numbered(21));
+        let first = b.heard().expect("passed");
+        assert!(held.elapsed() >= least, "the first was held");
+        let second = b.heard().expect("passed");
+        assert_eq!(
+            [place(&first), place(&second)],
+            [20, 21],
+            "none overtakes one held"
+        );
+        // And a clear link passes what comes after, untouched.
+        let after = numbered(22);
+        a.send(&after);
+        assert_eq!(b.heard().as_deref(), Some(after.as_slice()));
+        drop(switch);
+    }
+
+    #[test]
+    fn a_port_patched_into_a_provider_s_end_joins_a_card_to_it() {
+        // Requirement: the provider's wire runs through the switch, its port
+        // bound where the provider sends to the card, sending where the
+        // provider listens. Technique: a scenario with a stand-in
+        // provider's socket; oracle: the frames each side sent.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = directory_of(&temporary);
+        let at = |name: &str| temporary.path().join(name);
+        let provider =
+            UnixDatagram::bind(directory.address(&at("provider.sock")).expect("an address"))
+                .expect("the provider's end");
+        let switch = Switch::start(
+            temporary.path(),
+            "wire",
+            &[
+                Port::Card,
+                Port::Patched(Network::Datagram {
+                    local: at("card.sock"),
+                    remote: at("provider.sock"),
+                }),
+            ],
+            Arc::new(Conditions::default()),
+        )
+        .expect("a switch");
+        let card = Card::on(&directory, "wire", 0);
+        let asked = frame(BROADCAST, A, b"\x88\x63padi");
+        card.send(&asked);
+        let mut heard = [0_u8; 2048];
+        let length = Uninterrupted::new(&provider, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut heard))
+            .expect("the provider hears the card");
+        assert_eq!(&heard[..length], asked.as_slice());
+        let offered = frame(A, B, b"\x88\x63pado");
+        provider
+            .send_to(
+                &offered,
+                directory.address(&at("card.sock")).expect("an address"),
+            )
+            .expect("sent");
+        assert_eq!(card.heard().as_deref(), Some(offered.as_slice()));
+        drop(switch);
+        assert!(!at("card.sock").exists(), "its own end goes with it");
+        assert!(at("provider.sock").exists(), "the provider's stays");
+
+        // Patched into anything but a datagram end: refused.
+        let refused = Switch::start(
+            temporary.path(),
+            "wire",
+            &[Port::Patched(Network::Stream {
+                socket: at("stream.sock"),
+                listens: false,
+            })],
+            Arc::new(Conditions::default()),
+        )
+        .expect_err("no datagram end");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when the switch's line out or a profile changes"]
+    fn the_switch_holds_each_profile_over_a_run_of_frames() {
+        // Measurement 0199 (M3.175): 60,000 frames a run, one every half a
+        // millisecond, through a switch's real sockets and threads -- on a
+        // clear link, for the switch's own time, then delayed, then lossy --
+        // each frame's time from its send to its arrival, and the share
+        // lost, against the profile's bounds and the binomial bound.
+        const FRAMES: u32 = 60_000;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let conditions = Arc::new(Conditions::default());
+        let _switch = Switch::start(
+            temporary.path(),
+            "lan",
+            &[Port::Card, Port::Card],
+            Arc::clone(&conditions),
+        )
+        .expect("a switch");
+        let directory = directory_of(&temporary);
+        let (a, b) = (
+            Card::on(&directory, "lan", 0),
+            Card::on(&directory, "lan", 1),
+        );
+        for impairment in [None, Some(Impairment::DELAY), Some(Impairment::LOSS)] {
+            if let Some(impairment) = impairment {
+                conditions.impose(impairment);
+            }
+            let (heard, sent) = std::thread::scope(|scope| {
+                let receiving = scope.spawn(|| {
+                    let mut heard = Vec::new();
+                    while let Some(frame) = b.within(Duration::from_secs(2)) {
+                        heard.push((place(&frame), Instant::now()));
+                    }
+                    heard
+                });
+                let start = Instant::now();
+                let sent: Vec<Instant> = (0..FRAMES)
+                    .map(|index| {
+                        let due = start + Duration::from_micros(500) * index;
+                        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+                        let at = Instant::now();
+                        a.send(&numbered(index));
+                        at
+                    })
+                    .collect();
+                (receiving.join().expect("received"), sent)
+            });
+            let counted = conditions.clear();
+            let mut held: Vec<Duration> = heard
+                .iter()
+                .map(|(index, at)| {
+                    at.duration_since(sent[usize::try_from(*index).expect("a place")])
+                })
+                .collect();
+            let in_order = heard.windows(2).all(|pair| pair[0].0 < pair[1].0);
+            held.sort_unstable();
+            // The quantile of `permille` thousandths, in milliseconds.
+            let quantile =
+                |permille: usize| held[(held.len() - 1) * permille / 1_000].as_secs_f64() * 1e3;
+            let arrived = f64::from(u32::try_from(held.len()).expect("a count"));
+            let mean = held.iter().sum::<Duration>().as_secs_f64() * 1e3 / arrived;
+            println!(
+                "{}: {FRAMES} sent, {} arrived ({} of {} lost by the switch's count), in order: \
+                 {in_order}; ms from send to arrival: least {:.3}, median {:.3}, mean \
+                 {mean:.3}, 99 % {:.3}, 99.9 % {:.3}, most {:.3}",
+                impairment.map_or("clear", Impairment::source),
+                heard.len(),
+                counted.lost,
+                counted.frames,
+                quantile(0),
+                quantile(500),
+                quantile(990),
+                quantile(999),
+                quantile(1_000)
+            );
+            assert!(in_order);
+            match impairment {
+                None => assert_eq!(heard.len(), sent.len()),
+                Some(Impairment::Delay { least, spread }) => {
+                    assert_eq!(counted.lost, 0);
+                    assert!(quantile(0) >= least.as_secs_f64() * 1e3);
+                    // The profile's longest, and what the host's scheduler
+                    // adds to the line out's sends.
+                    assert!(quantile(999) <= (least + spread).as_secs_f64() * 1e3 + 5.0);
+                    // The course's mean: as good as half its draws, each
+                    // the uniform's deviation.
+                    let draws = f64::from(FRAMES) * 0.5 / 50.0 / 2.0;
+                    let deviation = 50.0 / 12_f64.sqrt() / draws.sqrt();
+                    assert!((mean - 100.0).abs() <= 6.1 * deviation, "{mean}");
+                }
+                Some(Impairment::Loss { per_million }) => {
+                    assert_eq!(
+                        u64::try_from(heard.len()).expect("a count"),
+                        counted.frames - counted.lost
+                    );
+                    let frames = f64::from(FRAMES);
+                    let kept = 1.0 - f64::from(per_million) / 1e6;
+                    let deviation = (frames * kept * (1.0 - kept)).sqrt();
+                    assert!((arrived - frames * kept).abs() <= 6.1 * deviation);
+                }
+            }
+        }
     }
 }

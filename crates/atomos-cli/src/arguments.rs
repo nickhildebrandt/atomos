@@ -1336,8 +1336,8 @@ pub struct TestArguments {
     /// Leave out what the test does to the machine once every claim held
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
     /// ask it, mend it and ask it again (Q-239); `disturbing`, all of it, or
-    /// one of `time`, `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`,
-    /// `reset` and `reboot` -- or claims, which neither
+    /// one of `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`,
+    /// `dhcp`, `dns`, `disk`, `reset` and `reboot` -- or claims, which neither
     /// machine asks: one by its id (`tests:nightly-check`), or every claim
     /// whose id begins so where it ends in `:` or `/` (`time:nts_audited/`).
     /// Given again for each.
@@ -1768,6 +1768,12 @@ pub enum LeftOut {
     Disturbing,
     /// Some eight hours of its own passing, on the virtual clock (Q-266).
     Time,
+    /// Every segment it is on delayed, every claim asked meanwhile
+    /// (M3.175).
+    Delay,
+    /// Every segment it is on losing frames, every claim asked meanwhile
+    /// (M3.175).
+    Loss,
     /// Its cables pulled out and plugged back.
     Cables,
     /// Its provider hanging up, its line dead.
@@ -1793,10 +1799,12 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 12] = [
+const DISTURBANCES: [(&str, LeftOut); 14] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
+    ("delay", LeftOut::Delay),
+    ("loss", LeftOut::Loss),
     ("cables", LeftOut::Cables),
     ("provider", LeftOut::Provider),
     ("air", LeftOut::Air),

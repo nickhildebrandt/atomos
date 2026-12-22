@@ -6,24 +6,26 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
-use atomos_qemu::machine::{Capture, Card, HardwareAddress, Network};
+use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
 
 use super::building::fitted_for_a_test;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
+use super::impairment::Conditions;
 use super::qemu::Running;
 use super::report::Answer;
 use super::telling::{
     Counting, Telling, answer_told, answered_by_the_machines, asked_once, last_said, operators_step,
 };
 use super::{
-    ANSWERING, Beside, Besides, Boot, Carried, PROBER_MEMORY, PROBING, STANDING, Shadow, Wiring,
-    disturbing, plan, qemu, report, switch,
+    ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
+    Wiring, disturbing, plan, qemu, report, switch,
 };
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
@@ -100,11 +102,13 @@ pub(super) fn runs(networks: &str, network: &str) -> bool {
 
 impl Boot<'_> {
     /// The project's other machines beside the image, on the segments they
-    /// share with it -- each a switch, every card on one -- and on theirs.
+    /// share with it -- each a switch, every card on one, its links as
+    /// `conditions` say -- and on theirs, whose links nothing degrades.
     fn beside_it(
         &self,
         at: &Path,
         providers: &[(usize, atomos_provider_simulator::Concentrator)],
+        conditions: &Arc<Conditions>,
     ) -> Result<Besides> {
         use std::fmt::Write as _;
         let carried = self.carried;
@@ -157,7 +161,9 @@ impl Boot<'_> {
             }
             let prober = segment.ports.len();
             let stood_on = image.is_some() || world.is_some();
-            let switch = switch::Switch::start(at, &segment.name, prober + usize::from(stood_on))
+            let links = image.map_or_else(Arc::default, |_| Arc::clone(conditions));
+            let ports = vec![switch::Port::Card; prober + usize::from(stood_on)];
+            let switch = switch::Switch::start(at, &segment.name, &ports, links)
                 .with_context(|| format!("starting the switch on {}", segment.name))?;
             if let Some(line) = world {
                 let _ = writeln!(besides.world_networks, "{line}");
@@ -176,7 +182,7 @@ impl Boot<'_> {
             for (port, (machine, wire)) in segment.ports.iter().enumerate() {
                 if *machine == 0 {
                     besides
-                        .overrides
+                        .shared
                         .insert(*wire, (switch.network(port), switch.network(prober)));
                     continue;
                 }
@@ -301,7 +307,8 @@ impl Boot<'_> {
     /// Boot the image -- made for a test, or one that breaks what it claims
     /// once it has answered -- beside the prober and the providers it dials,
     /// their files in `at`, and wait for them as `waited` does, which is
-    /// handed the providers with the networks they are in front of.
+    /// handed the providers with the networks they are in front of, and the
+    /// conditions of the links of every wired segment the image is on.
     pub(super) fn booted<T>(
         &self,
         at: &Path,
@@ -310,6 +317,7 @@ impl Boot<'_> {
             &qemu::Machine<'_>,
             Option<&qemu::Machine<'_>>,
             &[(&str, &atomos_provider_simulator::Concentrator)],
+            &Conditions,
         ) -> Result<T>,
     ) -> Result<T> {
         let carried = self.carried;
@@ -352,8 +360,12 @@ impl Boot<'_> {
         let providers = providers(carried, self.shadow, at)
             .with_context(|| format!("{}: the providers it dials", self.display))?;
         // The project's other machines beside it, started before it so that
-        // the networks they run are there when it comes up.
-        let besides = self.beside_it(at, &providers)?;
+        // the networks they run are there when it comes up; and every wire
+        // of the image's on a switch, whose links its disturbances degrade.
+        let conditions = Arc::new(Conditions::default());
+        let besides = self.beside_it(at, &providers, &conditions)?;
+        let (own, plugged) = plugged(carried, (&providers, &besides.shared), at, &conditions)
+            .with_context(|| format!("{}: the switches on its wires", self.display))?;
         let mut keys = self.keys;
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
@@ -394,8 +406,7 @@ impl Boot<'_> {
             }),
             (
                 Wiring {
-                    providers: &providers,
-                    overrides: &besides.overrides,
+                    plugged: &plugged,
                     beyond: &besides.world_cards,
                 },
                 self.memory,
@@ -411,10 +422,12 @@ impl Boot<'_> {
             .zip(&providers)
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
-        let waited = waited(&image, prober.as_ref(), &dialled);
-        // The neighbours down, and the switches between them with them.
+        let waited = waited(&image, prober.as_ref(), &dialled, &conditions);
+        // The neighbours down, and the switches between them with them, and
+        // those on the image's other wires.
         drop(neighbours);
         drop(besides);
+        drop(own);
         // What each provider saw, beside what both machines said: why a
         // session did not come up is the provider's to say.
         for (index, (_, provider)) in providers.iter().enumerate() {
@@ -582,42 +595,79 @@ fn providers(
         .collect()
 }
 
-/// The prober's cards: one on each of the image's wires -- on the world's
-/// side of a provider that stands on it, or what overrides it -- and those
-/// beyond them.
-fn probers_cards(
+/// Every wire of the image's on a switch (M3.175), its links as
+/// `conditions` say, so that every wired segment the image is on can be degraded
+/// and cleared: a wire another machine of the project shares on the
+/// segment's switch, `shared`; any other on a switch of its own, the
+/// prober's card beside the image's -- or, where a provider stands on the
+/// wire, the provider's end patched into it, the prober beyond the provider
+/// (Q-157). The switches of its own, and what each wire is plugged into, in
+/// the order of the wires. A switch of its own is named `wire.<index>`: a
+/// dot is in no network's name, which a segment's switch is named after.
+///
+/// # Errors
+///
+/// Where a switch cannot be started, or a provider has no world beyond it.
+fn plugged(
     carried: &Carried,
-    Wiring {
-        providers,
-        overrides,
-        beyond,
-    }: &Wiring<'_>,
-    wire: &dyn Fn(usize) -> PathBuf,
-) -> Result<Vec<Card>> {
+    (providers, shared): (
+        &[(usize, atomos_provider_simulator::Concentrator)],
+        &super::Shared,
+    ),
+    at: &Path,
+    conditions: &Arc<Conditions>,
+) -> Result<(Vec<switch::Switch>, Vec<Ends>)> {
+    let mut own = Vec::new();
+    let mut plugged = Vec::with_capacity(carried.wires.len());
+    for index in 0..carried.wires.len() {
+        if let Some(ends) = shared.get(&index) {
+            plugged.push(ends.clone());
+            continue;
+        }
+        let provider = providers
+            .iter()
+            .find(|(on, _)| *on == index)
+            .map(|(_, provider)| provider);
+        let name = format!("wire.{index}");
+        let started = |far: switch::Port| {
+            switch::Switch::start(
+                at,
+                &name,
+                &[switch::Port::Card, far],
+                Arc::clone(conditions),
+            )
+            .with_context(|| format!("starting the switch on its wire {index}"))
+        };
+        let (switch, prober) = if let Some(provider) = provider {
+            (
+                started(switch::Port::Patched(provider.card().clone()))?,
+                provider.beyond().cloned().ok_or_else(|| {
+                    anyhow!("the provider on its wire {index} stands for no world")
+                })?,
+            )
+        } else {
+            let switch = started(switch::Port::Card)?;
+            let prober = switch.network(1);
+            (switch, prober)
+        };
+        plugged.push((switch.network(0), prober));
+        own.push(switch);
+    }
+    Ok((own, plugged))
+}
+
+/// The prober's cards: one on each of the image's wires, plugged as
+/// `plugged` says, and those beyond them.
+fn probers_cards(carried: &Carried, Wiring { plugged, beyond }: &Wiring<'_>) -> Result<Vec<Card>> {
     carried
         .wires
         .iter()
-        .enumerate()
-        .map(|(index, on)| {
+        .zip(*plugged)
+        .map(|(on, (_, theirs))| {
             Ok(Card {
                 address: address(&on.prober)?,
                 slot: None,
-                network: overrides.get(&index).map_or_else(
-                    || {
-                        providers
-                            .iter()
-                            .find(|(at, _)| *at == index)
-                            .and_then(|(_, provider)| provider.beyond())
-                            .map_or_else(
-                                || Network::Stream {
-                                    socket: wire(index),
-                                    listens: true,
-                                },
-                                Clone::clone,
-                            )
-                    },
-                    |(_, theirs)| theirs.clone(),
-                ),
+                network: theirs.clone(),
                 capture: None,
             })
         })
@@ -650,26 +700,8 @@ fn machines<'a>(
         Vec<PathBuf>,
     ),
     prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
-    (
-        Wiring {
-            providers,
-            overrides,
-            beyond,
-        },
-        memory,
-        asked,
-        capture,
-    ): (Wiring<'_>, Option<std::num::NonZeroU64>, bool, bool),
+    (wiring, memory, asked, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
-    let wire = |index: usize| run.join(format!("wire{index}.sock"));
-    // A wire a provider stands on is two: the image's card on the provider's,
-    // the prober's on the world's side of it.
-    let provider = |index: usize| {
-        providers
-            .iter()
-            .find(|(on, _)| *on == index)
-            .map(|(_, provider)| provider)
-    };
     let image = qemu::Machine {
         name: "image",
         disk,
@@ -680,27 +712,16 @@ fn machines<'a>(
         cards: carried
             .wires
             .iter()
+            .zip(wiring.plugged)
             .enumerate()
-            .map(|(index, on)| {
+            .map(|(index, (on, (ours, _)))| {
                 Ok(Card {
                     address: address(&on.card)?,
                     slot: match on.placed {
                         plan::Placed::Slot(slot) => Some(slot),
                         plan::Placed::Anywhere => None,
                     },
-                    // A switch's port where another machine shares the wire.
-                    network: overrides.get(&index).map_or_else(
-                        || {
-                            provider(index).map_or_else(
-                                || Network::Stream {
-                                    socket: wire(index),
-                                    listens: false,
-                                },
-                                |provider| provider.card().clone(),
-                            )
-                        },
-                        |(ours, _)| ours.clone(),
-                    ),
+                    network: ours.clone(),
                     capture: capture.then(|| Capture {
                         file: run.join(format!("card{index}.pcap")),
                         length: super::traffic::KEPT,
@@ -726,15 +747,7 @@ fn machines<'a>(
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
             firmware,
-            cards: probers_cards(
-                carried,
-                &Wiring {
-                    providers,
-                    overrides,
-                    beyond,
-                },
-                &wire,
-            )?,
+            cards: probers_cards(carried, &wiring)?,
             handed: handed(run, carried, asking, keys)?,
             vault: None,
             credentials: Vec::new(),
@@ -803,7 +816,10 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    dialled: &[(&str, &atomos_provider_simulator::Concentrator)],
+    (dialled, links): (
+        &[(&str, &atomos_provider_simulator::Concentrator)],
+        &Conditions,
+    ),
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
@@ -899,6 +915,8 @@ pub(super) fn asked_by_both(
                 prober: prober_running.as_mut(),
                 dialled,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
+                links,
+                claims: &carried.claims,
             },
             &held,
             disturbing,
@@ -909,7 +927,6 @@ pub(super) fn asked_by_both(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     use atomos_qemu::machine::{Card, Network};
@@ -943,11 +960,105 @@ mod tests {
     }
 
     #[test]
+    fn every_wire_of_the_image_s_is_on_a_switch_whose_links_its_disturbances_degrade() {
+        // Requirement: M3.175 -- every wired segment the image is on runs through
+        // a switch of the test's: a wire of its own a switch of two ports, a
+        // shared one the segment's, a provider's one patched into the
+        // provider's end with the prober beyond it. Technique: scenario over
+        // the wire kinds and the refusals; oracle: the sockets' names as the
+        // switch names its ports, and the provider's own networks.
+        use std::sync::Arc;
+
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let carried = wired(
+            "",
+            "",
+            vec![
+                wire("52:54:00:00:00:02", "wan"),
+                wire("52:54:00:00:00:04", "lan"),
+                wire("52:54:00:00:00:06", "dsl"),
+            ],
+        );
+        // Each in a directory of its own below the run's, as a run lays
+        // them out.
+        let provider = |beyond: bool| {
+            let own = at.join(if beyond { "provider2" } else { "provider0" });
+            std::fs::create_dir(&own).expect("the provider's directory");
+            atomos_provider_simulator::Concentrator::start(
+                &own,
+                atomos_provider_simulator::Terms {
+                    account: "home".to_owned(),
+                    password: SecretBox::new(Box::from(b"its password".as_slice())),
+                    proof: atomos_provider_simulator::Proof::Pap,
+                    beyond,
+                },
+            )
+            .expect("a provider")
+        };
+        let shared_ends = (
+            Network::Datagram {
+                local: at.join("lan-0.card.sock"),
+                remote: at.join("lan-0.switch.sock"),
+            },
+            Network::Datagram {
+                local: at.join("lan-2.card.sock"),
+                remote: at.join("lan-2.switch.sock"),
+            },
+        );
+        let shared = std::collections::BTreeMap::from([(1, shared_ends.clone())]);
+        let providers = [(2, provider(true))];
+        let conditions = Arc::new(super::Conditions::default());
+        let (own, plugged) = super::plugged(&carried, (&providers, &shared), at, &conditions)
+            .expect("every wire plugged");
+        assert_eq!(own.len(), 2, "the wan's and the dsl's");
+        let port = |name: &str, end: &str| at.join(format!("{name}.{end}.sock"));
+        let ends = |name: &str| Network::Datagram {
+            local: port(name, "card"),
+            remote: port(name, "switch"),
+        };
+        assert_eq!(plugged[0], (ends("wire.0-0"), ends("wire.0-1")));
+        assert_eq!(plugged[1], shared_ends);
+        assert_eq!(
+            plugged[2],
+            (
+                ends("wire.2-0"),
+                providers[0].1.beyond().expect("a world beyond").clone()
+            )
+        );
+        // The provider's end is the switch's to bind: where it sends.
+        let atomos_qemu::machine::Network::Datagram { local, .. } = providers[0].1.card() else {
+            unreachable!("a provider's card is a datagram end");
+        };
+        assert!(local.exists(), "{}", local.display());
+        drop(own);
+
+        // A provider that stands for no world beyond it, and a run with no
+        // directory: refused, saying which wire.
+        let lonely = [(0, provider(false))];
+        let one = wired("", "", vec![wire("52:54:00:00:00:02", "dsl")]);
+        let refused =
+            super::plugged(&one, (&lonely, &shared), at, &conditions).expect_err("no world beyond");
+        assert_eq!(
+            refused.to_string(),
+            "the provider on its wire 0 stands for no world"
+        );
+        let refused = super::plugged(
+            &one,
+            (&[], &std::collections::BTreeMap::new()),
+            &at.join("missing"),
+            &conditions,
+        )
+        .expect_err("no directory");
+        assert_eq!(refused.to_string(), "starting the switch on its wire 0");
+    }
+
+    #[test]
     fn the_prober_has_a_card_on_each_of_the_image_s_wires_and_beyond_them() {
-        // On each wire, the prober's card at the address the wire names: on
-        // the wire's own socket, listening -- or, where another machine
-        // shares the wire, the switch's port its override names -- and
-        // after them the cards beyond the image's wires, as they are.
+        // On each wire, the prober's card at the address the wire names,
+        // plugged where the wire's switch has its port -- or beyond a
+        // provider -- and after them the cards beyond the image's wires, as
+        // they are.
         let carried = wired(
             "",
             "",
@@ -960,7 +1071,10 @@ mod tests {
             local: PathBuf::from(format!("/run/{port}.card.sock")),
             remote: PathBuf::from(format!("/run/{port}.switch.sock")),
         };
-        let overrides = BTreeMap::from([(1, (switched("ours"), switched("theirs")))]);
+        let plugged = [
+            (switched("wan-0"), switched("wan-1")),
+            (switched("ours"), switched("theirs")),
+        ];
         let beyond = [Card {
             address: super::address("52:54:00:00:00:06").expect("an address"),
             slot: None,
@@ -970,11 +1084,9 @@ mod tests {
         let cards = super::probers_cards(
             &carried,
             &super::Wiring {
-                providers: &[],
-                overrides: &overrides,
+                plugged: &plugged,
                 beyond: &beyond,
             },
-            &|index| PathBuf::from(format!("/run/wire{index}.sock")),
         )
         .expect("the plan's addresses");
         let seen: Vec<(String, &Network)> = cards
@@ -984,13 +1096,7 @@ mod tests {
         assert_eq!(
             seen,
             [
-                (
-                    "52:54:00:00:00:02".to_owned(),
-                    &Network::Stream {
-                        socket: PathBuf::from("/run/wire0.sock"),
-                        listens: true
-                    }
-                ),
+                ("52:54:00:00:00:02".to_owned(), &switched("wan-1")),
                 ("52:54:00:00:00:04".to_owned(), &switched("theirs")),
                 ("52:54:00:00:00:06".to_owned(), &switched("beyond")),
             ]
@@ -1051,7 +1157,11 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
         let carried = wired("", "", vec![wire("52:54:00:a1:00:00", "wan")]);
-        let overrides = BTreeMap::new();
+        let switched = |port: &str| Network::Datagram {
+            local: run.join(format!("wire.0-{port}.card.sock")),
+            remote: run.join(format!("wire.0-{port}.switch.sock")),
+        };
+        let plugged = [(switched("0"), switched("1"))];
         let firmware = super::qemu::Firmware {
             variables: Vec::new(),
         };
@@ -1069,8 +1179,7 @@ mod tests {
             None,
             (
                 super::Wiring {
-                    providers: &[],
-                    overrides: &overrides,
+                    plugged: &plugged,
                     beyond: &[],
                 },
                 None,
@@ -1081,13 +1190,52 @@ mod tests {
         .expect("the image alone");
         assert!(none.is_none(), "no prober");
         assert_eq!(alone.sector, atomos_image::sector::Size::Bytes4096);
+        assert_eq!(
+            alone.cards[0].network,
+            switched("0"),
+            "on its wire's switch"
+        );
+        // A card whose address is no hardware address: no machine is told
+        // to QEMU -- the plan holds another rule than the description's.
+        let garbled = wired(
+            "",
+            "",
+            vec![super::plan::Wire {
+                card: "52:54:00".to_owned(),
+                ..wire("52:54:00:a1:00:00", "wan")
+            }],
+        );
+        assert!(
+            super::machines(
+                &garbled,
+                (run, &firmware),
+                (
+                    (&image_disk, atomos_image::sector::Size::Bytes4096),
+                    None,
+                    Vec::new(),
+                ),
+                None,
+                (
+                    super::Wiring {
+                        plugged: &plugged,
+                        beyond: &[],
+                    },
+                    None,
+                    false,
+                    false,
+                ),
+            )
+            .is_err(),
+            "a card of no hardware address"
+        );
     }
 
     #[test]
     fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
         // As a run describes them: the image on a wire it is bound to by
-        // its card's address and one bound to a slot, which another machine
-        // shares through a switch; every frame of its cards kept; its vault
+        // its card's address, through a switch of its own, and one bound to
+        // a slot, which another machine shares through a switch; every frame
+        // of its cards kept; its vault
         // opened by a credential, the claims left out another; a line to its
         // daemon; a disk stood in for a file system it mounts. And the
         // prober on the other end of each wire, handed what it asks by.
@@ -1111,11 +1259,14 @@ mod tests {
             subvolume: None,
             path: "/srv/work".to_owned(),
         }];
-        let switched = |port: &str| Network::Datagram {
-            local: run.join(format!("lan-{port}.card.sock")),
-            remote: run.join(format!("lan-{port}.switch.sock")),
+        let switched = |name: &str, port: &str| Network::Datagram {
+            local: run.join(format!("{name}-{port}.card.sock")),
+            remote: run.join(format!("{name}-{port}.switch.sock")),
         };
-        let overrides = BTreeMap::from([(1, (switched("0"), switched("1")))]);
+        let plugged = [
+            (switched("wire.0", "0"), switched("wire.0", "1")),
+            (switched("lan", "0"), switched("lan", "1")),
+        ];
         let firmware = super::qemu::Firmware {
             variables: Vec::new(),
         };
@@ -1133,8 +1284,7 @@ mod tests {
             Some((&prober_disk, &firmware, "image", super::Beside::default())),
             (
                 super::Wiring {
-                    providers: &[],
-                    overrides: &overrides,
+                    plugged: &plugged,
                     beyond: &[],
                 },
                 None,
@@ -1278,6 +1428,44 @@ mod tests {
             "{}",
             refused(&carried)
         );
+        // A vault the test opens: without the provider's password, and
+        // with it -- the provider standing in front of the wire, in a
+        // directory of its own in the run's.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
+        let vault =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        let mut shadow = super::Shadow {
+            written: String::new(),
+            passphrase,
+            way: super::Unlock::Hypervisor,
+            vault,
+        };
+        let missing = super::providers(&carried, Some(&shadow), temporary.path())
+            .expect_err("no password in the vault");
+        assert!(
+            atomos_error::said(missing.as_ref())
+                .contains("the password of wan's provider, \"dsl_password\" in the vault"),
+            "{}",
+            atomos_error::said(missing.as_ref())
+        );
+        shadow
+            .vault
+            .put(
+                "dsl_password",
+                &SecretBox::new(Box::new(b"sesame".to_vec())),
+            )
+            .expect("kept");
+        let stood =
+            super::providers(&carried, Some(&shadow), temporary.path()).expect("a provider stands");
+        assert_eq!(
+            stood.iter().map(|(wire, _)| *wire).collect::<Vec<_>>(),
+            [0],
+            "in front of the wire that carries wan"
+        );
+        assert!(temporary.path().join("provider0").is_dir());
+        drop(stood);
         carried.wires[0].carries.push(("lan".to_owned(), false));
         assert!(
             refused(&carried).contains("on a wire that carries 1 more network(s)"),

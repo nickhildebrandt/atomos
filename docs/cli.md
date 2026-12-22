@@ -1867,6 +1867,8 @@ machine depends on it:
 | Disturbance | What is done | Where |
 | --- | --- | --- |
 | `time` | The long run (Q-266, [the plan](planning/the-long-run.md)): left to itself for 45 minutes of the host's, some eight hours of its own ([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)), its periods short -- the keyring's intermediate renewed every hour of it -- and every claim asked again | A machine on the virtual clock (`ATOMOS_TEST_CLOCK=virtual`) |
+| `delay` | Every frame on every wired segment it is on held 75 ms and up to 50 ms more -- [ITU-T Y.1541](#a-degraded-link)'s class 0 at its bounds -- while every claim is asked, then cleared and every claim asked again | A machine on a wire; its WLANs are not degraded |
+| `loss` | Every frame on every wired segment it is on lost with a chance of one in a hundred -- [3GPP TS 23.203](#a-degraded-link)'s QCI 1 at its bound -- while every claim is asked, then cleared and every claim asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable pulled out, and plugged back after ten seconds | Every machine |
 | `provider` | Every provider it dials hangs up, and its line stays dead for 45 seconds — longer than the machine's keepalive takes to notice — before it is back | A machine that dials PPPoE |
 | `air` | The access point of every WLAN it joins, which the test stands for, off the air for a minute — nothing broadcast, nothing joined — and on it again | A machine that joins a WLAN |
@@ -1905,6 +1907,95 @@ came from and what was done before it. Every disturbance runs unless left
 out: `--leave-out disturbing` leaves out all of them, `--leave-out` and a
 disturbance's word one each, given again for each. A machine whose claims
 did not all hold the first time is not disturbed: it fails as it is.
+
+#### A degraded link
+
+Every wire the machine is on runs through a switch of the test's own
+([the test world](planning/the-project-test-world.md#the-switch)): a
+segment's where other machines of the project share it, one of two ports
+where only the prober is beside it, and one whose far port is patched into
+the provider's end where a provider stands on it. `delay` and `loss` degrade
+the links of all of them at once, in the switch -- no `tc netem`, no program
+of the host's -- and every claim of both machines, the operator's tests
+among them, is asked **while** they are degraded, as after any other
+disturbance; then the links are cleared, and every claim asked again. A
+claim that held before has to hold meanwhile and again. A WLAN the machine
+joins is not degraded: its air runs through no switch of the test's, so
+what the machine says of its WLANs was asked over a clear link (roadmap
+M3.187 degrades the air through the access point the test stands for).
+
+Each profile is a published one, at the bound a conforming network may
+reach -- degraded, and still usable:
+
+| Disturbance | Profile | Source |
+| --- | --- | --- |
+| `delay` | Each frame held 75 ms and up to 50 ms more: a mean of 100 ms and a variation of 50 ms at the most, per segment and direction | ITU-T Y.1541 (12/2011), Table 1, class 0 -- real-time, jitter-sensitive, highly interactive traffic: a mean transfer delay (IPTD) of 100 ms at the most, a delay variation (IPDV) of 50 ms |
+| `loss` | Each frame lost with a chance of one in a hundred, independently of the others | 3GPP TS 23.203, Table 6.1.7, QCI 1 -- conversational voice, the standardised class that tolerates the most: a packet error loss rate of 10^-2 |
+
+Y.1541's own loss ratio, 10^-3 in every bounded class, would lose a few
+frames in a round of claims and test little; so the loss is the 3GPP class's.
+
+The delay is a course in time, as a real link's queue makes it, not a draw
+for each frame: drawn uniformly between 75 and 125 ms afresh every 50 ms,
+and followed in a straight line from one draw to the next. So it never falls
+faster than time passes, and a port's frames leave in the order they came --
+real links reorder rarely, and TCP takes a reordering for a loss. A draw for
+each frame cannot do both: kept in order, a frame waits behind the longest
+draw of those just before it, and a stream of a frame every half a
+millisecond was held 101 to 132 ms, 120 on average. Each loss is drawn for
+its frame alone. The draws are `SplitMix64`'s, each port's line seeded from
+the system's randomness, so that no machine under test can know which of its
+frames are lost.
+[Measurement 0199](measurements/0199-the-switch-holds-a-degraded-link.md)
+holds the switch to both over runs of 60,000 frames on two build machines:
+held 75.1 to 127.3 ms, 99.9 to 101.3 ms on average, every frame in order, the
+last 2.3 ms the host's; 1.005 and 1.01 % lost.
+
+A test of the operator's that cannot hold on such a link by its nature is not
+failed: it is said under **Not to hold on a degraded link**, with why. Only
+the operator's: each is asked once and never again (Q-186), where the prober
+asks atomos's own claims until they hold. Each pairing of a kind and a
+profile, derived from the kind's bound and the profile's -- where a frame
+may cross one segment in 125 ms and the switch's own 5 ms at the most
+(measurement 0199 found 2.3):
+
+| Kind | `delay` | `loss` |
+| --- | --- | --- |
+| `latency` | Said, not failed, where `within` is below 260 ms: the SYN and its answer each cross the machine's segment once | Held to it: a median of five connections, and a lost SYN costs one of them a second |
+| `http` | Said, not failed, where its `timeout` is no longer than its round trips there and back -- the connection's, TLS's for an `https` address, the request's: 520 or 780 ms, so never, as a page is given a second at the least | Said, not failed, where its `timeout` is a second: TCP sends a lost frame again only after a second (RFC 6298) |
+| `ntp` | Held to it | Said, not failed: the time request is one datagram, never sent again, so one lost frame of the two fails it |
+| Every other kind, and atomos's own claims | Held to it: no bound of theirs is below a few seconds | Held to it: each of their probes sends again what is lost -- `dig` twice, `ping` three times, `nmap` three -- or is TCP's, and atomos's own are asked until they hold |
+
+The profiles are each segment's: a test asked across two segments the
+machine is on -- through a router, from one of its networks to another --
+crosses two delayed links, up to 250 ms one way, beyond class 0's figures for
+a whole path.
+
+The summary says what the links did -- how many frames they were handed,
+how long they held them or how many they lost -- beside what held. A router
+and its desk, tested together, with a test of the project's that asks the
+router's resolver for a connection within 100 ms; the router's summary, its
+image's row left out:
+
+```text
+┌─ Disturbing passed ──────────────────────────────────────────────────────────────────────────────┐
+│ every wired segment's frames     331907 frames held 75 to 124 ms, 99 ms on average; every claim  │
+│ held 75 to 125 ms (ITU-T Y.1541  held meanwhile; 1 cannot on such a link; every claim held again │
+│ class 0)                                                                                         │
+│ every wired segment's frames     3373 of 331819 frames lost, 1.01 %; every claim held meanwhile; │
+│ lost at 1.00 % (3GPP TS 23.203   every claim held again                                          │
+│ QCI 1)                                                                                           │
+│ every cable pulled out and       every claim held again                                          │
+│ plugged back                                                                                     │
+│ its reset button pressed         every claim held again                                          │
+│ rebooted                         every claim held again                                          │
+├─ Not to hold on a degraded link ─────────────────────────────────────────────────────────────────┤
+│ tests:resolver-answers-soon  atomos.project.yaml:            a connection made within 100 ms,    │
+│                              tests.latency:36                where the link alone may take 260   │
+│                                                              ms there and back (ITU-T Y.1541     │
+│                                                              class 0)                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ### Leaving out what it asks
 
@@ -2066,7 +2157,7 @@ that is removed.
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
-| `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
+| `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |

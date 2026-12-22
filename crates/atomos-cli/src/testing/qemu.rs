@@ -694,6 +694,75 @@ impl Running {
     }
 }
 
+/// A machine whose daemon is asked on its line, as one under QEMU is
+/// ([`Running`]): what a round, and a disturbance, ask it through.
+pub(crate) trait Asked {
+    /// Everything it said so far.
+    fn said(&self) -> String;
+
+    /// Say `line` to its daemon.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be said.
+    fn tell(&mut self, line: &str) -> Result<()>;
+
+    /// Wait, within `patience`, until `enough` is true of what it said, and
+    /// what it said.
+    ///
+    /// # Errors
+    ///
+    /// When it was not, in time.
+    fn until(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        enough: &dyn Fn(&str) -> bool,
+    ) -> Result<String>;
+
+    /// Say `line` to its daemon, and the first line it says after that
+    /// `answered` recognises, within `patience`.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be said, or nothing was answered in time.
+    fn told(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String>;
+}
+
+/// A machine under QEMU, as a round asks it.
+impl Asked for Running {
+    fn said(&self) -> String {
+        Running::said(self)
+    }
+
+    fn tell(&mut self, line: &str) -> Result<()> {
+        Running::tell(self, line)
+    }
+
+    fn until(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        enough: &dyn Fn(&str) -> bool,
+    ) -> Result<String> {
+        Running::until(self, waiting_for, patience, enough)
+    }
+
+    fn told(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String> {
+        Running::told(self, line, patience, answered)
+    }
+}
+
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
     fn drop(&mut self) {
@@ -870,7 +939,7 @@ mod tests {
     use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ASKED, Emulator, Lines, Machine, Opened, Running, Typing, said_last};
+    use super::{ASKED, Asked, Emulator, Lines, Machine, Opened, Running, Typing, said_last};
 
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
@@ -1850,6 +1919,69 @@ mod tests {
             "[ 41.2] TESTD broke a:b\tit could not be broken: no"
         );
         assert_eq!(daemon.join().expect("the daemon"), "break a:b\n");
+        drop(running);
+    }
+
+    #[test]
+    fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
+        // Requirement: a round and a disturbance ask a machine under QEMU
+        // through [`Asked`] (M3.175), as they ask a stand-in. Technique:
+        // interface test against a stand-in daemon on the machine's line;
+        // oracle: what the daemon heard and what its console says.
+        use std::io::{BufRead as _, Write as _};
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-asked-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let socket = at.join("gw.asked.sock");
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, "[ 1.0] booted\n").expect("written");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+        let daemon = {
+            let serial = serial.clone();
+            std::thread::spawn(move || {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut heard = Vec::new();
+                for line in std::io::BufReader::new(stream).lines().take(2) {
+                    let line = line.expect("a line");
+                    let answer = if line == "ask" {
+                        "[ 2.0] TESTD summary 1\n".to_owned()
+                    } else {
+                        format!("[ 3.0] TESTD ok {}\n", line.trim_start_matches("ask "))
+                    };
+                    let mut log = std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(&serial)
+                        .expect("the log");
+                    log.write_all(answer.as_bytes()).expect("written");
+                    heard.push(line);
+                }
+                heard
+            })
+        };
+        let mut running = running_on_a_stand_in(at, serial);
+        running.asked = Some((socket, None));
+        let asked: &mut dyn Asked = &mut running;
+        asked.tell("ask").expect("said");
+        let round = asked
+            .until("its round", Timeout::Answer.duration(), &|said| {
+                said.contains("TESTD summary")
+            })
+            .expect("its round");
+        assert!(round.ends_with("[ 2.0] TESTD summary 1\n"), "{round}");
+        let answer = asked
+            .told("ask a:b", Timeout::Answer.duration(), &|line| {
+                line.contains("TESTD ok a:b")
+            })
+            .expect("answered");
+        assert_eq!(answer, "[ 3.0] TESTD ok a:b");
+        assert_eq!(
+            asked.said(),
+            "[ 1.0] booted\n[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n"
+        );
+        assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
         drop(running);
     }
 }

@@ -18,6 +18,7 @@ pub(crate) mod enrolling;
 mod failing_over;
 mod flooding;
 mod handing;
+mod impairment;
 mod leaving;
 mod plan;
 mod qemu;
@@ -745,15 +746,20 @@ struct Boot<'a> {
     unbroken: &'a BTreeMap<String, String>,
 }
 
-/// The image's wires a switch joins, each by its index: its card's network
-/// there, and the prober's.
-type Overrides = BTreeMap<usize, (Network, Network)>;
+/// A wire's two ends: what the image's card on it is plugged into, and what
+/// the prober's is.
+type Ends = (Network, Network);
 
-/// What the image's wires are, other than a wire to the prober: a provider
-/// in front of one it dials, a switch where another machine shares it.
+/// The image's wires another machine of the project shares, each by its
+/// index: its card's port on the segment's switch, and the prober's.
+type Shared = BTreeMap<usize, Ends>;
+
+/// What the image's wires are plugged into: each, in its order, a switch's
+/// port for its card and what the prober's card on it is plugged into -- a
+/// port of the same switch, or, where a provider stands on the wire, the
+/// provider's side of the world beyond it.
 struct Wiring<'a> {
-    providers: &'a [(usize, atomos_provider_simulator::Concentrator)],
-    overrides: &'a Overrides,
+    plugged: &'a [Ends],
     /// The prober's cards beyond the image's wires: the world behind a
     /// neighbour.
     beyond: &'a [Card],
@@ -766,7 +772,7 @@ struct Wiring<'a> {
 #[derive(Default)]
 struct Besides {
     switches: Vec<switch::Switch>,
-    overrides: Overrides,
+    shared: Shared,
     cards: Vec<Vec<Card>>,
     provided: String,
     /// The prober's cards on a neighbour's way out, where it stands as the
