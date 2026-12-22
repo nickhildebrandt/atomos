@@ -3189,7 +3189,7 @@ asking is mandatory:
 | The firmware's boot entry atomos writes beside another system (decision 0061) | `efibootdump` decodes it as naming atomos's loader on its ESP, and it matches the entry `efibootmgr` writes for the same loader byte for byte |
 | The DHCP server a breaker or the prober stands for in a test (`atomos-testd serve-dhcp`) | busybox's `udhcpc` in a network namespace of its own, alone and beside a way out with a default route, is handed the lease on its own network |
 | The DHCPv4 client and its codec ([decision 0137](docs/decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md)) | Kea, Debian's pinned, in a network namespace of its own, leases to the client, renews its lease from the address, confirms it by INIT-REBOOT, refuses an address of another network and frees a released one, saying so in its log; and the codec reads busybox's `udhcpc`'s discovery off the wire, and writes it again the same |
-| A virtual machine's disk in each format the installer writes it in -- qcow2, VMDK, VHD, raw -- in 512- and 4096-byte sectors | `qemu-img check` where the format has tables to check, `info` and `convert` — no fault in the file, and the raw disk QEMU reads out of it holds what atomos reads out of the file: the UKI, the list of members and every partition's GUID |
+| A virtual machine's disk as the installer writes it -- one sparse raw file and the flat VMDK descriptor VMware reads it through (Q-427) -- in 512- and 4096-byte sectors | `qemu-img info`, `compare` and `convert` through the descriptor — a monolithic flat disk whose one extent is the raw file, identical to it, and the raw disk QEMU reads out of it holds what atomos reads out of the file: the UKI, the list of members and every partition's GUID |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
@@ -6922,7 +6922,7 @@ somebody works around:
 | Target | What it is optimised for |
 | --- | --- |
 | `installation` | Real hardware: the drivers a physical machine needs, and an installer that makes its pools on the disks in front of it |
-| `vm` | The same PC on a hypervisor, with a vTPM: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs; delivered as a disk image the installer writes in its hypervisor's format and sectors (decision 0141) |
+| `vm` | The same PC on a hypervisor, with a vTPM: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs; delivered as the one raw disk image the installer writes for every hypervisor, in its sectors (Q-427, decision 0141) |
 
 The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what

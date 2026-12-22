@@ -13,6 +13,13 @@
 > `atomos installer write <file> <machine>` writes it in the format the
 > file's ending names -- qcow2, VMDK, VHD or raw -- and in the logical
 > sectors its hypervisor presents, 512 bytes or 4096.
+>
+> **Changed 2026-12-22** (roadmap M11.12, Q-427, Q-425; decision 0141 as
+> amended): no format per hypervisor -- the disk is one sparse raw image,
+> `.img` or `.raw`, that QEMU, libvirt and Proxmox import as it is, with a
+> flat VMDK descriptor beside it that VMware is to read it through (not yet
+> run on VMware: roadmap M11.7); qcow2 is the test harness's own disk, never
+> a delivery.
 
 A third way an image reaches its machine, beside `installation` and
 `network_boot`: **`vm`**, for a machine whose hardware is known before the build
@@ -21,7 +28,7 @@ uses and throws away — and like PXE it needs no installer and no configuration
 from anybody.
 
 Its delivery is **a disk image a hypervisor imports**, which the installer
-writes from the build in the hypervisor's format, bootable by a standard
+writes from the build as one raw image for every hypervisor, bootable by a standard
 `qemu-system-x86_64` call that belongs in the documentation rather than in a
 wrapper script we ship.
 
@@ -74,7 +81,8 @@ which is what makes the oracles real rather than aspirational.
 
 `target: vm` in the schema, `/etc/atomos/target` saying `vm`, and the rules that
 follow: a VM is built as every machine is, and its disk is written by the
-installer, in the format the file's ending names; no build writes a disk. Each pool says its partition's `capacity`, which a VM requires
+installer, as the one sparse raw image every hypervisor imports; no build
+writes a disk. Each pool says its partition's `capacity`, which a VM requires
 and every other target refuses (Q-070); each is one partition, so `disks: 1`. First-boot work is remembered
 when there is a pool and repeats when there is none (Q-071) — derived, printed,
 and claimed on the running machine.

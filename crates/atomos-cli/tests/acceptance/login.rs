@@ -13,7 +13,7 @@ use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
-use super::building::{build_from, enrolled_firmware, started_from};
+use super::building::{build_from, enrolled_firmware, its_raw_disk, started_from};
 use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
@@ -192,9 +192,8 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         edited(&fixture, EXAMPLE_KEY, public.trim())
     });
     told(at);
-    let disk = build_from(at, &configuration.display().to_string());
-    let file = at.join("bounded.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
+    build_from(at, &configuration.display().to_string());
+    its_raw_disk(at);
 
     // Not restricted: a restricted user network hands out no name server,
     // and the machine claims it was told one.

@@ -37,50 +37,97 @@ once the UKI is signed, and writes it beside the images as
 `<name>.update-manifest`, which the installer lays onto every disk it
 writes -- a proof of the version, signed as one (`atomos-proof 1`), never
 taken as an update. The disk is described as the few pieces of it that hold
-anything, so no format ever holds its zeroes in memory, and most do not
-store them at all.
+anything, so no writer ever holds its zeroes in memory, and no file stores
+them.
 
 ## A virtual machine's disk
 
-The installer writes a virtual machine's disk into a file, in the format the
-file's ending names and in the logical sectors `--sector-size` says the
-hypervisor presents the disk in: 512 bytes where it is not given, as a
-hypervisor presents a virtual disk unless it is told otherwise, or 4096 for
-one told to present it in them (QEMU's `logical_block_size=4096`). The disk
-is laid out once and written in that one format; another format is another
-`write` of the same build. Every writer is atomos's own
-(`atomos_image::format`), and each is another way of writing one disk down:
+The installer writes a virtual machine's disk as **one image for every
+hypervisor** (Q-427, decision 0141 as amended): a raw disk, byte for byte,
+written sparse into a file named `.img` or `.raw` (`atomos_image::raw`) --
+each piece that holds anything where it goes, and the file given the disk's
+length, so that the rest is a hole the file system does not store and reads
+as zeroes. QEMU, libvirt and Proxmox import that file as it is. Beside it,
+under the same name ending `.vmdk`, the installer writes the descriptor
+VMware reads the same file through (`atomos_image::vmdk`): no format of any
+one hypervisor's is written, and Hyper-V is not supported (Q-425). A file
+named otherwise -- `.qcow2`, `.vmdk`, `.vhd`, or with no ending -- is refused
+before anything is opened, naming the file to write instead.
 
-| Format | Ending | For | What is stored |
-| --- | --- | --- | --- |
-| [`qcow2`](qcow2.md) | `.qcow2` | QEMU, libvirt, Proxmox | Only the 64 KiB clusters that hold anything |
-| `vmdk` | `.vmdk` | VMware, VirtualBox, and the clouds that import a VMware disk | Only the 64 KiB grains that hold anything, each compressed with deflate |
-| `vhd` | `.vhd` | Hyper-V, and Azure, which takes no other | The disk byte for byte and a 512-byte footer; written sparse |
-| `raw` | `.img`, `.raw` | Every hypervisor's import | The disk byte for byte; written sparse |
-
-None of the four records a logical sector size: a hypervisor is told that
-apart from the file, and a disk laid out in 4096-byte sectors is a table it
-finds only where it presents them. The disk is as large as a disk of
-atomos's is held to be, at least 20 GB
+It is laid out in the logical sectors `--sector-size` says the hypervisor
+presents the disk in: 512 bytes where it is not given, as a hypervisor
+presents a virtual disk unless it is told otherwise, or 4096 for one told to
+present it in them (QEMU's `logical_block_size=4096`). Neither file records a
+logical sector size: a hypervisor is told that apart from the file, and a
+disk laid out in 4096-byte sectors is a table it finds only where it
+presents them. A disk in other sectors is another `write` of the same build.
+The disk is as large as a disk of atomos's is held to be, at least 20 GB
 ([decision 0099](../decisions/0099-hardware-requirements-per-image.md)),
-larger where its pools' partitions need it, in whole mebibytes, as Azure
-takes a VHD of no other size; a pool's partition is the
-`capacity` the configuration gives it. The pools' members are marked by
-GUIDs the installer draws as it writes the disk, as `atomos install` draws an
-installed machine's (Q-543); the list of them lies on the ESP beside the
-UKI, and the machine takes a member only by the GUID it names
+larger where its pools' partitions need it, in whole mebibytes; a pool's
+partition is the `capacity` the configuration gives it. The pools' members
+are marked by GUIDs the installer draws as it writes the disk, as `atomos
+install` draws an installed machine's (Q-543); the list of them lies on the
+ESP beside the UKI, and the machine takes a member only by the GUID it names
 ([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
-The disk is laid out in memory before its format's writer lays it into the
-file -- the system and its verity partition, a few hundred megabytes --
-since the writers take extents, not a stream.
+The disk is laid out in memory before the writer lays it into the file --
+the system and its verity partition, a few hundred megabytes -- since the
+writer takes extents, not a stream. The summary says what the file takes of
+the file system, measured, beside the disk's size: a disk of eighteen
+gibibytes takes a few hundred megabytes.
+
+### The descriptor VMware reads it through
+
+A VMDK need not hold its disk: the format VMware calls `monolithicFlat`
+(*Virtual Disk Format 1.1*, "The Descriptor File") is a few lines of text
+whose one extent of type `FLAT` names another file that holds the disk byte
+for byte. For `runner.img` of 20 GB, `runner.vmdk` is:
+
+```text
+# Disk DescriptorFile
+version=1
+encoding="UTF-8"
+CID=<derived>
+parentCID=ffffffff
+createType="monolithicFlat"
+
+# Extent description
+RW 39063552 FLAT "runner.img" 0
+
+# The Disk Data Base
+#DDB
+
+ddb.virtualHWVersion = "4"
+ddb.geometry.cylinders = "2431"
+ddb.geometry.heads = "255"
+ddb.geometry.sectors = "63"
+ddb.adapterType = "lsilogic"
+```
+
+The extent counts the raw file's exact size in 512-byte sectors, whatever
+logical sector the disk is laid out in, and names it by its file name, in
+the descriptor's own directory, from its start: the two files are moved
+together. The geometry is that of a disk on a SCSI adapter, as VMware and
+`qemu-img` write one; a firmware that starts the disk by its GUID partition
+table reads none of it. VMware Workstation and Fusion open the descriptor as
+it is; vSphere imports it into a datastore with `vmkfstools -i runner.vmdk
+-d thin`, VMware's documented import of a hosted disk. **Caveat:** no VMware
+host has read it yet; spike M11.7 holds it to VMware, and `qemu-img`'s VMDK
+reader, an independent one of the format, reads through it the raw file
+byte for byte (below). Nor is it known yet whether VMware presents a disk in
+4096-byte logical sectors, which a disk written with `--sector-size 4096`
+needs. The descriptor's place is written over only where it holds nothing,
+or a descriptor whose extents name this raw file alone -- the one an
+earlier write left; a descriptor of another disk there -- a VMware
+machine's own, naming its `-flat.vmdk`, or the one `runner.img` left where
+`runner.raw` would put its own -- and a file of anything else are refused
+before anything is written.
 
 **Every identifier on a disk is derived but the members'**: the table's and
-the ESP's from the machine's name, a VHD's unique identifier and a VMDK's
-content identifier likewise; the members' GUIDs are drawn, since one
-anybody could work out is one anybody could write on a stick
+the ESP's from the machine's name, the descriptor's content identifier
+likewise; the members' GUIDs are drawn, since one anybody could work out is
+one anybody could write on a stick
 ([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
-A VMDK's descriptor names the file it is written as, so a `.vmdk`'s bytes
-follow its name as well.
+The descriptor names the raw file by its name, so its bytes follow that name.
 
 **Builds are reproducible; a disk is a delivery** (Q-543: "Installations
 need no reproducibility; builds keep it"). A disk's hash is in no record:
@@ -89,8 +136,8 @@ files are the same whoever builds (§13): Ed25519 signs deterministically, so
 the proof of a machine that takes updates is the same again for the same
 signer on the same day -- the manifest expires the day it is signed -- and
 the UKI and the system are the same bytes. The same build written with the
-same command line -- the format, the sectors, the file's name -- is the
-same file, byte for byte, for a machine without pools; with pools, the
+same command line -- the sectors and the file's name -- is the same file,
+and the same descriptor, byte for byte, for a machine without pools; with pools, the
 disks differ in their members' GUIDs alone, sixteen bytes a member and the
 checksums of the tables that hold them.
 
@@ -117,40 +164,13 @@ never writes one machine's system over another's. The chosen entry's UKI
 finds its system as it finds a slot, by the verity partition whose top block
 its root hash is the digest of.
 
-## vmdk, stream-optimised
-
-The format VMware calls `streamOptimized`: a header, the disk's own description
-as text, every grain of 64 KiB that holds anything — compressed with deflate,
-behind a marker saying where it goes — and at the end the grain tables and the
-directory of them, written once everything they point at has been. One pass,
-front to back. Only the tables something is in are written, and only what is in
-them is held while writing: a table for every grain would be four bytes per
-64 KiB of the disk, 64 GiB of memory for the petabyte a configuration may
-declare. The header is little-endian, unlike qcow2's and VHD's; a grain
-is compressed at deflate's fastest level, on every core, because most of what
-a disk holds is the system image and the UKI, both compressed already.
-
-## vhd, fixed
-
-The disk, then a footer: `conectix`, the size twice, the geometry an old BIOS
-would see as the specification's appendix works it out, *fixed*, a checksum, and
-an identifier. The time it was made is the format's epoch, 2000-01-01, so that
-two builds are one file. `qemu-img` reads the size from the footer rather than
-from the geometry, as Hyper-V and Azure do.
-
-## raw
-
-The disk byte for byte: each piece that holds anything written where it goes,
-and the file given the disk's length, so that the rest is a hole. A disk of six
-gigabytes is two hundred megabytes on the machine that built it, and six
-gigabytes to anybody who reads it.
-
 ## Read back
 
 `atomos test <image>` is handed the UKI a build wrote or a disk the installer
 wrote, on whatever machine, and reads the claims out of the UKI on it
-(`atomos_image::read`): a `.efi` is the UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
-sees, wherever the format keeps each part of it -- then the partition table, in
+(`atomos_image::read`): a `.efi` is the UKI; a disk is read as a hypervisor
+reads it -- the raw disk byte for byte, or a [qcow2](qcow2.md) of the test
+harness's through its tables -- then the partition table, in
 the logical sectors the disk is laid out in, found where its header is, byte
 512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
 version's under `EFI/Linux/` that systemd-boot at the fallback path starts, or,
@@ -166,42 +186,44 @@ boot loader that starts it -- read only where atomos's own is not under
 from holds the same way. A disk of gigabytes is opened, not loaded: the reader
 reads the table, the directories and the file's clusters, and nothing else.
 
-Each format is read as it is specified, not only as this project writes it, so
-a disk converted by `qemu-img` reads the same: a qcow2 of version 2 or 3 laid
-out as `qemu-img` lays it out, a stream-optimised VMDK whose grains of zeroes
-are entries of one. What this project never writes, and a reader would have to
-guess at, is refused by name: a qcow2 with a backing file -- but for the
-overlay `atomos test` starts a disk image from, read through the one image it
-is named over and no other file (`read::overlay`) -- compressed clusters,
-encryption or an incompatible feature beyond "not closed cleanly"; a dynamic or
-differencing VHD; a VMDK that is not stream-optimised.
+A qcow2 is read as it is specified, not only as this project writes it, so
+one converted by `qemu-img` reads the same: version 2 or 3, laid out as
+`qemu-img` lays it out. What this project never writes, and a reader would
+have to guess at, is refused by name: a qcow2 with a backing file -- but for
+the overlay `atomos test` starts a disk image from, read through the one
+image it is named over and no other file (`read::overlay`) -- compressed
+clusters, encryption or an incompatible feature beyond "not closed
+cleanly". So is the descriptor VMware reads a raw disk through, which holds
+no disk: the raw file it names is the one to hand over.
 
 The file may be anyone's, so nothing it says of itself is taken on trust: no
 table is allocated larger than 32 MiB -- QEMU's own limit on a qcow2's first
-table, which covers a disk far past any a configuration declares -- no grain is
-taken that is longer than deflate makes of a grain, none inflates past a grain,
-and a chain of clusters that comes back on itself is an error rather than a
+table, which covers a disk far past any a configuration declares -- and a
+chain of clusters that comes back on itself is an error rather than a
 loop. The checksums of the partition table are not checked: what is read is
 held to being a UKI whose sections parse, which a damaged table does not give.
 
 ## What checks them
 
-Each format is read back, by a reader in the tests and by `qemu-img` in the
-`mechanism` stage, as the disk that was written, byte for byte (§7); the
-installer reads every disk it wrote back through the file it wrote it to:
-the UKI its ESP holds is the build's, systemd-boot starts it, and the list of
-members is the build's. The disk reader is held to the UKI each format was
-written with, to what `qemu-img` writes in each format, and to refusing, by
-name, every kind of file above it does not read and every hostile size and
-loop. The acceptance tests have the installer write the `runner` example's
-disk in all four formats, in 512- and 4096-byte sectors, hold each with
-`qemu-img check` where the format has tables to check and by `qemu-img
-convert` to a raw disk that atomos reads as it reads the file, and start a
-machine from each, its pool created
-on the partition the installer marked
-(`a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots`,
-`a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots`); a
-version pushed onto such a disk starts and is marked good in both sizes
+The raw disk is read back, by a reader in the tests and by `qemu-img` in the
+`mechanism` stage, as the disk that was written, byte for byte (§7), and its
+allocation is measured: the file takes what its extents hold, not its
+holes. The descriptor's text is held to the format, its extent to the raw
+file's name and exact size, and `qemu-img` reads through it a monolithic
+flat disk whose one extent is the raw file, identical to it. The installer
+reads every disk it wrote back through the file it wrote it to -- the UKI
+its ESP holds is the build's, systemd-boot starts it, and the list of
+members is the one drawn -- and the descriptor as it wrote it. The disk
+reader is held to the UKI a disk was written with, to what `qemu-img`
+writes, and to refusing, by name, every kind of file above it does not read
+and every hostile size and loop. The acceptance tests have the installer
+write the `runner` example's disk in 512- and 4096-byte sectors, measure it
+sparse, read it through its descriptor with `qemu-img` (`info`, `compare`,
+and `convert` to a raw disk that atomos reads as it reads the file), and
+start a machine from it, its pool created on the partition the installer
+marked (`a_virtual_machine_s_raw_disk_the_installer_wrote_boots`,
+`a_virtual_machine_s_raw_disk_of_4096_byte_sectors_boots`); a version pushed
+onto such a disk starts and is marked good in both sizes
 (`a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_good`,
 `a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good`).
 The gateway boots from its UKI. Every file a build wrote is recorded by the

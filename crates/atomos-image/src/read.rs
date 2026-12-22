@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The UKI in whatever a build wrote: the `.efi` itself, or a disk with it on
-//! its EFI System Partition -- raw, fixed VHD, qcow2 or stream-optimised VMDK.
+//! The UKI in whatever a build or the installer wrote: the `.efi` itself, or
+//! a disk with it on its EFI System Partition -- the raw disk every
+//! hypervisor imports (Q-427), or the qcow2 a test starts a machine from.
 //!
 //! What `atomos test` reads an image it is handed with: the claims are in the
 //! UKI's own sections ([`crate::uki::carried`]), and a virtual machine's UKI
@@ -15,17 +16,19 @@
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not
 //! loaded. Each format is read as it is specified, not only as this project
 //! writes it; what this project never writes -- a qcow2 with compressed
-//! clusters, a dynamic VHD -- is refused by name rather than read wrong. So
-//! is a qcow2 with a backing file, but for the one this project does write:
-//! the disk `atomos test` starts a disk image from ([`crate::overlay`]), read
-//! by [`overlay`] through the image it is named over and no other file.
+//! clusters -- is refused by name rather than read wrong. So is a qcow2 with
+//! a backing file, but for the one this project does write: the disk `atomos
+//! test` starts a disk image from ([`crate::overlay`]), read by [`overlay`]
+//! through the image it is named over and no other file. And so is the
+//! descriptor VMware reads a raw disk through ([`crate::vmdk`]), which holds
+//! no disk: the raw file it names is the one to read.
 //!
 //! [`esp`] reads every file of a disk's ESP, and where the partition lies:
 //! what that disk holds again, around another UKI.
 //!
 //! The file may be anyone's, so nothing it says is taken on trust: no table is
-//! allocated larger than the format's largest disk needs, no grain inflates
-//! past a grain, and a chain of clusters that loops ends as an error.
+//! allocated larger than the format's largest disk needs, and a chain of
+//! clusters that loops ends as an error.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -78,12 +81,12 @@ pub enum Unreadable {
         /// What the system said.
         why: std::io::Error,
     },
-    /// A VHD of a type other than fixed.
-    #[error("a VHD of type {kind}, and only a fixed one ({FIXED_VHD}) is read")]
-    VhdUnfixed {
-        /// Its type.
-        kind: u32,
-    },
+    /// A VMDK descriptor, which describes a disk held in another file.
+    #[error(
+        "a VMDK descriptor, which holds no disk: name the raw disk it describes, the file \
+         its extent names beside it"
+    )]
+    Descriptor,
     /// A qcow2 of a version this does not read.
     #[error("qcow2 version {version}, and 2 and 3 are read")]
     Qcow2Version {
@@ -142,41 +145,6 @@ pub enum Unreadable {
     /// A qcow2 cluster that is compressed.
     #[error("a compressed qcow2 cluster, which this does not read")]
     Qcow2Compressed,
-    /// A VMDK that is not stream-optimised.
-    #[error("a VMDK that is not stream-optimised, which this does not read")]
-    VmdkUnstreamed,
-    /// A VMDK without its footer where the format puts it.
-    #[error("a VMDK whose footer is not where the format puts it")]
-    VmdkFooter,
-    /// A VMDK of grains or tables no VMDK has.
-    #[error("a VMDK with grains of {sectors} sectors and tables of {per_table}")]
-    VmdkGeometry {
-        /// The sectors of a grain.
-        sectors: u64,
-        /// The entries of a table.
-        per_table: u64,
-    },
-    /// A VMDK whose directory is larger than any disk needs.
-    #[error("a VMDK directory of {bytes} bytes")]
-    VmdkDirectory {
-        /// Its size.
-        bytes: u64,
-    },
-    /// A VMDK grain longer than deflate makes of one.
-    #[error("a VMDK grain of {length} compressed bytes")]
-    VmdkGrain {
-        /// Its compressed length.
-        length: u32,
-    },
-    /// A VMDK grain that does not inflate.
-    #[error("a VMDK grain that does not inflate: {why}")]
-    VmdkDeflated {
-        /// What inflating it said.
-        why: std::io::Error,
-    },
-    /// A VMDK grain that inflates past a grain.
-    #[error("a VMDK grain that inflates past a grain")]
-    VmdkInflated,
     /// Something larger than this machine addresses.
     #[error("{what} too large")]
     Oversized {
@@ -267,19 +235,16 @@ pub enum Unreadable {
     NoBootFile,
 }
 
-/// What a file a build wrote is, as a hypervisor tells the formats apart.
+/// What a file a build or the installer wrote is, as a hypervisor tells the
+/// formats apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     /// The UKI itself, which firmware starts from an ESP.
     Uki,
-    /// A disk, byte for byte.
+    /// A disk, byte for byte: the one image every hypervisor imports.
     Raw,
-    /// A fixed VHD: a raw disk and a footer.
-    Vhd,
-    /// A qcow2 file.
+    /// A qcow2 file: the disk a test starts a machine from.
     Qcow2,
-    /// A stream-optimised VMDK.
-    Vmdk,
 }
 
 /// A file a build wrote: what it is, and the UKI it is or carries.
@@ -366,9 +331,7 @@ impl Format {
         match self {
             Self::Uki => None,
             Self::Raw => Some("raw"),
-            Self::Vhd => Some("vpc"),
             Self::Qcow2 => Some("qcow2"),
-            Self::Vmdk => Some("vmdk"),
         }
     }
 }
@@ -570,7 +533,7 @@ enum Held<'r, R> {
     Disk(Format, Box<dyn Disk + 'r>),
 }
 
-/// What `file`, `length` bytes long, holds, by what it starts or ends with;
+/// What `file`, `length` bytes long, holds, by what it starts with;
 /// `path` is what an error calls it.
 fn held<'r, R: Read + Seek + 'r>(
     mut file: R,
@@ -593,26 +556,23 @@ fn held<'r, R: Read + Seek + 'r>(
             Format::Qcow2,
             Box::new(Qcow2::open(file, None).map_err(|why| unreadable(path, why))?),
         )
-    } else if start == VMDK_MAGIC {
-        Held::Disk(
-            Format::Vmdk,
-            Box::new(Vmdk::open(file, length).map_err(|why| unreadable(path, why))?),
-        )
+    } else if descriptor(&mut file).map_err(io)? {
+        return Err(unreadable(path, Unreadable::Descriptor));
     } else {
-        match vhd(&mut file, length).map_err(io)? {
-            Some(FIXED_VHD) => Held::Disk(
-                Format::Vhd,
-                Box::new(Raw {
-                    file,
-                    size: length - SECTOR,
-                }),
-            ),
-            Some(other) => {
-                return Err(unreadable(path, Unreadable::VhdUnfixed { kind: other }));
-            }
-            None => Held::Disk(Format::Raw, Box::new(Raw { file, size: length })),
-        }
+        Held::Disk(Format::Raw, Box::new(Raw { file, size: length }))
     })
+}
+
+/// Whether `file` is a VMDK descriptor, by how it begins
+/// ([`crate::vmdk::FIRST_LINE`]); read from its start, and left there.
+fn descriptor<R: Read + Seek>(file: &mut R) -> std::io::Result<bool> {
+    let first = crate::vmdk::FIRST_LINE.as_bytes();
+    let mut start = Vec::with_capacity(first.len());
+    file.by_ref()
+        .take(first.len() as u64)
+        .read_to_end(&mut start)?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok(start == first)
 }
 
 /// What the disk `disk`, of `format`, holds on its ESP: the UKI it starts,
@@ -638,9 +598,6 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
         entry,
     })
 }
-
-/// A sector, as every one of these formats counts them.
-const SECTOR: u64 = 512;
 
 /// The largest table a reader allocates: QEMU's own limit on a qcow2's first
 /// table, which covers a disk far larger than any configuration declares.
@@ -693,7 +650,7 @@ fn read_file_at<R: Read + Seek>(
         .map_err(|why| Unreadable::Unread { what, why })
 }
 
-/// A raw disk, or the disk in a fixed VHD, which is a raw one with a footer.
+/// A raw disk.
 struct Raw<R> {
     file: R,
     size: u64,
@@ -708,22 +665,6 @@ impl<R: Read + Seek> Disk for Raw<R> {
     fn size(&self) -> u64 {
         self.size
     }
-}
-
-/// A fixed VHD's type: its disk is the file but for the footer.
-const FIXED_VHD: u32 = 2;
-
-/// The type of VHD the file is, where it is one: a footer of 512 bytes at its
-/// end, saying `conectix`, and the type at byte 60.
-fn vhd<R: Read + Seek>(file: &mut R, length: u64) -> std::io::Result<Option<u32>> {
-    if length < SECTOR {
-        return Ok(None);
-    }
-    let mut footer = [0u8; 512];
-    file.seek(SeekFrom::Start(length - SECTOR))?;
-    file.read_exact(&mut footer)?;
-    file.seek(SeekFrom::Start(0))?;
-    Ok((footer[..8] == *b"conectix").then(|| u32::from_be_bytes(field(&footer, 60))))
 }
 
 /// What a qcow2 file begins with.
@@ -956,178 +897,6 @@ impl<R: Read + Seek> Disk for Qcow2<'_, R> {
                 }
                 (Cluster::Beneath, Some(beneath)) => beneath.read_at(here, part)?,
                 (Cluster::Zeroes | Cluster::Beneath, _) => part.fill(0),
-            }
-            done += take;
-        }
-        Ok(())
-    }
-
-    fn size(&self) -> u64 {
-        self.size
-    }
-}
-
-/// What a VMDK file begins with.
-const VMDK_MAGIC: [u8; 4] = *b"KDMV";
-
-/// The header's flag for table entries of one meaning a grain of zeroes.
-const VMDK_ZEROED_GRAINS: u32 = 1 << 2;
-
-/// The header's flag for grains that are compressed, behind markers.
-const VMDK_COMPRESSED: u32 = 1 << 16;
-
-/// The largest grain a header may name: 1 MiB, sixteen times what every
-/// writer of the format uses.
-const VMDK_LARGEST_GRAIN: u64 = 1 << 20;
-
-/// A stream-optimised VMDK: grains of compressed data, found through the
-/// directory and the tables its footer points at.
-struct Vmdk<R> {
-    file: R,
-    size: u64,
-    grain: usize,
-    per_table: u64,
-    /// The directory: where each grain table is, in sectors.
-    directory: Vec<u32>,
-    /// Whether a table entry of one is a grain of zeroes.
-    zeroed_grains: bool,
-    /// The last grain read, which the next read is most often in.
-    cached: Option<(u64, Vec<u8>)>,
-}
-
-impl<R: Read + Seek> Vmdk<R> {
-    fn open(mut file: R, length: u64) -> Result<Self, Unreadable> {
-        let mut header = [0u8; 512];
-        read_file_at(&mut file, 0, &mut header, "the VMDK header")?;
-        let le32 = |header: &[u8; 512], at: usize| u32::from_le_bytes(field(header, at));
-        let le64 = |header: &[u8; 512], at: usize| u64::from_le_bytes(field(header, at));
-        if le32(&header, 8) & VMDK_COMPRESSED == 0 {
-            return Err(Unreadable::VmdkUnstreamed);
-        }
-        // A stream-optimised file says where its directory is in a copy of the
-        // header near its end -- the footer, a sector before the end-of-stream
-        // marker -- and the header at its start says "at the end" with all
-        // ones.
-        if le64(&header, 56) == u64::MAX {
-            let at = length.saturating_sub(2 * SECTOR);
-            read_file_at(&mut file, at, &mut header, "the VMDK footer")?;
-            if header[..4] != VMDK_MAGIC {
-                return Err(Unreadable::VmdkFooter);
-            }
-        }
-        // In sectors, as the header counts them: compared before they are
-        // made bytes, which a count of the file's choosing could overflow.
-        let sectors = le64(&header, 20);
-        let per_table = u64::from(le32(&header, 44));
-        if sectors == 0 || sectors > VMDK_LARGEST_GRAIN / SECTOR || per_table == 0 {
-            return Err(Unreadable::VmdkGeometry { sectors, per_table });
-        }
-        let grain = sectors * SECTOR;
-        let size = le64(&header, 12).saturating_mul(SECTOR);
-        let directory_bytes = size.div_ceil(grain * per_table).saturating_mul(4);
-        if directory_bytes > LARGEST_TABLE {
-            return Err(Unreadable::VmdkDirectory {
-                bytes: directory_bytes,
-            });
-        }
-        let too_large = Unreadable::Oversized {
-            what: "a directory",
-        };
-        let mut directory = vec![0u8; addressed(directory_bytes, too_large)?];
-        let at = le64(&header, 56).saturating_mul(SECTOR);
-        read_file_at(&mut file, at, &mut directory, "the VMDK's directory")?;
-        Ok(Self {
-            file,
-            size,
-            grain: addressed(grain, Unreadable::Oversized { what: "a grain" })?,
-            per_table,
-            directory: directory
-                .as_chunks()
-                .0
-                .iter()
-                .map(|entry| u32::from_le_bytes(*entry))
-                .collect(),
-            zeroed_grains: le32(&header, 8) & VMDK_ZEROED_GRAINS != 0,
-            cached: None,
-        })
-    }
-
-    /// The grain `index`, inflated, or nothing for one the file does not hold.
-    fn grain(&mut self, index: u64) -> Result<Option<&[u8]>, Unreadable> {
-        if self
-            .cached
-            .as_ref()
-            .is_some_and(|(cached, _)| *cached == index)
-        {
-            return Ok(self.cached.as_ref().map(|(_, grain)| grain.as_slice()));
-        }
-        let past = Unreadable::Unaddressed { what: "directory" };
-        let table = addressed(index / self.per_table, past)?;
-        let table_at = u64::from(self.directory.get(table).copied().unwrap_or(0));
-        if table_at == 0 {
-            return Ok(None);
-        }
-        let mut entry = [0u8; 4];
-        let at = table_at * SECTOR + (index % self.per_table) * 4;
-        read_file_at(&mut self.file, at, &mut entry, "a VMDK grain table")?;
-        let grain_at = u64::from(u32::from_le_bytes(entry));
-        // Nought is a grain never written; one, where the header allows it, a
-        // grain written as zeroes. Both read as zeroes.
-        if grain_at == 0 || (grain_at == 1 && self.zeroed_grains) {
-            return Ok(None);
-        }
-        // A marker before each grain: where it goes, in sectors, and how many
-        // compressed bytes follow -- never more than deflate makes of a grain
-        // it cannot compress at all.
-        let mut marker = [0u8; 12];
-        read_file_at(
-            &mut self.file,
-            grain_at * SECTOR,
-            &mut marker,
-            "a VMDK grain",
-        )?;
-        let compressed_length = u32::from_le_bytes(field(&marker, 8));
-        let largest = self.grain + self.grain / 1000 + 64;
-        let compressed_length = usize::try_from(compressed_length)
-            .ok()
-            .filter(|length| *length <= largest)
-            .ok_or(Unreadable::VmdkGrain {
-                length: compressed_length,
-            })?;
-        let mut compressed = vec![0u8; compressed_length];
-        self.file
-            .read_exact(&mut compressed)
-            .map_err(|why| Unreadable::Unread {
-                what: "a VMDK grain",
-                why,
-            })?;
-        let mut inflated = Vec::with_capacity(self.grain);
-        flate2::read::ZlibDecoder::new(compressed.as_slice())
-            .take(self.grain as u64 + 1)
-            .read_to_end(&mut inflated)
-            .map_err(|why| Unreadable::VmdkDeflated { why })?;
-        if inflated.len() > self.grain {
-            return Err(Unreadable::VmdkInflated);
-        }
-        inflated.resize(self.grain, 0);
-        self.cached = Some((index, inflated));
-        Ok(self.cached.as_ref().map(|(_, grain)| grain.as_slice()))
-    }
-}
-
-impl<R: Read + Seek> Disk for Vmdk<R> {
-    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
-        within(at, into.len(), self.size, "the disk")?;
-        let grain = self.grain as u64;
-        let mut done = 0;
-        while done < into.len() {
-            let here = at + done as u64;
-            let offset = usize::try_from(here % grain).unwrap_or(0);
-            let take = (self.grain - offset).min(into.len() - done);
-            let part = &mut into[done..done + take];
-            match self.grain(here / grain)? {
-                None => part.fill(0),
-                Some(bytes) => part.copy_from_slice(&bytes[offset..offset + take]),
             }
             done += take;
         }
@@ -1774,15 +1543,8 @@ mod tests {
     fn a_disk_s_format_is_named_as_qemu_names_it() {
         use super::Format;
         assert_eq!(
-            [
-                Format::Uki,
-                Format::Qcow2,
-                Format::Raw,
-                Format::Vhd,
-                Format::Vmdk
-            ]
-            .map(Format::qemu),
-            [None, Some("qcow2"), Some("raw"), Some("vpc"), Some("vmdk")]
+            [Format::Uki, Format::Qcow2, Format::Raw].map(Format::qemu),
+            [None, Some("qcow2"), Some("raw")]
         );
     }
 

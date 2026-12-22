@@ -401,14 +401,15 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     // one nothing outlives a boot -- derived, and said.
     let stateless = decided("target: vm\n");
     // Built as its UKI, as every machine is: its disk is the installer's,
-    // in the format the file it is written into ends in (decision 0141).
+    // the one raw image every hypervisor imports (decision 0141 as amended,
+    // Q-427).
     let built = about(&stateless, "built");
     assert_eq!(built.decided, "uki");
     assert!(
         built.because.contains("`target: vm`, line ")
             && built
                 .because
-                .contains("atomos installer write <file> <machine>"),
+                .contains("the one raw image every hypervisor imports (`atomos installer write <file>.img <machine>`)"),
         "{built:?}"
     );
     let installation = decided("");

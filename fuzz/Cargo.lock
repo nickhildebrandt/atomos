@@ -711,7 +711,6 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-init",
- "flate2",
  "hex",
  "thiserror",
  "zstd",
