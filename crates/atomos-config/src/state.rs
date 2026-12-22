@@ -234,7 +234,7 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 11] = [
+pub const REBUILT: [Unkept; 12] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
@@ -292,6 +292,13 @@ pub const REBUILT: [Unkept; 11] = [
                   cookie, what a form remembered -- outlives the start, and what the page needs \
                   it fetches from its origin again",
     },
+    Unkept {
+        directory: "systemd/pstore",
+        because: "nothing: systemd-pstore writes each crash record it takes out of the \
+                  firmware's store into the journal, and keeps no copy here (decision 0250) -- \
+                  the record is where the journal is: on the machine's pool, and shipped where \
+                  the journal is shipped",
+    },
 ];
 
 /// Every state directory a module keeps in a dataset of its own, declared
@@ -305,16 +312,10 @@ pub const OWN_DATASETS: [Unkept; 1] = [Unkept {
 /// Every state directory that is lost at every start and should not be: a
 /// gap named, to be closed by the design that keeps state a service needs
 /// before the pool is imported (decision 0094, "What is left").
-/// `StateDirectory=` names the first alone; the others are written by their
-/// programs without one, which the audit cannot see, and are named here so
-/// that the manual and the decision say them all.
-pub const GAPS: [Unkept; 4] = [
-    Unkept {
-        directory: "systemd/pstore",
-        because: "the crash records systemd-pstore moves out of the firmware's store at the \
-                  start after a crash, and erases there: in memory, a machine that crashes \
-                  again before anybody read them loses its evidence",
-    },
+/// No unit names one by `StateDirectory=`: each is written by its program
+/// without one, which the audit cannot see, and is named here so that the
+/// manual and the decision say them all.
+pub const GAPS: [Unkept; 3] = [
     Unkept {
         directory: "NetworkManager",
         because: "NetworkManager's secret key, from which it derives stable addresses, and its \
@@ -558,7 +559,9 @@ mod tests {
             class("postgresql"),
             Some(Class::OwnDataset(&OWN_DATASETS[0]))
         );
-        assert_eq!(class("systemd/pstore"), Some(Class::Gap(&GAPS[0])));
+        // A crash's record goes into the journal, and nothing here.
+        assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[11])));
+        assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         assert_eq!(class("atomos-update-floor"), None);
         assert_eq!(class(""), None);
         // No directory is of two classes.

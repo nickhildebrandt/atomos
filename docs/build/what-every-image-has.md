@@ -94,7 +94,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
-| `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | as systemd's script enables them | [`systemd-unit`](../modules/systemd-unit.md) |
+| `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | as systemd's script enables them; `systemd-pstore` told to write a panic's record into the journal and take it out of the firmware's store | [`systemd-unit`](../modules/systemd-unit.md), [`health`](../modules/health.md) |
 | every other unit a package's script enabled | disabled: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 | every unit `invoke-rc.d` and `deb-systemd-invoke` start | not forbidden: no `/usr/sbin/policy-rc.d` is in the image, which `system:services/no_start_policy` asks; atomos's own forbids them only while dpkg runs in the sandbox (M15.30) | [`apt`](../modules/apt.md) |
 
@@ -104,7 +104,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   (`lockdown=integrity module.sig_enforce=1`); memory wiped as it is handed
   out and given back, caches unmerged, free pages shuffled, no forced writes
   through `/proc/<pid>/mem`, KFENCE sampling, devices through a strict IOMMU
-  ([every word](../modules/hardening.md#the-kernels-command-line)); and the
+  ([every word](../modules/hardening.md#the-kernels-command-line)); the
+  firmware's variable store as where a kernel that panics writes its record,
+  `pstore.backend=efi_pstore` ([`health`](../modules/health.md)); and the
   serial console for a virtual machine or a test ([the UKI](../output/uki.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early
   microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell

@@ -33,13 +33,170 @@ const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedes
 /// The service that watches the sensors.
 const SENSORS: &str = "atomos-sensors.service";
 
+/// The persistent store a kernel writes its last messages to as it panics,
+/// on every machine (decision 0250): the firmware's UEFI variable store,
+/// through Debian's `efi_pstore` -- named on the kernel command line as the
+/// one backend `pstore` takes (`pstore.backend=`), so that no other store
+/// the platform offers registers first.
+pub const CRASH_STORE: &str = "efi_pstore";
+
+/// The firmware's variables, as efivarfs shows them: where `efi_pstore`
+/// writes a panic's record, one variable a part.
+const VARIABLES: &str = "/sys/firmware/efi/efivars";
+
+/// What `efi_pstore` names a part of a record in the firmware's store, before
+/// its numbers and the GUID the kernel files crash records under
+/// (`LINUX_EFI_CRASH_GUID`).
+const RECORD_PART: &str = "dump-type0-";
+
+/// `LINUX_EFI_CRASH_GUID`, which every variable `efi_pstore` writes is filed
+/// under.
+const CRASH_GUID: &str = "cfc8fc79-be2e-4ddc-97f0-9f98bfe298a0";
+
+/// The least room the firmware's store must have left for a panic's record,
+/// in bytes, as efivarfs says it: the firmware's own figure less the 5 KiB
+/// the kernel keeps free whatever it is asked to write (`EFI_MIN_RESERVE`),
+/// which efivarfs leaves out of what it calls available. A record is the
+/// kernel's log up to `kmsg_bytes`, 10 KiB, compressed into variables of
+/// 1 KiB each with their names and headers: some 12 KB of the store,
+/// measured under OVMF (decision 0250); 16 KiB leaves room for one with a
+/// margin.
+const CRASH_ROOM: u64 = 16 << 10;
+
+/// A breaker's crash record: a part of one written into the firmware's store
+/// as `efi_pstore` names it, a variable non-volatile and seen at runtime
+/// (attributes 7, little-endian before the data), that says whose it is --
+/// and taken away again. A machine that resets before it is taken away
+/// reads it at its next start as a record of a crash, saying so.
+const FORGED_PART: &str = "dump-type0-1-1-1-D";
+
 /// What every image claims about its hardware's health.
 pub(super) fn derive() -> Vec<Expectation> {
     let mut out = sensors().to_vec();
     out.push(watchdog());
     out.extend(memory());
     out.extend(disks());
+    out.extend(crashes());
     out
+}
+
+/// A kernel that panics leaves its record (decision 0250): written to the
+/// firmware's store as it panics, with room there for it, and read into the
+/// journal at the next start by `systemd-pstore`, which takes it out of the
+/// store again -- nothing left there unread.
+fn crashes() -> [Expectation; 4] {
+    let module = format!("/sys/module/{CRASH_STORE}");
+    let record = format!("{VARIABLES}/{FORGED_PART}-{CRASH_GUID}");
+    [
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("rmmod {CRASH_STORE}"),
+                mends: format!("modprobe {CRASH_STORE}"),
+            },
+            id: "health:crash_store".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("health"),
+            // The backend pstore took is the firmware's store, its module
+            // loaded and not told to write nothing, and pstore's file system
+            // there for the records it reads back.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "backend=$(cat /sys/module/pstore/parameters/backend) && \
+                         [ \"$backend\" = {CRASH_STORE} ] || \
+                         {{ echo \"pstore writes to ${{backend:-nothing}}\"; exit 1; }}; \
+                         [ \"$(cat {module}/initstate)\" = live ] && \
+                         [ \"$(cat {module}/parameters/pstore_disable)\" = N ] || \
+                         {{ echo '{CRASH_STORE} is not loaded, or writes nothing'; exit 1; }}; \
+                         findmnt -n -t pstore /sys/fs/pstore >/dev/null || \
+                         {{ echo 'no pstore file system at /sys/fs/pstore'; exit 1; }}"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Hardware,
+                "the firmware's own store, which only writing it full would break -- and a \
+                 firmware whose store is full may not start again",
+            ),
+            id: "health:crash_room".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            // What efivarfs says is free in the store (QueryVariableInfo),
+            // at least a record's room.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "free=$(stat -f -c '%a %S' {VARIABLES} | {{ read -r blocks size && \
+                         echo $((blocks * size)); }}) && [ \"$free\" -ge {CRASH_ROOM} ] || \
+                         {{ echo \"the firmware's store has ${{free:-no}} bytes free, and a \
+                         panic's record needs {CRASH_ROOM}\"; exit 1; }}"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "printf '\\007\\000\\000\\000atomos breaker, no crash' > {}",
+                    quoted(&record)
+                ),
+                mends: format!("rm {}", quoted(&record)),
+            },
+            id: "health:crash_records_read".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            // Nothing pstore shows, and no part of a record in the
+            // firmware's store: systemd-pstore took every record there was
+            // at this start, and nothing crashed since. A part is one
+            // efivarfs reads whole -- its attributes, four bytes, and data:
+            // efivarfs lists what the store held as it was mounted, and
+            // keeps listing a variable `efi_pstore` erased since, which
+            // reads as empty (measured, decision 0250).
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "left=$(ls -A /sys/fs/pstore; cd {VARIABLES} && for part in {RECORD_PART}*-{CRASH_GUID}; do \
+                         [ \"$(head -c 5 \"$part\" 2>/dev/null | wc -c)\" -eq 5 ] && echo \"$part\"; \
+                         done); [ -z \"$left\" ] || {{ echo \"crash records unread:\" $left; exit 1; }}"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "mkdir -p /run/systemd/pstore.conf.d && printf '[PStore]\\nStorage=external\\n' \
+                         > /run/systemd/pstore.conf.d/zz-atomos-broken.conf"
+                    .to_owned(),
+                mends: "rm /run/systemd/pstore.conf.d/zz-atomos-broken.conf".to_owned(),
+            },
+            id: "health:crash_records_journalled".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("health"),
+            // systemd-pstore writes a record into the journal, which is kept
+            // where the machine keeps it, and nowhere else; and takes it out
+            // of the store, which has room for the next.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "said=$(systemd-analyze cat-config systemd/pstore.conf) && \
+                     [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Storage=//p' | tail -n 1)\" = journal ] \
+                     && [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Unlink=//p' | tail -n 1)\" = yes ] \
+                     || { echo 'systemd-pstore keeps its records elsewhere than the journal, or \
+                     leaves them in the store'; exit 1; }"
+                        .to_owned(),
+                ],
+            },
+        },
+    ]
 }
 
 /// The temperatures and fans watched, and within their limits.

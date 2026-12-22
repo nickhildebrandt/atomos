@@ -44,6 +44,36 @@ what is left is that somebody hears of it. Not rasdaemon, which round 15
 decided on: on atomos it adds little to what the kernel does, for some 56 MB
 of Perl and SQLite on every image ([Q-294](../QUESTIONS.md#settled)).
 
+**And a kernel that panics leaves its record** ([decision
+0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md),
+roadmap M7.49). As it panics, the kernel writes the end of its log -- the
+panic's line, its call trace, and what it said before -- into the firmware's
+UEFI variable store, through Debian's `efi_pstore`: on every machine the one
+store `pstore` takes, named on the kernel command line
+(`pstore.backend=efi_pstore`), so that no other store a platform offers --
+ACPI's ERST on a server -- registers first, and every machine keeps its
+records the way its virtual machines are tested. A hardware profile may name
+`erst` instead, for a platform that has it (Q-340, roadmap M7.52); the room
+claim then follows the store chosen. At the next start,
+`systemd-pstore`, systemd's own, writes each record into the journal
+(`Storage=journal`, in `/etc/systemd/pstore.conf.d/atomos.conf`) and takes it
+out of the store (`Unlink=yes`), which keeps room for the next. The journal
+is where the record is kept: on the pool every installed machine has
+(decision 0054), and shipped where the journal is shipped, beside the boot
+before's own journal, which journald wrote there up to its last
+critical line at once. Nothing is kept beside it: what `systemd-pstore`
+would archive under `/var/lib/systemd/pstore` is in memory on atomos and lost
+at the start after -- the gap decision 0094 named, closed.
+
+Read a record back with
+
+```text
+journalctl -b -u systemd-pstore.service -o verbose --all
+```
+
+Each part of the record is one entry, `MESSAGE=PStore dmesg-efi_pstore-…`,
+its text in the field `FILE`; the part numbered 1 holds the panic itself.
+
 ## Parameters
 
 None — not a field, and not conditional (§11b): a machine that does not say
@@ -51,7 +81,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target`; `/etc/systemd/pstore.conf.d/atomos.conf` |
 
 ## Prerequisites
 
@@ -141,6 +171,9 @@ What was decided:
 | Stability | The sensors read once a minute by a service, said when what is past changes | A timer would write two lines each time it ran; the shell's own `read` starts one program a minute, the `sleep` |
 | Stability | A high mark passed is a warning, a critical one critical, and the claim the critical alone | A memory module that was warm under load, its alarm latched, does not fail the machine |
 | Stability | The hardware watchdog, a minute | A machine busy for a moment is not reset; a hung one is back within two. Within what every chipset's watchdog counts to |
+| Stability | A panic's record in the firmware's variable store, `efi_pstore`, on every machine; not ramoops | The store keeps a record through a power cut; memory does not survive a reset on hardware -- the firmware clears it where the TPM's Memory Overwrite Request is set, which Debian's kernel sets at every start (`CONFIG_RESET_ATTACK_MITIGATION`) -- and a virtual machine's firmware, OVMF, has room ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)) |
+| Stability | `pstore.backend=efi_pstore` | One store on every machine, the one QEMU tests: a server's ERST would otherwise register first |
+| Stability | `systemd-pstore` writes into the journal, and takes the record out of the store | The journal is kept on the pool and shipped; a copy under `/var/lib/systemd/pstore` would be in memory, and a store left full takes no next record |
 | Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#settled)); a failed unit and its claim are how somebody hears |
 
 ## Tests
@@ -170,6 +203,10 @@ and under the drop-in: over the ceiling bare, under it confined.
 | `health:memory_errors` | The check started, run under its confinement to its end: every count nought | none: the controllers' own count |
 | `health:sensors_watched` | `atomos-sensors.service` running | stopping it |
 | `health:sensors_within_limits` | No critical alarm a sensor's driver raised, and no temperature at its critical mark; a high mark passed is the journal's warning, not this | none: the machine's own sensors |
+| `health:crash_store` | pstore writes to `efi_pstore` (`/sys/module/pstore/parameters/backend`), the module loaded and not told to write nothing, and pstore's file system at `/sys/fs/pstore` | `rmmod efi_pstore`, and `modprobe efi_pstore` |
+| `health:crash_room` | The firmware's store has at least 16 KiB free for a record, as efivarfs' `statfs` says it: the firmware's `QueryVariableInfo` less the 5 KiB the kernel keeps free whatever it writes. A record is the kernel's log up to 10 KiB, compressed into 1 KiB variables: some 12 KB of the store, measured under OVMF | none: the firmware's own store, which only writing it full would break |
+| `health:crash_records_read` | No record left in `/sys/fs/pstore`, and no part of one (`dump-type0-*`) in the firmware's store that reads whole -- its four bytes of attributes and data: every record read at this start, and nothing crashed since. efivarfs keeps listing the names of parts erased since it was mounted; they read as empty | a part of a record written into the store as `efi_pstore` names one, and removed |
+| `health:crash_records_journalled` | `systemd-pstore`'s configuration in effect: `Storage=journal`, `Unlink=yes` | a drop-in in `/run` that says `Storage=external`, removed |
 | `health:watchdog` | systemd asks for a minute (`RuntimeWatchdogUSec`), and where `/dev/watchdog0` is there it has pinged it (`WatchdogLastPingTimestamp`) | the watchdog let go over the bus, `RuntimeWatchdogUSec` 0, and a minute again |
 
 **Scenario (L3–L4).** The virtual machine's acceptance test
@@ -183,7 +220,51 @@ which the test reads off the console, and every claim holds; the breaking run
 breaks `health:disks_watched` and mends it. Every other acceptance test is a
 virtual machine, where the claim holds as `smartd` skipped.
 
+**Scenario (L4), a kernel that panics**
+(`crashed::a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off`,
+in `crates/atomos-cli/tests/qemu/crashed.rs`): the machine on its pool, under
+Secure Boot on OVMF with its TPM, writes a mark into the kernel's log and a
+critical line into the journal, and panics (`echo c > /proc/sysrq-trigger`);
+it starts again by itself ten seconds after (`kernel.panic`), and at that
+start the journal holds the record `systemd-pstore` read -- the mark and
+`Kernel panic - not syncing: sysrq triggered crash` -- and, in the boot
+before's journal on the pool, the critical line; every claim holds again,
+nothing is left in the store. Broken: `efi_pstore` taken out
+(`rmmod efi_pstore`, pstore then names no backend), a second panic leaves
+no record, and the read-back fails.
+
 ## Pitfalls
+
+**A panic before `efi_pstore` loads** -- in the initramfs, or before
+`modprobe@efi_pstore.service`, which `systemd-pstore.service` pulls in on the
+way to `sysinit.target` -- is recorded nowhere: the console is its only
+witness.
+
+**A machine without a pool** keeps the record in its journal in memory, for
+the start that read it: it is gone at the next, unless the journal was
+shipped. No installed machine is one -- each has a pool -- but a VM-set
+instance keeps a volatile journal by design and keeps its record only by
+shipping it (roadmap M7.48), and a test arrangement without a pool, such as
+the release lane's laptop, keeps it for that start alone.
+
+**efivarfs lists records already taken.** It lists what the firmware's
+store held as it was mounted, early at every start, and does not see a
+variable the kernel erased since: after `systemd-pstore` took a panic's
+record, `ls /sys/firmware/efi/efivars` still shows its `dump-type0-*` names
+until the next start, and each reads as empty. The record is in the journal;
+`/sys/fs/pstore`, empty, is the store's own view.
+
+**A firmware whose variable store is full** takes no record: the kernel keeps
+5 KiB free in it whatever it is asked to write. `health:crash_room` fails
+there, naming the bytes free -- and on a firmware that answers no
+`QueryVariableInfo` at runtime, which efivarfs then shows as none free. EDK II
+gives an erased record's room back only when it next collects its store's
+garbage, not at the start that erased it.
+
+**The breaker of `health:crash_records_read`** writes a part of a record into
+the firmware's store, `atomos breaker, no crash`, and erases it again: a
+machine reset between the two reads it as a crash's record at its next
+start, which says so.
 
 **A disk behind a RAID controller** answers SMART only through the
 controller's own pass-through, which `DEVICESCAN` does not find; it is not

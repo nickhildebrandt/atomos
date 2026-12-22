@@ -90,6 +90,22 @@ fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing()
 }
 
 #[test]
+fn a_panic_s_record_goes_into_the_journal_and_out_of_the_firmware_s_store() {
+    // Decision 0250: systemd-pstore writes each record into the journal and
+    // keeps no copy beside it, in memory; and takes it out of the store,
+    // which keeps room for the next.
+    let image = build("", &Nothing);
+    let told = text(&image, "/etc/systemd/pstore.conf.d/atomos.conf");
+    assert!(told.starts_with("# Written by atomos: "), "{told}");
+    let lines: Vec<&str> = told.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(
+        lines,
+        ["[PStore]", "Storage=journal", "Unlink=yes"],
+        "{told}"
+    );
+}
+
+#[test]
 fn systemd_keeps_the_hardware_watchdog_a_minute() {
     let image = build("", &Nothing);
     let kept = text(&image, "/etc/systemd/system.conf.d/90-atomos-watchdog.conf");

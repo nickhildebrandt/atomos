@@ -236,6 +236,13 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
             assert!(words.contains(word), "{word} is missing: {image}");
         }
+        // A kernel that panics writes its record to the firmware's store,
+        // the one backend pstore takes (decision 0250): the shipped image
+        // and the one tested alike.
+        assert!(
+            words.contains(&"pstore.backend=efi_pstore"),
+            "the crash store is missing: {image}"
+        );
     }
     assert!(
         tested.contains("forward_to_console"),
