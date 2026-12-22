@@ -1457,6 +1457,7 @@ GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
 GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
 GPL_CRATES+=(atomos-image-viewer-model)
 GPL_CRATES+=(atomos-camera atomos-camera-model)
+GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -1540,12 +1541,17 @@ check_anyhow() {
 # own dependencies name atomos-desktop-kit, the test kit aside -- is held to
 # the interaction patterns by the test kit's one call,
 # atomos_desktop_testkit::conformance::violations, which its tests make, so
-# that no app picks the checks it passes and no new app is left out.
+# that no app picks the checks it passes and no new app is left out. The
+# session's components on the kit, which are no apps, are named here, each
+# with why: the polkit agent has no window of an app's, no menu, no entry
+# and no help (decision 0244).
 check_desktop_conformance() {
     local manifest crate apps=0
+    local -a components=(crates/atomos-polkit-agent)
     while IFS= read -r manifest; do
         crate="$(dirname "$(rel "$manifest")")"
         [ "$crate" = crates/atomos-desktop-testkit ] && continue
+        [[ " ${components[*]} " == *" $crate "* ]] && continue
         awk '/^\[/ { section = $0 }
              section == "[dependencies]" && /^atomos-desktop-kit[[:space:]]*=/ { found = 1 }
              END { exit !found }' "$manifest" || continue
@@ -2330,6 +2336,12 @@ check_dependency_direction() {
         # program GPL as it ports GNOME Camera, on the desktop kit.
         "atomos-camera-model: atomos-gettext"
         "atomos-camera: atomos-camera-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-version"
+        # The polkit agent (decision 0244): the model on the desktop's
+        # message type alone; the program GPL as it ports GNOME Shell's
+        # agent, on the desktop kit, the peer's session (decision 0216), the
+        # journal and the kernel's interface for its own user and signals.
+        "atomos-polkit-agent-model: atomos-gettext"
+        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited

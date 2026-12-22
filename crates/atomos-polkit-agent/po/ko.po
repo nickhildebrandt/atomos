@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-shell\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues/\n"
+"POT-Creation-Date: 2026-08-29 16:14+0000\n"
+"PO-Revision-Date: 2026-08-30 15:30+0900\n"
+"Last-Translator: Changwoo Ryu <cwryu@debian.org>\n"
+"Language-Team: GNOME Korea <gnome-kr@googlegroups.com>\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Authentication Required"
+msgstr "인증이 필요합니다"
+
+msgid "Administrator"
+msgstr "관리자"
+
+msgid "Cancel"
+msgstr "취소"
+
+msgid "Authenticate"
+msgstr "인증"
+
+msgid "Password"
+msgstr "비밀번호"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "죄송합니다. 동작하지 않았습니다. 다시 시도하십시오."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "신원"

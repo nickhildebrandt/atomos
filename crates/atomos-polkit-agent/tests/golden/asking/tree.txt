@@ -1,0 +1,23 @@
+Window GtkWindow [named]
+  Dialog AtomosPolkitAgentDialog [named]
+    Generic AdwBreakpointBin
+      Generic GtkBox
+        Generic GtkBox
+          Label GtkLabel "Authentication Required" [named]
+          Label GtkLabel "Authentication is required to mount Backup (/dev/sdb1)" [named]
+        Generic GtkBox
+          Img AdwAvatar [named]
+            Presentation AdwGizmo
+              Presentation GtkLabel "AL"
+          Label GtkLabel "Ada Lovelace" [named]
+        Generic GtkBox
+          TextBox GtkPasswordEntry "" [named]
+            None GtkText ""
+              Label GtkLabel "Password" [named]
+            Alert GtkImage
+            Img GtkImage
+        Generic GtkBox
+          Button GtkButton "Cancel" [named]
+            Label GtkLabel "Cancel" [named]
+          Button GtkButton "Authenticate" [named]
+            Label GtkLabel "Authenticate" [named]

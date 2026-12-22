@@ -1,0 +1,43 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Nepali Translation Gnome 3.26 dev\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-shell/issues\n"
+"POT-Creation-Date: 2022-09-17 18:27+0000\n"
+"PO-Revision-Date: 2022-09-19 10:55+0545\n"
+"Last-Translator: Pawan Chitrakar <chautari@gmail.com>\n"
+"Language-Team: Nepali Translation Team <chautari@gmail.com>\n"
+"Language: ne\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.0.1\n"
+"X-Poedit-SourceCharset: UTF-8\n"
+
+msgid "Authentication Required"
+msgstr "प्रमाणीकरण आवश्यक"
+
+msgid "Administrator"
+msgstr "प्रशासक"
+
+msgid "Cancel"
+msgstr "_रद्द"
+
+msgid "Authenticate"
+msgstr "प्रमाणीकरण"
+
+msgid "Password"
+msgstr "पासवर्ड"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "त्यो कार्य भएन : पुन प्रयास गर्नुस।."
+
+msgid "Authentication is not available: the authentication service cannot be reached."
+msgstr ""
+
+msgid "This answer cannot be given: it is too long or holds a line break."
+msgstr ""
+
+msgid "Identity"
+msgstr "परिचय"

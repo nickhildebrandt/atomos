@@ -91,6 +91,8 @@ members = [
     "crates/atomos-graph",
     "crates/atomos-location",
     "crates/atomos-peer",
+    "crates/atomos-polkit-agent-model",
+    "crates/atomos-polkit-agent",
     "crates/atomos-system-monitor-model",
     "crates/atomos-system-monitor",
     "crates/atomos-power",
@@ -346,6 +348,7 @@ atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
+atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }
 atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version = "0.1.0" }
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }

@@ -136,6 +136,10 @@ atomos-peer = { path = "../crates/atomos-peer" }
 # (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
 # and SQL lexed and classified (`lex_sql`).
 atomos-pgwire = { path = "../crates/atomos-pgwire" }
+# The polkit agent's helper protocol, its conversation, and a request
+# judged with its subject placed and its identities named
+# (`read_polkit_helper`, `check_polkit_request`).
+atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
 atomos-pools = { path = "../crates/atomos-pools" }
 # The pooler's engine driven by its clients' and servers' bytes
 # (`drive_pooler_engine`).
@@ -1020,3 +1024,11 @@ path = "targets/match_text.rs"
 [[bin]]
 name = "read_portal_input"
 path = "targets/read_portal_input.rs"
+
+[[bin]]
+name = "read_polkit_helper"
+path = "targets/read_polkit_helper.rs"
+
+[[bin]]
+name = "check_polkit_request"
+path = "targets/check_polkit_request.rs"
