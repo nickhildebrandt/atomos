@@ -1760,8 +1760,8 @@ mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
 for kept in /etc/atomos/lease-names /etc/kea/subnets; do mkdir -p /run/kept$kept && cp -a $kept/. \
 /run/kept$kept/ && mount -t tmpfs tmpfs $kept && cp -a /run/kept$kept/. $kept/; done
 ip link set lo up && ip link add lan type veth peer name client
-unshare --net sleep 600 & client=$!
-sleep 0.3 && ip link set client netns $client
+namespaced client unshare --net sleep 600
+ip link set client netns $client
 ip address add 192.168.10.1/24 dev lan && ip link set lan up
 nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
 dhcp() {{ {kea} env KEA_LOCKFILE_DIR=none KEA_PIDFILE_DIR=/run/kea/lan \
@@ -2388,8 +2388,8 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/hosts /etc/hosts && \
          mount --bind {at}/resolv.conf /etc/resolv.conf && mount -t tmpfs tmpfs /run && \
          mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
-         && {{ unshare --net sleep 600 & }} && sleep 0.5 && ip link set router netns $! && \
-         nsenter -t $! -n sh -c '{router}' && \
+         && namespaced router_namespace unshare --net sleep 600 && ip link set router netns $router_namespace && \
+         nsenter -t $router_namespace -n sh -c '{router}' && \
          ip address add 192.168.10.5/24 dev lan && ip link set lan up && sleep 1 && \
          {} && {breaks} && {} ; {mends} && {}",
         held("before"),
