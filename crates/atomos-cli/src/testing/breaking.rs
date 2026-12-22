@@ -12,7 +12,16 @@ use atomos_output::{Output, Summary};
 
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
-use super::{ANSWERING, BREAKING, Carried, PROBING, STANDING, qemu, report};
+use super::{
+    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED,
+    PROBER_STARTED, PROBING, STANDING, qemu, report,
+};
+
+/// The step the prober breaks what it asks in.
+const FROM_THE_NETWORKS: &str = "Break each the prober asks while it asks, and mend it";
+
+/// The step the image breaks what it claims in.
+const EACH_CLAIM: &str = "Break each claim that held, ask it, mend it and ask it again";
 
 /// Wait for the image booted to break what it claims (Q-239), and break it:
 /// both machines answering as at the first boot; then each claim the prober
@@ -32,20 +41,18 @@ pub(super) fn broken_by(
     prober: Option<&qemu::Machine<'_>>,
 ) -> Result<String> {
     let route = output.route(format!("Break what {display} claims"));
-    let standing = prober.map(|_| {
-        route.add(format!(
-            "Start the prober on {} wire{}",
-            carried.wires.len(),
-            if carried.wires.len() == 1 { "" } else { "s" }
-        ))
-    });
-    let starting = route.add(format!("Start {display} again"));
-    let answering = route.add("Wait for its answers");
-    let probing = prober.map(|_| route.add("Wait for the prober's answers"));
+    let wired = format!(
+        "Start the prober on {} wire{}",
+        carried.wires.len(),
+        if carried.wires.len() == 1 { "" } else { "s" }
+    );
+    let standing = prober.map(|_| route.add_timed(wired, PROBER_STARTED));
+    let starting = route.add_timed(format!("Start {display} again"), MACHINE_STARTED);
+    let answering = route.add_timed("Wait for its answers", ASKED_INSIDE);
+    let probing = prober.map(|_| route.add_timed("Wait for the prober's answers", ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
-    let from_the_networks =
-        prober.map(|_| route.add("Break each the prober asks while it asks, and mend it"));
-    let breaking = route.add("Break each claim that held, ask it, mend it and ask it again");
+    let from_the_networks = prober.map(|_| route.add_timed(FROM_THE_NETWORKS, BROKEN));
+    let breaking = route.add_timed(EACH_CLAIM, BROKEN);
     route.plan();
 
     let mut prober_running = match (standing, prober) {

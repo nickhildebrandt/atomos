@@ -3,21 +3,28 @@
 //! A file of the CI's own crates as the repository's rules read it
 //! (`atomos-conformance`, decision 0200): its bytes parsed as Rust, its
 //! syntax tree visited by every rule, and a file that is no Rust the rules
-//! can read a finding of its own. Whoever changes the checkout writes it.
-//! Whatever it is, the rules answer with findings, each in that file, and
-//! never stop.
+//! can read a finding of its own -- the same bytes also the bench's list
+//! of accepted slowdowns and its scenarios, as §10's rule reads them.
+//! Whoever changes the checkout writes them. Whatever they are, the rules
+//! answer with findings, each in one of those files, and never stop.
 
 use atomos_conformance::{RULES, Tree, check};
 
-/// The file the input is: one the rules read.
-const PATH: &str = "crates/atomos-ci/src/fuzzed.rs";
+/// The files the input is: ones the rules read.
+const PATHS: [&str; 3] = [
+    "crates/atomos-ci/src/fuzzed.rs",
+    "crates/atomos-ci/src/bench/scenario.rs",
+    "ci/bench-accepted.tsv",
+];
 
-/// One run: the input as the one file of a tree, and every rule asked.
+/// One run: the input as each file of a tree, and every rule asked.
 fn exercise(data: &[u8]) {
     let mut tree = Tree::new();
-    tree.insert(PATH, data);
+    for path in PATHS {
+        tree.insert(path, data);
+    }
     for finding in check(RULES, &tree) {
-        assert_eq!(finding.path, PATH, "{finding}");
+        assert!(PATHS.contains(&finding.path.as_str()), "{finding}");
     }
 }
 

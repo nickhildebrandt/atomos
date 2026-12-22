@@ -108,11 +108,13 @@ mod tests {
         git(&["init", "-q"]);
         let log = root.join("empty.log");
         assert!(
-            matches!(run(root, std::fs::File::create(&log).expect("made")), Outcome::Failed(ref why) if why.starts_with("the rules read no file: none of crates/atomos-ci/, ")),
+            matches!(run(root, std::fs::File::create(&log).expect("made")), Outcome::Failed(ref why) if why.starts_with("the rules read no file: none of ci/bench-accepted.tsv, crates/atomos-ci/, ")),
             "nothing to read is no pass"
         );
         std::fs::create_dir_all(root.join("crates/atomos-ci/src")).expect("made");
         std::fs::write(root.join("crates/atomos-ci/src/plan.rs"), "fn f() {}\n").expect("written");
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/bench-accepted.tsv"), "# none\n").expect("written");
         git(&["add", "."]);
         let log = root.join("clean.log");
         assert_eq!(
@@ -121,7 +123,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("over 1 file(s) of the index: 0 finding(s)"),
+            said.contains("over 2 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         std::fs::write(

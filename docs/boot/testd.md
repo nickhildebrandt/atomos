@@ -297,9 +297,14 @@ for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
 ([the test's own access points](#the-tests-own-access-points));
-and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
+for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
-[`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
+[`atomos test`](../cli.md#a-vault) hands it instead (Q-170);
+and, for a machine a module draws on the screen of, `screen`, the module --
+`kiosk` or `desktop` -- for which `atomos test` starts it with a display, as
+the hardware it is built for has one: without it the compositor finds no
+DRM device and ends, and every claim of what it shows with it (roadmap
+M15.49):
 
 ```
 resolver	9.9.9.9	dns.quad9.net

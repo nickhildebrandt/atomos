@@ -14,6 +14,22 @@ use atomos_conformance::{RULES, Tree, check, places};
 /// tests this (M0.27).
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 
+/// The places the rules read outside the crates, each by its path from the
+/// repository's root and named as itself, for the same reason.
+const OUTSIDE: &[(&str, &str)] = &[
+    (
+        "ci/bench-accepted.tsv",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/bench-accepted.tsv"),
+    ),
+    (
+        "docs/planning/roadmap.md",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/planning/roadmap.md"
+        ),
+    ),
+];
+
 /// Every file under `directory`, by its path from `root`, into `tree`.
 fn read(root: &Path, directory: &Path, tree: &mut Tree) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
@@ -48,9 +64,14 @@ fn the_repository_breaks_none_of_its_rules() {
     let root = PathBuf::from(CRATES);
     let mut tree = Tree::new();
     for place in places(RULES) {
-        let crate_place = place
-            .strip_prefix("crates/")
-            .expect("every place is a crate's");
+        let Some(crate_place) = place.strip_prefix("crates/") else {
+            let (_, file) = OUTSIDE
+                .iter()
+                .find(|(named, _)| *named == place)
+                .unwrap_or_else(|| panic!("{place}, outside the crates, is named in OUTSIDE"));
+            tree.insert(place, std::fs::read(file).expect("read"));
+            continue;
+        };
         let directory = root.join(crate_place);
         if directory.is_dir() {
             read(&root, &directory, &mut tree);

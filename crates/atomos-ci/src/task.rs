@@ -13,6 +13,9 @@
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
+//! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
+//!   <directory> ...` -- atomos's builds and tests measured, two versions
+//!   in turn ([`crate::bench`]), with the CI's exit codes;
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask manual ...` and `oracles ...` -- handed to
@@ -73,6 +76,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "judge" => judge(rest),
         "setup" => setup(rest),
         "frametrace" => crate::frametrace::main(rest),
+        "bench" => crate::bench::main(rest),
         "manual" | "desktop" | "site" | "oracles" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -97,6 +101,9 @@ fn usage() -> String {
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
+         \x20                    builds and tests measured, the version before and the candidate\n\
+         \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\

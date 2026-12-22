@@ -21,6 +21,10 @@
 //!
 //! The rules so far:
 //!
+//! - **§10**, the slowdowns the bench accepts: every line of
+//!   `ci/bench-accepted.tsv` as its head says -- a scenario of the bench's,
+//!   a factor above 1, the commit of `main` in full, why, and a row of the
+//!   roadmap ([`accepted`]), whose reading of the list the bench shares.
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -30,6 +34,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod accepted;
 mod programs;
 pub mod syntax;
 
@@ -165,7 +170,7 @@ pub struct Rule {
 }
 
 /// Every rule, in the order of their paragraphs.
-pub const RULES: &[Rule] = &[programs::RULE];
+pub const RULES: &[Rule] = &[accepted::RULE, programs::RULE];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose
@@ -366,9 +371,15 @@ mod tests {
         ) {
             let mut tree = Tree::new();
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
-            tree.insert("crates/atomos-ci/src/bytes.rs", bytes);
+            tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
+            tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
+            tree.insert("ci/bench-accepted.tsv", text.as_bytes());
+            tree.insert("docs/planning/roadmap.md", text.as_bytes());
             for finding in super::check(RULES, &tree) {
-                prop_assert!(finding.path.starts_with("crates/atomos-ci/src/"));
+                prop_assert!(
+                    finding.path.starts_with("crates/atomos-ci/src/")
+                        || finding.path == "ci/bench-accepted.tsv"
+                );
             }
         }
     }

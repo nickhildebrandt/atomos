@@ -30,7 +30,7 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # (`read_tool_list`), what Git answers when the index is read
 # (`list_git_index`), the command lines of `ci` and `setup`
 # (`read_ci_command`), and the machine's files it reads before a run
-# (`read_ci_host`).
+# (`read_ci_host`); and the bench's timelines (`read_bench_timeline`).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -1006,6 +1006,10 @@ path = "targets/read_ci_command.rs"
 [[bin]]
 name = "read_ci_host"
 path = "targets/read_ci_host.rs"
+
+[[bin]]
+name = "read_bench_timeline"
+path = "targets/read_bench_timeline.rs"
 
 [[bin]]
 name = "check_conformance"

@@ -226,7 +226,14 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // and the mutants take what they are given, each building in its
         // own directory: the fuzz workspace's (stage_fuzz), and the copies
         // cargo-mutants makes under its TMPDIR (stage_mutation).
-        Stage::Effect | Stage::Flakes => whole,
+        //
+        // The bench's measurement takes the machine alone, as far as the
+        // run is concerned: no job of its own beside it to move its times.
+        // It builds the candidate's programs as the effect stage does, into
+        // the same directory, and the version before's in a checkout of its
+        // own beside the tree, on its disk -- not inside it, as cargo merges
+        // every .cargo/config.toml above where it builds (stage_bench).
+        Stage::Effect | Stage::Flakes | Stage::Bench => whole,
         Stage::Fuzz => Need {
             build: Some("fuzz/target"),
             ..whole
@@ -446,7 +453,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 13);
+        assert_eq!(planned.left_out.len(), 14);
     }
 
     #[test]
@@ -535,6 +542,7 @@ mod tests {
             Stage::Flakes,
             Stage::Effect,
             Stage::Package,
+            Stage::Bench,
         ] {
             assert_eq!(build(stage), Some(TARGET), "{stage}");
         }
@@ -588,7 +596,8 @@ mod tests {
             "{list}"
         );
         assert!(list.contains("  flakes       release\n"), "{list}");
-        assert_eq!(list.lines().count(), 21);
+        assert!(list.contains("  bench        release\n"), "{list}");
+        assert_eq!(list.lines().count(), 22);
     }
 
     fn any_stages() -> impl Strategy<Value = Vec<Stage>> {

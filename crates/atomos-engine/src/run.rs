@@ -466,6 +466,8 @@ impl Facility for Watched<'_> {
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
+        // The signing's phase on a command's timeline (roadmap M15.49).
+        let _signing = tracing::info_span!("sign").entered();
         self.recipes()?.1.sign_module(module)
     }
 
@@ -714,11 +716,15 @@ impl Supplied<'_> {
 
 impl Packages for Supplied<'_> {
     fn root(&self) -> Result<Root, Refusal> {
+        // A span the timeline times (roadmap M15.49): the resolver's share of
+        // the step, apart from fetching and installing.
+        let _resolving = tracing::info_span!("resolve").entered();
         crate::resolve::root(self.supplied()?.universe)
             .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        let _resolving = tracing::info_span!("resolve").entered();
         let held = crate::resolve::Held::of(held);
         crate::resolve::install(self.supplied()?.universe, &held, names)
             .map_err(|error| Refusal(atomos_error::said(&error)))

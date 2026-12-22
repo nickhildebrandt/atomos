@@ -448,6 +448,73 @@ fn with_verbose_everything_is_logged_between_the_steps() {
     );
 }
 
+#[test]
+fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_command() {
+    // Technique: example, and fault injection for the file. Oracle:
+    // docs/cli.md "Its timeline" -- the Trace Event Format's complete
+    // events, one a step of the route, named as the route names them, the
+    // route itself a track and an event; a file that cannot be made stops
+    // the command before its first step (roadmap M15.49).
+    let at = Workspace::new("says-timeline");
+    let timeline = at.join("timeline.json");
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_TIMINGS", &timeline)
+        .args(["validate", EXAMPLE])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = std::fs::read_to_string(&timeline).expect("the timeline");
+    let events: Vec<serde_json::Value> =
+        serde_json::from_str(&format!("{text}\n]")).expect("a JSON array, once closed");
+    let route = format!("Validate {EXAMPLE}");
+    let steps: Vec<&str> = events
+        .iter()
+        .filter(|event| event["ph"] == "X" && event["cat"] != "route")
+        .filter_map(|event| event["name"].as_str())
+        .collect();
+    let said = stderr(&out);
+    let shown: Vec<&str> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix(" \u{2713} ["))
+        .filter_map(|line| line.split_once("] "))
+        .map(|(_, rest)| {
+            rest.trim_end()
+                .rsplit_once("  ")
+                .map_or(rest, |(name, _)| name)
+                .trim()
+        })
+        .collect();
+    assert_eq!(
+        steps, shown,
+        "every step the route showed, in its order: {text}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event["cat"] == "route" && event["name"] == route.as_str()),
+        "{text}"
+    );
+    assert!(
+        events
+            .iter()
+            .filter(|event| event["ph"] == "X")
+            .all(|event| event["args"]["route"] == route.as_str() || event["cat"] == "route"),
+        "{text}"
+    );
+
+    let refused = Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_TIMINGS", at.join("nowhere/timeline.json"))
+        .args(["validate", EXAMPLE])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = stderr(&refused);
+    assert!(!refused.status.success(), "{said}");
+    assert!(
+        said.contains("ATOMOS_TIMINGS names") && !said.contains("\u{2713}"),
+        "refused before its first step: {said}"
+    );
+}
+
 /// Run `atomos` in `at` with nobody there: no terminal to read, standard
 /// input at its end, in a process group of its own so that a read of the
 /// terminal it was started from would stop it rather than wait

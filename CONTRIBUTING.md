@@ -790,7 +790,7 @@ can test.
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, and the manual's, the desktop's, the website's and the oracles' tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, and the Debian packages the oracles ask pinned and laid out: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
@@ -1052,7 +1052,9 @@ inherited from the workspace, each by the crate it is:
   of the knobs its profiles set, and nothing from the build side reaches
   it.
 - `atomos-output` depends on nothing of this project but
-  `atomos-syscall-process`, the terminal's size; `atomos-tui` on it too,
+  `atomos-syscall-process`, the terminal's size, and `atomos-error`, a leaf
+  of nothing, which says a command's timeline that could not be written
+  whole (rule 39); `atomos-tui` on it too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
   at a time, and on `atomos-cryptography`, itself on `atomos-error` and
   OpenSSL, whose `SecretBox` a typed secret is kept in, the one secret type
@@ -3760,6 +3762,7 @@ than after a QEMU boot, and the tiers that run each:
 | `effect` | the acceptance tests, L3--L4, machines booted | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |
+| `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
 

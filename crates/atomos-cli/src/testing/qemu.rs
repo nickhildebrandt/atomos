@@ -208,6 +208,10 @@ pub(crate) struct Machine<'a> {
     /// The blank disks the test stands in for the file systems it mounts by
     /// label or UUID (M3.24): raw files of the run's own, which it writes.
     pub(crate) stood_in: Vec<PathBuf>,
+    /// Its screen: a VGA card where a module draws on one -- the kiosk, the
+    /// desktop -- as the hardware it is built for has one; none for the
+    /// rest, the prober among them.
+    pub(crate) display: Display,
 }
 
 /// A machine's lines to the harness: ports of QEMU's virtio console, none
@@ -480,7 +484,7 @@ impl Machine<'_> {
                 socket: file(socket),
             })
             .collect(),
-            display: Display::None,
+            display: self.display,
             measurement: None,
         }
     }
@@ -965,7 +969,31 @@ mod tests {
             credentials: Vec::new(),
             lines: Lines::default(),
             stood_in: Vec::new(),
+            display: Display::None,
         }
+    }
+
+    #[test]
+    fn a_machine_a_module_draws_on_is_given_its_screen_and_no_other_is() {
+        // Technique: equivalence classes -- a machine with a screen (a
+        // kiosk's, a desktop's) and one without. Oracle: the world's
+        // `screen` line (docs/boot/testd.md): a VGA card, as the hardware
+        // it is built for has a display, and none otherwise.
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let described = |machine: &Machine<'_>| {
+            machine.described(
+                Path::new("/run"),
+                Path::new("/run"),
+                Path::new("/run/gw.vars.fd"),
+                &tpm,
+            )
+        };
+        let shown = Machine {
+            display: Display::Vga,
+            ..gateway(&FIRMWARE)
+        };
+        assert_eq!(described(&shown).display, Display::Vga);
+        assert_eq!(described(&gateway(&FIRMWARE)).display, Display::None);
     }
 
     #[test]

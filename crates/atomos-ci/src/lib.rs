@@ -27,7 +27,12 @@
 //! crate of the product: a commit may hold code that does not build
 //! (decision 0059), and the commit-msg hook builds the driver to commit it.
 //!
-//! Beside the pipeline, the program gives the desktop's fluidity harness,
+//! Beside the pipeline, the program measures atomos's own performance
+//! ([`bench`](mod@bench), roadmap M15.49): its builds and `atomos test`, whole and by
+//! phase, the version before and the candidate in turn on one machine --
+//! the instrument every block that makes atomos faster is measured with,
+//! and the release tier's `bench` stage. It also gives the desktop's
+//! fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
 //! the product either, and reads no repository, so that the same program
@@ -36,6 +41,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod bench;
 pub mod frametrace;
 pub mod history;
 pub mod judge;

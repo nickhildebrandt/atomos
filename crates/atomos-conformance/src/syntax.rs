@@ -276,6 +276,7 @@ mod tests {
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
+        tree.insert("ci/bench-accepted.tsv", "# none\n");
         assert_eq!(check(RULES, &tree), [], "read, and nothing found in it");
         let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "§0")
             .err()

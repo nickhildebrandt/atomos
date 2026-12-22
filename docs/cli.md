@@ -2996,6 +2996,36 @@ except that it gives no confirmation of its own accord: a question it would
 have asked refuses it before its first step. Colour is used only on a terminal,
 never as the only carrier of meaning, and not at all with `NO_COLOR` set.
 
+### Its timeline
+
+`ATOMOS_TIMINGS=<file>` has any command write its **timeline** into that file,
+made anew, as it goes: every step of every route, begun when and over after how
+long, how it ended -- `ran`, `cached`, `failed` -- and the phase of the work it
+is, and every span a part of atomos times, named by what it does -- `resolve`,
+the resolver's; `recipe`, a recipe built or taken from the cache; `sign`, a
+signature made -- inside the steps they are part of. The file
+is the [Trace Event Format](https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU)
+that Perfetto, Chromium's tracing and Bazel's `--profile` read -- a JSON array
+of complete events, `"ph": "X"`, their times in microseconds since the command
+started, a route a track named after its title -- opened by its first event,
+so that a command that timed nothing leaves the file empty, and its closing
+bracket is left off, as the format allows, so that a command stopped halfway
+leaves every event that ended before in place. A build's steps are named by phase in `cat`:
+`check`, `fetch`, `plan`, `step` (with the `module` that does it), `assemble`,
+`pack`, `boot` (the initramfs and the unified kernel image), `output`,
+`record`, `keys`, `cache`, and `other` for a step no phase names; a test's,
+`prober` (the prober started), `start` (the machine under test started),
+`asked-inside` and `asked-outside` (its claims asked from inside and by the
+prober), `operator-tests`, `floods`, `broken` and `disturbed`. It is what
+[`cargo xtask bench`](ci.md#the-performance-gate-bench) measures phases by;
+nothing is written without it, and a file that cannot be made stops the command
+before its first step. The output on the terminal is the same with and without
+it.
+
+```
+$ ATOMOS_TIMINGS=gw.trace.json atomos build gw.atomos.yaml
+```
+
 ## Which atomos it is
 
 `atomos --version`, or `-V`, says the exact atomos it is: the workspace's

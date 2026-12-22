@@ -201,7 +201,10 @@ pub(crate) fn planned<'a>(
     Some((
         taking,
         path,
-        route.add(format!("Update lock list {}", path.display())),
+        route.add_timed(
+            format!("Update lock list {}", path.display()),
+            atomos_output::Timed::phase("record"),
+        ),
     ))
 }
 

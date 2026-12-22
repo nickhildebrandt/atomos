@@ -287,3 +287,46 @@ fn a_configuration_s_target_line_is_found_however_a_string_is_written() {
     assert!(!holds_a_configuration("    let target: Target = read();"));
     assert!(!holds_a_configuration("    // the target: a VM"));
 }
+
+#[test]
+fn the_bench_s_office_test_waits_while_the_gateway_s_vault_is_one_the_tpm_opens() {
+    // Technique: example against the repository, the outstanding entry's
+    // own test. Oracle: the bench's entry for `office-test`
+    // (crates/atomos-ci/src/bench/scenario.rs, roadmap M8.4) -- the office's
+    // gateway dials its provider with a password from its vault, the TPM
+    // opens that vault, and the world `atomos test` reads carries no
+    // `vault` line for it, so that the test opens no copy of the vault and
+    // stands no provider in front of the gateway.
+    use atomos_config::project;
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+    let shown = "examples/office/atomos.project.yaml";
+    let source = std::fs::read_to_string(here.join("atomos.project.yaml")).expect("readable");
+    let read = project::read(shown, &source).expect("the office's project");
+    let machines = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let display = format!("examples/office/{}", entry.file());
+            let source =
+                std::fs::read_to_string(here.join(entry.file())).expect("the machine's file");
+            let machine = project::machine(&display, &source).expect("its machine");
+            (entry, display, machine)
+        })
+        .collect();
+    let assembled = project::assemble_every(&read, shown, machines).expect("assembled");
+    let (_, _, gateway) = assembled
+        .iter()
+        .find(|(entry, _, _)| entry.file() == "gw01.atomos.yaml")
+        .expect("the gateway");
+    let world = atomos_config::expectations::wire::world(gateway);
+    assert!(
+        world.lines().any(|line| line.starts_with("provider\t")),
+        "the gateway dials its provider: {world}"
+    );
+    assert!(
+        !world.lines().any(|line| line.starts_with("vault\t")),
+        "`atomos test` opens the office gateway's vault now, which the TPM opens (M8.4): \
+         measure the bench's office-test and remove its outstanding entry in \
+         crates/atomos-ci/src/bench/scenario.rs, docs/ci.md and this test"
+    );
+}

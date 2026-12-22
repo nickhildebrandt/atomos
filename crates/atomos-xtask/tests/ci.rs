@@ -120,6 +120,7 @@ impl Fixture {
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            ("ci/bench-accepted.tsv", "# no slowdown accepted\n"),
         ] {
             fixture.write(path, text);
         }
@@ -338,7 +339,7 @@ fn a_whole_tier_sweeps_first_runs_the_rules_and_keeps_its_own_time() {
     let all = said.all();
     assert!(all.contains("swept the build directories"), "{all}");
     assert!(
-        all.contains("rule(s) over 1 file(s) of the index: 0 finding(s)"),
+        all.contains("rule(s) over 2 file(s) of the index: 0 finding(s)"),
         "{all}"
     );
     let kept = fixture.kept();
@@ -367,7 +368,14 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     );
     assert!(all.contains("the pipeline failed at lint/rules"), "{all}");
     // Nothing under the rules' places: no pass.
-    fixture.git(&["rm", "-q", "--cached", "-r", "crates"]);
+    fixture.git(&[
+        "rm",
+        "-q",
+        "--cached",
+        "-r",
+        "crates",
+        "ci/bench-accepted.tsv",
+    ]);
     let said = fixture.xtask(&["ci", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("the rules read no file"), "{said:?}");

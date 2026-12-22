@@ -1,0 +1,4 @@
+scenario	cause
+office-test	blocked -- the office's gateway dials its provider with a password from the project's vault, which a test opens only with an operator's key, and its networks name no socket, so that its image is to be built with a settings file for the test
+studio-cold	blocked -- the studio does not build from a checkout without an operator: its router names the backup's public key, which is made with the project's vault, and its intranet opens a vault by passphrase (research performance-2026-12 §12.9)
+studio-warm	blocked -- the studio does not build from a checkout without an operator: its router names the backup's public key, which is made with the project's vault, and its intranet opens a vault by passphrase (research performance-2026-12 §12.9)

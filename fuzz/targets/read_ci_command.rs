@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command lines of `cargo xtask ci`, `cargo xtask setup` and `cargo
-//! xtask frametrace`, as the CI's driver reads them (decisions 0200 and
-//! 0225): the words a person, a hook, a script or a QEMU suite hands it, a
-//! line each. Whatever they are, `ci`'s is a run, a plan or the list, its
-//! arguments the commit stage's alone, or a usage error; `setup`'s is
-//! whether to look and the stages to set up for, never none, or a usage
-//! error; a scope of `--for` names stages or is refused; and `frametrace`'s
-//! is a command of the harness whose judges are given a trace at least and
-//! whose trigger has a name a mark can carry, or a usage error.
+//! The command lines of `cargo xtask ci`, `cargo xtask setup`, `cargo
+//! xtask frametrace` and `cargo xtask bench`, as the CI's driver reads them
+//! (decisions 0200 and 0225, roadmap M15.49): the words a person, a hook, a
+//! script or a QEMU suite hands it, a line each. Whatever they are, `ci`'s
+//! is a run, a plan or the list, its arguments the commit stage's alone,
+//! or a usage error; `setup`'s is whether to look and the stages to set up
+//! for, never none, or a usage error; a scope of `--for` names stages or is
+//! refused; `frametrace`'s is a command of the harness whose judges are
+//! given a trace at least and whose trigger has a name a mark can carry, or
+//! a usage error; and `bench`'s is a comparison with an even count of
+//! rounds from six to fifty and none but known scenarios, or a usage error.
 
+use atomos_ci::bench;
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::model::Stage;
 use atomos_ci::task::{Command, read_command, read_setup};
@@ -36,6 +39,23 @@ fn exercise(data: &[u8]) {
         && let Ok(stages) = scope(first)
     {
         assert!(!stages.is_empty(), "a scope names a stage: {first:?}");
+    }
+    if let Ok(bench::Command::Run(asked)) = bench::read(&words) {
+        // Six to fifty, even: five are the fewest that reach 99 %, and an
+        // even count lets each version go first as often (USAGE).
+        for rounds in [asked.rounds, asked.warm_rounds] {
+            assert!(
+                (6..=50).contains(&rounds) && rounds % 2 == 0,
+                "a comparison's rounds are an even count from 6 to 50: {asked:?}"
+            );
+        }
+        assert!(
+            asked
+                .scenarios
+                .iter()
+                .all(|name| bench::scenario::named(name).is_some()),
+            "every scenario named is one: {asked:?}"
+        );
     }
     match frametrace::read(&words) {
         Ok(Asked {

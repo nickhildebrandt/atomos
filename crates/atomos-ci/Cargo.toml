@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped"
+description = "The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped"
 
 [dependencies]
 # The repository's rules, read from the index the run gates (decision

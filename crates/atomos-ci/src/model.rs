@@ -98,6 +98,9 @@ pub enum Stage {
     Package,
     /// The README's way to atomos followed on a new Debian 13.
     Readme,
+    /// atomos's builds and tests measured, the release before and the
+    /// candidate in turn (roadmap M15.49).
+    Bench,
     /// What stage 3 asks for and is not built yet.
     Outstanding,
     /// The mutants, by the router's VM.
@@ -107,7 +110,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -126,6 +129,7 @@ impl Stage {
         Self::Effect,
         Self::Package,
         Self::Readme,
+        Self::Bench,
         Self::Outstanding,
         Self::Mutation,
     ];
@@ -152,6 +156,7 @@ impl Stage {
             Self::Effect => "effect",
             Self::Package => "package",
             Self::Readme => "readme",
+            Self::Bench => "bench",
             Self::Outstanding => "outstanding",
             Self::Mutation => "mutation",
         }
@@ -178,6 +183,7 @@ impl Stage {
             | Self::Effect
             | Self::Package
             | Self::Readme
+            | Self::Bench
             | Self::Outstanding => &[Tier::Release],
             Self::Fuzz | Self::Mutation => &[],
         }
@@ -293,7 +299,7 @@ mod tests {
                 "clippy", "docbuild", "affected", "coverage"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 17);
+        assert_eq!(in_tier(Tier::Release).len(), 18);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());

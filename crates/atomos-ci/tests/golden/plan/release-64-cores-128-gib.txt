@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-18 jobs, started in this order as they fit:
+19 jobs, started in this order as they fit:
    1  commit/legacy       1 core, 0.25 GiB; the release tier runs it
                           bash ci/legacy.sh commit
    2  format/legacy       1 core, 0.25 GiB; the release tier runs it
@@ -36,7 +36,9 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                           bash ci/legacy.sh package
   17  readme/legacy       1 core, 8 GiB, the tests' turn; the release tier runs it
                           bash ci/legacy.sh readme
-  18  outstanding/legacy  1 core, 0.25 GiB; the release tier runs it
+  18  bench/legacy        64 cores, 128 GiB, the tests' turn, builds in target; the release tier runs it
+                          bash ci/legacy.sh bench
+  19  outstanding/legacy  1 core, 0.25 GiB; the release tier runs it
                           bash ci/legacy.sh outstanding
 
 left out, not in the release tier:
