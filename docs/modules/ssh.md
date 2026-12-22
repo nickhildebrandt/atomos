@@ -443,10 +443,11 @@ asking, and refuses a key it did not certify where it is told to refuse
   `Host` of the project's names, `StrictHostKeyChecking yes`,
   `RevokedHostKeys` naming that list -- included first in `config`, under a
   `# atomos:<project>` line, where OpenSSH's first value wins over any
-  later `Host *`. Nothing else of either file is touched. A name another
-  project trusted there names alike is said
-  ([`ssh-host-names-shared`](../warnings/ssh-host-names-shared.md)): two
-  projects without a domain each vouch for the other's `gw`.
+  later `Host *`. Nothing else of either file is touched. A project whose
+  names another project's authority trusted there takes too -- by
+  OpenSSH's pattern rules, so `*.example` takes what `*.office.example`
+  does -- is refused, both named: either authority would vouch for the
+  other's machine.
 
 **Rotated.** `atomos vault rotate ssh_host_authority` keeps the old
 public half as `ssh-host-authority.previous.pub`, which every machine
@@ -455,7 +456,8 @@ one: a machine not built again yet still shows a certificate its peers
 take. Its next build issues one of the new authority; `atomos ssh retire`
 ends the transition once every machine carries one. Where the authority's
 key left with somebody, `--at-once` trusts the old one no longer from the
-next build on.
+next build on -- and every removal of an administrator, appointment that
+takes `full` away and replacement of the recovery key says to rotate it so.
 
 **Re-keyed.** A machine whose key changed -- another TPM, another Secure
 Boot state -- shows its old certificate, which `sshd` passes over, and a

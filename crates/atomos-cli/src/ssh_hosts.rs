@@ -532,43 +532,50 @@ fn rewritten(before: &str, name: &str, lines: &str) -> String {
     out
 }
 
-/// What another project `before` trusts an authority for shares with
-/// `patterns`, the project `name`'s: each name either project's authority
-/// vouches for as the other's machine (decision 0268) -- said once each.
-fn shared(before: &str, name: &str, patterns: &[String]) -> Vec<Warning> {
+/// Where another project `before` trusts an SSH host authority for
+/// patterns that take a name `patterns`, the project `name`'s, take too --
+/// by OpenSSH's own rules (`atomos_vault::ssh::pattern::overlap`), so that
+/// `*.example` meets `*.office.example`, and `g?` meets `gw` -- the first
+/// such: the other project, its patterns, and the name both take. Either
+/// authority would vouch for the other's machine of that name (decision
+/// 0268).
+fn overlapping(before: &str, name: &str, patterns: &[String]) -> Option<(String, String, String)> {
     let own = format!("{MARK}{name}");
-    let mut said: Vec<(String, String)> = Vec::new();
-    for line in before.lines() {
+    let ours = patterns.join(",");
+    before.lines().find_map(|line| {
         let words: Vec<&str> = line.split_ascii_whitespace().collect();
         let [marker, hosts, _, _, comment] = words.as_slice() else {
-            continue;
+            return None;
         };
-        let Some(other) = comment.strip_prefix(MARK) else {
-            continue;
-        };
+        let other = comment.strip_prefix(MARK)?;
         if *marker != "@cert-authority" || *comment == own {
-            continue;
+            return None;
         }
-        for host in hosts.split(',') {
-            let pair = (host.to_owned(), other.to_owned());
-            if patterns.iter().any(|pattern| pattern == host) && !said.contains(&pair) {
-                said.push(pair);
-            }
-        }
+        atomos_vault::ssh::pattern::overlap(&ours, hosts)
+            .map(|taken| (other.to_owned(), (*hosts).to_owned(), taken))
+    })
+}
+
+/// Refused where another project the `known_hosts` at `known` -- whose
+/// text is `before` -- trusts an authority for takes a name the project
+/// `name`'s `patterns` take ([`overlapping`]).
+///
+/// # Errors
+///
+/// That project, its patterns and the name, named.
+fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<()> {
+    if let Some((other, theirs, taken)) = overlapping(before, name, patterns) {
+        anyhow::bail!(
+            "{} trusts the SSH host authority of the project {other} for {theirs}, and {name}'s \
+             names, {}, take a name that does too -- {taken:?}: either authority would vouch \
+             for the other's machine of that name, and this computer would take it as its own. \
+             Give each project a domain of its own, below neither of the other's, and `atomos \
+             ssh trust` each again",
+            known.display(),
+            patterns.join(",")
+        );
     }
-    said.into_iter()
-        .map(|(host, other)| {
-            Warning::new(
-                &atomos_config::warnings::SSH_HOST_NAMES_SHARED,
-                format!(
-                    "{host} is trusted for both {name} and {other}: the SSH host authority of \
-                     either vouches for a machine the other calls {host}, and this computer \
-                     takes it as its own -- give each project a domain of its own, and \
-                     `atomos ssh trust` each again"
-                ),
-            )
-        })
-        .collect()
+    Ok(())
 }
 
 /// The file of the project `name`'s settings `atomos ssh trust` writes in
@@ -659,7 +666,12 @@ pub(crate) fn trust(project: &Path, directory: Option<&Path>, output: &Output) -
         .collect();
     let known = directory.join("known_hosts");
     let before = read_if_there(&known)?;
-    let warnings = shared(before.as_deref().unwrap_or_default(), name, &patterns);
+    alone(
+        &known,
+        before.as_deref().unwrap_or_default(),
+        name,
+        &patterns,
+    )?;
     let lines = trusted_lines(name, &authorities, &patterns, &revoked);
     let listed = directory.join(format!("atomos-{name}.revoked"));
     let configured = directory.join(format!("atomos-{name}.conf"));
@@ -716,9 +728,6 @@ pub(crate) fn trust(project: &Path, directory: Option<&Path>, output: &Output) -
     ]);
     summary.row(["Revoked", &revoked.len().to_string()]);
     output.summary(&summary);
-    for warning in &warnings {
-        crate::reading::warn(output, warning);
-    }
     Ok(())
 }
 
@@ -821,8 +830,8 @@ mod tests {
     use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing};
 
     use super::{
-        authority_of, due, ending, holds, included, rewritten, settings, shared, ssh_directory,
-        trusted_lines, unrenewed, wanted, without_entry,
+        authority_of, due, ending, holds, included, overlapping, rewritten, settings,
+        ssh_directory, trusted_lines, unrenewed, wanted, without_entry,
     };
 
     /// Two keys, each a real Ed25519 public key.
@@ -983,35 +992,35 @@ mod tests {
     }
 
     #[test]
-    fn a_name_another_project_trusted_is_said_once_for_each_project() {
+    fn another_project_s_authority_trusted_for_a_name_of_the_project_s_is_found() {
         let authority = key(ONE);
         let before = format!(
             "gw ssh-ed25519 AAAA\n\
-             @cert-authority gw,files {authority} atomos:studio\n\
-             @cert-authority gw {authority} atomos:studio\n\
-             @cert-authority gw {authority} atomos:lab\n\
              @cert-authority gw {authority} atomos:office\n\
              @cert-authority gw {authority} somebody\n\
              @revoked gw {authority} atomos:studio\n\
-             @cert-authority nas {authority} atomos:studio\n"
+             @cert-authority nas,files {authority} atomos:studio\n\
+             @cert-authority *.example.com {authority} atomos:lab\n\
+             @cert-authority g? {authority} atomos:studio\n"
         );
-        let said = shared(&before, "office", &["gw".to_owned(), "edge".to_owned()]);
-        let texts: Vec<&str> = said.iter().map(|warning| warning.text.as_str()).collect();
+        // Its own line, a person's, and a revocation are none; a disjoint
+        // list is none; a wildcard that covers the name is one.
         assert_eq!(
-            texts,
-            [
-                "gw is trusted for both office and studio: the SSH host authority of either \
-                 vouches for a machine the other calls gw, and this computer takes it as its own \
-                 -- give each project a domain of its own, and `atomos ssh trust` each again",
-                "gw is trusted for both office and lab: the SSH host authority of either vouches \
-                 for a machine the other calls gw, and this computer takes it as its own -- give \
-                 each project a domain of its own, and `atomos ssh trust` each again",
-            ]
+            overlapping(&before, "office", &["gw".to_owned(), "edge".to_owned()]),
+            Some(("studio".to_owned(), "g?".to_owned(), "gw".to_owned()))
         );
-        assert_eq!(said[0].id(), "ssh-host-names-shared");
+        // A domain below another project's: the other takes its names.
         assert_eq!(
-            shared(&before, "office", &["*.office.example.com".to_owned()]),
-            []
+            overlapping(&before, "office", &["*.office.example.com".to_owned()]),
+            Some((
+                "lab".to_owned(),
+                "*.example.com".to_owned(),
+                ".office.example.com".to_owned()
+            ))
+        );
+        assert_eq!(
+            overlapping(&before, "office", &["*.office.example.org".to_owned()]),
+            None
         );
     }
 

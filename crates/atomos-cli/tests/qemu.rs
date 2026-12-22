@@ -1931,10 +1931,11 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             );
         }
         // The operator's vault gained, the first time it was built, the
-        // machine's passphrase and the key its receiver of pushed versions
+        // machine's passphrase, the key its receiver of pushed versions
         // answers with -- a project with an administrator pushes versions
-        // (decision 0098) -- and nothing else; the machine's own vault is
-        // beside its keys.
+        // (decision 0098) -- and the project's SSH host authority, as SSH
+        // answers on the machine (decision 0268) -- and nothing else; the
+        // machine's own vault is beside its keys.
         assert_ne!(std::fs::read(&vault).expect("the vault"), before);
         let listed = atomos_typed(
             &["vault".as_ref(), "list".as_ref(), project.as_os_str()],
@@ -1944,7 +1945,8 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         assert!(
             listed.contains("passphrase_kept")
                 && listed.contains(&receiver)
-                && listed.contains("Entries  2"),
+                && listed.contains(atomos_vault::ssh::ENTRY)
+                && listed.contains("Entries  3"),
             "{unlock}: {listed}"
         );
         assert!(

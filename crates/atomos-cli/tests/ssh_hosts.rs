@@ -412,7 +412,7 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     // No file named: the home's, its `.ssh` made.
     let home = at.join("home");
     std::fs::create_dir(&home).expect("a home");
-    let produced = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let produced = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(["ssh", "trust"])
         .current_dir(&*at)
         .env("HOME", &home)
@@ -625,10 +625,10 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
 }
 
 #[test]
-fn a_name_two_projects_without_a_domain_trust_is_said() {
+fn a_project_whose_names_another_trusted_project_takes_is_refused() {
     // A project without a domain, its authority's public half where a
     // build writes it.
-    let at = Workspace::new("ssh-hosts-shared");
+    let at = Workspace::new("ssh-hosts-overlap");
     let bare = PROJECT
         .replace("domain: office.example.com\n", "")
         .replace("    subdomain: lan\n", "");
@@ -640,23 +640,140 @@ fn a_name_two_projects_without_a_domain_trust_is_said() {
     )
     .expect("an authority");
     std::fs::create_dir(at.join("ssh")).expect("the client's directory");
+
+    // Another project's authority, trusted for a pattern that takes `gw`
+    // -- not its text, but what OpenSSH matches: refused, both named,
+    // nothing written.
+    let theirs = format!("@cert-authority nas,g? {NEXT_KEY} atomos:studio\n");
+    std::fs::write(at.join("ssh/known_hosts"), &theirs).expect("another project's line");
+    let (ok, said) = trust(&at);
+    assert!(
+        !ok && said.contains("the SSH host authority of the project studio for nas,g?")
+            && said.contains("office's names, gw, take a name that does too -- \"gw\""),
+        "{said}"
+    );
+    assert_eq!(client_file(&at, "known_hosts"), theirs);
+    assert!(!at.join("ssh/config").exists());
+
+    // Disjoint: trusted beside it.
     std::fs::write(
         at.join("ssh/known_hosts"),
-        format!("@cert-authority gw,nas {NEXT_KEY} atomos:studio\n"),
+        format!("@cert-authority nas,files {NEXT_KEY} atomos:studio\n"),
     )
     .expect("another project's line");
     let (ok, said) = trust(&at);
-    assert!(
-        ok && said.contains("warning[ssh-host-names-shared]")
-            && said.contains("gw is trusted for both office and studio"),
-        "{said}"
-    );
+    assert!(ok, "{said}");
     assert!(
         client_file(&at, "known_hosts").ends_with(&format!(
             "@cert-authority gw {} atomos:office\n",
             authority(&at)
         )),
-        "trusted all the same, the bare name"
+        "the bare name, beside the other's"
+    );
+}
+
+#[test]
+fn a_domain_below_another_trusted_project_s_is_refused_and_one_beside_it_is_not() {
+    let at = project("nested");
+    built_until_it_stops(&at, "gw.atomos.yaml");
+    std::fs::create_dir(at.join("ssh")).expect("the client's directory");
+    for (theirs, refused) in [
+        ("*.example.com", true),
+        ("*.lan.office.example.com", true),
+        ("gw.office.example.com", true),
+        ("*.example.org", false),
+    ] {
+        std::fs::write(
+            at.join("ssh/known_hosts"),
+            format!("@cert-authority {theirs} {NEXT_KEY} atomos:lab\n"),
+        )
+        .expect("another project's line");
+        let (ok, said) = trust(&at);
+        assert_eq!(!ok, refused, "{theirs}: {said}");
+        if refused {
+            assert!(
+                said.contains(&format!("the project lab for {theirs}")),
+                "{said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotation_keeps_its_transition()
+ {
+    let at = project("holder");
+    built_until_it_stops(&at, "gw.atomos.yaml");
+    let at_once = "made by atomos, at once -- whoever holds it certifies a host every machine and \
+                   administrator of the project takes: `atomos vault rotate ssh_host_authority \
+                   --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on \
+                   each remaining administrator's computer";
+
+    // An owner removed: what they could read, the authority at once.
+    let anna = at.join("anna/id_atomos");
+    common::asks(&at, &anna, "anna", PHRASE);
+    let fingerprint = common::opened(&anna)
+        .public()
+        .expect("her public half")
+        .fingerprint();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--right=full",
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
+    assert!(
+        ok && common::says_whole(&said, &format!("ssh_host_authority {at_once}")),
+        "{said}"
+    );
+
+    // The recovery key replaced: whoever saw its paper, likewise.
+    let (first, second) = (at.join("first.txt"), at.join("second.txt"));
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "recovery-key",
+            "--recovery-key-file",
+            &first.display().to_string(),
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "recovery-key",
+            "--rotate",
+            "--recovery-key-file",
+            &second.display().to_string(),
+        ],
+        &[PHRASE],
+    );
+    assert!(
+        ok && common::says_whole(&said, &format!("ssh_host_authority {at_once}")),
+        "{said}"
+    );
+
+    // A routine rotation keeps the transition.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "rotate", "ssh_host_authority"],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("atomos ssh retire"), "{said}");
+    assert!(
+        at.join("atomos.project.keys/ssh-host-authority.previous.pub")
+            .exists()
     );
 }
 

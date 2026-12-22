@@ -1150,10 +1150,21 @@ fn rotations(
     }
 }
 
-/// How the entry `entry` of a project's vault is made anew: what atomos
-/// derives by `atomos vault rotate`, a machine's own passphrase with the
-/// machine installed anew, and what a person put in by them.
+/// How the entry `entry` of a project's vault is made anew where somebody
+/// who could read it may hold a copy: what atomos derives by `atomos vault
+/// rotate`, a machine's own passphrase with the machine installed anew, and
+/// what a person put in by them. The SSH host authority at once: the
+/// transition a routine rotation keeps (decision 0268) would leave the key
+/// they could read trusted by every machine and client until it ends.
 fn rotation(entry: &str, generated: bool) -> String {
+    if entry == atomos_vault::ssh::ENTRY {
+        return format!(
+            "made by atomos, at once -- whoever holds it certifies a host every machine and \
+             administrator of the project takes: `atomos vault rotate {entry} --at-once`, then \
+             `atomos build` of every machine, then `atomos ssh trust` on each remaining \
+             administrator's computer"
+        );
+    }
     if let Some(machine) = entry.strip_prefix("passphrase_") {
         return format!(
             "{machine}'s own passphrase, which the machine opens its vault with: kept, and made \
@@ -1830,6 +1841,16 @@ mod tests {
         assert!(rotation("backup_pull_keeper", false).contains("atomos vault rotate"));
         assert!(rotation("backup_host_gw", false).contains("atomos vault rotate"));
         assert!(rotation("isp", false).contains("atomos vault set isp"));
+        // A holder removed: the SSH host authority at once, never through the
+        // transition a routine rotation keeps.
+        let authority = rotation("ssh_host_authority", true);
+        for step in [
+            "`atomos vault rotate ssh_host_authority --at-once`",
+            "`atomos build` of every machine",
+            "`atomos ssh trust` on each remaining administrator's computer",
+        ] {
+            assert!(authority.contains(step), "{authority}");
+        }
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")

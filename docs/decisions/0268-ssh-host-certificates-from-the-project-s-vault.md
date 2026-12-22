@@ -94,9 +94,13 @@ answers on shows a certificate of it.**
   bare `gw` is any project's, and a computer that trusts two projects with
   a `gw` each would take either authority's `gw` for the other's. A
   project without a domain has only bare names -- each single machine's
-  and pair member's -- and `atomos ssh trust` warns
-  ([`ssh-host-names-shared`](../warnings/ssh-host-names-shared.md)) where
-  another project trusted on that computer names a machine alike.
+  and pair member's. `atomos ssh trust` refuses to trust a project where
+  another project's authority is trusted on that computer for patterns
+  that take a name this project's take -- decided by OpenSSH's own pattern
+  rules, `*`, `?` and `!` as `ssh_config(5)` defines them, so that
+  `*.example` meets `*.office.example` and `g?` meets `gw`, not by
+  comparing the patterns' text -- and names both projects, their patterns
+  and the name.
 - **Clients refuse what the authority did not certify.** Every machine SSH
   answers on trusts the authority for the project's names in OpenSSH's
   global `known_hosts`, and its client refuses a key of those names the
@@ -123,6 +127,18 @@ answers on shows a certificate of it.**
   one: from the next build on, and from the next `atomos ssh trust`, it is
   trusted no longer. Either way the rotation's summary names `atomos ssh
   trust`.
+
+## Threats
+
+What the authority is trusted with, each threat with what answers it and
+the test that holds it:
+
+| Threat | Answer | Held by |
+| --- | --- | --- |
+| A removed administrator, or one who lost `full`, or whoever saw the old recovery key's paper, kept a copy of the vault and with it the authority's key | Every removal, appointment that takes `full` away and replacement of the recovery key names the authority among what to rotate, **at once**: `atomos vault rotate ssh_host_authority --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on each remaining administrator's computer. The transition a routine rotation keeps would leave the key they hold trusted by every machine and client until it ends | the unit test `every_kind_of_entry_is_said_with_how_it_is_made_anew`; the CLI test `a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotation_keeps_its_transition` |
+| Two projects' authorities trusted on one computer for patterns that take a name in common: either vouches for the other's machine | `atomos ssh trust` refuses the second, by OpenSSH's own pattern semantics (`atomos_vault::ssh::pattern::overlap`, an exact search of the patterns' automata) | the unit tests of `pattern` (nested domains in both orders, a wildcard against a literal it covers, disjoint lists, negation); the property test `the_overlap_decided_is_the_overlap_the_manual_s_rules_give` against a reference matcher written from the manual; the CLI test `a_project_whose_names_another_trusted_project_takes_is_refused` |
+| A machine's key planted by whoever can seal to its TPM | Admission by the fingerprint its console shows; a key the authority did not certify refused | the QEMU acceptance test |
+| A key replaced or revoked, its certificate valid for the rest of its year | The key revocation list in every image and `@revoked` on administrators' computers | `ssh:hosts_revoked`; the QEMU acceptance test |
 
 ## What each piece is checked by
 
