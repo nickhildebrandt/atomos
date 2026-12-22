@@ -677,6 +677,9 @@ impl Prober {
             ("answered-afar", [network, port]) => {
                 self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
             }
+            // A client kept apart reaching the machine, as Windows and macOS
+            // take a neighbour's answer (Q-492).
+            ("reached-apart", [network, port]) => self.reached_apart(network, port, &run),
             ("no-route" | "forwards-port", [from, to, written]) => {
                 self.crossing(from, to, written, claim.kind == "forwards-port")
             }
@@ -1325,6 +1328,7 @@ mod tests {
             (claim("unspoofed", &["office", "lab", "tcp/443"]), None),
             (claim("bogon-refused", &["office", "tcp/443"]), None),
             (claim("answered-afar", &["office", "tcp/443"]), None),
+            (claim("reached-apart", &["office", "tcp/22"]), None),
             (
                 claim(
                     "name-refused",
@@ -1365,9 +1369,9 @@ mod tests {
             super::Lanes::of(&asked),
             super::Lanes {
                 askers: vec![vec![4], vec![1, 3], vec![0], vec![9, 10]],
-                names: vec![vec![17], vec![18], vec![19]],
+                names: vec![vec![18], vec![19], vec![20]],
                 flooded: std::collections::BTreeSet::from(["office"]),
-                rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 20],
+                rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21],
             }
         );
         for afresh in [false, true] {

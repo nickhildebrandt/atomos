@@ -18,6 +18,7 @@ these kinds that they are asked elsewhere (testd.md):
 | `forwards-port` | from, to, port, and a client of a group to send as | From inside `from`, or as the client: a host on `to` at that port, through the machine — what a route narrowed to ports allows |
 | `ssh-audited` | network, the network whose address is audited | From inside the network: `ssh-audit` against the machine's SSH server there |
 | `answers-for`, `answers-not-for` | network, an address that is not the machine's | From inside the network: the neighbour asked for, as a host on the wire asks |
+| `reached-apart` | network, `tcp/<port>` | From inside the network, as a client that takes the latest answer for a neighbour: the machine's own address there, at that port, what is sent acknowledged |
 
 The last has a kind of its own because a route narrowed to 443 is a statement
 about a host behind the machine: as `port-open` on the other network's name, as
@@ -93,6 +94,17 @@ the prober's reports as one.
   names the hardware address the machine answers for its own with — or, for
   `answers-not-for`, when nothing does. What a WireGuard access beside a wire
   claims: the wire answers for its peers, and for nothing else.
+- `reached-apart`: in the namespace, its `locktime` 0 for the while -- a
+  later answer for a neighbour standing over an earlier one, as Windows and
+  macOS keep it -- the machine's address forgotten and asked for by an echo,
+  then a second and a half waited, longer than a proxy's answer waits
+  (`proxy_delay`, 0.8 s); then `socat` connects and sends a line while `ss`
+  reads the connection's `bytes_acked` every twentieth of a second: held
+  when the machine acknowledged every byte sent. A provider that answered
+  for the machine would carry the client's packets one way and the answers
+  past it, and drop the client's bytes after the handshake as invalid --
+  which a scan, seeing the handshake answered, does not tell. The
+  `locktime` is set back, and the address forgotten again, after.
 
 ## What is built, and what is not yet
 
