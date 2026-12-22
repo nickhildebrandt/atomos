@@ -265,6 +265,21 @@ mod tests {
     }
 
     #[test]
+    fn a_start_that_finds_a_whole_key_linked_meanwhile_takes_that_key() {
+        // The race of the test above, made certain: another start's key is
+        // whole at the name by the time this start links its own.
+        let dir = tempfile::tempdir().expect("a directory");
+        let first = kept(dir.path()).expect("the first start's key");
+        let second = made(dir.path(), dir.path().join(FILE)).expect("taken");
+        assert_eq!(second.expose_secret(), first.expose_secret());
+        assert_eq!(
+            std::fs::read(dir.path().join(FILE)).expect("the key"),
+            first.expose_secret()
+        );
+        assert_eq!(names(dir.path()), [FILE.to_owned()]);
+    }
+
+    #[test]
     fn a_key_that_appeared_meanwhile_is_taken_and_never_replaced() {
         let dir = tempfile::tempdir().expect("a directory");
         // A name that opens as no file and links as one: where another
