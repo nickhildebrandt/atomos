@@ -8687,11 +8687,29 @@ check_adopted() {
             fail "ci/adopted.py $mode ended in failure and said no finding (decision 0125)"
         fi
     done
-    local lock
+    local lock home index name
     lock="$(mktemp)"
     if python3 -I "$REPO_ROOT/ci/adopted.py" lock "$REPO_ROOT" >"$lock"; then
-        audited "cargo audit (the versions adopted code follows)" --file "$lock" \
+        # The yanked check reads crates.io's index entries of these crates,
+        # which no fetch of the workspace's brings: those the advisory
+        # snapshot's refresh keeps (ci/advisory-snapshot.py, atomos-index),
+        # linked into a cargo home of this run's own, where cargo audit takes
+        # its lock -- read-only, the same for every user of the machine.
+        home="$(mktemp -d)"
+        index="${ADVISORY_DB%/*}/atomos-index/registry"
+        if [ -n "$ADVISORY_DB" ] && [ -d "$index" ]; then
+            ln -s "$index" "$home/registry"
+            while read -r name; do
+                compgen -G "$index/index/*/.cache/*/*/$name" >/dev/null \
+                    || compgen -G "$index/index/*/.cache/*/$name" >/dev/null \
+                    || note "the advisory snapshot keeps no index entry of $name: its yanked versions are not judged; the refresh of the snapshot's owner keeps it once given this checkout (ci/advisory-snapshot.py refresh ., as that user; a gate host does so before a gate)"
+            done < <(sed -n 's/^name = "\(.*\)"$/\1/p' "$lock")
+        elif [ -n "$ADVISORY_DB" ]; then
+            note "the advisory snapshot keeps no index entries: the yanked versions adopted code may follow are not judged; ci/advisory-snapshot.py refresh ., run by the snapshot's owner, keeps them"
+        fi
+        CARGO_HOME="$home" audited "cargo audit (the versions adopted code follows)" --file "$lock" \
             --deny warnings || true
+        rm -rf "$home"
     else
         fail "ci/adopted.py could not write the versions adopted code follows (decision 0125)"
     fi
@@ -8856,14 +8874,14 @@ ADVISORY_DB=""
 advisory_snapshot() {
     ADVISORY_DB=""
     have_python "the advisory snapshot" || return 1
-    if [ "$TIER" = "release" ] && ! python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" refresh; then
+    if [ "$TIER" = "release" ] && ! python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" refresh "$REPO_ROOT"; then
         fail "the advisory snapshot could not be refreshed before the release tier"
         return 1
     fi
     local said
     if ! said="$(python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" check)"; then
         fail "the advisory snapshot is not current: the advisories are not judged"
-        action "ci/advisory-snapshot.py refresh, and ci/advisory-snapshot.py install for its timer"
+        action "ci/advisory-snapshot.py refresh ., and ci/advisory-snapshot.py install for its timer"
         return 1
     fi
     ADVISORY_DB="$said"
@@ -13932,6 +13950,23 @@ stage_readme() {
         else
             fail "the README's way fails on a new Debian 13 (ci/readme-install.sh)"
             action "read what it said above and the machine's log under /var/tmp/atomos-distros/work/readme-install; mend the README or what it runs"
+        fi
+    fi
+    # The README's host step has a second form, a gate host's slots (§2):
+    # ci/host-setup.sh --slots made twice on a second new Debian 13 and held
+    # to what it promises. ci/slots-install.sh.
+    status=0
+    "$REPO_ROOT/ci/slots-install.sh" >"$said" 2>&1 || status=$?
+    if [ "$status" -eq 0 ]; then
+        sed 's/^/        /' "$said"
+    else
+        sed 's/^/        /' "$said" >&2
+        if [ "$status" -eq 2 ]; then
+            fail "a gate host's slots could not be made here (ci/slots-install.sh said why above)"
+            action "install what it names, or put the pinned Debian 13 image in place with the command it names"
+        else
+            fail "a gate host's slots fail on a new Debian 13 (ci/slots-install.sh)"
+            action "read what it said above and the machine's output under /var/tmp/atomos-distros/work/slots-install; mend ci/host-setup.sh"
         fi
     fi
     rm -f "$said"
