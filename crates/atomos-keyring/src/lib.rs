@@ -59,6 +59,17 @@ pub fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-keyring: {text}"));
 }
 
+/// Says `record` at info as an audit record (decision 0256 §3), from the
+/// line that calls it: a credential given or kept, said whole however many
+/// a unit asks for, never left out for its number.
+#[track_caller]
+pub fn audit(record: impl std::fmt::Display) {
+    atomos_journal::record(
+        &atomos_journal::entry::Entry::new(Priority::Info, &format!("atomos-keyring: {record}"))
+            .audited(),
+    );
+}
+
 /// [`say()`], the words written as `format!` takes them:
 /// `say!(Priority::Info, "{entry} is kept")`.
 #[macro_export]

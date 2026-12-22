@@ -62,7 +62,6 @@
 //! - A call to logind or to the notification server refused: said, and the
 //!   daemon goes on.
 
-use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -305,7 +304,11 @@ impl Daemon {
     /// # Errors
     ///
     /// [`Error`] for what the daemon cannot work without.
-    pub fn start(places: Places, pace: Pace, journal: &mut dyn Write) -> Result<Self, Error> {
+    pub fn start(
+        places: Places,
+        pace: Pace,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Self, Error> {
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
         let session_path = session_of(&mut system, places.uid)?;
         for rule in logind::rules(&session_path)?
@@ -398,7 +401,7 @@ impl Daemon {
     /// daemon.
     pub fn serve_once(
         &mut self,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
         supervisor: &mut dyn Supervisor,
     ) -> Result<(), Error> {
         self.read_again_if_let_go(journal)?;
@@ -469,7 +472,10 @@ impl Daemon {
     /// logind's state read again where messages were let go on the system
     /// bus while a call waited: the session's, the inhibitors' and the
     /// machine's -- what a lost signal of logind's would have changed.
-    fn read_again_if_let_go(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn read_again_if_let_go(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
         let lost = self.system.let_go();
         if lost == 0 {
             return Ok(());
@@ -486,7 +492,11 @@ impl Daemon {
     /// taken as read, and a lid that is closed locks the session as its
     /// closing would have. Where logind cannot be read, the session is
     /// locked: a lid closed unseen is not to leave it open.
-    fn read_again(&mut self, why: &str, journal: &mut dyn Write) -> Result<(), Error> {
+    fn read_again(
+        &mut self,
+        why: &str,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
         say(
             journal,
             Priority::Warning,
@@ -514,7 +524,7 @@ impl Daemon {
 
     /// Whether logind says the lid is closed, and, where it is, whether
     /// the machine is docked.
-    fn lid(&mut self, journal: &mut dyn Write) -> Result<(bool, bool), Error> {
+    fn lid(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(bool, bool), Error> {
         let closed = lid_closed(&mut self.system)?;
         Ok((closed, closed && docked(&mut self.system, journal)))
     }
@@ -541,7 +551,7 @@ impl Daemon {
     fn logind_moved(
         &mut self,
         owner: Option<String>,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         say(
             journal,
@@ -560,7 +570,7 @@ impl Daemon {
     }
 
     /// The panel's level read, and taken where another moved it.
-    fn read_level(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn read_level(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         let level = self
             .state
             .backlight()
@@ -616,7 +626,7 @@ impl Daemon {
     }
 
     /// What came on the system bus: logind's signals.
-    fn system_messages(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn system_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         while let Some(message) = self.system.receive(Duration::ZERO).map_err(system_bus)? {
             // Only what logind broadcasts, from the name that holds its
             // name: a signal sent to the daemon alone, or by anybody else,
@@ -679,7 +689,7 @@ impl Daemon {
     }
 
     /// What came on the session bus: calls of the object.
-    fn session_messages(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn session_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
             // Answered with the level the panel has now.
             if call.kind() == Kind::MethodCall {
@@ -721,7 +731,7 @@ impl Daemon {
     fn power_messages(
         &mut self,
         mut connection: varlink::Connection,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         let mut states = Vec::new();
         let ended = loop {
@@ -786,7 +796,7 @@ impl Daemon {
 
     /// Subscribes to the power service; where it is not there, asks again
     /// later.
-    fn subscribe(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn subscribe(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         let stream = match UnixStream::connect(&self.power_place) {
             Ok(stream) => stream,
             Err(error) => {
@@ -825,7 +835,11 @@ impl Daemon {
     }
 
     /// Does what `effects` name.
-    fn apply(&mut self, effects: Vec<Effect>, journal: &mut dyn Write) -> Result<(), Error> {
+    fn apply(
+        &mut self,
+        effects: Vec<Effect>,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
         for effect in effects {
             match effect {
                 Effect::Level { backlight, level } => {
@@ -901,7 +915,7 @@ impl Daemon {
         &mut self,
         backlight: &str,
         level: u32,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Result<(), atomos_dbus::connection::Error>, Error> {
         let call = logind::set_brightness(&self.session_path, backlight, level)?;
         Ok(self
@@ -922,7 +936,12 @@ impl Daemon {
 
     /// `call` made over `bus`: its answer, or nothing where it was refused,
     /// which is said.
-    fn called(&mut self, bus: Bus, call: &Message, journal: &mut dyn Write) -> Option<Message> {
+    fn called(
+        &mut self,
+        bus: Bus,
+        call: &Message,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Option<Message> {
         let connection = match bus {
             Bus::System => &mut self.system,
             Bus::Session => &mut self.session,
@@ -1000,7 +1019,7 @@ fn conditions(
     system: &mut Connection,
     session_path: &str,
     uid: u32,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Conditions, Error> {
     let (idle_inhibited, sleep_inhibited) = inhibitors(system, uid, journal);
     let session_property = |system: &mut Connection, name: &str| {
@@ -1045,7 +1064,11 @@ fn conditions(
 /// What logind's block inhibitors hold back for the person `uid`: `idle`,
 /// by one of theirs, and `sleep`, by anyone's ([`logind::held`]) -- none
 /// where logind does not list them, which is said.
-fn inhibitors(system: &mut Connection, uid: u32, journal: &mut dyn Write) -> (bool, bool) {
+fn inhibitors(
+    system: &mut Connection,
+    uid: u32,
+    journal: &mut dyn atomos_journal::Journal,
+) -> (bool, bool) {
     listed_inhibitors(system, uid).unwrap_or_else(|error| {
         say(
             journal,
@@ -1102,7 +1125,7 @@ fn lid_closed(system: &mut Connection) -> Result<bool, Error> {
 
 /// The session locked where logind's state could not be read, `error`
 /// said: a lid closed unseen is not to leave it open.
-fn unread(error: &Error, journal: &mut dyn Write) -> Vec<Effect> {
+fn unread(error: &Error, journal: &mut dyn atomos_journal::Journal) -> Vec<Effect> {
     say(
         journal,
         Priority::Warning,
@@ -1116,7 +1139,7 @@ fn unread(error: &Error, journal: &mut dyn Write) -> Vec<Effect> {
 
 /// Whether logind says the machine is docked -- an external display in
 /// use -- taken as not where it does not say, which is said.
-fn docked(system: &mut Connection, journal: &mut dyn Write) -> bool {
+fn docked(system: &mut Connection, journal: &mut dyn atomos_journal::Journal) -> bool {
     system
         .property(
             logind::LOGIND,
@@ -1144,7 +1167,7 @@ fn docked(system: &mut Connection, journal: &mut dyn Write) -> bool {
 /// The panel's backlight and its level, chosen among those under
 /// `backlights` as Mutter chooses -- each passed over said, and the one
 /// chosen.
-fn panel(backlights: &Path, journal: &mut dyn Write) -> Option<(Backlight, u32)> {
+fn panel(backlights: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<(Backlight, u32)> {
     let found = backlight::found(backlights);
     for unread in found.iter().filter_map(|found| {
         found
@@ -1193,7 +1216,7 @@ fn panel(backlights: &Path, journal: &mut dyn Write) -> Option<(Backlight, u32)>
 /// where it handed none or offers no idle notifier, which is said.
 fn idling(
     compositor: Option<UnixStream>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Option<Idling>, Error> {
     let Some(compositor) = compositor else {
         say(
@@ -1249,7 +1272,16 @@ fn seconds(duration: Duration) -> String {
     format!("{} s", duration.as_secs_f64())
 }
 
-/// Says `text` to the journal at `priority`, as the daemon's line.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let _ = writeln!(journal, "{priority}atomos-settingsd: {text}");
+/// Says `text` to the journal at `priority`, as the daemon's entry, from
+/// the line that calls it (§5d rule 27, decision 0256).
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-settingsd: {text}"),
+    ));
 }

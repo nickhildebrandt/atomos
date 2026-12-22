@@ -2,79 +2,66 @@
 
 //! Each record said to the machine's journal as one structured entry, so
 //! that the machine's own log holds what was measured on it, beside what
-//! its services said at the time (decision 0263).
+//! its services said at the time (decision 0263), held to the standard of
+//! every atomos program's entries (decision 0256): an
+//! [`atomos_journal::entry::Entry`] of the catalogue's message
+//! [`HARDWARE_CLAIM`], encoded in journald's native protocol by
+//! atomos-journal's one encoder ([`Entry::native`]). Its fields:
 //!
-//! The entry is written in journald's native protocol (systemd's
-//! `JOURNAL_NATIVE_PROTOCOL`): one datagram to `/run/systemd/journal/socket`,
-//! a field a line, `NAME=value`, or -- for a value with a line end in it --
-//! the name, a line end, the value's length as 64 bits little-endian, the
-//! value and a line end. Its fields:
-//!
-//! - `MESSAGE`, the record's sentence; `MESSAGE_ID`, [`MESSAGE_ID`], the one
-//!   kind of entry this program writes, which `journalctl
-//!   MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f` lists whole;
-//! - `PRIORITY`: 6 (info) for a claim that held or was recorded, 4
-//!   (warning) for one unmet or invalid, 3 (err) for one that failed;
-//! - `SYSLOG_IDENTIFIER`, the program's name;
+//! - `MESSAGE`, the record's sentence; `MESSAGE_ID`, that message's,
+//!   the one kind of entry this program writes, which `journalctl
+//!   MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f` lists whole and
+//!   `journalctl -x` explains;
+//! - `PRIORITY`: info for a claim that held or was recorded, warning for
+//!   one unmet or invalid, error for one that failed;
+//! - `SYSLOG_IDENTIFIER`, the program's name; `CODE_FILE` and `CODE_LINE`;
 //! - `ATOMOS_CLAIM`, `ATOMOS_VERDICT`, `ATOMOS_REQUIREMENTS` (the
 //!   requirements apart by spaces), and a field per measure,
 //!   `ATOMOS_MEASURE_<NAME>`, its value and unit;
 //! - `ATOMOS_RECORD`, the record's JSON line whole.
+//!
+//! The harness sends the entry itself, to journald's socket
+//! ([`atomos_journal::SOCKET`]) under the root the controller names, so
+//! that a send that fails is said to the controller: the harness is a
+//! measurement, not a service, and its record must not be lost unseen.
+//! The record goes whole, as every field of a program's own does; a record
+//! too large for the socket is refused, and said so.
 
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::HARDWARE_CLAIM;
+
 use crate::record::{Record, Verdict};
-
-/// The entry's kind: every record of this program.
-pub const MESSAGE_ID: &str = "7d7c86db3e4546c5a5ce95cbb7efa89f";
-
-/// Where journald reads its native protocol.
-pub const SOCKET: &str = "/run/systemd/journal/socket";
 
 /// The program's name in the journal.
 pub const IDENTIFIER: &str = "atomos-hardware-harness";
 
-/// The journal's priority of a verdict, as syslog(3) numbers them.
+/// The claim's name.
+const CLAIM: FieldName = FieldName::new("ATOMOS_CLAIM");
+
+/// The verdict's word.
+const VERDICT: FieldName = FieldName::new("ATOMOS_VERDICT");
+
+/// The requirements the claim verifies, apart by spaces.
+const REQUIREMENTS: FieldName = FieldName::new("ATOMOS_REQUIREMENTS");
+
+/// The prefix of a measure's field, its name after it.
+const MEASURE: FieldName = FieldName::new("ATOMOS_MEASURE_");
+
+/// The record's JSON line whole.
+const RECORD: FieldName = FieldName::new("ATOMOS_RECORD");
+
+/// The journal's priority of a verdict.
 #[must_use]
-pub const fn priority(verdict: Verdict) -> u8 {
+pub const fn priority(verdict: Verdict) -> Priority {
     match verdict {
-        Verdict::Held | Verdict::Recorded => 6,
-        Verdict::Unmet | Verdict::Invalid => 4,
-        Verdict::Failed => 3,
+        Verdict::Held | Verdict::Recorded => Priority::Info,
+        Verdict::Unmet | Verdict::Invalid => Priority::Warning,
+        Verdict::Failed => Priority::Error,
     }
-}
-
-/// A measure's field name: `ATOMOS_MEASURE_` and its name in upper case,
-/// each character journald does not take in a name made `_`.
-#[must_use]
-pub fn measure_field(name: &str) -> String {
-    let mut field = String::from("ATOMOS_MEASURE_");
-    field.extend(name.chars().map(|character| {
-        if character.is_ascii_alphanumeric() {
-            character.to_ascii_uppercase()
-        } else {
-            '_'
-        }
-    }));
-    // journald takes a name of at most 64 bytes.
-    field.truncate(64);
-    field
-}
-
-/// `name` and `value` appended to `entry` as the native protocol writes a
-/// field: plain where the value has no line end, by its length where it
-/// has.
-fn field(entry: &mut Vec<u8>, name: &str, value: &str) {
-    entry.extend_from_slice(name.as_bytes());
-    if value.contains('\n') {
-        entry.push(b'\n');
-        entry.extend_from_slice(&(value.len() as u64).to_le_bytes());
-    } else {
-        entry.push(b'=');
-    }
-    entry.extend_from_slice(value.as_bytes());
-    entry.push(b'\n');
 }
 
 /// The record's sentence: its claim, its verdict and its measures.
@@ -96,31 +83,34 @@ pub fn message(record: &Record) -> String {
 /// `record`'s entry, as the datagram journald reads.
 #[must_use]
 pub fn entry(record: &Record) -> Vec<u8> {
-    let mut entry = Vec::new();
-    field(&mut entry, "MESSAGE", &message(record));
-    field(&mut entry, "MESSAGE_ID", MESSAGE_ID);
-    field(
-        &mut entry,
-        "PRIORITY",
-        &priority(record.verdict).to_string(),
+    let sentence = message(record);
+    let requirements = record.requirements.join(" ");
+    let line = record.line();
+    let measures: Vec<(FieldName, String)> = record
+        .measures
+        .iter()
+        .map(|measure| {
+            (
+                FieldName::derived(&MEASURE, &measure.name),
+                format!("{} {}", measure.value, measure.unit.word()),
+            )
+        })
+        .collect();
+    let mut fields = vec![
+        (CLAIM, record.claim.as_str()),
+        (VERDICT, record.verdict.word()),
+        (REQUIREMENTS, requirements.as_str()),
+    ];
+    fields.extend(
+        measures
+            .iter()
+            .map(|(name, value)| (name.clone(), value.as_str())),
     );
-    field(&mut entry, "SYSLOG_IDENTIFIER", IDENTIFIER);
-    field(&mut entry, "ATOMOS_CLAIM", &record.claim);
-    field(&mut entry, "ATOMOS_VERDICT", record.verdict.word());
-    field(
-        &mut entry,
-        "ATOMOS_REQUIREMENTS",
-        &record.requirements.join(" "),
-    );
-    for measure in &record.measures {
-        field(
-            &mut entry,
-            &measure_field(&measure.name),
-            &format!("{} {}", measure.value, measure.unit.word()),
-        );
-    }
-    field(&mut entry, "ATOMOS_RECORD", &record.line());
-    entry
+    fields.push((RECORD, line.as_str()));
+    Entry::new(priority(record.verdict), &sentence)
+        .of(&HARDWARE_CLAIM)
+        .with(&fields)
+        .native(IDENTIFIER)
 }
 
 /// `record` said to the journal listening at `socket`.
@@ -138,7 +128,9 @@ pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
 mod tests {
     use std::os::unix::net::UnixDatagram;
 
-    use super::{MESSAGE_ID, entry, measure_field, message, priority, say};
+    use atomos_journal::Priority;
+
+    use super::{HARDWARE_CLAIM, entry, message, priority, say};
     use crate::record::{Measure, Record, Unit, Verdict};
 
     fn record() -> Record {
@@ -193,7 +185,8 @@ mod tests {
             value("MESSAGE"),
             "hardware claim suspend held: resume-p95 812000 microseconds, hardware sleep 991 per-mille"
         );
-        assert_eq!(value("MESSAGE_ID"), MESSAGE_ID);
+        assert_eq!(value("MESSAGE_ID"), "7d7c86db3e4546c5a5ce95cbb7efa89f");
+        assert_eq!(HARDWARE_CLAIM.id(), "7d7c86db3e4546c5a5ce95cbb7efa89f");
         assert_eq!(value("PRIORITY"), "6");
         assert_eq!(value("SYSLOG_IDENTIFIER"), "atomos-hardware-harness");
         assert_eq!(value("ATOMOS_CLAIM"), "suspend");
@@ -201,40 +194,38 @@ mod tests {
         assert_eq!(value("ATOMOS_REQUIREMENTS"), "R22.55 M22.33");
         assert_eq!(value("ATOMOS_MEASURE_RESUME_P95"), "812000 microseconds");
         assert_eq!(value("ATOMOS_MEASURE_HARDWARE_SLEEP"), "991 per-mille");
+        assert_eq!(value("CODE_FILE"), file!());
         // The record's evidence holds a line end, so its JSON is written
         // escaped and the field stays plain.
         assert_eq!(value("ATOMOS_RECORD"), record().line());
     }
 
+    /// A record longer than the message's limit (48 KiB; boundary: a
+    /// record past it) reaches the journal whole, its JSON still a record
+    /// (oracle: the record read back from its field).
     #[test]
-    fn a_value_with_a_line_end_is_written_by_its_length() {
-        let mut written = Vec::new();
-        super::field(&mut written, "NOTE", "two\nlines");
-        assert_eq!(
-            fields(&written),
-            [("NOTE".to_owned(), "two\nlines".to_owned())]
-        );
-        assert_eq!(&written[..5], b"NOTE\n");
-    }
-
-    #[test]
-    fn a_measure_s_field_is_a_name_journald_takes() {
-        assert_eq!(measure_field("resume-p95"), "ATOMOS_MEASURE_RESUME_P95");
-        let long = measure_field(&"x".repeat(80));
-        assert_eq!(long.len(), 64);
-        assert!(
-            long.bytes()
-                .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
-        );
+    fn a_record_longer_than_a_message_may_be_goes_whole() {
+        let mut long = record();
+        long.evidence = vec!["slept".repeat(12_000)];
+        let written = fields(&entry(&long));
+        let kept = written
+            .iter()
+            .find(|(name, _)| name == "ATOMOS_RECORD")
+            .map(|(_, value)| value.clone())
+            .expect("the record's field");
+        assert!(kept.len() > atomos_journal::entry::LONGEST_VALUE);
+        assert_eq!(kept, long.line());
+        let read: serde_json::Value = serde_json::from_str(&kept).expect("a record");
+        assert_eq!(read["claim"], "suspend");
     }
 
     #[test]
     fn a_failure_is_an_error_and_what_says_nothing_of_the_machine_a_warning() {
-        assert_eq!(priority(Verdict::Held), 6);
-        assert_eq!(priority(Verdict::Recorded), 6);
-        assert_eq!(priority(Verdict::Unmet), 4);
-        assert_eq!(priority(Verdict::Invalid), 4);
-        assert_eq!(priority(Verdict::Failed), 3);
+        assert_eq!(priority(Verdict::Held), Priority::Info);
+        assert_eq!(priority(Verdict::Recorded), Priority::Info);
+        assert_eq!(priority(Verdict::Unmet), Priority::Warning);
+        assert_eq!(priority(Verdict::Invalid), Priority::Warning);
+        assert_eq!(priority(Verdict::Failed), Priority::Error);
         let mut bare = record();
         bare.measures.clear();
         assert_eq!(message(&bare), "hardware claim suspend held");

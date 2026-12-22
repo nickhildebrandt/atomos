@@ -39,8 +39,19 @@ use crate::dialog::{Dialog, Handlers};
 use crate::helper;
 use crate::messages::{line, translated};
 
-/// Where the agent says what happened: the journal on a machine.
-pub type Journal = Rc<dyn Fn(Priority, &str)>;
+/// Where the agent says what happened: the process's journal on a machine
+/// ([`atomos_journal::Process`]), a test's own in a test; one, shared by the
+/// agent and each of its authentications.
+pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
+
+/// Says `text` at `priority` in `journal`, from the line that calls it
+/// (§5d rule 27, decision 0256).
+#[track_caller]
+pub fn say(journal: &Journal, priority: Priority, text: &str) {
+    journal
+        .borrow_mut()
+        .record(&atomos_journal::entry::Entry::new(priority, text));
+}
 
 /// One authentication.
 #[derive(Clone)]
@@ -239,8 +250,10 @@ impl Inner {
     }
 
     /// Says to the journal what failed, and why.
+    #[track_caller]
     fn said(&self, priority: Priority, what: &str, error: &dyn std::error::Error) {
-        (self.journal)(
+        say(
+            &self.journal,
             priority,
             &format!(
                 "{what} ({}): {}",

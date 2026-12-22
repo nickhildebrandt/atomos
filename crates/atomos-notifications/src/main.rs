@@ -23,15 +23,14 @@
 //! with the bus's error. So nothing a caller was told is lost but by a
 //! crash or `SIGKILL`, which lose a second at the most, or by a disk that
 //! refuses the record to the end, which is said. Another owner of one of
-//! its names ends it: two daemons would split the list. Its lines go to its
-//! standard error, as `sd-daemon(3)` prefixes them. `--version` says its
+//! its names ends it: two daemons would split the list. Its entries go to
+//! the journal through atomos-journal (decision 0256). `--version` says its
 //! version.
 
 #![forbid(unsafe_code)]
 
 use std::convert::Infallible;
-use std::fmt::Write as _;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -282,16 +281,9 @@ fn now_us() -> i64 {
         })
 }
 
-/// `text` said at `priority`, each of its lines prefixed as `sd-daemon(3)`
-/// reads them.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "its journal line goes to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
-)]
+/// `text` said at `priority` in the process's journal, from the line that
+/// calls it (§5d rule 27, decision 0256).
+#[track_caller]
 fn say(priority: Priority, text: &str) {
-    let mut lines = String::new();
-    for part in text.lines() {
-        let _written = writeln!(lines, "{priority}{part}");
-    }
-    let _written = std::io::stderr().lock().write_all(lines.as_bytes());
+    atomos_journal::say(priority, text);
 }
