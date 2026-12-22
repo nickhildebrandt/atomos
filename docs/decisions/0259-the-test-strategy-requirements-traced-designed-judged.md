@@ -5,7 +5,8 @@ framework within the owner's brief (voice, about 10:30: "everything tested
 the way it professionally, academically, scientifically belongs"; about
 10:35: every quality characteristic, in depth; the coordinator's additions
 of about 10:40; 11:25: the specification is the structural memory of every
-decision, old ones and amendments included), phase 1 of three: the
+decision, old ones and amendments included; about 13:58: construction
+instead of absence checks, section 14), phase 1 of three: the
 framework is written, the specification of requirements and the audit of
 every test (phase 2, roadmap M0.129, M0.130) and the gates (phase 3, M0.131
 to M0.133) are not built yet. **Three questions are the owner's**, and the
@@ -13,10 +14,13 @@ framework is built on the recommended answer to each ([below](#the-owners-questi
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
 added to 0059's stages; sanitizer runs and bounded proofs would join
-fuzzing and mutation outside the stages, and endurance runs boot their
-machines on a build VM, as Q-516 has every machine booted · **Measured:**
+fuzzing and mutation outside the stages; endurance is Q-266's long run
+(M0.78), its resources judged by their slope, on a build VM as Q-516 has
+every machine booted; and §5c's guard that what is removed stays
+removed (roadmap M1.8), which section 14 reverses · **Measured:**
 [0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md) ·
-**Paragraphs:** §7, §7a (new), §10 · roadmap M0.128 to M0.142 · [the
+**Paragraphs:** §5c, §7, §7a (new), §10 · roadmap M0.128 to M0.142,
+M0.155 · [the
 escape ledger](../escapes.md)
 
 ## Context
@@ -539,11 +543,12 @@ its steps. Mutation testing tests the tests.
 | M0.135 | AddressSanitizer runs on the stable `-gnuasan` target (question 1) |
 | M0.136 | Crash consistency: an update's and the vault's writes recorded and replayed at every flush |
 | M0.137 | Performance regressions judged by statistics |
-| M0.138 | Endurance runs on a build VM, leaks judged by their slope |
+| M0.138 | The long run's resources judged by their slope (Q-266, M0.78) |
 | M0.139 | Faults and partitions for atomos's own distributed parts |
 | M0.140 | Bounded proofs of critical pure decisions (question 1) |
 | M0.141 | Pseudo-localisation of every window |
 | M0.142 | The desktop's budgets on real hardware, the test laptop in the loop |
+| M0.155 | Phase 2's first item: every absence check classified, converted to construction and a positive test, or kept with its reason (section 14) |
 
 ### 13. What changes in 0059 and Q-516
 
@@ -554,10 +559,77 @@ its steps. Mutation testing tests the tests.
   question 1. They share that VM's six processors with fuzzing and
   mutation; each row measures its load first, and its share of the VM's
   time is said before it runs.
-- Endurance runs boot their machines on a build VM, as Q-516 has every
-  machine booted there, not on the router's VM, which the brief named.
+- Endurance is the long run Q-266 already asks, widened by the owner on
+  2026-12-20: at least 36 hours of machine time on the virtual clock for
+  every image kind, nightly in the release tier (M0.78). This adds no run
+  of its own; M0.138 judges the long run's resource samples by their
+  slope. It boots on a build VM, as Q-516 has every machine booted
+  there, not on the router's VM, which the brief named.
 - A survivor of critical code is the next task with a red run's priority;
   mutation still runs in no stage.
+
+### 14. Construction before absence checks
+
+The owner (2026-12-22, about 13:58): "Why should I check that something
+is not added? That's exactly what I criticised." A check that something
+is absent -- a scan for a forbidden spelling, a search proving a thing
+gone, a test asserting a past defect's exact symptom -- verifies nothing
+that the thing *is*: it holds one known wrong spelling of a fault, misses
+every other, and grows with each incident. §7a rule 17 therefore has the
+wrong state made impossible by construction -- one shared component, a
+type, a dependency removed, a generated file; where the forbidden item
+is the standard library's or a dependency's, a refusal at compile time
+by its resolved path, and for a dependency or a feature, cargo-deny over
+the resolved graph -- and the tests state positively what the component
+does. Two kinds stay, because neither is the pattern the owner rejects:
+
+- an absence that is the requirement itself, a security or supply-chain
+  invariant, written as an unwanted behaviour refused or as a whole
+  stated ("exactly the programs its manifest lists"), and verified where
+  the property is decided -- the resolved dependency graph, the artefact,
+  the running system -- so that the one check covers every way the
+  property could be lost (no secret in an image; no network beside a
+  kernel privilege);
+- the other half of a positive requirement -- what an output holds only,
+  what a refusal leaves unchanged -- asserted beside what it holds.
+
+This is the general form of section 4's rule that a test for a found
+defect is an instance of a class: the class is stated positively, the
+instance is not hunted.
+
+The existing checks were classified first ([measurement
+0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md),
+section 5). Of the 101 `check_` functions of `ci/legacy.sh`, across the
+commit, contract, lint, deps, docs, docbuild, coverage and unsafe stages:
+
+- 51 are positive;
+- 6 are security or supply-chain invariants that stay, each with its
+  reason. Two of them, with the conformance rule beside them, hold §3 by
+  scanning the source's text, and their scans give way to compile-time
+  refusals;
+- 31 hold a project rule by an absence scan, and 23 of them have a
+  construction: a clippy lint or a disallowed list, cargo-deny's
+  `wrappers` and `[[bans.features]]`, a type or a narrower interface;
+- 12 are mixed;
+- 1 guards former names: §5c's "what is removed stays removed" (roadmap
+  M1.8), which this section reverses. The configuration reader's
+  refusal of a removed key, naming its decision, is not such a guard
+  and stays: it states what the reader tells an operator.
+
+The tests' 881 assertions that an output does not contain something
+hold some 646 text absences (Wilson's 95 % interval 423 to 785). A seeded
+sample of 15 holds 9 that are the other half of a positive requirement,
+2 security invariants, 2 positive properties read through a set's
+non-membership, 2 no absence at all, and no past defect's symptom. A
+search of their comments found two that assert one, the first to
+convert.
+
+The conversion is phase 2's first item (M0.155): each construction
+built and its scan removed; the historical check and its tables
+removed; the conformance rule, clippy's disallowed lists and the claims
+of a built image read as the checks were; the tests' assertions read
+one by one. It comes before the specification is written, because each
+conversion yields a positive requirement or a security invariant of it.
 
 ## Alternatives
 
@@ -576,6 +648,7 @@ its steps. Mutation testing tests the tests.
 | Miri | Nightly, and blind to the system calls and foreign libraries where atomos's `unsafe` is |
 | MemorySanitizer | Needs every linked library instrumented; atomos links Debian's |
 | Retries of flaky tests, as nextest and Google's three-in-a-row allow | §7: a flaky test is fixed, never repeated. The proposed quarantine runs it and counts it, and ends |
+| Absence checks as the guard of every rule, as today | Each holds one known spelling of a fault and grows with each incident; the owner rejected them (section 14). Construction removes the fault's whole class, and a positive test says what holds |
 | Rewriting the suite first and the framework after | The audit needs the framework to judge by; the sample says the suite is sound enough to trace rather than rewrite |
 
 ## Consequences

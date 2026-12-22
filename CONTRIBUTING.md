@@ -1778,7 +1778,14 @@ nothing, so that the list only shrinks. The check asks itself fixed cases
 first -- the revivals a spelling list once let through -- and puts a revival
 back into an allowed file, its breaker. A removal adds its component to the
 table in the same change; the change that brings a word back for a successor
-takes the row or its term out in the same change.
+takes the row or its term out in the same change. *§7a rule 17 (the
+owner, 2026-12-22) rejects this kind of check: a removal is held by its
+structure -- no module, no dependency and no reader of the
+configuration takes the component -- and roadmap M0.155 removes this
+check and its tables. Until then the check runs, and a removal adds no
+row to its table. The configuration reader's refusal of a removed key,
+naming the decision (`schema::removed`), is no such check: it says what
+the reader tells an operator, and stays.*
 
 ## §5d Code structure and conventions
 
@@ -3472,7 +3479,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | golden and reference picture | the exact artefact, approved | for every artefact whose exact form is the requirement |
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
-   | endurance | no resource grows over a day | for every image kind (M0.138) |
+   | endurance | no resource grows over the long run | for every image kind: the long run of at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
    | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
@@ -3611,7 +3618,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
     | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
-    | `endurance` | long-running stability | no growth of memory, descriptors, threads or disk over a day | endurance runs, the slope of each resource judged with its interval | `invariant` | a build VM | M0.138 |
+    | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
@@ -3651,6 +3658,49 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     VM has. An app's review adds rule 13's heuristic evaluation and
     walkthroughs.
 
+### Construction before absence checks
+
+17. **A wrong state is made impossible by construction, and a test
+    states what a thing is** (the owner, 2026-12-22). A rule that
+    forbids something -- a spelling, an interface, a dependency, a
+    pattern -- is held by the structure that leaves no other way: one
+    shared component every caller uses, a type that cannot represent the
+    wrong value, a dependency removed so that it cannot be named, a file
+    generated from its source so that it cannot drift. Its tests state
+    positively what the component does, against an oracle (rule 7). A
+    *pure absence check* -- a scan for a forbidden spelling, a search
+    proving something is gone, a test asserting a past defect's exact
+    symptom -- is not added, and each that exists is converted (roadmap
+    M0.155) or kept with its reason written beside it. Two kinds are
+    kept, and neither is a pure absence check in that sense:
+    - **an absence that is the requirement itself**, a security or
+      supply-chain invariant -- no secret in an image, no network beside
+      a kernel privilege, no unpinned host program in a build, no
+      Apache-2.0 crate linking a GPL one -- written as a requirement of
+      the security row (rule 13), an unwanted behaviour refused (`If
+      <threat>, then ... shall refuse ...`) or a whole stated ("the image
+      shall hold exactly the programs its manifest lists"), and verified
+      where the property is decided -- the resolved dependency graph,
+      the built artefact, the running system -- by `invariant` or
+      `observation`, so that one check covers every way the property
+      could be lost; a text scan that misses a way is replaced by the
+      construction that closes it;
+    - **the other half of a positive requirement**: what a requirement
+      says an output holds *only*, or what a refused input (an invalid
+      partition, rule 6) leaves unchanged, asserted beside what it does
+      hold; where the whole output can be stated, equality with it is the
+      stronger oracle and replaces both. Never a past instance's symptom
+      alone (rule 8).
+
+    Where the forbidden item cannot be removed -- the standard
+    library's, or a dependency's -- a refusal at compile time by its
+    resolved path (clippy's `disallowed-methods`, `disallowed-types` and
+    `disallowed-macros`, a lint denied) is the construction, beside the
+    one component that offers the sanctioned way, its single use
+    carrying `#[expect]` with its reason; a dependency or a feature is
+    refused declaratively over the resolved graph (cargo-deny's
+    `wrappers` and `[[bans.features]]`). A text scan is neither.
+
 **Enforcement:** review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131) fails
 a test without its line or naming what does not exist or is superseded,
@@ -3660,7 +3710,9 @@ yields nothing unlisted -- `ci/untraced-tests.tsv`, which only shrinks,
 lists the tests not yet traced; coverage by level (M0.132) holds critical
 code to every region from llvm-cov's export; the mutation thresholds
 (M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
-rule 15. The test-kinds table and `check_test_kinds` stay beside them.
+rule 15; M0.155 converts the absence checks rule 17 does not keep, and
+review holds rule 17 for new ones. The test-kinds table and
+`check_test_kinds` stay beside them.
 Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 

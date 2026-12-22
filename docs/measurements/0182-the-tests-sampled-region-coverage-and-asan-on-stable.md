@@ -6,8 +6,9 @@ impression that some tests are "oddly specific". Before the framework
 is written: what are atomos's tests, read against ISO/IEC/IEEE 29119-4's
 techniques and the oracles they use? What does line coverage leave
 unseen that region coverage, which the stable toolchain gives, would
-see? And can a sanitizer run on the pinned stable toolchain without an
-unstable flag?
+see? Can a sanitizer run on the pinned stable toolchain without an
+unstable flag? And which of the CI's `check_` functions and the tests'
+assertions only prove that something is absent?
 **Answer:** **In a uniform random sample of 60 tests, 55 are sound -- a
 requirement, a technique and an oracle that decides -- 4 have an oracle
 too weak to tell a plausible wrong output from the right one, 1 tests one
@@ -20,7 +21,11 @@ fixture, and none is oddly specific. On three crates at 99.87 % of lines,
 regions are at 99.62 %: 16 of 4,250 regions are not run, 7 of them in
 files whose every line is covered, each a `?` whose error no test takes. And the Tier-2 target
 `x86_64-unknown-linux-gnuasan` of Rust 1.100.1 runs AddressSanitizer
-with no unstable flag: a read after free is reported.
+with no unstable flag: a read after free is reported. Of the 101
+`check_` functions of `ci/legacy.sh`, 51 are positive, 6 security
+invariants, 31 a project rule held by an absence scan, 12 mixed and 1 a
+guard of former names; of the tests' assertions that an output lacks
+something, a seeded 15 holds no past defect's symptom.
 
 ---
 
@@ -269,6 +274,187 @@ program links built with it, and atomos links Debian's C libraries
 (§3), so it would report what they initialise as uninitialised;
 ThreadSanitizer misses what happens inside an uninstrumented library.
 
+## 5. The absence checks
+
+The owner, 2026-12-22, about 13:58, rejected checks of the kind "make
+sure X never comes back" (decision 0259, section 14; §7a rule 17). Every
+`check_` function of `ci/legacy.sh` -- which the commit, contract, lint,
+deps, docs, docbuild, coverage and unsafe stages call -- was read for what
+it holds, and the tests' assertions that an output lacks something were
+counted and sampled. One reader, independent of the framework's author,
+read each check's body and the rule it cites; a second reviewer checked
+twelve of the rule rows, the security and the historical ones against
+`ci/legacy.sh`, `Cargo.toml`, `clippy.toml`, `deny.toml` and `Cargo.lock`,
+and the author corrected what that review found.
+
+The classes: **positive**, a required property or presence, or a table
+matched to the tree; **security**, an absence that is the requirement
+itself; **rule**, the absence of a project rule's violation, which a
+construction could make impossible; **historical**, a guard against one
+past incident or a former name; **mixed**, partly one and partly
+another. A lint is **not enabled** when it is neither on by default nor
+set in `Cargo.toml` or `clippy.toml`; clippy's pedantic group is denied
+workspace-wide, its restriction group is not.
+
+### The 101 checks of `ci/legacy.sh`
+
+| Class | Count | Checks |
+| --- | --- | --- |
+| positive | 51 | `breaker_list`, `skips_allowed`, `host_tools`, `dropped_languages`, `block_commits`, `license_headers`, `desktop_conformance`, `shipped_languages`, `allow_comments`, `dependency_direction`, `build_sweep`, `test_programs`, `processor_target`, `test_levels`, `documented_schema_fields`, `field_kinds`, `expectation_coverage`, `test_names`, `long_files`, `module_docs`, `item_docs`, `temporary_exceptions`, `module_golden_cases`, `module_contract`, `side_by_side`, `readme`, `test_kinds`, `crate_table`, `core_paths`, `derive_order`, `import_groups`, `dependency_docs`, `manifests`, `licence_fence`, `adopted`, `fuzz_lock`, `links`, `cut_to_atomos`, `unique_ids`, `api_standard`, `database_standards`, `manual_style`, `manual`, `manual_in_a_browser`, `documented_transcripts`, `version_identity`, `revision_statement`, `documented_examples`, `test_steps`, `property_names`, `sockets_out_of_reach` |
+| security | 6 | `cryptography_dependents`, `no_external_commands`, `gtk_macros`, `linked_from_debian`, `licence_boundary`, `published_or_adopted` |
+| rule | 31 | below |
+| mixed | 12 | below |
+| historical | 1 | `stale_components` |
+
+`dropped_languages` holds a positive rule of §9 and of the desktop
+rulebook's R9.5 -- a commit that takes languages out of an app names
+them -- and stays.
+
+Outside the 101: the `secrets` stage is security; the `unsafe` stage is
+mixed (every crate root's level positive, `unsafe` only in the listed
+modules security); the one rule of `atomos_conformance::RULES`
+(`programs.rs`: no program started outside `atomos_ci::process`) holds
+the same property of §3 as `no_external_commands`, for the CI's own
+crates, and is security like it; and `clippy.toml`'s seven
+`disallowed-methods` (`temp_dir`, the `File::lock` family) are already
+the construction §7a rule 17 asks: refused at compile time by resolved
+path, beside the one component that offers the sanctioned way.
+
+**Why the six security checks stay.** Each absence is the requirement:
+one audited boundary chooses cryptography (`cryptography_dependents`); a
+build runs no unpinned, unaudited host program (`no_external_commands`,
+§3); no macro expands to `unsafe` that `forbid(unsafe_code)` lets
+through (`gtk_macros`); every C library is Debian's shared object, so
+Debian's security updates reach it (`linked_from_debian`); no Apache-2.0
+crate links a GPL one (`licence_boundary`); no package is built from a
+path outside the workspace (`published_or_adopted`). Four decide on the
+resolved dependency graph (`cargo metadata`, cargo-deny), every crate
+and feature at once. Two decide by scanning the source's text, and a
+scan misses what it does not spell: `no_external_commands`, whose own
+comment records a way round it, and the conformance rule beside it, a
+parser of `syn` that rebuilds clippy's resolution. Both stay as
+invariants, their scans replaced by `disallowed-types` and
+`disallowed-methods` (`std::process::Command`, the `exec` and `fork`
+families of libc, nix and atomos-syscall) with a reasoned `#[expect]`
+at each granted module (M0.155).
+
+**The rule checks, and the construction that would replace each.** The
+table has 32 rows: `warnings_catalogue`'s is the rule part of a mixed
+check.
+
+| Check | Forbids | Construction | Its positive test |
+| --- | --- | --- | --- |
+| `anyhow` | `anyhow` outside atomos-cli | cargo-deny `wrappers` naming atomos-cli and the six `mdbook-*` crates that pull it in today; a crate without the dependency cannot name it | -- |
+| `tracing_without_log` | `tracing`'s `log` feature | cargo-deny `[[bans.features]]` | -- |
+| `one_colour_policy` | clap's colour feature in shipped programs | cargo-deny `[[bans.features]]` on the release graph | -- |
+| `no_async` | `async` outside atomos-oci and the desktop's crates | cargo-deny bans every executor outside them, glib's `futures-executor` named as wrapped; an `async fn` without one is inert | -- |
+| `no_unwrap` | `unwrap`/`expect` outside tests | clippy `unwrap_used`, `expect_used` with `allow-*-in-tests` (restriction, not enabled) | -- |
+| `error_bindings` | a binding named `e` or `err` | clippy `disallowed-names` with those two (the lint is on by default; its list holds neither) | -- |
+| `one_way_of_speaking` | `print!`/`eprint!` outside the output crates | clippy `print_stdout`, `print_stderr` (restriction, not enabled), `#[expect]` in the exempt crates | -- |
+| `warnings_catalogue` (its rule part) | `warn!` outside the catalogue | `disallowed-macros` with `#[expect]` in atomos-output | every warning raised by its page's code (the positive part) |
+| `test_modules` | a test outside the last `mod tests` | none: `tests_outside_test_module` fires on every test of an integration test, as the check's own note says | -- |
+| `attributes` | `#[non_exhaustive]`, `#[macro_use]`, a bare `unreachable!` | `macro_use_imports` (pedantic, enabled) for `#[macro_use] extern crate` alone; the rest has no lint | -- |
+| `modules_leave_the_record` | a module calling `take_*` on the tree's record | modules handed a view of the tree without the `take_*` methods, the engine keeping the owning type (they live in atomos-modulekit and are called from atomos-engine, so no visibility separates the two) | -- |
+| `no_configuration_from_code` | reading the operator's file outside the CLI | a reader taking a type only the CLI constructs | -- |
+| `modules_resolve_nothing` | `std::fs` in atomos-modules beside `Sources` | modules handed `Sources` alone; a crate-local `clippy.toml` replaces the workspace's rather than adding to it, so `disallowed-methods` there repeats the seven entries | a changed declared input changes the step's key |
+| `cache_epoch` | a module's epoch not `epochs::of(ID)` | the method taken out of the `Module` trait (43 identical bodies); the engine asks `epochs::of` | a changed source changes the epoch |
+| `test_durations` | a literal `Duration` as a test's timeout | the testkit's waits take only its `Timeout` | -- |
+| `property_cases` | a bare `cases: n` | one testkit `cases(n, why)` | -- |
+| `executables_written_apart` | a test writing and running its own executable | `atomos_testkit::executable::write` alone, `disallowed-methods` on `set_mode` in tests | -- |
+| `released_ports` | a port bound, read and dropped | a testkit `Port` obtainable only from a bound socket | -- |
+| `bounded_programs` | `Command::output`/`status`/`wait_with_output` in tests | `disallowed-methods` with `#[expect]` in `atomos_testkit::run` | -- |
+| `one_hypervisor_command_line` | a QEMU option outside `atomos_qemu::machine` | `Machine` the only builder | the golden of `Machine::arguments` (exists) |
+| `one_power_writer` | cpufreq and EPP files named outside atomos-power | at run time only atomos-power's unit may write them (`ReadWritePaths`) | atomos-power sets the governor; another service's write fails |
+| `kit_inhibitor` | an inhibit outside the kit | `disallowed-methods` on GTK's `inhibit`, `#[expect]` in the kit | the kit's inhibitor holds and lets go on drop |
+| `shared_helpers` | six "written once" rules | `say(Priority, ...)` with `disallowed-macros` on `eprint!`; the build record one type; `systemd::verify` in the testkit; the literal-duplication parts have none | per helper |
+| `error_causes` | a message printing its own `source` | none | a property: `atomos_error::said` names each cause once |
+| `error_impls` | a hand-written `impl Error` | none | as `error_causes` |
+| `string_errors` | `Result<_, String>` in a library | none | a public-API snapshot |
+| `error_names` | a type named `...Error` but `Error` | clippy `module_name_repetitions` in part (restriction, not enabled: not raised under pedantic on clippy 0.1.99, raised when named) | -- |
+| `text_methods` | other names for an enum's word | one shared trait | -- |
+| `identifier_words` | a list of abbreviations and spellings | none; the positive form is a dictionary of the words allowed | -- |
+| `public_surfaces` | an item with two public paths | none by lint (`pub_use`, restriction, refuses every re-export); a public-API snapshot | -- |
+| `test_helpers` | a helper defined in two test files | none; review | -- |
+| `own_binaries` | `target/debug` named in a test | a testkit locator over `CARGO_BIN_EXE_*`; a path string cannot be refused | -- |
+
+Of the 31, **23 have a construction** -- a lint or a disallowed list,
+cargo-deny over the graph, a type or a narrower interface, a unit's
+confinement -- whole or in part (`attributes`, `error_names` and
+`shared_helpers` in part); **8 have none**, and a positive test or
+review replaces them: `test_modules`, `error_causes`, `error_impls`,
+`string_errors`, `identifier_words`, `public_surfaces`, `test_helpers`
+and `own_binaries`.
+
+**The mixed checks**, by part: `one_commit_message` (form positive; no
+bidirectional characters security; no attribution to a tool a rule of
+§9 on free text, which the stage alone reads), `language` (UTF-8
+positive; bidirectional characters security; ASCII letters an allow-list,
+a positive form already), `toolchain` (the pin positive; `#![feature]`
+refused by stable rustc, E0554, as long as nothing sets
+`RUSTC_BOOTSTRAP`, which decision 0259's question 1 would admit for an
+analysis toolchain alone), `hardening` (the baseline matched to its
+table positive; no other unit writer a rule, for a typed `Unit` and its
+one writer), `schema_words` (words positive; a list of refused words a
+rule, for an allow-list of the glossary's words), `test_gates` (an
+`#[ignore]`'s reason positive; scattered `cfg(feature` a rule, for
+`required-features` per test target), `module_names` and `parser_names`
+(the naming positive; the refused forms a rule, for one `Read` trait
+whose every implementer has a fuzz target), `data_places` (where data
+lives positive; no path into another crate's tree a rule, with no
+construction while the workspace publishes nothing),
+`uninterrupted_streams` (no TLS stack or proxy but atomos-https's
+security; the timeout setters a rule, `disallowed-methods`),
+`error_chains` (`said` a rule; a secret-bearing crate holding no foreign
+cause that could echo it security) and `warnings_catalogue` (above).
+
+**The historical one.** `stale_components` (§5c "What is removed stays
+removed", roadmap M1.8; 157 allowances) holds former names out of every
+file. Where a removal matters it is structural already: no module, no
+dependency and no reader of the configuration takes the component. The
+configuration reader's refusals of a removed key or spelling
+(`schema::removed`, the warning catalogue's removed entries) are a
+different thing and stay: a positive requirement of what the reader says
+to an operator who writes a former spelling, naming the decision, as
+the configuration principles ask.
+
+### The tests' absence assertions
+
+`(?:prop_)?assert!\(\s*!\s*[^;]{0,300}?\.contains\(` (ripgrep, multi-line,
+PCRE2) matches 881 times in test code -- 659 under `tests/`, 220 in
+test modules, 2 in the testkit -- beside about 4,970 positive
+`contains` assertions; 1.7 % of all assertions. The fuzz targets' 14
+are not counted: a target asserts an invariant over every input, never
+a case. A seeded sample of 15 (`shuf -n 15 --random-source=<(yes)` over
+the sorted matches):
+
+| Class | Of 15 |
+| --- | --- |
+| the other half of a stated requirement: what an output holds only, or what a refusal leaves unchanged | 9 |
+| a security invariant (no ambient capability; a passphrase not printed) | 2 |
+| a positive property read through a set's non-membership (a flag, a descriptor) | 2 |
+| no absence at all (`!ok && said.contains(..)`) | 2 |
+| a past defect's symptom | 0 |
+
+Text absences, the first two rows, are 11 of 15: about 646 of the 881
+(Wilson's 95 % interval 423 to 785). A search of the comments above all
+881 for the words of an incident found 7, two of them a past symptom
+asserted: `atomos-modules/tests/hardening.rs`, a removed setting and
+unit that "may not come back", and `atomos-config/tests/inputs.rs`, a
+path without `/./` where equality with the canonical path is the
+positive oracle. An uncommented one escapes that search, so 2 is a
+lower bound.
+
+### What it says
+
+The rule checks, 31 and the rule parts of 12 more, are where the owner's
+objection holds: each guards one spelling of a fault by a text scan, and
+23 of the 31 have a construction that removes the whole class -- a lint,
+cargo-deny, a type or a narrower interface. The tests are another
+matter: their absence assertions are, on this sample, the other half of
+a positive requirement, not hunts for a past symptom; the two that are
+found are the first to convert. M0.155 converts the first and reads
+every one of the second.
+
 ## Conclusion
 
 - The suite does not, on this evidence, consist of incidental tests. What
@@ -282,3 +468,10 @@ ThreadSanitizer misses what happens inside an uninstrumented library.
   an error path.
 - AddressSanitizer is available without bending §2's letter; its use is
   the owner's question 1 of decision 0259.
+- Of the 101 `check_` functions of `ci/legacy.sh`, 31 hold a project
+  rule by an absence scan and 12 more in part; 23 of the 31 have a
+  construction that makes the scan redundant. Six are security
+  invariants and stay, two of them with their text scans replaced by
+  compile-time refusals; one guards former names and goes (M0.155). The
+  tests' absence assertions are, in the sample, the other half of
+  positive requirements.
