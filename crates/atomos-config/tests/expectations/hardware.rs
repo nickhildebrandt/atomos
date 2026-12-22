@@ -26,10 +26,13 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
     for expected in [
         "hardware:amd_graphics/installed",
         "hardware:audio/installed",
-        "hardware:audio/starts_for_a_user",
+        // The sound server is the media stack's, which a sound card brings
+        // (decision 0220).
+        "media:sound/starts_for_a_person",
     ] {
         assert!(ids.contains(expected), "missing {expected} from {ids:?}");
     }
+    assert!(!ids.contains("hardware:audio/starts_for_a_user"), "{ids:?}");
     // Nothing is written down to load early any more: that existed only for
     // the module lock, and the lock is gone (§12, Q-064).
     assert!(!ids.iter().any(|id| id.ends_with("loads_before_the_lock")));
@@ -76,7 +79,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
             "hardware:nvidia_graphics/installed",
             "firmware-nvidia-graphics",
         ),
-        ("hardware:audio/installed", "pipewire"),
+        ("hardware:audio/installed", "alsa-ucm-conf"),
         ("hardware:wifi/installed", "wpasupplicant"),
     ] {
         // The package's paragraph in the image's list, by its name whole.

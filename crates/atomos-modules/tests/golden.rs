@@ -406,6 +406,13 @@ fn desktop_writes_its_goldens() {
 }
 
 #[test]
+fn media_writes_its_goldens() {
+    // Decision 0220: the drop-ins confining PipeWire's three user units --
+    // the same for a sound card as for a desktop session.
+    built("hardware: [audio]\n").golden("media", "media/a-sound-card");
+}
+
+#[test]
 fn drivers_writes_its_goldens() {
     built_on(
         "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    country: DE\n",

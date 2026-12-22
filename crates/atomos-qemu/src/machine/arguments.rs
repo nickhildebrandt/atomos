@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What QEMU is told of a machine ([`Machine::arguments`]): each device in
+//! its slot, every path and value said as the module's "Said as QEMU reads
+//! it" says, and every socket by its name in the machine's directory.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use super::{
+    Accelerator, BLOCK, Card, Credential, Disk, Error, Format, Forward, HANDED_PATH_LENGTH,
+    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Reboot, Serial, Slots, Start, Written,
+};
+use crate::directory::name_in;
+
+impl Machine {
+    /// What QEMU is told of its TPM (decision 0063): the socket its
+    /// emulator listens on, and a TPM on the CRB interface behind it, as a
+    /// PC's firmware TPM is -- nothing for a machine started without one.
+    fn tpm_told(&self) -> Result<Vec<String>, Error> {
+        let Some(tpm) = &self.tpm else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![
+            "-chardev".to_owned(),
+            format!(
+                "socket,id=tpm,path={}",
+                socket(&self.directory, &tpm.socket())?
+            ),
+            "-tpmdev".to_owned(),
+            "emulator,id=tpm0,chardev=tpm".to_owned(),
+            "-device".to_owned(),
+            "tpm-crb,tpmdev=tpm0".to_owned(),
+        ])
+    }
+
+    /// Everything QEMU is told of it, in one order: its processors and
+    /// memory, its firmware and variables, nothing of QEMU's own defaults
+    /// or of the host's configuration, where its clock starts, its
+    /// identity, its serial line, QMP,
+    /// its TPM, its disks, its cards, what its firmware hands it, its ports,
+    /// its screen, its sound card and its measurement's share -- each PCI
+    /// device in its slot ([`Self::slots`]), every path and value said as
+    /// the module says.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::slots`]; a path that is no UTF-8; a file handed to the
+    /// firmware under a name it cannot be found by.
+    pub fn arguments(&self) -> Result<Vec<String>, Error> {
+        let slots = self.slots()?;
+        let mut told = self.processor();
+        told.extend([
+            "-smp".to_owned(),
+            self.processors.to_string(),
+            "-m".to_owned(),
+            self.memory_told(),
+        ]);
+        told.extend(self.firmware()?);
+        // Nothing QEMU would add by itself, no configuration of the host's
+        // own, and no window.
+        told.extend(["-nodefaults", "-no-user-config", "-display", "none"].map(str::to_owned));
+        if self.start == Start::Held {
+            told.push("-S".to_owned());
+        }
+        if self.reboot == Reboot::Ends {
+            told.push("-no-reboot".to_owned());
+        }
+        if let Some(moment) = &self.clock {
+            told.extend(["-rtc".to_owned(), format!("base={moment}")]);
+        }
+        if let Identity::Bench { table } = &self.identity {
+            told.extend([
+                "-smbios".to_owned(),
+                format!("file={}", quoted(table)?),
+                "-smbios".to_owned(),
+                "type=1,manufacturer=atomos,product=bench,version=1".to_owned(),
+            ]);
+        }
+        told.extend([
+            "-chardev".to_owned(),
+            self.serial.told(&self.directory)?,
+            "-serial".to_owned(),
+            "chardev:serial".to_owned(),
+            "-chardev".to_owned(),
+            format!(
+                "socket,id=monitor,path={},server=on,wait=off",
+                socket(&self.directory, &self.monitor)?
+            ),
+            "-mon".to_owned(),
+            "chardev=monitor,mode=control".to_owned(),
+        ]);
+        told.extend(self.tpm_told()?);
+        for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
+            told.extend(disk.told(index, *place)?);
+        }
+        for (index, (card, slot)) in self.cards.iter().zip(&slots.cards).enumerate() {
+            told.extend(card.told(index, *slot, &self.directory)?);
+        }
+        for handed in &self.handed {
+            told.extend(handed.told()?);
+        }
+        for credential in &self.credentials {
+            told.extend([
+                "-smbios".to_owned(),
+                match credential {
+                    Credential::File(file) => format!("type=11,path={}", quoted(file)?),
+                    Credential::Value { name, value } => format!(
+                        "type=11,value=io.systemd.credential:{}",
+                        escaped(&format!("{name}={value}"))
+                    ),
+                },
+            ]);
+        }
+        told.extend(self.devices(&slots)?);
+        Ok(told)
+    }
+
+    /// What QEMU is told of its ports, its watchdog, its screen, its sound
+    /// card and its measurement's share, each in its slot: the devices after
+    /// its disks and cards.
+    fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
+        let mut told = Vec::new();
+        if let Some(slot) = slots.ports {
+            told.extend([
+                "-device".to_owned(),
+                format!("virtio-serial-pci,addr={slot:#04x}"),
+            ]);
+            for (index, port) in self.ports.iter().enumerate() {
+                told.extend([
+                    "-chardev".to_owned(),
+                    format!(
+                        "socket,id=port{index},path={},server=on,wait=off",
+                        socket(&self.directory, &port.socket)?
+                    ),
+                    "-device".to_owned(),
+                    format!(
+                        "virtserialport,chardev=port{index},name={}",
+                        escaped(&port.name)
+                    ),
+                ]);
+            }
+        }
+        if let Some(slot) = slots.watchdog {
+            told.extend(["-device".to_owned(), format!("i6300esb,addr={slot:#04x}")]);
+        }
+        if let Some(slot) = slots.display {
+            told.extend(["-device".to_owned(), format!("VGA,addr={slot:#04x}")]);
+        }
+        if let Some(slot) = slots.sound {
+            told.extend(
+                [
+                    "-audiodev",
+                    "none,id=sound",
+                    "-device",
+                    &format!("ich9-intel-hda,addr={slot:#04x}"),
+                    "-device",
+                    "hda-duplex,audiodev=sound",
+                ]
+                .map(str::to_owned),
+            );
+        }
+        told.extend(self.measurement_told(slots.measurement)?);
+        Ok(told)
+    }
+
+    /// Its measurement's share, in the slot `slot`: the file shared as the
+    /// memory behind a virtio-pmem device; nothing where it is not measured.
+    fn measurement_told(&self, slot: Option<u8>) -> Result<Vec<String>, Error> {
+        let (Some(measurement), Some(slot)) = (&self.measurement, slot) else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![
+            "-object".to_owned(),
+            format!(
+                "memory-backend-file,id=measurement,share=on,mem-path={},size={}M",
+                quoted(&measurement.file)?,
+                measurement.size
+            ),
+            "-device".to_owned(),
+            format!("virtio-pmem-pci,memdev=measurement,id=measurement,addr={slot:#04x}"),
+        ])
+    }
+
+    /// Its memory, as `-m` takes it: in mebibytes; and where it is
+    /// measured, room beyond it for one memory device -- the share, which
+    /// QEMU maps above the memory the machine is given and needs a slot of
+    /// that room for -- its size and no more.
+    fn memory_told(&self) -> String {
+        match &self.measurement {
+            None => self.memory.to_string(),
+            Some(measurement) => format!(
+                "size={}M,slots=1,maxmem={}M",
+                self.memory,
+                self.memory.saturating_add(measurement.size.get())
+            ),
+        }
+    }
+
+    /// How its processors are given it: the accelerator, and the processor
+    /// with a hypervisor's flag off where it is a bench.
+    fn processor(&self) -> Vec<String> {
+        let bench = match self.identity {
+            Identity::Bench { .. } => ",hypervisor=off",
+            Identity::Virtual => "",
+        };
+        let (accelerator, processor): (&[&str], &str) = match self.accelerator {
+            Accelerator::Kvm => (&["-accel", "kvm"], "host"),
+            Accelerator::Emulated => (
+                &[
+                    "-accel",
+                    "tcg,thread=single",
+                    "-icount",
+                    "shift=auto,sleep=off",
+                ],
+                "max",
+            ),
+        };
+        let mut told: Vec<String> = accelerator.iter().map(|&word| word.to_owned()).collect();
+        told.extend(["-cpu".to_owned(), format!("{processor}{bench}")]);
+        told
+    }
+
+    /// Its firmware -- the one place a machine's is chosen, so that none
+    /// starts on any other (decision 0063): [`crate::SECURE_FIRMWARE`],
+    /// read-only, on Q35 with the system management mode it keeps its
+    /// variables in and its flash secure; and its variables, the store
+    /// `crate::variables::enrolled` wrote, the second flash. The chipset
+    /// offers suspend to memory (S3), as a laptop's does, said rather than
+    /// left to QEMU's default: the firmware resumes by the boot script it
+    /// keeps in system management mode, and a machine whose alarm wakes it
+    /// from suspend is tested as it runs (decision 0138).
+    fn firmware(&self) -> Result<[String; 10], Error> {
+        Ok([
+            "-machine".to_owned(),
+            "q35,smm=on".to_owned(),
+            "-global".to_owned(),
+            "driver=cfi.pflash01,property=secure,value=on".to_owned(),
+            "-global".to_owned(),
+            "ICH9-LPC.disable_s3=0".to_owned(),
+            "-drive".to_owned(),
+            format!(
+                "if=pflash,format=raw,unit=0,readonly=on,{}",
+                file(Path::new(crate::SECURE_FIRMWARE))?
+            ),
+            "-drive".to_owned(),
+            format!("if=pflash,format=raw,unit=1,{}", file(&self.variables)?),
+        ])
+    }
+}
+
+impl Serial {
+    /// What its character device, `serial`, is told, QEMU started in
+    /// `directory`.
+    fn told(&self, directory: &Path) -> Result<String, Error> {
+        Ok(match self {
+            Self::Logged { log } => format!("file,id=serial,path={}", quoted(log)?),
+            Self::Socket {
+                socket,
+                log,
+                listens,
+            } => format!(
+                "socket,id=serial,path={},{},logfile={}",
+                self::socket(directory, socket)?,
+                if *listens {
+                    "server=on,wait=off"
+                } else {
+                    "server=off,reconnect-ms=1000"
+                },
+                quoted(log)?
+            ),
+        })
+    }
+}
+
+impl Disk {
+    /// What QEMU is told of it, the `index`th disk, at `place`: the image
+    /// beneath an overlay QEMU's backing file, opened read-only; a
+    /// directory written back to served read-write, and one whose writes
+    /// are thrown away read-only beneath the file they go to, as QEMU
+    /// refuses `rw` beneath one.
+    fn told(&self, index: usize, place: Place) -> Result<[String; 4], Error> {
+        let (format, file) = match self.format {
+            Format::Qcow2 => ("qcow2", file(&self.file)?),
+            Format::Raw => ("raw", file(&self.file)?),
+            Format::Directory => (
+                "raw",
+                format!(
+                    "file.driver=vvfat,file.dir={}{}",
+                    quoted(&self.file)?,
+                    match self.written {
+                        Written::Kept => ",file.rw=on",
+                        Written::Discarded => "",
+                    }
+                ),
+            ),
+        };
+        let discarded = match self.written {
+            Written::Discarded => ",snapshot=on",
+            Written::Kept => "",
+        };
+        let mut device = match place {
+            Place::Virtio(slot) => format!("virtio-blk-pci,drive=disk{index},addr={slot:#04x}"),
+            Place::Nvme(slot) => format!("nvme,drive=disk{index},addr={slot:#04x}"),
+            Place::Sata(port) => format!("ide-hd,drive=disk{index},bus=ide.{port}"),
+        };
+        if let Some(serial) = &self.serial {
+            let _ = write!(device, ",serial={}", escaped(serial.as_str()));
+        }
+        if let Some(order) = self.boot_order {
+            let _ = write!(device, ",bootindex={order}");
+        }
+        if self.block != BLOCK {
+            let block = self.block;
+            let _ = write!(
+                device,
+                ",logical_block_size={block},physical_block_size={block}"
+            );
+        }
+        Ok([
+            "-drive".to_owned(),
+            format!("if=none,id=disk{index},format={format}{discarded},{file}"),
+            "-device".to_owned(),
+            device,
+        ])
+    }
+}
+
+impl Card {
+    /// What QEMU is told of it, the `index`th card, in `slot`, QEMU started
+    /// in `directory`.
+    fn told(&self, index: usize, slot: u8, directory: &Path) -> Result<Vec<String>, Error> {
+        let mut told = vec![
+            "-netdev".to_owned(),
+            format!("{},id=card{index}", self.network.told(directory)?),
+            "-device".to_owned(),
+            format!(
+                "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full,\
+                 addr={slot:#04x}",
+                self.address
+            ),
+        ];
+        if let Some(capture) = &self.capture {
+            told.extend([
+                "-object".to_owned(),
+                format!(
+                    "filter-dump,id=capture{index},netdev=card{index},maxlen={},file={}",
+                    capture.length,
+                    quoted(&capture.file)?
+                ),
+            ]);
+        }
+        Ok(told)
+    }
+}
+
+impl Network {
+    /// What `-netdev` is told of it, but for its id, QEMU started in
+    /// `directory`.
+    pub(super) fn told(&self, directory: &Path) -> Result<String, Error> {
+        Ok(match self {
+            Self::Stream {
+                socket: wire,
+                listens,
+            } => format!(
+                "stream,server={},addr.type=unix,addr.path={}",
+                if *listens { "on" } else { "off" },
+                socket(directory, wire)?
+            ),
+            Self::Datagram { local, remote } => format!(
+                "dgram,local.type=unix,local.path={},remote.type=unix,remote.path={}",
+                socket(directory, local)?,
+                socket(directory, remote)?
+            ),
+            Self::User { forwards } => {
+                let mut option = "user,ipv6=off".to_owned();
+                for Forward { host, guest } in forwards {
+                    let _ = write!(option, ",hostfwd=tcp:127.0.0.1:{host}-:{guest}");
+                }
+                option
+            }
+        })
+    }
+}
+
+impl Handed {
+    /// What QEMU's firmware configuration is told of it.
+    ///
+    /// # Errors
+    ///
+    /// Its name is empty, holds a `/`, or is longer than the firmware
+    /// configuration leaves it; its file's path is no UTF-8.
+    fn told(&self) -> Result<[String; 2], Error> {
+        if self.name.is_empty()
+            || self.name.contains('/')
+            || HANDED_UNDER.len() + self.name.len() > HANDED_PATH_LENGTH
+        {
+            return Err(Error::HandedName {
+                name: self.name.clone(),
+            });
+        }
+        Ok([
+            "-fw_cfg".to_owned(),
+            format!(
+                "name={HANDED_UNDER}{},file={}",
+                escaped(&self.name),
+                quoted(&self.file)?
+            ),
+        ])
+    }
+}
+
+/// A file a disk or a flash is, as the block layer's structured options
+/// name it: the protocol said, so that nothing of the path is read for one.
+fn file(path: &Path) -> Result<String, Error> {
+    Ok(format!("file.driver=file,file.filename={}", quoted(path)?))
+}
+
+/// A path as QEMU takes it in an option's value: a comma in it written
+/// twice, since one ends the value.
+///
+/// # Errors
+///
+/// It is no UTF-8.
+pub(super) fn quoted(path: &Path) -> Result<String, Error> {
+    path.to_str().map(escaped).ok_or_else(|| Error::NotUnicode {
+        path: path.to_owned(),
+    })
+}
+
+/// A socket as QEMU, started in `directory`, takes it: its name there,
+/// quoted.
+///
+/// # Errors
+///
+/// It is not below `directory`, its name is longer than an address holds,
+/// or it is no UTF-8.
+fn socket(directory: &Path, socket: &Path) -> Result<String, Error> {
+    name_in(directory, socket)?
+        .to_str()
+        .map(escaped)
+        .ok_or_else(|| Error::NotUnicode {
+            path: socket.to_owned(),
+        })
+}
+
+/// A value as QEMU takes it in an option: each comma written twice.
+fn escaped(value: &str) -> String {
+    value.replace(',', ",,")
+}

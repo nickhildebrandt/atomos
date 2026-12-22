@@ -5,7 +5,9 @@
 //! for `atomos test` and for the acceptance tests' harness alike, which
 //! each start QEMU themselves and neither says a word of its command line
 //! of its own. Nothing else in the project does: the `contract` stage
-//! refuses QEMU's options anywhere but in this file (CONTRIBUTING §5).
+//! refuses QEMU's options anywhere but in this module (CONTRIBUTING §5).
+//! The record and its values are here; where each device goes is
+//! `slots.rs`'s, what QEMU is told of it `arguments.rs`'s.
 //!
 //! ## One PC, its differences fields
 //!
@@ -41,10 +43,11 @@
 //!   moves none of its disks, and a disk added after the others moves none
 //!   of them.
 //! - From [`LAST_SLOT`] down: the controller of its virtio-serial ports,
-//!   then the watchdog of a bench, then the share a measured machine keeps
-//!   its programs' counters in ([`Measurement`]). None of them moves a disk
-//!   or a card, so that a machine given a port, put on a bench or measured
-//!   keeps every other device where it was.
+//!   then the watchdog of a bench, then its sound card, then the share a
+//!   measured machine keeps its programs' counters in ([`Measurement`]).
+//!   None of them moves a disk or a card, so that a machine given a port,
+//!   put on a bench or given a sound card keeps every other device where it
+//!   was, and a machine measured keeps every device.
 //!
 //! A SATA disk is on a port of the chipset's AHCI controller, as a PC's
 //! are, in the order of its disks: it takes no slot.
@@ -89,13 +92,17 @@
 //! the variable store, the bench's firmware table ([`bench_table`]) and the
 //! TPM's state where the record says they are, first.
 
-use std::fmt::Write as _;
+mod arguments;
+mod slots;
+
 use std::num::{NonZeroU32, NonZeroU64};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::str::FromStr;
 
-use crate::directory::{Unaddressed, name_in};
+use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
+
+pub use slots::{Device, Place, Slots};
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
 pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
@@ -295,33 +302,6 @@ pub enum Error {
     },
 }
 
-/// A device of a machine that takes a slot, as an error names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Device {
-    /// A disk, by its place among the machine's.
-    Disk(usize),
-    /// A card, by its place among the machine's.
-    Card(usize),
-    /// The controller of its virtio-serial ports.
-    Ports,
-    /// Its watchdog.
-    Watchdog,
-    /// The share its programs keep their counters in.
-    Measurement,
-}
-
-impl std::fmt::Display for Device {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Disk(index) => write!(formatter, "disk {index}"),
-            Self::Card(index) => write!(formatter, "card {index}"),
-            Self::Ports => formatter.write_str("the controller of its ports"),
-            Self::Watchdog => formatter.write_str("its watchdog"),
-            Self::Measurement => formatter.write_str("its measurement's share"),
-        }
-    }
-}
-
 /// A machine: every field a property of the PC, told to QEMU by
 /// [`Machine::arguments`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -371,6 +351,8 @@ pub struct Machine {
     pub ports: Vec<Port>,
     /// Its screen.
     pub display: Display,
+    /// Its sound card.
+    pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is
     /// measured.
     pub measurement: Option<Measurement>,
@@ -791,566 +773,24 @@ pub enum Display {
     Vga,
 }
 
-/// The slot each PCI device of a machine is in, as [`Machine::slots`]
-/// places them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Slots {
-    /// Each disk's place, in the order of its disks.
-    pub disks: Vec<Place>,
-    /// Each card's, in the order of its cards.
-    pub cards: Vec<u8>,
-    /// The controller of its virtio-serial ports, where it has one.
-    pub ports: Option<u8>,
-    /// Its watchdog, where it is a bench.
-    pub watchdog: Option<u8>,
-    /// Its display, where it has one.
-    pub display: Option<u8>,
-    /// The share of its measurement, where it is measured.
-    pub measurement: Option<u8>,
-}
-
-/// Where a disk is, as the device it is on.
+/// A machine's sound card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Place {
-    /// A virtio disk of its own in the slot.
-    Virtio(u8),
-    /// An `NVMe` controller of its own in the slot, the file its
-    /// namespace.
-    Nvme(u8),
-    /// On the port of the chipset's AHCI controller, from `0`.
-    Sata(u8),
-}
-
-impl Place {
-    /// The slot of the first bus it takes, where it takes one.
-    #[must_use]
-    pub fn slot(self) -> Option<u8> {
-        match self {
-            Self::Virtio(slot) | Self::Nvme(slot) => Some(slot),
-            Self::Sata(_) => None,
-        }
-    }
+pub enum Sound {
+    /// None.
+    None,
+    /// An Intel HD Audio controller of the ICH9's, as a PC's chipset has,
+    /// with a codec of a line out and a line in on it (`hda-duplex`).
+    /// Played into QEMU's audio backend `none`, which takes what is
+    /// played and records silence, each at the pace of the host's clock
+    /// -- the timing of a card, and nothing of the host's own sound.
+    Hda,
 }
 
 impl Machine {
-    /// Where each of its devices goes, as the module says: a device bound
-    /// to a slot there; the rest in the first slot free from
-    /// [`FIRST_SLOT`] up, its disks before its cards; its ports' controller
-    /// and its watchdog from [`LAST_SLOT`] down; and a SATA disk on the
-    /// chipset's next port.
-    ///
-    /// # Errors
-    ///
-    /// A device bound outside the slots a device may be bound to, or to the
-    /// slot of another; a SATA disk bound to a slot; no slot left for a
-    /// device; more SATA disks than the chipset has ports; an `NVMe` disk
-    /// without a serial; a SATA disk or a directory of 4096-byte sectors.
-    pub fn slots(&self) -> Result<Slots, Error> {
-        let sata = self
-            .disks
-            .iter()
-            .filter(|disk| disk.bus == Bus::Sata)
-            .count();
-        if sata > SATA_PORTS {
-            return Err(Error::Ports { disks: sata });
-        }
-        let mut taken = Taken([None; 32]);
-        for (index, disk) in self.disks.iter().enumerate() {
-            if disk.bus == Bus::Nvme && disk.serial.is_none() {
-                return Err(Error::Unnumbered { disk: index });
-            }
-            let block = disk.block;
-            if !block.is_power_of_two() || !(BLOCK..=32 << 10).contains(&block) {
-                return Err(Error::Block { disk: index, block });
-            }
-            if disk.bus == Bus::Sata && block != BLOCK {
-                return Err(Error::LargeSectors { disk: index, block });
-            }
-            if disk.format == Format::Directory && block != BLOCK {
-                return Err(Error::DirectorySectors { disk: index, block });
-            }
-            match (disk.bus, disk.slot) {
-                (_, None) => {}
-                (Bus::Sata, Some(slot)) => return Err(Error::Unslotted { disk: index, slot }),
-                (Bus::Virtio | Bus::Nvme, Some(slot)) => taken.bind(Device::Disk(index), slot)?,
-            }
-        }
-        for (index, card) in self.cards.iter().enumerate() {
-            if let Some(slot) = card.slot {
-                taken.bind(Device::Card(index), slot)?;
-            }
-        }
-        let mut port = 0;
-        let mut disks = Vec::with_capacity(self.disks.len());
-        for (index, disk) in self.disks.iter().enumerate() {
-            disks.push(match disk.bus {
-                Bus::Sata => {
-                    port += 1;
-                    Place::Sata(port - 1)
-                }
-                Bus::Virtio => Place::Virtio(taken.placed(Device::Disk(index), disk.slot)?),
-                Bus::Nvme => Place::Nvme(taken.placed(Device::Disk(index), disk.slot)?),
-            });
-        }
-        let cards = self
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(index, card)| taken.placed(Device::Card(index), card.slot))
-            .collect::<Result<Vec<u8>, Error>>()?;
-        let ports = if self.ports.is_empty() {
-            None
-        } else {
-            Some(taken.highest(Device::Ports)?)
-        };
-        let watchdog = match self.identity {
-            Identity::Bench { .. } => Some(taken.highest(Device::Watchdog)?),
-            Identity::Virtual => None,
-        };
-        let measurement = match self.measurement {
-            Some(_) => Some(taken.highest(Device::Measurement)?),
-            None => None,
-        };
-        Ok(Slots {
-            disks,
-            cards,
-            ports,
-            watchdog,
-            display: (self.display == Display::Vga).then_some(DISPLAY_SLOT),
-            measurement,
-        })
-    }
-
     /// Its virtio-serial port called `name`, where it has one.
     #[must_use]
     pub fn port(&self, name: &str) -> Option<&Port> {
         self.ports.iter().find(|port| port.name == name)
-    }
-
-    /// What QEMU is told of its TPM (decision 0063): the socket its
-    /// emulator listens on, and a TPM on the CRB interface behind it, as a
-    /// PC's firmware TPM is -- nothing for a machine started without one.
-    fn tpm_told(&self) -> Result<Vec<String>, Error> {
-        let Some(tpm) = &self.tpm else {
-            return Ok(Vec::new());
-        };
-        Ok(vec![
-            "-chardev".to_owned(),
-            format!(
-                "socket,id=tpm,path={}",
-                socket(&self.directory, &tpm.socket())?
-            ),
-            "-tpmdev".to_owned(),
-            "emulator,id=tpm0,chardev=tpm".to_owned(),
-            "-device".to_owned(),
-            "tpm-crb,tpmdev=tpm0".to_owned(),
-        ])
-    }
-
-    /// Everything QEMU is told of it, in one order: its processors and
-    /// memory, its firmware and variables, nothing of QEMU's own defaults
-    /// or of the host's configuration, where its clock starts, its
-    /// identity, its serial line, QMP,
-    /// its TPM, its disks, its cards, what its firmware hands it, its ports,
-    /// its screen and its measurement's share -- each PCI device in its
-    /// slot ([`Self::slots`]), every path and value said as the module
-    /// says.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::slots`]; a path that is no UTF-8; a file handed to the
-    /// firmware under a name it cannot be found by.
-    pub fn arguments(&self) -> Result<Vec<String>, Error> {
-        let slots = self.slots()?;
-        let mut told = self.processor();
-        told.extend([
-            "-smp".to_owned(),
-            self.processors.to_string(),
-            "-m".to_owned(),
-            self.memory_told(),
-        ]);
-        told.extend(self.firmware()?);
-        // Nothing QEMU would add by itself, no configuration of the host's
-        // own, and no window.
-        told.extend(["-nodefaults", "-no-user-config", "-display", "none"].map(str::to_owned));
-        if self.start == Start::Held {
-            told.push("-S".to_owned());
-        }
-        if self.reboot == Reboot::Ends {
-            told.push("-no-reboot".to_owned());
-        }
-        if let Some(moment) = &self.clock {
-            told.extend(["-rtc".to_owned(), format!("base={moment}")]);
-        }
-        if let Identity::Bench { table } = &self.identity {
-            told.extend([
-                "-smbios".to_owned(),
-                format!("file={}", quoted(table)?),
-                "-smbios".to_owned(),
-                "type=1,manufacturer=atomos,product=bench,version=1".to_owned(),
-            ]);
-        }
-        told.extend([
-            "-chardev".to_owned(),
-            self.serial.told(&self.directory)?,
-            "-serial".to_owned(),
-            "chardev:serial".to_owned(),
-            "-chardev".to_owned(),
-            format!(
-                "socket,id=monitor,path={},server=on,wait=off",
-                socket(&self.directory, &self.monitor)?
-            ),
-            "-mon".to_owned(),
-            "chardev=monitor,mode=control".to_owned(),
-        ]);
-        told.extend(self.tpm_told()?);
-        for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
-            told.extend(disk.told(index, *place)?);
-        }
-        for (index, (card, slot)) in self.cards.iter().zip(&slots.cards).enumerate() {
-            told.extend(card.told(index, *slot, &self.directory)?);
-        }
-        for handed in &self.handed {
-            told.extend(handed.told()?);
-        }
-        for credential in &self.credentials {
-            told.extend([
-                "-smbios".to_owned(),
-                match credential {
-                    Credential::File(file) => format!("type=11,path={}", quoted(file)?),
-                    Credential::Value { name, value } => format!(
-                        "type=11,value=io.systemd.credential:{}",
-                        escaped(&format!("{name}={value}"))
-                    ),
-                },
-            ]);
-        }
-        if let Some(slot) = slots.ports {
-            told.extend([
-                "-device".to_owned(),
-                format!("virtio-serial-pci,addr={slot:#04x}"),
-            ]);
-            for (index, port) in self.ports.iter().enumerate() {
-                told.extend([
-                    "-chardev".to_owned(),
-                    format!(
-                        "socket,id=port{index},path={},server=on,wait=off",
-                        socket(&self.directory, &port.socket)?
-                    ),
-                    "-device".to_owned(),
-                    format!(
-                        "virtserialport,chardev=port{index},name={}",
-                        escaped(&port.name)
-                    ),
-                ]);
-            }
-        }
-        if let Some(slot) = slots.watchdog {
-            told.extend(["-device".to_owned(), format!("i6300esb,addr={slot:#04x}")]);
-        }
-        if let Some(slot) = slots.display {
-            told.extend(["-device".to_owned(), format!("VGA,addr={slot:#04x}")]);
-        }
-        told.extend(self.measurement_told(slots.measurement)?);
-        Ok(told)
-    }
-
-    /// Its measurement's share, in the slot `slot`: the file shared as the
-    /// memory behind a virtio-pmem device; nothing where it is not measured.
-    fn measurement_told(&self, slot: Option<u8>) -> Result<Vec<String>, Error> {
-        let (Some(measurement), Some(slot)) = (&self.measurement, slot) else {
-            return Ok(Vec::new());
-        };
-        Ok(vec![
-            "-object".to_owned(),
-            format!(
-                "memory-backend-file,id=measurement,share=on,mem-path={},size={}M",
-                quoted(&measurement.file)?,
-                measurement.size
-            ),
-            "-device".to_owned(),
-            format!("virtio-pmem-pci,memdev=measurement,id=measurement,addr={slot:#04x}"),
-        ])
-    }
-
-    /// Its memory, as `-m` takes it: in mebibytes; and where it is
-    /// measured, room beyond it for one memory device -- the share, which
-    /// QEMU maps above the memory the machine is given and needs a slot of
-    /// that room for -- its size and no more.
-    fn memory_told(&self) -> String {
-        match &self.measurement {
-            None => self.memory.to_string(),
-            Some(measurement) => format!(
-                "size={}M,slots=1,maxmem={}M",
-                self.memory,
-                self.memory.saturating_add(measurement.size.get())
-            ),
-        }
-    }
-
-    /// How its processors are given it: the accelerator, and the processor
-    /// with a hypervisor's flag off where it is a bench.
-    fn processor(&self) -> Vec<String> {
-        let bench = match self.identity {
-            Identity::Bench { .. } => ",hypervisor=off",
-            Identity::Virtual => "",
-        };
-        let (accelerator, processor): (&[&str], &str) = match self.accelerator {
-            Accelerator::Kvm => (&["-accel", "kvm"], "host"),
-            Accelerator::Emulated => (
-                &[
-                    "-accel",
-                    "tcg,thread=single",
-                    "-icount",
-                    "shift=auto,sleep=off",
-                ],
-                "max",
-            ),
-        };
-        let mut told: Vec<String> = accelerator.iter().map(|&word| word.to_owned()).collect();
-        told.extend(["-cpu".to_owned(), format!("{processor}{bench}")]);
-        told
-    }
-
-    /// Its firmware -- the one place a machine's is chosen, so that none
-    /// starts on any other (decision 0063): [`crate::SECURE_FIRMWARE`],
-    /// read-only, on Q35 with the system management mode it keeps its
-    /// variables in and its flash secure; and its variables, the store
-    /// `crate::variables::enrolled` wrote, the second flash. The chipset
-    /// offers suspend to memory (S3), as a laptop's does, said rather than
-    /// left to QEMU's default: the firmware resumes by the boot script it
-    /// keeps in system management mode, and a machine whose alarm wakes it
-    /// from suspend is tested as it runs (decision 0138).
-    fn firmware(&self) -> Result<[String; 10], Error> {
-        Ok([
-            "-machine".to_owned(),
-            "q35,smm=on".to_owned(),
-            "-global".to_owned(),
-            "driver=cfi.pflash01,property=secure,value=on".to_owned(),
-            "-global".to_owned(),
-            "ICH9-LPC.disable_s3=0".to_owned(),
-            "-drive".to_owned(),
-            format!(
-                "if=pflash,format=raw,unit=0,readonly=on,{}",
-                file(Path::new(crate::SECURE_FIRMWARE))?
-            ),
-            "-drive".to_owned(),
-            format!("if=pflash,format=raw,unit=1,{}", file(&self.variables)?),
-        ])
-    }
-}
-
-impl Serial {
-    /// What its character device, `serial`, is told, QEMU started in
-    /// `directory`.
-    fn told(&self, directory: &Path) -> Result<String, Error> {
-        Ok(match self {
-            Self::Logged { log } => format!("file,id=serial,path={}", quoted(log)?),
-            Self::Socket {
-                socket,
-                log,
-                listens,
-            } => format!(
-                "socket,id=serial,path={},{},logfile={}",
-                self::socket(directory, socket)?,
-                if *listens {
-                    "server=on,wait=off"
-                } else {
-                    "server=off,reconnect-ms=1000"
-                },
-                quoted(log)?
-            ),
-        })
-    }
-}
-
-impl Disk {
-    /// What QEMU is told of it, the `index`th disk, at `place`: the image
-    /// beneath an overlay QEMU's backing file, opened read-only; a
-    /// directory written back to served read-write, and one whose writes
-    /// are thrown away read-only beneath the file they go to, as QEMU
-    /// refuses `rw` beneath one.
-    fn told(&self, index: usize, place: Place) -> Result<[String; 4], Error> {
-        let (format, file) = match self.format {
-            Format::Qcow2 => ("qcow2", file(&self.file)?),
-            Format::Raw => ("raw", file(&self.file)?),
-            Format::Directory => (
-                "raw",
-                format!(
-                    "file.driver=vvfat,file.dir={}{}",
-                    quoted(&self.file)?,
-                    match self.written {
-                        Written::Kept => ",file.rw=on",
-                        Written::Discarded => "",
-                    }
-                ),
-            ),
-        };
-        let discarded = match self.written {
-            Written::Discarded => ",snapshot=on",
-            Written::Kept => "",
-        };
-        let mut device = match place {
-            Place::Virtio(slot) => format!("virtio-blk-pci,drive=disk{index},addr={slot:#04x}"),
-            Place::Nvme(slot) => format!("nvme,drive=disk{index},addr={slot:#04x}"),
-            Place::Sata(port) => format!("ide-hd,drive=disk{index},bus=ide.{port}"),
-        };
-        if let Some(serial) = &self.serial {
-            let _ = write!(device, ",serial={}", escaped(serial.as_str()));
-        }
-        if let Some(order) = self.boot_order {
-            let _ = write!(device, ",bootindex={order}");
-        }
-        if self.block != BLOCK {
-            let block = self.block;
-            let _ = write!(
-                device,
-                ",logical_block_size={block},physical_block_size={block}"
-            );
-        }
-        Ok([
-            "-drive".to_owned(),
-            format!("if=none,id=disk{index},format={format}{discarded},{file}"),
-            "-device".to_owned(),
-            device,
-        ])
-    }
-}
-
-impl Card {
-    /// What QEMU is told of it, the `index`th card, in `slot`, QEMU started
-    /// in `directory`.
-    fn told(&self, index: usize, slot: u8, directory: &Path) -> Result<Vec<String>, Error> {
-        let mut told = vec![
-            "-netdev".to_owned(),
-            format!("{},id=card{index}", self.network.told(directory)?),
-            "-device".to_owned(),
-            format!(
-                "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full,\
-                 addr={slot:#04x}",
-                self.address
-            ),
-        ];
-        if let Some(capture) = &self.capture {
-            told.extend([
-                "-object".to_owned(),
-                format!(
-                    "filter-dump,id=capture{index},netdev=card{index},maxlen={},file={}",
-                    capture.length,
-                    quoted(&capture.file)?
-                ),
-            ]);
-        }
-        Ok(told)
-    }
-}
-
-impl Network {
-    /// What `-netdev` is told of it, but for its id, QEMU started in
-    /// `directory`.
-    fn told(&self, directory: &Path) -> Result<String, Error> {
-        Ok(match self {
-            Self::Stream {
-                socket: wire,
-                listens,
-            } => format!(
-                "stream,server={},addr.type=unix,addr.path={}",
-                if *listens { "on" } else { "off" },
-                socket(directory, wire)?
-            ),
-            Self::Datagram { local, remote } => format!(
-                "dgram,local.type=unix,local.path={},remote.type=unix,remote.path={}",
-                socket(directory, local)?,
-                socket(directory, remote)?
-            ),
-            Self::User { forwards } => {
-                let mut option = "user,ipv6=off".to_owned();
-                for Forward { host, guest } in forwards {
-                    let _ = write!(option, ",hostfwd=tcp:127.0.0.1:{host}-:{guest}");
-                }
-                option
-            }
-        })
-    }
-}
-
-impl Handed {
-    /// What QEMU's firmware configuration is told of it.
-    ///
-    /// # Errors
-    ///
-    /// Its name is empty, holds a `/`, or is longer than the firmware
-    /// configuration leaves it; its file's path is no UTF-8.
-    fn told(&self) -> Result<[String; 2], Error> {
-        if self.name.is_empty()
-            || self.name.contains('/')
-            || HANDED_UNDER.len() + self.name.len() > HANDED_PATH_LENGTH
-        {
-            return Err(Error::HandedName {
-                name: self.name.clone(),
-            });
-        }
-        Ok([
-            "-fw_cfg".to_owned(),
-            format!(
-                "name={HANDED_UNDER}{},file={}",
-                escaped(&self.name),
-                quoted(&self.file)?
-            ),
-        ])
-    }
-}
-
-/// The slots of the first bus, each with the device in it.
-struct Taken([Option<Device>; 32]);
-
-impl Taken {
-    /// `device` bound to `slot`.
-    ///
-    /// # Errors
-    ///
-    /// The slot is no device's ([`Error::Outside`]), or another's already
-    /// ([`Error::Shared`]).
-    fn bind(&mut self, device: Device, slot: u8) -> Result<(), Error> {
-        if !(FIRST_SLOT..=LAST_SLOT).contains(&slot) {
-            return Err(Error::Outside { device, slot });
-        }
-        if let Some(first) = self.0[usize::from(slot)] {
-            return Err(Error::Shared {
-                first,
-                second: device,
-                slot,
-            });
-        }
-        self.0[usize::from(slot)] = Some(device);
-        Ok(())
-    }
-
-    /// The slot of `device`: the one it is `bound` to, taken already, or
-    /// the first free from [`FIRST_SLOT`] up.
-    fn placed(&mut self, device: Device, bound: Option<u8>) -> Result<u8, Error> {
-        match bound {
-            Some(slot) => Ok(slot),
-            None => self.first(FIRST_SLOT..=LAST_SLOT, device),
-        }
-    }
-
-    /// The first slot free from [`LAST_SLOT`] down, taken for `device`.
-    fn highest(&mut self, device: Device) -> Result<u8, Error> {
-        self.first((FIRST_SLOT..=LAST_SLOT).rev(), device)
-    }
-
-    /// The first slot of `order` free, taken for `device`.
-    ///
-    /// # Errors
-    ///
-    /// Every one is taken: [`Error::Full`], naming `device`.
-    fn first(&mut self, mut order: impl Iterator<Item = u8>, device: Device) -> Result<u8, Error> {
-        let slot = order
-            .find(|slot| self.0[usize::from(*slot)].is_none())
-            .ok_or(Error::Full { device })?;
-        self.0[usize::from(slot)] = Some(device);
-        Ok(slot)
     }
 }
 
@@ -1367,45 +807,6 @@ pub fn bench_table() -> Vec<u8> {
     table
 }
 
-/// A file a disk or a flash is, as the block layer's structured options
-/// name it: the protocol said, so that nothing of the path is read for one.
-fn file(path: &Path) -> Result<String, Error> {
-    Ok(format!("file.driver=file,file.filename={}", quoted(path)?))
-}
-
-/// A path as QEMU takes it in an option's value: a comma in it written
-/// twice, since one ends the value.
-///
-/// # Errors
-///
-/// It is no UTF-8.
-fn quoted(path: &Path) -> Result<String, Error> {
-    path.to_str().map(escaped).ok_or_else(|| Error::NotUnicode {
-        path: path.to_owned(),
-    })
-}
-
-/// A socket as QEMU, started in `directory`, takes it: its name there,
-/// quoted.
-///
-/// # Errors
-///
-/// It is not below `directory`, its name is longer than an address holds,
-/// or it is no UTF-8.
-fn socket(directory: &Path, socket: &Path) -> Result<String, Error> {
-    name_in(directory, socket)?
-        .to_str()
-        .map(escaped)
-        .ok_or_else(|| Error::NotUnicode {
-            path: socket.to_owned(),
-        })
-}
-
-/// A value as QEMU takes it in an option: each comma written twice.
-fn escaped(value: &str) -> String {
-    value.replace(',', ",,")
-}
-
 #[cfg(test)]
 mod tests {
     use std::num::{NonZeroU32, NonZeroU64};
@@ -1413,11 +814,12 @@ mod tests {
 
     use proptest::prelude::*;
 
+    use super::arguments::quoted;
     use super::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
         Error, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine,
         Moment, Network, Place, Port, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
-        SerialNumber, Start, TESTD_PORT, Written, bench_table, quoted,
+        SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -1445,6 +847,7 @@ mod tests {
             credentials: Vec::new(),
             ports: Vec::new(),
             display: Display::None,
+            sound: Sound::None,
             measurement: None,
         }
     }
@@ -1522,6 +925,7 @@ mod tests {
                 ports: None,
                 watchdog: None,
                 display: None,
+                sound: None,
                 measurement: None,
             }
         );
@@ -1552,8 +956,8 @@ mod tests {
             )),
             "{told}"
         );
-        // Below the ports' controller and a bench's watchdog, which keep
-        // their slots, as the disks and the cards keep theirs.
+        // Below the ports' controller, a bench's watchdog and a sound card,
+        // which keep their slots, as the disks and the cards keep theirs.
         let bench = Machine {
             identity: Identity::Bench {
                 table: PathBuf::from("/run/m/bios.smbios"),
@@ -1564,11 +968,13 @@ mod tests {
             }],
             disks: vec![disk("/run/m/disk.raw", Bus::Virtio)],
             cards: vec![card("52:54:00:00:00:01", None)],
+            sound: Sound::Hda,
             ..bare()
         };
         let unmeasured = bench.slots().expect("placed");
         let placed = measured(bench).slots().expect("placed");
-        assert_eq!(placed.measurement, Some(LAST_SLOT - 2));
+        assert_eq!(placed.sound, Some(LAST_SLOT - 2));
+        assert_eq!(placed.measurement, Some(LAST_SLOT - 3));
         assert_eq!(
             super::Slots {
                 measurement: None,
@@ -2152,6 +1558,42 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_card_goes_below_the_ports_and_the_watchdog_and_plays_into_nothing_of_the_host_s() {
+        let bench = Machine {
+            ports: vec![Port {
+                name: TESTD_PORT.to_owned(),
+                socket: PathBuf::from("/run/m/asked.sock"),
+            }],
+            identity: Identity::Bench {
+                table: PathBuf::from("/run/m/bios.smbios"),
+            },
+            sound: Sound::Hda,
+            ..bare()
+        };
+        let slots = bench.slots().expect("placed");
+        assert_eq!(
+            (slots.ports, slots.watchdog, slots.sound),
+            (Some(LAST_SLOT), Some(LAST_SLOT - 1), Some(LAST_SLOT - 2))
+        );
+        assert!(
+            told(&bench).ends_with(
+                "-device i6300esb,addr=0x1d -audiodev none,id=sound -device \
+                 ich9-intel-hda,addr=0x1c -device hda-duplex,audiodev=sound"
+            ),
+            "{}",
+            told(&bench)
+        );
+        // Alone, it takes the last slot; without one, nothing of sound is
+        // said.
+        let alone = Machine {
+            sound: Sound::Hda,
+            ..bare()
+        };
+        assert_eq!(alone.slots().expect("placed").sound, Some(LAST_SLOT));
+        assert!(!told(&bare()).contains("audiodev"), "{}", told(&bare()));
+    }
+
+    #[test]
     fn a_device_bound_outside_the_first_bus_s_slots_or_to_another_s_is_refused() {
         for slot in [0x00, DISPLAY_SLOT, 0x1f, 0xff] {
             let machine = Machine {
@@ -2271,10 +1713,19 @@ mod tests {
             },
             Device::Watchdog,
         );
+        full(
+            Machine {
+                cards: cards(every),
+                sound: Sound::Hda,
+                ..bare()
+            },
+            Device::Sound,
+        );
         for (device, said) in [
             (Device::Disk(1), "disk 1"),
             (Device::Card(2), "card 2"),
             (Device::Ports, "the controller of its ports"),
+            (Device::Sound, "its sound card"),
             (Device::Watchdog, "its watchdog"),
         ] {
             assert_eq!(

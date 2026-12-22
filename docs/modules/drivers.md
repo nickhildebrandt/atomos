@@ -38,7 +38,7 @@ The categories, and what each one installs:
 | `amd_graphics` | `firmware-amd-graphics`, and the graphics stack below. `amdgpu` and `radeon` are in the kernel; Mesa's `radeonsi` and RADV are in the stack |
 | `intel_graphics` | `firmware-intel-graphics`, `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
 | `nvidia_graphics` | `firmware-nvidia-graphics` — the signed firmware nouveau needs from Turing onwards — and the graphics stack. **nouveau only**: NVIDIA's own driver is neither built nor offered ([Q-072](../QUESTIONS.md)) |
-| `audio` | `pipewire`, `pipewire-alsa`, `pipewire-pulse`, `wireplumber`, `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound` |
+| `audio` | `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound`. The sound server -- PipeWire, the one sound stack -- is the [`media`](media.md) module's, which a sound card brings as a desktop session does ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)) |
 | `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
 
 The **graphics stack**, installed once whichever and however many graphics
@@ -97,7 +97,7 @@ decoding, only where the project writes `proprietary: true`
 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
 Q-521): Debian builds its VA-API and VDPAU drivers with H.264, HEVC and VC-1
 in them. A project that takes nothing proprietary gets each category's free
-parts -- Mesa, PipeWire, the supplicant, the regulatory database -- and is
+parts -- Mesa, ALSA's routing, the supplicant, the regulatory database -- and is
 told in the warning [`proprietary-left-out`](../warnings/proprietary-left-out.md)
 what each category goes without.
 
@@ -185,8 +185,7 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
-| `hardware:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `alsa-ucm-conf`, `wpasupplicant` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 
 **Deliberately not claimed: that any hardware works.** A configuration names

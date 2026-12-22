@@ -248,17 +248,10 @@ fn free_for(driver: Hardware) -> &'static [&'static str] {
         // `alsa-ucm-conf` and `alsa-topology-conf` are named because they are
         // *recommends* of the sound library and recommends are never installed
         // (§15.5) -- and on a modern laptop the machine has no audio routing at
-        // all without them. The rest is the sound server Debian has settled on,
-        // its ALSA and PulseAudio faces, and its session manager.
-        Hardware::Audio => &[
-            "pipewire",
-            "pipewire-alsa",
-            "pipewire-pulse",
-            "wireplumber",
-            "alsa-ucm-conf",
-            "alsa-topology-conf",
-            "alsa-utils",
-        ],
+        // all without them. The sound server, the one sound stack, is the
+        // `media` module's, which a sound card brings as a desktop session
+        // does (decision 0220).
+        Hardware::Audio => &["alsa-ucm-conf", "alsa-topology-conf", "alsa-utils"],
         // The two pieces of userspace the backend needs: `wpasupplicant` is
         // what authenticates, `wireless-regdb` is what tells the kernel which
         // channels are legal here. Both are *recommends* of

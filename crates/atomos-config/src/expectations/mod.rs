@@ -32,6 +32,7 @@ pub(crate) mod journal;
 mod kiosk;
 mod links;
 mod manuals;
+mod media;
 mod memory;
 mod mounts;
 mod neighbours;
@@ -60,9 +61,9 @@ use crate::schema::firewall::Port;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
-    DYNDNS_EXPOSURE, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, RESOLVER_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
+    DYNDNS_EXPOSURE, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
+    INGRESS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
+    RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
     THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
     ZED_EXPOSURE, udisks_mount_options,
 };
@@ -1516,6 +1517,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         &crate::country::of(config).code,
         country.as_ref(),
     ));
+    out.extend(media::derive(config));
     out.extend(firewall::derive(config));
     out.extend(ingress::derive(config));
     out.extend(operator_tests::derive(config));

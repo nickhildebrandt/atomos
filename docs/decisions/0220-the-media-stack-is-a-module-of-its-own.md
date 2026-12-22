@@ -1,0 +1,186 @@
+# 0220 -- The media stack is a module of its own
+
+**Date:** 2026-12-21 · **Status:** accepted: the module, its packages by
+the consent, the confinement of the sound services, the claims -- the
+builder's readings within the owner's decisions (Q-521, Q-593, rulebook
+R18.7, R22.18 to R22.22); the closure's size measured and never gated is
+the owner's decision (voice, 2026-12-22); realtime through the login daemon's
+grant and VP8, VP9 and AV1 left unplayed without the consent are the
+coordinator's decisions on the block's review (2026-12-21), whether R22.18
+admits libvpx put to the owner · **Roadmap:** M22.21 · **Amends:**
+[0015](0015-coarse-driver-categories.md) (the `audio` category installed
+the sound server) · [measurement
+0157](../measurements/0157-the-media-stack-s-closure-and-confinement.md) ·
+[the module's page](../modules/media.md)
+
+## Context
+
+The atomos Desktop plays and records through GStreamer (R22.18) and has one
+sound stack, PipeWire (R18.7, Q-593). Until now the sound server came with
+the `audio` hardware category and with the desktop's own list of packages,
+twice and unconfined as Debian ships its user units; GStreamer's base and
+good sets came with the desktop and the Clocks' alarm service; nothing
+installed the bad, ugly or libav sets, the GTK 4 sink or GTK's media
+backend; and the codecs under patent pools in those sets waited for the
+consent (Q-521, roadmap M3.77).
+
+The research's ME-1 named the set -- base, good, bad, ugly, libav,
+PipeWire, GTK 4, GTK's media backend, the VA drivers -- within 130 packages
+and 300 MiB over the desktop without it.
+
+## Decision
+
+1. **A module `media`** owns the sound and media stack, decided in one
+   place, `atomos_config::media`: the sound stack wherever a person's
+   programs make sound -- a desktop session, or a machine whose `hardware`
+   names `audio` -- and GStreamer with a desktop session. The `audio`
+   category keeps what is the hardware's: ALSA's routing (`alsa-ucm-conf`,
+   `alsa-topology-conf`), `alsa-utils` and the firmware.
+2. **The sound stack:** `pipewire`, `wireplumber`, `pipewire-pulse` and
+   `pipewire-alsa` -- PipeWire's own layers for programs written for
+   PulseAudio's protocol and ALSA's default device -- and no JACK layer
+   until a program needs one. No other sound server. A project's own
+   package list could still add one: `validate` refusing it or warning of
+   it, as the risk analysis decides, is roadmap M22.147 (R18.7).
+3. **One realtime mechanism, the login daemon's grant, and none until it
+   is built.** PipeWire asks for realtime scheduling of its audio threads,
+   from the person's `RLIMIT_RTPRIO` first, then on RTKit's interface over
+   the system bus. Not the `pipewire` group of Debian's package, whose
+   realtime priority limit of 95 every program of its members would hold,
+   and not a `LimitRTPRIO=` on each person's service manager: any program
+   of theirs could then ask that manager for a unit of its own at that
+   limit. atomos already grants one thread realtime: the login daemon gives
+   the compositor's KMS thread `SCHED_RR` with `SCHED_RESET_ON_FORK` after
+   checking the caller's unit and that the thread is the caller's, with
+   `RLIMIT_RTTIME` set (R22.47). Roadmap M22.100 extends that grant to
+   PipeWire's data threads, for `pipewire.service` of the session active on
+   the seat alone, answered on the interface PipeWire asks; no RTKit daemon
+   and no polkit (the coordinator, 2026-12-21). The login daemon (M22.16)
+   reached develop on 2026-12-21 without R22.47's realtime grant, so the
+   grant itself is M22.100's first step; until then PipeWire's threads run at an ordinary
+   priority and its quantum is the margin against a missed period.
+   `RestrictRealtime=yes` (point 4) filters a service's own calls only, so
+   it stays when the grant comes.
+4. **Each sound service confined.** PipeWire's, WirePlumber's and the
+   PulseAudio server's user units carry a drop-in with what a person's
+   service manager can lay on a unit that the service lives with
+   (`atomos_modules::systemd::UserDaemon`): a user namespace of its own, the
+   file system read-only, the person's runtime directory included, but for
+   what a service writes there -- the PulseAudio server's own directory,
+   `%t/pulse`; PipeWire's sockets are its socket unit's, made by the
+   person's manager, and so are the lock files beside them, which PipeWire
+   cannot make in a read-only directory but opens there to lock: a drop-in
+   on `pipewire.socket` makes them as the sockets are; WirePlumber only
+   connects -- the person's service
+   manager's own socket hidden (`InaccessiblePaths=-%t/systemd`), the
+   session's kernel keyring out of reach, the home read-only and
+   WirePlumber's state directory, a private temporary
+   directory and System V IPC, the kernel's tunables, modules, logs and
+   control groups out of reach, `@privileged` refused, no capability,
+   `UMask=0077`, their socket families, an empty network of its own for the
+   two that speak unix sockets alone (all but WirePlumber, which hears udev
+   over netlink), and `RestrictRealtime=yes`, so that no service takes
+   realtime scheduling for itself. The scores: 6.9 to 7.6 as Debian ships
+   the user units, under 2.5 confined (measurement 0157). What a drop-in
+   cannot close is the session's bus, `%t/bus`: through it the person's
+   service manager still answers a service that asks it to start a unit,
+   as it answers any program of the person's, until the bus's own policy
+   says otherwise (the broker's, roadmap M22.37).
+5. **GStreamer by the consent.** With a desktop session: base, good,
+   `gstreamer1.0-pipewire`, `gstreamer1.0-gtk4` (the paintable sink) and
+   `libgtk-4-media-gstreamer`; with `proprietary: true` also bad, ugly and
+   libav. Debian's bad set depends on x265, OpenH264, FAAD2, libde265 and
+   VisualOn's AAC encoder, so it is the consent's whole; without it there
+   is no `va` decoding through GStreamer and no MP3 muxing. The VA-API
+   drivers stay the graphics categories' (`drivers`), under the same
+   consent. The decoders R22.18 never plays through -- libvpx's, which the
+   good set carries, and `OpenH264`'s and libde265's of the bad set -- are
+   ranked NONE in the person's service manager's environment
+   (`GST_PLUGIN_FEATURE_RANK`, `/etc/environment.d/61-atomos-media.conf`),
+   and `decodebin3` autoplugs no element of that rank; their encoders keep
+   theirs.
+6. **Claims:** the sound server starts for a person
+   (`media:sound/starts_for_a_person`, which replaces
+   `hardware:audio/starts_for_a_user`), each sound service under its ceiling
+   (`media:sound/confined/<unit>`, offline as a person's manager reads it),
+   and GStreamer's plugins by the consent (`media:gstreamer/<plugin>`),
+   each pointed at the line that brought the stack: the desktop session's,
+   or the sound card's. Sound played and recorded through a card, under the
+   confinement the kernel holds each service to, is the QEMU test's, on a
+   machine with an Intel HD Audio card.
+
+## The closure, measured and never gated
+
+Measured over the desktop as it is without the stack -- 292 packages:
+Debian's required set, the browser, the desktop's own libraries and the
+alarm service, but for what the stack installs -- the stack with every
+consented set adds **204 packages and 377.1 MiB**, over ME-1's 130 and
+300. The sound stack alone adds 35 packages and 31.2 MiB, the free sets
+with it 71 and 63.2 MiB. The research measured its budget over GNOME's
+closure, which already held much of what the stack pulls in (ICU, GTK 3,
+FFmpeg's neighbours); the atomos Desktop replaced GNOME (2026-12-18). Much
+of it is neither codecs nor playback -- the bad set's ONNX runtime with
+oneDNN, its GTK 3 sink, FFmpeg's speech synthesis -- and Debian's
+packaging admits no smaller set: the bad set is one package with 85
+dependencies.
+
+**The owner accepted the size (voice, 2026-12-22):** the closure is
+measured and said, never gated, and no cut-down set of the bad plugins is
+built. The oracle in `crates/atomos-modules/tests/media_packages.rs` says
+what the stack adds, in packages and installed size, and fails only if it
+brings RTKit or polkit; the build's summary says each image's packages and
+the size of its root file system. What stays is security, not size: the
+per-app allow-lists of GStreamer's elements (M22.84) keep the unneeded
+plugins out of every app's sandbox, and the decoders R22.18 refuses stay
+ranked out of every player's choice.
+
+## Consequences
+
+- A desktop session's image carries the sound server on every target, a
+  virtual machine's included; a machine with a sound card and no desktop
+  carries it without GStreamer.
+- A project that takes nothing proprietary has GStreamer's free sets alone:
+  Vorbis, Opus, FLAC and Theora play; no H.264, HEVC or AAC, no VA-API
+  decoding through GStreamer, and no VP8, VP9 or AV1 either -- their
+  decoders are FFmpeg's and the bad set's, and libvpx's is never played
+  through (R22.18, as written on 2026-12-21; whether it admits libvpx is
+  the owner's). The warning says so. AV1 without the consent, through
+  dav1d's element and an atomos-built `va` plugin: roadmap M22.146.
+- Realtime scheduling for PipeWire through the login daemon's grant:
+  roadmap M22.100.
+- The sound server and GStreamer's sets leave the `desktop` module's list
+  for its apps and the `audio` category's: one module installs each. The
+  alarm service's own list still names the base and good sets its bell
+  plays through, as what that service needs; one package asked twice
+  installs once.
+- The per-app plugin allow-lists and the parsing sandbox (R22.19, ME-2,
+  ME-16) wait for the sandbox helper (M22.3): roadmap M22.84. The dav1d
+  element built by atomos and the rav1d comparison: M22.85. The 1080p60
+  software playback of four codecs and the audio-quantum test need a
+  player: M22.86. Hardware decoding through VA-API on the test laptop's
+  Intel GPU, and sound through its real card, are laptop checks (below).
+- **The laptop checks**, step 7 of [the laptop's
+  desktop](../planning/the-laptop-desktop.md), on the laptop itself --
+  not stage 3's, which runs on the build VM (Q-586), the laptop only
+  signing: on its image (`proprietary: true`, `intel_graphics`), `vainfo`
+  lists the iHD driver's decode profiles (H.264, HEVC, VP9, AV1 where the
+  GPU has them), and GStreamer's registry there holds `vah264dec`,
+  `vah265dec`, `vavp9dec` and `vaav1dec` for each, read with
+  `gst-inspect-1.0`, which the check brings (`gstreamer1.0-tools` is not
+  in the image; `vainfo` is, with the graphics category's VA-API drivers);
+  with the player (M22.28), zero CPU copies. And the real card: SOF's card
+  with its UCM profile, a tone played to the speakers and one recorded
+  from the built-in microphone.
+
+## Not taken
+
+- **The `pipewire` group for people**, and **`LimitRTPRIO=` on the person's
+  service manager** (point 3).
+- **RTKit**, with polkit of any version: a second realtime mechanism
+  beside the login daemon's grant (point 3).
+- **`gstreamer1.0-vaapi`**: deprecated upstream for the `va` plugin.
+- **Deleting plugins from Debian's packages**: atomos only adds (§12c);
+  the cut is per app, in the sandbox, and libvpx's decoders are ranked out
+  rather than deleted (point 5).
+- **A device list or IP filters on the user units**: a person's manager
+  cannot attach the BPF programs they are.

@@ -449,7 +449,8 @@ fn replaced_by_a_copy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
 
 /// What the project's consent for everything proprietary takes on this
 /// machine (Q-521): its microcode and firmware on real hardware, each
-/// category's firmware and the video decoding of its graphics -- or
+/// category's firmware and the video decoding of its graphics, and a
+/// desktop session's GStreamer sets with codecs under patent pools -- or
 /// nothing, but what Mesa carries where a graphics category is written.
 fn proprietary(config: &Config) -> Decision {
     let line = config.proprietary.defined.line();
@@ -489,6 +490,13 @@ fn proprietary(config: &Config) -> Decision {
     if parts.codecs && graphics {
         taken.push(
             "hardware video decoding through VA-API and VDPAU, H.264 and HEVC among it".to_owned(),
+        );
+    }
+    if crate::media::consented_codecs(config) {
+        taken.push(
+            "GStreamer's bad, ugly and libav sets for the desktop session's apps, H.264, HEVC and \
+             AAC among them"
+                .to_owned(),
         );
     }
     let consent = format!("the project's `proprietary: true`, line {line} of its file");

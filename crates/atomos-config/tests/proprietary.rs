@@ -407,3 +407,38 @@ fn a_graphical_kiosk_is_refused_where_the_project_takes_nothing_proprietary() {
         .is_ok()
     );
 }
+
+#[test]
+fn a_desktop_session_s_codecs_follow_the_consent_and_are_said_either_way() {
+    // Decision 0220: GStreamer's bad, ugly and libav sets, which a desktop
+    // session's apps play through, are the consent's -- on a virtual
+    // machine too, where nothing else is taken.
+    let desktop = "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+                   desktop:\n  users: [ada]\n";
+    let taken = atomos_config::decisions::derive(&on("proprietary: true\n", desktop))
+        .into_iter()
+        .find(|decision| decision.about == "proprietary")
+        .expect("decided");
+    assert_eq!(
+        (taken.decided.as_str(), taken.because.as_str()),
+        (
+            "GStreamer's bad, ugly and libav sets for the desktop session's apps, H.264, HEVC \
+             and AAC among them",
+            "the project's `proprietary: true`, line 1 of its file"
+        )
+    );
+    let config = on(&without(""), desktop);
+    assert_eq!(
+        atomos_config::proprietary::left_out(&config),
+        [
+            "the desktop session's codecs under patent pools: GStreamer's bad, ugly and libav \
+             sets are not installed, so its apps play no H.264, HEVC or AAC and decode nothing \
+             through the graphics card -- nor VP8, VP9 or AV1, whose decoders are FFmpeg's and \
+             the bad set's, libvpx's never played through; Vorbis, Opus, FLAC and Theora play"
+        ]
+    );
+    assert!(
+        left_out(&config).is_some_and(|warning| warning.entry.kind == warnings::Kind::Held),
+        "held, never weighed away"
+    );
+}

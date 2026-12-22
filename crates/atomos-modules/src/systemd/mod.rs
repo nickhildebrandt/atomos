@@ -39,11 +39,14 @@ mod sealing;
 
 mod escaping;
 mod sayable;
+// A package's services of a person's, confined by a drop-in.
+mod user_daemon;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::accounts::LEAVES_NOTHING;
+use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -59,6 +62,7 @@ use sayable::{is_condition, left_behind, sayable_value, unsayable};
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
+pub use user_daemon::{UserDaemon, harden_user};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
@@ -1877,7 +1881,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     systemfile::install(
         rootfs,
         &SystemFile {
-            path: format!("{DIRECTORY}/{}.d/90-atomos-hardening.conf", daemon.unit),
+            path: format!("{DIRECTORY}/{}.d/{HARDENING_DROP_IN}", daemon.unit),
             contents: out,
             because: format!("the hardening of {} (Q-091)", daemon.unit),
         },
