@@ -3376,6 +3376,294 @@ module is named by no test. The `effect` stage runs the L3 and L4 tests
 themselves, and the `fuzz` stage fails a target that has no
 committed corpus.
 
+## §7a The test strategy
+
+**Every test verifies a written requirement, by a named technique, against
+a named oracle, to the depth the requirement's risk demands** ([decision
+0259](docs/decisions/0259-the-test-strategy-requirements-traced-designed-judged.md),
+the owner's brief of 2026-12-22). §7 says what each level proves and
+which kinds of test there are, [decision
+0059](docs/decisions/0059-the-test-strategy.md) where and when each
+runs; this says what each test must establish and how much testing each
+part needs. It is a floor on top of §7: every kind §7 and the module
+contract require stays required, at every integrity level. The
+vocabulary is ISO/IEC/IEEE 29119's (parts 2 and 4, 2021), the
+requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
+25010:2023's.
+
+### The specification
+
+1. **Every requirement is a row of `docs/specification/<area>.md`**, an
+   area a feature or a crate's purpose, registered with its crates and
+   modules in `docs/specification/README.md` (`docs/requirements.md` is
+   another thing: what a machine needs to run atomos). One table a page:
+
+   | ID | Requirement | Source | Status | Quality | Level | Verified by |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | `REQ-VAULT-12` | If a line under a vault's seal is changed, added, taken away or put back, then the vault shall refuse to open. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
+
+   - **ID**: `REQ-`, the area's name in capitals, a number. A number is
+     never given twice.
+   - **Requirement**: one sentence in one of EARS's five patterns --
+     `The <system> shall <response>`; `When <trigger>, the <system>
+     shall ...`; `While <state>, ...`; `If <unwanted condition>, then
+     ...`; `Where <feature is included>, ...` -- or a combination of
+     them. It is necessary, unambiguous, singular, feasible and
+     verifiable (29148, 5.2.5). A quality requirement says its measure,
+     its threshold and where it is measured: "the Calculator shall hold
+     at most 150 MiB PSS with a typical document, on the test laptop".
+   - **Source**: the decision, question, roadmap row, CONTRIBUTING
+     paragraph or desktop rule that asks for it, and the latest
+     amendment of it (`0059, amended by 0200`); or `derived from
+     REQ-...`, a requirement the design adds to meet another -- a
+     component's contract, which today often lives in rustdoc alone --
+     with the one it serves.
+   - **Status**: `in force`, or `superseded by` the decision and the
+     requirement that replaced it. A superseded requirement keeps its
+     row: the specification is the memory of what was required, not only
+     of what is.
+   - **Quality**: the key of its characteristic in rule 13's table
+     (`security.integrity`, `performance.resource-utilisation`).
+   - **Level**: critical, major or minor (rule 10).
+   - **Verified by**: `test`, with the techniques its level demands of
+     it; or `inspection:` or `analysis:` and the artefact or check that
+     verifies it where no test can -- a licence by the `deps` stage, a
+     wording by review.
+2. **Every decision yields its requirements** -- every decision record,
+   the oldest included, with its amendments; every settled question of
+   `docs/QUESTIONS.md`; every entry of `docs/planning/decided.md`. Each
+   "must" one states is a requirement citing it and its latest amendment.
+   A superseded decision's requirements stay, marked superseded. A
+   decision that yields none -- one of process alone -- is listed in the
+   specification's README with why. What the owner decides outside the
+   repository reaches the specification through the decision record or
+   question it is first written into.
+3. **A requirement is written before the tests that verify it**, in the
+   block that brings it (§7's "analysis before tests").
+
+### The trace
+
+4. **Every test names what it verifies, how its inputs were chosen and
+   what decides it**, in its doc comment's first line, which starts with
+   `Verifies:`:
+
+   ```rust
+   /// Verifies: REQ-VAULT-12. Technique: partition. Oracle: specification.
+   ```
+
+   Several requirements are separated by commas, as are several
+   techniques. The line goes on every `#[test]` function, a property
+   test's function inside `proptest!`, an oracle test, a measurement, an
+   acceptance test, the function a `harness = false` target's test
+   calls, and, as `//!`, at the top of each fuzz target. A test whose
+   input is a found defect adds `Escape: ESC-<n>.` The planted cases of
+   the CI's own checks verify the CONTRIBUTING rule each check holds,
+   and are traced through the rule registry (roadmap M0.2), not here.
+5. **The kinds of test, and when each is required:**
+
+   | Kind | What it establishes | Required |
+   | --- | --- | --- |
+   | unit (L1) | a function or module does what its requirement says, alone | for every module (§7) |
+   | integration (L1, L2) | a crate's public surface, and the operating system accepting what it sets | for every crate with one (the test-kinds table) |
+   | oracle | a program atomos's output is meant for reads it as meant (§7's table) | for every file in somebody else's grammar |
+   | system and acceptance (L3, L4) | the setting is effective; the whole stack does what it should, booted | for everything exposed to the outside (§7), every module's scenario |
+   | property | an invariant over generated inputs | for every reader, writer and pure decision with an invariant |
+   | fuzz | no input crashes, hangs or exhausts a reader | for every parser (§7), whatever its level |
+   | golden and reference picture | the exact artefact, approved | for every artefact whose exact form is the requirement |
+   | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
+   | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
+   | endurance | no resource grows over a day | for every image kind (M0.138) |
+   | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
+
+6. **The techniques** (29119-4), and the coverage items each must
+   reach:
+
+   | Technique | 29119-4 | Its coverage items |
+   | --- | --- | --- |
+   | `partition` | 5.2.1, 5.2.2 | every valid and every invalid class of every input and output, one representative each |
+   | `boundary` | 5.2.3 | each boundary of an ordered domain and the value beyond it; for critical requirements the value before it too |
+   | `decision-table` | 5.2.6, 5.2.7 | every rule of the table; for critical requirements an MC/DC set among them (rule 12) |
+   | `state-transition` | 5.2.8 | every transition; for critical requirements every event refused in every state, and every pair of consecutive transitions |
+   | `combinatorial` | 5.2.5 | every pair of values of the interacting parameters (`atomos_testkit::pairwise`); every triple for critical requirements |
+   | `syntax` | 5.2.4 | every production of the grammar, and each mutated once |
+   | `scenario` | 5.2.9 | every step of a use case or workload, its alternatives and its exceptions |
+   | `property` | 5.2.10 | inputs drawn from a generator that reaches every partition, held to an invariant |
+   | `metamorphic` | 5.2.11 | each relation between the outputs of related inputs |
+   | `differential` | -- | the same inputs given to a reference implementation, every difference a finding |
+   | `fault-injection` | -- | every failure the code distinguishes, injected where it occurs |
+   | `exhaustive` | -- | every input of a bounded domain |
+
+   Error guessing (5.4.1) is no technique of its own: the fault a guess
+   aims at is a class of inputs, and the test names the class. **Every
+   implementation of an established format or protocol, adopted or
+   atomos's own, has a `differential` test against a reference
+   implementation** -- YAML, JSON and Jinja against their upstreams, the
+   PDF engine against MuPDF or pdf.js, time and DNS against chrony and
+   Unbound -- as §7's table asks of what atomos writes.
+7. **The oracles**, of which a test names the one that decides it:
+
+   | Oracle | What decides |
+   | --- | --- |
+   | `specification` | an expected value derived from the requirement, never from the code |
+   | `reference` | another implementation or the program that reads the output -- §7's table; an oracle test (§5d rule 33) is a test with this oracle |
+   | `relation` | a metamorphic relation or a round trip |
+   | `invariant` | a property every output keeps: a bound, an order, no panic |
+   | `observation` | the running system's effect, read through a channel the code under test does not control -- the live service, the kernel |
+   | `approved` | a golden, where the requirement is the exact artefact (§5d rule 32) |
+
+   An expected value computed the way the code computes it, or a file
+   read back from where the code wrote it, is no oracle (§7, level 1). A
+   golden of an output another program reads is paired with that
+   program as `reference`, in the same test or another of the same
+   requirement.
+8. **A test for a found defect is an instance of a class.** The defect
+   is an entry of [the escape ledger](docs/escapes.md) first; the test
+   names the requirement the defect violated, the technique and the
+   class -- the partition, the boundary, the property -- that the
+   defect's input stands for, and its name says the class, never the
+   instance. Where a property test exists whose generator never reached
+   the input, the generator is mended and the input joins the property's
+   regression seeds; it is not a test of its own. An incident that shows
+   why a partition, a bound or a harness's choice exists is cited by its
+   ledger entry or its measurement, which a reader can follow, never by a
+   bare date or commit hash, and is told once, where the rule it proves
+   is written; other places point there.
+9. **A test's name states the behaviour of its class**, as §5d's names
+   do; an identifier -- a requirement's, a precondition's, a defect's --
+   belongs in the trace line, not in the name. Its data is made by the
+   product's own writers and builders (§5d rule 32), and its time by a
+   clock the test sets -- the virtual clock of an acceptance test
+   ([measurement 0077](docs/measurements/0077-a-test-on-the-virtual-clock.md)),
+   a time handed to the code under test -- never by the wall clock's
+   moment or a pause (§5d rule 44).
+
+### Depth by integrity level
+
+10. **Every requirement has an integrity level**, by what its failure
+    costs, ranked across every characteristic, security not first among
+    them:
+    - **critical**: a failure can breach the confidentiality, integrity
+      or authenticity of a machine or its secrets; lose or silently
+      corrupt persistent data; leave a machine unbootable, or
+      unrecoverable without physical access; accept or ship an artefact
+      other than the one signed; or let a gate pass that should fail.
+    - **major**: a function a person or an operator relies on fails,
+      visibly and recoverably: a service down, an app that crashes, a
+      budget missed, a build refused that should run.
+    - **minor**: cosmetic, or for developers alone.
+
+    Input from outside the machine's trust boundary raises its reader to
+    at least major. A module or function takes the highest level of the
+    requirements its code implements, which the specification's README
+    records by path, for the structural criteria; a crate is not
+    critical as a whole because one module of it is. A check of the CI
+    still in shell or Python has its breakers (§10) as its depth until
+    it is ported to Rust (decision 0200).
+11. **The level sets the depth**, beyond §7's obligations, which hold
+    at every level:
+
+    | | critical | major | minor |
+    | --- | --- | --- | --- |
+    | Structural coverage | every region: every operand, every arm, every `?`'s error | every line | every line |
+    | A decision of two or more conditions | `decision-table`, an MC/DC set among its rows, every mutant of each condition caught | `decision-table`, every rule | `decision-table`, every rule |
+    | An ordered domain | `boundary`, three values | `boundary`, two values | `boundary`, two values |
+    | A state machine | `state-transition`: transitions, refused events, pairs | `state-transition`: transitions | `state-transition`: transitions |
+    | Interacting parameters | `combinatorial`, triples | `combinatorial`, pairs | `combinatorial`, pairs (§7) |
+    | Input from outside the trust boundary | a fuzz target, a `property`, `syntax` where a grammar is read, `differential` where a reference exists | a fuzz target and a `property` | -- (rule 10 raises it to major) |
+    | Failures | `fault-injection` of every failure of every I/O; a crash at every durable write | `fault-injection` of every failure the code distinguishes | `fault-injection` of every failure the code distinguishes |
+    | Mutants (the router's runs) | none survives: a survivor is the next task, with a red stage-3 run's priority, or excluded in `.cargo/mutants.toml` with why no test can tell it | the module's score never below its last measured | measured; a survivor is a task (§7) |
+
+    Every line covered, every surviving mutant a task and every parser
+    fuzzed stay the rule at every level (§7).
+12. **MC/DC by design.** MC/DC cannot be measured on the stable
+    toolchain: rustc's instrumentation for it was removed in 2025, and
+    branch coverage needs nightly (§2). For each critical decision the
+    test's table names, for every condition, the pair of rows that
+    differ in that condition alone and in the outcome -- n + 1 rows for n
+    conditions at least -- and two proxies stand beside it: region
+    coverage proves every operand evaluated, and mutation proves each
+    condition's replacement caught. None of the three is MC/DC alone,
+    and none is called it.
+
+### Every quality characteristic
+
+13. **Each characteristic of ISO/IEC 25010:2023, and what the owner added
+    to it, is tested as follows.** A row names its key, what its
+    requirements state, the techniques, the oracle, where it runs and
+    what holds it; the level, not the characteristic, sets the depth. A
+    feature that crosses a trust boundary writes its threat model --
+    STRIDE per boundary, Shostack's four questions answered -- in its
+    decision record, and each threat it does not accept is a
+    requirement of the security row.
+
+    | Key | Quality | Its requirements state | Techniques | Oracle | Where | Held by |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | `functional` | functional suitability: completeness, correctness, appropriateness | behaviour, in EARS | `partition`, `boundary`, `decision-table`, `state-transition`, `combinatorial`, `syntax`, `property`, `differential` | `specification`, `reference`, `relation` | L1--L4, stages 2 and 3 | the trace, coverage, mutation |
+    | `performance.time-behaviour`, `performance.capacity` | performance efficiency: time behaviour, capacity | a latency, throughput, start, boot or frame time at a percentile, on named hardware; the load it holds | `scenario` workloads, `boundary` of load; boot and frame times trended on the test laptop's fixed hardware | `specification` for the budget; for a regression, the release before, measured in turn, repeated, judged by a confidence interval of the ratio beyond the noise of identical builds | stage 3 on the build VM; the test laptop for absolute budgets | the judge of times (§10), M0.137, M0.142 |
+    | `performance.resource-utilisation` | performance efficiency: resource utilisation | memory (PSS), processor, power and battery, disk, network, each with its budget | `scenario` | `specification`; a trend | stage 3; the test laptop | the desktop rulebook R16 and R22, M0.137, M0.142 |
+    | `compatibility` | compatibility: co-existence, interoperability | the peer, protocol or hardware it works with | `differential` against reference peers (§7's table), `combinatorial` over the hardware a configuration may name | `reference` | the oracles; stage 3; the test laptop | §7's oracles |
+    | `interaction` | interaction capability: appropriateness recognisability, learnability, operability, user error protection, user engagement, user assistance, self-descriptiveness | the desktop rulebook's rules; a main task and the steps it may take | `scenario`: a cognitive walkthrough of each main task, recorded with the manual's screenshots of its steps; a heuristic evaluation against Nielsen's ten by three evaluators or more, each alone | `observation`; the evaluation's record with its severities | window tests; review | the desktop rulebook R15; rule 16 |
+    | `interaction.inclusivity` | interaction capability: inclusivity | every control named, its role and state said; everything reachable by keyboard, in an order that follows the window; contrast held by Adwaita's named colours | the accessibility tree, the keyboard path walked, the high-contrast and dark reference pictures, the text scaled by 1.5 | `approved` tree and pictures, `invariant` (nothing unnamed, nothing cut) | window tests | the desktop rulebook R11 |
+    | `reliability` | reliability: faultlessness, availability, fault tolerance, recoverability | `If <fault>, then ... shall ...`: what holds and how it recovers | `fault-injection` -- no space, an I/O error, no memory, an interrupted call, a short read or write, a peer that dies, a disk that slows -- a crash at every flush of a durable write, partitions | `invariant` (old state or new, never neither), `observation` | L2--L4; a build VM | M0.136, M0.138, M0.139 |
+    | `security` | security: confidentiality, integrity, non-repudiation, accountability, authenticity, resistance | from the threat model: `If <threat>, then ... shall refuse ...` | negative claims and breakers (§7), fuzzing, `syntax`, `differential` against reference verifiers (`sqv`, `gpgv`, OpenSSL), `decision-table` for every verdict, `atomos test`'s penetration tests | `reference`, `invariant`, `observation` | every stage; the router's VM | the trace and the critical depth; `deps` for advisories, licences and the bill of materials |
+    | `maintainability` | maintainability: modularity, reusability, analysability, modifiability, testability | CONTRIBUTING's rules | static analysis | the rule | stages 1 and 2 | `lint`, `contract`, clippy, the rule registry (M0.2) |
+    | `flexibility` | flexibility: adaptability, scalability, installability, replaceability | installation, update, rollback; one language from a kiosk to a cluster | `scenario` and `state-transition` over the update's path -- a version after the one before, one older refused, a rollback after a failed boot, an update cut at each step -- and the example library | `observation` | the `effect` stage; stage 3 | `outstanding` (M9); no data compatibility before 1.0 |
+    | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
+    | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
+    | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
+    | `endurance` | long-running stability | no growth of memory, descriptors, threads or disk over a day | endurance runs, the slope of each resource judged with its interval | `invariant` | a build VM | M0.138 |
+    | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
+    | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
+
+### Escapes, flaky tests and reviews
+
+14. **Every defect that escaped its stage is an entry of [the escape
+    ledger](docs/escapes.md)**, in the block that mends it: found on the
+    test laptop, in stage 3 for a defect stage 2 should have found, by
+    the owner, or in a released image. The entry gives the symptom, the
+    root cause, its defect type and trigger after orthogonal defect
+    classification, its escape class, the gate that would have caught it
+    and the gate added -- a requirement, a partition, an oracle, a model
+    of the environment, a check -- in the same block. The ledger counts
+    escapes per month by class.
+15. **A flaky test -- one that passes now and then -- is mended at its
+    cause, never retried** (§7). *Proposed, the owner's to decide
+    (decision 0259, question 2), and built by M0.134; until then §10's
+    `flakes` stage and every gate fail on it as they do:* until it is
+    mended it is in quarantine, a row of `ci/quarantine.tsv` with the
+    test, the roadmap row that mends it, its failures and runs as
+    measured, and an expiry at most fourteen days after it entered. A
+    quarantined test runs in every gate, its outcome counted and shown;
+    its failure makes the run exit 2, never 0, and fails no gate until
+    its expiry, after which it fails every gate again. It leaves when it
+    has passed 300 times in a row under the condition it failed under,
+    which bounds its failures below one in a hundred at 95 % (the rule of
+    three).
+16. **A review holds the requirements and the tests of a block to a
+    checklist**: every requirement necessary, unambiguous, singular and
+    verifiable, in an EARS pattern, with its source, status and level;
+    every test's requirement real and its technique's coverage items
+    complete -- every partition, both sides of each boundary, every rule
+    of the table, every transition; its oracle independent of the code;
+    one behaviour per test; nothing waited for by time (§5d rule 44); a
+    weak oracle -- one a plausibly wrong output passes -- named as a
+    finding; and for each feature, what must hold on hardware no build
+    VM has. An app's review adds rule 13's heuristic evaluation and
+    walkthroughs.
+
+**Enforcement:** review holds this section until its gates land, each in
+the CI's driver with its breakers: the traceability check (M0.131) fails
+a test without its line or naming what does not exist or is superseded,
+a requirement in force that no test verifies, a technique a row demands
+that no test of it uses, and a decision, question or amendment that
+yields nothing unlisted -- `ci/untraced-tests.tsv`, which only shrinks,
+lists the tests not yet traced; coverage by level (M0.132) holds critical
+code to every region from llvm-cov's export; the mutation thresholds
+(M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
+rule 15. The test-kinds table and `check_test_kinds` stay beside them.
+Where the gates and this section disagree, this section is the rule and
+the gates the debt.
+
 ## §8 Documentation
 
 Documentation is two things, each in one place. **The brain**, under
