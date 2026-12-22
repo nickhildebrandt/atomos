@@ -586,13 +586,26 @@ pub enum Screen {
     /// bound into its `/dev`: Weston, for a kiosk (Q-109).
     NodesBound,
     /// A compositor that reads each device's numbers from `/sys` and takes
-    /// it from logind by them alone: nothing of the seat's is in its `/dev`,
-    /// so the one descriptor it holds of a card or a keyboard is the one
-    /// logind hands over and takes back at a switch -- never one it opened
-    /// itself, with the rights a person in front of the seat has to the
-    /// nodes: the atomos Desktop's compositor (M12.1).
+    /// it from logind by them alone: no card and no input device is in its
+    /// `/dev`, so the one descriptor it holds of a card or a keyboard is the
+    /// one logind hands over and takes back at a switch -- never one it
+    /// opened itself, with the rights a person in front of the seat has to
+    /// the nodes: the atomos Desktop's compositor (M12.1). What its `/dev`
+    /// does hold are the GPUs' render nodes ([`RENDER_NODES`]), which it
+    /// draws on: the interface for drawing alone, which sets no mode and
+    /// shows nothing on a screen.
     NodesFromLogind,
 }
+
+/// The render nodes a compositor that takes its devices from logind
+/// ([`Screen::NodesFromLogind`]) draws on, bound into its `/dev` where they
+/// are: every number DRM gives a GPU's render node, `renderD128` to
+/// `renderD191`, one per GPU in the order the kernel found them. Mesa
+/// names a GPU's driver by the node of the descriptor it draws on, which
+/// libdrm looks for in `/dev/dri`; with none there, it falls back to a
+/// software rasteriser (measured on the test laptop, the inputlag block's
+/// report).
+pub const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
 
 /// How a service is told to stop.
 ///
@@ -1492,27 +1505,8 @@ fn what_was_decided(out: &mut String, service: &Service) {
     if service.private_devices {
         let _ = writeln!(out, "PrivateDevices=yes");
     }
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
-    //
-    // So what they may open is held where they cannot leave it, in their
-    // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices, the console, and -- for a compositor that names a
-    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
-    // the input, whose nodes it hands logind the numbers of. One that reads
-    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
-    // them: what it holds of the seat is what logind hands over. Not the
-    // machine's disks, its memory or anything else plugged in (Q-154).
     if let Some(session) = &service.session {
-        let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-        let _ = writeln!(out, "PrivateDevices=yes");
-        let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-        if session.screen == Screen::NodesBound {
-            let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
-        }
+        session_devices(out, session);
     }
 
     for (directive, value) in BASELINE {
@@ -1590,6 +1584,41 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 atomos_config::accounts::WHOLE_PROC
             );
         }
+    }
+}
+
+/// The devices a session's processes may open, held in their mount
+/// namespace ([`what_was_decided`], Q-154).
+fn session_devices(out: &mut String, session: &Session) {
+    // A session's console is the one device it opens itself: the screen and
+    // the input are handed over by logind, opened by logind, and need no
+    // grant. The policy is the
+    // unit's cgroup's, which the session's processes leave for logind's scope
+    // (Q-154).
+    //
+    // So what they may open is held where they cannot leave it, in their
+    // mount namespace: a `/dev` of their own with nothing in it but the
+    // pseudo devices, the console, and -- for a compositor that names a
+    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
+    // the input, whose nodes it hands logind the numbers of. One that reads
+    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
+    // them: what it holds of the seat is what logind hands over, and the
+    // GPUs' render nodes, which it draws on and which set no mode. Not the
+    // machine's disks, its memory or anything else plugged in (Q-154).
+    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
+    let _ = writeln!(out, "PrivateDevices=yes");
+    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
+    match session.screen {
+        Screen::NodesBound => {
+            let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
+        }
+        Screen::NodesFromLogind => {
+            let nodes: Vec<String> = RENDER_NODES
+                .map(|number| format!("-/dev/dri/renderD{number}"))
+                .collect();
+            let _ = writeln!(out, "BindPaths={}", nodes.join(" "));
+        }
+        Screen::Text => {}
     }
 }
 

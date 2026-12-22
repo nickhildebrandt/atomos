@@ -27,7 +27,9 @@
 //!   every input device from logind by their numbers, read from `/sys`, and
 //!   its `/dev` holds none of them ([`systemd::Screen::NodesFromLogind`]):
 //!   the one descriptor it has of a card or a keyboard is the one logind
-//!   hands over and takes back while another session is in front.
+//!   hands over and takes back while another session is in front. What its
+//!   `/dev` holds are the GPUs' render nodes, which it draws on, sharing
+//!   each frame with logind's open of the card to scan it out.
 //! - **The apps**, each a unit of the person's service manager
 //!   (`app-<identifier>.service`, the freedesktop naming of an app's unit),
 //!   started once the compositor serves -- a path unit watches for its

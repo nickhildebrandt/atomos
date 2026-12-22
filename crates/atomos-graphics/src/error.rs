@@ -147,6 +147,9 @@ pub enum Error {
     /// The GBM surface's front buffer could not be locked for scanout.
     #[error("the GBM surface's front buffer could not be locked for scanout")]
     FrontBuffer,
+    /// A buffer locked for scanout could not be shared as a DMA-BUF.
+    #[error("a buffer locked for scanout could not be shared as a DMA-BUF")]
+    Share,
     /// The dmabuf formats could not be asked.
     #[error("the dmabuf formats could not be asked (EGL error {code:#x})")]
     Dmabuf {
@@ -244,6 +247,7 @@ mod tests {
             Error::Swap { code: 0x300d },
             Error::Foreign { what: "texture" },
             Error::FrontBuffer,
+            Error::Share,
             Error::Dmabuf { code: 0x300c },
             Error::Empty { size },
             Error::TooLarge { size, maximum: 1 },
@@ -288,6 +292,7 @@ mod tests {
                 "the frame could not be swapped to the front (EGL error 0x300d)",
                 "the texture was made by another renderer",
                 "the GBM surface's front buffer could not be locked for scanout",
+                "a buffer locked for scanout could not be shared as a DMA-BUF",
                 "the dmabuf formats could not be asked (EGL error 0x300c)",
                 "the size 2x3 holds no pixel",
                 "the size 2x3 is larger than GL's 1 pixels a side",

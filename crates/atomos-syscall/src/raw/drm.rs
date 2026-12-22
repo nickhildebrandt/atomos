@@ -10,9 +10,11 @@
 //! The structures are the kernel's, not the C library's: glibc declares none
 //! of them, so they are declared here, `#[repr(C)]`, field for field and
 //! in the headers' order, and `drm`'s tests hold every offset and size to
-//! `/usr/include/drm/drm_mode.h` as Debian's `linux-libc-dev` installs it.
-//! Every request number is `DRM_IOWR(nr, struct ...)`, computed from the
-//! structure's own size, so that a layout and its request cannot disagree.
+//! `/usr/include/drm/drm_mode.h` and `drm/drm.h` as Debian's
+//! `linux-libc-dev` installs them. Every request number is
+//! `DRM_IOWR(nr, struct ...)` or, for the one the kernel only reads,
+//! `DRM_IOW`, computed from the structure's own size, so that a layout and
+//! its request cannot disagree.
 //!
 //! Some requests carry arrays: the structure holds each one's address as a
 //! `__u64` and its length as a count beside it. Each such pair is set here
@@ -45,6 +47,20 @@ pub(crate) const fn read_write(number: libc::Ioctl, size: usize) -> libc::Ioctl 
     (3 << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
 }
 
+/// `DRM_IOW(nr, type)`: `_IOW('d', nr, type)`, a request whose structure
+/// of `size` bytes the kernel only reads; refused as [`read_write`] refuses.
+pub(crate) const fn write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
+    assert!(
+        size < 1 << SIZE_BITS,
+        "a structure too large for a request's size"
+    );
+    (1 << 30) | ((size as libc::Ioctl) << 16) | (BASE << 8) | number
+}
+
+/// `DRM_IOCTL_GEM_CLOSE`.
+pub(crate) const GEM_CLOSE: libc::Ioctl = write(0x09, size_of::<GemClose>());
+/// `DRM_IOCTL_PRIME_FD_TO_HANDLE`.
+pub(crate) const PRIME_FD_TO_HANDLE: libc::Ioctl = read_write(0x2E, size_of::<PrimeHandle>());
 /// `DRM_IOCTL_MODE_GETRESOURCES`.
 pub(crate) const GET_RESOURCES: libc::Ioctl = read_write(0xA0, size_of::<CardResources>());
 /// `DRM_IOCTL_MODE_SETCRTC`.
@@ -204,6 +220,25 @@ pub(crate) struct CreateDumb {
 #[derive(Debug, Default)]
 pub(crate) struct DestroyDumb {
     pub(crate) handle: u32,
+}
+
+/// `struct drm_gem_close`: the handle of a buffer object on this open of
+/// the device, given back.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GemClose {
+    pub(crate) handle: u32,
+    pub(crate) pad: u32,
+}
+
+/// `struct drm_prime_handle`: a DMA-BUF's descriptor, and the handle of the
+/// buffer object it is on this open of the device.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct PrimeHandle {
+    pub(crate) handle: u32,
+    pub(crate) flags: u32,
+    pub(crate) fd: i32,
 }
 
 /// A slice's length as the `__u32` count the kernel is told, or
@@ -386,6 +421,35 @@ pub(crate) fn page_flip(card: BorrowedFd<'_>, crtc: u32, framebuffer: u32) -> Re
     // SAFETY: SC-2; SC-4 -- a `struct drm_mode_crtc_page_flip` of integers,
     // borrowed for the call; SC-7, the request it is defined with.
     checked(unsafe { libc::ioctl(card.as_raw_fd(), PAGE_FLIP, &raw mut request) }).map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_PRIME_FD_TO_HANDLE)`: the handle on this open of the
+/// device of the buffer object the DMA-BUF `request` names is of, which
+/// the kernel writes into it.
+pub(crate) fn prime_fd_to_handle(
+    card: BorrowedFd<'_>,
+    request: &mut PrimeHandle,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-4 -- a `struct drm_prime_handle` of integers,
+    // borrowed for the call and read after it; SC-7, the request it is
+    // defined with. Its descriptor is the caller's, borrowed for the call.
+    checked(unsafe {
+        libc::ioctl(
+            card.as_raw_fd(),
+            PRIME_FD_TO_HANDLE,
+            std::ptr::from_mut(request),
+        )
+    })
+    .map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_GEM_CLOSE)`.
+pub(crate) fn gem_close(card: BorrowedFd<'_>, handle: u32) -> Result<(), Errno> {
+    let mut request = GemClose { handle, pad: 0 };
+    // SAFETY: SC-2; SC-4 -- a `struct drm_gem_close` of two integers,
+    // borrowed for the call, which the kernel only reads; SC-7, the request
+    // it is defined with.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), GEM_CLOSE, &raw mut request) }).map(drop)
 }
 
 /// `ioctl(DRM_IOCTL_MODE_CREATE_DUMB)`: a buffer of `width` by `height`

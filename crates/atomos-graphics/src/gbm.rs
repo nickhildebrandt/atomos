@@ -74,7 +74,7 @@ fn is_software_for_egl_only(egl: Option<&OsStr>, gbm: Option<&OsStr>) -> bool {
 
 /// Whether `name`, what GL renders with, is one of Mesa's software
 /// rasterisers.
-fn is_software(name: &str) -> bool {
+pub(crate) fn is_software(name: &str) -> bool {
     name.starts_with("llvmpipe") || name.starts_with("softpipe")
 }
 
@@ -255,6 +255,19 @@ impl GbmTarget {
         Ok(Self { window, size })
     }
 
+    /// Whether the surface is on a render node: its buffers are then that
+    /// open's, and a KMS backend shares each ([`ScanoutBuffer::share`]) to
+    /// make a framebuffer of it on the card's own open.
+    #[must_use]
+    pub fn is_on_render_node(&self) -> bool {
+        self.window
+            .context
+            .display()
+            .device
+            .as_ref()
+            .is_some_and(|device| device.render_node)
+    }
+
     /// The surface's size.
     #[must_use]
     pub fn size(&self) -> Size {
@@ -339,6 +352,18 @@ impl ScanoutBuffer {
     #[must_use]
     pub fn format(&self) -> gbm::Format {
         self.buffer.format()
+    }
+
+    /// The buffer as a DMA-BUF, which another open of the same GPU imports
+    /// (`DRM_IOCTL_PRIME_FD_TO_HANDLE`): how a buffer drawn on the render
+    /// node is scanned out by the card's own open, the one logind handed
+    /// over.
+    ///
+    /// # Errors
+    ///
+    /// When GBM cannot export it.
+    pub fn share(&self) -> Result<OwnedFd, Error> {
+        self.buffer.fd().map_err(|_| Error::Share)
     }
 
     /// Its GEM handle on the DRM device the GBM display was made on, which

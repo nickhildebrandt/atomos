@@ -231,6 +231,14 @@ impl Renderer {
         &self.name
     }
 
+    /// Whether it renders with one of Mesa's software rasterisers, not a
+    /// GPU's own driver: a machine whose graphics has no driver, or a GPU
+    /// the renderer could not reach.
+    #[must_use]
+    pub fn is_software(&self) -> bool {
+        crate::gbm::is_software(&self.name)
+    }
+
     /// The largest side of a texture GL takes.
     #[must_use]
     pub fn maximum_texture(&self) -> u32 {
@@ -880,6 +888,23 @@ mod tests {
     fn renderer() -> Renderer {
         Renderer::new(&Display::surfaceless().expect("the surfaceless display"))
             .expect("a renderer")
+    }
+
+    #[test]
+    fn a_renderer_says_whether_it_draws_in_software_as_its_name_says() {
+        // The build machines have no GPU: the surfaceless display draws with
+        // Mesa's software rasteriser, which its name says.
+        let renderer = renderer();
+        let name = renderer.name().to_owned();
+        assert_eq!(
+            renderer.is_software(),
+            name.starts_with("llvmpipe") || name.starts_with("softpipe"),
+            "{name}"
+        );
+        assert!(
+            renderer.is_software(),
+            "a build machine draws in software: {name}"
+        );
     }
 
     #[test]

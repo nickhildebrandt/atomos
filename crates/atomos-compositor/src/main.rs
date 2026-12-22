@@ -128,7 +128,7 @@ fn run() -> Result<(), Error> {
         Screen::Device(path) => {
             let seat = Seat::new(Logind::connect(None)?)?;
             let card = seat.take_device(&path)?;
-            serve(Kms::new(card)?, "DISPLAY-1", serving, Some(seat))
+            serve(Kms::new(card, &path)?, "DISPLAY-1", serving, Some(seat))
         }
     }
 }

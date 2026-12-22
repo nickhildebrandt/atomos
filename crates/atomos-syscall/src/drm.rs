@@ -34,7 +34,7 @@
 //! `drmIoctl` makes again too, none of the seven answers, and making it
 //! again would spin.
 
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd as _, RawFd};
 
 use atomos_syscall_process::Errno;
 
@@ -475,6 +475,49 @@ pub fn remove_framebuffer(card: impl AsFd, framebuffer: FramebufferId) -> Result
     raw::drm::remove_framebuffer(card.as_fd(), framebuffer.0)
 }
 
+/// `DRM_IOCTL_PRIME_FD_TO_HANDLE`: the handle, on this open of the device,
+/// of the buffer object the DMA-BUF `buffer` shares -- a buffer another
+/// open of the same GPU, its render node, drew into, made a framebuffer of
+/// here ([`add_framebuffer`]). The handle is this open's to give back
+/// with [`close_buffer`], once: the kernel counts no references to it, and
+/// importing the same buffer again answers the same handle.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::BADF`] for a descriptor that is no
+/// DMA-BUF, [`Errno::INVAL`] for one of a device this one cannot share.
+pub fn import_buffer(card: impl AsFd, buffer: impl AsFd) -> Result<u32, Errno> {
+    let card = card.as_fd();
+    imported(buffer.as_fd().as_raw_fd(), |request| {
+        raw::drm::prime_fd_to_handle(card, request)
+    })
+}
+
+/// The handle `ask` imports the DMA-BUF `buffer` as: the request made of
+/// it, and the handle the kernel wrote into it.
+fn imported(
+    buffer: RawFd,
+    ask: impl FnOnce(&mut raw::drm::PrimeHandle) -> Result<(), Errno>,
+) -> Result<u32, Errno> {
+    let mut request = raw::drm::PrimeHandle {
+        fd: buffer,
+        ..raw::drm::PrimeHandle::default()
+    };
+    ask(&mut request)?;
+    Ok(request.handle)
+}
+
+/// `DRM_IOCTL_GEM_CLOSE`: the handle [`import_buffer`] answered, given
+/// back; the buffer itself lives on while anything else holds it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a handle of no buffer
+/// object of this open of the device.
+pub fn close_buffer(card: impl AsFd, handle: u32) -> Result<(), Errno> {
+    raw::drm::gem_close(card.as_fd(), handle)
+}
+
 /// `DRM_IOCTL_MODE_SETCRTC`: `crtc` shows `framebuffer` from its top left
 /// corner, in `mode`, on `connectors`.
 ///
@@ -563,9 +606,9 @@ mod tests {
     };
     use crate::raw::drm::{
         ADD_FRAMEBUFFER, CREATE_DUMB, CardResources, CreateDumb, CrtcPageFlip, DESTROY_DUMB,
-        DestroyDumb, FramebufferCommand, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES, GetConnector,
-        GetEncoder, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT, REMOVE_FRAMEBUFFER, SET_CRTC, SetCrtc,
-        read_write,
+        DestroyDumb, FramebufferCommand, GEM_CLOSE, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES,
+        GemClose, GetConnector, GetEncoder, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT,
+        PRIME_FD_TO_HANDLE, PrimeHandle, REMOVE_FRAMEBUFFER, SET_CRTC, SetCrtc, read_write, write,
     };
 
     /// The kernel's UAPI header the structures are declared in, as Debian's
@@ -680,10 +723,11 @@ mod tests {
         use super::{
             ADD_FRAMEBUFFER, BTreeMap, CREATE_DUMB, CardResources, CreateDumb, CrtcPageFlip,
             DESTROY_DUMB, DestroyDumb, EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE,
-            FramebufferCommand, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES, GetConnector,
-            GetEncoder, HEADER, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT, REMOVE_FRAMEBUFFER, SET_CRTC,
-            SetCrtc, VBLANK_EVENT, defined, holds, layout, offset_of, read_write, size_of,
-            size_of_val, uncommented,
+            FramebufferCommand, GEM_CLOSE, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES, GemClose,
+            GetConnector, GetEncoder, HEADER, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT,
+            PRIME_FD_TO_HANDLE, PrimeHandle, REMOVE_FRAMEBUFFER, SET_CRTC, SetCrtc, VBLANK_EVENT,
+            defined, holds, layout, offset_of, read_write, size_of, size_of_val, uncommented,
+            write,
         };
 
         #[test]
@@ -863,6 +907,45 @@ mod tests {
                 &ours,
                 size_of::<DestroyDumb>(),
             );
+        }
+
+        #[test]
+        fn a_shared_buffer_and_its_handle_are_laid_out_as_the_kernel_s_header_lays_them_out() {
+            let header = uncommented(EVENTS_HEADER);
+            let ours = fields!(PrimeHandle {
+                "handle": handle,
+                "flags": flags,
+                "fd": fd,
+            });
+            holds(&header, "drm_prime_handle", &ours, size_of::<PrimeHandle>());
+            let ours = fields!(GemClose {
+                "handle": handle,
+                "pad": pad,
+            });
+            holds(&header, "drm_gem_close", &ours, size_of::<GemClose>());
+        }
+
+        #[test]
+        fn the_requests_of_drm_h_are_the_numbers_it_defines() {
+            let header = uncommented(EVENTS_HEADER);
+            assert_eq!(
+                defined(&header, "DRM_IOCTL_PRIME_FD_TO_HANDLE").trim(),
+                "DRM_IOWR(0x2e, struct drm_prime_handle)"
+            );
+            let size = layout(&header, "drm_prime_handle").1;
+            assert_eq!(
+                PRIME_FD_TO_HANDLE,
+                (3 << 30) | ((size as u64) << 16) | (0x64 << 8) | 0x2e
+            );
+            // `DRM_IOW`: the kernel only reads it.
+            assert_eq!(
+                defined(&header, "DRM_IOCTL_GEM_CLOSE").trim(),
+                "DRM_IOW (0x09, struct drm_gem_close)"
+            );
+            let size = layout(&header, "drm_gem_close").1;
+            let theirs = (1 << 30) | ((size as u64) << 16) | (0x64 << 8) | 0x09;
+            assert_eq!(GEM_CLOSE, theirs);
+            assert_eq!(write(0x09, size), theirs, "made at run time");
         }
 
         #[test]
@@ -1524,8 +1607,8 @@ mod tests {
             FramebufferId, Mode, UnixStream, event, mode,
         };
         use crate::drm::{
-            add_framebuffer, get_connector, get_encoder, get_resources, page_flip,
-            remove_framebuffer, set_crtc,
+            add_framebuffer, close_buffer, get_connector, get_encoder, get_resources,
+            import_buffer, imported, page_flip, remove_framebuffer, set_crtc,
         };
 
         #[test]
@@ -1559,6 +1642,19 @@ mod tests {
                 page_flip(&null, CrtcId(1), FramebufferId(1)).err(),
                 not_a_device
             );
+            assert_eq!(import_buffer(&null, &null).err(), not_a_device);
+            assert_eq!(close_buffer(&null, 1).err(), not_a_device);
+        }
+
+        #[test]
+        fn a_buffer_shared_is_asked_for_by_its_descriptor_and_answered_by_its_handle() {
+            let answered = imported(7, |request| {
+                assert_eq!((request.fd, request.handle, request.flags), (7, 0, 0));
+                request.handle = 42;
+                Ok(())
+            });
+            assert_eq!(answered, Ok(42));
+            assert_eq!(imported(7, |_| Err(Errno::BADF)), Err(Errno::BADF));
         }
 
         #[test]
