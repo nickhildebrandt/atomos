@@ -65,7 +65,7 @@ impl Preprocessor for Atomos {
         let terms = terms(&self.root)?;
         let sources = diagrams::sources(&self.root)?;
         let mut found = self.found.borrow_mut();
-        let grammar = atomos_cli::command();
+        let grammar = atomos_cli::command_line::command();
         let mut used = BTreeSet::new();
         book.for_each_chapter_mut(|chapter| {
             let Some(source) = chapter.source_path.clone() else {

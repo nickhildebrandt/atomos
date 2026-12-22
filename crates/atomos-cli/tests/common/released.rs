@@ -96,7 +96,7 @@ pub(crate) fn every_program(command: &str) -> Vec<(&'static str, &'static str)> 
 pub(crate) fn options(command: &str) -> Vec<String> {
     use clap::CommandFactory as _;
 
-    atomos_cli::arguments::Cli::command()
+    atomos_cli::command_line::arguments::Cli::command()
         .find_subcommand(command)
         .unwrap_or_else(|| panic!("atomos has no command {command}"))
         .get_arguments()

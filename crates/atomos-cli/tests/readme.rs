@@ -3,7 +3,7 @@
 //! Every `atomos` command the README shows is one the command line takes
 //! (CONTRIBUTING §8, the owner's of 2026-12-17: the front door kept
 //! current, always), read by the parser the program parses with,
-//! `atomos_cli::command`, and the README read as the manual's pages are,
+//! `atomos_cli::command_line::command`, and the README read as the manual's pages are,
 //! by the one reader of their blocks (`common::manual`).
 //!
 //! - **A command of a block** -- a line of a fenced block, its
@@ -166,7 +166,8 @@ fn shown(text: &str) -> Vec<Shown> {
 /// Why the command line refuses a command shown, or nothing where it takes
 /// it.
 fn refused(command: &Shown) -> Option<String> {
-    let Err(error) = atomos_cli::command().try_get_matches_from(&command.words) else {
+    let Err(error) = atomos_cli::command_line::command().try_get_matches_from(&command.words)
+    else {
         return None;
     };
     let answered = matches!(
