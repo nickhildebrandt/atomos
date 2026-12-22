@@ -2,8 +2,9 @@
 
 //! squashfs 4.0: the read-only filesystem the whole root travels in.
 //!
-//! The image holds the complete Debian root filesystem, compressed, and is
-//! mounted read-only with a tmpfs overlay on top. So the running system is
+//! The image holds the complete Debian root filesystem, compressed. It lies
+//! on a slot of its own, read through dm-verity, and is mounted read-only
+//! with a tmpfs overlay on top (decision 0061). So the running system is
 //! stateless and the image is replaceable — which is the property the rest of
 //! atomos is built on.
 //!
@@ -38,7 +39,7 @@ pub mod metadata;
 
 pub use directory::Unnameable;
 pub use tables::{Attribute, Undescribable};
-pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, append, append_measuring, write};
+pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, write};
 mod tables;
 mod write;
 
@@ -117,8 +118,9 @@ pub trait Decompressor {
 /// Level 15: this is mounted and read block by block for the life of the
 /// system, and past 15 the returns on an already-compressed Debian tree are
 /// small while the cost is paid on every build; the measurement that says so
-/// is the one `mksquashfs` was run at. (The initramfs around it is not
-/// compressed at all -- [measurement 0007](../../../../docs/measurements/0007-the-initramfs-compressor.md).)
+/// is the one `mksquashfs` was run at. (It lies on its slot, not in the
+/// initramfs; the initramfs is not compressed at all --
+/// [measurement 0007](../../../../docs/measurements/0007-the-initramfs-compressor.md).)
 ///
 /// **Compressed in one call, with the size known.** That is not a detail. A
 /// streaming compressor does not know how much is coming, so it writes the

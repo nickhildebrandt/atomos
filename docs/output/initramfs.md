@@ -45,8 +45,9 @@ Every field that is not about content is fixed:
 | inode | assigned in order | Sequential from the entries, not from the filesystem the files came off |
 
 So the same tree gives the same bytes ([§13](../../CONTRIBUTING.md)), which is
-what lets the UKI baked into a live image be bit-identical with the one shipped
-beside it.
+what lets the same configuration built again give the same UKI, byte for
+byte -- and so the same signature, the same update manifest and the same
+measured boot a seal predicts.
 
 ## Parents are created for you
 
@@ -95,11 +96,17 @@ with the right modes, sizes, owners and symlink targets.
 
 ## It is not compressed, and that is measured
 
-Most of an initramfs here is already compressed -- the kernel's modules, and
-the squashfs where it carries one, at level 15; compressing it again bought
+Most of an initramfs here is compressed already or must not be: the
+kernel's modules are Debian's `.ko.xz`, and the processor's microcode, on a
+machine that takes it the larger part of the archive (22.5 MB of a UKI of
+40 MB, [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+is read by the kernel's early loader only from an uncompressed archive. When
+this was measured the archive still carried the system's squashfs, at level
+15, and compressing it again bought
 **0.67 % for twenty-eight seconds of every build**
-([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and costs
-the machine the same work again at every boot. The writer once offered zstd at
+([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and cost
+the machine the same work again at every boot; the system has since left it
+for its slot. The writer once offered zstd at
 level 19 behind a trait, and only the boot tests used it; they now build their
 images the way a build does, and the compressor is gone.
 
@@ -129,5 +136,5 @@ so by [`proprietary-left-out`](../warnings/proprietary-left-out.md).
 
 ## Related
 
-- [The squashfs image](squashfs.md) — what it carries
+- [The squashfs image](squashfs.md) — the system it finds on its slot
 - [The UKI](uki.md) — where this ends up

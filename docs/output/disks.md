@@ -17,14 +17,18 @@ Every disk of a machine is one layout (`atomos_engine::disks`,
 1 GiB with systemd-boot at the fallback path and the UKI under its version,
 `EFI/Linux/atomos_<version>.efi` -- and, for a machine that takes updates,
 beside it the manifest that proves its version,
-`EFI/Linux/atomos_<version>.manifest` -- the system's two slots -- system A
-holding the system image, named `atomos_<version>`, verity A its hash tree
-and parity, `atomos_<version>_verity`, system B and verity B `_empty`
-([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md))
+`EFI/Linux/atomos_<version>.manifest` -- the system's two slots, each
+partition named for where it lies and never renamed: system A, `atomos-a`,
+holding the system image, verity A, `atomos-a-verity`, its hash tree and
+parity, and system B and verity B, `atomos-b` and `atomos-b-verity`, empty
+until the first update writes them
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+[decision 0067](../decisions/0067-atomos-writes-its-own-updates.md),
+`atomos_image::disk::SLOT_NAMES`)
 -- and a partition for each pool's member, empty and marked by its GUID,
 which the machine creates the pool on at its first start (Q-370). The
 version is the build's moment, UTC to the minute, in its record (Q-325); it
-is in the names on the disk, never in the bytes of the UKI or the system --
+is in the UKI's name on the ESP, never in the bytes of the UKI or the system --
 a machine that takes updates holds the name to the manifest an
 administrator signed for it
 ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
@@ -123,8 +127,8 @@ front to back. Only the tables something is in are written, and only what is in
 them is held while writing: a table for every grain would be four bytes per
 64 KiB of the disk, 64 GiB of memory for the petabyte a configuration may
 declare. The header is little-endian, unlike qcow2's and VHD's; a grain
-is compressed at deflate's fastest level, on every core, because most of a disk
-is the UKI, which is compressed already.
+is compressed at deflate's fastest level, on every core, because most of what
+a disk holds is the system image and the UKI, both compressed already.
 
 ## vhd, fixed
 

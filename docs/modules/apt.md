@@ -142,7 +142,7 @@ What every install carries, and no caller can leave out
 
 | Decision | How |
 | --- | --- |
-| No recommends, no suggests | The extractor follows `Depends` and `Pre-Depends` alone. Every package is attack surface, and under the RAM overlay model memory spent immediately |
+| No recommends, no suggests | The extractor follows `Depends` and `Pre-Depends` alone. Every package is attack surface, and room in the system's slot, which is fixed ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) |
 | Nothing interactive | `DEBIAN_FRONTEND=noninteractive`, `DEBCONF_NONINTERACTIVE_SEEN=true` |
 | No service starts in the sandbox | atomos's `/usr/sbin/policy-rc.d`, `exit 101`, which `invoke-rc.d` and `deb-systemd-invoke` ask first, for every run of dpkg, and taken away after it: no step's result, and so no image, holds it (M15.30). The expectation `system:services/no_start_policy` asks every image that none is there |
 | Our configuration wins over a package's default | `Dpkg::Options::=--force-confold`: a configuration file written before the package arrived stays |

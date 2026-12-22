@@ -41,9 +41,7 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_image::squashfs::{
-    Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, append_measuring, write,
-};
+use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, write};
 
 use common::squashfs_reader::{Found, Image, Kind};
 use common::{file, noise};
@@ -299,51 +297,6 @@ fn a_file_that_begins_as_another_does_is_a_contents_of_its_own() {
     let found = walk(&tree);
     assert_eq!(found["lib/longer.so"].kind, Kind::File(longer));
     assert_eq!(found["lib/shorter.so"].kind, Kind::File(shorter));
-}
-
-#[test]
-fn a_directory_s_share_of_the_image_is_its_files_blocks_and_their_tails() {
-    // What a directory costs a machine that holds the image in memory: its
-    // files' blocks as stored, once however many files have them, and their
-    // tails' share of the fragment they are in -- nothing of what is beside
-    // it. Bytes of a xorshift do not compress, so each block is stored as it
-    // is, and its size is known.
-    let random = |len: usize, mut x: u64| -> Vec<u8> {
-        (0..len)
-            .map(|_| {
-                x ^= x << 13;
-                x ^= x >> 7;
-                x ^= x << 17;
-                u8::try_from(x >> 56).unwrap()
-            })
-            .collect()
-    };
-    let block = BLOCK_SIZE as usize;
-    let measured = random(block * 2 + 1000, 0x9E37_79B9_7F4A_7C15);
-    let beside = random(block * 3, 0x2545_F491_4F6C_DD1D);
-    let other = random(block, 0x1234_5678_9ABC_DEF1);
-    let mut tree = Tree::new();
-    tree.add("store/a", file(0o644, &measured)).unwrap();
-    tree.add("store/b", file(0o644, &measured)).unwrap();
-    tree.add("store/c", file(0o644, &other)).unwrap();
-    tree.add("rest/c", file(0o644, &beside)).unwrap();
-
-    // After what was there already, as the initramfs's archive is.
-    let mut out = vec![0xAA; 100];
-    let (total, share) =
-        append_measuring(&tree, &mut out, &Zstd::default(), "store").expect("written");
-    assert_eq!(total, out.len() as u64 - 100);
-    assert_eq!(&out[..100], [0xAA; 100]);
-    assert_eq!(
-        share,
-        (block * 3 + 1000) as u64,
-        "one copy of the twins' blocks and their tail, and the third's block"
-    );
-    let mut again = vec![0xAA; 100];
-    let (_, nothing) =
-        append_measuring(&tree, &mut again, &Zstd::default(), "elsewhere").expect("written");
-    assert_eq!(nothing, 0, "a directory nothing is under takes nothing");
-    assert_eq!(again, out, "measuring changes nothing in the image");
 }
 
 #[test]
@@ -662,24 +615,6 @@ fn the_same_tree_gives_the_same_bytes() {
         build(&tree)
     };
     assert_eq!(make(), make());
-}
-
-#[test]
-fn an_image_written_after_something_else_is_the_image_written_alone() {
-    // The root filesystem is written into the initramfs where it stays, after
-    // what comes before it in the UKI: the superblock, written last at the
-    // image's own start, has to land there and not at the buffer's.
-    let data = noise(BLOCK_SIZE as usize * 2 + 500);
-    let mut tree = Tree::new();
-    tree.add("usr/lib/big", file(0o644, &data)).unwrap();
-    tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
-
-    let mut out = b"what comes before".to_vec();
-    let size = append(&tree, &mut out, &Zstd::default()).expect("a writable tree");
-    let (before, image) = out.split_at(17);
-    assert_eq!(before, b"what comes before");
-    assert_eq!(image, build(&tree));
-    assert_eq!(size, image.len() as u64);
 }
 
 #[test]

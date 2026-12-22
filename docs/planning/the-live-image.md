@@ -2,6 +2,20 @@
 
 26 September 2026 · decomposition, not a decision
 
+> **Superseded 2026-12-20** by [Q-370 as amended](../QUESTIONS.md#settled)
+> (the owner, voice, 2026-12-18): there is **no live image and no separate
+> installer image**. Every image carries the installer, atomos Setup, as a
+> profile of its signed UKI (roadmap M8.24, into which M8.3 is merged), but
+> atomos's own cluster VMs, whose pools the host creates when it provisions
+> them; a raw or QEMU image written directly boots into Setup first, and
+> Setup creates the pools. The system runs from its slots, held by dm-verity
+> ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+> never from memory, and nothing boots over the network
+> ([decision 0063](../decisions/0063-one-machine-type.md), Q-404). This
+> decomposition records the design of September to December 2026 as
+> history; what holds is [atomos Setup's row](roadmap.md) and
+> [the disks](../output/disks.md).
+
 > **Changed 2026-12-13** (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): there is no live
 > medium of another kind. The installer image is built like any atomos
 > system -- slots, verity, TPM, Secure Boot -- with the installer role on
