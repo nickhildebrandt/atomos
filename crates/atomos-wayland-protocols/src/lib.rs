@@ -28,7 +28,6 @@
 //! connection hands out (`wayland_client::protocol`).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 // Generated, and formatted by the generator: rustfmt leaves it as it is
 // written, so that the files are byte for byte what the generator writes.

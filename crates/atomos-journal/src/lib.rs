@@ -26,7 +26,6 @@
 //! time; both are held to the checks systemd makes before it trusts a byte.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accepting;
 pub mod file;

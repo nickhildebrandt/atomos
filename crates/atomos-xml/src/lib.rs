@@ -26,7 +26,6 @@
 //! root element. Comments and processing instructions are passed over.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::borrow::Cow;
 use std::collections::HashSet;

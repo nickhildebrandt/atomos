@@ -26,7 +26,6 @@
 //! profile.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod interface;
 pub mod machine;

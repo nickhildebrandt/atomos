@@ -13,7 +13,6 @@
 //! it too, for the recorder without a window and the messages.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accessible;
 pub mod application;

@@ -28,7 +28,6 @@
 //! returning it, and a test's `main` stops on it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accessibility;
 pub mod activation;

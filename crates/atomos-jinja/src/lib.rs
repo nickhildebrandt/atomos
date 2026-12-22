@@ -44,7 +44,6 @@
 //! would allocate whatever a width asks for, a width or a precision past
 //! 65535 is refused.
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod bounds;
 mod case;

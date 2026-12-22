@@ -39,7 +39,6 @@
 //! command line a project's risks read it alike.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod canonical;
 mod closure;

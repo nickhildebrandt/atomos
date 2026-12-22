@@ -6,7 +6,6 @@
 //! an async runtime may live — and it does not cross this crate's boundary (§14).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod challenge;
 pub mod client;

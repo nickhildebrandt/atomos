@@ -43,7 +43,6 @@
 //! opened again.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod limits;
 pub mod png;

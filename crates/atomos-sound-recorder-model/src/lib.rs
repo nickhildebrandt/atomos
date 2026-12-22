@@ -26,7 +26,6 @@
 //! `msgid`, which the program looks up in the catalogues it inherits.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod age;
 pub mod clock;

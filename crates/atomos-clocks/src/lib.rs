@@ -15,7 +15,6 @@
 //! it as properties, and the templates in `data/ui/` bind to them.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod alarm_face;
 pub mod alarm_item;

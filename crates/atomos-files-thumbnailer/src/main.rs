@@ -12,7 +12,6 @@
 //! waits on its channel until Files ends it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use atomos_files_thumbnailer::{confine, given, work};
 

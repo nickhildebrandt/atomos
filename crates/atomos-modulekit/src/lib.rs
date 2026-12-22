@@ -6,7 +6,6 @@
 //! consumers become one unit and third-party modules become impossible (§5).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod build;
 pub mod download;

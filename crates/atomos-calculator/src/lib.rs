@@ -11,7 +11,6 @@
 //! does.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod advanced_panel;
 pub mod application;

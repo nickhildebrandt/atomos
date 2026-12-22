@@ -7,7 +7,6 @@
 //! sockets (§14).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod audit;
 pub mod bootstrap;

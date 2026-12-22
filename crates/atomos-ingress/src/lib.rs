@@ -26,7 +26,6 @@
 //!   protects, a fault of the version told from one of the hardware.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod assessment;
 pub mod clients;

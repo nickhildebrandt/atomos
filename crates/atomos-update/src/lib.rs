@@ -41,7 +41,6 @@
 //! [`written`]: written::written
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod administrators;
 pub mod anchor;

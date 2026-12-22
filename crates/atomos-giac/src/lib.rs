@@ -46,7 +46,6 @@
 //! ```
 
 #![deny(unsafe_code)]
-#![warn(missing_docs)]
 
 mod input;
 mod raw;

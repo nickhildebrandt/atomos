@@ -16,7 +16,6 @@
 //! ports, is `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod capture;
 pub mod cursor;

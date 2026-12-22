@@ -6,7 +6,6 @@
 //! error becomes a message a person reads (§6).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

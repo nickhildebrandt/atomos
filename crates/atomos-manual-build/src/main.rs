@@ -24,7 +24,6 @@
 //! that it did not make.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod desktop;
 mod manual;

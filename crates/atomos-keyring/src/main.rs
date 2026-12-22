@@ -49,7 +49,6 @@
 //! -- see `Q-015`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod ask;
 mod hypervisor;

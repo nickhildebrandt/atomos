@@ -5,7 +5,6 @@
 //! hold to the protocols: dyndns2 and RFC 2136 signed with TSIG.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod address;
 pub mod dyndns2;

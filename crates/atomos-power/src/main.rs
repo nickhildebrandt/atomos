@@ -8,7 +8,6 @@
 //! says goes to the journal.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::process::ExitCode;
 

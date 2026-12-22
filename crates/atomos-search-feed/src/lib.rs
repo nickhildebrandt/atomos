@@ -33,7 +33,6 @@
 //! the fuzz target `read_feed_answers` link.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::path::PathBuf;
 use std::time::Duration;
