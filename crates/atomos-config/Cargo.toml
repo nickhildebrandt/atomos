@@ -75,12 +75,12 @@ atomos-yaml = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # The layout of a boot disk the installer writes -- its partitions' names
 # and sizes (decisions 0061, 0067) -- that a claim about the disk is held
 # to: one truth, not a fixture's copy of it.

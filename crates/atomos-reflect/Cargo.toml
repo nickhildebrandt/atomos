@@ -29,7 +29,7 @@ atomos-syscall-process = { workspace = true }
 atomos-version = { workspace = true }
 # The table, the build's JSON (as the network plan is between its module
 # and its program).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

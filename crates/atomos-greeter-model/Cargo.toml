@@ -15,7 +15,7 @@ description = "The greeter's model, without a screen: GNOME's login screen as on
 atomos-gettext = { workspace = true }
 # The login daemon's replies, read from the parameters Varlink's reader
 # hands over (decision 0136): a JSON object each.
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

@@ -49,7 +49,7 @@ jiff = { workspace = true }
 jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it;
 # a release builder's statement, in-toto provenance (decision 0115).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.

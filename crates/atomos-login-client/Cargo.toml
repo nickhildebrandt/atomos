@@ -11,8 +11,8 @@ description = "The login daemon's client of the atomos Desktop: the connection a
 # A password entry's text kept as a secret: masked for GTK, read in
 # place, wiped where it is taken away, on a headless display.
 [[test]]
-name = "password_buffer"
 harness = false
+name = "password_buffer"
 
 [dependencies]
 adw = { workspace = true }

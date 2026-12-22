@@ -24,7 +24,7 @@ atomos-confinement = { workspace = true }
 # security level nought, and the facts of the certificates it meets: this
 # program alone enables it, which the `contract` stage holds (decision
 # 0074).
-atomos-cryptography = { workspace = true, features = ["audit"] }
+atomos-cryptography = { features = ["audit"], workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
@@ -84,7 +84,7 @@ serde_json = { workspace = true }
 # The DHCP server a breaker runs, bound to its network's device
 # (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
 # M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).
-socket2 = { workspace = true, features = ["all"] }
+socket2 = { features = ["all"], workspace = true }
 # The daemon's refusals -- of an HTTP head, a segment, a key file, a page
 # of the manual, a confinement -- each a type of its own (§5d).
 thiserror = { workspace = true }
@@ -93,7 +93,7 @@ thiserror = { workspace = true }
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with -- every choice a test leaves
 # out written as recommended (decision 0100).
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { workspace = true }

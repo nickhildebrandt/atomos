@@ -13,8 +13,8 @@ description = "The greeter of the atomos Desktop: GNOME's login screen on GTK 4 
 # the display's private bus: GTK on one thread, the harness's (decision
 # 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

@@ -3,13 +3,13 @@ name = "atomos-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "Planner, cache keys, execution, build sandbox and delivery, and what Debian's archive signs about itself, checked by atomos's own OpenPGP verifier (decision 0024)"
-# cargo-machete reads a crate's targets but not its build script, the one
-# user of atomos-epoch (§4: an ignore says why).
-metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [[test]]
 # Both halves in one binary, as the sandbox's own tests are: a whole build
@@ -94,7 +94,7 @@ hex = { workspace = true }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
@@ -105,7 +105,7 @@ tracing = { workspace = true }
 # 0097); its units are the updates module's.
 atomos-brake = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # The bill of materials held to CycloneDX's own JSON Schema, as published and
 # pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
 atomos-cyclonedx = { workspace = true }
@@ -124,7 +124,7 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The engine's source read by a parser independent of the epochs' lexer:
 # the oracle every derived epoch is held to (§7, decision 0159).
-syn = { workspace = true, features = ["full", "parsing", "visit"] }
+syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

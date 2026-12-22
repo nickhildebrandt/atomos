@@ -22,9 +22,9 @@ proc-macro2 = { workspace = true }
 # A protocol's XML, read event by event (the reader module).
 quick-xml = { workspace = true }
 quote = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 # The generated tokens read as a file, for prettyplease.
-syn = { workspace = true, features = ["full", "parsing"] }
+syn = { features = ["full", "parsing"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
