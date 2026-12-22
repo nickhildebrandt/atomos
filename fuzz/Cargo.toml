@@ -768,6 +768,10 @@ name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 
 [[bin]]
+name = "read_coverage_record"
+path = "targets/read_coverage_record.rs"
+
+[[bin]]
 name = "read_brake_approval"
 path = "targets/read_brake_approval.rs"
 
