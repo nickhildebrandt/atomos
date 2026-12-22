@@ -767,13 +767,20 @@ struct Stamped {
 }
 
 impl std::io::Write for Stamped {
+    /// Writes `bytes` to the pipe with the stamps held, so that a reader
+    /// that finds them in the pipe finds their stamp too: the loop writes
+    /// each entry whole, in one write, and a reader that came between the
+    /// pipe and the stamp would read the words before they were stamped.
+    /// The reader takes the stamps only between its reads of the pipe, and
+    /// a few lines never fill it, so the write never waits on the reader
+    /// while it holds them.
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let began = Instant::now();
-        let written = std::io::Write::write(&mut self.pipe, bytes)?;
         let mut stamps = self
             .stamps
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let began = Instant::now();
+        let written = std::io::Write::write(&mut self.pipe, bytes)?;
         stamps
             .text
             .push_str(&String::from_utf8_lossy(&bytes[..written]));

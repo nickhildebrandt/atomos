@@ -16,9 +16,8 @@ use atomos_journal::Priority;
 use atomos_secret_service::program::{Places, say, serve};
 
 #[expect(
-    clippy::disallowed_methods,
     clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -26,7 +25,7 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
         say(
             journal,
