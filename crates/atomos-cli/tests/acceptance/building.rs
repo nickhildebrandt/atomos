@@ -296,7 +296,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     the_record_is_of_this_build(&record, &said);
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
-    the_sbom_is_the_records(&sbom, &record);
+    the_sbom_is_the_records(&sbom, &record, at);
     the_build_said_what_it_built(&said, &bytes);
     the_rescue_shell_runs(&bytes, at);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);

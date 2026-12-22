@@ -90,8 +90,8 @@ fn under(relative: &str) -> &str {
     relative.trim_start_matches('/')
 }
 
-/// An internal program's name, the last component of its path.
-fn named(path: &'static str) -> &'static str {
+/// A program's name, the last component of its path.
+pub(crate) fn named(path: &'static str) -> &'static str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
@@ -190,6 +190,23 @@ impl Desktop {
         }
         Ok(Self { files })
     }
+
+    /// Each of its files, by its path under the image's root without the
+    /// leading `/`, in path order, with the program's name where it is one
+    /// of the desktop's programs: what the record names as laid (roadmap
+    /// M4.102).
+    pub(crate) fn files(&self) -> impl Iterator<Item = (&str, Option<&'static str>)> {
+        self.files.keys().map(|file| match placed(file) {
+            Some(Placed::Program(name)) => (file.as_str(), Some(name)),
+            _ => (file.as_str(), None),
+        })
+    }
+
+    /// The programs it holds, each by its name: what the list of the
+    /// crates each is built from is named by ([`crate::sbom::crates`]).
+    pub fn programs(&self) -> impl Iterator<Item = &'static str> {
+        self.files().filter_map(|(_, program)| program)
+    }
 }
 
 /// The desktop written into the image, for a machine with a desktop
@@ -224,7 +241,7 @@ pub(crate) fn written(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The desktop, read as the release step lays it out, and laid into the
     //! image of a machine with a desktop session.
 
@@ -237,11 +254,11 @@ mod tests {
     use crate::build::Error;
 
     /// A person, and a desktop session for her.
-    const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+    pub(crate) const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
                            desktop:\n  users: [ada]\n";
 
     /// A desktop laid out as the release step lays it, its programs `program`.
-    fn laid(at: &Path, program: &[u8]) {
+    pub(crate) fn laid(at: &Path, program: &[u8]) {
         let put = |file: &str, contents: &[u8]| {
             let path = at.join(file);
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
@@ -364,7 +381,7 @@ mod tests {
     /// A program that needs nothing to start, as far as anything asks: a
     /// 64-bit ELF for x86-64 with no program headers -- as the build's own
     /// tests hand its other programs.
-    fn program() -> Vec<u8> {
+    pub(crate) fn program() -> Vec<u8> {
         let mut out = vec![0u8; 0x40];
         out[..4].copy_from_slice(b"\x7fELF");
         out[4] = 2;
@@ -374,6 +391,27 @@ mod tests {
         out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
         out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
         out
+    }
+
+    #[test]
+    fn a_desktop_names_each_of_its_programs_once_and_none_of_its_data() {
+        // Requirement: the list of the crates each of the desktop's
+        // programs is built from is looked for by the program's name
+        // (roadmap M4.102). Technique: a desktop laid as the release lays
+        // it. Oracle: the internal programs and the kit's apps, as
+        // atomos_config names them.
+        let directory = tempfile::tempdir().expect("a directory");
+        laid(directory.path(), &program());
+        let desktop = Desktop::read(directory.path()).expect("read");
+        let mut programs: Vec<&str> = desktop.programs().collect();
+        programs.sort_unstable();
+        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS]
+            .into_iter()
+            .map(super::named)
+            .chain(APPS.iter().map(|app| app.program))
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(programs, expected);
     }
 
     #[test]

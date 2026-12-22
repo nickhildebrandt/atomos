@@ -850,15 +850,7 @@ fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
 /// needs to start -- the loader and the libraries it is linked against,
 /// Debian's (decision 0039) -- the build finds in the image.
 pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
-    let path = match named {
-        Some(named) => named.clone(),
-        None => std::env::current_exe()
-            .with_context(|| format!("finding this program, to look for {program} beside it"))?
-            .parent()
-            .map(|beside| beside.join(program))
-            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory"))?,
-    };
-
+    let path = shipped_at(named, program)?;
     let binary = std::fs::read(&path).with_context(|| {
         format!(
             "cannot read {program} at {}: a release puts it beside this program; a working copy \
@@ -879,6 +871,78 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
         );
     }
     Ok(binary)
+}
+
+/// Where the program `program` is: where `named` says, or beside this
+/// program, where a release puts it.
+fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf> {
+    match named {
+        Some(named) => Ok(named.clone()),
+        None => std::env::current_exe()
+            .with_context(|| format!("finding this program, to look for {program} beside it"))?
+            .parent()
+            .map(|beside| beside.join(program))
+            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory")),
+    }
+}
+
+/// What the program `program` -- where `named` says, or beside this
+/// program -- is built from: the list the release that built it wrote
+/// beside it, named as its file is ([`atomos_engine::sbom::crates`]).
+pub(crate) fn shipped_crates(
+    named: Option<&PathBuf>,
+    program: &str,
+) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+    let path = shipped_at(named, program)?;
+    let name = path
+        .file_name()
+        .with_context(|| format!("{} names no file", path.display()))?;
+    let directory = path.parent().unwrap_or_else(|| Path::new(""));
+    listed(&atomos_engine::sbom::crates::list(
+        directory,
+        &name.to_string_lossy(),
+    ))
+}
+
+/// What each of the atomos Desktop's `programs` -- the desktop where
+/// `named` says, or beside this program -- is built from: the lists the
+/// release wrote beside the desktop's directory, by each program's name.
+pub(crate) fn desktop_crates<'a>(
+    named: Option<&PathBuf>,
+    programs: impl Iterator<Item = &'a str>,
+) -> Result<atomos_engine::sbom::crates::Lists> {
+    let path = shipped_at(named, DESKTOP)?;
+    let directory = path.parent().unwrap_or_else(|| Path::new(""));
+    let mut lists = atomos_engine::sbom::crates::Lists::new();
+    for program in programs {
+        if let Some(list) = listed(&atomos_engine::sbom::crates::list(directory, program))? {
+            lists.insert(program.to_owned(), list);
+        }
+    }
+    Ok(lists)
+}
+
+/// The list of crates at `path`: none where nothing is there -- a working
+/// copy's `cargo build` writes none, and the bill of materials then says
+/// the program's crates are not known -- and a refusal where what is there
+/// is no list a release writes.
+fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot read {}", path.display()));
+        }
+    };
+    atomos_engine::sbom::crates::read(&text)
+        .map(Some)
+        .with_context(|| {
+            format!(
+                "{} is no list of the crates a program is built from as a release writes one \
+                 (ci/release-flags.sh's release_crates)",
+                path.display()
+            )
+        })
 }
 
 /// The option a command is told where `program` is with: the one whose help

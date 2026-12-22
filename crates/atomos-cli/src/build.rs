@@ -101,6 +101,49 @@ fn desktop_tree(
         .transpose()
 }
 
+/// What each program handed for the image is built from, by its name: the
+/// list beside each, where the release that built it wrote one
+/// ([`atomos_engine::sbom::crates`]). Of the programs `booted`, `pools`
+/// and `vaulted` say the image takes, each where `asked` names it or
+/// beside this program, and of the atomos Desktop's.
+fn built_from(
+    asked: &Where<'_>,
+    (booted, pools, vaulted): (&Booted, bool, Option<&Carried>),
+) -> Result<atomos_engine::sbom::crates::Lists> {
+    let carried =
+        |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
+    let taken = [
+        (crate::INIT, asked.init, true),
+        (crate::POOLS, asked.pools, pools),
+        (crate::UPDATE, asked.update, booted.update.is_some()),
+        (crate::THREATS, asked.threats, booted.threats.is_some()),
+        (crate::INGRESS, asked.ingress, booted.ingress.is_some()),
+        (crate::KEYRING, asked.keyring, vaulted.is_some()),
+        (
+            crate::DYNDNS,
+            asked.dyndns,
+            carried(|programs| programs.dyndns.is_some()),
+        ),
+        (
+            crate::NODE,
+            asked.node,
+            carried(|programs| programs.node.is_some()),
+        ),
+    ];
+    let mut lists = atomos_engine::sbom::crates::Lists::new();
+    for (program, named, _) in taken.into_iter().filter(|(_, _, taken)| *taken) {
+        if let Some(list) = crate::shipped_crates(named, program)? {
+            lists.insert(program.to_owned(), list);
+        }
+    }
+    let desktop = booted
+        .desktop
+        .iter()
+        .flat_map(atomos_engine::desktop::Desktop::programs);
+    lists.extend(crate::desktop_crates(asked.desktop, desktop)?);
+    Ok(lists)
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
@@ -116,6 +159,9 @@ struct Ready {
     pools: Option<Vec<u8>>,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
+    /// What each of the programs handed is built from, by the list the
+    /// release wrote beside it.
+    crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
     named: placing::Named,
@@ -478,7 +524,7 @@ fn ready(
     // proven with, opened before anything takes minutes (decision 0078).
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let proving = crate::proof::of(config, (place.home(), asking), today)?;
-    let (booted, pools, vaulted, named, servers) =
+    let (booted, pools, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
                 init: crate::init_binary(asked.init)?,
@@ -494,13 +540,14 @@ fn ready(
                 .zip(programs)
                 .map(|(way, programs)| Carried::of(way, own, place, programs))
                 .transpose()?;
+            let crates = built_from(asked, (&booted, pools.is_some(), vaulted.as_ref()))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
             // The server's public half each generated peer's file names, from
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
             let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((booted, pools, vaulted, named, servers))
+            Ok::<_, anyhow::Error>((booted, pools, vaulted, crates, named, servers))
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -533,6 +580,7 @@ fn ready(
         booted,
         pools,
         vaulted,
+        crates,
         derived,
         named,
         registry,
@@ -723,7 +771,12 @@ impl<'a> Steps<'a> {
 /// with what `ends` a stage stuck past its limit.
 fn delivery<'a>(
     (read, display): (&'a Read, &'a str),
-    (booted, pools, vaulted): (&'a Booted, Option<&'a [u8]>, Option<&'a Carried>),
+    (booted, pools, vaulted, crates): (
+        &'a Booted,
+        Option<&'a [u8]>,
+        Option<&'a Carried>,
+        &'a atomos_engine::sbom::crates::Lists,
+    ),
     (proving, keys, version): (
         Option<&'a crate::proof::Proving>,
         &'a Signing,
@@ -740,6 +793,7 @@ fn delivery<'a>(
         ingress: booted.ingress.as_deref(),
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
+        crates,
         vault: vaulted.map(Carried::delivered),
         variables: &read.variables.how,
         file: display,
@@ -768,6 +822,7 @@ pub(crate) fn build(
         booted,
         pools,
         vaulted,
+        crates,
         derived,
         named,
         registry,
@@ -803,7 +858,7 @@ pub(crate) fn build(
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         delivery(
             (&read, &display),
-            (&booted, pools.as_deref(), vaulted.as_ref()),
+            (&booted, pools.as_deref(), vaulted.as_ref(), &crates),
             (proving.as_ref(), &keys, version.as_deref()),
             (&leg, &ends),
         ),
@@ -2196,5 +2251,157 @@ mod tests {
                 Some("Debian's archive, NOT ANSWERED -- see the warning below")
             );
         }
+    }
+
+    /// A list of one crate, `name`, as a release writes it.
+    fn list_of(name: &str) -> String {
+        format!(
+            "# The crates a program is built from\n{name} 1.0.0 {} required\n",
+            "ab".repeat(32)
+        )
+    }
+
+    /// `files` written into `at`, each with its contents.
+    fn put(at: &std::path::Path, files: &[(&str, &str)]) {
+        for (file, contents) in files {
+            let path = at.join(file);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, contents).expect("written");
+        }
+    }
+
+    #[test]
+    fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
+        // Requirement: the bill names, beneath each program the image
+        // holds, the crates of the list the release wrote beside it -- a
+        // program handed in place of the release's with its own -- and
+        // makes up none where no list is (roadmap M4.102). Technique: one
+        // of each way a program is handed -- named with a list, named under
+        // another file name with its list, named without one, not taken,
+        // beside this program. Oracle: the lists written here.
+        let at = tempfile::tempdir().expect("a directory");
+        put(
+            at.path(),
+            &[
+                ("crates/atomos-init", &list_of("thiserror")),
+                ("crates/my-pools", &list_of("libc")),
+                ("crates/atomos-node", &list_of("prost")),
+                ("crates/atomos-compositor", &list_of("smallvec")),
+            ],
+        );
+        let path = |name: &str| at.path().join(name);
+        let (init, pools, keyring, node, desktop) = (
+            path("atomos-init"),
+            path("my-pools"),
+            path("atomos-keyring"),
+            path("atomos-node"),
+            path("desktop"),
+        );
+        let asked = crate::Where {
+            init: Some(&init),
+            pools: Some(&pools),
+            keyring: Some(&keyring),
+            node: Some(&node),
+            desktop: Some(&desktop),
+            ..crate::Where::default()
+        };
+        // The updater, the feeds' fetcher and the loader taken, and looked
+        // for beside the test, where no release wrote a list.
+        let booted = super::Booted {
+            init: Vec::new(),
+            update: Some(Vec::new()),
+            threats: Some(Vec::new()),
+            ingress: Some(Vec::new()),
+            manual: None,
+            desktop: None,
+        };
+        let mut vaulted = super::Carried {
+            programs: super::Programs {
+                keyring: Vec::new(),
+                dyndns: Some(Vec::new()),
+                node: None,
+            },
+            vault: String::new(),
+            own: None,
+        };
+        let names = |lists: &atomos_engine::sbom::crates::Lists| -> Vec<(String, String)> {
+            lists
+                .iter()
+                .flat_map(|(program, list)| {
+                    list.iter()
+                        .map(move |linked| (program.clone(), linked.name.clone()))
+                })
+                .collect()
+        };
+        let lists = super::built_from(&asked, (&booted, true, Some(&vaulted))).expect("read");
+        assert_eq!(
+            names(&lists),
+            [
+                ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-pools".to_owned(), "libc".to_owned())
+            ]
+        );
+        // Taken, its list is read; the pools not taken, theirs is not.
+        vaulted.programs.node = Some(Vec::new());
+        let lists = super::built_from(&asked, (&booted, false, Some(&vaulted))).expect("read");
+        assert_eq!(
+            lists.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["atomos-init", "atomos-node"]
+        );
+        // Without a vault, none of what comes with it.
+        let lists = super::built_from(&asked, (&booted, false, None)).expect("read");
+        assert_eq!(
+            lists.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["atomos-init"]
+        );
+        // The desktop's programs, by the lists beside its directory.
+        let lists = crate::desktop_crates(
+            Some(&desktop),
+            ["atomos-compositor", "atomos-calculator"].into_iter(),
+        )
+        .expect("read");
+        assert_eq!(
+            names(&lists),
+            [("atomos-compositor".to_owned(), "smallvec".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
+        // Requirement: a list the release did not write is said, never
+        // read in part or passed over (roadmap M4.102). Technique: one
+        // breaker of each kind -- no list's lines, no file to read, no
+        // file named. Oracle: the refusal's words.
+        let at = tempfile::tempdir().expect("a directory");
+        put(at.path(), &[("crates/atomos-init", "anyhow 1.0.0\n")]);
+        std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
+        let init = at.path().join("atomos-init");
+        let said = atomos_error::said(
+            crate::shipped_crates(Some(&init), crate::INIT)
+                .expect_err("refused")
+                .as_ref(),
+        );
+        assert!(
+            said.contains(&format!(
+                "{}/crates/atomos-init is no list",
+                at.path().display()
+            )) && said.contains("release_crates")
+                && said.contains("line 1 is no crate"),
+            "{said}"
+        );
+        let pools = at.path().join("atomos-pools");
+        let said = atomos_error::said(
+            crate::shipped_crates(Some(&pools), crate::POOLS)
+                .expect_err("a directory")
+                .as_ref(),
+        );
+        assert!(said.starts_with("cannot read "), "{said}");
+        let root = std::path::PathBuf::from("/");
+        let said = atomos_error::said(
+            crate::shipped_crates(Some(&root), crate::POOLS)
+                .expect_err("no file")
+                .as_ref(),
+        );
+        assert_eq!(said, "/ names no file");
     }
 }

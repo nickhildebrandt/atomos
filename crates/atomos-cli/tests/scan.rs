@@ -338,7 +338,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
     assert_eq!(tables.matches("Scan of tool").count(), 2, "{tables}");
     assert!(
         report_line(&tables, "a-crate")
-            .ends_with("for which a scan has no feed yet (roadmap M4.4)"),
+            .ends_with("for which a scan has no feed yet (roadmap M4.82)"),
         "{tables}"
     );
     assert!(

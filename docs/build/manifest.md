@@ -43,6 +43,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package atomos built itself, which no archive has -- `atomos-openzfs` -- is named by the SHA-256 of the `.deb` dpkg installed, `url` `null`, and `built_from`: the address of the source it was built from, which its module pins by its digest (Q-084); `built_from` is left out of every other package. A package neither names has no checksum and no address, and the build says which. `source`, the source package it was built from, by its `name` and `version`, as dpkg's status names it -- the package itself where it names none -- `built_using`, each source whose code it carries built in, as its `Built-Using` names them (the signed kernel carries `linux`), and `static_built_using`, each it linked statically, as its `Static-Built-Using` names them (a Go program carries Go's standard library): what [the scan](scan.md) matches. The rescue shell, which no `dpkg` installs, has all three from the archive's index. Absent in a record written before them ([decision 0075](../decisions/0075-the-vulnerability-scan.md)) |
 | `tooling` | The package tooling the finished image does without ([the package tooling taken out](packages.md#6-the-package-tooling-taken-out), [decision 0064](../decisions/0064-the-package-free-image.md)): `removed`, the packages taken out by name -- `packages` still names each, as what dpkg installed and the lock list a build from the record lays -- and `kept`, each package of the tooling that stayed, as its `package` and `because`, what kept it: a package's hard dependency on it (`git depends on perl`), or a step that asked for it by name. What a package of the image needs is a part of the image, and the build says nothing of it; this is where it is traced. Both lists empty where the image had no tooling |
+| `laid` | What atomos laid into the image itself, beside every package (roadmap M4.102): each with its `name`, its `kind` -- `program`, a program of the workspace's, named as its crate and its file are; `object`, a program a step compiled from atomos's own source, the XDP ingress program's, named as the kernel names it (`atomos_ingress`); `tree`, every file of `atomos-manual` or of `atomos-desktop`, the Desktop's entries, icons, catalogues and settings schemas -- its `part`, `initramfs` for `atomos-init` and `null` for the system, and its `files`, each by its `path` and the `sha256` of the bytes the finished tree holds there, read once every step has run (`atomos-init`'s, the program the initramfs is made with) -- and a program's `crates`, each by its `name`, `version`, `sha256` and `scope`, as the list handed beside it names them, absent where none was. In name order. What a module writes -- units, configuration -- is not here: it is the module's, in the step's result |
 | `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, its `subject` where the entry raises one for each pool, network, account or the like, and `acknowledged`, the configuration's reason, where it acknowledged it ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)). Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 | `hardware_warnings` | What the configuration acknowledges of the hardware it is installed on: `reasons`, each `below-recommended-*` it acknowledges by its identifier, with its reason -- what `atomos doctor`, which reads this record and no configuration, holds a machine to as the installer does ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)) |
 
@@ -83,27 +84,76 @@ renamed -- and the build says which
 ## The bill of materials
 
 CycloneDX 1.7, as JSON (§12, ECMA-424, [decision
-0046](../decisions/0046-cyclonedx-only.md)): the image as the document's
-subject, an operating system by its SHA-256; every other file the build
-wrote -- the system for a slot, its verity partition, the boot loader --
-as a file by its own, which
-depends on the image; every package of the record
-with its version, a package URL
-(`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the SHA-256 of
-its `.deb` and where that is, supplied by Debian, the initramfs's marked as
-such -- and, as its `pedigree.ancestors`, its source and the sources it was
-built using, each a package URL of `arch=source` with the property
-`atomos:relation`, `source`, `built-using` or `static-built-using`: what [the scan](scan.md)
-matches ([decision 0075](../decisions/0075-the-vulnerability-scan.md)). A package atomos built is supplied by no archive: its package URL is
-under atomos's own namespace (`pkg:deb/atomos/...`), with the SHA-256 of its
-`.deb` and the source it was built from as its `source-distribution`, and no
-Debian ancestors, which the scan reports as assessed by no feed; its pedigree
-and formulation are still to come (roadmap M15.25). Licences are not asserted, because nothing here reads them. Made
-from the record, so the two cannot say different things, and held to
-CycloneDX's own JSON schema, vendored with its checksums, by a unit test --
-which also refuses a broken one. The serial number is a UUID made from the
-image's hash, so the same image gives the same document but for when it was
-made.
+0046](../decisions/0046-cyclonedx-only.md)), of the **finished image**, as
+the one advisory step reads it ([decision
+0162](../decisions/0162-one-software-advisory-step.md), roadmap M4.102):
+
+- **The image** as the document's subject, an operating system by its
+  SHA-256; every other file the build wrote -- the system for a slot, its
+  verity partition, the boot loader -- as a file by its own, which depends
+  on the image.
+- **Every package the image holds** -- each of the record's `packages` but
+  the tooling taken out, and the initramfs's, marked with the property
+  `atomos:part` `initramfs` -- with its version, a package URL
+  (`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the
+  SHA-256 of its `.deb` and where that is, supplied by Debian -- and, as its
+  `pedigree.ancestors`, its source and the sources it was built using, each
+  a package URL of `arch=source` with the property `atomos:relation`,
+  `source`, `built-using` or `static-built-using`: what [the scan](scan.md)
+  matches ([decision 0075](../decisions/0075-the-vulnerability-scan.md)). A
+  package atomos built is supplied by no archive: its package URL is under
+  atomos's own namespace (`pkg:deb/atomos/...`), with the SHA-256 of its
+  `.deb` and the source it was built from as its `source-distribution`, and
+  no Debian ancestors, which the scan reports as assessed by no feed; its
+  pedigree and formulation are still to come (roadmap M15.25).
+- **What atomos laid itself** (the record's `laid`), supplied by `atomos`
+  at the version of the atomos that built the image and its commit
+  (property `atomos:commit`, [decision
+  0068](../decisions/0068-every-program-names-its-commit.md)), with no
+  package URL -- atomos publishes them in no ecosystem a feed knows: each
+  program and the XDP object as an `application` of its file's SHA-256 and
+  place (`atomos:path`, and `atomos:part` for the initramfs's), each tree as
+  `data` with every file within it, by its path and SHA-256.
+- **The crates each program is built from**, within it: every crate of
+  crates.io the program's build links, as `pkg:cargo/<name>@<version>`
+  with the SHA-256 of its archive the lock pins, its scope `required` -- or
+  `excluded`, CycloneDX's word for no part of what runs, where only a
+  procedural macro brings it in. Which crates is cargo's answer, `cargo
+  tree` over the release's own packages, for its platform and along normal
+  dependencies -- the method of cargo-auditable -- which the release step
+  writes beside the programs it built (`ci/release-flags.sh`'s
+  `release_crates`), one list a program in `crates/`, and the Debian
+  package installs at `/usr/lib/atomos/crates`. `atomos build` reads the
+  list beside each program it is handed -- beside itself, or beside the
+  program an option names -- so the bill names what was built with the
+  very bytes it hashes: neither the lock, which pins twice the crates the
+  Text Editor links, nor the manifests know which features a build turns
+  on. A program handed with no list beside it -- one a working copy's
+  `cargo build` made -- names no crate and carries the property
+  `atomos:crates` `unknown`, which a scan reports as not assessed. The
+  workspace's own crates are atomos, named by the program.
+- **The package tooling taken out** ([decision
+  0064](../decisions/0064-the-package-free-image.md)) is no component of
+  the image: it is what formed it, the document's `formulation`, one
+  formula of `bom-ref` `package-tooling` with the property `atomos:formula`
+  `package-tooling` and each package taken out as a component, as the
+  record keeps it for `--from-record`.
+
+Licences are not asserted, because nothing here reads them. Made from the
+record, so the two cannot say different things, and held to CycloneDX's
+own JSON schema, vendored with its checksums, by a unit test -- which also
+refuses a broken one -- and, for every image the acceptance tests build, to
+the schema again and to the image itself, read out of its system with
+squashfs-tools: its own list of its packages, the tooling's programs
+absent where it was taken out, every file atomos laid by its SHA-256, and
+no program in `/usr/lib/atomos` the record does not name. The serial number is a UUID made from the image's
+hash, so the same image gives the same document but for when it was made.
+
+Not yet in it: package-to-package dependencies, a bill per artefact and
+CycloneDX's `compositions` -- what the dependency model's research proposes
+as roadmap M15.69, which this writer is to grow into -- and what a test
+image carries beside the shipped one, `atomos-testd`, which is laid after
+the build.
 
 ## Related
 

@@ -600,6 +600,10 @@ name = "read_bill_of_materials"
 path = "targets/read_bill_of_materials.rs"
 
 [[bin]]
+name = "read_crate_list"
+path = "targets/read_crate_list.rs"
+
+[[bin]]
 name = "read_vulnerability_feeds"
 path = "targets/read_vulnerability_feeds.rs"
 

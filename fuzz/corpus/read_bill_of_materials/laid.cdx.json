@@ -1,0 +1,12 @@
+{"bomFormat": "CycloneDX", "specVersion": "1.7",
+ "components": [
+  {"type": "application", "name": "atomos-init", "supplier": {"name": "atomos"}, "version": "0.1.0",
+   "properties": [{"name": "atomos:path", "value": "/init"}, {"name": "atomos:part", "value": "initramfs"}],
+   "components": [
+    {"type": "library", "name": "libc", "version": "0.2.191", "scope": "required", "purl": "pkg:cargo/libc@0.2.191"},
+    {"type": "library", "name": "syn", "version": "3.0.10", "scope": "excluded", "purl": "pkg:cargo/syn@3.0.10"}]},
+  {"type": "data", "name": "atomos-manual",
+   "components": [{"type": "file", "name": "/usr/share/atomos/manual/index.html"}]}],
+ "formulation": [{"bom-ref": "package-tooling", "components": [
+  {"type": "library", "name": "dpkg", "purl": "pkg:deb/debian/dpkg@1.22.21?arch=amd64&distro=trixie"}],
+  "properties": [{"name": "atomos:formula", "value": "package-tooling"}]}]}

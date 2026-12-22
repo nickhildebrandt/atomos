@@ -215,3 +215,94 @@ release_desktop() {
     }
     chmod 0644 "$schemas/gschemas.compiled"
 }
+
+# The crates each program a release ships and each of the atomos
+# Desktop's is built from, written into <target>/release/crates, a file a
+# program named as it is: beside the programs, where `atomos` reads the list
+# of each it lays into an image for the image's bill of materials
+# (atomos_engine::sbom::crates, roadmap M4.102), and where the release step
+# takes them into the Debian package from. cargo's answer, not a reading of
+# the lock or the manifests: `cargo tree` over the packages the effect stage
+# builds together -- the programs, the tools and the desktop's, whose
+# features cargo unifies -- for the release's platform, along normal
+# dependencies alone, as cargo-auditable records what a binary is built
+# from. Each crate of a registry once, at its version, with the SHA-256 of
+# its archive the lock pins, `required` where the program carries its code
+# and `excluded` where only a procedural macro brings it in. The crates of
+# the workspace are atomos itself, and listed by none. Nothing is compiled
+# or fetched: the effect stage built the programs, and cargo answers from
+# the lock and the registry's index it left.
+#
+#   . ci/release-flags.sh; release_crates <checkout> <target directory>
+#
+# What it says goes to standard error. Exit 0: written; otherwise what
+# failed is said above.
+release_crates() {
+    local checkout="$1" target="$2" shipped program package
+    local -a packages=() programs=()
+    shipped="$(release_programs "$checkout")" || return 1
+    while read -r package program; do
+        packages+=("$package")
+        programs+=("$package=$program")
+    done <<<"$shipped"
+    while read -r package; do packages+=("$package"); done < <(release_tools)
+    while read -r program _; do
+        packages+=("$program")
+        programs+=("$program=$program")
+    done < <(release_desktop_programs)
+    python3 -I - "$checkout" "$target/release/crates" "${programs[*]}" "${packages[@]}" <<'PYTHON'
+import os, pathlib, shutil, subprocess, sys, tomllib
+
+checkout, into, named, *packages = sys.argv[1:]
+cargo = os.environ.get("CARGO", "cargo")
+platform = "x86_64-unknown-linux-gnu"
+registry = "registry+https://github.com/rust-lang/crates.io-index"
+
+
+def linked(edges):
+    """Each package's crates of a registry along `edges`, by name and version."""
+    command = [cargo, "tree", "--offline", "--locked", "--quiet", "--no-dedupe",
+               "--target", platform, "--edges", edges, "--prefix", "depth", "--format", "{p}"]
+    for package in packages:
+        command += ["--package", package]
+    said = subprocess.run(command, cwd=checkout, capture_output=True, text=True)
+    if said.returncode != 0:
+        sys.exit(f"release_crates: cargo tree could not say what the programs link:\n{said.stderr}")
+    found, root = {}, None
+    # A blank line between one package's tree and the next.
+    for line in filter(None, said.stdout.splitlines()):
+        depth = len(line) - len(line.lstrip("0123456789"))
+        words = line[depth:].split(" ")
+        name, version = words[0], words[1].removeprefix("v")
+        if line[:depth] == "0":
+            root = name
+            found.setdefault(root, set())
+        # A crate of the workspace is said with its path, one of a registry
+        # with nothing after its version but `(proc-macro)` for a macro.
+        elif all(word == "(proc-macro)" for word in words[2:]):
+            found[root].add((name, version))
+    return found
+
+
+every = linked("normal")
+carried = linked("normal,no-proc-macro")
+lock = tomllib.loads((pathlib.Path(checkout) / "Cargo.lock").read_text())
+pinned = {(package["name"], package["version"]): package.get("checksum")
+          for package in lock["package"] if package.get("source") == registry}
+into = pathlib.Path(into)
+shutil.rmtree(into, ignore_errors=True)
+into.mkdir(parents=True)
+for pair in named.split(" "):
+    package, program = pair.split("=")
+    lines = [f"# The crates {program} is built from (ci/release-flags.sh's release_crates):",
+             "# <crate> <version> <sha256> <scope>"]
+    for name, version in sorted(every[package]):
+        checksum = pinned.get((name, version))
+        if checksum is None:
+            sys.exit(f"release_crates: {name} {version}, which {program} links, is no crate of "
+                     "crates.io the lock pins a SHA-256 of")
+        scope = "required" if (name, version) in carried[package] else "excluded"
+        lines.append(f"{name} {version} {checksum} {scope}")
+    (into / program).write_text("\n".join(lines) + "\n")
+PYTHON
+}

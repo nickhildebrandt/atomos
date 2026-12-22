@@ -28,7 +28,29 @@ archive.
 A package the bill names no source of is not guessed at: its binary name is
 often not its source's. It is listed as **not assessed**, with why -- and so
 is a component of a kind no feed covers yet: a crate, a container's package,
-a firmware (roadmap M4.4).
+a firmware (roadmap M4.82, which takes in M4.4 under [decision
+0162](../decisions/0162-one-software-advisory-step.md)).
+
+**What atomos laid itself** -- its programs and trees -- is atomos, the
+release that built the image, and named by no package URL; a feed could
+know only what each program is built from, the crates the bill names
+within it, which the scan reads as components of their own (roadmap
+M4.102). A crate scoped `excluded` -- one only a procedural macro brings in,
+no part of what runs -- is passed over, and so is the bill's
+`formulation`, the package tooling the image was formed with and does not
+hold. A program the bill says was handed with no list of its crates
+(`atomos:crates` `unknown`) is not assessed either: what it runs is named
+nowhere.
+
+**Today every scan of an image of atomos's withholds its verdict.** Every
+crate is a component of an ecosystem no feed covers yet: until the
+advisory step reads a feed of crates -- OSV's `crates.io` ecosystem, the
+next slice of roadmap M4.82 -- a scan of any image of atomos's names them
+as not assessed, each once however many programs are built from it, and
+exits with 3, no verdict, rather than 0 ([decisions
+0075](../decisions/0075-the-vulnerability-scan.md) and 0162). A pipeline
+that gates on the scan stays held until that slice lands: what was never
+looked at lets nothing through.
 
 ### A package atomos built
 

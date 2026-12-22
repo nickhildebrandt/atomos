@@ -95,6 +95,9 @@ pub enum Reason {
     /// A package atomos built from a release of no upstream the scan knows
     /// ([`upstream::KNOWN`]).
     UnknownUpstream,
+    /// A program atomos laid whose bill names none of the crates it is
+    /// built from: it was handed with no list of them.
+    UnknownCrates,
 }
 
 /// What an image's bill of materials gives a scan to match.
@@ -138,8 +141,7 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
     let mut unassessed = Vec::new();
     for component in &bill.components {
         let Some(purl) = &component.purl else {
-            // A file the build wrote -- the image in another format -- is
-            // no software of its own.
+            unassessed.extend(unlisted(component));
             continue;
         };
         let built = purl.kind == "deb" && purl.namespace == ["atomos"];
@@ -148,7 +150,7 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
                 component: component.name.clone(),
                 reason: Reason::NoFeed,
                 why: format!(
-                    "a package of `{}`, for which a scan has no feed yet (roadmap M4.4)",
+                    "a package of `{}`, for which a scan has no feed yet (roadmap M4.82)",
                     purl.kind
                 ),
             });
@@ -219,7 +221,9 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
                 .ok_or(Error::Release(codename))
         })
         .transpose()?;
+    // A crate several programs are built from is one thing not assessed.
     unassessed.sort();
+    unassessed.dedup();
     if release.is_none() && !found.is_empty() {
         return Err(Error::Unreleased);
     }
@@ -253,6 +257,22 @@ fn held<'a>(
             binaries: BTreeSet::new(),
             carried_by: BTreeSet::new(),
         })
+}
+
+/// What of a component of no package URL is not assessed. A file the build
+/// wrote -- the image in another format -- is no software of its own; what
+/// atomos laid itself is atomos, the release that built the image, and what
+/// of it a feed could know are the crates within it, each a component of
+/// its own (roadmap M4.102): nothing, but where the bill says they are not
+/// known.
+fn unlisted(component: &crate::bill::Component) -> Option<Unassessed> {
+    component.crates_unknown.then(|| Unassessed {
+        component: component.name.clone(),
+        reason: Reason::UnknownCrates,
+        why: "a program atomos laid, handed with no list of the crates it is built from, which \
+              a feed knows its vulnerabilities by"
+            .to_owned(),
+    })
 }
 
 /// The upstream release a package atomos built was built from, as the bill
@@ -583,7 +603,7 @@ pub fn enrich(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Error, Subject, affected, enrich, subjects, years};
+    use super::{Error, Reason, Subject, affected, enrich, subjects, years};
     use crate::bill;
     use crate::feeds::epss::{Likelihood, Scores};
     use crate::feeds::kev::{Catalogue, Exploited};
@@ -647,6 +667,66 @@ mod tests {
             format!("{{\"bomFormat\": \"CycloneDX\", \"components\": [{components}]}}").as_bytes(),
         )
         .expect("a bill")
+    }
+
+    #[test]
+    fn a_crate_two_programs_are_built_from_is_one_component_not_assessed() {
+        // Requirement: the scan reports what of an image it could not
+        // assess, each thing once (roadmap M4.102). Technique: an example
+        // of two programs atomos laid, built from one crate. Oracle: the
+        // bill -- one crate of an ecosystem no feed covers yet, and two
+        // programs that are atomos, of no package URL.
+        let bill = bill::read(
+            br#"{"bomFormat": "CycloneDX", "components": [
+              {"type": "application", "name": "atomos-init",
+               "components": [{"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"}]},
+              {"type": "application", "name": "atomos-pools",
+               "components": [{"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"}]}
+            ]}"#,
+        )
+        .expect("a bill");
+        let found = subjects(&bill).expect("subjects");
+        assert_eq!(found.release, None);
+        assert_eq!(found.subjects, Vec::new());
+        assert_eq!(
+            found
+                .unassessed
+                .iter()
+                .map(|unassessed| (unassessed.component.as_str(), unassessed.reason))
+                .collect::<Vec<_>>(),
+            [("libc", Reason::NoFeed)]
+        );
+    }
+
+    #[test]
+    fn a_program_atomos_laid_whose_crates_are_not_known_is_not_assessed() {
+        // Requirement: what an image runs that no feed was held to is
+        // reported, never passed over (decisions 0075 and 0162, roadmap
+        // M4.102). Technique: one program whose bill says its crates are
+        // not known, beside one whose crates are named and none. Oracle:
+        // the bill's property, as atomos_engine::sbom writes it.
+        let bill = bill::read(
+            br#"{"bomFormat": "CycloneDX", "components": [
+              {"type": "application", "name": "atomos-keyring",
+               "properties": [{"name": "atomos:crates", "value": "unknown"}]},
+              {"type": "application", "name": "atomos-ingress"},
+              {"type": "application", "name": "atomos-other",
+               "properties": [{"name": "atomos:crates", "value": "listed"}]}
+            ]}"#,
+        )
+        .expect("a bill");
+        let found = subjects(&bill).expect("subjects");
+        assert_eq!(found.unassessed.len(), 1, "{:?}", found.unassessed);
+        let unassessed = &found.unassessed[0];
+        assert_eq!(
+            (unassessed.component.as_str(), unassessed.reason),
+            ("atomos-keyring", Reason::UnknownCrates)
+        );
+        assert!(
+            unassessed.why.contains("no list of the crates"),
+            "{}",
+            unassessed.why
+        );
     }
 
     #[test]
@@ -733,7 +813,7 @@ mod tests {
                 super::Reason::NoVersion
             ]
         );
-        assert!(unassessed[0].0 == "a-crate" && unassessed[0].1.contains("M4.4"));
+        assert!(unassessed[0].0 == "a-crate" && unassessed[0].1.contains("M4.82"));
         assert!(unassessed[1].0 == "old" && unassessed[1].1.contains("names no source"));
         assert!(unassessed[2].0 == "unversioned" && unassessed[2].1.contains("no version"));
     }

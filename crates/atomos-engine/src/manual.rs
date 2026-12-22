@@ -75,6 +75,12 @@ impl Manual {
         }
         Ok(Self { files })
     }
+
+    /// Each of its files, by its path under the manual's directory, in path
+    /// order: what the record names as laid (roadmap M4.102).
+    pub(crate) fn files(&self) -> impl Iterator<Item = &str> {
+        self.files.keys().map(String::as_str)
+    }
 }
 
 /// The manual written at [`MANUAL`], for a machine with a desktop session:
@@ -102,7 +108,7 @@ pub(crate) fn written(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The manual, read as its build laid it out, and laid into the image of
     //! a machine with a desktop session.
 
@@ -120,7 +126,7 @@ mod tests {
 
     /// A manual laid out as its build lays it: the desktop part's pages, an
     /// index, a search index and a stylesheet in a directory of its own.
-    fn laid(at: &Path) {
+    pub(crate) fn laid(at: &Path) {
         for page in pages() {
             let file = at.join(&page);
             std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");

@@ -64,6 +64,12 @@ pub struct Manifest {
     /// Every package the initramfs carries something of, which no root
     /// filesystem has installed: the rescue shell's (Q-094).
     pub initramfs: Vec<Package>,
+    /// What atomos laid into the image itself, beside every package: its
+    /// programs, the objects a step compiled from atomos's own source, and
+    /// the trees of the atomos Manual and the atomos Desktop -- each file by
+    /// its place and the SHA-256 of the bytes the image holds there, in name
+    /// order (roadmap M4.102).
+    pub laid: Vec<Laid>,
     /// What a person had to be told about this build — the same warnings the
     /// build said, each by its identifier (§6a, decision 0042).
     pub warnings: Vec<Warning>,
@@ -222,6 +228,103 @@ pub struct Source {
     pub version: String,
 }
 
+/// One thing atomos laid into an image itself, rather than a package
+/// installing it (roadmap M4.102).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Laid {
+    /// Its name: a program's, as its crate and its file are named; an
+    /// object's, as the kernel names the program in it; a tree's,
+    /// `atomos-manual` or `atomos-desktop`.
+    pub name: String,
+    /// What it is.
+    pub kind: Kind,
+    /// The part of the image it is in, where that is not the system:
+    /// `initramfs`.
+    pub part: Option<&'static str>,
+    /// Its files, in path order: a program's and an object's one, a
+    /// tree's every one.
+    pub files: Vec<LaidFile>,
+    /// What a program is built from: the crates the list handed with it
+    /// names, as the release that built it wrote it beside it
+    /// ([`crate::sbom::crates`]). None for a program handed with no list,
+    /// whose crates are not known -- and for an object or a tree, which
+    /// link none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crates: Option<Vec<Crate>>,
+}
+
+/// A crate a program atomos laid is built from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Crate {
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// The SHA-256 of its archive, as the lock the program was built with
+    /// pins it.
+    pub sha256: String,
+    /// Whether the program carries its code.
+    pub scope: Scope,
+}
+
+/// Whether a program carries a crate's code, in CycloneDX's words of a
+/// component's scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    /// It does: the crate is linked into it.
+    Required,
+    /// It does not: the crate is a procedural macro, or what only one
+    /// brings in, which runs where the program is built.
+    Excluded,
+}
+
+impl Scope {
+    /// The word the record, the list and the bill write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Required => "required",
+            Self::Excluded => "excluded",
+        }
+    }
+}
+
+/// What a thing atomos laid is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A program of the workspace's, built from its crate and the crates
+    /// that crate links.
+    Program,
+    /// A program a step of the build compiled from atomos's own source:
+    /// the XDP ingress program's object (decision 0086).
+    Object,
+    /// Data: every file of a directory of atomos's.
+    Tree,
+}
+
+impl Kind {
+    /// The word the record writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Program => "program",
+            Self::Object => "object",
+            Self::Tree => "tree",
+        }
+    }
+}
+
+/// One file atomos laid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LaidFile {
+    /// Where it is, from the root of its part.
+    pub path: String,
+    /// The SHA-256 of its bytes, as `sha256sum` says it.
+    pub sha256: String,
+}
+
 /// The package tooling a finished image does without (Q-402, decision
 /// 0064): what was taken out, and what of it stayed because the image needs
 /// it.
@@ -295,6 +398,7 @@ impl Manifest {
             packages: Vec::new(),
             tooling: Tooling::default(),
             initramfs: Vec::new(),
+            laid: Vec::new(),
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
