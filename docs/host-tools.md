@@ -111,7 +111,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
-| `cargo-deny` | 0.20.2 | deps | licences, bans, duplicates and advisories (CONTRIBUTING section 4) |
+| `cargo-deny` | 0.20.2 | deps, tests | licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it |
 | `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
 | `cargo-machete` | 0.9.2 | deps | unused dependencies (CONTRIBUTING section 4) |
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |

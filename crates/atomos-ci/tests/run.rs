@@ -18,13 +18,14 @@ use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job};
 use atomos_ci::run::{Done, Outcome, Setting, execute};
+use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
 use atomos_testkit::timeout::Timeout;
 
 /// The stages, each one of `ci/legacy.sh`'s: told to hang, any starts a
-/// child deaf to SIGTERM, says its group, and sleeps; `deps` fails where
+/// child deaf to SIGTERM, says its group, and sleeps; `contract` fails where
 /// asked, once `outstanding` has started, leaving the mark its environment
 /// names; `outstanding` waits for that mark, and then passes or, told to
 /// linger, runs until it is ended -- so that which ends first is never a
@@ -39,7 +40,7 @@ if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     sleep 600
 fi
 case "$stage" in
-    deps)
+    contract)
         if [ -n "$ATOMOS_FIXTURE_FAIL" ]; then
             while [ ! -e "$ATOMOS_FIXTURE_MARK.started" ]; do sleep 0.02; done
             touch "$ATOMOS_FIXTURE_MARK"
@@ -99,9 +100,11 @@ fn held(
             stages: stages.to_vec(),
             ..Asked::default()
         },
+        // 16 GiB: the ledger keeps half of a smaller machine in reserve,
+        // and the fixtures run contract (4 GiB) beside outstanding.
         &Machine {
             cores: 2,
-            memory: 8 * GIB,
+            memory: 16 * GIB,
             key: "builder".to_owned(),
         },
     );
@@ -118,6 +121,10 @@ fn held(
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going,
             deadline,
+            snapshots: &Snapshots {
+                advisories: Err(NotCurrent::Placeless(Kind::Advisories)),
+                toolchain: Err(NotCurrent::Placeless(Kind::Toolchain)),
+            },
         },
     )
 }
@@ -146,7 +153,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Deps, Stage::Outstanding],
+        &[Stage::Contract, Stage::Outstanding],
         &failing(directory.path(), true),
         false,
     )
@@ -156,7 +163,7 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let done = ran(
         &root,
         &run,
-        &[Stage::Deps, Stage::Outstanding],
+        &[Stage::Contract, Stage::Outstanding],
         &failing(directory.path(), false),
         true,
     )
@@ -253,7 +260,7 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     let (directory, root, _) = fixture();
     let file = directory.path().join("a-file");
     std::fs::write(&file, "").expect("written");
-    assert!(ran(&root, &file.join("run"), &[Stage::Deps], &[], false).is_err());
+    assert!(ran(&root, &file.join("run"), &[Stage::Contract], &[], false).is_err());
 }
 
 // Requirement: decisions 0051 and 0200 -- every job has a deadline, past

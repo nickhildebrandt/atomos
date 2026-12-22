@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Written by `cargo xtask schedule install` from the one definition of
+# the CI's scheduled jobs (atomos_ci::schedule; docs/ci.md, "Scheduled jobs").
+[Unit]
+Description=atomos CI: @TITLE@
+
+[Timer]
+OnCalendar=@CALENDAR@
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

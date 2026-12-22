@@ -634,7 +634,7 @@ fn a_mark_another_process_holds_is_left_to_it() {
     fs::write(ledger_folder.join(token), &listed)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     // Its lock, as another process holds it: on a descriptor of its own.
-    let held = atomos_syscall::fs::Locked::try_exclusive(
+    let held = atomos_syscall_process::locked::Locked::try_exclusive(
         fs::File::open(ledger_folder.join(token))
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     )

@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What Cargo resolved: `cargo metadata --format-version 1`, read into the
+//! fields the `deps` stage holds -- each package's name, version, source,
+//! manifest and licence, the workspace's members, and the resolved graph's
+//! edges and features.
+//!
+//! A graph is asked of Cargo with every feature on, from the lock and
+//! offline (`--all-features --locked --offline`): what any build of the
+//! workspace could link, never what a manifest's text seems to say, so
+//! that an edge counts whatever section, target or feature declares it and
+//! through whatever crate it is reached.
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde::Deserialize;
+
+use crate::process::{self, Program};
+
+/// How long Cargo may take to say a graph: about a second on the
+/// workspace, offline.
+const WITHIN: Duration = Duration::from_secs(300);
+
+/// A package of the graph.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Package {
+    /// Cargo's ID of it.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// Where it comes from: a registry's or Git's URL; none for a path.
+    pub source: Option<String>,
+    /// Its manifest, as an absolute path.
+    pub manifest_path: String,
+    /// Its licence, an SPDX expression, where its manifest says one.
+    #[serde(default)]
+    pub license: Option<String>,
+}
+
+/// A dependency of a node of the resolved graph.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Edge {
+    /// The ID of the package depended on.
+    pub pkg: String,
+}
+
+/// A package of the resolved graph, with its edges and its features.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Node {
+    /// The package's ID.
+    pub id: String,
+    /// What it depends on, of every kind.
+    #[serde(default)]
+    pub deps: Vec<Edge>,
+    /// The features Cargo turned on.
+    #[serde(default)]
+    pub features: Vec<String>,
+}
+
+/// The resolved graph.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Resolve {
+    /// Every package of it, with its edges.
+    pub nodes: Vec<Node>,
+}
+
+/// A workspace's graph as Cargo resolved it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Metadata {
+    /// Every package.
+    pub packages: Vec<Package>,
+    /// The IDs of the workspace's members.
+    pub workspace_members: Vec<String>,
+    /// The resolved graph.
+    pub resolve: Resolve,
+}
+
+impl Metadata {
+    /// The package whose ID is `id`.
+    #[must_use]
+    pub fn package(&self, id: &str) -> Option<&Package> {
+        self.packages.iter().find(|package| package.id == id)
+    }
+
+    /// Whether the package whose ID is `id` is a member.
+    #[must_use]
+    pub fn is_member(&self, id: &str) -> bool {
+        self.workspace_members.iter().any(|member| member == id)
+    }
+}
+
+/// Why Cargo could not say a graph.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Cargo could not be started, or ran past its deadline.
+    #[error("cargo metadata could not be asked")]
+    Asked(#[from] process::Error),
+    /// Cargo refused: no lock, a lock that would change, a manifest it
+    /// cannot read.
+    #[error("cargo metadata could not say what {project} resolves: {said}")]
+    Refused {
+        /// The project asked about.
+        project: String,
+        /// Cargo's first error line.
+        said: String,
+    },
+    /// What Cargo said is not its form.
+    #[error("cargo metadata's answer for {project} is not in its form: {fault}")]
+    Malformed {
+        /// The project asked about.
+        project: String,
+        /// The kind of the departure and where it is, never the answer's
+        /// own words: a graph names private sources, which a log must not
+        /// carry (§6).
+        fault: String,
+    },
+}
+
+/// The graph of `bytes`, `cargo metadata`'s answer.
+///
+/// # Errors
+///
+/// The bytes are not that answer's form.
+pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
+    serde_json::from_slice(bytes)
+}
+
+/// The graph of the project in `directory` -- the workspace, or the fuzz
+/// targets' -- with every feature on, from its lock, offline, as `cargo`
+/// says it.
+///
+/// # Errors
+///
+/// Cargo could not be asked, refused, or answered out of its form.
+pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadata, Error> {
+    let said = cargo
+        .clone()
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--all-features",
+            "--locked",
+            "--offline",
+        ])
+        .current_dir(directory)
+        .output(WITHIN)?;
+    if !said.exit.success() {
+        let errors = String::from_utf8_lossy(&said.errors);
+        return Err(Error::Refused {
+            project: project.to_owned(),
+            said: errors
+                .lines()
+                .find(|line| line.starts_with("error"))
+                .unwrap_or_else(|| errors.trim())
+                .to_owned(),
+        });
+    }
+    read(&said.output).map_err(|unread| Error::Malformed {
+        project: project.to_owned(),
+        fault: format!(
+            "{:?} error at line {}, column {}",
+            unread.classify(),
+            unread.line(),
+            unread.column()
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+
+    #[test]
+    fn cargo_s_answer_is_read_into_its_fields() {
+        // Partition: a package of a registry and one of a path, a licence
+        // said and none; the fields the stage does not hold passed over.
+        let said = br#"{
+            "packages": [
+                {"id": "a 1", "name": "a", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/a/Cargo.toml", "license": "Apache-2.0", "edition": "2024"},
+                {"id": "b 2", "name": "b", "version": "2.0.0",
+                 "source": "registry+https://github.com/rust-lang/crates.io-index",
+                 "manifest_path": "/h/b/Cargo.toml", "license": null}
+            ],
+            "workspace_members": ["a 1"],
+            "resolve": {"nodes": [
+                {"id": "a 1", "deps": [{"pkg": "b 2", "name": "b"}], "features": ["x"]},
+                {"id": "b 2"}
+            ], "root": null},
+            "version": 1
+        }"#;
+        let metadata = read(said).expect("its form");
+        assert_eq!(metadata.packages[0].license.as_deref(), Some("Apache-2.0"));
+        assert_eq!(metadata.packages[1].license, None);
+        assert_eq!(metadata.packages[0].source, None);
+        assert!(metadata.is_member("a 1") && !metadata.is_member("b 2"));
+        assert_eq!(
+            metadata
+                .package("b 2")
+                .map(|package| package.version.as_str()),
+            Some("2.0.0")
+        );
+        assert!(metadata.package("c").is_none());
+        assert_eq!(metadata.resolve.nodes[0].deps[0].pkg, "b 2");
+        assert!(
+            metadata.resolve.nodes[1].deps.is_empty()
+                && metadata.resolve.nodes[1].features.is_empty()
+        );
+        assert!(read(b"{\"packages\": []}").is_err());
+    }
+}

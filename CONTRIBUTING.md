@@ -594,7 +594,7 @@ named exception of this section (Q-500).
 
 Every crate of the workspace has its row in the table below, saying its
 responsibility, and every row names a crate of the workspace: the `deps`
-stage's `check_crate_table` holds the table and the members of
+stage's rule §5 (`atomos-conformance`) holds the table and the members of
 `Cargo.toml` to one list, at every commit. How many crates there are is
 written nowhere by hand; the list is the count (roadmap M0.111). A crate is
 created when its responsibility is named, even while empty. Cutting a grown
@@ -1327,7 +1327,9 @@ inherited from the workspace, each by the crate it is:
   sandbox, the test daemon and the hardware harness's rollback read.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
-  anchored at by (decision 0091). It is a store and its collector, and knows
+  anchored at by (decision 0091), and `atomos-syscall` and
+  `atomos-syscall-process`, whose `Locked` every lock of the store is
+  taken with (§5d rule 42). It is a store and its collector, and knows
   nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
   for one thing: the lock a file arriving in a place of the cache is written
   under (`atomos_cache::arriving`), which the collection takes part in, so
@@ -1937,7 +1939,7 @@ rule.
    same commit, and resolves every crate it shares with the workspace's lock
    at the workspace's version wherever Cargo counts the two compatible, so
    that a parser is fuzzed with the dependencies an image links (the deps
-   stage, `check_fuzz_lock`).
+   stage's rule §5d.1).
 2. **A member manifest has one shape**: `[package]`, for `atomos-cli` alone
    `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
@@ -1980,16 +1982,18 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 `atomos-desktop-testkit` for none, so that it fails either harness anywhere
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
-For rule 4, the `deps` stage's `check_published_or_adopted`
-(`ci/published-or-adopted.py`) parses both manifests and every
-configuration Cargo reads beneath the root, and fails a `[patch]` or
+These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
+over the files the index holds). For rule 4, the `deps` stage's graph job
+(`atomos-ci`) parses both manifests and every configuration Cargo reads
+beneath the root, and fails a `[patch]` or
 `[replace]` table there in any spelling TOML allows, a `paths` override
 and a `[source]` replacement, and a package of either lock built from a
 path that is not a member of the workspace under `crates/` -- or the fuzz
 targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
-registry or git source, but not a path. `check_tracing_without_log` fails
-tracing's `log` feature in either lock, the one change a fork once made. Its `check_adopted`
+registry or git source, but not a path. `deny.toml` bans tracing's `log`
+feature (`[[bans.features]]`), the one change a fork once made, and
+`cargo deny` holds both locks to it. Its `check_adopted`
 (`ci/adopted.py`) fails adopted code whose list disagrees with itself or
 its `ATTRIBUTION.md`, a version followed that crates.io does not list as
 recorded, and a newer release that changes a file the code follows -- until
@@ -2448,9 +2452,10 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     ([measurement 0123](docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md)).
     So a lock that anything may ask for again at once is let go by name,
     `flock(2)`'s `LOCK_UN`, never by its close alone:
-    `atomos_syscall::fs::Locked`, the one way a lock of the workspace is
+    `atomos_syscall_process::locked::Locked`, the one way a lock of the workspace is
     taken -- the cache's, the material's, the vault's, the store's, the
-    build sandbox's, the configuration journal's, the pools' record's. A test asserts what a
+    build sandbox's, the configuration journal's, the pools' record's, the
+    advisory snapshot's refresh's. A test asserts what a
     close does on the process's own descriptors
     (`atomos_testkit::held::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the
@@ -2570,7 +2575,7 @@ and that no macro is a language of its own, review holds.
 everywhere -- a unit test makes its directory with `tempfile` too, and code
 outside the tests that needs the system's temporary directory says why in an
 `expect` -- and for `File::lock`, `lock_shared`, `try_lock`,
-`try_lock_shared` and `unlock` everywhere but `atomos_syscall::fs::Locked`,
+`try_lock_shared` and `unlock` everywhere but `atomos_syscall_process::locked::Locked`,
 which lets a lock go by name on drop (rule 42); in `contract`, `check_test_modules` fails a test function outside the
 `#[cfg(test)] mod tests` of a file in `src/` -- clippy's
 `tests_outside_test_module` cannot be used, since it fires on every test of an
@@ -3003,8 +3008,9 @@ a disk, checking a settings file, installing a machine — not for one of them.
   without its `color` feature, so `--help` and a usage error are plain text
   (decision 0156).
 
-**Enforcement:** the `deps` stage's `check_one_colour_policy` fails where
-clap's `color` feature is in the graph of a program a release ships. The
+**Enforcement:** `ci/deny-shipped.toml` bans clap's `color` feature, and
+the `deps` stage's shipped job runs `cargo deny` with it over the graph of
+each program a release ships, without its development dependencies. The
 `contract` stage refuses a print macro, and a write to
 standard output or standard error, in every crate but `atomos-output` and
 `atomos-tui`. The daemons that run inside an image, which answer a serial line
@@ -4645,7 +4651,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | licences, advisories -- against the local advisory snapshot, never fetched -- unused and banned dependencies | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
@@ -4663,51 +4669,59 @@ than after a QEMU boot, and the tiers that run each:
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
 
-### The advisory snapshot, a portable job
+### The snapshots, portable jobs
 
-*(Decided 2026-12-20: Q-625, question 3.)* Stages 1 and 2 judge the
-dependencies against a **local advisory snapshot**, never against the
-network: the `deps` stage runs `cargo deny --offline` and `cargo audit
---no-fetch`, both reading the one copy of the RustSec database that `cargo
-deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`. A copy is current for
-24 hours from the moment its refresh finished, which the refresh writes
-beside it (`atomos-refreshed`); an older one, one with no such moment, one
-more than an hour ahead of the machine's clock, or a place holding no copy
-or two, fails the stage with the command that refreshes it, and no advisory
-is judged: the audits do not run, and `cargo deny` checks the bans, licences
-and sources alone. The release tier refreshes first. An advisory published
-within the day is caught at the next refresh rather than at the commit: the
-trade that lets a commit be judged with the network down, and never failed
-by it.
+*(Decided 2026-12-20: Q-625, question 3; built with roadmap M0.83.)*
+Stages 1 and 2 judge against **local snapshots**, never against the
+network. The `deps` stage runs `cargo deny` and `cargo audit --no-fetch`
+offline, both reading the one copy of the RustSec database that `cargo
+deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`; the `contract` stage
+holds `rust-toolchain.toml` to the current stable release Rust's channel
+manifest names, kept beside the toolchains under
+`$RUSTUP_HOME/atomos-toolchain-snapshot` -- where every user that builds
+with the machine's toolchain reads it, a gate host's slots among them. A
+snapshot is current for 24 hours from the moment its refresh finished,
+which the refresh writes beside it (`atomos-refreshed`); an older one, one
+with no such moment, one more than an hour ahead of the machine's clock,
+or a place holding no copy or two, fails the stage that judges by it with
+the command that refreshes it. Without a current advisory snapshot no
+advisory is judged: the audit fails, and `cargo deny` checks the bans,
+licences and sources alone. The release tier refreshes both first. An
+advisory or a release published within the day is caught at the next
+refresh rather than at the commit: the trade that lets a commit be judged
+with the network down, and never failed by it.
 
 The yanked check of the versions adopted code follows (`cargo audit` of
 `ci/adopted.py lock`, decision 0125) reads crates.io's index entries of
-crates no fetch of the workspace's brings. The refresh keeps those too,
-beside the database (`atomos-index`, a cargo home of their own, fetched by
-`cargo audit` itself so that they are in the form it reads): the crates of
-every checkout a refresh was given (`ci/advisory-snapshot.py refresh .`;
+crates no fetch of the workspace's brings. The advisories' refresh keeps
+those too, beside the database (`atomos-index`, a cargo home of their own,
+fetched by `cargo audit` itself so that they are in the form it reads): the
+crates of every checkout a refresh was given (`cargo xtask schedule run
+advisory-snapshot .`), or of a lock handed over with a Rust release for an
+account that has no checkout (`--adopted <lock> <release>`).
 `atomos-index.lock` records them, a union by name, with the Rust release
-the checkout pins, which names the index's directory), refreshed anew by the
-timer, which has no checkout; the database is stamped before them, so that
-entries that cannot be fetched fail the refresh without leaving the
-advisories stale, and one refresh runs at a time. The `deps` stage links
-them into a cargo home of the run's own, read-only -- `cargo audit` takes
-its lock there -- and names each crate whose entry the snapshot does not
-hold: its yanked versions are not judged until a refresh from a checkout
-that adopts it.
+the checkout pins, which names the index's directory; the timer, which has
+no checkout, refreshes the recorded ones anew. The database is stamped
+before them, so that entries that cannot be fetched fail the refresh
+without leaving the advisories stale, and one refresh runs at a time,
+waiting at most 30 minutes for the one before. The `deps` stage links them
+into a cargo home of the run's own, read-only -- `cargo audit` takes its
+lock there -- and names each crate whose entry the snapshot does not hold:
+its yanked versions are not judged until a refresh from a checkout that
+adopts it.
 
-Every scheduled job of the CI is written as a **portable job**: what it runs,
-how often and what it needs, so that the systemd timers of today become a
-schedule of GitLab's or GitHub's later without a second definition.
-
-| Job | Runs | When | Needs | Today |
-| --- | --- | --- | --- | --- |
-| advisory snapshot | `ci/advisory-snapshot.py refresh` | every six hours, and at once after a start that missed one; at least daily | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | `ci/jobs/atomos-advisory-snapshot.{service,timer}`, a user's timer, set up by `ci/advisory-snapshot.py install` on every machine that runs stage 1 or 2 |
-
-`ci/advisory-snapshot.py` answers its fixed cases of the age rule first --
-the edges of the 24 hours, a stamp ahead of the clock, one of no moment, no
-copy and two -- and of the union of the crates it keeps index entries of,
-and fails where one is answered wrongly.
+Every scheduled job of the CI is a **portable job**, defined once in
+`atomos_ci::schedule` by what it runs, how often and what it needs, so that
+the systemd timers of today become a schedule of GitLab's or GitHub's later
+without a second definition. `cargo xtask schedule install` writes the
+timers on every machine that runs stage 1 or 2, running a copy of the
+task program that installed them, and removes what an install before
+left that nothing runs any more; `cargo xtask schedule check <job>` says
+whether the snapshot is current and whether its timer runs this program
+-- one that does not refreshes what an older program reads, and a stage
+that judges by the snapshot names that check. The jobs and their
+schedules are listed in [docs/ci.md](docs/ci.md#scheduled-jobs), written
+from that definition.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/` (`ci/build-sweep.py`), a unit at a time
@@ -5377,15 +5391,14 @@ boundary is no wider than the port.
   operator's to answer, and the manual says so where the desktop module is
   documented.
 
-**Enforcement:** the `deps` stage's `check_licence_boundary`
-(`ci/licence-boundary.py`), on what `cargo metadata --all-features` resolved
-for both workspaces: a member licensed anything but `Apache-2.0`,
+**Enforcement:** the `deps` stage's graph job (`atomos-ci`), on what
+`cargo metadata --all-features` resolved from the locks of both workspaces: a member licensed anything but `Apache-2.0`,
 `GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
 reader); a copyleft package that `deny.toml` does not grant, or grants more
 than its licence; an exception of the grant that names nothing; an
 Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
-without its `ATTRIBUTION.md`, or one `ci/legacy.sh`'s `GPL_CRATES` does
-not name. It asks itself fixed cases first. The `contract` stage's header
+without its `ATTRIBUTION.md`. The deps stage's rule §11 holds the fence
+around the manual's toolchain in `deny.toml`. The `contract` stage's header
 check holds every source file to its crate's licence.
 
 ## §11a What ranks above what
