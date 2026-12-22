@@ -691,7 +691,7 @@ mod tests {
                 "{owner}"
             );
         }
-        for owner in ["service:a.service", "unit:run-u1.service", "c.d"] {
+        for owner in ["service:a.service", "transient:run-u1.service", "c.d"] {
             let line = format!("app:a.b secrets allowed {owner}\n");
             assert_eq!(
                 Table::read(line.as_bytes(), Origin::Person),
@@ -705,12 +705,15 @@ mod tests {
 
     #[test]
     fn a_subject_nothing_names_again_is_never_kept() {
-        let error =
-            Table::read(b"unit:run-u42.service camera allowed\n", Origin::Person).unwrap_err();
+        let error = Table::read(
+            b"transient:run-u42.service camera allowed\n",
+            Origin::Person,
+        )
+        .unwrap_err();
         assert_eq!(
             atomos_error::said(&error),
-            "line 1: unit:run-u42.service is named by nothing that names it again, and is asked \
-             only this time: never kept"
+            "line 1: transient:run-u42.service is named by nothing that names it again, and is \
+             asked only this time: never kept"
         );
         let unlinked = b"unlinked:/usr/bin/rec\\x20(deleted) microphone allowed\n";
         assert!(matches!(

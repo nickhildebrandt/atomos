@@ -112,23 +112,26 @@ unit; the QEMU claim of M22.175 proves it on a running machine.
 
 | Kind | Told by | Granted by |
 |---|---|---|
-| `app:<id>` | its sandbox: the unit the launcher starts it in, `app-atomos-<id>@<n>.service` in `app.slice` (0227, `atomos-peer`), never its word, never `.flatpak-info` or a Registry call | the project, or the person |
+| `app:<id>` | its sandbox: the unit it runs in below `app.slice`, as `atomos_peer::unit` -- the one reader of an app's unit's name, never spelt a second time -- reads it (0227, as 0239 amends it), never its word, never `.flatpak-info` or a Registry call | the project, or the person |
 | `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone; never asked |
-| `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name; a name systemd made up (`run-...`) is never remembered, and asked only this time | the person's consent alone |
+| `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name, never a name `atomos_peer::unit` reads as an app's or a terminal's | the person's consent alone |
+| `transient:<unit>` | a unit the person's manager made at a call (`systemd-run --user`, `StartTransientUnit`), as the unit's `Transient` property says and never as its name looks: any later call may make one of that name doing anything else, so it is held "only this time" alone, never remembered | the person's consent alone, for the instance |
 | `program:<path>` | a program the person runs outside a unit of their own -- a terminal's -- by its executable as the kernel names it, any bytes, written in systemd's escaped form (`\xNN` for every byte that is not printable ASCII, and for the space and the backslash, which the format's fields and the escape take): `T\xc3\xa9l\xc3\xa9chargements/rec` is asked and remembered like any other path | the person's consent alone |
 | `unlinked:<path>` | a program whose executable is no file's any more -- deleted since it started, or a `memfd` --, which the kernel names `<path> (deleted)`: nothing names it again, so it is held "only this time" alone and asked every time, never remembered | the person's consent alone, for the instance |
 
-A person's unit and program, linked or not, are told by what the person's
-processes may change -- a group the person may join, a name the person may
-give --, so the project's table cannot hold them (`Origin::Project`
-refuses), and the decision never gives them a project's grant.
+A person's unit, transient or not, and program, linked or not, are told
+by what the person's processes may change -- a group the person may join,
+a name the person may give --, so the project's table cannot hold them
+(`Origin::Project` refuses), and the decision never gives them a project's
+grant.
 
 **The service tells the subject itself.** A mediator never names who asks:
 it hands the permission service the asking process's pidfd (a descriptor
 over the Varlink socket), and the service reads the subject from it with
 `atomos-peer` -- an app's unit, a system unit, a person's unit, a program's
-executable. A mediator names only the resource, the object and what is
-asked.
+executable -- and whether a person's unit is transient from the person's
+manager, which says it in the unit's `Transient` property. A mediator
+names only the resource, the object and what is asked.
 
 ### 4. One store, one format, one place (`atomos_permissions::table`, `history`)
 

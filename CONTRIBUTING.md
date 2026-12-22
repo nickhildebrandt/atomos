@@ -1129,8 +1129,10 @@ inherited from the workspace, each by the crate it is:
   its program is, the configuration says, with the desktop's other
   internal programs (`atomos_config::schema::desktop::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
-- `atomos-permissions` depends on nothing of this project. It is the
-  permission model's one definition -- its resources and subjects, the
+- `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
+  unit's name as an app's or a terminal's it refuses a unit of the
+  person's by, so that no second spelling of an app's unit exists. It is
+  the permission model's one definition -- its resources and subjects, the
   table of grants and the access history with their readers and writers,
   and the decision (decision 0274) -- which the build writes the project's
   grants by, and the permission service and every mediator on the machine

@@ -2058,8 +2058,8 @@ check_dependency_direction() {
         "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
         # The one permission model (decision 0274): a vocabulary, a table's
         # format and a decision, which the build and every mediator share;
-        # nothing of this project.
-        "atomos-permissions:"
+        # the one reader of an app's unit, which a person's unit is not.
+        "atomos-permissions: atomos-peer"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography atomos-secret"
