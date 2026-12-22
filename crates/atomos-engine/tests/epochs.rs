@@ -67,7 +67,6 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
             "layer",
             "resolve",
             "index",
-            "version",
             "bootstrap",
             "deb",
             "pool",
@@ -76,7 +75,12 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     contains(
         "STEPS",
         "crates",
-        &["atomos-archive", "atomos-modulekit", "atomos-config"],
+        &[
+            "atomos-archive",
+            "atomos-modulekit",
+            "atomos-config",
+            "atomos-debian",
+        ],
     );
     contains(
         "RECIPES",
@@ -84,7 +88,8 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
         &["facility", "sandbox", "layer", "resolve"],
     );
     contains("BLOCKS", "crates", &["atomos-image"]);
-    contains("INDEX", "modules", &["index", "version", "manifest"]);
+    contains("INDEX", "modules", &["index", "manifest"]);
+    contains("INDEX", "crates", &["atomos-debian"]);
     contains("RESCUE", "modules", &["rescue", "deb", "index"]);
     contains("RESCUE", "crates", &["atomos-archive"]);
     contains("TESTED", "modules", &["deliver"]);

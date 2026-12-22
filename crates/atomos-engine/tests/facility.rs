@@ -201,6 +201,15 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
             .expect_err("a package it did not name");
         assert!(refused.0.contains(said), "{}", refused.0);
     }
+    // A dpkg database that does not read: refused, never read as an
+    // environment that holds nothing.
+    let mut unreadable = Rootfs::new();
+    unreadable
+        .write("/var/lib/dpkg/status", b"Package: make\n", 0o644)
+        .expect("written");
+    let refused =
+        facility::holds_only(&unreadable, &packages).expect_err("a database that does not read");
+    assert!(refused.0.contains("has no Status"), "{}", refused.0);
 }
 
 #[test]

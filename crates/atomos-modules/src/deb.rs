@@ -22,6 +22,8 @@
 use std::fmt::Write as _;
 
 use atomos_archive::tar;
+use atomos_debian::deb as layout;
+use atomos_debian::paragraph::Writer;
 use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
@@ -58,7 +60,10 @@ pub enum Error {
     #[error("the MD5 of a file, for md5sums: {0}")]
     Digest(String),
     /// A field of the control file that would break the file.
-    #[error("{field}: {value:?} holds a line break or nothing, which a control field cannot")]
+    #[error(
+        "{field}: {value:?} is nothing, or does not read back as itself: a line break in it, or \
+         white space at either end"
+    )]
     Field {
         /// The field.
         field: &'static str,
@@ -157,55 +162,71 @@ pub fn written(
         members.file("./triggers", 0o644, triggers.as_bytes())?;
     }
 
+    let (control, data) = (members.finished()?, data.finished()?);
+    let package = layout::Package {
+        control: layout::Member {
+            compression: layout::Compression::None,
+            contents: &control,
+        },
+        data: layout::Member {
+            compression: layout::Compression::None,
+            contents: &data,
+        },
+    };
     let mut deb = b"!<arch>\n".to_vec();
-    for (name, contents) in [
-        ("debian-binary", b"2.0\n".to_vec()),
-        ("control.tar", members.finished()?),
-        ("data.tar", data.finished()?),
-    ] {
-        member(&mut deb, name, &contents, mtime);
+    for (name, contents) in layout::members(&package) {
+        member(&mut deb, &name, contents, mtime);
     }
     Ok(deb)
 }
 
 /// The control file: its fields, one each, `Description` last as
-/// `deb-control(5)` writes a long one.
+/// `deb-control(5)` writes a long one -- written by atomos-debian's writer
+/// of a paragraph (decision 0273), which holds each to read back as itself.
 fn paragraph(control: &Control, installed: u64) -> Result<String, Error> {
-    let one = |field: &'static str, value: &str| {
-        if value.is_empty() || value.contains('\n') {
-            Err(Error::Field {
-                field,
-                value: value.to_owned(),
-            })
-        } else {
-            Ok(format!("{field}: {value}\n"))
-        }
+    let mut fields = Writer::new();
+    let refused = |field: &'static str, value: &str| Error::Field {
+        field,
+        value: value.to_owned(),
     };
-    let mut paragraph = [
-        one("Package", &control.package)?,
-        one("Version", &control.version)?,
-        one("Architecture", &control.architecture)?,
-        one("Maintainer", &control.maintainer)?,
-        format!("Installed-Size: {installed}\n"),
-        one("Section", &control.section)?,
-        "Priority: optional\n".to_owned(),
-    ]
-    .concat();
+    let mut one = |field: &'static str, value: &str| {
+        if value.is_empty() {
+            return Err(refused(field, value));
+        }
+        fields
+            .simple(field, value)
+            .map(|_| ())
+            .map_err(|_| refused(field, value))
+    };
+    one("Package", &control.package)?;
+    one("Version", &control.version)?;
+    one("Architecture", &control.architecture)?;
+    one("Maintainer", &control.maintainer)?;
+    one("Installed-Size", &installed.to_string())?;
+    one("Section", &control.section)?;
+    one("Priority", "optional")?;
     for (field, list) in [
         ("Depends", &control.depends),
         ("Conflicts", &control.conflicts),
     ] {
         if !list.is_empty() {
-            paragraph.push_str(&one(field, &list.join(", "))?);
+            one(field, &list.join(", "))?;
         }
     }
-    paragraph.push_str(&one("Description", &control.summary)?);
-    for line in control.description.lines() {
-        // A blank line of a description is a full stop alone.
-        let line = if line.trim().is_empty() { "." } else { line };
-        let _ = writeln!(paragraph, " {line}");
+    // A blank line of a description is a full stop alone (Debian Policy
+    // 5.6.13).
+    let lines: Vec<&str> = control
+        .description
+        .lines()
+        .map(|line| if line.trim().is_empty() { "." } else { line })
+        .collect();
+    if control.summary.is_empty() {
+        return Err(refused("Description", &control.summary));
     }
-    Ok(paragraph)
+    fields
+        .multiline("Description", &control.summary, &lines)
+        .map_err(|_| refused("Description", &control.summary))?;
+    Ok(fields.finished())
 }
 
 /// The MD5 of `contents`, in hex, as `md5sums` lists every file: what
@@ -218,7 +239,8 @@ fn md5(contents: &[u8]) -> Result<String, Error> {
 }
 
 /// One member of an `ar` archive, as GNU `ar` and dpkg-deb write one: its
-/// name ended by a slash, owned by root, mode 0644, of an even length.
+/// name ended by a slash, owned by root, mode 0644, of an even length --
+/// the members `deb(5)` lays out, as atomos-debian names them.
 fn member(archive: &mut Vec<u8>, name: &str, contents: &[u8], mtime: u64) {
     let header = format!(
         "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
@@ -359,6 +381,19 @@ mod tests {
                 paragraph(&control, 0),
                 Err(Error::Field {
                     field: "Version",
+                    value: broken.to_owned()
+                })
+            );
+        }
+        // A summary of nothing, and one a reader would not read back as
+        // itself: white space before it is taken away.
+        for broken in ["", " lead"] {
+            let mut control = control();
+            control.summary = broken.to_owned();
+            assert_eq!(
+                paragraph(&control, 0),
+                Err(Error::Field {
+                    field: "Description",
                     value: broken.to_owned()
                 })
             );

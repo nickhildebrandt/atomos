@@ -53,6 +53,6 @@ proptest! {
     #[test]
     #[ignore = "an oracle: needs dpkg, and the mechanism stage runs it"]
     fn dpkg_orders_versions_as_this_does(one in version(), other in version()) {
-        prop_assert_eq!(atomos_engine::version::compare(&one, &other), dpkgs(&one, &other));
+        prop_assert_eq!(atomos_debian::version::compare(&one, &other), dpkgs(&one, &other));
     }
 }

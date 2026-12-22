@@ -83,19 +83,15 @@ fn why(name: &str, entry: Option<&Entry>) -> Option<String> {
     if !component.is_free() {
         return Some(format!("Debian's {}", component.word()));
     }
-    atomos_config::proprietary::patent_pool(name, source_of(name, entry))
-        .map(|carries| format!("a codec under a patent pool: {carries}"))
-}
-
-/// The source package `entry` was built from: its `Source` field's name,
-/// or the package's own where it names none (Debian Policy 5.6.1).
-fn source_of<'e>(name: &'e str, entry: &'e Entry) -> &'e str {
-    entry
+    // The source package it was built from: the one its `Source` field
+    // names, or the package itself where it names none (Debian Policy
+    // 5.6.1).
+    let source = entry
         .source
-        .split(' ')
-        .next()
-        .filter(|source| !source.is_empty())
-        .unwrap_or(name)
+        .as_ref()
+        .map_or(name, |source| source.name.as_str());
+    atomos_config::proprietary::patent_pool(name, source)
+        .map(|carries| format!("a codec under a patent pool: {carries}"))
 }
 
 /// What asks for `name` among `among`, each a package and its index entry:
@@ -108,9 +104,12 @@ fn asked<'a>(
 ) -> String {
     let needing: Vec<&str> = among
         .filter(|(_, entry)| {
-            [&entry.pre_depends, &entry.depends]
+            entry
+                .pre_depends
                 .iter()
-                .any(|field| field.split([',', '|']).any(|needed| needed.trim() == name))
+                .chain(&entry.depends)
+                .flat_map(|relation| &relation.alternatives)
+                .any(|alternative| alternative.name == name)
         })
         .map(|(needing, _)| needing)
         .collect();
@@ -253,7 +252,10 @@ mod tests {
         let main = [
             row("bash", "", ""),
             row("libavcodec61", "ffmpeg (7:7.1-1)", ""),
-            row("player", "", "libavcodec61,bash"),
+            // Needed at a version, as Debian writes most relationships:
+            // before decision 0273, what needed a package was found by its
+            // name between commas alone, and "needed by player" went unsaid.
+            row("player", "", "libavcodec61 (>= 1), bash"),
             row("mesa-va-drivers", "mesa", ""),
             row("libgl1-mesa-dri", "mesa", ""),
         ]

@@ -401,8 +401,10 @@ pub fn held(
     rescue: Option<&crate::rescue::Shell>,
 ) -> Result<(), Refusal> {
     recorded.map_or(Ok(()), |recorded| {
+        let installed = crate::manifest::installed(tree, catalogue, built)
+            .map_err(|error| Refusal(atomos_error::said(&error)))?;
         recorded.holds(
-            &crate::manifest::installed(tree, catalogue, built),
+            &installed,
             rescue.map_or(&[], |shell| std::slice::from_ref(&shell.package)),
         )
     })
@@ -1170,6 +1172,20 @@ mod tests {
             )
             .is_err_and(|refused| refused.0.starts_with("the record's image has vim")),
         );
+        // A dpkg database that does not read: refused, never read as a tree
+        // that holds nothing.
+        let mut unreadable = atomos_modulekit::rootfs::Rootfs::new();
+        unreadable
+            .write("/var/lib/dpkg/status", b"Package: vim\n", 0o644)
+            .expect("written");
+        let refused = super::held(
+            Some(&recorded()),
+            (&unreadable, &[]),
+            &catalogue,
+            Some(&shell),
+        )
+        .expect_err("a database that does not read");
+        assert!(refused.0.contains("has no Status"), "{}", refused.0);
     }
 
     #[test]

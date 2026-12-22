@@ -720,7 +720,8 @@ impl Packages for Supplied<'_> {
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
-        let held = crate::resolve::Held::of(held);
+        let held =
+            crate::resolve::Held::of(held).map_err(|error| Refusal(atomos_error::said(&error)))?;
         crate::resolve::install(self.supplied()?.universe, &held, names)
             .map_err(|error| Refusal(atomos_error::said(&error)))
     }
