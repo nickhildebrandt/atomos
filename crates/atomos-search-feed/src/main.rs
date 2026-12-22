@@ -10,7 +10,6 @@
 //! lasts; what it refused it says to the journal and to the peer.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;

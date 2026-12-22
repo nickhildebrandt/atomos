@@ -52,7 +52,6 @@
 //! key with a slash in it would be a key that can leave the directory.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};

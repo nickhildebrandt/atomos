@@ -5,7 +5,6 @@
 //! (`atomos_cli::program::run`, M3.40).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::process::ExitCode;
 

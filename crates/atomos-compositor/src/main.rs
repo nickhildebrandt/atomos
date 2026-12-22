@@ -44,7 +44,6 @@
 //! prefixes them (`journal`); Mesa may write its own lines there before it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};

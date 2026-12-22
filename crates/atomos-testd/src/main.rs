@@ -39,7 +39,6 @@
 //! of both is in a crate this one may not depend on (§5).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod answer;
 mod asked;

@@ -30,7 +30,6 @@
 //! reader passes over it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::borrow::Cow;
 use std::collections::HashSet;

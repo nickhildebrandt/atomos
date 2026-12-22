@@ -26,7 +26,6 @@
 //! can carry an answer at all.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod conversation;
 pub mod people;

@@ -15,7 +15,6 @@
 //! resolved features and one hash, for both (§5d rule 28).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod fnv;
 pub mod lock;

@@ -25,7 +25,6 @@
 //! machine and the test daemon read the same lines by the same code.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod group;
 pub mod passwd;

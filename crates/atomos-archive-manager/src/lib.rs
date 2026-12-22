@@ -10,7 +10,6 @@
 //! target on a headless display) build the same widgets the program does.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod answer;
 pub mod application;

@@ -63,7 +63,6 @@
 //! [`Message`]: atomos_gettext::Message
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod about;
 pub mod accessible;

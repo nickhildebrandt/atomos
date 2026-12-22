@@ -7,7 +7,6 @@
 //! others without changing the kit (§5).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod build;
 pub mod download;

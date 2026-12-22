@@ -29,7 +29,6 @@
 //! runs.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod agent;
 pub mod authentication;

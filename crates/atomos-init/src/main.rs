@@ -36,7 +36,6 @@
 //! atomos-graphics' calls into Mesa (decisions 0125, 0113).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod machine_id;
 mod setup_try;

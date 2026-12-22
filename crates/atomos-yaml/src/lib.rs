@@ -36,7 +36,6 @@
 //! reader's own stack by the depth.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod de;
 mod elsewhere;
