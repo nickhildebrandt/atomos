@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `value::namespace_object` by Armin Ronacher, under
+// the Apache License 2.0 (ATTRIBUTION.md); changed for atomos: a namespace that
+// cannot hold itself, equal only to itself.
 
 //! What `namespace()` makes: the one value a template can change in place, by
 //! `{% set ns.name = ... %}`, so that a loop can carry something out of its

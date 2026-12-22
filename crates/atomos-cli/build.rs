@@ -17,6 +17,8 @@
 //! keeps the linker from leaving it out as unused -- and the first library
 //! that provides a symbol is the one the program binds it to.
 
+#![forbid(unsafe_code)]
+
 fn main() {
     println!("cargo:rustc-link-lib=dylib=jemalloc");
 }

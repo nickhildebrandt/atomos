@@ -7,10 +7,11 @@
 //!
 //! Not built yet (roadmap M14.7). Its source is the walk over the
 //! configuration's types that the reference block brings (M3.8), and the
-//! JSON Schema made from them (M3.2): until one of them is there for this
-//! generator to read, it generates no page, and the chapter it is put under
-//! says so. When it reads them, it replaces the leaf-name scan
-//! `ci/legacy.sh` checks the documentation of the schema's fields with.
+//! schema registry with the JSON Schema it generates (M3.59): until one of
+//! them is there for this generator to read, it generates no page, and the
+//! chapter it is put under says so. When it reads them, it replaces the
+//! leaf-name scan `ci/legacy.sh` checks the documentation of the schema's
+//! fields with.
 
 use std::collections::BTreeMap;
 

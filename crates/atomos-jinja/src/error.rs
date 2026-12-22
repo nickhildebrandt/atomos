@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `error` by Armin Ronacher, under the Apache License
+// 2.0 (ATTRIBUTION.md); changed for atomos: only the kinds the engine raises,
+// and no template's text carried in an error (decision 0018).
 
 //! The engine's one error: why a template could not be compiled or rendered,
 //! of what kind, and where in which template.

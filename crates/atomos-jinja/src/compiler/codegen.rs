@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `compiler::codegen` by Armin Ronacher, under the
+// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: no blocks, macros or
+// other templates to lower.
 
 //! The code generator: a syntax tree to the flat list of instructions the
 //! machine in `vm` runs.

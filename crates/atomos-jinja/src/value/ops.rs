@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `value::ops` by Armin Ronacher, under the Apache
+// License 2.0 (ATTRIBUTION.md); changed for atomos: Python's answers, and
+// integers checked at 128 bits throughout, where MiniJinja wrapped in places.
 
 //! The operators on values -- arithmetic, `~`, `in`, slicing -- with Python's
 //! answers: integers exact to 128 bits and refused past them, `//` and `%`

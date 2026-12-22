@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
-// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
-// records.
+// From MiniJinja 2.24.0's `defaults` by Armin Ronacher, under the Apache
+// License 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's built-ins by their
+// names, those Q-127 added among them.
 
 //! What every environment starts with: the filters and tests Jinja2 has, by
 //! the names a template writes, and the globals `range`, `dict`, `namespace`,

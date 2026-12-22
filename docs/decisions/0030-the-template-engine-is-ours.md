@@ -34,6 +34,13 @@ and where the change is recorded, which is here; MiniJinja has no `NOTICE` to
 carry. `atomos-template` renders with it, and it depends on nothing — not even
 `serde`, which MiniJinja needed.
 
+*Amended 2026-12-22* (roadmap M3.88): the crate's `ATTRIBUTION.md`
+says where the code comes from, under which licence, and which upstream file
+each module follows; each file's header names the part of MiniJinja it
+follows, that it was changed and what is atomos's own, and points to that
+file, which points here; the crate root names this decision itself. The form
+is `atomos-event-loop`'s, the one M3.88 brings every adopted crate to.
+
 **What it is, stated so that it can be checked against the code:**
 
 | | |
@@ -183,6 +190,16 @@ test, and each but the depth check's a seed in its corpus.
 MiniJinja's fixes no longer arrive by themselves, and nobody needs them to:
 the engine is held to Jinja2 directly, by the recorded cases and the oracle
 that asks Jinja2 again, rather than through MiniJinja's authors.
+*Amended 2026-12-22* (the coordinator, under
+[decision 0149](0149-the-event-loop-adopted-from-calloop.md)'s CONTRIBUTING
+rule 4, the later and general rule): MiniJinja is watched all the same, as
+all adopted code whose files follow another's crate is. Watching asks only
+that a release which changes a followed file be read, and what matters taken
+over; it is no compatibility with MiniJinja. The Jinja2 oracle compares
+answers, not robustness: a MiniJinja fix for a panic or an unbounded loop in
+code the engine still shares would pass it unseen. The row of
+`ci/adopted.tsv` and `ci/adopted/minijinja.sha256` are roadmap M3.88's;
+`crates/atomos-jinja/ATTRIBUTION.md` names the files they will keep.
 
 The copy and its patch are gone, and with them the rule for carrying a
 dependency's fix and the directory it lived in (the owner, 2026-10-16). The

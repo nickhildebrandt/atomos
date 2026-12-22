@@ -18,6 +18,8 @@
 //! what it says: the same statement says the same thing on any machine, on
 //! any day.
 
+#![forbid(unsafe_code)]
+
 use atomos_revision::{COMMIT, DATE};
 
 fn main() {
