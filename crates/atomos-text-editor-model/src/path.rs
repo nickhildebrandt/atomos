@@ -15,27 +15,41 @@
 //! expanded, and the home directory is a prefix of a path only where a
 //! separator follows it. Paths are joined as GLib's `g_build_filename`
 //! joins them, which upstream called and whose rules this module ports.
+//!
+//! Upstream also cut a home directory written with a trailing separator
+//! off a path together with that separator, while expanding `~` joins the
+//! home directory and the rest with one separator between them. A run of
+//! separators after the home directory therefore lost one separator on
+//! every collapse: with a home of `/home/ann/`, `/home/ann///` became
+//! `~//`, which expands to `/home/ann//` and collapses to `~/`. Here a
+//! home directory is matched by its name, the home directory without its
+//! trailing separators, and what follows that name is what `~` is joined
+//! to: collapsing is the inverse of the join that expanding does, so that
+//! a collapsed path collapses to itself.
 
 /// The separator of a path's components.
 const SEPARATOR: char = '/';
 
 /// A path with the home directory written as `~`: the home directory
-/// itself as `~/`, a path below it as `~/` and the rest, any other path as
-/// it is. A relative path is taken as one below the home directory, and a
+/// itself, as written or by its name, as `~/`, a path below it as `~`
+/// joined to what follows the home directory's name, any other path as it
+/// is. A relative path is taken as one below the home directory, and a
 /// path that starts with `~` is expanded first, as [`expand`] does. An
 /// empty home directory is no directory, and collapses nothing.
+///
+/// For an absolute home directory, as `g_get_home_dir` gives, expanding
+/// the answer gives back the expanded path, up to separators that a join
+/// merges, so that collapsing it again changes nothing.
 #[must_use]
 pub fn collapse(path: &str, home: &str) -> String {
     let expanded = expand(path, home);
     if home.is_empty() {
         return expanded;
     }
-    if expanded == home {
-        return "~/".to_owned();
-    }
     match below(&expanded, home) {
-        Some(rest) => build_filename(&["~", rest]),
         None => expanded,
+        Some(rest) if rest.is_empty() || expanded == home => "~/".to_owned(),
+        Some(rest) => build_filename(&["~", rest]),
     }
 }
 
@@ -55,12 +69,20 @@ pub fn expand(path: &str, home: &str) -> String {
     build_filename(&[home, below_home])
 }
 
-/// What follows the home directory in a path below it: the path without
-/// the home directory, where the home directory ends in a separator or a
-/// separator follows it in the path.
+/// What follows the home directory's name in a path that is the home
+/// directory or below it, the separators after the name included, as the
+/// rest that [`expand`] joins the home directory to. The name is the home
+/// directory without its trailing separators, and a path is below it only
+/// where it ends or a separator follows it. A home directory of separators
+/// alone is the root, whose name is the whole of it: every path that
+/// starts with it is below it.
 fn below<'p>(path: &'p str, home: &str) -> Option<&'p str> {
-    let rest = path.strip_prefix(home)?;
-    (home.ends_with(SEPARATOR) || rest.starts_with(SEPARATOR)).then_some(rest)
+    let name = home.trim_end_matches(SEPARATOR);
+    if name.is_empty() {
+        return path.strip_prefix(home);
+    }
+    let rest = path.strip_prefix(name)?;
+    (rest.is_empty() || rest.starts_with(SEPARATOR)).then_some(rest)
 }
 
 /// Joins the elements of a path as `g_build_filename` does (GLib's

@@ -112,7 +112,45 @@ fn a_home_directory_is_a_prefix_only_before_a_separator() {
     assert_eq!(collapse("/home/annabel/x", "/home/ann"), "/home/annabel/x");
     assert_eq!(collapse("/home/ann/x", "/home/ann"), "~/x");
     assert_eq!(collapse("/home/ann/x", "/home/ann/"), "~/x");
-    assert_eq!(collapse("/home/ann", "/home/ann/"), "/home/ann");
+}
+
+#[test]
+fn a_home_directory_is_matched_by_its_name_without_trailing_separators() {
+    assert_eq!(collapse("/home/ann", "/home/ann/"), "~/");
+    assert_eq!(collapse("/home/ann/", "/home/ann//"), "~/");
+    assert_eq!(collapse("/home/ann//", "/home/ann//"), "~/");
+    assert_eq!(collapse("/home/ann/x", "/home/ann//"), "~/x");
+    assert_eq!(collapse("/home/annabel", "/home/ann/"), "/home/annabel");
+}
+
+/// The path property testing found collapsing to a path that collapses
+/// otherwise (the seed in path.proptest-regressions), with its neighbours:
+/// `~` alone, with a separator, with a run of them, and with one before a
+/// name, at a home directory written without a trailing separator, with
+/// one and with two. Each answer is the path collapsed once, and collapses
+/// to itself.
+#[test]
+fn a_run_of_separators_after_a_tilde_collapses_once_for_all() {
+    let homes = ["/home/ann", "/home/ann/", "/home/ann//"];
+    let rows: [(&str, [&str; 3]); 6] = [
+        ("~", ["~/", "~/", "~/"]),
+        ("~/", ["~/", "~/", "~/"]),
+        ("~//", ["~//", "~//", "~/"]),
+        ("~///", ["~///", "~///", "~///"]),
+        ("~//x", ["~/x", "~/x", "~/x"]),
+        ("~///x//", ["~/x//", "~/x//", "~/x//"]),
+    ];
+    for (path, answers) in rows {
+        for (home, answer) in homes.into_iter().zip(answers) {
+            let once = collapse(path, home);
+            assert_eq!(once, answer, "{path:?} at home {home:?}");
+            assert_eq!(
+                collapse(&expand(&once, home), home),
+                once,
+                "{path:?} at home {home:?} collapses to itself"
+            );
+        }
+    }
 }
 
 #[test]
@@ -129,10 +167,23 @@ fn an_empty_home_directory_collapses_nothing() {
     assert_eq!(collapse("notes", ""), "notes");
 }
 
-/// A path of the characters that matter to the functions.
+/// A path of the characters that matter to the functions and of the names
+/// of the home directories that [`a_home`] gives, so that a path at or
+/// below a home directory, absolute, is made too.
 fn a_path() -> impl Strategy<Value = String> {
     proptest::collection::vec(
-        prop::sample::select(vec!["/", "a", "n", "~", " ", ".", "'", "$"]),
+        prop::sample::select(vec![
+            "/",
+            "a",
+            "n",
+            "~",
+            " ",
+            ".",
+            "'",
+            "$",
+            "/home/ann",
+            "/h",
+        ]),
         0..12,
     )
     .prop_map(|parts| parts.concat())
@@ -140,7 +191,27 @@ fn a_path() -> impl Strategy<Value = String> {
 
 /// A home directory as `g_get_home_dir` gives one: absolute.
 fn a_home() -> impl Strategy<Value = String> {
-    prop::sample::select(vec!["/home/ann", "/home/ann/", "/", "/h", "//a"]).prop_map(str::to_owned)
+    prop::sample::select(vec![
+        "/home/ann",
+        "/home/ann/",
+        "/home/ann//",
+        "/",
+        "/h",
+        "//a",
+    ])
+    .prop_map(str::to_owned)
+}
+
+/// The file a path names on Linux: each run of separators is one, and a
+/// trailing separator names the directory before it.
+fn file_named_by(path: &str) -> String {
+    let components: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let joined = components.join("/");
+    if path.starts_with('/') {
+        format!("/{joined}")
+    } else {
+        joined
+    }
 }
 
 proptest! {
@@ -148,6 +219,15 @@ proptest! {
     fn collapsing_twice_changes_nothing_more(path in a_path(), home in a_home()) {
         let once = collapse(&path, &home);
         prop_assert_eq!(collapse(&expand(&once, &home), &home), once);
+    }
+
+    #[test]
+    fn a_collapsed_path_names_the_file_its_path_names(path in a_path(), home in a_home()) {
+        let collapsed = collapse(&path, &home);
+        prop_assert_eq!(
+            file_named_by(&expand(&collapsed, &home)),
+            file_named_by(&expand(&path, &home))
+        );
     }
 
     #[test]
@@ -164,12 +244,14 @@ proptest! {
 
 /// Whether the port departs from upstream for a path, by the rules the
 /// module's documentation states: it expands `~`, collapses nothing for an
-/// empty home directory, and takes the home directory for a prefix only
-/// before a separator; and glibc's `wordexp` splits a quoted path that
-/// starts with an apostrophe into an empty word and the rest, so upstream
-/// expands such a path to the home directory. Upstream joins a relative
-/// path to the home directory with a separator, so only an absolute one
-/// can depart by the prefix.
+/// empty home directory, takes the home directory for a prefix only
+/// before a separator, and matches a home directory written with trailing
+/// separators by its name, without them; and glibc's `wordexp` splits a
+/// quoted path that starts with an apostrophe into an empty word and the
+/// rest, so upstream expands such a path to the home directory. Upstream
+/// joins a relative path to the home directory with a separator, so only
+/// an absolute one can depart by the prefix; by the name, a path departs
+/// as it is expanded, a relative one too.
 fn departs(path: &str, home: &str) -> bool {
     let unseparated = path.starts_with('/')
         && path != home
@@ -177,7 +259,30 @@ fn departs(path: &str, home: &str) -> bool {
         && path
             .strip_prefix(home)
             .is_some_and(|rest| !rest.starts_with('/'));
-    path.starts_with('~') || path.starts_with('\'') || home.is_empty() || unseparated
+    path.starts_with('~')
+        || path.starts_with('\'')
+        || home.is_empty()
+        || unseparated
+        || departs_by_name(&expand(path, home), home)
+}
+
+/// Whether the port departs from upstream for an expanded path by matching
+/// a home directory written with trailing separators by its name. Upstream
+/// cuts the home directory off as written: a path that is the name alone,
+/// or the name and a run of separators other than the home directory's
+/// own, upstream leaves whole or collapses with fewer separators; and a
+/// path whose name is followed by fewer separators than the home directory
+/// ends in, it leaves whole.
+fn departs_by_name(expanded: &str, home: &str) -> bool {
+    let name = home.trim_end_matches('/');
+    let trailing = &home[name.len()..];
+    !name.is_empty()
+        && !trailing.is_empty()
+        && expanded != home
+        && expanded.strip_prefix(name).is_some_and(|rest| {
+            (rest.is_empty() || rest.starts_with('/'))
+                && (rest.trim_start_matches('/').is_empty() || !rest.starts_with(trailing))
+        })
 }
 
 #[test]
