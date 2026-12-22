@@ -366,3 +366,9 @@ crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answ
 crates/atomos-search-feed/src/service.rs	Duration::from_millis(200)	the patience the service is given before a grant, its subject: a peer that keeps asking what it is is ended once it is out
 crates/atomos-search-feed/tests/relay.rs	Duration::from_millis(50)	the wait a test lets pass, its subject: nothing comes before the first ask, and the wait ends no sooner
 crates/atomos-image-viewer-model/tests/measurements.rs	Duration::from_millis(400)	the least length of a measured batch of frames, so that the scheduler's 4 ms tick is under one per cent of the processor time read (measurement 0175)
+crates/atomos-bus/src/broker/budget.rs	Duration::from_secs(25)	the bus's patience with a reader that takes nothing, the number asserted
+crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(10)	the patience handed to the outbox under test
+crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
+crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed to the broker under test
+crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
+crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after

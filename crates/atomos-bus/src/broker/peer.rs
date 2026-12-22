@@ -6,7 +6,6 @@
 
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
-use std::rc::Rc;
 
 use atomos_dbus::authentication::Server;
 use atomos_dbus::matching::MatchRule;
@@ -14,6 +13,7 @@ use atomos_dbus::message::{self, Message};
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
 use super::Credentials;
+use super::outbox::Outbox;
 
 /// Where a connection is in its life.
 #[derive(Debug)]
@@ -59,80 +59,24 @@ pub enum Violation {
     Monitor,
 }
 
-/// One message or one authentication line written to a connection: its
-/// bytes and the descriptors that go with its first, shared among the
-/// connections a broadcast goes to.
-#[derive(Debug, Clone)]
-pub(super) struct Frame {
-    bytes: Rc<[u8]>,
-    fds: Rc<[OwnedFd]>,
-}
-
-impl Frame {
-    /// The frame of `bytes` and `fds`.
-    pub(super) fn new(bytes: Vec<u8>, fds: Vec<OwnedFd>) -> Self {
-        Self {
-            bytes: Rc::from(bytes),
-            fds: Rc::from(fds),
-        }
-    }
-
-    /// How many descriptors go with it.
-    pub(super) fn fd_count(&self) -> usize {
-        self.fds.len()
-    }
-}
-
-/// What waits to be written to a connection, in order.
-#[derive(Debug, Default)]
-pub struct Outbox {
-    frames: VecDeque<Frame>,
-    /// How much of the first frame is written already.
-    sent: usize,
-}
-
-/// The next bytes to write to a connection, and the descriptors that go
-/// with them: those of a frame of which nothing is written yet.
-#[derive(Debug, Clone, Copy)]
-pub struct Chunk<'a> {
-    /// The bytes.
-    pub bytes: &'a [u8],
-    /// The descriptors.
-    pub fds: &'a [OwnedFd],
-}
-
-impl Outbox {
-    /// The next bytes to write, or `None` where nothing waits.
-    #[must_use]
-    pub fn chunk(&self) -> Option<Chunk<'_>> {
-        self.frames.front().map(|frame| Chunk {
-            bytes: &frame.bytes[self.sent..],
-            fds: if self.sent == 0 { &frame.fds } else { &[] },
-        })
-    }
-
-    /// `count` bytes of the next written, the descriptors with them.
-    pub fn written(&mut self, count: usize) {
-        let Some(frame) = self.frames.front() else {
-            return;
-        };
-        self.sent += count;
-        if self.sent >= frame.bytes.len() {
-            self.frames.pop_front();
-            self.sent = 0;
-        }
-    }
-
-    /// Whether nothing waits.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.frames.is_empty()
-    }
-
-    /// `frame` to be written after what waits.
-    pub(super) fn push(&mut self, frame: Frame) {
-        self.frames.push_back(frame);
-    }
+/// Why the bus ended a connection: what is said of it in the journal.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Ending {
+    /// It broke the protocol.
+    #[error("it broke the protocol")]
+    Violation(#[source] Violation),
+    /// It does not read the bus's own messages: their answers, signals and
+    /// lines to it, unread, would have gone over the budget the bus's own
+    /// have in its outbox ([`super::Limits::outbox_bytes`]), whatever else
+    /// waits there, as `dbus-broker` ends a peer that "does not have the
+    /// resources to receive" what it asked for.
+    #[error("it does not read the bus's own messages: they are over its outbox's budget")]
+    Unread,
+    /// It reads nothing: its outbox stayed over its budget, and it took
+    /// none of it, for as long as the bus waits
+    /// ([`super::Limits::stall`]).
+    #[error("it took nothing of its outbox, over its budget, for as long as the bus waits")]
+    Stalled,
 }
 
 /// The most descriptors that may wait on a connection: those of a message
@@ -165,6 +109,8 @@ pub(super) struct Peer {
     fds: VecDeque<(usize, Vec<OwnedFd>)>,
     /// What waits to be written to it.
     pub(super) outbox: Outbox,
+    /// Whether the bus is to end it.
+    pub(super) ending: bool,
 }
 
 /// What a connection's bytes brought: authentication lines to answer, or
@@ -193,6 +139,7 @@ impl Peer {
             position: 0,
             fds: VecDeque::new(),
             outbox: Outbox::default(),
+            ending: false,
         }
     }
 
@@ -278,6 +225,12 @@ impl Peer {
             self.inbound.drain(..self.consumed);
             self.consumed = 0;
         }
+    }
+
+    /// Whether the bus is to end it: then it is sent nothing more and read
+    /// no further.
+    pub(super) const fn is_ending(&self) -> bool {
+        self.ending
     }
 
     /// Whether it said `Hello` and is no monitor: one a message goes to.

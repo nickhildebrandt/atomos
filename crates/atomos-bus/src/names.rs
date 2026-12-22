@@ -246,12 +246,20 @@ impl Registry {
             .map(String::as_str)
     }
 
-    /// How many names `peer` owns or waits for: what the tests hold the
-    /// registry's bookkeeping to.
-    #[cfg(test)]
+    /// How many names `peer` owns or waits for: what its budget of names
+    /// holds.
     #[must_use]
-    pub(crate) fn held_by(&self, peer: PeerId) -> usize {
+    pub fn held_by(&self, peer: PeerId) -> usize {
         self.held.get(&peer).map_or(0, BTreeSet::len)
+    }
+
+    /// Whether `peer` owns `name` or waits for it already: a request that
+    /// holds nothing new.
+    #[must_use]
+    pub fn holds(&self, peer: PeerId, name: &str) -> bool {
+        self.held
+            .get(&peer)
+            .is_some_and(|names| names.contains(name))
     }
 }
 

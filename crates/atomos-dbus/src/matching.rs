@@ -51,7 +51,7 @@ pub enum Error {
 }
 
 /// A match rule.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct MatchRule {
     kind: Option<Kind>,
     sender: Option<BusName>,
@@ -65,7 +65,7 @@ pub struct MatchRule {
 }
 
 /// What a rule asks of one argument of a message's body.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Argument {
     /// `argN`: a text, this one.
     Text(String),
