@@ -127,11 +127,13 @@ printf 'amd' > "$tree/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin"
 # The smallest PE file the UKI's assembler accepts, as tests/common/mod.rs's
 # stub() makes it: one section, `.sdmagic`, naming systemd 257's stub as
 # Debian's does, which the signed PCR policy is worked out for alone
-# (decision 0065).
+# (decision 0065), and its headers ending where Debian's stub's do, at
+# 0x600: room for the section headers of every image's UKI, its profiles'
+# among them (decision 0260).
 python3 -I - "$tree/usr/lib/systemd/boot/efi/linuxx64.efi.stub" <<'PY'
 import struct, sys
 magic = b'#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####'
-pe = bytearray(0x600)
+pe = bytearray(0x800)
 pe[0:2] = b'MZ'
 pe[0x3c:0x40] = struct.pack('<I', 0x80)
 pe[0x80:0x84] = b'PE\0\0'
@@ -144,7 +146,7 @@ pe[0x98 + 8:0x98 + 12] = struct.pack('<I', 0x200)
 pe[0x98 + 32:0x98 + 36] = struct.pack('<I', 0x1000)
 pe[0x98 + 36:0x98 + 40] = struct.pack('<I', 0x200)
 pe[0x98 + 56:0x98 + 60] = struct.pack('<I', 0x2000)
-pe[0x98 + 60:0x98 + 64] = struct.pack('<I', 0x400)
+pe[0x98 + 60:0x98 + 64] = struct.pack('<I', 0x600)
 # Every data directory, the certificate table among them: what the build's
 # signature hangs from (Q-405).
 pe[0x98 + 108:0x98 + 112] = struct.pack('<I', 16)
@@ -152,8 +154,8 @@ pe[0x98 + 108:0x98 + 112] = struct.pack('<I', 16)
 # file holds of it and where.
 entry = 0x98 + 240
 pe[entry:entry + 8] = b'.sdmagic'
-pe[entry + 8:entry + 24] = struct.pack('<IIII', len(magic), 0x1000, 0x200, 0x400)
-pe[0x400:0x400 + len(magic)] = magic
+pe[entry + 8:entry + 24] = struct.pack('<IIII', len(magic), 0x1000, 0x200, 0x600)
+pe[0x600:0x600 + len(magic)] = magic
 open(sys.argv[1], 'wb').write(bytes(pe))
 PY
 cp "$tree/usr/lib/systemd/boot/efi/linuxx64.efi.stub" \

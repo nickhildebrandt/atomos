@@ -52,6 +52,7 @@ names the sections:
 | `.splash` | a picture to show at start |
 | `.sbat` | the Secure Boot Advanced Targeting generations |
 | `.pcrsig`, `.pcrpkey` | a signed policy for PCR 11, and the public key it is signed with |
+| `.profile` | the start of a profile, and what it calls itself |
 
 The signature is over the whole file, in its certificate table. The firmware
 checks it before it runs a single instruction of the stub, so every section
@@ -92,6 +93,25 @@ the same way, but not for an image someone else built. The page
 The order and the sections measured belong to the stub's version: a later
 systemd measures sections an earlier one did not know. A signed policy is
 therefore computed for one version of the stub, the one inside the image.
+
+## Several profiles in one image
+
+Since systemd 257 a UKI may carry several *profiles*: ways to start the
+same image. The sections before the first `.profile` are the *base*; each
+`.profile` section begins a profile, and the sections after it, up to the
+next, take the place of the base's of the same name when that profile is
+started. Profiles are numbered from nought. systemd-boot lists each as an
+entry of its own, the first under the file's name and every other as
+`<file>@<ID>`, by the `ID=` its `.profile` says, or by its number where it
+says none, and passes the profile's number to the stub.
+
+The stub measures the profile it starts: its `.profile` and its own
+sections, with the base's others, into PCR 11. Two profiles that differ in
+one byte of their command line therefore leave PCR 11 at two values, and a
+policy signed for the one does not open for the other. A profile other
+than the first changes PCR 12 as well: systemd-boot measures the load
+options it hands the image, `@1`, and the stub the number of the profile it
+started, so a seal bound to an empty PCR 12 does not open there either.
 
 ## Extending an image without rebuilding it
 
@@ -148,6 +168,21 @@ seal its secrets to an empty PCR 12.
 - An update writes a new UKI onto the EFI System Partition beside the old
   one, as [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
+- Every UKI carries two profiles: the system, which systemd-boot starts by
+  default and the only one its PCR 11 policy is signed for, and atomos
+  Setup, the installer every image carries, `atomos_<version>.efi@setup`. Setup
+  starts the same system with one parameter more, into a target that opens
+  no vault and reaches no network; its PCR 11 is its own, so nothing sealed
+  to the image opens there, and its PCR 12 is not the empty value every
+  seal of the image is bound to.
+- systemd-boot sorts its entries by a *sort key*, the `IMAGE_ID=` (else
+  `ID=`) of each entry's `.osrel`, and an entry without one after every
+  entry with one. Setup's profile carries its own `.osrel`, the image's
+  without those two fields, so the system of every version comes first and
+  is the entry started by default. This matters most while an update is on
+  trial: systemd-boot 257 takes the boot counts out of the counted file's
+  entry names, and with them `@setup`, and by name alone would put Setup
+  first.
 
 ## Specifications
 

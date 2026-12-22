@@ -7,6 +7,12 @@ laptop; the mechanism the builder's) · **Amends:** [0061](0061-the-system-on-pa
 of M8.15, and [0063](0063-one-machine-type.md)'s "every test machine under
 Secure Boot" for the tests of this decision · **Paragraphs:** §6a, §7, §12
 
+> **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
+> the kernel's line may end in `systemd.unit=atomos-setup.target` beyond the
+> image's own, the line of atomos Setup, the UKI's second profile, which
+> the stub measures into a PCR 11 of its own; anywhere else it is a
+> parameter added like any other.
+
 ## Context
 
 QA's test laptop, an HP EliteBook 650 G10 with Secure Boot off, stopped

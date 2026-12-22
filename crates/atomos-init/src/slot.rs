@@ -176,7 +176,11 @@ pub fn text(variable: &[u8]) -> Option<String> {
 /// entry's name is exactly a version's UKI's -- `atomos_<version>.efi`, or
 /// with the boots systemd-boot counts, `atomos_<version>+<left>.efi` or
 /// `atomos_<version>+<left>-<done>.efi`, the counts decimal, as the Boot
-/// Loader Specification writes them and systemd-boot strips them -- in
+/// Loader Specification writes them and systemd-boot strips them, and
+/// either followed by `@<profile>` where systemd-boot started a profile of
+/// the UKI other than the first -- the profile's `ID=`, letters, digits,
+/// `.`, `_` and `-`, or its number where it has none: atomos Setup's
+/// `@setup` -- in
 /// whichever case it gives it, the version letters and digits as a moment
 /// is written.
 ///
@@ -197,14 +201,28 @@ pub fn version(variable: &[u8]) -> Result<String, Entry> {
     let irregular = || Entry::Irregular {
         entry: entry.clone(),
     };
-    let stem = lower
+    let decimal = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    // A profile of the UKI other than the first, as systemd-boot 257 names
+    // its entry: by the profile's `ID=`, or its number where it has none --
+    // atomos Setup's `@setup` (roadmap M8.24, measured on OVMF).
+    let identifier = |profile: &str| {
+        !profile.is_empty()
+            && profile
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    };
+    let file = match lower.rsplit_once('@') {
+        Some((file, profile)) if identifier(profile) => file,
+        Some(_) => return Err(irregular()),
+        None => lower.as_str(),
+    };
+    let stem = file
         .strip_suffix(".efi")
         .and_then(|named| named.strip_prefix(NAMED))
         .ok_or_else(irregular)?;
     let (version, counts) = stem
         .split_once('+')
         .map_or((stem, None), |(version, counts)| (version, Some(counts)));
-    let decimal = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
     let counted = counts.is_none_or(|counts| {
         let (left, done) = counts
             .split_once('-')
@@ -330,6 +348,11 @@ mod tests {
             // As systemd-boot may give it, in small letters.
             "atomos_20261209t0130z+2-1.efi",
             "ATOMOS_20261209T0130Z.EFI",
+            // atomos Setup's profile of the version's UKI (roadmap M8.24).
+            "atomos_20261209T0130Z.efi@setup",
+            "atomos_20261209t0130z+2-1.efi@setup",
+            "atomos_20261209T0130Z.efi@1",
+            "atomos_20261209T0130Z.efi@a.b_c-12",
         ] {
             assert_eq!(
                 version(&variable(entry)).as_deref(),
@@ -363,6 +386,13 @@ mod tests {
             "atomos_20261209T0130Z+3x.efi",
             "atomos_20261209T0130Z+3-1x.efi",
             "atomos_20261209T0130Z++3.efi",
+            // A profile named by no identifier, none, two, or one after a
+            // `.conf`.
+            "atomos_20261209T0130Z.efi@",
+            "atomos_20261209T0130Z.efi@set up",
+            "atomos_20261209T0130Z.efi@set/up",
+            "atomos_20261209T0130Z.efi@setup@1",
+            "atomos_20261209T0130Z.conf@setup",
             // A Type #1 entry, which starts whatever file it names.
             "atomos_20261209T0130Z.conf",
             "atomos_20261209T0130Z+3.conf",

@@ -12,6 +12,13 @@
 
 use serde::Deserialize;
 
+/// The target atomos Setup, the installer every image carries, starts into
+/// (storage design §9.1, decision 0260): the second profile of every
+/// image's UKI names it on the kernel's line, `systemd.unit=`, and the
+/// `setup` module writes it into every image. `atomos-init`'s
+/// `boot::SETUP_TARGET`, held equal to it.
+pub const SETUP_TARGET: &str = "atomos-setup.target";
+
 /// How this system reaches the machine it runs on: the one machine type
 /// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,
 /// decision 0063), delivered by the installer or as a virtual machine's disk.

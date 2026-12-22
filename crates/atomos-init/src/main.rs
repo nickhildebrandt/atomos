@@ -366,7 +366,7 @@ fn run() -> Result<(), Failure> {
     // Before systemd reads it and before the initramfs is freed: the image's
     // signed PCR policy (decision 0065).
     if run.is_ok() {
-        handed_the_policy();
+        handed_the_policy(options.setup);
     }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
@@ -631,17 +631,23 @@ fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
 }
 
 /// The image's signed PCR policy, which systemd's stub laid into the
-/// initramfs, handed to systemd in the new root ([`atomos_init::policy`]).
+/// initramfs, handed to systemd in the new root ([`atomos_init::policy`]):
+/// the key alone where the kernel's line is atomos Setup's, `setup`.
 /// Never a reason to stop the boot: nothing sealed to the policy opens
 /// without it, and that is said where it is asked.
-fn handed_the_policy() {
+fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
-    match policy::hand(Path::new(policy::FROM), Path::new(MERGED)) {
-        Ok(true) => say(
+    match policy::hand(Path::new(policy::FROM), Path::new(MERGED), setup) {
+        Ok(policy::Handed::Both) => say(
             Priority::Info,
             "atomos-init: the image's signed PCR policy is handed to systemd\n",
         ),
-        Ok(false) => say(
+        Ok(policy::Handed::Key) => say(
+            Priority::Info,
+            "atomos-init: atomos Setup's line started, so the image's PCR policy key is handed to \
+             systemd without its signature, and nothing sealed to the policy opens\n",
+        ),
+        Ok(policy::Handed::Nothing) => say(
             Priority::Notice,
             "atomos-init: the image carries no signed PCR policy, so nothing sealed to one opens\n",
         ),

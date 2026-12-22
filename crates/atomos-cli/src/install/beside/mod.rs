@@ -2508,6 +2508,7 @@ pub(crate) mod tests {
             &stub(),
             &[] as &[atomos_image::uki::Payload<'_>],
             Section::Cmdline,
+            &[],
         )
         .expect("opened");
         uki.extend_from_slice(b"quiet\0");

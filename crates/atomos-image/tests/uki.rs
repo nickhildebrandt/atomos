@@ -13,7 +13,9 @@
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
 use atomos_image::pcr;
-use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, carried, open, stub_of};
+use atomos_image::uki::{
+    Error, MAX_IMAGE_SIZE, Payload, Profile, Section, carried, carried_in, open, profiles, stub_of,
+};
 
 /// What a build makes of these: every payload but the last laid out by
 /// `open`, the last appended where it was opened, and the headers finished --
@@ -22,7 +24,7 @@ fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error> {
     let (last, before) = payloads
         .split_last()
         .expect("a test hands over at least one");
-    let (mut image, open) = open(stub, before, last.section)?;
+    let (mut image, open) = open(stub, before, last.section, &[])?;
     image.extend_from_slice(last.data);
     open.close(image)
 }
@@ -347,7 +349,7 @@ fn a_section_written_in_place_is_the_section_assembled_whole() {
     let expected = assemble(&stub.bytes, &whole).expect("a well-formed stub");
 
     let (mut image, open) =
-        open(&stub.bytes, &payloads(), Section::Initrd).expect("a well-formed stub");
+        open(&stub.bytes, &payloads(), Section::Initrd, &[]).expect("a well-formed stub");
     image.extend_from_slice(&initrd);
     assert_eq!(open.close(image).expect("closed"), expected);
 }
@@ -355,7 +357,7 @@ fn a_section_written_in_place_is_the_section_assembled_whole() {
 #[test]
 fn a_section_written_in_place_cannot_be_one_given_already() {
     let stub = Stub::new(3, 67);
-    let error = open(&stub.bytes, &payloads(), Section::Linux).expect_err("given twice");
+    let error = open(&stub.bytes, &payloads(), Section::Linux, &[]).expect_err("given twice");
     assert!(
         matches!(error, Error::Duplicate(".linux")),
         "{}",
@@ -1059,7 +1061,10 @@ fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them
         expected = extended(expected, format!("{word}\0").as_bytes());
         expected = extended(expected, data);
     }
-    assert_eq!(pcr::measured(&image).expect("measured"), expected);
+    assert_eq!(
+        pcr::measured(&image, pcr::SYSTEM_PROFILE).expect("measured"),
+        expected
+    );
     // The signature is not measured, so the image signed and unsigned
     // measure the same.
     let unsigned = assemble(
@@ -1088,7 +1093,10 @@ fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them
         ],
     )
     .expect("an image");
-    assert_eq!(pcr::measured(&unsigned).expect("measured"), expected);
+    assert_eq!(
+        pcr::measured(&unsigned, pcr::SYSTEM_PROFILE).expect("measured"),
+        expected
+    );
     // And the policy signed is the policy of PCR 11 then.
     assert_eq!(
         pcr::policy_of(&image).expect("measured"),
@@ -1112,9 +1120,16 @@ fn a_section_empty_loaded_is_passed_over_as_the_stub_passes_it_over() {
         data: b"a kernel",
     }];
     assert_eq!(
-        pcr::measured(&assemble(&with_an_empty_splash, &kernel).expect("an image"))
-            .expect("measured"),
-        pcr::measured(&assemble(&without, &kernel).expect("an image")).expect("measured"),
+        pcr::measured(
+            &assemble(&with_an_empty_splash, &kernel).expect("an image"),
+            pcr::SYSTEM_PROFILE
+        )
+        .expect("measured"),
+        pcr::measured(
+            &assemble(&without, &kernel).expect("an image"),
+            pcr::SYSTEM_PROFILE
+        )
+        .expect("measured"),
     );
     // Loaded as a byte, it is measured.
     let with_a_splash = stub_holding(&[
@@ -1123,8 +1138,16 @@ fn a_section_empty_loaded_is_passed_over_as_the_stub_passes_it_over() {
         (".sbat", b"sbat,1\n", 7),
     ]);
     assert_ne!(
-        pcr::measured(&assemble(&with_a_splash, &kernel).expect("an image")).expect("measured"),
-        pcr::measured(&assemble(&without, &kernel).expect("an image")).expect("measured"),
+        pcr::measured(
+            &assemble(&with_a_splash, &kernel).expect("an image"),
+            pcr::SYSTEM_PROFILE
+        )
+        .expect("measured"),
+        pcr::measured(
+            &assemble(&without, &kernel).expect("an image"),
+            pcr::SYSTEM_PROFILE
+        )
+        .expect("measured"),
     );
 }
 
@@ -1136,7 +1159,10 @@ fn a_stub_of_another_systemd_or_of_none_is_refused_naming_what_it_is() {
         section: Section::Linux,
         data: b"a kernel",
     }];
-    let refused = |stub: &[u8]| match pcr::measured(&assemble(stub, &kernel).expect("an image")) {
+    let refused = |stub: &[u8]| match pcr::measured(
+        &assemble(stub, &kernel).expect("an image"),
+        pcr::SYSTEM_PROFILE,
+    ) {
         Err(error @ pcr::Error::Stub { .. }) => error.to_string(),
         other => panic!("measured: {other:?}"),
     };
@@ -1176,12 +1202,14 @@ fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
         word,
         loaded,
         stored,
-    }) = pcr::measured(&image)
+    }) = pcr::measured(&image, pcr::SYSTEM_PROFILE)
     else {
         panic!("measured");
     };
     assert_eq!((word, loaded, stored), (".sbat", 600, 512));
-    let said = pcr::measured(&image).expect_err("refused").to_string();
+    let said = pcr::measured(&image, pcr::SYSTEM_PROFILE)
+        .expect_err("refused")
+        .to_string();
     assert!(said.contains(".sbat") && said.contains("600"), "{said}");
 }
 
@@ -1189,7 +1217,7 @@ fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
 fn what_is_no_image_is_not_measured() {
     for bytes in [b"".as_slice(), b"#!/bin/sh\n", b"MZ"] {
         assert!(matches!(
-            pcr::measured(bytes),
+            pcr::measured(bytes, pcr::SYSTEM_PROFILE),
             Err(pcr::Error::Uki(Error::Unreadable(_)))
         ));
         assert!(pcr::policy_of(bytes).is_err());
@@ -1216,6 +1244,349 @@ proptest::proptest! {
             }],
         )
         .expect("an image");
-        let _ = pcr::measured(&image[..cut.min(image.len())]);
+        let _ = pcr::measured(&image[..cut.min(image.len())], pcr::SYSTEM_PROFILE);
+    }
+}
+
+// --- profiles (systemd 257's multi-profile UKI; roadmap M8.24) -------------
+
+/// The base of a profiled image: the payloads a build lays out, the
+/// initramfs last.
+fn base<'a>() -> Vec<Payload<'a>> {
+    vec![
+        Payload {
+            section: Section::OsRelease,
+            data: b"ID=atomos\n",
+        },
+        Payload {
+            section: Section::Cmdline,
+            data: b"quiet",
+        },
+        Payload {
+            section: Section::PcrPublicKey,
+            data: b"a key",
+        },
+        Payload {
+            section: Section::Linux,
+            data: b"a kernel",
+        },
+    ]
+}
+
+/// `profiles` laid out after the base and its initramfs, on `stub`.
+fn profiled(stub: &[u8], profiles: &[Profile<'_>]) -> Result<Vec<u8>, Error> {
+    let (mut image, open) = open(stub, &base(), Section::Initrd, profiles)?;
+    image.extend_from_slice(b"an archive");
+    open.close(image)
+}
+
+/// The names of `image`'s sections in its table's order.
+fn names(image: &[u8]) -> Vec<String> {
+    (0..usize::from(get16(image, COFF + 2)))
+        .map(|index| {
+            let entry = SECTION_TABLE + index * 40;
+            String::from_utf8_lossy(&image[entry..entry + 8])
+                .trim_end_matches('\0')
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The system's profile, carrying the signature, and Setup's, its command
+/// line, as every image of a build's carries them.
+const SIGNED: &[Payload<'static>] = &[Payload {
+    section: Section::PcrSignature,
+    data: b"{\"sha256\":[]}",
+}];
+const SETUP: &[Payload<'static>] = &[Payload {
+    section: Section::Cmdline,
+    data: b"quiet systemd.unit=atomos-setup.target",
+}];
+
+fn system_and_setup() -> [Profile<'static>; 2] {
+    [
+        Profile {
+            metadata: b"ID=system\n",
+            sections: SIGNED,
+        },
+        Profile {
+            metadata: b"ID=setup\nTITLE=atomos Setup\n",
+            sections: SETUP,
+        },
+    ]
+}
+
+#[test]
+fn profiles_follow_the_base_each_its_profile_then_its_own_sections() {
+    let stub = stub_with(b"sbat,1,SBAT\n", 12);
+    let image = profiled(&stub, &system_and_setup()).expect("an image");
+    // The base -- the stub's own, the build's, the initramfs -- before the
+    // first `.profile`, as the stub reads the base.
+    assert_eq!(
+        names(&image),
+        [
+            ".sdmagic", ".sbat", ".osrel", ".cmdline", ".pcrpkey", ".linux", ".initrd", ".profile",
+            ".pcrsig", ".profile", ".cmdline"
+        ]
+    );
+    assert_eq!(profiles(&image).expect("read"), 2);
+    // Each profile sees its own sections and the base's others.
+    assert_eq!(
+        carried(&image, Section::Cmdline).expect("the base's"),
+        b"quiet"
+    );
+    assert_eq!(
+        carried_in(&image, Section::Cmdline, 1).expect("Setup's"),
+        b"quiet systemd.unit=atomos-setup.target"
+    );
+    assert_eq!(
+        carried_in(&image, Section::Profile, 1).expect("Setup's"),
+        b"ID=setup\nTITLE=atomos Setup\n"
+    );
+    assert_eq!(
+        carried(&image, Section::Profile).expect("the system's"),
+        b"ID=system\n"
+    );
+    assert_eq!(
+        carried_in(&image, Section::Linux, 1).expect("the base's"),
+        b"a kernel"
+    );
+    // The signature is the system's alone: Setup is handed none.
+    assert_eq!(
+        carried(&image, Section::PcrSignature).expect("the system's"),
+        b"{\"sha256\":[]}"
+    );
+    assert!(matches!(
+        carried_in(&image, Section::PcrSignature, 1),
+        Err(Error::Missing(".pcrsig"))
+    ));
+    // A profile the image does not carry, said with how many it does.
+    let error = carried_in(&image, Section::Cmdline, 2).expect_err("two profiles");
+    assert!(matches!(
+        error,
+        Error::NoProfile {
+            asked: 2,
+            carried: 2
+        }
+    ));
+    assert_eq!(
+        atomos_error::said(&error),
+        "uki: the image carries no profile 2, counted from nought; it carries 2 in all"
+    );
+}
+
+#[test]
+fn an_image_without_profiles_is_its_base_alone_profile_nought() {
+    let stub = stub_with(b"sbat,1,SBAT\n", 12);
+    let image = profiled(&stub, &[]).expect("an image");
+    assert_eq!(profiles(&image).expect("read"), 1);
+    assert_eq!(
+        carried_in(&image, Section::Cmdline, 0).expect("the base's"),
+        b"quiet"
+    );
+    assert!(matches!(
+        carried_in(&image, Section::Cmdline, 1),
+        Err(Error::NoProfile {
+            asked: 1,
+            carried: 1
+        })
+    ));
+    assert!(matches!(profiles(b"MZ"), Err(Error::Unreadable(_))));
+}
+
+#[test]
+fn a_profile_is_given_whole_and_each_section_once_within_it() {
+    let stub = Stub::new(3, 67);
+    let refused = |payloads: &[Payload<'_>], last: Section, profiles: &[Profile<'_>]| {
+        open(&stub.bytes, payloads, last, profiles).expect_err("refused")
+    };
+    let profile = |sections| Profile {
+        metadata: b"ID=x\n",
+        sections,
+    };
+    let lone = [Payload {
+        section: Section::Profile,
+        data: b"ID=x\n",
+    }];
+    // `.profile` as a payload of the base, as its last, or within a profile.
+    for error in [
+        refused(&lone, Section::Initrd, &[]),
+        refused(&[], Section::Profile, &[]),
+        refused(&[], Section::Initrd, &[profile(&lone)]),
+    ] {
+        let said = atomos_error::said(&error);
+        assert!(matches!(error, Error::Misplaced), "{said}");
+        assert!(said.contains("given whole"), "{said}");
+    }
+    // A section twice within one profile.
+    let twice = [
+        Payload {
+            section: Section::Cmdline,
+            data: b"a",
+        },
+        Payload {
+            section: Section::Cmdline,
+            data: b"b",
+        },
+    ];
+    assert!(matches!(
+        refused(&[], Section::Initrd, &[profile(&twice)]),
+        Error::Duplicate(".cmdline")
+    ));
+    // The same section in the base and in a profile, and in two profiles,
+    // is what a profile is for.
+    let own = [Payload {
+        section: Section::Cmdline,
+        data: b"b",
+    }];
+    let profiles = [profile(&own), profile(&own)];
+    let (mut image, opened) = open(&stub.bytes, &base(), Section::Initrd, &profiles)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    image.extend_from_slice(b"an archive");
+    let image = opened.close(image).expect("closed");
+    assert_eq!(
+        carried_in(&image, Section::Cmdline, 1).expect("its own"),
+        b"b"
+    );
+}
+
+#[test]
+fn every_profile_s_section_needs_room_in_the_stub_s_headers() {
+    // Three entries' room: the stub's three, none left -- and with 67 the
+    // base and two profiles fit.
+    let full = Stub::new(3, 3);
+    let Err(Error::NoHeaderRoom { wanted, .. }) = profiled(&full.bytes, &system_and_setup()) else {
+        panic!("no room");
+    };
+    // The base's four and the initramfs, each profile's `.profile` and its
+    // one section.
+    assert_eq!(wanted, 5 + 4);
+}
+
+#[test]
+fn a_profile_s_bytes_count_against_the_image_s_size() {
+    // Declared: a profile's description and its sections are bytes of the
+    // image as the base's are.
+    let stub = Stub::new(3, 67);
+    let large = vec![0u8; usize::try_from(MAX_IMAGE_SIZE).expect("small") / 2 + 1];
+    let sections = [Payload {
+        section: Section::Cmdline,
+        data: &large,
+    }];
+    let profiles = [
+        Profile {
+            metadata: b"ID=a\n",
+            sections: &sections,
+        },
+        Profile {
+            metadata: b"ID=b\n",
+            sections: &sections,
+        },
+    ];
+    assert!(matches!(
+        open(&stub.bytes, &[], Section::Initrd, &profiles),
+        Err(Error::TooLarge { .. })
+    ));
+}
+
+#[test]
+fn a_profiled_image_gives_back_its_stub_and_is_made_again_the_same() {
+    let stub = Stub::new(3, 67);
+    let image = profiled(&stub.bytes, &system_and_setup()).expect("an image");
+    let recovered = stub_of(&image).expect("its stub");
+    assert_eq!(recovered, stub.bytes);
+    assert_eq!(
+        profiled(&recovered, &system_and_setup()).expect("made again"),
+        image
+    );
+}
+
+#[test]
+fn each_profile_measures_its_own_pcr_11_the_base_s_others_with_it() {
+    // systemd 257's stub, started in a profile: every section it measures
+    // in its order -- the profile's own where it carries one, its
+    // `.profile` among them, the base's for the rest -- and `.pcrsig`
+    // never. So Setup's PCR 11 is no value the system's policy signed.
+    let stub = stub_with(b"sbat,1,SBAT\n", 12);
+    let image = profiled(&stub, &system_and_setup()).expect("an image");
+    let measured = |cmdline: &[u8], profile: &[u8]| {
+        let mut expected = [0u8; 32];
+        for (word, data) in [
+            (".linux", b"a kernel".as_slice()),
+            (".osrel", b"ID=atomos\n"),
+            (".cmdline", cmdline),
+            (".initrd", b"an archive"),
+            (".sbat", b"sbat,1,SBAT\n"),
+            (".pcrpkey", b"a key"),
+            (".profile", profile),
+        ] {
+            expected = extended(expected, format!("{word}\0").as_bytes());
+            expected = extended(expected, data);
+        }
+        expected
+    };
+    let system = pcr::measured(&image, pcr::SYSTEM_PROFILE).expect("measured");
+    let setup = pcr::measured(&image, pcr::SETUP_PROFILE).expect("measured");
+    assert_eq!(system, measured(b"quiet", b"ID=system\n"));
+    assert_eq!(
+        setup,
+        measured(
+            b"quiet systemd.unit=atomos-setup.target",
+            b"ID=setup\nTITLE=atomos Setup\n"
+        )
+    );
+    assert_ne!(system, setup);
+    // The policy is the system's, whatever profiles the image carries.
+    assert_eq!(
+        pcr::policy_of(&image).expect("measured"),
+        pcr::policy(&system)
+    );
+    // A profile the image does not carry is measured by nobody.
+    assert!(matches!(
+        pcr::measured(&image, 2),
+        Err(pcr::Error::Uki(Error::NoProfile { asked: 2, .. }))
+    ));
+}
+
+proptest::proptest! {
+    #[test]
+    fn a_profile_sees_its_own_line_and_measures_apart_from_any_other(
+        lines in proptest::collection::vec("[a-z=._ ]{1,24}", 1..5),
+    ) {
+        // Any number of profiles, each with a command line of its own: each
+        // sees its own, the base's kernel, and a PCR 11 another profile has
+        // only where its line and description are the other's.
+        let stub = stub_with(b"sbat,1,SBAT\n", 12);
+        let metadata: Vec<String> = (0..lines.len()).map(|n| format!("ID=p{n}\n")).collect();
+        let sections: Vec<[Payload<'_>; 1]> = lines
+            .iter()
+            .map(|line| [Payload { section: Section::Cmdline, data: line.as_bytes() }])
+            .collect();
+        let given: Vec<Profile<'_>> = metadata
+            .iter()
+            .zip(&sections)
+            .map(|(metadata, sections)| Profile {
+                metadata: metadata.as_bytes(),
+                sections,
+            })
+            .collect();
+        let image = profiled(&stub, &given).expect("an image");
+        proptest::prop_assert_eq!(
+            profiles(&image).expect("read"),
+            u32::try_from(lines.len()).expect("few")
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for (number, line) in lines.iter().enumerate() {
+            let number = u32::try_from(number).expect("few");
+            proptest::prop_assert_eq!(
+                carried_in(&image, Section::Cmdline, number).expect("its own"),
+                line.as_bytes()
+            );
+            proptest::prop_assert_eq!(
+                carried_in(&image, Section::Linux, number).expect("the base's"),
+                b"a kernel"
+            );
+            proptest::prop_assert!(seen.insert(pcr::measured(&image, number).expect("measured")));
+        }
     }
 }

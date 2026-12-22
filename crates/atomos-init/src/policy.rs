@@ -10,8 +10,14 @@
 //! `/run/systemd/` before it hands over, where the service manager and
 //! `systemd-creds` look for them once the system runs: the signature that
 //! opens what is sealed to the key, and the key a secret is sealed to. Both
-//! or neither: the stub writes the two together, and an image fitted for a
-//! test carries neither.
+//! in the system; the key alone in atomos Setup, whose profile of the UKI is
+//! handed the base's `.pcrpkey` and not the system's own `.pcrsig`
+//! (decision 0260) -- the key a credential staged there is sealed to; and
+//! neither where the image carries no policy, as an image fitted for a test
+//! does not. Whether a start is Setup's is the kernel's line's
+//! (`crate::boot::Options::setup`), not what the files are: the key without
+//! its signature at the system's start is an image the stub was not handed
+//! whole, and a signature without its key is no state the stub leaves.
 //!
 //! [decision 0065]: ../../../docs/decisions/0065-the-signed-pcr-policy.md
 
@@ -26,18 +32,45 @@ pub const TO: &str = "run/systemd";
 /// The two files, by the names systemd gives them in both places.
 pub const FILES: [&str; 2] = ["tpm2-pcr-signature.json", "tpm2-pcr-public-key.pem"];
 
+/// What of the policy was handed on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handed {
+    /// The signature and its key: the system's start.
+    Both,
+    /// The key alone: atomos Setup's start (decision 0260), where nothing
+    /// sealed to the policy is to open, and a credential is sealed to the
+    /// key.
+    Key,
+    /// Neither: an image that carries no policy.
+    Nothing,
+}
+
 /// Why the policy was not handed on: never a reason to stop the boot, said
 /// as a warning -- nothing sealed to the policy opens then, and that says
 /// itself where it is asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// One of the two is there and the other is not.
-    #[error("{there} is there and {missing} is not; the stub lays both")]
-    Half {
-        /// The one that is there.
-        there: PathBuf,
-        /// The one that is not.
-        missing: PathBuf,
+    /// The signature is there and its key is not.
+    #[error(
+        "{signature} is there and {key} is not; the stub lays the key wherever it lays the signature"
+    )]
+    Unkeyed {
+        /// The signature.
+        signature: PathBuf,
+        /// Its key, missing.
+        key: PathBuf,
+    },
+    /// The key is there and its signature is not, and the start is the
+    /// system's, which the stub hands both.
+    #[error(
+        "{key} is there and {signature} is not, at a start of the system's, which the stub hands \
+         both; only atomos Setup's is handed the key alone"
+    )]
+    Unsigned {
+        /// The key.
+        key: PathBuf,
+        /// Its signature, missing.
+        signature: PathBuf,
     },
     /// A file that could not be read, or written.
     #[error("{path}: {why}")]
@@ -49,51 +82,45 @@ pub enum Error {
     },
 }
 
-/// Both files from `from` into `root`'s [`TO`], read-only, where the image
-/// carries a signed policy: whether it does.
+/// What of the policy is in `from` copied into `root`'s [`TO`], read-only:
+/// both files, the key alone at atomos Setup's start -- `setup`, as the
+/// kernel's line says -- or nothing ([`Handed`]).
 ///
 /// # Errors
 ///
-/// [`Error::Half`] where one is there without the other, and
-/// [`Error::Copied`] where one cannot be read or written.
-pub fn hand(from: &Path, root: &Path) -> Result<bool, Error> {
+/// [`Error::Unkeyed`] where the signature is there without its key,
+/// [`Error::Unsigned`] where the key is there without its signature at a
+/// start that is not Setup's, and [`Error::Copied`] where one cannot be
+/// read or written. Nothing is handed on after either of the first two.
+pub fn hand(from: &Path, root: &Path, setup: bool) -> Result<Handed, Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let [signature, key] = FILES.map(|file| from.join(file));
-    match (signature.is_file(), key.is_file()) {
-        (false, false) => return Ok(false),
-        (true, false) => {
-            return Err(Error::Half {
-                there: signature,
-                missing: key,
-            });
-        }
-        (false, true) => {
-            return Err(Error::Half {
-                there: key,
-                missing: signature,
-            });
-        }
-        (true, true) => {}
-    }
+    let (handed, files): (Handed, &[&str]) = match (signature.is_file(), key.is_file()) {
+        (false, false) => return Ok(Handed::Nothing),
+        (true, false) => return Err(Error::Unkeyed { signature, key }),
+        (false, true) if setup => (Handed::Key, &FILES[1..]),
+        (false, true) => return Err(Error::Unsigned { key, signature }),
+        (true, true) => (Handed::Both, &FILES),
+    };
     let to = root.join(TO);
     std::fs::create_dir_all(&to).map_err(|why| Error::Copied {
         path: to.clone(),
         why,
     })?;
-    for file in FILES {
+    for file in files {
         let (source, target) = (from.join(file), to.join(file));
         std::fs::copy(&source, &target)
             .and_then(|_| std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o444)))
             .map_err(|why| Error::Copied { path: target, why })?;
     }
-    Ok(true)
+    Ok(handed)
 }
 
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{Error, FILES, TO, hand};
+    use super::{Error, FILES, Handed, TO, hand};
 
     fn directory() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -107,7 +134,10 @@ mod tests {
         let (from, root) = (directory(), directory());
         std::fs::write(from.path().join(FILES[0]), b"{\"sha256\":[]}").expect("written");
         std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
-        assert!(hand(from.path(), root.path()).expect("handed"));
+        assert_eq!(
+            hand(from.path(), root.path(), false).expect("handed"),
+            Handed::Both
+        );
         for (file, contents) in FILES
             .iter()
             .zip([b"{\"sha256\":[]}".as_slice(), b"-----BEGIN PUBLIC KEY-----"])
@@ -127,22 +157,73 @@ mod tests {
     fn an_image_without_a_signed_policy_hands_nothing_on() {
         // An image fitted for a test carries none.
         let (from, root) = (directory(), directory());
-        assert!(!hand(from.path(), root.path()).expect("nothing to hand"));
+        assert_eq!(
+            hand(from.path(), root.path(), false).expect("nothing to hand"),
+            Handed::Nothing
+        );
         assert!(!root.path().join(TO).exists());
-        assert!(!hand(&from.path().join("absent"), root.path()).expect("nothing"));
+        assert_eq!(
+            hand(&from.path().join("absent"), root.path(), false).expect("nothing"),
+            Handed::Nothing
+        );
     }
 
     #[test]
-    fn one_without_the_other_is_said_naming_both() {
-        for (there, missing) in [(FILES[0], FILES[1]), (FILES[1], FILES[0])] {
-            let (from, root) = (directory(), directory());
-            std::fs::write(from.path().join(there), b"x").expect("written");
-            let error = hand(from.path(), root.path()).expect_err("half");
-            assert!(matches!(error, Error::Half { .. }));
-            let said = error.to_string();
-            assert!(said.contains(there) && said.contains(missing), "{said}");
-            assert!(!root.path().join(TO).exists());
+    fn atomos_setup_is_handed_the_key_alone() {
+        // Setup's profile is handed the base's `.pcrpkey` and not the
+        // system's `.pcrsig` (decision 0260): the key goes on, and no
+        // signature is made up beside it.
+        let (from, root) = (directory(), directory());
+        std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
+        assert_eq!(
+            hand(from.path(), root.path(), true).expect("handed"),
+            Handed::Key
+        );
+        let to = root.path().join(TO);
+        assert_eq!(
+            std::fs::read(to.join(FILES[1])).expect("there"),
+            b"-----BEGIN PUBLIC KEY-----"
+        );
+        let mode = std::fs::metadata(to.join(FILES[1]))
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o444);
+        assert!(!to.join(FILES[0]).exists());
+    }
+
+    #[test]
+    fn the_key_without_its_signature_at_the_system_s_start_is_said_and_not_handed() {
+        // A UKI whose system profile carries `.pcrpkey` and no `.pcrsig`:
+        // no Setup start, so neither a key handed on as if it were one --
+        // which the host key's sealer would seal to and nothing open -- nor
+        // a word below a warning.
+        let (from, root) = (directory(), directory());
+        std::fs::write(from.path().join(FILES[1]), b"-----BEGIN PUBLIC KEY-----").expect("written");
+        let error = hand(from.path(), root.path(), false).expect_err("unsigned");
+        assert!(matches!(error, Error::Unsigned { .. }));
+        let said = atomos_error::said(&error);
+        assert!(
+            said.contains(FILES[0]) && said.contains(FILES[1]) && said.contains("atomos Setup"),
+            "{said}"
+        );
+        assert!(!root.path().join(TO).exists());
+    }
+
+    #[test]
+    fn a_signature_without_its_key_is_said_naming_both() {
+        let (from, root) = (directory(), directory());
+        std::fs::write(from.path().join(FILES[0]), b"x").expect("written");
+        for setup in [false, true] {
+            assert!(matches!(
+                hand(from.path(), root.path(), setup),
+                Err(Error::Unkeyed { .. })
+            ));
         }
+        let error = hand(from.path(), root.path(), false).expect_err("unkeyed");
+        let said = atomos_error::said(&error);
+        assert!(said.contains(FILES[0]) && said.contains(FILES[1]), "{said}");
+        assert!(!root.path().join(TO).exists());
     }
 
     #[test]
@@ -153,7 +234,7 @@ mod tests {
         }
         // `run` a file where a directory belongs.
         std::fs::write(root.path().join("run"), b"a file").expect("written");
-        let said = hand(from.path(), root.path())
+        let said = hand(from.path(), root.path(), false)
             .expect_err("unwritable")
             .to_string();
         assert!(said.contains("run/systemd"), "{said}");
@@ -161,7 +242,7 @@ mod tests {
         let (from, root) = (from, directory());
         let to = root.path().join(TO);
         std::fs::create_dir_all(to.join(FILES[0])).expect("a directory in its place");
-        let said = hand(from.path(), root.path())
+        let said = hand(from.path(), root.path(), false)
             .expect_err("unwritable")
             .to_string();
         assert!(said.contains(FILES[0]), "{said}");

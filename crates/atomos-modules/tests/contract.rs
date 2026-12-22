@@ -278,6 +278,20 @@ const ROWS: &[Row] = &[
         faults: Not("it runs nothing a running machine could lose: a bundle of files"),
     },
     Row {
+        id: "setup",
+        claims: Claimed::Not(
+            "none yet: a machine started into atomos Setup's target is roadmap M8.29's, which \
+             starts a built image there to run the install program and claims what runs",
+        ),
+        oracle: Tests(&["systemd_verifies_every_line_of_the_target"]),
+        scenario: Not(
+            "atomos-testkit's atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system \
+             starts the UKI's Setup profile on OVMF with a software TPM; a built image started into \
+             the target is roadmap M8.29's",
+        ),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
         id: "memory",
         claims: Claimed::Ids(&["memory:"]),
         oracle: Tests(&["systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory"]),
