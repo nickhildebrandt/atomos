@@ -1,0 +1,57 @@
+# The escape ledger
+
+Every defect found outside the stage that should have found it is an
+entry here ([CONTRIBUTING §7a](../CONTRIBUTING.md#7a-the-test-strategy),
+rule 14; [decision
+0259](decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)):
+found on the test laptop, in stage 3 for a defect stage 2 should have
+found, by the owner, or in a released image. An entry is written in the
+block that mends the defect, and that block adds the gate that would have
+caught it. A defect a stage finds that it is meant to find is no escape.
+
+The ledger answers one question for the strategy itself: which kind of
+gap lets defects through, and is it closing. Its measure is the escapes
+of each month by class, below.
+
+## What an entry says
+
+| Column | What it holds |
+| --- | --- |
+| ID | `ESC-<n>`, counted up, never given twice |
+| Found | the day, where, by whom |
+| Symptom | what was seen, as it was seen |
+| Root cause | the cause shown, not supposed; `analysis open` until it is |
+| Type, trigger | after the orthogonal defect classification (Chillarege et al., IEEE TSE 18(11), 1992): the defect's type -- function, assignment, interface, checking, timing or serialisation, build or package, documentation, algorithm -- missing or incorrect; and the trigger that let it surface, in ODC's system-test terms -- the hardware's configuration, the software's configuration, a start or restart, a recovery or an exception, a workload or stress |
+| Escape class | why no gate caught it, one of the classes below |
+| Would have caught it | the requirement, test or check that would have |
+| Added | the gate added, by its test, check or roadmap row; `open` until it lands |
+
+### Escape classes
+
+| Class | The gap |
+| --- | --- |
+| no requirement | nothing written asked for the behaviour |
+| unverified requirement | a requirement no test verifies |
+| missing partition | the requirement was tested, the class of input that failed was not |
+| weak oracle | a test reached the defect and could not tell it from the right output |
+| environment not modelled | the tests' machine, simulator or data lacked what the field has |
+| flaky | a test failed now and then and was passed over |
+| gate not run | the check existed and did not run where it should have |
+
+## The entries
+
+| ID | Found | Symptom | Root cause | Type, trigger | Escape class | Would have caught it | Added |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ESC-1 | 2026-12-22, the test laptop, the owner | The desktop lagged behind the input: it drew on the processor, about 290 ms a frame | The compositor's sandbox granted logind's `card0` and no render node, so Mesa fell back to software rendering; the compositor said nothing of the renderer it used (shown on the laptop by the coordinator, 2026-12-22) | interface, missing; the hardware's configuration | no requirement (nothing asked that the compositor render on the GPU where the machine has one, or say its renderer); environment not modelled (no build VM has a GPU) | a requirement and a test of the compositor's confinement granting the render node; the renderer said in the journal and held to the GPU's on the test laptop | open: M0.142 |
+| ESC-2 | 2026-12-22, the test laptop, the coordinator's measurement | The apps held 141 to 304 MB PSS each | analysis open. Known: the desktop rulebook's R16.3 and R22.9 bound an app to 150 MiB PSS with a typical document; the ports' pages recorded the budgets exceeded on the build VMs' software renderer and left the verdict to hardware ([the Calculator's](desktop/ports/calculator.md)); no test held them | function, incorrect; the hardware's configuration | unverified requirement | the trace naming R16.3 and R22.9 as verified by no test (M0.131); the budgets measured on the test laptop (M0.142) | open: M0.131, M0.142 |
+| ESC-3 | 2026-12-17, the test laptop, QA | After a plain reboot `atomos-init` stopped: the command line named no verified root | With Secure Boot off, systemd's stub takes a boot entry's load options for the kernel's command line; the firmware's own entry hands 24 bytes of vendor data ([decision 0102](decisions/0102-the-image-s-own-command-line.md)) | interface, incorrect; the hardware's configuration | environment not modelled (every test machine started under Secure Boot) | a test machine with Secure Boot off, started by an entry that hands options | decision 0102's QEMU tests on the firmware changed from the enrolled store (`Firmware::changed`) |
+
+## Escapes by month
+
+| Month | Escapes | no requirement | unverified requirement | missing partition | weak oracle | environment not modelled | flaky | gate not run |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12 | 3 | 1 | 1 | 0 | 0 | 2 | 0 | 0 |
+
+An escape counts once, and under each class its entry names; the
+ledger was begun on 2026-12-22, and the month's entries before that day
+are those written into it since.

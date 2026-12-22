@@ -12,7 +12,11 @@ acceptance tests; the test laptop makes the releases and the nightly
 builds alone · **amended 2026-12-18** by voice ([decision
 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)):
 the releases are built on `atomos-build4` and rebuilt on the router VM;
-the test laptop signs them and tests hardware ·
+the test laptop signs them and tests hardware · **amended 2026-12-22**
+by [decision 0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
+(its section 13): what each test must establish and how deep each part is
+tested are added to these stages; sanitizer runs and bounded proofs would
+join fuzzing and mutation outside them, on the owner's answer ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10
 
