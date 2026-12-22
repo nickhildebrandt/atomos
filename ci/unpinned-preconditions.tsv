@@ -1,0 +1,12 @@
+# The preconditions of §3's exceptions that no test a CI machine runs pins
+# yet (CONTRIBUTING §3, rule C-UNSAFE-2, decision 0286). Exceptions: each
+# row admits a precondition that no running test holds, a breach of §3's
+# rule that a test pins every precondition -- a debt, with the decision it
+# stands on, its last day and the roadmap row whose work pins it. The
+# lists' rule holds each row whole (C-LISTS-1); C-UNSAFE-2 refuses
+# a row that names no precondition, and one a running test holds: take it
+# out.
+# kind: exceptions
+# columns:	crate	id	decision or question	why
+atomos-graphics	GR-10	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer outlives its target and goes back to its surface: held by tests/gbm.rs's a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13, which needs a render node at /dev/dri/renderD128 that no build machine has, and so is ignored
+atomos-graphics	GR-13	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer's GEM handle read while the buffer lives: held by the same ignored render-node test of tests/gbm.rs, for the same reason
