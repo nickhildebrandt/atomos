@@ -243,7 +243,7 @@ impl Broker {
         &mut self,
         judged: &atomos_peer::Judged<usize>,
         stream: UnixStream,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         let uid = judged.user().uid();
         let connection = self.next;

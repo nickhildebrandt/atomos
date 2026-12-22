@@ -98,9 +98,10 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
         );
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
+    let own = [(UNIT, "a.service")];
     let entry = Entry::new(Priority::Warning, "two lines\nof one entry")
         .of(&ENTRIES_LEFT_OUT)
-        .with(&[(UNIT, "a.service")]);
+        .with(&own);
     journal.record(&entry);
     std::fs::write(out.join("sent"), "").expect("the mark written");
     let ended = child.wait_with_output().expect("journald ended");

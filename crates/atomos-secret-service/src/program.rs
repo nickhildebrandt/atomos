@@ -36,7 +36,6 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -240,23 +239,44 @@ impl Places {
     }
 }
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the provider writes a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-secret-service: {text}");
+/// Says `text` to the journal at `priority`, from the line that calls it:
+/// the one place the provider says an entry (§5d rule 27, decision 0256).
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-secret-service: {text}"),
+    ));
 }
 
 /// What an answer says, said to the journal before the answer is sent: a
 /// change that could not be kept as an error, and every secret handed out
 /// or kept.
-fn said_of(outcome: &Outcome, journal: &mut dyn Write) {
+fn said_of(outcome: &Outcome, journal: &mut dyn atomos_journal::Journal) {
     if let Some(failed) = &outcome.failed {
         say(journal, Priority::Error, failed);
     }
     for line in &outcome.said {
-        say(journal, Priority::Info, line);
+        audit(journal, line);
     }
+}
+
+/// Says `line` at info in `journal` as an audit record (decision 0256 §3),
+/// from the line that calls it: a secret handed out or kept, said whole
+/// however often a client asks, never left out for its number.
+#[track_caller]
+fn audit(journal: &mut dyn atomos_journal::Journal, line: &str) {
+    journal.record(
+        &atomos_journal::entry::Entry::new(
+            Priority::Info,
+            &format!("atomos-secret-service: {line}"),
+        )
+        .audited(),
+    );
 }
 
 /// The seconds since the epoch.
@@ -271,7 +291,7 @@ fn now() -> u64 {
 /// had at the start -- either said.
 ///
 /// Every caller's process is read under `processes`: `/proc` on a machine.
-pub fn serve(places: &Places, processes: &Path, journal: &mut dyn Write) -> u8 {
+pub fn serve(places: &Places, processes: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
     let Err(why) = serving(places, processes, journal);
     say(journal, Priority::Error, said(&why));
     1
@@ -296,7 +316,7 @@ struct Serving<'a> {
 fn serving(
     places: &Places,
     processes: &Path,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Infallible, Error> {
     // No core of the person's secrets is ever written, and no other process
     // of the person's may trace the provider or read its memory.
@@ -390,7 +410,7 @@ impl Serving<'_> {
     fn run(
         &mut self,
         listener: &UnixListener,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Infallible, Error> {
         loop {
             // What came while a call waited, or in the bytes last read,
@@ -444,7 +464,7 @@ impl Serving<'_> {
     }
 
     /// The next message on the bus, handled: the end where the bus went.
-    fn heard_on_the_bus(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+    fn heard_on_the_bus(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         // Nothing whole yet, where the bus has written part of a message.
         let received = self.bus.receive(Duration::ZERO).map_err(Error::Gone)?;
         received.map_or(Ok(()), |message| {
@@ -457,7 +477,7 @@ impl Serving<'_> {
     fn on_the_bus(
         &mut self,
         mut message: Message,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), connection::Error> {
         match message.kind() {
             Kind::Signal if self.changes.matches(&message) => {
@@ -529,7 +549,7 @@ impl Serving<'_> {
     }
 
     /// A connection to the socket taken, where it is the person's.
-    fn accept(&mut self, listener: &UnixListener, journal: &mut dyn Write) {
+    fn accept(&mut self, listener: &UnixListener, journal: &mut dyn atomos_journal::Journal) {
         while let Ok((stream, _)) = listener.accept() {
             // Named once, as it is accepted (decision 0216): its user is
             // refused or admitted, its process then placed.
@@ -563,7 +583,11 @@ impl Serving<'_> {
 
     /// What peer `number` sent, handled: it is let go where it hung up or
     /// broke the protocol.
-    fn heard_from_a_peer(&mut self, number: u64, journal: &mut dyn Write) -> Result<(), Error> {
+    fn heard_from_a_peer(
+        &mut self,
+        number: u64,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
         // Each message whole already read is answered in turn: a peer may
         // send several in one write.
         let mut more = true;

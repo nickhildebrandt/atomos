@@ -10,9 +10,9 @@
 
 use std::process::ExitCode;
 
+use atomos_hardware_harness::claims;
 use atomos_hardware_harness::command::{self, Asked, WRONG};
 use atomos_hardware_harness::machine::Machine;
-use atomos_hardware_harness::{claims, journal};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
             ExitCode::from(command::answered(
                 &record,
                 &mut std::io::stdout().lock(),
-                &machine.path(journal::SOCKET),
+                &machine.path(atomos_journal::SOCKET),
                 &mut std::io::stderr(),
             ))
         }

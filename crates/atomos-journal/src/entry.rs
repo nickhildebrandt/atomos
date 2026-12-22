@@ -13,25 +13,31 @@
 //! `CODE_LINE` name the line that said it, not the function every line goes
 //! through.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::panic::Location;
 
 use crate::Priority;
 use crate::message::Message;
 
-/// How many bytes of a value an entry carries at most: journald's own
+/// How many bytes of its message an entry carries at most: journald's own
 /// `LineMax=` for a line read from a stream, its default 48 KiB, so that a
-/// line is cut at the same length whichever way it reaches the journal. A
-/// value cut says so at its end, with how long it was.
+/// message is cut at the same length whichever way it reaches the journal.
+/// A message cut says so at its end, with how long it was. A field of the
+/// program's own is data, which a cut would make wrong, and goes whole: a
+/// datagram too large for the socket is refused, and the entry said on the
+/// stream instead ([`crate::System`]).
 pub const LONGEST_VALUE: usize = 48 * 1024;
 
 /// The name of a field of an entry's own: upper-case letters, digits and
 /// `_`, not starting with `_` (the fields journald adds itself) or a digit,
 /// at most 64 bytes (`systemd.journal-fields(7)`). Made in a `const`, a name
 /// that is none fails the build; made at run time, it is a programming
-/// error, said as one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FieldName(&'static str);
+/// error, said as one. A name for a thing of the program's run -- a
+/// measure, a part of a claim -- is [`FieldName::derived`] from a name of
+/// the source, and is one whatever the thing is called.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldName(Cow<'static, str>);
 
 impl FieldName {
     /// `name` as a field's name.
@@ -46,13 +52,33 @@ impl FieldName {
             is_field_name(name.as_bytes()),
             "a journal field's name is upper-case letters, digits and `_`, at most 64, not starting with `_` or a digit"
         );
-        Self(name)
+        Self(Cow::Borrowed(name))
+    }
+
+    /// The field `prefix` names for `thing`, a name of the program's run:
+    /// `prefix` and `thing`, its ASCII letters and digits upper-cased and
+    /// every other character `_`, cut at 64 bytes -- `ATOMOS_MEASURE_` and
+    /// `resume-p95` make `ATOMOS_MEASURE_RESUME_P95`. A name, whatever
+    /// `thing` holds: `prefix` is one, and nothing it gains can unmake it.
+    #[must_use]
+    pub fn derived(prefix: &Self, thing: &str) -> Self {
+        let mut name = prefix.word().to_owned();
+        name.extend(thing.chars().map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        }));
+        // Every character is ASCII, so any length is a character's boundary.
+        name.truncate(64);
+        Self(Cow::Owned(name))
     }
 
     /// The name, as the journal writes it.
     #[must_use]
-    pub const fn word(self) -> &'static str {
-        self.0
+    pub fn word(&self) -> &str {
+        &self.0
     }
 }
 
@@ -85,6 +111,12 @@ pub struct Entry<'a> {
     pub fields: &'a [(FieldName, &'a str)],
     /// The line of the source that said it: `CODE_FILE` and `CODE_LINE`.
     pub location: &'static Location<'static>,
+    /// Whether it is an audit record: an act of security the program
+    /// performed -- a secret or a credential handed out or kept -- which is
+    /// said whole however many there are, never left out for its number
+    /// ([`crate::limit`]): a client that asks often must not hide what it
+    /// was given.
+    pub audit: bool,
 }
 
 impl<'a> Entry<'a> {
@@ -98,6 +130,7 @@ impl<'a> Entry<'a> {
             identity: None,
             fields: &[],
             location: Location::caller(),
+            audit: false,
         }
     }
 
@@ -106,6 +139,15 @@ impl<'a> Entry<'a> {
     pub fn of(self, message: &'static Message) -> Self {
         Self {
             identity: Some(message),
+            ..self
+        }
+    }
+
+    /// The entry as an audit record, which no limit leaves out.
+    #[must_use]
+    pub fn audited(self) -> Self {
+        Self {
+            audit: true,
             ..self
         }
     }
@@ -141,7 +183,7 @@ impl<'a> Entry<'a> {
         for (name, value) in self.fields {
             field(&mut datagram, name.word(), value);
         }
-        field(&mut datagram, "MESSAGE", self.message);
+        field(&mut datagram, "MESSAGE", &cut(self.message));
         datagram
     }
 
@@ -167,9 +209,8 @@ impl<'a> Entry<'a> {
 }
 
 /// Appends `name` and `value` to `datagram` as the native protocol takes a
-/// field, the value cut at [`LONGEST_VALUE`].
+/// field.
 fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
-    let value = cut(value);
     datagram.extend_from_slice(name.as_bytes());
     if value.contains('\n') {
         datagram.push(b'\n');
@@ -181,18 +222,18 @@ fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
     datagram.push(b'\n');
 }
 
-/// `value`, or where it is longer than [`LONGEST_VALUE`], as much of it as
+/// A message, or where it is longer than [`LONGEST_VALUE`], as much of it as
 /// fits on a character's boundary with a note of how long it was.
-fn cut(value: &str) -> std::borrow::Cow<'_, str> {
+fn cut(value: &str) -> Cow<'_, str> {
     if value.len() <= LONGEST_VALUE {
-        return std::borrow::Cow::Borrowed(value);
+        return Cow::Borrowed(value);
     }
     let note = format!(" [cut: {} bytes in all]", value.len());
     let mut end = LONGEST_VALUE - note.len();
     while !value.is_char_boundary(end) {
         end -= 1;
     }
-    std::borrow::Cow::Owned(format!("{}{note}", &value[..end]))
+    Cow::Owned(format!("{}{note}", &value[..end]))
 }
 
 #[cfg(test)]
@@ -265,9 +306,10 @@ mod tests {
 
     #[test]
     fn an_identified_entry_carries_its_message_id_and_its_own_fields() {
+        let own = [(UNIT, "a.service")];
         let entry = Entry::new(Priority::Error, "two\nlines")
             .of(&ENTRIES_LEFT_OUT)
-            .with(&[(UNIT, "a.service")]);
+            .with(&own);
         let fields = fields(&entry.native("atomos-test"));
         assert_eq!(
             value(&fields, "MESSAGE_ID"),
@@ -309,6 +351,19 @@ mod tests {
         assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
     }
 
+    /// A field of the program's own is data and goes whole, however long
+    /// (boundary: one byte past the message's limit); the message beside it
+    /// is cut (oracle: the datagram read back as journald reads it).
+    #[test]
+    fn a_field_of_the_program_s_own_goes_whole_where_the_message_is_cut() {
+        let record = "r".repeat(LONGEST_VALUE + 1);
+        let own = [(UNIT, record.as_str())];
+        let message = "m".repeat(LONGEST_VALUE + 1);
+        let fields = fields(&Entry::new(Priority::Info, &message).with(&own).native("x"));
+        assert_eq!(value(&fields, "UNIT"), Some(record.as_bytes()));
+        assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
+    }
+
     #[test]
     fn only_a_name_a_client_may_write_is_a_field_s_name() {
         assert!(is_field_name(b"UNIT"));
@@ -320,6 +375,26 @@ mod tests {
         // Made at run time, a name that is one is taken as it is.
         let made = FieldName::new(String::from("ATOMOS_MADE").leak());
         assert_eq!(made.word(), "ATOMOS_MADE");
+    }
+
+    /// A name derived for a thing of the run (equivalence classes of the
+    /// thing's characters, and the boundary of 64 bytes): the oracle is
+    /// `systemd.journal-fields(7)`'s rule for a client's name.
+    #[test]
+    fn a_name_derived_for_a_thing_of_the_run_is_a_field_s_name() {
+        const MEASURE: FieldName = FieldName::new("ATOMOS_MEASURE_");
+        assert_eq!(
+            FieldName::derived(&MEASURE, "resume-p95").word(),
+            "ATOMOS_MEASURE_RESUME_P95"
+        );
+        assert_eq!(
+            FieldName::derived(&MEASURE, "hardware sleep \u{e9}").word(),
+            "ATOMOS_MEASURE_HARDWARE_SLEEP__"
+        );
+        let long = FieldName::derived(&MEASURE, &"x".repeat(80));
+        assert_eq!(long.word().len(), 64);
+        assert!(is_field_name(long.word().as_bytes()));
+        assert_eq!(FieldName::derived(&MEASURE, "").word(), MEASURE.word());
     }
 
     #[test]

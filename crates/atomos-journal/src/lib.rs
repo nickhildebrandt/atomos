@@ -41,7 +41,7 @@ pub mod message;
 pub mod notify;
 mod system;
 
-pub use system::{Journal, Process, System, keep_the_stream, record, say};
+pub use system::{Journal, Process, SOCKET, System, keep_the_stream, record, say};
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`. The priorities a
