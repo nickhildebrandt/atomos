@@ -492,9 +492,9 @@ atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 
-# Lints live here so that a crate cannot quietly opt out of them. Each crate
-# carries the attributes in its root as well (§3), because an attribute in the
-# source is what a reader sees.
+# Lints live here, the one place their levels are set (§5d rule 6), so that a
+# crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
+# attribute alone.
 [workspace.lints.rust]
 # `unsafe_code` is deliberately not here. A workspace lint cannot be softened
 # in one crate -- Cargo inherits the whole table or none of it -- and
