@@ -276,10 +276,70 @@ msgstr "%Y %B %d, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%Y %B %d, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Automatinė _data ir laikas"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Nežinomas"
+
 msgid "Input Sources"
 msgstr "Įvesties šaltiniai"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Išvestis"
+
+msgid "_Output Device"
+msgstr "_Išvesties įrenginys"
+
+msgid "O_utput Volume"
+msgstr "Iš_vesties garsumas"
+
+msgid "Output Device"
+msgstr "Išvesties įrenginys"
+
+msgid "No Output Devices"
+msgstr "Nėra išvesties įrenginių"
+
+msgid "Input"
+msgstr "Įvestis"
+
+msgid "_Input Device"
+msgstr "Į_vesties įrenginys"
+
+msgid "I_nput Volume"
+msgstr "Į_vesties garsumas"
+
+msgid "Input Device"
+msgstr "Įvesties įrenginys"
+
+msgid "No Input Devices"
+msgstr "Nėra įvesties įrenginių"
+
+msgid "Mute"
+msgstr "Nutildyti"
+
+msgid "Unmute"
+msgstr "Garsas"
+
+msgid "Volume"
+msgstr "Garsumas"
+
+msgid "_Name"
+msgstr "_Pavadinimas"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

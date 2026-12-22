@@ -24,6 +24,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation, window_state};
 use atomos_journal::Priority;
+use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
 use crate::keys;
@@ -69,16 +70,19 @@ pub fn run() -> glib::ExitCode {
     application(Sources::machine()).run()
 }
 
-/// Binds the Settings' messages to the catalogues under `directory`.
-/// Where the binding is refused, the journal says so and the messages stay
-/// English.
+/// Binds the Settings' messages, and xkeyboard-config's names of the
+/// keyboard layouts, to the catalogues under `directory`, where xkb-data
+/// installs its own beside every other package's. Where a binding is
+/// refused, the journal says so and its messages stay English.
 pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
+    for domain in [DOMAIN, keyboard::DOMAIN] {
+        if let Err(error) = translation::bind(domain, directory) {
+            journal::failed(
+                Priority::Warning,
+                "the translations could not be bound",
+                &error,
+            );
+        }
     }
 }
 

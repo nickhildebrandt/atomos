@@ -274,10 +274,70 @@ msgstr "%l:%M %p, %e %b %Y"
 msgid "%e %B %Y, %R"
 msgstr "%R, %e %B %Y"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Ngà_y &amp; Giờ tự động"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Chưa biết"
+
 msgid "Input Sources"
 msgstr "Thiết bị nhập"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Đầu ra"
+
+msgid "_Output Device"
+msgstr "Thiết bị xuất"
+
+msgid "O_utput Volume"
+msgstr "Âm lượng đầu ra"
+
+msgid "Output Device"
+msgstr "Thiết bị xuất"
+
+msgid "No Output Devices"
+msgstr "Không có thiết bị xuất ra"
+
+msgid "Input"
+msgstr "Đầu vào"
+
+msgid "_Input Device"
+msgstr "Thiết bị đầu vào"
+
+msgid "I_nput Volume"
+msgstr "Âm lượng đầu vào"
+
+msgid "Input Device"
+msgstr "Thiết bị đầu vào"
+
+msgid "No Input Devices"
+msgstr "Không có thiết bị đầu vào"
+
+msgid "Mute"
+msgstr "Tắt"
+
+msgid "Unmute"
+msgstr "Bật"
+
+msgid "Volume"
+msgstr "Âm lượng"
+
+msgid "_Name"
+msgstr "Tê_n"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

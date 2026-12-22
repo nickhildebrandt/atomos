@@ -45,8 +45,10 @@ named() { [ -n "${wanted[$1]:-}" ]; }
 # Whether PipeWire's session daemon was there before: where this setup
 # brings it to the machine, its user units are masked below, as on the gate
 # machines, so that no test leans on a session daemon -- the Camera's window
-# test starts its own (decision 0223); a machine that had it before, a
-# desktop's sound, keeps its session.
+# test starts its own (decision 0223), and the Settings' Sound tests theirs,
+# with its PulseAudio module (decision 0241); a machine that had it before, a
+# desktop's sound, keeps its session. WirePlumber, which the setup never
+# brings, is bound to pipewire.service and so starts with it alone.
 session_daemon=/usr/lib/systemd/user/pipewire.socket
 daemon_before=no
 if [ -e "$session_daemon" ]; then daemon_before=yes; fi

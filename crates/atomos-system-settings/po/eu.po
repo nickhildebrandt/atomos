@@ -273,10 +273,70 @@ msgstr "%Y/%B/%e, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%Y/%B/%e, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Data eta ordu automatikoa"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Ezezaguna"
+
 msgid "Input Sources"
 msgstr "Sarrerako iturburuak"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Irteera"
+
+msgid "_Output Device"
+msgstr "_Irteerako gailua"
+
+msgid "O_utput Volume"
+msgstr "I_rteerako bolumena"
+
+msgid "Output Device"
+msgstr "Irteerako gailua"
+
+msgid "No Output Devices"
+msgstr "Ez dago irteerako gailurik"
+
+msgid "Input"
+msgstr "Sarrera"
+
+msgid "_Input Device"
+msgstr "_Sarrerako gailua"
+
+msgid "I_nput Volume"
+msgstr "S_arrerako bolumena"
+
+msgid "Input Device"
+msgstr "Sarrerako gailua"
+
+msgid "No Input Devices"
+msgstr "Ez dago sarrerako gailurik"
+
+msgid "Mute"
+msgstr "Mututu"
+
+msgid "Unmute"
+msgstr "Eten mututasuna"
+
+msgid "Volume"
+msgstr "Bolumena"
+
+msgid "_Name"
+msgstr "_Izena"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -274,10 +274,70 @@ msgstr "%Oe %B %OY، ⁦%Ol:%OM⁩ %p"
 msgid "%e %B %Y, %R"
 msgstr "%Oe %B %OY، ⁦%OH:%OM⁩"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_تاریخ و زمان خودکار"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "ناشناخته"
+
 msgid "Input Sources"
 msgstr "منابع ورودی"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "خروجی"
+
+msgid "_Output Device"
+msgstr "افزارهٔ _خروجی"
+
+msgid "O_utput Volume"
+msgstr "حجم خرو_جی"
+
+msgid "Output Device"
+msgstr "افزارهٔ خروجی"
+
+msgid "No Output Devices"
+msgstr "بدون افزارهٔ خروجی"
+
+msgid "Input"
+msgstr "ورودی"
+
+msgid "_Input Device"
+msgstr "افزارهٔ _ورودی"
+
+msgid "I_nput Volume"
+msgstr "حجم ورو_دی"
+
+msgid "Input Device"
+msgstr "افزارهٔ ورودی"
+
+msgid "No Input Devices"
+msgstr "بدون افزارهٔ ورودی"
+
+msgid "Mute"
+msgstr "بی‌صدا"
+
+msgid "Unmute"
+msgstr "باصدا"
+
+msgid "Volume"
+msgstr "حجم صدا"
+
+msgid "_Name"
+msgstr "_نام"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

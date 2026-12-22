@@ -274,10 +274,70 @@ msgstr "%e %B %EY, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %EY, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_วันที่และเวลาอัตโนมัติ"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "ไม่ทราบ"
+
 msgid "Input Sources"
 msgstr "ช่องทางป้อนข้อความ"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "เสียงออก"
+
+msgid "_Output Device"
+msgstr "อุปกรณ์เสียง_ออก:"
+
+msgid "O_utput Volume"
+msgstr "ความดังเสียง_ออก"
+
+msgid "Output Device"
+msgstr "อุปกรณ์เสียงออก"
+
+msgid "No Output Devices"
+msgstr "ไม่มีอุปกรณ์เสียงออก"
+
+msgid "Input"
+msgstr "เสียงเข้า"
+
+msgid "_Input Device"
+msgstr "อุปกรณ์เสียง_เข้า"
+
+msgid "I_nput Volume"
+msgstr "ระดับเสียงเ_ข้า"
+
+msgid "Input Device"
+msgstr "อุปกรณ์เสียงเข้า"
+
+msgid "No Input Devices"
+msgstr "ไม่มีอุปกรณ์เสียงเข้า"
+
+msgid "Mute"
+msgstr "ปิดเสียง"
+
+msgid "Unmute"
+msgstr "เลิกปิดเสียง"
+
+msgid "Volume"
+msgstr "ความดัง"
+
+msgid "_Name"
+msgstr "_ชื่อ"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

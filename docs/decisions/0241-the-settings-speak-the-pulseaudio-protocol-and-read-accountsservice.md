@@ -1,0 +1,148 @@
+# 0241 -- The Settings speak the PulseAudio protocol themselves, and read a person from accountsservice
+
+**Date:** 2026-12-21 · **Status:** accepted (decided in the block of
+roadmap M22.75, M22.78, M22.128 and M22.129 and reported; the
+accountsservice package on the desktop image is a question to the owner,
+below) · amends [decision 0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
+· [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
+Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
+
+## Context
+
+Decision 0217 left four rows of the Settings' map open. The Sound page
+needed its client chosen first -- a binding of libpipewire, or PipeWire's
+`PulseAudio` server -- and measured; the Users page needed its owner
+chosen -- accountsservice or atomos Identity (Q-483); the Date & Time page
+was to show the clock's synchronisation from the service that owns the
+clock; the Keyboard page was to name the layouts in the person's language.
+
+What the machine has: every desktop image carries PipeWire, WirePlumber
+and PipeWire's own `PulseAudio` server (`pipewire-pulse`), one sound stack
+(Q-593, the rulebook R18.7), and the Sound Recorder already lists its
+microphones over that protocol (decision 0143). GNOME Settings' Sound
+panel, on GNOME's main branch today, speaks the same protocol through
+`libgvc` and libpulse. The clock is set by the time service alone, over NTS
+(Q-243; chrony today, atomos's own time service of decision 0207 as its
+lane lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
+
+## Decision
+
+1. **Sound speaks the `PulseAudio` native protocol to `pipewire-pulse`,
+   with a client of atomos's own.** The protocol's packets are written and
+   read by `atomos-pulseaudio`, a crate of its own -- the descriptor, the
+   tagstruct, authentication at version 35 without shared memory, the
+   client's name, the subscription to sinks, sources and the server, the
+   server's defaults, the device lists, and the volume, muting and default
+   requests -- and spoken over GIO on the main loop by
+   `atomos-system-settings::pulse`, one queue and one writer, a volume not
+   yet written replaced by a later one of the same device where it is the
+   last request waiting. The queue holds 64 requests at most, a server
+   that reads none of them ending the connection; the socket is read below
+   the priority of the window's drawing, and a reply to nothing asked
+   breaks the protocol, so that a server cannot hold the window. Neither libpulse
+   nor libpipewire is linked. Measurement 0172: 0.83 ms and 1.8 MiB against
+   libpulse's 2.4 ms, 4.9 MiB, eight codec libraries and 514 `unsafe` lines
+   in its binding, and libpipewire's 3.4 to 4.1 ms, 6.1 to 6.6 MiB, seven
+   modules and three SPA plugins loaded into the process and 447 `unsafe`
+   lines plus generated bindings; ours has none, and adds no C parser of
+   what the server sends to the Settings' process. What the server sends is
+   bounded (a payload of 1 MiB at most, checked before it is read), fuzzed,
+   and held to PipeWire 1.4.2's own server by a test. The protocol is the
+   one GNOME's `libgvc` speaks, and the one decision 0143 lists the
+   microphones by, so the names the Settings and the Recorder show are the
+   same.
+2. **What the Sound page shows**, upstream's two groups: the output and the
+   input, each the device chosen -- the server's default; every sink, and
+   every source but a sink's monitor -- and its volume, a button that mutes
+   and a scale to 100 percent, the balance of the channels kept as
+   `pa_cvolume_scale` keeps it; the button is upstream's -- its icon the
+   level's, pressed it unmutes, raises a silent device to a quarter or
+   mutes, and a muted device's scale stands at nothing until it is moved,
+   which unmutes it. Choosing a device sets the server's
+   default, which WirePlumber keeps. A direction without devices says
+   upstream's "No Output Devices" or "No Input Devices". Every event of the
+   server asks the state again, once more after the queries in flight, so
+   that a device that comes or goes is shown at once. A server that is not
+   there, does not answer within ten seconds or refuses the client
+   (`PA_ERR_ACCESS`) is said as decision 0217 says it, and followed again
+   with its waits; a change the server refuses is said in a toast.
+3. **Users reads the person from accountsservice**: `FindUserByName` of the
+   account the Settings run as, then the person's `RealName`, `UserName` and
+   `IconFile`, followed as accountsservice says they change. accountsservice
+   reads a person from the C library's name service -- `/etc/passwd`, which
+   the configuration's `users` module writes, or Identity's persons where
+   Identity is switched on (Q-483) -- so one reader serves both, and it
+   keeps the picture outside the home, where the login and lock screens
+   read it before a home is open. Identity is not chosen: it is a service of
+   the fleet, not of every machine, it has no interface on the desktop and
+   no picture of a person, and it reaches the machine through the name
+   service accountsservice reads already. The name is shown read only, with
+   a line saying where it is set: a person's name is the configuration's
+   or Identity's, never one machine's (accountsservice's `SetRealName`
+   would write `/etc/passwd`, which the image owns). The picture is shown
+   by AdwAvatar: a regular file only, read bounded to 1 MiB on the main
+   loop, a PNG or a JPEG only -- what accountsservice and GNOME write; no
+   other of gdk-pixbuf's loaders is handed it -- refused as its size is
+   read where a side is over 4096 pixels, and decoded at the avatar's
+   size; the initials where there is none, it
+   cannot be read, or it is GNOME's own picture of the initials, as
+   upstream leaves that one to the avatar.
+4. **The clock's synchronisation is the kernel's word, as timedated reports
+   it**: `org.freedesktop.timedate1`'s `NTPSynchronized`, the property
+   `timedatectl` reads, asked as the page opens and at each minute's start
+   (timedated says no change of it). It is the one signal every time
+   service of atomos sets -- chrony now, decision 0207's service as it
+   lands, which names the kernel's flag "the signal" -- so the page needs
+   no change when the service changes. The row is upstream's "Automatic
+   Date & Time", read only, "Synchronised" or "Not synchronised", its line
+   saying the clock is kept over NTS; "Unknown" where timedated does not
+   answer.
+5. **Layout names are xkeyboard-config's own translations**, bound as
+   libgnome-desktop binds them: the domain `xkeyboard-config` from the
+   machine's catalogues (`/usr/share/locale`, xkb-data's, which every image
+   keeps), each English name of XKB's list looked up in it.
+
+## Amended 2026-12-22
+
+- **The protocol's crate.** Once ci1 lifted the freeze of 2026-12-21, the
+  protocol left the Settings' model for `atomos-pulseaudio` (roadmap
+  M22.136): the protocol without a socket, one job, a leaf of the
+  dependency table. It ports no code -- it writes the wire format read from
+  `PulseAudio`'s and `PipeWire`'s sources -- and so carries atomos's own
+  Apache-2.0, which the desktop's GPL crates and atomos's own may link
+  alike. Each user brings its connection on its own loop: the Settings'
+  GIO connection stays in the program, and the shell's volume in the quick
+  settings (M22.12) is the crate's second user.
+- **Every request within the deadline.** The ten seconds of decision 0217
+  bound each request after the connection opens, not only the opening: the
+  connection keeps when each unanswered request was sent, and a watchdog
+  ends its reading half once the oldest has waited longer, so that a
+  server that hangs with the page open is said not to answer.
+- **The picture opened once.** The person's picture, and XKB's list, are
+  opened `O_NONBLOCK` through atomos-syscall and asked what was opened
+  (`fstat`): a pipe swapped in between asking and opening can no longer
+  hold a read.
+
+## Open
+
+- **accountsservice on the desktop image.** The desktop module does not
+  carry it yet: roadmap M12.1 keeps it, "confined and cut", as part of the
+  shell's rows. Until it is there the Users page says that its service does
+  not answer. A question to the owner, with the recommendation to install
+  it with the desktop now, confined as M12.1 says.
+- **The time service's own detail.** Decision 0207's service writes each
+  source's part -- its operator, whether it agrees, why it is not reached
+  -- to `/run/atomos-time/status`. Once that service is on develop, the
+  Date & Time page can show it below the synchronisation: roadmap
+  M22.135.
+
+## Consequences
+
+- The Settings reach the person's `PulseAudio` socket,
+  `$XDG_RUNTIME_DIR/pulse/native`; the apps' confinement (M22.3) gives the
+  Settings that socket and nothing else of PipeWire's.
+- No volume above 100 percent, no ports, profiles, balance, level meters,
+  test or alert sounds in this slice: the port record lists them as
+  departures and the roadmap as M22.137.
+- The Users page writes nothing; a picture chosen by the person waits for
+  the avatar chooser, roadmap M22.138.

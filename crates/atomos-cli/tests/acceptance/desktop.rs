@@ -80,16 +80,18 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
 
 /// The machine's hardware, with no disk yet, its one card plugged into
 /// `network`: memory and processors for the software rasteriser, a screen
-/// for the compositor to serve on, and the card in the slot the bounded
-/// fixture binds its `lan` to (`pci-0000:00:10.0`) -- the same for every
-/// boot of it, the one broken again too, so that what it claims of its
-/// screen and its network is there.
+/// for the compositor to serve on, a sound card for the person's sound
+/// server to find, and the card in the slot the bounded fixture binds its
+/// `lan` to (`pci-0000:00:10.0`) -- the same for every boot of it, the one
+/// broken again too, so that what it claims of its screen, its sound and
+/// its network is there.
 pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Machine {
     machine::Machine {
         memory: machine::mebibytes(3072),
         processors: std::num::NonZeroU32::new(2).expect("two"),
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         display: machine::Display::Vga,
+        sound: machine::Sound::Hda,
         ..described(at)
     }
 }

@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Rā me te Wā _Aunoa"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Tē mōhiotia"
+
 msgid "Input Sources"
 msgstr "Ngā Pūtake Tāuru"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Tāputa"
+
+msgid "_Output Device"
+msgstr "_Pūrere Tāputa"
+
+msgid "O_utput Volume"
+msgstr "_Kahaoro Tāputa"
+
+msgid "Output Device"
+msgstr "Pūrere Tāputa"
+
+msgid "No Output Devices"
+msgstr "Kāore he Pūrere Tāputa"
+
+msgid "Input"
+msgstr "Tāuru"
+
+msgid "_Input Device"
+msgstr "_Pūrere tāuru"
+
+msgid "I_nput Volume"
+msgstr "Kahaoro Tā_uru"
+
+msgid "Input Device"
+msgstr "Pūrere tāuru"
+
+msgid "No Input Devices"
+msgstr "Kāore he Pūrere Tāuru"
+
+msgid "Mute"
+msgstr "Whakangū"
+
+msgid "Unmute"
+msgstr "Whakaoro"
+
+msgid "Volume"
+msgstr "Kahaoro"
+
+msgid "_Name"
+msgstr "_Ingoa"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

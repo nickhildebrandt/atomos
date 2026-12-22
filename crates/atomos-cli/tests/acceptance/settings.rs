@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Settings on a desktop machine as its person finds them (roadmap
+//! M22.75, decision 0241): the machine's sound card, found by the
+//! person's own PipeWire session and its session manager, is the output
+//! and the input the Settings' Sound page shows -- read over PipeWire's
+//! `PulseAudio` server by the Settings' own client -- and the screen is held
+//! to its reference picture.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::tail;
+use super::desktop::{BACKGROUND, SLACK, as_ada, settled};
+use super::login::logged_in;
+
+/// The Settings' unit in the person's session.
+const UNIT: &str = "app-de.ts13.atomos.SystemSettings.service";
+
+/// What WirePlumber names the machine's sound card, a PC's chipset audio:
+/// the word its every node of it begins with.
+const CARD: &str = "Built-in Audio";
+
+/// The reference picture of the Sound page, from the crate.
+const REFERENCE: &str = "tests/golden/desktop/atomos-system-settings-sound.ppm.gz";
+
+/// The person's sound server lists the machine's card -- WirePlumber's
+/// word, `wpctl status`, read back whole -- and the Settings, asked for
+/// their Sound page as a second launch asks them, show it: the screen,
+/// once still, is held to the page's reference picture, the card's name
+/// among what it shows. The Power page is asked for first, and is no
+/// Sound page, so that the Sound page held to its picture is the one the
+/// command line asked for, not the one the window opened at. Every app is
+/// stopped before, as the steps before may leave them, and the Settings
+/// after.
+pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key: &Path) {
+    let units: Vec<String> = atomos_config::schema::desktop::APPS
+        .iter()
+        .map(|app| format!("app-{}.service", app.identifier))
+        .collect();
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {}", units.join(" ")),
+        "the apps could not be stopped",
+    );
+    let deadline = Instant::now() + Timeout::Start.duration();
+    let listed = loop {
+        let (_, said) = logged_in(port, key, "wpctl status");
+        if said.contains(CARD) {
+            break said;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the person's sound server lists no card of the machine's:\n{said}\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    println!("the person's sound server:\n{listed}");
+    let before = settled(machine, "no app on the screen");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {UNIT}"),
+        "the Settings could not be started",
+    );
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let shown = settled(machine, "the Settings");
+        if shown != before && shown.share_of(BACKGROUND, 2) < 0.95 {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Settings drew no window\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    // A second launch hands its command line to the Settings running, which
+    // show the panel it names, as the shell's quick settings open one.
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
+    as_ada(
+        port,
+        key,
+        "atomos-system-settings power",
+        "the Settings could not be asked for their Power page",
+    );
+    let power = settled(machine, "the Power page");
+    as_ada(
+        port,
+        key,
+        "atomos-system-settings sound",
+        "the Settings could not be asked for their Sound page",
+    );
+    let shown = settled(machine, "the Sound page");
+    let unlike = power.differing(&shown, SLACK);
+    println!("the Power page: {unlike:?} pixel(s) differ from the Sound page");
+    assert_ne!(
+        unlike,
+        Some(0),
+        "asked for their Power page, the Settings showed the Sound page: the second \
+         launch's command line was not handed over"
+    );
+    let differing = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    println!("the Sound page: {differing:?} pixel(s) differ from its reference");
+    assert_eq!(
+        differing,
+        Some(0),
+        "the Sound page is drawn other than {}: look at the screen with ATOMOS_BLESS=1, and \
+         keep it where it shows the card",
+        reference.display()
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {UNIT}"),
+        "the Settings could not be stopped",
+    );
+}

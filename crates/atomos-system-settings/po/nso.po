@@ -273,10 +273,70 @@ msgstr ""
 msgid "%e %B %Y, %R"
 msgstr ""
 
+msgid "Automatic _Date &amp; Time"
+msgstr ""
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Tše sa Tsebjwego"
+
 msgid "Input Sources"
 msgstr ""
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr ""
+
+msgid "_Output Device"
+msgstr ""
+
+msgid "O_utput Volume"
+msgstr ""
+
+msgid "Output Device"
+msgstr ""
+
+msgid "No Output Devices"
+msgstr ""
+
+msgid "Input"
+msgstr ""
+
+msgid "_Input Device"
+msgstr ""
+
+msgid "I_nput Volume"
+msgstr ""
+
+msgid "Input Device"
+msgstr ""
+
+msgid "No Input Devices"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
+msgstr ""
+
+msgid "Volume"
+msgstr "Bolumo"
+
+msgid "_Name"
+msgstr ""
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

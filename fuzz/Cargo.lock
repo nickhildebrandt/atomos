@@ -480,6 +480,7 @@ dependencies = [
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
+ "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-replication",
  "atomos-revision",
@@ -935,6 +936,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pulseaudio"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
@@ -1132,6 +1140,7 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-pulseaudio",
  "serde",
  "serde_json",
  "thiserror",

@@ -22,7 +22,6 @@ use std::time::{Duration, Instant};
 
 use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
-use atomos_qemu::machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
@@ -57,12 +56,9 @@ const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
 const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 
 /// A desktop session for `ada` on the desktop machine's own hardware -- a
-/// screen, so that her session runs on the seat -- with a sound card.
+/// screen, so that her session runs on the seat, and its sound card.
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
-    a_desktop_with(at, |network| machine::Machine {
-        sound: machine::Sound::Hda,
-        ..its_hardware(at, network)
-    })
+    a_desktop_with(at, |network| its_hardware(at, network))
 }
 
 /// The card is `ada`'s by her session on the seat, not by a group: she may

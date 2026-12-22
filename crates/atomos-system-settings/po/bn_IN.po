@@ -275,10 +275,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr ""
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "অজানা"
+
 msgid "Input Sources"
 msgstr "ইনপুট সোর্স"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "আউটপুট"
+
+msgid "_Output Device"
+msgstr ""
+
+msgid "O_utput Volume"
+msgstr ""
+
+msgid "Output Device"
+msgstr "আউটপুট ডিভাইস"
+
+msgid "No Output Devices"
+msgstr ""
+
+msgid "Input"
+msgstr "ইনপুট"
+
+msgid "_Input Device"
+msgstr ""
+
+msgid "I_nput Volume"
+msgstr ""
+
+msgid "Input Device"
+msgstr "প্রেরণকারী যন্ত্র"
+
+msgid "No Input Devices"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
+msgstr ""
+
+msgid "Volume"
+msgstr "ভলিউম"
+
+msgid "_Name"
+msgstr "নাম (_N)"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

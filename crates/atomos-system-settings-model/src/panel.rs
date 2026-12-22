@@ -330,9 +330,9 @@ impl Panel {
             Self::Wifi => Availability::Waits("M22.77"),
             Self::Bluetooth => Availability::Waits("M22.20"),
             Self::Displays => Availability::Waits("M22.76"),
-            Self::Sound => Availability::Waits("M22.75"),
-            Self::Users => Availability::Waits("M22.78"),
             Self::Network
+            | Self::Sound
+            | Self::Users
             | Self::Power
             | Self::Keyboard
             | Self::System
@@ -455,8 +455,6 @@ mod tests {
                 (Panel::Wifi, "M22.77"),
                 (Panel::Bluetooth, "M22.20"),
                 (Panel::Displays, "M22.76"),
-                (Panel::Sound, "M22.75"),
-                (Panel::Users, "M22.78"),
             ]
         );
     }
@@ -494,7 +492,8 @@ mod tests {
 
     #[test]
     fn the_next_served_panel_passes_the_waiting_ones_and_the_subpages() {
-        assert_eq!(Panel::Network.next_served(), Some(Panel::Power));
+        assert_eq!(Panel::Network.next_served(), Some(Panel::Sound));
+        assert_eq!(Panel::Sound.next_served(), Some(Panel::Power));
         assert_eq!(Panel::Power.next_served(), Some(Panel::Keyboard));
         assert_eq!(Panel::Keyboard.next_served(), Some(Panel::System));
         assert_eq!(Panel::System.next_served(), None);

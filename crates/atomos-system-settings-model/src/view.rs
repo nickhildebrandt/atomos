@@ -110,6 +110,47 @@ pub enum Kind {
         /// The percentage said beside it.
         text: Text,
     },
+    /// A person's picture, `AdwAvatar` as upstream's user page shows it:
+    /// the picture's file, where there is one; the initials of the row's
+    /// title where not.
+    Picture(Option<String>),
+    /// One of several entries, a drop-down at the row's end,
+    /// libadwaita's `AdwComboRow`, as upstream's `CcDeviceComboRow`: the
+    /// entry `active` names chosen, choosing another activating `action`
+    /// with its name.
+    Choices {
+        /// The action.
+        action: &'static str,
+        /// The entries, in order.
+        entries: Vec<Entry>,
+        /// The name of the entry chosen.
+        active: String,
+    },
+    /// A volume, upstream's `CcVolumeSlider`: a button that mutes, and a
+    /// scale from 0 to 100 percent. Moving the scale activates `action`
+    /// with `(target, percent)`; the button activates `mute` with
+    /// `(target, muted)`.
+    Volume {
+        /// The action the scale activates.
+        action: &'static str,
+        /// The action the button activates.
+        mute: &'static str,
+        /// What the volume is of: a device's name.
+        target: String,
+        /// The volume, from 0 to 100 percent.
+        level: u8,
+        /// Whether it is muted.
+        muted: bool,
+    },
+}
+
+/// An entry of a [`Kind::Choices`] row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Its name: what choosing it activates the action with.
+    pub name: String,
+    /// What it is shown as: a device's own description, never translated.
+    pub label: String,
 }
 
 /// A toggle of a [`Kind::Toggles`] row.
@@ -133,8 +174,9 @@ impl View {
     }
 
     /// Whether `other` has the same groups and rows, by their keys and
-    /// kinds' shape -- all but a value, a level and the toggle active,
-    /// which change in place -- so that it is drawn by changing those.
+    /// kinds' shape -- all but a value, a level, a picture, the toggle or
+    /// entry chosen and a volume's level and muting, which change in place
+    /// -- so that it is drawn by changing those.
     #[must_use]
     pub fn same_shape(&self, other: &Self) -> bool {
         self.status == other.status
@@ -147,7 +189,36 @@ impl View {
                             && match (&row.kind, &other.kind) {
                                 (Kind::Value(_), Kind::Value(_))
                                 | (Kind::Notice, Kind::Notice)
+                                | (Kind::Picture(_), Kind::Picture(_))
                                 | (Kind::Level { .. }, Kind::Level { .. }) => true,
+                                (
+                                    Kind::Choices {
+                                        action, entries, ..
+                                    },
+                                    Kind::Choices {
+                                        action: others_action,
+                                        entries: others,
+                                        ..
+                                    },
+                                ) => action == others_action && entries == others,
+                                (
+                                    Kind::Volume {
+                                        action,
+                                        mute,
+                                        target,
+                                        ..
+                                    },
+                                    Kind::Volume {
+                                        action: others_action,
+                                        mute: others_mute,
+                                        target: others_target,
+                                        ..
+                                    },
+                                ) => {
+                                    action == others_action
+                                        && mute == others_mute
+                                        && target == others_target
+                                }
                                 (
                                     Kind::Toggles {
                                         action, toggles, ..
@@ -197,7 +268,7 @@ impl Row {
 mod tests {
     use atomos_gettext::Message;
 
-    use super::{Group, Kind, Row, Status, Toggle, View};
+    use super::{Entry, Group, Kind, Row, Status, Toggle, View};
     use crate::text::Text;
 
     fn view(keys: &[&str], kind: &Kind) -> View {
@@ -294,5 +365,36 @@ mod tests {
         assert!(view(&["a"], &link("p")).same_shape(&view(&["a"], &link("p"))));
         assert!(!view(&["a"], &link("p")).same_shape(&view(&["a"], &link("q"))));
         assert!(!view(&["a"], &choice("p")).same_shape(&view(&["a"], &link("p"))));
+    }
+
+    #[test]
+    fn pictures_choices_and_volumes_change_in_place() {
+        let picture = |file: Option<&str>| Kind::Picture(file.map(str::to_owned));
+        assert!(view(&["a"], &picture(None)).same_shape(&view(&["a"], &picture(Some("/p")))));
+        let choices = |names: &[&str], active: &str| Kind::Choices {
+            action: "sound.output",
+            entries: names
+                .iter()
+                .map(|name| Entry {
+                    name: (*name).to_owned(),
+                    label: (*name).to_owned(),
+                })
+                .collect(),
+            active: active.to_owned(),
+        };
+        let before = view(&["a"], &choices(&["p", "q"], "p"));
+        assert!(before.same_shape(&view(&["a"], &choices(&["p", "q"], "q"))));
+        assert!(!before.same_shape(&view(&["a"], &choices(&["p"], "p"))));
+        let volume = |target: &str, level: u8, muted: bool| Kind::Volume {
+            action: "sound.output-volume",
+            mute: "sound.output-mute",
+            target: target.to_owned(),
+            level,
+            muted,
+        };
+        let before = view(&["a"], &volume("p", 40, false));
+        assert!(before.same_shape(&view(&["a"], &volume("p", 70, true))));
+        assert!(!before.same_shape(&view(&["a"], &volume("q", 40, false))));
+        assert!(!before.same_shape(&view(&["a"], &picture(None))));
     }
 }

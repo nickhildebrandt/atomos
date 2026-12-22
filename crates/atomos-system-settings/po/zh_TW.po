@@ -274,10 +274,70 @@ msgstr "%Y年%-m月%-e日，%p %I:%M"
 msgid "%e %B %Y, %R"
 msgstr "%Y年%-m月%-e日，%R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "自動調整日期與時間(_D)"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "未知"
+
 msgid "Input Sources"
 msgstr "輸入來源"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "輸出"
+
+msgid "_Output Device"
+msgstr "輸出裝置(_O)"
+
+msgid "O_utput Volume"
+msgstr "輸出音量(_U)"
+
+msgid "Output Device"
+msgstr "輸出裝置"
+
+msgid "No Output Devices"
+msgstr "沒有輸出裝置"
+
+msgid "Input"
+msgstr "輸入"
+
+msgid "_Input Device"
+msgstr "輸入裝置(_I)"
+
+msgid "I_nput Volume"
+msgstr "輸入音量(_N)"
+
+msgid "Input Device"
+msgstr "輸入裝置"
+
+msgid "No Input Devices"
+msgstr "沒有輸入裝置"
+
+msgid "Mute"
+msgstr "靜音"
+
+msgid "Unmute"
+msgstr "取消靜音"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "_Name"
+msgstr "名稱(_N)"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

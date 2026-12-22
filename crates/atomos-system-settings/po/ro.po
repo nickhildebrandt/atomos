@@ -282,10 +282,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Data și Ora automate"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Necunoscut"
+
 msgid "Input Sources"
 msgstr "Surse de introducere"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Ieșire"
+
+msgid "_Output Device"
+msgstr "Dispozitiv de _ieșire"
+
+msgid "O_utput Volume"
+msgstr "Volum _ieșire"
+
+msgid "Output Device"
+msgstr "Dispozitiv de ieșire"
+
+msgid "No Output Devices"
+msgstr "Niciun dispozitiv de ieșire"
+
+msgid "Input"
+msgstr "Intrare"
+
+msgid "_Input Device"
+msgstr "Dispozitiv de _intrare"
+
+msgid "I_nput Volume"
+msgstr "Volum i_ntrare"
+
+msgid "Input Device"
+msgstr "Dispozitiv de intrare"
+
+msgid "No Input Devices"
+msgstr "Niciun dispozitiv de intrare"
+
+msgid "Mute"
+msgstr "Mut"
+
+msgid "Unmute"
+msgstr "Activează sunetul"
+
+msgid "Volume"
+msgstr "Volum"
+
+msgid "_Name"
+msgstr "_Nume"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

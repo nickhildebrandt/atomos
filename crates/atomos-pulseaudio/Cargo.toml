@@ -1,0 +1,21 @@
+[package]
+name = "atomos-pulseaudio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Any payload read without a panic, and volumes scaled and read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

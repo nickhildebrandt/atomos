@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "स्वचालित तिथि &amp; समय (_D)"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "अज्ञात"
+
 msgid "Input Sources"
 msgstr "इनपुट स्रोत"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "आउटपुट"
+
+msgid "_Output Device"
+msgstr "आउटपुट उपकरण (_O)"
+
+msgid "O_utput Volume"
+msgstr "आउटपुट आवाज़ (_u)"
+
+msgid "Output Device"
+msgstr "आउटपुट उपकरण"
+
+msgid "No Output Devices"
+msgstr "कोई आउटपुट उपकरण नहीं"
+
+msgid "Input"
+msgstr "इनपुट"
+
+msgid "_Input Device"
+msgstr "इनपुट उपकरण (_I)"
+
+msgid "I_nput Volume"
+msgstr "इनपुट आवाज़ (_n)"
+
+msgid "Input Device"
+msgstr "इनपुट आवाज़"
+
+msgid "No Input Devices"
+msgstr "कोई इनपुट उपकरण नहीं"
+
+msgid "Mute"
+msgstr "मूक"
+
+msgid "Unmute"
+msgstr "अमूक"
+
+msgid "Volume"
+msgstr "आवाज़"
+
+msgid "_Name"
+msgstr "नाम (_N)"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."
@@ -387,7 +447,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "पीछे (_B)"
 
 msgid "Location"
 msgstr "स्थान"

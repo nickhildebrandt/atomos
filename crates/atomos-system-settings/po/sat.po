@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "ᱟᱡ ᱛᱮ ᱪᱟᱞᱟᱜ _ᱢᱟᱹᱦᱤᱛ &amp; ᱚᱠᱛᱚ"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "ᱵᱟᱝ ᱵᱟᱰᱟᱭᱟᱜ"
+
 msgid "Input Sources"
 msgstr "ᱤᱱᱯᱩᱴ ᱥᱚᱨᱥ"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "ᱟᱩᱴᱯᱩᱴ"
+
+msgid "_Output Device"
+msgstr "_ᱟᱣᱩᱴᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
+
+msgid "O_utput Volume"
+msgstr "_ᱟᱩᱴᱯᱩᱴ ᱣᱚᱞᱭᱩᱢ"
+
+msgid "Output Device"
+msgstr "ᱟᱩᱴᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
+
+msgid "No Output Devices"
+msgstr "ᱟᱩᱴᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱵᱟᱹᱱᱩᱜᱼᱟ"
+
+msgid "Input"
+msgstr "ᱤᱱᱯᱩᱴ"
+
+msgid "_Input Device"
+msgstr "_ᱤᱱᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
+
+msgid "I_nput Volume"
+msgstr "ᱤᱧ_ᱮᱱᱯᱩᱴ ᱵᱷᱚᱞᱭᱩᱢ"
+
+msgid "Input Device"
+msgstr "ᱤᱱᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
+
+msgid "No Input Devices"
+msgstr "ᱤᱱᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱵᱟᱹᱱᱩᱜᱼᱟ"
+
+msgid "Mute"
+msgstr "ᱛᱷᱤᱨ-ᱛᱷᱟᱨ"
+
+msgid "Unmute"
+msgstr "ᱟᱱᱢᱭᱩᱴ"
+
+msgid "Volume"
+msgstr "ᱥᱟᱰᱮ"
+
+msgid "_Name"
+msgstr "_ᱧᱩᱛᱩᱢ"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

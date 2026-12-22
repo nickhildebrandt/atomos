@@ -1525,6 +1525,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pulseaudio"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
@@ -1851,16 +1860,21 @@ dependencies = [
 name = "atomos-system-settings"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-pulseaudio",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-system-settings-model",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
  "gio",
+ "gio-unix",
  "glib",
  "gtk4",
  "libadwaita",
@@ -1875,6 +1889,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-pulseaudio",
  "proptest",
  "serde",
  "serde_json",

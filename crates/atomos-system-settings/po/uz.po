@@ -275,10 +275,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Avtomatik _Sana va amp; Vaqt"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Nomaʼlum"
+
 msgid "Input Sources"
 msgstr "Kirish manbalari"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "%u Chiqish"
+
+msgid "_Output Device"
+msgstr "_Chiqish qurilmasi"
+
+msgid "O_utput Volume"
+msgstr ""
+
+msgid "Output Device"
+msgstr "Chiqish qurilmasi"
+
+msgid "No Output Devices"
+msgstr "Chiqish qurilmalari yoʻq"
+
+msgid "Input"
+msgstr "Kirish"
+
+msgid "_Input Device"
+msgstr "_Kirish qurilmasi"
+
+msgid "I_nput Volume"
+msgstr ""
+
+msgid "Input Device"
+msgstr "Kirish qurilmasi"
+
+msgid "No Input Devices"
+msgstr "Kiritish qurilmalari yoʻq"
+
+msgid "Mute"
+msgstr "Ovozsiz"
+
+msgid "Unmute"
+msgstr "Ovozni yoqish"
+
+msgid "Volume"
+msgstr "Tovush"
+
+msgid "_Name"
+msgstr "Ism"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

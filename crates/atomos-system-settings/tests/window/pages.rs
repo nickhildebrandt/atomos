@@ -14,10 +14,10 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
 use atomos_system_settings::window::Window;
-use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
 use atomos_system_settings_model::text::Text;
 use atomos_system_settings_model::view::{Group, Kind, Row, View};
+use atomos_system_settings_model::{datetime, keyboard};
 use atomos_varlink::message::Reply;
 
 use super::services::reply;
@@ -63,6 +63,14 @@ pub(crate) fn pages_tests() -> Vec<Test> {
             closed_clock,
         ),
         Test::new("the_keyboard_page_names_the_machine_s_layouts", keyboard),
+        Test::new(
+            "the_keyboard_page_names_the_layouts_in_the_person_s_language",
+            keyboard_translated,
+        ),
+        Test::new(
+            "the_clock_s_synchronisation_is_asked_of_timedated_each_minute",
+            synchronisation,
+        ),
         Test::new(
             "a_layout_list_that_cannot_be_read_leaves_the_codes",
             unread_layouts,
@@ -122,7 +130,7 @@ fn sources(power: Option<&Service>, network: Option<&Service>) -> (tempfile::Tem
 }
 
 /// The page of `panel` once its view has groups or a status.
-fn fed(window: &Window, panel: Panel) -> Page {
+pub(crate) fn fed(window: &Window, panel: Panel) -> Page {
     window.show_panel(panel);
     let page = window
         .page(panel)
@@ -231,7 +239,7 @@ fn power_refused() {
 }
 
 /// The time the tests give a service to answer where it is to be silent.
-const SHORT: Duration = Duration::from_millis(200);
+pub(crate) const SHORT: Duration = Duration::from_millis(200);
 
 /// A power service that leaves a call unanswered: its mode not answered
 /// within the deadline is refused, and the mode in force chosen again; a
@@ -471,6 +479,9 @@ fn datetime() {
     let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::DateTime);
     assert!(texts(&page).iter().any(|text| text == "Europe/Berlin"));
+    until("timedated's word is shown", || {
+        texts(&page).iter().any(|text| text == "Synchronised")
+    });
     let toggles: adw::ToggleGroup = descendants(page.upcast_ref())
         .into_iter()
         .find_map(|widget| widget.downcast::<adw::ToggleGroup>().ok())
@@ -623,6 +634,91 @@ fn unread_layouts() {
     }
 }
 
+/// The Keyboard page in German: localed's layouts named by a catalogue of
+/// xkb-data's domain, bound as the program binds the machine's.
+fn keyboard_translated() {
+    let _buses = Buses::get();
+    let directory = scratch("locale-");
+    let messages = directory
+        .path()
+        .join(atomos_desktop_testkit::display::LOCALE)
+        .join("LC_MESSAGES");
+    std::fs::create_dir_all(&messages).unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    // A catalogue of the domain xkb-data's is, in the tests' locale's
+    // place, of the two names of the XKB list the tests read, in the words
+    // xkb-data's German catalogue has for them.
+    let entry = |identifier: &str, translation: &str| atomos_gettext::Entry {
+        identifier: identifier.to_owned(),
+        translations: vec![translation.to_owned()],
+        ..atomos_gettext::Entry::default()
+    };
+    let catalogue = atomos_gettext::Catalogue {
+        entries: vec![
+            entry("", "Content-Type: text/plain; charset=UTF-8\n"),
+            entry("German (no dead keys)", "Deutsch (ohne Akzenttasten)"),
+            entry("English (US)", "English (USA)"),
+        ],
+    };
+    std::fs::write(messages.join("xkeyboard-config.mo"), catalogue.mo())
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    atomos_system_settings::application::translate_from(directory.path());
+    let sources = scratch("sources-");
+    let window = window_on(nowhere(sources.path()));
+    let page = fed(&window, Panel::Keyboard);
+    until("the layouts are named in German", || {
+        texts(&page)
+            .iter()
+            .any(|text| text == "Deutsch (ohne Akzenttasten)")
+    });
+    assert!(texts(&page).iter().any(|text| text == "English (USA)"));
+    window.destroy();
+    atomos_system_settings::application::translate_from(std::path::Path::new(
+        atomos_desktop_kit::program::LOCALE_DIRECTORY,
+    ));
+}
+
+/// The Date & Time page asks timedated whether the clock is synchronised
+/// as it opens and at each minute's start: a change is shown at the next,
+/// and a refusal of this account is said in the row's line.
+fn synchronisation() {
+    let buses = Buses::get();
+    let directory = scratch("sources-");
+    let window = window_on(nowhere(directory.path()));
+    let page = fed(&window, Panel::DateTime);
+    until("the clock is said synchronised", || {
+        texts(&page).iter().any(|text| text == "Synchronised")
+    });
+    // A minute on, at its last second as before, so that the next minute's
+    // start is a second away each time.
+    buses.synchronised(false);
+    NOW.store(MOMENT + 60, Ordering::SeqCst);
+    until("the next minute says it is not", || {
+        texts(&page).iter().any(|text| text == "Not synchronised")
+    });
+    buses.time_refusing(true);
+    until(
+        "the next minute says timedated refuses this account",
+        || {
+            synchronisation_said(&page)
+                == Some((
+                    Kind::Value(Some(Text::of(datetime::messages::UNKNOWN))),
+                    Some(Text::of(atomos_system_settings_model::waiting::DENIED)),
+                ))
+        },
+    );
+    buses.time_refusing(false);
+    NOW.store(MOMENT, Ordering::SeqCst);
+    buses.synchronised(true);
+    window.destroy();
+}
+
+/// What the Date & Time page's synchronisation row says, and its line.
+fn synchronisation_said(page: &Page) -> Option<(Kind, Option<Text>)> {
+    page.view()
+        .row("date-time", "synchronisation")
+        .map(|row| (row.kind.clone(), row.subtitle.clone()))
+}
+
 /// Without a bus: the Keyboard page says localed does not answer; the
 /// Date & Time page, which needs no bus, shows the machine's zone.
 fn busless() {
@@ -645,6 +741,13 @@ fn busless() {
             .map(|row| row.kind.clone()),
         Some(Kind::Value(Some(Text::verbatim("Europe/Berlin"))))
     );
+    until("timedated is said not to answer", || {
+        synchronisation_said(&page)
+            == Some((
+                Kind::Value(Some(Text::of(datetime::messages::UNKNOWN))),
+                Some(Text::of(atomos_system_settings_model::waiting::UNREACHABLE)),
+            ))
+    });
     window.destroy();
 }
 
@@ -674,13 +777,7 @@ fn system() {
 fn waiting() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
-    for panel in [
-        Panel::Wifi,
-        Panel::Bluetooth,
-        Panel::Displays,
-        Panel::Sound,
-        Panel::Users,
-    ] {
+    for panel in [Panel::Wifi, Panel::Bluetooth, Panel::Displays] {
         let page = fed(&window, panel);
         assert!(
             texts(&page)

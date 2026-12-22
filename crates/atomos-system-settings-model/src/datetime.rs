@@ -11,14 +11,23 @@
 //! and the time zone's row says where it comes from. The clock format is
 //! the person's, and is chosen here as upstream chooses it. Upstream's
 //! automatic time zone needs a location service, which atomos has none of
-//! (the rulebook, R1.4); its automatic time row -- here the time's
-//! synchronisation, read only, NTS's state -- waits for the time
-//! service's interface (roadmap M22.128).
+//! (the rulebook, R1.4).
+//!
+//! Upstream's automatic time row is a switch; here it says, read only,
+//! whether the clock is synchronised (roadmap M22.128): the kernel's own
+//! word, which the time service alone sets -- it clears the kernel's
+//! `STA_UNSYNC` once sources it reached over NTS agree, and nothing else
+//! sets the clock (decision 0207, Q-243) -- as timedated reports it in
+//! `org.freedesktop.timedate1`'s `NTPSynchronized`, the property
+//! `timedatectl` reads. Its line says the clock is kept over NTS, or,
+//! where timedated does not answer or refuses this account, says so in
+//! the sentence every page says it in (decision 0217).
 
 use atomos_gettext::Message;
 
 use crate::text::Text;
 use crate::view::{Group, Kind, Row, Toggle, View};
+use crate::waiting;
 
 /// The window's stateful action the clock format's toggles stand for: the
 /// setting's own values.
@@ -45,6 +54,71 @@ pub mod messages {
     pub const NOW_12: Message = Message::new("%e %B %Y, %l:%M %p");
     /// The date and time, on a 24-hour clock.
     pub const NOW_24: Message = Message::new("%e %B %Y, %R");
+    /// The synchronisation's row: upstream's switch's title.
+    pub const AUTOMATIC: Message = Message::new("Automatic _Date &amp; Time");
+    /// What keeps the clock: the port's.
+    pub const AUTOMATIC_LINE: Message =
+        Message::new("Kept by the time service, from time servers over NTS");
+    /// The clock synchronised: the port's.
+    pub const SYNCHRONISED: Message = Message::new("Synchronised");
+    /// The clock not synchronised: the port's.
+    pub const UNSYNCHRONISED: Message = Message::new("Not synchronised");
+    /// The synchronisation not known: timedated does not answer, or
+    /// refuses this account.
+    pub const UNKNOWN: Message = Message::new("Unknown");
+}
+
+/// Whether the clock is synchronised, as timedated reports the kernel's
+/// word on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Synchronisation {
+    /// Not answered yet: nothing is said.
+    #[default]
+    Asked,
+    /// The kernel's clock is synchronised.
+    Synchronised,
+    /// It is not, or no longer: no agreeing sources yet, or a step in
+    /// doubt.
+    Unsynchronised,
+    /// timedated does not answer, or its answer is no truth.
+    Unreachable,
+    /// timedated refuses this account.
+    Denied,
+}
+
+/// timedated's answer: its `NTPSynchronized`, where it gave a truth.
+impl From<Option<bool>> for Synchronisation {
+    fn from(answer: Option<bool>) -> Self {
+        match answer {
+            Some(true) => Self::Synchronised,
+            Some(false) => Self::Unsynchronised,
+            None => Self::Unreachable,
+        }
+    }
+}
+
+impl Synchronisation {
+    /// What the row says of it.
+    #[must_use]
+    pub const fn said(self) -> Option<Message> {
+        match self {
+            Self::Asked => None,
+            Self::Synchronised => Some(messages::SYNCHRONISED),
+            Self::Unsynchronised => Some(messages::UNSYNCHRONISED),
+            Self::Unreachable | Self::Denied => Some(messages::UNKNOWN),
+        }
+    }
+
+    /// What the row's line says: what keeps the clock, or why the
+    /// synchronisation is not known.
+    #[must_use]
+    pub const fn line(self) -> Message {
+        match self {
+            Self::Asked | Self::Synchronised | Self::Unsynchronised => messages::AUTOMATIC_LINE,
+            Self::Unreachable => waiting::UNREACHABLE,
+            Self::Denied => waiting::DENIED,
+        }
+    }
 }
 
 /// The clock format: `org.gnome.desktop.interface`'s `clock-format`.
@@ -77,11 +151,16 @@ impl ClockFormat {
     }
 }
 
-/// What the page shows: `now` written in `format`'s
-/// [`ClockFormat::format`], the machine's time zone where timedated says
-/// one, and the time format, `format` active.
+/// What the page shows: whether the clock is synchronised, `now` written
+/// in `format`'s [`ClockFormat::format`], the machine's time zone where it
+/// has one, and the time format, `format` active.
 #[must_use]
-pub fn view(now: &str, zone: Option<&str>, format: ClockFormat) -> View {
+pub fn view(
+    synchronisation: Synchronisation,
+    now: &str,
+    zone: Option<&str>,
+    format: ClockFormat,
+) -> View {
     let toggle = |format: ClockFormat, label: Message| Toggle {
         name: format.word().to_owned(),
         label,
@@ -93,6 +172,12 @@ pub fn view(now: &str, zone: Option<&str>, format: ClockFormat) -> View {
                 title: None,
                 description: None,
                 rows: vec![
+                    Row::new(
+                        "synchronisation",
+                        Text::of(messages::AUTOMATIC),
+                        Kind::Value(synchronisation.said().map(Text::of)),
+                    )
+                    .under(Text::of(synchronisation.line())),
                     Row::new(
                         "now",
                         Text::of(messages::DATE_TIME),
@@ -141,18 +226,25 @@ pub fn all() -> Vec<Message> {
         messages::HOURS_12,
         messages::NOW_12,
         messages::NOW_24,
+        messages::AUTOMATIC,
+        messages::AUTOMATIC_LINE,
+        messages::SYNCHRONISED,
+        messages::UNSYNCHRONISED,
+        messages::UNKNOWN,
     ]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOCK_FORMAT_ACTION, ClockFormat, all, messages, view};
+    use super::{CLOCK_FORMAT_ACTION, ClockFormat, Synchronisation, all, messages, view};
     use crate::text::Text;
     use crate::view::{Kind, Toggle};
+    use crate::waiting;
 
     #[test]
     fn the_date_and_zone_are_shown_and_the_clock_format_chosen() {
         let shown = view(
+            Synchronisation::Synchronised,
             " 21 December 2026, 09:30",
             Some("Europe/Berlin"),
             ClockFormat::Hours12,
@@ -194,7 +286,7 @@ mod tests {
 
     #[test]
     fn a_zone_timedated_does_not_say_is_left_empty() {
-        let shown = view("now", None, ClockFormat::Hours24);
+        let shown = view(Synchronisation::Asked, "now", None, ClockFormat::Hours24);
         assert_eq!(
             shown.row("date-time", "zone").map(|row| row.kind.clone()),
             Some(Kind::Value(None))
@@ -208,6 +300,57 @@ mod tests {
         assert_eq!(ClockFormat::Hours12.word(), "12h");
         assert_eq!(ClockFormat::Hours24.format(), messages::NOW_24);
         assert_eq!(ClockFormat::Hours12.format(), messages::NOW_12);
-        assert_eq!(all().len(), 8);
+        assert_eq!(all().len(), 13);
+    }
+
+    #[test]
+    fn the_synchronisation_is_said_once_timedated_answers() {
+        let said = |synchronisation| {
+            view(synchronisation, "now", None, ClockFormat::Hours24)
+                .row("date-time", "synchronisation")
+                .map(|row| (row.kind.clone(), row.subtitle.clone()))
+        };
+        let line = Some(Text::of(messages::AUTOMATIC_LINE));
+        assert_eq!(
+            said(Synchronisation::Asked),
+            Some((Kind::Value(None), line.clone()))
+        );
+        assert_eq!(
+            said(Synchronisation::Synchronised),
+            Some((
+                Kind::Value(Some(Text::of(messages::SYNCHRONISED))),
+                line.clone()
+            ))
+        );
+        assert_eq!(
+            said(Synchronisation::Unsynchronised),
+            Some((
+                Kind::Value(Some(Text::of(messages::UNSYNCHRONISED))),
+                line.clone()
+            ))
+        );
+        let unknown = Kind::Value(Some(Text::of(messages::UNKNOWN)));
+        assert_eq!(
+            said(Synchronisation::Unreachable),
+            Some((unknown.clone(), Some(Text::of(waiting::UNREACHABLE))))
+        );
+        assert_eq!(
+            said(Synchronisation::Denied),
+            Some((unknown, Some(Text::of(waiting::DENIED))))
+        );
+        assert_eq!(Synchronisation::default(), Synchronisation::Asked);
+    }
+
+    #[test]
+    fn timedated_s_truth_is_the_synchronisation_and_anything_else_unreachable() {
+        assert_eq!(
+            Synchronisation::from(Some(true)),
+            Synchronisation::Synchronised
+        );
+        assert_eq!(
+            Synchronisation::from(Some(false)),
+            Synchronisation::Unsynchronised
+        );
+        assert_eq!(Synchronisation::from(None), Synchronisation::Unreachable);
     }
 }

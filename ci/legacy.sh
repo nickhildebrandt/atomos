@@ -2410,14 +2410,20 @@ check_dependency_direction() {
         # ports GNOME System Monitor.
         "atomos-system-monitor-model: atomos-gettext atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
-        # The Settings (decision 0217): the model on nothing of this project
-        # but the catalogues' leaf; the program on its model, the kit and the
-        # same leaves, and on the Varlink message alone, which it speaks
-        # with the system services that own its settings -- the power
-        # service and the Network Manager -- over GIO's sockets on the main
-        # loop.
-        "atomos-system-settings-model: atomos-gettext"
-        "atomos-system-settings: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-system-settings-model atomos-varlink atomos-version"
+        # The `PulseAudio` native protocol (decision 0241): a client's
+        # packets written and read without a socket, each event loop's
+        # connection its user's own. A leaf, Apache-licensed as it ports no
+        # code, below the Settings' Sound page and the shell's volume.
+        "atomos-pulseaudio:"
+        # The Settings (decision 0217): the model on the catalogues' leaf and
+        # the `PulseAudio` protocol's (decision 0241); the program on its
+        # model, the kit and the same leaves, on the Varlink message, which
+        # it speaks with the system services that own its settings -- the
+        # power service and the Network Manager -- over GIO's sockets on the
+        # main loop, and on the kernel's interface, which opens the person's
+        # picture and asks what was opened.
+        "atomos-system-settings-model: atomos-gettext atomos-pulseaudio"
+        "atomos-system-settings: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-pulseaudio atomos-syscall atomos-syscall-process atomos-system-settings-model atomos-varlink atomos-version"
         # Files: the model on the kernel's interface, which its operations
         # write through, and on the helpers' launcher, which starts the one
         # helper it allows -- the thumbnailer, which decodes an image it

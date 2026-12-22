@@ -275,10 +275,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Samodejna _datum in čas"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Neznano"
+
 msgid "Input Sources"
 msgstr "Vhodni viri – tipkovnica"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Izhod"
+
+msgid "_Output Device"
+msgstr "_Odvodna naprava"
+
+msgid "O_utput Volume"
+msgstr "Izhodna glasnost"
+
+msgid "Output Device"
+msgstr "Odvodna naprava"
+
+msgid "No Output Devices"
+msgstr "Ni navedenih izhodnih naprav"
+
+msgid "Input"
+msgstr "Vhod"
+
+msgid "_Input Device"
+msgstr "Vhodna _naprava"
+
+msgid "I_nput Volume"
+msgstr "_Vhodna glasnost"
+
+msgid "Input Device"
+msgstr "Vhodna naprava"
+
+msgid "No Input Devices"
+msgstr "Ni določene vhodne naprave"
+
+msgid "Mute"
+msgstr "Nemo"
+
+msgid "Unmute"
+msgstr "Priklop zvoka"
+
+msgid "Volume"
+msgstr "Glasnost"
+
+msgid "_Name"
+msgstr "_Ime"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -274,10 +274,70 @@ msgstr "%e %B de %Y a les %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B de %Y a les %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Data i hora automàtiques"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Desconegut"
+
 msgid "Input Sources"
 msgstr "Fonts d'entrada"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Sortida"
+
+msgid "_Output Device"
+msgstr "Disp_ositiu de sortida"
+
+msgid "O_utput Volume"
+msgstr "Vol_um de sortida"
+
+msgid "Output Device"
+msgstr "Dispositiu de sortida"
+
+msgid "No Output Devices"
+msgstr "Cap dispositiu de sortida"
+
+msgid "Input"
+msgstr "Entrada"
+
+msgid "_Input Device"
+msgstr "D_ispositiu d'entrada"
+
+msgid "I_nput Volume"
+msgstr "Volum d'e_ntrada"
+
+msgid "Input Device"
+msgstr "Dispositiu d'entrada"
+
+msgid "No Input Devices"
+msgstr "Sense dispositius d'entrada"
+
+msgid "Mute"
+msgstr "Silencia"
+
+msgid "Unmute"
+msgstr "No silenciïs"
+
+msgid "Volume"
+msgstr "Volum"
+
+msgid "_Name"
+msgstr "_Nom"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

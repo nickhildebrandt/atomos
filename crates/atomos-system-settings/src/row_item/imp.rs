@@ -12,8 +12,8 @@ use glib::subclass::prelude::*;
 #[derive(Debug, Default, glib::Properties)]
 #[properties(wrapper_type = super::RowItem)]
 pub struct RowItem {
-    /// What it is: `value`, `choice`, `toggles`, `link`, `notice` or
-    /// `level`.
+    /// What it is: `value`, `choice`, `toggles`, `link`, `notice`,
+    /// `level`, `picture`, `choices` or `volume`.
     #[property(get, set, construct_only)]
     pub(super) kind: RefCell<String>,
     /// Its title, translated, as markup.
@@ -25,27 +25,35 @@ pub struct RowItem {
     /// The icon before it; empty for none.
     #[property(get, set = Self::set_icon_name, explicit_notify)]
     pub(super) icon_name: RefCell<String>,
-    /// The value at its end; empty for none.
+    /// The value at its end, as markup; a picture's file; empty for none.
     #[property(get, set = Self::set_value, explicit_notify)]
     pub(super) value: RefCell<String>,
     /// The window's action it activates or stands for; empty for none.
     #[property(get, set, construct_only)]
     pub(super) action: RefCell<String>,
     /// The action's target: the state a choice stands for, the panel a
-    /// link leads to.
+    /// link leads to, the device a volume is of.
     #[property(get, set, construct_only)]
     pub(super) target: RefCell<String>,
-    /// The name of a toggles row's active toggle; empty for another kind.
+    /// The name of a toggles row's active toggle, or a choices row's entry
+    /// chosen; empty for another kind.
     #[property(get, set = Self::set_active, explicit_notify)]
     pub(super) active: RefCell<String>,
-    /// A toggles row's toggles' names, in order; fixed with the item, as
-    /// its kind is, and none for another kind.
+    /// A toggles row's toggles' or a choices row's entries' names, in
+    /// order; fixed with the item, as its kind is, and none for another
+    /// kind.
     #[property(get, set, construct_only)]
-    pub(super) toggle_names: RefCell<Vec<String>>,
+    pub(super) names: RefCell<Vec<String>>,
     /// Their labels, translated, in the same order.
     #[property(get, set, construct_only)]
-    pub(super) toggle_labels: RefCell<Vec<String>>,
-    /// A level row's level, from 0 to 1.
+    pub(super) labels: RefCell<Vec<String>>,
+    /// The action a volume's button activates; empty for another kind.
+    #[property(get, set, construct_only)]
+    pub(super) mute_action: RefCell<String>,
+    /// Whether a volume is muted.
+    #[property(get, set = Self::set_muted, explicit_notify)]
+    pub(super) muted: Cell<bool>,
+    /// A level row's or a volume's level, from 0 to 1.
     #[property(get, set = Self::set_level, explicit_notify, minimum = 0.0, maximum = 1.0)]
     pub(super) level: Cell<f64>,
 }
@@ -88,6 +96,13 @@ impl RowItem {
         if *self.active.borrow() != active {
             self.active.replace(active);
             self.obj().notify_active();
+        }
+    }
+
+    /// Sets whether a volume is muted; told only where it changes.
+    fn set_muted(&self, muted: bool) {
+        if self.muted.replace(muted) != muted {
+            self.obj().notify_muted();
         }
     }
 

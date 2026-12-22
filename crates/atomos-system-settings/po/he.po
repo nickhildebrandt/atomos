@@ -274,10 +274,70 @@ msgstr "%e ב%B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e ב%B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "תאריך ושעה _אוטומטיים"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "לא ידוע"
+
 msgid "Input Sources"
 msgstr "מקורות הקלט"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "פלט"
+
+msgid "_Output Device"
+msgstr "התקן _פלט"
+
+msgid "O_utput Volume"
+msgstr "עצמת _פלט השמע"
+
+msgid "Output Device"
+msgstr "התקן פלט"
+
+msgid "No Output Devices"
+msgstr "אין התקני פלט"
+
+msgid "Input"
+msgstr "קלט"
+
+msgid "_Input Device"
+msgstr "התקני _קלט"
+
+msgid "I_nput Volume"
+msgstr "עצמת _קלט"
+
+msgid "Input Device"
+msgstr "התקני קלט"
+
+msgid "No Input Devices"
+msgstr "אין התקני קלט"
+
+msgid "Mute"
+msgstr "השתקה"
+
+msgid "Unmute"
+msgstr "לא מושתק"
+
+msgid "Volume"
+msgstr "עצמה"
+
+msgid "_Name"
+msgstr "_שם"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

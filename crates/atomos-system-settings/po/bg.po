@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Автоматични дата и час"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Неизвестен"
+
 msgid "Input Sources"
 msgstr "Входни устройства"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Изход"
+
+msgid "_Output Device"
+msgstr "_Изходно устройство"
+
+msgid "O_utput Volume"
+msgstr "Сила на _изхода"
+
+msgid "Output Device"
+msgstr "Изходно устройство"
+
+msgid "No Output Devices"
+msgstr "Липсва изходно устройство"
+
+msgid "Input"
+msgstr "Вход"
+
+msgid "_Input Device"
+msgstr "_Входно устройство"
+
+msgid "I_nput Volume"
+msgstr "Сила на _входа"
+
+msgid "Input Device"
+msgstr "Входно устройство"
+
+msgid "No Input Devices"
+msgstr "Липсва входно устройство"
+
+msgid "Mute"
+msgstr "Заглушаване"
+
+msgid "Unmute"
+msgstr "Премахване на заглушаването"
+
+msgid "Volume"
+msgstr "Сила на звука"
+
+msgid "_Name"
+msgstr "_Име"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

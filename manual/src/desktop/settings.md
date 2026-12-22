@@ -47,9 +47,27 @@ the modes says when performance is held back -- by heat, or because the
 computer is on a lap -- when a program holds a mode, and when the power
 saver was turned on by a low battery.
 
+## Sound
+
+Shows the sound server's devices in two groups, **Output** and
+**Input**. Each has the device in use -- choose another in the list, and
+it becomes the one your apps play to or record from -- and its volume: a
+button that mutes it, and a scale up to 100 percent. Where a device has
+more than one channel, the scale moves them together and keeps their
+balance. A device you plug in or remove appears or leaves at once.
+**No Output Devices** or **No Input Devices** says that the sound server
+has none.
+
+Settings talks to PipeWire, the sound server of the desktop, through its
+PulseAudio interface: the same interface the Sound Recorder lists its
+microphones by, so both show the same names.
+
+{{#diagram settings-sound}}
+
 ## Keyboard
 
-Lists the keyboard layouts of the system's configuration, by their names.
+Lists the keyboard layouts of the system's configuration, by their names
+in your language, as the keyboard data of the system translates them.
 
 ## System
 
@@ -57,21 +75,37 @@ Leads to Date & Time, Users and About.
 
 - **Date & Time** shows the date and time and the time zone, which the
   system's configuration sets; the clock is set by the time service, never
-  by hand. Under **Time Format**, choose **24-hour** or **AM / PM**:
+  by hand. **Automatic Date & Time** says whether the clock is
+  synchronised: the time service sets it from time servers over NTS, which
+  authenticates them, and the kernel marks the clock synchronised once
+  they agree. Where the system's time and date service does not answer,
+  or does not let your account read it, the row says **Unknown** and its
+  line says which. Under **Time Format**, choose **24-hour** or **AM / PM**:
   every clock of the desktop follows.
+- **Users** shows your name and picture, as accountsservice reports them.
+  Your name is set by the system's configuration, or by your
+  organisation's identity service; Settings does not change it. Where no
+  picture is set, or it cannot be read, your initials stand in its place;
+  a picture changed while the page is open is shown at once.
 - **About** shows the name of the system and the version of the image it
   runs, as the system states them itself.
 
 ## Not available yet
 
-Wi-Fi, Bluetooth, Displays, Sound and Users are listed where you expect
-them, and say that they are not available yet: their services' interfaces
-come in later versions. Night light is not part of the atomos Desktop.
+Wi-Fi, Bluetooth and Displays are listed where you expect them, and say
+that they are not available yet: their services' interfaces come in later
+versions. Night light is not part of the atomos Desktop.
+
+Sound shows no ports, profiles, balance or level meters yet, and no
+volume beyond 100 percent. Users does not change a picture yet. In this
+version the desktop does not include accountsservice, so the Users page
+says that its service does not answer.
 
 ## When a service does not answer
 
 A page whose service is not running, or does not answer within ten
-seconds, says "The service that owns this setting does not answer." It
+seconds -- when the page opens, or later, as when you change something --
+says "The service that owns this setting does not answer." It
 asks the service again, after two seconds at first and then less often,
 up to once a minute, and fills in once the service answers.
 
@@ -84,12 +118,14 @@ be decided.
 
 Settings opens at the panel you used last. The first time, it opens at
 Network; where the Network page can show nothing, it goes on to the next
-panel that shows your computer -- Power, then Keyboard -- without
+panel that shows your computer -- Sound, Power, then Keyboard -- without
 remembering it, so that it tries Network again the next time.
 
 A power mode the power service refuses, or does not answer within ten
 seconds, is said in a message at the bottom of the window, and the mode
-in force is chosen again.
+in force is chosen again. A change of device, volume or muting the sound
+server refuses is said the same way, and the page shows again what the
+sound server holds.
 
 ## Start Settings at a panel
 

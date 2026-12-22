@@ -274,10 +274,70 @@ msgstr "%Y. %B %-e. %H:%M"
 msgid "%e %B %Y, %R"
 msgstr "%Y. %B %-e. %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Automatikus dátum és idő"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Ismeretlen"
+
 msgid "Input Sources"
 msgstr "Bemeneti források"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Kimenet"
+
+msgid "_Output Device"
+msgstr "_Kimeneti eszköz"
+
+msgid "O_utput Volume"
+msgstr "Ki_meneti hangerő"
+
+msgid "Output Device"
+msgstr "Kimeneti eszköz"
+
+msgid "No Output Devices"
+msgstr "Nincsenek kimeneti eszközök"
+
+msgid "Input"
+msgstr "Bemenet"
+
+msgid "_Input Device"
+msgstr "_Bemeneti eszköz"
+
+msgid "I_nput Volume"
+msgstr "Beme_neti hangerő"
+
+msgid "Input Device"
+msgstr "Bemeneti eszköz"
+
+msgid "No Input Devices"
+msgstr "Nincsenek bemeneti eszközök"
+
+msgid "Mute"
+msgstr "Némítás"
+
+msgid "Unmute"
+msgstr "Visszahangosítás"
+
+msgid "Volume"
+msgstr "Hangerő"
+
+msgid "_Name"
+msgstr "_Név"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

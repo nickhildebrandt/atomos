@@ -275,10 +275,70 @@ msgstr "%e %B %Y, %I:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %H:%M"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_Date e ore automatiche"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "No cognossût"
+
 msgid "Input Sources"
 msgstr "Sorzints Input"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Jessude"
+
+msgid "_Output Device"
+msgstr "Dispositîf di _jessude"
+
+msgid "O_utput Volume"
+msgstr "Vol_um di jessude"
+
+msgid "Output Device"
+msgstr "Dispositîf di jessude"
+
+msgid "No Output Devices"
+msgstr "Nissun dispositîf di jessude"
+
+msgid "Input"
+msgstr "Ingrès"
+
+msgid "_Input Device"
+msgstr "Dispositîf di _input"
+
+msgid "I_nput Volume"
+msgstr "Volum di _jentrade"
+
+msgid "Input Device"
+msgstr "Dispositîf di ingrès"
+
+msgid "No Input Devices"
+msgstr "Nissun dispositîf di input"
+
+msgid "Mute"
+msgstr "Cidin"
+
+msgid "Unmute"
+msgstr "Ative audio"
+
+msgid "Volume"
+msgstr "Volum"
+
+msgid "_Name"
+msgstr "_Non"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

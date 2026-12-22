@@ -118,6 +118,7 @@ use acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
+use acceptance::settings::the_settings_show_the_sound_card;
 use acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, on_the_esp,
     pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
@@ -384,9 +385,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // rung with the Clocks closed opens them, as no notification server
     // runs yet (the stand-in for M22.12). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
-    // and the portal's installed unit given its picture, which flashes.
-    // Booted once more, each claim is broken: a page moved aside, the
-    // browser's program moved aside.
+    // and the portal's installed unit given its picture, which flashes. The
+    // Settings' Sound page shows the machine's sound card (M22.75). Booted
+    // once more, each claim is broken: a page moved aside, the browser's
+    // program moved aside.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -405,6 +407,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     two_apps_arranged(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
+    the_settings_show_the_sound_card(&machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())
