@@ -173,6 +173,45 @@ proptest! {
     }
 
     #[test]
+    fn every_running_timer_kept_across_a_restart_reads_back_equal(
+        duration in 1..=MAXIMUM,
+        ends_second in Timestamp::MIN.as_second()..Timestamp::MAX.as_second(),
+        ends in any::<i64>(),
+    ) {
+        // Kept in another boot, its end anywhere on the wall clock: what
+        // reads writes back and reads again equal, and what is refused is
+        // refused for lying beyond the record's nanoseconds.
+        let record = vec![
+            ("id".to_owned(), Value::Text("0123456789abcdef0123456789abcdef".to_owned())),
+            ("duration".to_owned(), Value::Integer(i64::from(duration))),
+            ("name".to_owned(), Value::Text(String::new())),
+            ("state".to_owned(), Value::Text("running".to_owned())),
+            ("ends-boot".to_owned(), Value::Text("00000000-1111-2222-3333-444444444444".to_owned())),
+            ("ends".to_owned(), Value::Integer(ends.saturating_abs())),
+            (
+                "ends-wall".to_owned(),
+                Value::Text(
+                    Timestamp::from_second(ends_second)
+                        .unwrap_or(Timestamp::UNIX_EPOCH)
+                        .to_string(),
+                ),
+            ),
+        ];
+        let now = now();
+        match record::timer(&record, &now) {
+            Ok(timer) => prop_assert_eq!(
+                record::timer(&record::timer_record(&timer, &now), &now).ok(),
+                Some(timer)
+            ),
+            Err(error) => prop_assert!(
+                matches!(error, Error::Unrepresentable { key: "ends-wall" }),
+                "refused for {}",
+                atomos_error::said(&error)
+            ),
+        }
+    }
+
+    #[test]
     fn no_record_panics_the_reader(
         record in proptest::collection::vec((key(), value()), 0..14),
     ) {

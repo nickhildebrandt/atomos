@@ -207,6 +207,14 @@ pub enum Error {
         /// Its length in characters.
         length: usize,
     },
+    /// A moment that lies further from now than a record's number of
+    /// nanoseconds holds (`i64::MAX`, some 292 years), so it could not be
+    /// written back as it was read.
+    #[error("the {key} of the record lies beyond the nanoseconds a record holds")]
+    Unrepresentable {
+        /// The key.
+        key: &'static str,
+    },
 }
 
 /// A record's known keys, each found once at most.
@@ -450,9 +458,10 @@ pub fn alarm_record(alarm: &Alarm) -> Record {
 ///
 /// [`Error`], naming the key, for a record that is not a timer the port
 /// wrote: one that holds a key its state does not have -- what remains
-/// where it is not paused, the moment it ends where it does not run -- or
-/// more remaining than its duration, besides every fault an alarm's record
-/// is refused for.
+/// where it is not paused, the moment it ends where it does not run --,
+/// more remaining than its duration, or an end, reckoned across a restart,
+/// further off than a record's nanoseconds hold, besides every fault an
+/// alarm's record is refused for.
 pub fn timer(record: &[(String, Value)], now: &Moment) -> Result<Timer, Error> {
     let fields = Fields { record };
     let id = fields.id()?;
@@ -486,9 +495,14 @@ pub fn timer(record: &[(String, Value)], now: &Moment) -> Result<Timer, Error> {
         }
         timer::State::Running => {
             fields.absent(&["remaining"], kind, state.word())?;
-            Progress::Running {
-                deadline: now.on_this_boot(&fields.moment(ENDS)?),
+            // Across a restart the end is reckoned by the wall clock, and so
+            // can lie beyond what the record's nanoseconds hold: refused, as
+            // it could not be written back as read.
+            let deadline = now.on_this_boot(&fields.moment(ENDS)?);
+            if deadline > Duration::from_nanos(i64::MAX.unsigned_abs()) {
+                return Err(Error::Unrepresentable { key: ENDS[2] });
             }
+            Progress::Running { deadline }
         }
     };
     Ok(timer)
@@ -840,6 +854,49 @@ mod tests {
         let read = timer(&record, &late).ok();
         assert_eq!(read.as_ref().and_then(Timer::deadline), Some(20 * SECOND));
         assert!(read.is_some_and(|timer| timer.ended(20 * SECOND)));
+    }
+
+    #[test]
+    fn a_running_timer_whose_end_lies_beyond_a_record_s_nanoseconds_is_refused() {
+        // Kept in another boot, it ends in 2926 by the wall clock: further
+        // off than the record's nanoseconds hold, so it could not be written
+        // back as it was read (found by the fuzz target read_clocks_records).
+        let record = record(&[
+            (
+                "id",
+                Value::Text("0123456789abcdef0123456789abcdef".to_owned()),
+            ),
+            ("duration", Value::Integer(90)),
+            ("name", Value::Text(String::new())),
+            ("state", Value::Text("running".to_owned())),
+            ("ends-boot", Value::Text(OTHER_BOOT.to_owned())),
+            ("ends", Value::Integer(1)),
+            ("ends-wall", Value::Text("2926-01-01T00:01:00Z".to_owned())),
+        ]);
+        let now = moment_of(BOOT, 86_400, 1_767_225_600);
+        assert_eq!(
+            timer(&record, &now).err().map(|error| said(&error)),
+            Some(told(&Error::Unrepresentable { key: "ends-wall" }))
+        );
+        assert_eq!(
+            told(&Error::Unrepresentable { key: "ends-wall" }),
+            "the ends-wall of the record lies beyond the nanoseconds a record holds"
+        );
+        // An end just within them reads, and writes back as it was read.
+        let mut within = record.clone();
+        within.retain(|(key, _)| key != "ends-wall");
+        within.push((
+            "ends-wall".to_owned(),
+            Value::Text("2100-01-01T00:00:00Z".to_owned()),
+        ));
+        let read = timer(&within, &now);
+        assert!(read.is_ok());
+        let read = read.ok();
+        assert_eq!(
+            read.as_ref()
+                .and_then(|kept| timer(&timer_record(kept, &now), &now).ok()),
+            read
+        );
     }
 
     #[test]
