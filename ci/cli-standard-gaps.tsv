@@ -1,179 +1,181 @@
 # Exceptions: where the atomos command line departs from its standard,
 # docs/cli/standard.md, today -- each row a debt the roadmap's blocks mend
-# (decision 0279, draft, §5: id, the departure, why, the decision or
-# question, the roadmap row that mends it, the day it is mended by).
+# (decision 0279, draft, §5: id, the departure, the decision or question,
+# the day it is mended by, the roadmap row that mends it, why).
 # The departure is the rule's identifier and where: a command's words, a
 # flag across the tree, or a command's positional. The tree test
 # (atomos_cli::command_line::standard) fails a departure this list does not
 # name and a row no departure needs any longer, so the list only shrinks:
 # a mended row goes, and no row is added but by a review that reads it as a
 # new debt.
-# Until 01-standardsdebt's base-comparing rule lands (decision 0279, draft,
-# §5), the list's growth is held by review alone, and the day in the last
-# column is read by nobody but the intake.
-cli-gap-001	CLI-002 atomos completions	a plural noun at the top: the command is `completion <SHELL>`, as gh and kubectl name it	Q-501	M3.44	2027-01-31
-cli-gap-002	CLI-002 atomos render	not in the top-level list: round 16 removes it	Q-501	M3.44	2027-01-31
-cli-gap-003	CLI-002 atomos restore	not in the top-level list: the verb of the noun `backup` (`backup restore`, and `backup accept` for `--confirm`)	Q-501	M3.41	2027-01-31
-cli-gap-004	CLI-003 atomos settings	not a noun of the list: `settings check` becomes `validate --settings`	Q-501	M3.44	2027-01-31
-cli-gap-005	CLI-003 atomos ssh	decision 0268 named the SSH host authority's commands the day the standard was written; `ssh` is no noun of its list -- the noun the standard asks is the thing, as the configuration names it -- and the standard's verb or the noun's place is the owner's to settle with M3.44's renames	decision 0268; Q-501	M3.44	2027-01-31
-cli-gap-006	CLI-004 --config	`config` is no word of the vocabulary, and the project is `-p/--project`: `approve -p <PATH>`	Q-422	M3.41	2027-01-31
-cli-gap-007	CLI-004 --dyndns	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-008	CLI-004 --testd	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-009	CLI-010 atomos admin recovery-key	a noun as a verb, three commands by switch: `key create recovery`, `key rotate recovery`, `admin acknowledge`	Q-501	M3.43	2027-01-31
-cli-gap-010	CLI-010 atomos admin renew	not a verb of the list: `key rotate administrator`, and `key retire administrator` for `--forget-previous`	Q-501	M3.43	2027-01-31
-cli-gap-011	CLI-010 atomos admin rights	a noun as a verb: `admin set <NAME> --right <RIGHT>...`	Q-501	M3.44	2027-01-31
-cli-gap-012	CLI-010 atomos cache collect	not a verb of the list: collecting what nothing reaches is `prune`, as git names it (`git prune`)	Q-501	M3.44	2027-01-31
-cli-gap-013	CLI-010 atomos settings check	`check` is no verb: `validate --settings <FILE>`	Q-501	M3.44	2027-01-31
-cli-gap-014	CLI-010 atomos ssh admit	`admit` is no verb of the list: recording a machine's host key is `add` of it, or `set` of the machine's	decision 0268; Q-501	M3.44	2027-01-31
-cli-gap-015	CLI-010 atomos ssh revoke	`revoke` is no verb of the list: a host key revoked is `remove`d from those trusted, or `retire`d	decision 0268; Q-501	M3.44	2027-01-31
-cli-gap-016	CLI-010 atomos ssh trust	`trust` is no verb of the list: writing the client's `known_hosts` and `config` is `write`	decision 0268; Q-501	M3.44	2027-01-31
-cli-gap-017	CLI-010 atomos vault check	`check` is no verb: `vault verify`	Q-501	M3.44	2027-01-31
-cli-gap-018	CLI-010 atomos vault generate	not a verb of the list: `vault set <ENTRY> --generate`	Q-501	M3.44	2027-01-31
-cli-gap-019	CLI-014 atomos ssh retire	`retire` without `rotate` under the noun: the authority is rotated by `vault rotate ssh_host_authority`, so the pair is split across two nouns	decision 0268; Q-501	M3.43	2027-01-31
-cli-gap-020	CLI-014 atomos vault remove	`remove` here destroys an entry the vault owns: `vault delete`	Q-501	M3.44	2027-01-31
-cli-gap-021	CLI-020 atomos cache keep <FILE>	the object is a build's manifest: `<MANIFEST>`	Q-501	M3.41	2027-01-31
-cli-gap-022	CLI-020 atomos installer write <DESTINATION>	the object is a device: `<DEVICE>`, and `destination` a word the glossary refuses	Q-501	M3.41	2027-01-31
-cli-gap-023	CLI-020 atomos settings check <SETTINGS>	an artefact as a positional: `validate --settings <FILE>`	Q-501	M3.44	2027-01-31
-cli-gap-024	CLI-020 atomos test <FILE>	an image or a project told apart by its content: `test [MACHINE]...` and `test --image <FILE>`	Q-501	M3.41	2027-01-31
-cli-gap-025	CLI-021 atomos admin add	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-026	CLI-021 atomos admin init	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-027	CLI-021 atomos admin remove	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-028	CLI-021 atomos admin rights	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-029	CLI-021 atomos ssh admit	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-030	CLI-021 atomos ssh revoke	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-031	CLI-021 atomos vault generate	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-032	CLI-021 atomos vault remove	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-033	CLI-021 atomos vault rename	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-034	CLI-021 atomos vault rotate	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-035	CLI-021 atomos vault set	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-036	CLI-021 atomos vault show	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`	Q-501	M3.41	2027-01-31
-cli-gap-037	CLI-022 atomos admin add	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-038	CLI-022 atomos admin init	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-039	CLI-022 atomos admin list	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-040	CLI-022 atomos admin recovery-key	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-041	CLI-022 atomos admin remove	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-042	CLI-022 atomos admin renew	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-043	CLI-022 atomos admin rights	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-044	CLI-022 atomos approve	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-045	CLI-022 atomos brake show	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-046	CLI-022 atomos build	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-047	CLI-022 atomos dns why	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-048	CLI-022 atomos install	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-049	CLI-022 atomos installer write	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-050	CLI-022 atomos journal verify	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-051	CLI-022 atomos lock update	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-052	CLI-022 atomos publish	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-053	CLI-022 atomos render	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-054	CLI-022 atomos restore	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-055	CLI-022 atomos ssh admit	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-056	CLI-022 atomos ssh retire	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-057	CLI-022 atomos ssh revoke	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-058	CLI-022 atomos ssh trust	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-059	CLI-022 atomos validate	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-060	CLI-022 atomos vault check	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-061	CLI-022 atomos vault generate	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-062	CLI-022 atomos vault init	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-063	CLI-022 atomos vault list	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-064	CLI-022 atomos vault remove	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-065	CLI-022 atomos vault rename	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-066	CLI-022 atomos vault rotate	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-067	CLI-022 atomos vault set	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-068	CLI-022 atomos vault show	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory	Q-422	M3.41	2027-01-31
-cli-gap-069	CLI-035 --at	a moment on `restore`, a host on `publish`: `backup restore --moment` and `publish --address`	Q-501	M3.41	2027-01-31
-cli-gap-070	CLI-035 --because	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-071	CLI-035 --cache	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-072	CLI-035 --cache-size	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-073	CLI-035 --dyndns	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-074	CLI-035 --external	a switch on `admin add`, half of a pair with `--staff` on `admin rights`: one flag taking `true` or `false`	Q-501	M3.44	2027-01-31
-cli-gap-075	CLI-035 --fingerprint	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-076	CLI-035 --image	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-077	CLI-035 --init	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-078	CLI-035 --json	a flag of `scan` and of `doctor` alone, with two helps: one global flag	Q-501	M3.19	2027-01-31
-cli-gap-079	CLI-035 --key	a public key of an administrator on `admin add` and a machine's host key on `ssh admit`, with two helps: one definition, or two names	decision 0268; Q-501	M3.41	2027-01-31
-cli-gap-080	CLI-035 --keyring	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-081	CLI-035 --keys	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-082	CLI-035 --leave-out	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-083	CLI-035 --machine	`approve`'s, without the table's `-m`	Q-501	M3.41	2027-01-31
-cli-gap-084	CLI-035 --mail	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-085	CLI-035 --output	`build`'s, its value named `<OUTPUT>` where the table has `<PATH>`	Q-501	M3.41	2027-01-31
-cli-gap-086	CLI-035 --pools	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-087	CLI-035 --recovery	on `admin add` and on `approve`, two helps for the recovery key's consent: one definition with the `key` noun	Q-501	M3.43	2027-01-31
-cli-gap-088	CLI-035 --recovery-key-file	read by `admin add` and `approve`, written by `init`, `admin recovery-key` and `admin remove`: `--recovery-key-output` for the writing ones (15-clisecrets)	Q-501	M3.43	2027-01-31
-cli-gap-089	CLI-035 --report	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-090	CLI-035 --right	a list of strings parsed after clap, with two helps: one value parser over the catalogue of rights (26-clicontract)	Q-501	M3.41	2027-01-31
-cli-gap-091	CLI-035 --sector-size	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-092	CLI-035 --settings	one long name defined on each command with a help of its own: one shared definition (`flatten`)	Q-501	M3.41	2027-01-31
-cli-gap-093	CLI-035 --testd	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-094	CLI-035 --threats	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-095	CLI-035 --update	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)	Q-501	M3.41	2027-01-31
-cli-gap-096	CLI-038 atomos --json	not global: every command answers in JSON under one global `--json`	Q-501	M3.19	2027-01-31
-cli-gap-097	CLI-060 atomos admin add	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-098	CLI-060 atomos admin init	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-099	CLI-060 atomos admin recovery-key	a verb the book lacks, counted as changing until renamed to one of its verbs: `key create recovery`, `key rotate recovery` and `admin acknowledge` rehearse	Q-501	M3.43	2027-01-31
-cli-gap-100	CLI-060 atomos admin remove	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-101	CLI-060 atomos admin renew	a verb the book lacks, counted as changing until renamed to one of its verbs: `key rotate administrator` rehearses	Q-501	M3.43	2027-01-31
-cli-gap-102	CLI-060 atomos admin rights	a verb the book lacks, counted as changing until renamed to one of its verbs: `admin set` rehearses	Q-501	M3.44	2027-01-31
-cli-gap-103	CLI-060 atomos approve	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-104	CLI-060 atomos build	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-105	CLI-060 atomos cache clean	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-106	CLI-060 atomos cache collect	a verb the book lacks, counted as changing until renamed to one of its verbs: `cache prune` rehearses	Q-501	M3.44	2027-01-31
-cli-gap-107	CLI-060 atomos cache keep	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-108	CLI-060 atomos completions	a verb the book lacks, counted as changing until renamed to one of its verbs: `completion <SHELL>` changes nothing	Q-501	M3.44	2027-01-31
-cli-gap-109	CLI-060 atomos init	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-110	CLI-060 atomos install	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-111	CLI-060 atomos installer write	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-112	CLI-060 atomos lock update	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-113	CLI-060 atomos publish	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-114	CLI-060 atomos render	a verb the book lacks, counted as changing until renamed to one of its verbs: removed by round 16	Q-501	M3.44	2027-01-31
-cli-gap-115	CLI-060 atomos restore	a verb the book lacks, counted as changing until renamed to one of its verbs: `backup restore` rehearses	Q-501	M3.41	2027-01-31
-cli-gap-116	CLI-060 atomos settings check	a verb the book lacks, counted as changing until renamed to one of its verbs: `validate --settings` changes nothing	Q-501	M3.44	2027-01-31
-cli-gap-117	CLI-060 atomos ssh admit	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-118	CLI-060 atomos ssh retire	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-119	CLI-060 atomos ssh revoke	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-120	CLI-060 atomos ssh trust	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-121	CLI-060 atomos vault check	a verb the book lacks, counted as changing until renamed to one of its verbs: `vault verify` changes nothing	Q-501	M3.44	2027-01-31
-cli-gap-122	CLI-060 atomos vault generate	a verb the book lacks, counted as changing until renamed to one of its verbs: `vault set --generate` rehearses	Q-501	M3.44	2027-01-31
-cli-gap-123	CLI-060 atomos vault init	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-124	CLI-060 atomos vault remove	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-125	CLI-060 atomos vault rename	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-126	CLI-060 atomos vault rotate	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-127	CLI-060 atomos vault set	changes state and cannot rehearse: `-n/--dry-run`	Q-501	M3.45	2027-01-31
-cli-gap-128	CLI-070 atomos admin	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-129	CLI-070 atomos admin add	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-130	CLI-070 atomos admin init	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-131	CLI-070 atomos admin list	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-132	CLI-070 atomos admin recovery-key	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-133	CLI-070 atomos admin remove	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-134	CLI-070 atomos admin renew	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-135	CLI-070 atomos admin rights	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-136	CLI-070 atomos approve	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-137	CLI-070 atomos brake	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-138	CLI-070 atomos brake show	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-139	CLI-070 atomos cache	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-140	CLI-070 atomos cache clean	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-141	CLI-070 atomos cache collect	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-142	CLI-070 atomos cache keep	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-143	CLI-070 atomos cache show	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-144	CLI-070 atomos dns	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-145	CLI-070 atomos dns why	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-146	CLI-070 atomos doctor	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-147	CLI-070 atomos init	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-148	CLI-070 atomos install	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-149	CLI-070 atomos installer	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-150	CLI-070 atomos installer write	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-151	CLI-070 atomos journal verify	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-152	CLI-070 atomos lock	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-153	CLI-070 atomos lock update	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-154	CLI-070 atomos publish	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-155	CLI-070 atomos scan	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-156	CLI-070 atomos ssh	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-157	CLI-070 atomos ssh admit	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-158	CLI-070 atomos ssh retire	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-159	CLI-070 atomos ssh revoke	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-160	CLI-070 atomos ssh trust	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-161	CLI-070 atomos test	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-162	CLI-070 atomos vault generate	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-163	CLI-070 atomos vault rename	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-164	CLI-070 atomos vault rotate	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-165	CLI-070 atomos vault set	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
-cli-gap-166	CLI-070 atomos vault show	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users	Q-501	M14.15	2027-01-31
+# The lists' rules hold each row whole (C-LISTS-1) and the list's growth
+# against the base (C-LISTS-2): each row a debt, its last day and the
+# roadmap row that mends it before its why.
+# kind: exceptions
+# columns:	id	departure	decision	why
+cli-gap-001	CLI-002 atomos completions	Q-501	until: 2027-01-31	row: M3.44	a plural noun at the top: the command is `completion <SHELL>`, as gh and kubectl name it
+cli-gap-002	CLI-002 atomos render	Q-501	until: 2027-01-31	row: M3.44	not in the top-level list: round 16 removes it
+cli-gap-003	CLI-002 atomos restore	Q-501	until: 2027-01-31	row: M3.41	not in the top-level list: the verb of the noun `backup` (`backup restore`, and `backup accept` for `--confirm`)
+cli-gap-004	CLI-003 atomos settings	Q-501	until: 2027-01-31	row: M3.44	not a noun of the list: `settings check` becomes `validate --settings`
+cli-gap-005	CLI-003 atomos ssh	decision 0268; Q-501	until: 2027-01-31	row: M3.44	decision 0268 named the SSH host authority's commands the day the standard was written; `ssh` is no noun of its list -- the noun the standard asks is the thing, as the configuration names it -- and the standard's verb or the noun's place is the owner's to settle with M3.44's renames
+cli-gap-006	CLI-004 --config	Q-422	until: 2027-01-31	row: M3.41	`config` is no word of the vocabulary, and the project is `-p/--project`: `approve -p <PATH>`
+cli-gap-007	CLI-004 --dyndns	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-008	CLI-004 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-009	CLI-010 atomos admin recovery-key	Q-501	until: 2027-01-31	row: M3.43	a noun as a verb, three commands by switch: `key create recovery`, `key rotate recovery`, `admin acknowledge`
+cli-gap-010	CLI-010 atomos admin renew	Q-501	until: 2027-01-31	row: M3.43	not a verb of the list: `key rotate administrator`, and `key retire administrator` for `--forget-previous`
+cli-gap-011	CLI-010 atomos admin rights	Q-501	until: 2027-01-31	row: M3.44	a noun as a verb: `admin set <NAME> --right <RIGHT>...`
+cli-gap-012	CLI-010 atomos cache collect	Q-501	until: 2027-01-31	row: M3.44	not a verb of the list: collecting what nothing reaches is `prune`, as git names it (`git prune`)
+cli-gap-013	CLI-010 atomos settings check	Q-501	until: 2027-01-31	row: M3.44	`check` is no verb: `validate --settings <FILE>`
+cli-gap-014	CLI-010 atomos ssh admit	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`admit` is no verb of the list: recording a machine's host key is `add` of it, or `set` of the machine's
+cli-gap-015	CLI-010 atomos ssh revoke	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`revoke` is no verb of the list: a host key revoked is `remove`d from those trusted, or `retire`d
+cli-gap-016	CLI-010 atomos ssh trust	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`trust` is no verb of the list: writing the client's `known_hosts` and `config` is `write`
+cli-gap-017	CLI-010 atomos vault check	Q-501	until: 2027-01-31	row: M3.44	`check` is no verb: `vault verify`
+cli-gap-018	CLI-010 atomos vault generate	Q-501	until: 2027-01-31	row: M3.44	not a verb of the list: `vault set <ENTRY> --generate`
+cli-gap-019	CLI-014 atomos ssh retire	decision 0268; Q-501	until: 2027-01-31	row: M3.43	`retire` without `rotate` under the noun: the authority is rotated by `vault rotate ssh_host_authority`, so the pair is split across two nouns
+cli-gap-020	CLI-014 atomos vault remove	Q-501	until: 2027-01-31	row: M3.44	`remove` here destroys an entry the vault owns: `vault delete`
+cli-gap-021	CLI-020 atomos cache keep <FILE>	Q-501	until: 2027-01-31	row: M3.41	the object is a build's manifest: `<MANIFEST>`
+cli-gap-022	CLI-020 atomos installer write <DESTINATION>	Q-501	until: 2027-01-31	row: M3.41	the object is a device: `<DEVICE>`, and `destination` a word the glossary refuses
+cli-gap-023	CLI-020 atomos settings check <SETTINGS>	Q-501	until: 2027-01-31	row: M3.44	an artefact as a positional: `validate --settings <FILE>`
+cli-gap-024	CLI-020 atomos test <FILE>	Q-501	until: 2027-01-31	row: M3.41	an image or a project told apart by its content: `test [MACHINE]...` and `test --image <FILE>`
+cli-gap-025	CLI-021 atomos admin add	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-026	CLI-021 atomos admin init	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-027	CLI-021 atomos admin remove	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-028	CLI-021 atomos admin rights	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-029	CLI-021 atomos ssh admit	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-030	CLI-021 atomos ssh revoke	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-031	CLI-021 atomos vault generate	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-032	CLI-021 atomos vault remove	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-033	CLI-021 atomos vault rename	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-034	CLI-021 atomos vault rotate	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-035	CLI-021 atomos vault set	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-036	CLI-021 atomos vault show	Q-501	until: 2027-01-31	row: M3.41	the project and the object in one hidden positional, its usage written by hand: gone with `-p/--project`
+cli-gap-037	CLI-022 atomos admin add	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-038	CLI-022 atomos admin init	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-039	CLI-022 atomos admin list	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-040	CLI-022 atomos admin recovery-key	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-041	CLI-022 atomos admin remove	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-042	CLI-022 atomos admin renew	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-043	CLI-022 atomos admin rights	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-044	CLI-022 atomos approve	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-045	CLI-022 atomos brake show	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-046	CLI-022 atomos build	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-047	CLI-022 atomos dns why	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-048	CLI-022 atomos install	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-049	CLI-022 atomos installer write	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-050	CLI-022 atomos journal verify	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-051	CLI-022 atomos lock update	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-052	CLI-022 atomos publish	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-053	CLI-022 atomos render	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-054	CLI-022 atomos restore	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-055	CLI-022 atomos ssh admit	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-056	CLI-022 atomos ssh retire	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-057	CLI-022 atomos ssh revoke	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-058	CLI-022 atomos ssh trust	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-059	CLI-022 atomos validate	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-060	CLI-022 atomos vault check	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-061	CLI-022 atomos vault generate	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-062	CLI-022 atomos vault init	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-063	CLI-022 atomos vault list	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-064	CLI-022 atomos vault remove	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-065	CLI-022 atomos vault rename	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-066	CLI-022 atomos vault rotate	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-067	CLI-022 atomos vault set	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-068	CLI-022 atomos vault show	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
+cli-gap-069	CLI-035 --at	Q-501	until: 2027-01-31	row: M3.41	a moment on `restore`, a host on `publish`: `backup restore --moment` and `publish --address`
+cli-gap-070	CLI-035 --because	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-071	CLI-035 --cache	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-072	CLI-035 --cache-size	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-073	CLI-035 --dyndns	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-074	CLI-035 --external	Q-501	until: 2027-01-31	row: M3.44	a switch on `admin add`, half of a pair with `--staff` on `admin rights`: one flag taking `true` or `false`
+cli-gap-075	CLI-035 --fingerprint	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-076	CLI-035 --image	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-077	CLI-035 --init	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-078	CLI-035 --json	Q-501	until: 2027-01-31	row: M3.19	a flag of `scan` and of `doctor` alone, with two helps: one global flag
+cli-gap-079	CLI-035 --key	decision 0268; Q-501	until: 2027-01-31	row: M3.41	a public key of an administrator on `admin add` and a machine's host key on `ssh admit`, with two helps: one definition, or two names
+cli-gap-080	CLI-035 --keyring	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-081	CLI-035 --keys	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-082	CLI-035 --leave-out	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-083	CLI-035 --machine	Q-501	until: 2027-01-31	row: M3.41	`approve`'s, without the table's `-m`
+cli-gap-084	CLI-035 --mail	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-085	CLI-035 --output	Q-501	until: 2027-01-31	row: M3.41	`build`'s, its value named `<OUTPUT>` where the table has `<PATH>`
+cli-gap-086	CLI-035 --pools	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-087	CLI-035 --recovery	Q-501	until: 2027-01-31	row: M3.43	on `admin add` and on `approve`, two helps for the recovery key's consent: one definition with the `key` noun
+cli-gap-088	CLI-035 --recovery-key-file	Q-501	until: 2027-01-31	row: M3.43	read by `admin add` and `approve`, written by `init`, `admin recovery-key` and `admin remove`: `--recovery-key-output` for the writing ones (15-clisecrets)
+cli-gap-089	CLI-035 --report	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-090	CLI-035 --right	Q-501	until: 2027-01-31	row: M3.41	a list of strings parsed after clap, with two helps: one value parser over the catalogue of rights (26-clicontract)
+cli-gap-091	CLI-035 --sector-size	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-092	CLI-035 --settings	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
+cli-gap-093	CLI-035 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-094	CLI-035 --threats	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-095	CLI-035 --update	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-096	CLI-038 atomos --json	Q-501	until: 2027-01-31	row: M3.19	not global: every command answers in JSON under one global `--json`
+cli-gap-097	CLI-060 atomos admin add	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-098	CLI-060 atomos admin init	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-099	CLI-060 atomos admin recovery-key	Q-501	until: 2027-01-31	row: M3.43	a verb the book lacks, counted as changing until renamed to one of its verbs: `key create recovery`, `key rotate recovery` and `admin acknowledge` rehearse
+cli-gap-100	CLI-060 atomos admin remove	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-101	CLI-060 atomos admin renew	Q-501	until: 2027-01-31	row: M3.43	a verb the book lacks, counted as changing until renamed to one of its verbs: `key rotate administrator` rehearses
+cli-gap-102	CLI-060 atomos admin rights	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `admin set` rehearses
+cli-gap-103	CLI-060 atomos approve	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-104	CLI-060 atomos build	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-105	CLI-060 atomos cache clean	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-106	CLI-060 atomos cache collect	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `cache prune` rehearses
+cli-gap-107	CLI-060 atomos cache keep	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-108	CLI-060 atomos completions	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `completion <SHELL>` changes nothing
+cli-gap-109	CLI-060 atomos init	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-110	CLI-060 atomos install	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-111	CLI-060 atomos installer write	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-112	CLI-060 atomos lock update	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-113	CLI-060 atomos publish	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-114	CLI-060 atomos render	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: removed by round 16
+cli-gap-115	CLI-060 atomos restore	Q-501	until: 2027-01-31	row: M3.41	a verb the book lacks, counted as changing until renamed to one of its verbs: `backup restore` rehearses
+cli-gap-116	CLI-060 atomos settings check	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `validate --settings` changes nothing
+cli-gap-117	CLI-060 atomos ssh admit	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-118	CLI-060 atomos ssh retire	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-119	CLI-060 atomos ssh revoke	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-120	CLI-060 atomos ssh trust	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-121	CLI-060 atomos vault check	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `vault verify` changes nothing
+cli-gap-122	CLI-060 atomos vault generate	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `vault set --generate` rehearses
+cli-gap-123	CLI-060 atomos vault init	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-124	CLI-060 atomos vault remove	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-125	CLI-060 atomos vault rename	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-126	CLI-060 atomos vault rotate	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-127	CLI-060 atomos vault set	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
+cli-gap-128	CLI-070 atomos admin	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-129	CLI-070 atomos admin add	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-130	CLI-070 atomos admin init	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-131	CLI-070 atomos admin list	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-132	CLI-070 atomos admin recovery-key	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-133	CLI-070 atomos admin remove	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-134	CLI-070 atomos admin renew	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-135	CLI-070 atomos admin rights	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-136	CLI-070 atomos approve	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-137	CLI-070 atomos brake	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-138	CLI-070 atomos brake show	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-139	CLI-070 atomos cache	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-140	CLI-070 atomos cache clean	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-141	CLI-070 atomos cache collect	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-142	CLI-070 atomos cache keep	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-143	CLI-070 atomos cache show	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-144	CLI-070 atomos dns	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-145	CLI-070 atomos dns why	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-146	CLI-070 atomos doctor	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-147	CLI-070 atomos init	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-148	CLI-070 atomos install	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-149	CLI-070 atomos installer	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-150	CLI-070 atomos installer write	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-151	CLI-070 atomos journal verify	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-152	CLI-070 atomos lock	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-153	CLI-070 atomos lock update	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-154	CLI-070 atomos publish	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-155	CLI-070 atomos scan	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-156	CLI-070 atomos ssh	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-157	CLI-070 atomos ssh admit	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-158	CLI-070 atomos ssh retire	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-159	CLI-070 atomos ssh revoke	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-160	CLI-070 atomos ssh trust	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-161	CLI-070 atomos test	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-162	CLI-070 atomos vault generate	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-163	CLI-070 atomos vault rename	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-164	CLI-070 atomos vault rotate	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-165	CLI-070 atomos vault set	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
+cli-gap-166	CLI-070 atomos vault show	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users

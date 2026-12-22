@@ -8,7 +8,10 @@
 # time) or `non-security`. The contract stage (ci/cryptography.py) fails an
 # unlisted one, whatever its name, and a row that names no package.
 #
-# crate	kind	why
+# Data: each row classifies a package of the locks by what it does -- the fact
+# the cryptography check needs.
+# kind: data
+# columns:	crate	kind	why
 atomos-openssl	policy	OpenSSL 3.5 through rust-openssl adopted, the one implementation of atomos's cryptography (Q-204, decisions 0040 and 0261): atomos-cryptography alone depends on it
 zeroize	memory	memory wiped when a secret goes: what atomos-secret's SecretBox is built on (decision 0156)
 getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases

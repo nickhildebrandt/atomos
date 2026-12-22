@@ -9,6 +9,10 @@
 # lists; a mention that is the refusal, a comparison, a dated record or a
 # homonym is an excerpt on ci/stale-components-allowed.tsv. A malformed line
 # fails the stage.
+# Data: each row is a component atomos removed and the decision that removed
+# it -- a record of fact.
+# kind: data
+# columns:	component	terms	why
 caddy	caddy|caddyfile	Q-314, decision 0047: Traefik is the ingress in k3s, cert-manager the ACME client
 podman	podman|quadlet	Q-314, decision 0047: k3s's containerd runs every container, and workloads are declared in the project (Q-396)
 dnsmasq	dnsmasq	decision 0047: Kea hands out addresses, Unbound resolves

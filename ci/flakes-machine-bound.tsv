@@ -1,4 +1,8 @@
 # The tests the flakes stage cannot run in a network of their own (ci/flakes.py, CONTRIBUTING §10, measurement 0154): <crate><TAB><target><TAB><a test of libtest's, or * for a whole binary of harness = false><TAB><why>. A user namespace makes the network: in it the machine's other users are nobody, a set-user-ID program is no one's, and the machine's interfaces are not there. A whole binary runs the stage's row on the machine's network; a test is left out of the row and runs in every other. A test named that its binary no longer lists fails the stage. The list holds what needs the machine itself, never a test that fails there now and then.
+# Data: each row is a test that needs the machine itself -- a fact, never a
+# test that fails now and then.
+# kind: data
+# columns:	crate	target	test	why
 atomos-engine	test/sandbox	*	the build sandbox maps the machine's subordinate IDs with the set-user-ID newuidmap, which a user namespace's process cannot use
 atomos-engine	test/offline	*	builds in the build sandbox, as above
 atomos-modules	test/policy	*	runs a module's steps in the build sandbox, as above

@@ -3,3 +3,6 @@
 # a tab, then why the file is that long and what ends the exception. Held by
 # the contract stage, which fails a longer file that is not here and an entry
 # whose file is 3,000 lines or fewer, or gone.
+# Exceptions: each row admits a file longer than rule 10 allows.
+# kind: exceptions
+# columns:	path	why

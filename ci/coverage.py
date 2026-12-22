@@ -11,14 +11,15 @@ Held against three lists:
 - the exceptions, `<path>\t<what, why, how instead>`: code only a running
   machine reaches, and no machine of a test is measured in. One that comes
   out whole is taken off. An exception of some lines alone says them first,
-  `<path>\tlines: 130-134\t<why>` or `line: 48`: every other line of the
+  `<path>\tlines: 130-134\t<why>` or `lines: 48`: every other line of the
   file is held to 100 %, and a line it names that a test reaches fails as
   well, so that it is narrowed; a column that begins as one and is spelt
   otherwise is refused, never read as the whole file's.
 - the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
-  file its machines reach by their timing, `\tvaries: <why>`, and, for a
-  figure the owner let rise, `\tgranted: <YYYY-MM-DD>` (the contract
-  stage's check_machine_figures holds the grant): code only a
+  file its machines reach by their timing, `\tvaries: <why>` -- and, for a
+  figure the owner let rise, `granted: Q-<n>` before the why, which the
+  driver's rule C-LISTS-2 holds against the base and this reading passes
+  over, as it passes over a debt's `until:` and `row:`: code only a
   running machine reaches, whose machines are measured (roadmap M0.101) --
   the tests named, `<crate>/<target>::<test>` a space between, booted with
   programs built for measuring and their counters read back. Where they ran,
@@ -244,12 +245,10 @@ JUDGED = [
     # Short by as many as it allows, said with which.
     ([HOST, UNREACHED], "", "", LISTED, "machines", "", [("NOTE", "has the 1 uncovered lines with the machines' "
                                                          "tests the list allows (lines 2)")]),
-    # An owner's grant beside the figure, before or after `varies:`; two of
-    # one kind, and a part that is neither, refused.
-    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\n", "host", "", []),
-    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\tvaries: timing\n", "host", "", []),
-    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\tgranted: 2026-12-23\n", "host", "",
-     [("FAIL", "without its tests")]),
+    # An owner's grant before the why, passed over; two `varies:`, and a
+    # part that is neither, refused.
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\tgranted: Q-1\twhy\n", "host", "", []),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\tgranted: Q-1\twhy\tvaries: timing\n", "host", "", []),
     ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries: a\tvaries: b\n", "host", "",
      [("FAIL", "without its tests")]),
     # An entry without its parts, or with a fifth that is not `varies:`.
@@ -269,13 +268,14 @@ JUDGED = [
     # 2026-12-21: a file of "one line only" was excepted whole): the line
     # short named; one short it does not name, and one named a test reaches;
     # a range that reaches over a line covered; columns spelt otherwise.
-    ([HOST], "", f"{X}\tline: 2\twhy\n", "", "host", "", []),
-    ([HOST], "", f"{X}\tline: 3\twhy\n", "", "host", "",
+    ([HOST], "", f"{X}\tlines: 2\twhy\n", "", "host", "", []),
+    ([HOST], "", f"{X}\tlines: 3\twhy\n", "", "host", "",
      [("FAIL", "has uncovered lines its exception does not name: 2"),
       ("FAIL", "names lines a test reaches: 3")]),
     ([HOST], "", f"{X}\tlines: 1-2\twhy\n", "", "host", "", [("FAIL", "names lines a test reaches: 1")]),
     ([HOST], "", f"{X}\tlines:2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
     ([HOST], "", f"{X}\tLines: 2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
+    ([HOST], "", f"{X}\tline: 2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
     ([HOST], "", f"{X}\tlines: 3-2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
     # An exception the machines cover whole moves to their list; an entry of
     # their list the host covers whole leaves it.
@@ -345,7 +345,7 @@ def checked():
 
 def excepted_lines(entry):
     """The lines an exception's first column names -- `lines: 130-134,140`
-    or `line: 48` -- as a set; None for an exception of the whole file; the
+    or `lines: 48`, one spelling -- as a set; None for an exception of the whole file; the
     empty set for a column that begins as one and names none rightly."""
     kind, colon, span = entry[0].partition(":")
     # Any column that begins as one -- `lines:130`, `Line : 4` -- is read
@@ -353,7 +353,7 @@ def excepted_lines(entry):
     # an exception of the whole file.
     if not colon or kind.strip().lower() not in ("line", "lines"):
         return None
-    if kind != kind.strip().lower() or not span.startswith(" "):
+    if kind != "lines" or not span.startswith(" "):
         return set()
     lines = set()
     for part in span.split(","):
@@ -379,6 +379,11 @@ def judged_lines(name, lines, uncovered):
     if reached:
         said.append(f"FAIL\tthe exception {name} names lines a test reaches: {ranges(reached)}: narrow it")
     return said
+
+
+# A debt's and a grant's columns, which the driver's rules C-LISTS-1 and
+# C-LISTS-2 hold (CONTRIBUTING §10) and the coverage passes over.
+DEBT_COLUMNS = ("until: ", "row: ", "granted: ")
 
 
 def listed(path, says):
@@ -477,11 +482,17 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
                 "# column, `varies: <why>`, for a file a test reaches by its timing, or\n"
                 "# `open: <row>`, for lines a later row of the roadmap is to cover.\n"
                 "# Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.\n"
+                "# Exceptions: each row admits lines short of 100 %; whether each becomes a\n"
+                "# debt is the owner's question F-C3, and until then a crate's lines only\n"
+                "# fall, summed with the machines' list's, but by the owner's grant, `granted: Q-<n>`\n"
+                "# at the row's end (C-LISTS-2).\n"
+                "# kind: exceptions\n"
+                "# columns:\tpath\t#lines\t[varies:]\t[open:]\n"
             )
             for name in sorted(uncovered):
                 if uncovered[name] and name not in exceptions and name not in machines and name not in core:
                     kept = [part for part in gaps.get(name, [])[1:]
-                            if part.startswith(("varies:", "open:"))]
+                            if part.startswith(("varies:", "open:", "granted: "))]
                     varies = any(part.startswith("varies:") for part in kept)
                     lines = uncovered[name]
                     if varies and gaps[name][0].isdigit():
@@ -508,16 +519,15 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
         elif uncovered.get(name) == 0:
             says(f"FAIL\tthe exception {name} is covered whole: take it off the list")
     for name, entry in sorted(machines.items()):
+        entry = [part for part in entry if not part.startswith(DEBT_COLUMNS)]
         extra = entry[3:]
         variants = [part[len("varies:"):].strip() for part in extra if part.startswith("varies:")]
-        grants = [part for part in extra if part.startswith("granted:")]
         varies = bool(variants)
-        if len(entry) < 3 or len(variants) + len(grants) != len(extra) or len(variants) > 1 \
-                or len(grants) > 1 or not all(variants) or not entry[0].strip() \
+        if len(entry) < 3 or len(variants) != len(extra) or len(variants) > 1 \
+                or not all(variants) or not entry[0].strip() \
                 or not entry[1].isdigit() or not entry[2].strip():
             says(f"FAIL\tthe machines' list names {name} without its tests, the lines it is short by "
-                 "and why, a tab between, and at most `varies: <why>` and `granted: <YYYY-MM-DD>` "
-                 "after them")
+                 "and why, a tab between, and at most `varies: <why>` after them")
         elif not os.path.isfile(root + name):
             says(f"FAIL\tthe machines' list names {name}, which is no file")
         elif name not in uncovered:

@@ -9,5 +9,9 @@
 # too, at places atomos-epoch works out from the source, the manifests and
 # the lock (decision 0159, amended 2026-12-22) rather than names, which this
 # literal check does not see; the reading is the epoch's.
-crates/atomos-modules/tests/contract.rs	a row of the module contract names the tests that prove it, some in atomos-settings' and atomos-cli's tests, and the claims atomos-config's expectations write, which it reads from their source with syn; ends when a test's name and a claim's text are asked of the crate that owns them -- a list each crate's tests keep, or cargo's own list of tests
-crates/atomos-testkit/src/variants.rs	its test reads the configuration's struct in atomos-config's schema to find every block the pairwise rows must vary or excuse; ends when atomos-config names its blocks in its API and the test asks that
+# Exceptions: each row admits a read of another crate's source that rule 7
+# refuses: a debt.
+# kind: exceptions
+# columns:	path	why
+crates/atomos-modules/tests/contract.rs	until: 2027-02-28	row: M0.164	a row of the module contract names the tests that prove it, some in atomos-settings' and atomos-cli's tests, and the claims atomos-config's expectations write, which it reads from their source with syn; ends when a test's name and a claim's text are asked of the crate that owns them -- a list each crate's tests keep, or cargo's own list of tests
+crates/atomos-testkit/src/variants.rs	until: 2027-02-28	row: M0.164	its test reads the configuration's struct in atomos-config's schema to find every block the pairwise rows must vary or excuse; ends when atomos-config names its blocks in its API and the test asks that

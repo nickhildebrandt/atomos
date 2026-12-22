@@ -13,3 +13,7 @@
 # Each line: the advisory, a tab, the adopting crate's directory, a tab, the
 # day it was read, a tab, taken or absent, a tab, the upstream release,
 # commit or file, a tab, atomos's commit or `-`, a tab, why, in a line.
+# Data: each row an advisory read and found to hold -- its fix taken over
+# or its code absent -- which the driver checks, not a breach.
+# kind: data
+# columns:	advisory	crate	read	kind	upstream	commit	why

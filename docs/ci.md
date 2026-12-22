@@ -332,10 +332,20 @@ been judged then.
   `std::`, a `process` module or a system-call crate, and every exec,
   fork, spawn and raw `syscall` of `libc`, `nix` and atomos's own
   system-call crates.
+- **A change against its base.** The rules over a change (CONTRIBUTING
+  §10, C-LISTS-1 and C-LISTS-2) read the index and the base's commit from
+  Git's objects -- `ATOMOS_AFFECTED_BASE`, else where the branch parts
+  from `develop` (a block's commits, or QA's stack), else `HEAD` where the
+  tree has changes, else `HEAD~1` -- and the day of the run: a breach
+  added, a debt past its day or its day moved later, a figure that rises
+  fail but by the owner's grant, a settled question naming the list. Their
+  cases are pairs of trees, each breaker with what its finding says, held
+  by the same registry test.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust, the command lines, a fold's sides and locks,
-  and a bless's list each have a fuzz target; so do the dependency rules
-  over any manifest, lock or record, and what the deps stage reads --
+  the rules' reading of Rust and of the lists of `ci/`, the command lines, a
+  fold's sides and locks, and a bless's list each have a fuzz target; so do
+  the dependency rules over any manifest, lock or record, and what the deps
+  stage reads --
   licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
   Rust's channel manifest, the Debian package's assets.
 - **A tool never changes what it judges.** Every run of Cargo in a stage
