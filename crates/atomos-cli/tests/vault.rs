@@ -17,7 +17,7 @@ use std::process::Command;
 
 use atomos_testkit::timeout::Timeout;
 
-use common::{PHRASE, Workspace, a_static_program, run};
+use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
 
 /// The project of one machine, `gw`, every test's: its provider's line and
 /// the internet behind it.
@@ -545,32 +545,6 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     );
     assert!(said.contains("--dyndns says where it is"), "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
-}
-
-/// `atomos build` of the machine `machine` in `at`, the project's passphrase
-/// typed: a build that stops before anything is fetched -- at a network
-/// bound to no socket, or at its init, which is not there -- after what the
-/// vault lacks is made.
-fn built_until_it_stops(at: &Path, machine: &str) -> String {
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    let (ok, said) = run(
-        at,
-        &[
-            "--yes",
-            "build",
-            machine,
-            "--init",
-            "not-there",
-            "--keyring",
-            "program",
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
-    assert!(!ok, "{said}");
-    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
-    said
 }
 
 /// The project in `at` with every held finding its machines raise

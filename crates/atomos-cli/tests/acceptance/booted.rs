@@ -441,6 +441,21 @@ pub(crate) fn reported(said: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Whether the claim `claim` held on the boot that `said` it, failing a
+/// boot that answered it not at all.
+pub(crate) fn claim_held(said: &str, claim: &str) -> bool {
+    reported(said)
+        .iter()
+        .find(|line| {
+            line.starts_with(&format!("TESTD ok {claim} "))
+                || line.starts_with(&format!("TESTD failed {claim} "))
+        })
+        .map_or_else(
+            || panic!("{claim} was not answered:\n{}", tail(said)),
+            |line| line.starts_with("TESTD ok "),
+        )
+}
+
 /// The end of what a machine said, which is where a failure is.
 pub(crate) fn tail(said: &str) -> String {
     let lines: Vec<&str> = said.lines().collect();

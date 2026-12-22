@@ -478,7 +478,7 @@ fn ready(
     asked: &Where<'_>,
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
-    (route, asking): (&Route, &crate::vault::Asking),
+    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
 ) -> Result<Ready> {
     let Inputs { fresh, record, .. } = inputs;
     let (recorded, taking) = taken_before(place, inputs)?;
@@ -512,6 +512,16 @@ fn ready(
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    // The project's SSH host authority's public half, and the machine's
+    // certificate of it -- issued where none that holds is kept (decision
+    // 0268).
+    // What is said of it -- a certificate that ends soon, shipped by a build
+    // no owner's key opens the vault for -- said as it is found, before
+    // anything that can still stop the build.
+    crate::ssh_hosts::bound(&mut read.config, &given, &kept_in)?;
+    for warning in crate::ssh_hosts::issued(place, &mut read.config, &kept_in, (route, asking))? {
+        reading::warn(output, &warning);
+    }
     // The restore orders `atomos restore` wrote beside the machine's keys,
     // which the image carries (Q-300).
     reading::restoring(&display, &mut read.config, &kept_in)?;
@@ -837,7 +847,7 @@ pub(crate) fn build(
         sources,
         prepared,
         taking,
-    } = ready(place, asked, inputs, wanted, (&route, asking))?;
+    } = ready(place, asked, inputs, wanted, (&route, output, asking))?;
     let config = &read.config;
 
     let steps = Steps::planned(

@@ -316,6 +316,15 @@ pub(crate) fn build_into(
     config: &atomos_config::schema::Config,
     sandbox: &dyn Sandbox,
 ) {
+    try_build_into(image, config, sandbox).unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// [`build_into`], answering what the build refused with, said whole.
+pub(crate) fn try_build_into(
+    image: &mut Rootfs,
+    config: &atomos_config::schema::Config,
+    sandbox: &dyn Sandbox,
+) -> Result<(), String> {
     let registry = atomos_modules::registry().expect("it registers");
     let mut auxiliary = atomos_engine::plan::Auxiliary::new();
     auxiliary.pin(atomos_feeds::floor::NAME, sandboxes::month_pinned());
@@ -328,7 +337,8 @@ pub(crate) fn build_into(
         sandbox,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    .map(drop)
+    .map_err(|error| atomos_error::said(&error))
 }
 
 /// A configuration built in process against the stand-in image: its plan, the

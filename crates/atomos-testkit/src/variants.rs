@@ -785,6 +785,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("trust", "derived as a project is assembled, never written"),
     (
+        "ssh_hosts",
+        "the project's SSH host keys and authority, taken from it as it is assembled and bound \
+         by the build, never written by a machine's file (decision 0268)",
+    ),
+    (
         "asks",
         "taken from the project's tests as it is assembled, never written",
     ),

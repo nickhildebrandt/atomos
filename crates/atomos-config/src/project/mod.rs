@@ -11,6 +11,7 @@
 //! reads it as it always read one.
 
 mod backups;
+mod host_keys;
 mod introduce;
 mod links;
 mod network_plan;
@@ -28,6 +29,7 @@ use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 
+pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
@@ -90,6 +92,15 @@ pub struct Project {
     /// for it, and every use of it.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
+    /// Each single machine's SSH host key, as an administrator vouched for
+    /// it: what the project's SSH host authority certifies (decision 0268).
+    #[serde(default)]
+    pub host_keys: Vec<HostKey>,
+    /// The SSH host keys the project revoked: every machine and every
+    /// administrator's client refuses each, certified or not (decision
+    /// 0268).
+    #[serde(default)]
+    pub revoked_host_keys: Vec<Spanned<String>>,
     /// The velocity brake's limits (decision 0097): for each class of
     /// security-critical acts, how many one administrator may make in an
     /// hour and a day before the next waits for an approval.
@@ -569,6 +580,7 @@ impl Project {
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
+        self.check_host_keys(path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
         if let Some(backup) = &self.backup {
@@ -1360,6 +1372,7 @@ fn assemble_one(
     let (networks, derived) = networks(project, path, machine.networks, many, named)?;
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
+    let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -1423,6 +1436,7 @@ fn assemble_one(
         brake: project.brake.clone(),
         administration: administration(project, project_path),
         pair,
+        ssh_hosts,
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;

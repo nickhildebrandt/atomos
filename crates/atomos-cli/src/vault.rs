@@ -1010,7 +1010,12 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<()> {
 ///
 /// If there is no vault, a machine of the project does not read, the project
 /// derives nothing of that name, or the vault or a file cannot be written.
-pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Output) -> Result<()> {
+pub(crate) fn rotate(
+    project: &Path,
+    (named, at_once): (&str, bool),
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
     let path = &existing(project)?;
     // Each key the project derives, with the machines that need it.
     let mut derived: BTreeMap<crate::derived::Key, Vec<String>> = BTreeMap::new();
@@ -1049,8 +1054,12 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
     let route = output.route(format!("Rotate {named}"));
     let making = route.add(format!("Make {entries} anew in {}", path.display()));
     route.plan();
+    let authority = keys.iter().any(|key| key.entry == atomos_vault::ssh::ENTRY);
     let files = route.run(making, || {
         let _lock = locked(path, LOCK_WAIT)?;
+        if authority {
+            crate::ssh_hosts::replacing(project, at_once)?;
+        }
         crate::derived::renewed(project, &keys, asking)
     })?;
 
@@ -1068,6 +1077,26 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
         "each trusts or carries the old one; a device or a peer given the public part by hand \
          is given the new one",
     ]);
+    if authority {
+        summary.section("The SSH host authority");
+        summary.row([
+            "atomos ssh trust",
+            "on every administrator's computer: its client trusts the new authority",
+        ]);
+        summary.row(if at_once {
+            [
+                "Trusted no longer",
+                "the one it replaced, by the next build of each machine and by `atomos ssh \
+                 trust`: a machine not built again since is refused",
+            ]
+        } else {
+            [
+                "atomos ssh retire",
+                "once every machine is built again: until then the one it replaced is trusted \
+                 beside it",
+            ]
+        });
+    }
     output.summary(&summary);
     Ok(())
 }

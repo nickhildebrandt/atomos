@@ -2228,3 +2228,222 @@ fn the_report_says_the_machine_s_state_and_refuses_every_command() {
     assert_eq!(String::from_utf8_lossy(&asked.stdout), "");
     assert!(String::from_utf8_lossy(&asked.stderr).starts_with("refused: a command"));
 }
+
+// --- the project's SSH host authority (decision 0268) --------------------
+
+/// The machine of [`GRANTED`] told what a build binds of the project's SSH
+/// host authority: its public half, the keys revoked, and -- where given --
+/// the machine's certificate.
+fn certified(certificate: Option<&str>, revoked: &[&str]) -> atomos_config::schema::Config {
+    let mut config = common::on(PROJECT, GRANTED);
+    config.ssh_hosts.authority =
+        Some(atomos_vault::ssh::host_key(AUTHORITY).expect("the authority's public half"));
+    config.ssh_hosts.revoked = revoked
+        .iter()
+        .map(|key| atomos_vault::ssh::host_key(key).expect("a key"))
+        .collect();
+    config.ssh_hosts.certificate = certificate.map(str::to_owned);
+    config
+}
+
+/// A public half for the authority, and two host keys, each real.
+const AUTHORITY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2UfL2IffZcbVWK7xZA38MLGBPs+MlG9L7kB8Hsu/So";
+const REVOKED: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp";
+const ALSO_REVOKED: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0";
+
+/// What the image carries as the machine's certificate: a line as the
+/// build binds it, which the module writes as it is.
+const CERTIFICATE: &str =
+    "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29t";
+
+#[test]
+fn a_tree_in_the_way_of_the_certificate_or_the_revocation_list_is_said_by_name() {
+    // A directory where a file of the authority's goes: refused, and the
+    // module says which file rather than that something went wrong.
+    for (in_the_way, said) in [
+        (
+            "/etc/atomos/ssh-host-certificate.pub/in-the-way",
+            "the host certificate",
+        ),
+        (
+            "/etc/atomos/ssh-revoked-hosts.krl/in-the-way",
+            "the revocation list",
+        ),
+    ] {
+        let mut image = common::image();
+        image
+            .write(in_the_way, b"in the way", 0o644)
+            .expect("a directory in the way");
+        let why = common::try_build_into(
+            &mut image,
+            &certified(Some(CERTIFICATE), &[REVOKED]),
+            &OpensshPackaging::default(),
+        )
+        .expect_err("nothing is written over a directory");
+        assert!(why.contains(said), "{in_the_way}: {why}");
+    }
+}
+
+#[test]
+fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_the_revoked() {
+    let config = certified(Some(CERTIFICATE), &[REVOKED, ALSO_REVOKED]);
+    let image = common::build_config(&config, &OpensshPackaging::default());
+
+    let written = text(&image, CONFIGURATION);
+    assert!(
+        written.contains("\nHostCertificate /etc/atomos/ssh-host-certificate.pub\n"),
+        "{written}"
+    );
+    assert!(
+        written.find("HostCertificate") > written.find("HostKeyAgent"),
+        "after the key it certifies, and before any Match block"
+    );
+    assert_eq!(
+        text(&image, "/etc/atomos/ssh-host-certificate.pub"),
+        format!("{CERTIFICATE}\n")
+    );
+    let file = image
+        .entry("/etc/atomos/ssh-host-certificate.pub")
+        .expect("there");
+    assert_eq!(file.mode & 0o7777, 0o644, "public, as the key's .pub is");
+    assert_eq!(file.owner, Owner::ROOT);
+
+    // Every name of the project, the domain below them, the authority.
+    let known = text(&image, "/etc/ssh/ssh_known_hosts");
+    assert!(
+        known.ends_with(&format!(
+            "@cert-authority {} {AUTHORITY}\n",
+            config.ssh_hosts.patterns.join(",")
+        )),
+        "{known}"
+    );
+    assert_eq!(
+        config.ssh_hosts.patterns,
+        ["*.home.arpa"],
+        "below the domain alone"
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    // Every key held to the list, and the project's machines taken by their
+    // certificates alone: never offered to be trusted.
+    assert!(
+        client.ends_with(&format!(
+            "RevokedHostKeys /etc/atomos/ssh-revoked-hosts.krl\n\nHost {}\n    \
+             StrictHostKeyChecking yes\n",
+            config.ssh_hosts.patterns.join(" ")
+        )),
+        "{client}"
+    );
+    let list = image
+        .read("/etc/atomos/ssh-revoked-hosts.krl")
+        .expect("the revocation list");
+    let revoked: Vec<atomos_vault::administrator::PublicKey> = [REVOKED, ALSO_REVOKED]
+        .iter()
+        .map(|key| atomos_vault::ssh::host_key(key).expect("a key"))
+        .collect();
+    assert_eq!(
+        list,
+        atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked"),
+        "both keys, as the list writes them"
+    );
+}
+
+#[test]
+fn during_a_rotation_s_transition_the_authority_it_replaced_is_trusted_beside_the_new_one() {
+    // The authority a rotation replaced: what a machine not built again
+    // since still shows a certificate of.
+    let mut config = certified(Some(CERTIFICATE), &[]);
+    config.ssh_hosts.previous_authority =
+        Some(atomos_vault::ssh::host_key(ALSO_REVOKED).expect("a key"));
+    let image = common::build_config(&config, &OpensshPackaging::default());
+    let patterns = config.ssh_hosts.patterns.join(",");
+    assert!(
+        text(&image, "/etc/ssh/ssh_known_hosts").ends_with(&format!(
+            "(decision 0268).\n# Changes here are replaced on the next build; change the \
+             configuration instead.\n@cert-authority {patterns} {AUTHORITY}\n@cert-authority \
+             {patterns} {ALSO_REVOKED}\n"
+        )),
+        "both, and nothing else"
+    );
+    // The transition over: the new one alone.
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[]),
+        &OpensshPackaging::default(),
+    );
+    assert!(text(&image, "/etc/ssh/ssh_known_hosts").ends_with(&format!(
+        "configuration instead.\n@cert-authority {patterns} {AUTHORITY}\n"
+    )));
+}
+
+#[test]
+fn a_machine_whose_key_is_not_certified_yet_trusts_the_authority_and_shows_no_certificate() {
+    let image = common::build_config(&certified(None, &[]), &OpensshPackaging::default());
+    let written = text(&image, CONFIGURATION);
+    assert!(!written.contains("HostCertificate"), "{written}");
+    assert!(!image.exists("/etc/atomos/ssh-host-certificate.pub"));
+    assert!(
+        text(&image, "/etc/ssh/ssh_known_hosts").contains("@cert-authority"),
+        "it trusts the others all the same"
+    );
+    assert_eq!(
+        image.read("/etc/atomos/ssh-revoked-hosts.krl"),
+        Some(&atomos_vault::ssh::revocation_list(&[], "the project's SSH host keys revoked")[..]),
+        "an empty list: the client's setting names a list that is there"
+    );
+}
+
+#[test]
+fn without_an_authority_the_image_trusts_none_and_without_ssh_has_none_of_it() {
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    for path in [
+        "/etc/ssh/ssh_known_hosts",
+        "/etc/ssh/ssh_config.d/10-atomos.conf",
+        "/etc/atomos/ssh-revoked-hosts.krl",
+        "/etc/atomos/ssh-host-certificate.pub",
+    ] {
+        assert!(
+            !image.exists(path),
+            "{path}: no authority, nothing to trust"
+        );
+    }
+    let mut config = common::on(PROJECT, WITHOUT);
+    config.ssh_hosts.authority = Some(atomos_vault::ssh::host_key(AUTHORITY).expect("a key"));
+    let image = common::build_config(&config, &OpensshPackaging::default());
+    assert!(
+        !image.exists("/etc/ssh/ssh_known_hosts"),
+        "no SSH, no client of the project's machines"
+    );
+}
+
+#[test]
+fn a_new_certificate_or_a_key_revoked_is_a_new_plan() {
+    let registry = atomos_modules::registry().expect("it registers");
+    let keys_of = |config: &atomos_config::schema::Config| -> Vec<atomos_engine::keys::Key> {
+        let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "ssh")
+            .iter()
+            .map(|planned| planned.key)
+            .collect()
+    };
+    let before = keys_of(&certified(Some(CERTIFICATE), &[]));
+    assert_ne!(
+        before,
+        keys_of(&certified(Some(&format!("{CERTIFICATE}AAAA")), &[])),
+        "a certificate issued again is built again"
+    );
+    assert_ne!(
+        before,
+        keys_of(&certified(Some(CERTIFICATE), &[REVOKED])),
+        "a key revoked is built again"
+    );
+    let mut rotated = certified(Some(CERTIFICATE), &[]);
+    rotated.ssh_hosts.previous_authority =
+        Some(atomos_vault::ssh::host_key(ALSO_REVOKED).expect("a key"));
+    assert_ne!(
+        before,
+        keys_of(&rotated),
+        "an authority trusted through a transition is built again"
+    );
+}
