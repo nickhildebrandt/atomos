@@ -84,6 +84,28 @@ pub const SEAT_OBJECTS: usize = 64;
 /// Every client maps it whole; a full keymap of XKB's is about 60 KiB.
 pub const KEYMAP_BYTES: usize = 1024 * 1024;
 
+/// Text inputs one client may make: each is told of every move of the
+/// focus. GTK makes one a seat.
+pub const TEXT_INPUTS: usize = 16;
+
+/// Bytes of the text around a field's cursor that are kept: the protocol's
+/// own bound (`zwp_text_input_v3.set_surrounding_text`). Longer text is not
+/// kept, and the input method is told none.
+pub const SURROUNDING_TEXT_BYTES: usize = 4000;
+
+/// Bytes of text an input method may send in one commit, its preedit and
+/// its committed text each: a sentence's worth many times over, and under
+/// the wire's 4096 bytes a message holds.
+pub const INPUT_METHOD_TEXT_BYTES: usize = 4000;
+
+/// Popup surfaces one input method may make: a candidate list and a few
+/// more.
+pub const INPUT_POPUPS: usize = 8;
+
+/// Virtual keyboards one client may make: an input method makes one a
+/// seat.
+pub const VIRTUAL_KEYBOARDS: usize = 4;
+
 /// The text `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(mut text: String, bytes: usize) -> String {
     if text.len() > bytes {

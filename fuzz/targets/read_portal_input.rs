@@ -39,9 +39,16 @@ use atomos_portal::{gvariant, gvdb, schemas};
 fn variant(rest: &[u8]) {
     for order in [Endianness::Little, Endianness::Big] {
         if let Ok((kind, value)) = gvariant::read(rest, order) {
-            assert_eq!(kind.dbus(), Some(value.type_of()), "a value of another type than its own");
+            assert_eq!(
+                kind.dbus(),
+                Some(value.type_of()),
+                "a value of another type than its own"
+            );
             let sent = Value::Variant(Box::new(value));
-            assert!(marshalling::encode(&[sent], order, 0).is_ok(), "a value D-Bus cannot send");
+            assert!(
+                marshalling::encode(&[sent], order, 0).is_ok(),
+                "a value D-Bus cannot send"
+            );
         }
     }
 }
@@ -59,7 +66,11 @@ fn database(rest: &[u8]) {
     let tables: Vec<String> = table.tables().map(str::to_owned).collect();
     for name in tables {
         if let Some(Ok(inner)) = table.table(&name) {
-            assert_eq!(inner.endianness(), table.endianness(), "a table of another byte order");
+            assert_eq!(
+                inner.endianness(),
+                table.endianness(),
+                "a table of another byte order"
+            );
         }
     }
 }
@@ -72,7 +83,10 @@ fn profile(rest: &[u8]) {
     if let Ok(profile) = Profile::read(text) {
         for source in profile.sources {
             let (Source::User(name) | Source::System(name)) = source;
-            assert!(!name.is_empty() && !name.contains('/') && name != "." && name != "..", "no file's name");
+            assert!(
+                !name.is_empty() && !name.contains('/') && name != "." && name != "..",
+                "no file's name"
+            );
         }
     }
 }
@@ -81,9 +95,16 @@ fn profile(rest: &[u8]) {
 fn compiled(rest: &[u8]) {
     if let Ok(read) = schemas::read(rest, &SCHEMAS) {
         for schema in read {
-            assert!(SCHEMAS.contains(&schema.id.as_str()), "a schema not asked for");
+            assert!(
+                SCHEMAS.contains(&schema.id.as_str()),
+                "a schema not asked for"
+            );
             for key in schema.keys.values() {
-                assert_eq!(key.kind.dbus(), Some(key.default.type_of()), "a default of another type");
+                assert_eq!(
+                    key.kind.dbus(),
+                    Some(key.default.type_of()),
+                    "a default of another type"
+                );
             }
         }
     }
@@ -96,16 +117,27 @@ fn group(rest: &[u8]) {
     };
     if let Ok(Some(placement)) = unit::read(text, 1000) {
         assert!(
-            placement.slices.iter().all(|slice| slice.rsplit_once('.').is_some_and(|(_, kind)| kind == "slice")),
+            placement.slices.iter().all(|slice| slice
+                .rsplit_once('.')
+                .is_some_and(|(_, kind)| kind == "slice")),
             "a slice that is none"
         );
-        assert!(!placement.unit.is_empty() && text.contains(&placement.unit), "a unit the text does not name");
+        assert!(
+            !placement.unit.is_empty() && text.contains(&placement.unit),
+            "a unit the text does not name"
+        );
         // Fail closed: what runs in the apps' slice is its app or refused,
         // but a terminal's shell, which is the host.
-        if placement.slices.first().is_some_and(|slice| slice == unit::APP_SLICE)
+        if placement
+            .slices
+            .first()
+            .is_some_and(|slice| slice == unit::APP_SLICE)
             && !unit::is_terminal(&placement.unit)
         {
-            assert!(!matches!(placement.app(), Ok(None)), "a unit of the apps' slice taken for the host");
+            assert!(
+                !matches!(placement.app(), Ok(None)),
+                "a unit of the apps' slice taken for the host"
+            );
         }
     }
 }
@@ -115,11 +147,19 @@ fn call(rest: &[u8]) {
     let Ok(message) = Message::read(rest) else {
         return;
     };
-    let member = message.member().map(ToString::to_string).unwrap_or_default();
+    let member = message
+        .member()
+        .map(ToString::to_string)
+        .unwrap_or_default();
     match request::read(&message) {
         Request::Refused(name, _) => assert!(
-            [request::UNKNOWN_OBJECT, request::UNKNOWN_INTERFACE, request::UNKNOWN_METHOD, request::INVALID_ARGS]
-                .contains(&name),
+            [
+                request::UNKNOWN_OBJECT,
+                request::UNKNOWN_INTERFACE,
+                request::UNKNOWN_METHOD,
+                request::INVALID_ARGS
+            ]
+            .contains(&name),
             "a refusal by another name: {name}"
         ),
         Request::Introspect => assert_eq!(member, "Introspect"),

@@ -199,9 +199,18 @@ impl Desktop {
         }
     }
 
+    /// The key `code` pressed or released at `time`, told to the input
+    /// method where it takes keys, else to the client with the keyboard's
+    /// focus.
+    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
+        if !self.key_to_input_method(time, code, pressed) {
+            self.key_to_client(time, code, pressed);
+        }
+    }
+
     /// The key `code` pressed or released at `time`, told to the client
     /// with the keyboard's focus.
-    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
+    pub(super) fn key_to_client(&mut self, time: u32, code: u32, pressed: bool) {
         if let Some(serial) = self.seat.key(time, code, pressed)
             && pressed
             && let Some(client) = self
@@ -217,16 +226,18 @@ impl Desktop {
         }
     }
 
-    /// The modifiers as they are now, told to the client with the focus
-    /// where they changed.
-    pub fn set_modifiers(&self, modifiers: Modifiers) {
-        self.seat.set_modifiers(modifiers);
+    /// The modifiers as they are now, told to the input method where it
+    /// takes keys, else to the client with the focus, where they changed.
+    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
+        self.modifiers_changed(modifiers);
     }
 
     /// Forgets the keys held, whose releases will not come: the session's
-    /// keyboards were taken away.
-    pub fn forget_keys(&self) {
+    /// keyboards were taken away. The input method is told the keys it took
+    /// went up.
+    pub fn forget_keys(&mut self) {
         self.seat.forget_keys();
+        self.input_method_keys_lost();
     }
 
     /// The window of the surface `window` stopped being shown, or went: it
@@ -299,6 +310,7 @@ impl Desktop {
                 })
         };
         self.seat.set_keyboard_focus(target.as_ref());
+        self.text_focus_moved();
     }
 
     /// The index in the stack of the window of the surface `window`.

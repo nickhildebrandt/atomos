@@ -14,3 +14,12 @@ pub mod xdg_shell;
 
 /// The protocol `atomos_shell_v1`.
 pub mod atomos_shell;
+
+/// The protocol `text_input_unstable_v3`.
+pub mod text_input;
+
+/// The protocol `input_method_unstable_v2`.
+pub mod input_method;
+
+/// The protocol `virtual_keyboard_unstable_v1`.
+pub mod virtual_keyboard;

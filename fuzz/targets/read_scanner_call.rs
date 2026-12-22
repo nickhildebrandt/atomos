@@ -20,7 +20,11 @@ fn exercise(data: &[u8]) {
     }
     let text = String::from_utf8_lossy(input);
     if let Ok(read) = keys::read(&text) {
-        assert_eq!(keys::read(&read.text()), Ok(read), "the keys written read back");
+        assert_eq!(
+            keys::read(&read.text()),
+            Ok(read),
+            "the keys written read back"
+        );
     }
 }
 

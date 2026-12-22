@@ -10,6 +10,7 @@
 
 pub(crate) mod desktop;
 pub(crate) mod devices;
+pub(crate) mod input_method;
 pub(crate) mod keyboard;
 pub(crate) mod logind;
 pub(crate) mod world;

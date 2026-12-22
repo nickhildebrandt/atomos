@@ -21,7 +21,10 @@ fn exercise(data: &[u8]) {
     };
     assert!(process.arguments.iter().map(String::len).sum::<usize>() <= status::MAX_ARGUMENTS);
     if let Some(title) = process.title() {
-        assert!(title.len() <= status::MAX_TITLE + '\u{2026}'.len_utf8(), "{title:?}");
+        assert!(
+            title.len() <= status::MAX_TITLE + '\u{2026}'.len_utf8(),
+            "{title:?}"
+        );
     }
     let _ = process.program();
     let found = Status::of([&process]);

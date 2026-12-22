@@ -24,13 +24,13 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
-use atomos_compositor::input::layout;
+use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::journal::say;
@@ -147,7 +147,10 @@ fn run() -> Result<(), Error> {
 
 /// The machine's keyboard, what was said of it said.
 fn machine_keyboard() -> Result<Keyboard, Error> {
-    let (keyboard, said) = Keyboard::machine(std::fs::read_to_string(layout::PATH))?;
+    let (keyboard, said) = Keyboard::machine(
+        std::fs::read_to_string(layout::PATH),
+        capabilities::of_devices(Path::new(capabilities::DEVICES)),
+    )?;
     for (priority, line) in said {
         say(priority, &line);
     }

@@ -49,7 +49,11 @@ fn exercise(data: &[u8]) {
         }
         8 => {
             if let Ok(interfaces) = proc::net_dev::read(input) {
-                assert!(interfaces.windows(2).all(|pair| pair[0].name <= pair[1].name));
+                assert!(
+                    interfaces
+                        .windows(2)
+                        .all(|pair| pair[0].name <= pair[1].name)
+                );
             }
         }
         9 => {

@@ -18,6 +18,7 @@
 //! take the keyboard, Escape leaves it.
 
 pub mod bindings;
+pub mod capabilities;
 pub mod keyboard;
 pub mod layout;
 pub mod libinput;

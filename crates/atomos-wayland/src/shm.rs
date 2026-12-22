@@ -124,7 +124,7 @@ const MAGIC_BITS: i128 = 0xffff_ffff;
 /// wait (the module's documentation). Its seals come first, which the kernel
 /// keeps for shmem and hugetlbfs files alone and answers from the file
 /// itself; only then its file system and its kind.
-fn memory(fd: &impl AsFd) -> Result<u64, Unheld> {
+pub(crate) fn memory(fd: &impl AsFd) -> Result<u64, Unheld> {
     atomos_syscall::fs::fcntl_get_seals(fd).map_err(|error| Unheld::NotMemory(error.into()))?;
     judged(
         atomos_syscall::fs::fstatfs(fd).map(|file_system| i128::from(file_system.f_type)),
@@ -485,7 +485,7 @@ fn length(file: &File) -> std::io::Result<u64> {
 
 /// Why a pool's file does not hold the pool.
 #[derive(Debug, thiserror::Error)]
-enum Unheld {
+pub(crate) enum Unheld {
     /// The file is shorter than the pool.
     #[error("a pool of {size} bytes in a file of {length}")]
     Short {

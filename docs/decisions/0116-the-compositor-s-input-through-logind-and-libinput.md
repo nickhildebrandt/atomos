@@ -154,7 +154,8 @@ Three questions had to be answered by atomos's rules, not by habit:
   devices of the tests' own, whose descriptor never signals.
 - New parsers, each fuzzed: the layout file (`read_keyboard_layout`) and
   the cursor file (`read_cursor`).
-- Not yet: text-input-v3, which needs an input method in the image;
+- Not yet: text-input-v3, which needs an input method in the image
+  (served since decision 0222, fcitx5 the input method);
   switching layouts with Super+Space, as there is one; touch screens and
   tablets; the cursor on a hardware plane; resizing and maximising; the
   clipboard (D-10).

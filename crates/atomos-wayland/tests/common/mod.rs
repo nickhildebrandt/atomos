@@ -13,6 +13,7 @@
 
 pub(crate) mod client;
 pub(crate) mod server;
+pub(crate) mod typist;
 
 use std::fs::File;
 use std::os::fd::{AsFd, RawFd};
@@ -177,8 +178,13 @@ impl<S: Served> World<S> {
     /// A display with the compositor `S`, and a client with every global
     /// bound at the version the crate serves.
     pub(crate) fn served() -> Self {
+        Self::served_by(S::made)
+    }
+
+    /// [`World::served`], the compositor made by `made`.
+    pub(crate) fn served_by(made: impl FnOnce(&DisplayHandle) -> S) -> Self {
         let mut display = Display::<S>::new().expect("a display");
-        let mut server = S::made(&display.handle());
+        let mut server = made(&display.handle());
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
         let client = display

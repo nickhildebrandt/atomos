@@ -32,13 +32,17 @@ wayland-server = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
-# xdg-shell's and atomos_shell_v1's client sides, for the tests' client.
+# xdg-shell's, atomos_shell_v1's, text-input-v3's, and the input method's
+# and the virtual keyboard's client sides, for the tests' clients.
 atomos-wayland-protocols = { workspace = true, features = ["client"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 # The client side of the tests: a client speaking to the server over a
 # socket pair, as a real one would.
 wayland-client = { workspace = true }
+# A German keymap with the desktop's compose key, as the compositor compiles
+# it: what fcitx5, the oracle of the input method, reads its keys by.
+xkbcommon = { workspace = true }
 
 [lints]
 workspace = true

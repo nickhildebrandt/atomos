@@ -166,6 +166,7 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     let seat = &world.server.seat;
     let released = seat.key(20, 30, false).expect("a client told");
     assert!(seat.key(21, 31, true).is_some());
+    assert!(seat.is_held(31) && !seat.is_held(30));
     // A press of a key already held is not counted twice.
     assert!(seat.key(22, 31, true).is_some());
     seat.set_modifiers(Modifiers {

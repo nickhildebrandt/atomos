@@ -51,10 +51,9 @@ use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::Display;
-use wayland_server::backend::ClientData;
 
 use crate::capture::{self, Asked, FLASH_US, Flash, Picture};
-use crate::desktop::Desktop;
+use crate::desktop::{ClientRole, ClientState, Desktop};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
@@ -173,12 +172,6 @@ struct Waiting {
     ready_us: i64,
     drew: bool,
 }
-
-/// What the compositor knows of a client.
-#[derive(Debug, Default)]
-struct ClientState;
-
-impl ClientData for ClientState {}
 
 /// The seat a session on a screen has: its session in logind, and the
 /// devices read through it.
@@ -402,9 +395,10 @@ impl<S: Screen> Session<S> {
     /// `program`, at `now_us`, and keeps them running from here on: the
     /// near end of each socket a component is handed is served as a
     /// client, as an accepted one is, and its pidfd is watched from the
-    /// next [`turn`]. The role each socket comes with decides nothing yet:
-    /// it is what serving the shell's own global by role (R22.34) is to
-    /// read, which comes with the access control of `atomos-wayland`.
+    /// next [`turn`]. Each socket is served in the role
+    /// [`ClientRole::ShellComponent`], which the shell's own global is to be
+    /// shown by (R22.34): what a client may bind is decided by how it was
+    /// connected, never by what it says.
     pub fn start_shell(&mut self, program: &Path, now_us: i64) {
         let mut shell = Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os());
         let mut started = Vec::new();
@@ -419,7 +413,7 @@ impl<S: Screen> Session<S> {
         for component in started {
             self.started_components.push(component.process);
             for stream in component.sockets {
-                self.accept(Accepted::Client(stream));
+                self.serve(stream, Some(ClientRole::ShellComponent));
             }
         }
     }
@@ -431,33 +425,44 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Serves a connected client.
+    /// Serves the client at the far end of `stream` in `role`, where the
+    /// compositor connected it for a program it started in one, or as an
+    /// ordinary client. Only a client in its role sees that role's globals
+    /// (desktop-quality SE-17): the input method's and the virtual
+    /// keyboard's for [`ClientRole::InputMethod`].
     ///
     /// # Errors
     ///
-    /// When the stream cannot be made non-blocking.
-    pub fn insert_client(&mut self, stream: UnixStream) -> io::Result<()> {
+    /// When the display cannot take the stream.
+    pub fn insert_client(
+        &mut self,
+        stream: UnixStream,
+        role: Option<ClientRole>,
+    ) -> io::Result<()> {
         self.display
             .handle()
-            .insert_client(stream, Arc::new(ClientState))?;
+            .insert_client(stream, Arc::new(ClientState { role }))?;
         Ok(())
+    }
+
+    /// Serves `stream` in `role`, or says why it could not be.
+    fn serve(&mut self, stream: UnixStream, role: Option<ClientRole>) {
+        if let Err(error) = self.insert_client(stream, role) {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "a client could not be served: {}",
+                    atomos_error::said(&error)
+                ),
+            ));
+        }
     }
 
     /// Takes what the listening socket brought: a client to serve, or a
     /// line about accepting to say.
     pub fn accept(&mut self, accepted: Accepted) {
         match accepted {
-            Accepted::Client(stream) => {
-                if let Err(error) = self.insert_client(stream) {
-                    self.said.push((
-                        Priority::Warning,
-                        format!(
-                            "a client could not be served: {}",
-                            atomos_error::said(&error)
-                        ),
-                    ));
-                }
-            }
+            Accepted::Client(stream) => self.serve(stream, None),
             Accepted::Resumed(said)
             | Accepted::Refused {
                 said: Some(said), ..

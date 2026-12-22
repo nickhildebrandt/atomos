@@ -4,7 +4,8 @@
 # Releases of a Wayland project of the protocol tasks' tests' own
 # (src/wayland.rs), as freedesktop.org publishes them: an xz-compressed
 # tarball and its binary detached signature, made by a key of the tests'
-# own whose public half is `signer.pgp`.
+# own whose public half is `signer.pgp`; and one of wlroots, a gzip-compressed
+# tarball, as wlroots publishes them.
 #
 #   wayland-9.1.0.tar.xz   the protocol at protocol/wayland.xml, version 2
 #   wayland-9.2.0.tar.xz   no protocol at all: a README alone
@@ -13,8 +14,9 @@
 #   wayland-9.5.0.tar.xz   protocol/wayland.xml that reads and does not
 #                          generate: an argument names an interface no
 #                          protocol has
+#   wlroots-9.1.0.tar.gz   the protocol wlr_tiny at protocol/wlr-tiny.xml
 #
-# Run by hand, once, with GnuPG, tar and xz; the files it writes are
+# Run by hand, once, with GnuPG, tar, xz and gzip; the files it writes are
 # committed. Nothing builds or runs this. The key and the signatures are
 # dated 2026-10-01 00:00:00 UTC, and the key never expires.
 
@@ -76,6 +78,20 @@ cat > "$work/wayland-9.5.0/wayland-9.5.0/protocol/wayland.xml" <<'XML'
 </protocol>
 XML
 tarball wayland-9.5.0
+
+mkdir -p "$work/wlroots-9.1.0/wlroots-9.1.0/protocol"
+cat > "$work/wlroots-9.1.0/wlroots-9.1.0/protocol/wlr-tiny.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wlr_tiny">
+  <interface name="wlr_tiny" version="2">
+    <request name="ping"/>
+  </interface>
+</protocol>
+XML
+(cd "$work/wlroots-9.1.0" && tar --format=ustar --owner=0 --group=0 --numeric-owner \
+    --mtime=@1790812800 --sort=name -cf - wlroots-9.1.0) | gzip -9 -n > "$here/wlroots-9.1.0.tar.gz"
+"${gpg[@]}" --detach-sign --digest-algo SHA512 --output "$here/wlroots-9.1.0.tar.gz.sig" \
+    "$here/wlroots-9.1.0.tar.gz"
 
 printf 'not a tarball\n' > "$here/wayland-9.3.0.tar.xz"
 "${gpg[@]}" --detach-sign --digest-algo SHA512 --output "$here/wayland-9.3.0.tar.xz.sig" \

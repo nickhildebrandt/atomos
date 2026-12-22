@@ -37,8 +37,8 @@ use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
-use atomos_calculator_model::workspace::worksheet;
 use atomos_calculator_model::workspace::scope::{Reading, Scope};
+use atomos_calculator_model::workspace::worksheet;
 
 /// The precision the runs evaluate at: below the program's 2000 bits, so a
 /// run stays fast, and above a double's, so the paths of exact and rounded

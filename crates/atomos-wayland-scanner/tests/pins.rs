@@ -4,6 +4,7 @@
 //! its field takes, the XML held to its SHA-256, and a directory of
 //! generated code held to the code generated, byte for byte.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_wayland_scanner::pins::{self, Difference, Error, Pinned, Pins, Release};
@@ -28,6 +29,7 @@ fn pinned() -> Pins {
                 upstream: Some("wayland-protocols".to_owned()),
                 path: "stable/xdg-shell/xdg-shell.xml".to_owned(),
                 sha256: SHA.to_owned(),
+                version: Some(6),
             },
             Pinned {
                 module: "atomos_shell_v1".to_owned(),
@@ -35,6 +37,7 @@ fn pinned() -> Pins {
                 upstream: None,
                 path: "atomos-shell-v1.xml".to_owned(),
                 sha256: SHA.to_owned(),
+                version: None,
             },
         ],
     }
@@ -49,6 +52,15 @@ fn pins_are_read_as_they_are_written() {
         "a version a reader takes for a number, quoted:\n{text}"
     );
     assert!(text.contains("    sides: [server, client]\n"));
+    assert!(
+        text.contains("    version: 6\n"),
+        "the cap written:\n{text}"
+    );
+    assert_eq!(
+        text.matches("    version: ").count(),
+        2,
+        "a release's version and the one cap, no other:\n{text}"
+    );
     assert_eq!(pins::read(&text).expect("read"), pins);
     assert_eq!(pins.protocols[0].file(), "xdg-shell.xml");
     assert_eq!(pins.protocols[1].file(), "atomos-shell-v1.xml");
@@ -154,6 +166,10 @@ fn a_value_its_field_does_not_take_is_refused() {
     assert!(value_of(
         &protocol(1, |pinned| pinned.sides.clear()),
         "sides"
+    ));
+    assert!(value_of(
+        &protocol(1, |pinned| pinned.version = Some(0)),
+        "version"
     ));
 }
 
@@ -334,6 +350,7 @@ proptest! {
     fn any_pins_the_reader_takes_are_written_back_as_they_were(
         versions in proptest::collection::vec("[0-9]{1,3}(\\.[0-9]{1,3}){0,2}", 1..4),
         sides in proptest::sample::subsequence(vec![Side::Server, Side::Client], 1..=2),
+        cap in proptest::option::of(1..=u32::MAX),
     ) {
         let mut pins = pinned();
         pins.releases = versions
@@ -348,7 +365,90 @@ proptest! {
             .collect();
         pins.protocols[0].upstream = Some("project-0".to_owned());
         pins.protocols[0].sides = sides;
+        pins.protocols[1].version = cap;
         let text = pins::written(&pins);
         prop_assert_eq!(pins::read(&text).expect("read"), pins);
     }
+}
+
+/// A protocol of two versions: version 2 adds a request, an event, a value
+/// and an enumeration, each after what version 1 has.
+const TWO: &str = "<protocol name=\"two\"><interface name=\"two\" version=\"2\">\
+    <request name=\"first\"/><request name=\"added\" since=\"2\"/>\
+    <event name=\"told\"><arg name=\"kind\" type=\"uint\" enum=\"kind\"/></event>\
+    <event name=\"also_told\" since=\"2\"/>\
+    <enum name=\"kind\"><entry name=\"old\" value=\"0\"/>\
+    <entry name=\"newer\" value=\"1\" since=\"2\"/></enum>\
+    <enum name=\"error\" since=\"2\"><entry name=\"wrong\" value=\"0\"/></enum>\
+    </interface></protocol>";
+
+/// The protocol `xml` pinned at `version` in a protocols' crate at `root`.
+fn capped_crate(root: &Path, xml: &str, version: u32) {
+    protocols_crate(root, xml, &pins::sha256(xml.as_bytes()));
+    let pins = root.join(pins::PINS);
+    let mut text = std::fs::read_to_string(&pins).expect("written");
+    writeln!(text, "    version: {version}").expect("written");
+    std::fs::write(&pins, text).expect("written");
+}
+
+#[test]
+fn a_protocol_capped_at_a_version_is_generated_without_what_is_newer() {
+    let root = directory();
+    let root = root.path();
+    capped_crate(root, TWO, 1);
+    let tree = pins::regenerated(root).expect("generated");
+    let server = &tree[Path::new("one/server/two.rs")];
+    let client = &tree[Path::new("one/client/two.rs")];
+    for code in [server, client] {
+        assert!(code.contains("First"), "{code}");
+        assert!(code.contains("Told"), "{code}");
+        assert!(code.contains("Old"), "{code}");
+        for newer in [
+            "Added",
+            "AlsoTold",
+            "Newer",
+            "Wrong",
+            "since 2",
+            "version 2",
+        ] {
+            assert!(!code.contains(newer), "{newer} in:\n{code}");
+        }
+    }
+    let interfaces = &tree[Path::new("one/interfaces.rs")];
+    assert!(
+        !interfaces.contains("added") && !interfaces.contains("also_told"),
+        "{interfaces}"
+    );
+    // Uncapped, or capped at the XML's own version, all of it.
+    let whole = directory();
+    protocols_crate(whole.path(), TWO, &pins::sha256(TWO.as_bytes()));
+    let all = pins::regenerated(whole.path()).expect("generated");
+    assert!(all[Path::new("one/server/two.rs")].contains("Added"));
+    capped_crate(whole.path(), TWO, 2);
+    assert_eq!(pins::regenerated(whole.path()).expect("generated"), all);
+}
+
+#[test]
+fn a_cap_that_would_move_a_kept_message_s_opcode_is_refused() {
+    let root = directory();
+    let root = root.path();
+    let interleaved = TWO.replace(
+        "<request name=\"added\" since=\"2\"/>",
+        "<request name=\"added\" since=\"2\"/><request name=\"kept\"/>",
+    );
+    capped_crate(root, &interleaved, 1);
+    let error = pins::regenerated(root).expect_err("refused");
+    assert!(
+        matches!(error, Error::Uncapped { version: 1, .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        format!(
+            "{}: two.added is newer than version 1 and comes before a message of it, so \
+             the protocol cannot be capped there",
+            root.join("protocols/one.xml").display()
+        )
+    );
 }

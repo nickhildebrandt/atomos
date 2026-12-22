@@ -28,10 +28,18 @@ fn exercise(data: &[u8]) {
     );
     assert!(path.as_os_str().len() <= location::MAX_LENGTH);
     assert!(read.host().len() <= location::MAX_HOST);
-    assert!(!read.host().chars().any(|character| character.is_ascii_uppercase()));
+    assert!(
+        !read
+            .host()
+            .chars()
+            .any(|character| character.is_ascii_uppercase())
+    );
     let _ = read.is_local("machine");
     let shown = read.abbreviated(Path::new("/home/person"));
-    assert!(shown.starts_with('~') || shown.starts_with('/'), "{shown:?}");
+    assert!(
+        shown.starts_with('~') || shown.starts_with('/'),
+        "{shown:?}"
+    );
 }
 
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.

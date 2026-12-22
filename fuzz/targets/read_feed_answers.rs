@@ -9,8 +9,8 @@
 
 /// One run: the bytes read as a reply, and as frames.
 fn exercise(data: &[u8]) {
-    use atomos_search_feed::client::{datasets, frame};
     use atomos_search_feed::BATCH;
+    use atomos_search_feed::client::{datasets, frame};
     use atomos_search_feed::grant::Refusal;
     use atomos_varlink::message::{self, Message};
     let first = data.split(|&byte| byte == 0).next().unwrap_or_default();

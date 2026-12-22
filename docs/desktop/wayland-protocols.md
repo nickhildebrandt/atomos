@@ -14,7 +14,8 @@ the generator itself.
 ```text
 crates/atomos-wayland-protocols/
   protocols/pins.yaml          what is generated, from which release, each file's SHA-256
-  protocols/*.xml              upstream's XML, byte for byte as the release ships it;
+  protocols/*.xml              upstream's XML, byte for byte as the release ships it --
+                               wayland's, wayland-protocols' and wlroots';
                                and atomos's own, atomos-shell-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
   src/generated/               the code: never edited by hand
@@ -39,6 +40,34 @@ release: its XML is written in `protocols/` and held to its SHA-256 like
 upstream's, and its code, both sides, is generated and checked with the
 rest (module `atomos_shell`). Nothing of atomos generates protocol code
 at build time, its own protocol included.
+
+### The version generated
+
+A server chooses the version it serves, and wayland-backend refuses a
+request newer than the version a client bound. Code generated at the
+XML's own version would therefore hold requests the compositor never
+receives -- arms of a `match` no test can reach. So a pin may name the
+**`version`** its protocol is generated at:
+
+```yaml
+  - module: text_input
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/text-input/text-input-unstable-v3.xml
+    sha256: ea054823...
+    version: 1
+```
+
+Every interface's version is capped to it, and each request, event,
+enumeration and value whose `since` is newer is left out: the code is
+exactly the version served -- `zwp_text_input_v3` version 1 here, which
+decision 0222 serves, where wayland-protocols 1.50 says version 2. A
+protocol adds messages at the end of an interface, so the ones left out
+are the last and every kept message keeps its opcode; XML that adds a
+message before one it keeps cannot be capped there, and is refused. A pin
+without `version` is generated at the XML's own. The scanner's
+`tests/pins.rs` holds both: a capped protocol has no newer message,
+event, value or enumeration, and an interleaved one is refused.
 
 ## The generator
 
@@ -84,11 +113,18 @@ written through; and the directory itself may be no link. A change of the
 generator is made together with the code it regenerates. `cargo xtask
 wayland check` compares the same way and writes nothing.
 
-`cargo xtask wayland update` pins each project's newest release:
+`cargo xtask wayland update` pins each project's newest release. It
+knows where each publishes: wayland and wayland-protocols under GitLab's
+`wayland` group as `.tar.xz`, and wlroots -- whose `protocol/` directory
+carries input-method-v2 and virtual-keyboard-v1, the input method's
+protocols no Wayland release has (decision 0222) -- under `wlroots` as
+`.tar.gz`. A project it knows no place of publication for refuses the
+update.
 
 1. It asks freedesktop.org's GitLab for the project's releases and takes
    the newest that is no pre-release (Wayland numbers those `x.y.90` and
-   up).
+   up; a tag that is not numbers alone, wlroots' `-rc` ones, is passed
+   over).
 2. It fetches the release's tarball and the detached signature beside it.
 3. The signature must hold for a key the pins name -- by the SHA-256 of its
    key packet, anchored whatever its self-signatures say (Q-283) -- and the

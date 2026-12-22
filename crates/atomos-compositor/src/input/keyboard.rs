@@ -16,7 +16,8 @@ use atomos_journal::Priority;
 use atomos_wayland::seat::Modifiers;
 use xkbcommon::xkb;
 
-use super::layout::{self, Layout};
+use super::capabilities::{self, Keys};
+use super::layout::{self, ComposeKey, Layout};
 
 /// XKB's key codes are the kernel's, eight higher.
 const EVDEV_OFFSET: u32 = 8;
@@ -111,18 +112,22 @@ impl Keyboard {
         })
     }
 
-    /// The keyboard of `layout`, or of the `keyboard` field's default where
-    /// XKB cannot compile `layout`, with the line that says so.
+    /// The keyboard of `layout`, or of the `keyboard` field's default with
+    /// the desktop's compose key `compose` where XKB cannot compile
+    /// `layout`, with the line that says so.
     ///
     /// # Errors
     ///
     /// [`Error::Compile`] when XKB cannot compile the default either: its
     /// data is missing.
-    pub fn or_default(layout: &Layout) -> Result<(Self, Option<String>), Error> {
+    pub fn or_default(
+        layout: &Layout,
+        compose: ComposeKey,
+    ) -> Result<(Self, Option<String>), Error> {
         match Self::new(layout) {
             Ok(keyboard) => Ok((keyboard, None)),
             Err(error) => {
-                let keyboard = Self::new(&Layout::default())?;
+                let keyboard = Self::new(&Layout::default().with_compose_key(compose))?;
                 let line = format!(
                     "{}, so the keyboard is {}",
                     atomos_error::said(&error),
@@ -134,17 +139,36 @@ impl Keyboard {
     }
 
     /// The machine's keyboard: its layout as `read` -- what reading
-    /// [`layout::PATH`] gave -- says, `us` where that cannot be had; with
+    /// [`layout::PATH`] gave -- says, `us` where that cannot be had, with
+    /// the desktop's compose key ([`Layout::with_compose_key`]) chosen for
+    /// the keys of the machine's input devices `devices` -- what reading
+    /// [`capabilities::DEVICES`] gave ([`ComposeKey::for_keyboards`]); with
     /// the lines to say of it, the last of which names the layout.
     ///
     /// # Errors
     ///
     /// [`Error::Compile`] when XKB cannot compile `us` either.
-    pub fn machine(read: io::Result<String>) -> Result<(Self, Vec<(Priority, String)>), Error> {
+    pub fn machine(
+        read: io::Result<String>,
+        devices: io::Result<Vec<Keys>>,
+    ) -> Result<(Self, Vec<(Priority, String)>), Error> {
         let (layout, why) = layout::chosen(read);
-        let (keyboard, fallen) = Self::or_default(&layout)?;
+        let (devices, unlisted) = match devices {
+            Ok(devices) => (devices, None),
+            Err(error) => (
+                Vec::new(),
+                Some(format!(
+                    "the input devices' keys could not be read from {}: {}, so the compose key is Menu",
+                    capabilities::DEVICES,
+                    atomos_error::said(&error)
+                )),
+            ),
+        };
+        let compose = ComposeKey::for_keyboards(&devices);
+        let (keyboard, fallen) = Self::or_default(&layout.with_compose_key(compose), compose)?;
         let mut said: Vec<(Priority, String)> = why
             .into_iter()
+            .chain(unlisted)
             .chain(fallen)
             .map(|line| (Priority::Warning, line))
             .collect();
@@ -251,7 +275,8 @@ mod tests {
     use xkbcommon::xkb;
 
     use super::{Error, Held, Keyboard, Leds, keycode};
-    use crate::input::layout::Layout;
+    use crate::input::capabilities;
+    use crate::input::layout::{ComposeKey, Layout};
 
     impl Keyboard {
         /// The text key `code` types with the modifiers as they are.
@@ -267,6 +292,7 @@ mod tests {
     const KEY_LEFTSHIFT: u32 = 42;
     const KEY_LEFTALT: u32 = 56;
     const KEY_LEFTCTRL: u32 = 29;
+    const KEY_RIGHTCTRL: u32 = 97;
     const KEY_LEFTMETA: u32 = 125;
     const KEY_CAPSLOCK: u32 = 58;
 
@@ -291,17 +317,18 @@ mod tests {
 
     #[test]
     fn the_machine_s_keyboard_is_its_file_s_or_us_with_why_said() {
-        let (german, said) = Keyboard::machine(Ok(String::from("XKBLAYOUT=\"de\"\n"))).expect("de");
+        let (german, said) =
+            Keyboard::machine(Ok(String::from("XKBLAYOUT=\"de\"\n")), Ok(Vec::new())).expect("de");
         assert_eq!(german.layout().layout, "de");
         assert_eq!(
             said,
             [(
                 Priority::Info,
-                String::from("the keyboard's layout is de on pc105")
+                String::from("the keyboard's layout is de on pc105, options compose:menu")
             )]
         );
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
-        let (american, said) = Keyboard::machine(Err(missing)).expect("us");
+        let (american, said) = Keyboard::machine(Err(missing), Ok(Vec::new())).expect("us");
         assert_eq!(american.layout().layout, "us");
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0].0, Priority::Warning);
@@ -315,8 +342,44 @@ mod tests {
             said[1],
             (
                 Priority::Info,
-                String::from("the keyboard's layout is us on pc105")
+                String::from("the keyboard's layout is us on pc105, options compose:menu")
             )
+        );
+    }
+
+    #[test]
+    fn the_machine_s_compose_key_is_right_ctrl_where_its_keyboard_has_no_menu_key() {
+        let german = || Ok(String::from("XKBLAYOUT=\"de\"\n"));
+        // A keyboard with every key from Escape to D, and no Menu key.
+        let without = capabilities::read("0 fffffffe").expect("a bitmap");
+        let (keyboard, said) = Keyboard::machine(german(), Ok(vec![without])).expect("de");
+        assert_eq!(keyboard.layout().options, "compose:rctrl");
+        assert_eq!(
+            said,
+            [(
+                Priority::Info,
+                String::from("the keyboard's layout is de on pc105, options compose:rctrl")
+            )]
+        );
+        // The machine's own compose key comes first.
+        let own = Ok(String::from(
+            "XKBLAYOUT=\"de\"\nXKBOPTIONS=\"compose:ralt\"\n",
+        ));
+        let without = capabilities::read("0 fffffffe").expect("a bitmap");
+        let (keyboard, _said) = Keyboard::machine(own, Ok(vec![without])).expect("de");
+        assert_eq!(keyboard.layout().options, "compose:ralt");
+        // Devices that cannot be listed leave Menu, said.
+        let refused = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let (keyboard, said) = Keyboard::machine(german(), Err(refused)).expect("de");
+        assert_eq!(keyboard.layout().options, "compose:menu");
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert_eq!(said[0].0, Priority::Warning);
+        assert!(
+            said[0]
+                .1
+                .starts_with("the input devices' keys could not be read from /sys/class/input: ")
+                && said[0].1.ends_with(", so the compose key is Menu"),
+            "{said:?}"
         );
     }
 
@@ -378,16 +441,74 @@ mod tests {
 
     #[test]
     fn a_layout_xkb_cannot_compile_falls_back_to_the_default_said() {
-        let (keyboard, line) = Keyboard::or_default(&layout("atomos-none")).expect("us");
-        assert_eq!(keyboard.layout(), &Layout::default());
+        let (keyboard, line) =
+            Keyboard::or_default(&layout("atomos-none"), ComposeKey::RightControl).expect("us");
+        assert_eq!(
+            keyboard.layout(),
+            &Layout::default().with_compose_key(ComposeKey::RightControl)
+        );
         assert_eq!(
             line.as_deref(),
             Some(
-                "XKB could not compile a keymap for the layout atomos-none on pc105, so the keyboard is us on pc105"
+                "XKB could not compile a keymap for the layout atomos-none on pc105, so the keyboard is us on pc105, options compose:rctrl"
             )
         );
-        let (keyboard, line) = Keyboard::or_default(&layout("de")).expect("de");
+        let (keyboard, line) = Keyboard::or_default(&layout("de"), ComposeKey::Menu).expect("de");
         assert_eq!((keyboard.layout().layout.as_str(), line), ("de", None));
+    }
+
+    #[test]
+    fn a_german_desktop_keyboard_types_umlauts_and_has_dead_keys_and_a_compose_key() {
+        let keyboard = Keyboard::new(&layout("de").with_compose_key(ComposeKey::Menu)).expect("de");
+        // The umlauts and the sharp s are keys of their own.
+        for (code, text) in [
+            (40, "\u{e4}"),
+            (39, "\u{f6}"),
+            (26, "\u{fc}"),
+            (12, "\u{df}"),
+        ] {
+            assert_eq!(keyboard.text(code), text, "key {code}");
+        }
+        // The circumflex left of 1 and the acute left of Backspace are dead
+        // keys, which compose with the next; Menu is the compose key.
+        for (code, symbol) in [
+            (41, xkb::keysyms::KEY_dead_circumflex),
+            (13, xkb::keysyms::KEY_dead_acute),
+            (127, xkb::keysyms::KEY_Multi_key),
+        ] {
+            assert_eq!(
+                keyboard.base_symbol(code),
+                xkb::Keysym::from(symbol),
+                "key {code}"
+            );
+        }
+        let plain = Keyboard::new(&layout("de")).expect("de");
+        assert_eq!(
+            plain.base_symbol(127),
+            xkb::Keysym::from(xkb::keysyms::KEY_Menu)
+        );
+        assert_eq!(
+            plain.base_symbol(KEY_RIGHTCTRL),
+            xkb::Keysym::from(xkb::keysyms::KEY_Control_R)
+        );
+    }
+
+    #[test]
+    fn a_german_laptop_keyboard_composes_with_right_ctrl_and_keeps_left_ctrl() {
+        let keyboard =
+            Keyboard::new(&layout("de").with_compose_key(ComposeKey::RightControl)).expect("de");
+        for (code, symbol) in [
+            (KEY_RIGHTCTRL, xkb::keysyms::KEY_Multi_key),
+            (KEY_LEFTCTRL, xkb::keysyms::KEY_Control_L),
+            (127, xkb::keysyms::KEY_Menu),
+            (41, xkb::keysyms::KEY_dead_circumflex),
+        ] {
+            assert_eq!(
+                keyboard.base_symbol(code),
+                xkb::Keysym::from(symbol),
+                "key {code}"
+            );
+        }
     }
 
     #[test]

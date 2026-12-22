@@ -82,6 +82,10 @@ pub enum Role {
     /// The pointer's image, which a client with the pointer's focus set
     /// (`wl_pointer.set_cursor`).
     Cursor,
+    /// An input method's popup -- its list of candidates -- shown beside
+    /// the cursor of the field it writes into
+    /// (`zwp_input_method_v2.get_input_popup_surface`).
+    InputPopup,
 }
 
 /// A surface already had another role than the one it was given.

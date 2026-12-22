@@ -62,3 +62,5 @@ crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normali
 crates/atomos-files-model/src/search.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 maximize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry maximize the generated WmCapabilities::Maximize names (atomos-wayland-protocols)
 minimize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry minimize the generated WmCapabilities::Minimize names (atomos-wayland-protocols)
+auto_capitalization	the Wayland protocols' text-input-unstable-v3.xml, whose zwp_text_input_v3.content_hint entry auto_capitalization the generated ContentHint::AUTO_CAPITALIZATION names (atomos-wayland-protocols)
+unauthorized	wlroots' virtual-keyboard-unstable-v1.xml, whose zwp_virtual_keyboard_manager_v1.error entry unauthorized the generated Error::Unauthorized names (atomos-wayland-protocols)

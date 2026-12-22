@@ -23,7 +23,10 @@ const NO_ROOT: &str = "/nonexistent/atomos-fuzz/cgroup";
 /// One run: the input read as each of the four files.
 fn exercise(data: &[u8]) {
     if linking(data) == Linked::Dynamically {
-        assert!(data.starts_with(b"\x7fELF"), "only an ELF program asks for a loader");
+        assert!(
+            data.starts_with(b"\x7fELF"),
+            "only an ELF program asks for a loader"
+        );
     }
     let text = String::from_utf8_lossy(data);
     for package in installed(&text) {

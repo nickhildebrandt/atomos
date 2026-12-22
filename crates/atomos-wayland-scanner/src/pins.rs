@@ -23,6 +23,15 @@
 //!     sha256: cc860987...
 //! ```
 //!
+//! A protocol may name the `version` it is generated at: every interface's
+//! version is capped to it, and each request, event, enumeration and value
+//! newer than it is left out, so that the code is exactly the version a
+//! compositor serves -- a server chooses its version, and a message it
+//! never serves is no arm of a `match` it must answer. The messages left
+//! out are the last of each interface, as a protocol adds them, so the
+//! opcodes of the rest are their own; XML that adds a message before one
+//! it keeps is refused.
+//!
 //! A release is a freedesktop.org project's release tarball,
 //! `<project>-<version>.tar.xz`: its SHA-256, and the pin of each primary
 //! key that may sign it -- the SHA-256 of its key packet, which
@@ -38,6 +47,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::protocol::Protocol;
 use crate::reader::{MOST_BYTES, Refused, read as read_protocol};
 use crate::{CORE, Side, Source, Tree};
 
@@ -100,6 +110,9 @@ pub struct Pinned {
     pub path: String,
     /// The SHA-256 of its XML.
     pub sha256: String,
+    /// The version it is generated at; none for the XML's own.
+    #[serde(default)]
+    pub version: Option<u32>,
 }
 
 impl Pinned {
@@ -177,6 +190,22 @@ pub enum Error {
     /// The protocols' code is not generated.
     #[error("the code is not generated")]
     Ungenerated(#[source] crate::Error),
+    /// A protocol capped at a version adds a message newer than it before
+    /// one it keeps: leaving it out would change the kept one's opcode.
+    #[error(
+        "{path}: {interface}.{message} is newer than version {version} and comes before \
+         a message of it, so the protocol cannot be capped there"
+    )]
+    Uncapped {
+        /// The file.
+        path: PathBuf,
+        /// The interface.
+        interface: String,
+        /// The newer message.
+        message: String,
+        /// The version pinned.
+        version: u32,
+    },
 }
 
 /// The pins in `text`.
@@ -240,6 +269,13 @@ pub fn read(text: &str) -> Result<Pins, Error> {
         }
         let sides: Vec<&str> = pinned.sides.iter().map(|side| side.word()).collect();
         once("sides", &sides)?;
+        if pinned.version == Some(0) {
+            return Err(Error::Value {
+                field: "version",
+                value: "0".to_owned(),
+                takes: "protocol version, 1 or more",
+            });
+        }
         if pinned.module == CORE && pinned.sides.contains(&Side::Client) {
             return Err(Error::CoreClient);
         }
@@ -377,6 +413,9 @@ pub fn written(pins: &Pins) -> String {
         }
         let _ = writeln!(text, "    path: {}", scalar(&pinned.path));
         let _ = writeln!(text, "    sha256: {}", scalar(&pinned.sha256));
+        if let Some(version) = pinned.version {
+            let _ = writeln!(text, "    version: {version}");
+        }
     }
     text
 }
@@ -438,16 +477,58 @@ pub fn source(pinned: &Pinned, path: &Path, bytes: Vec<u8>) -> Result<Source, Er
         value: pinned.path.clone(),
         takes: "XML file in UTF-8",
     })?;
-    let protocol = read_protocol(&text).map_err(|cause| Error::Refused {
+    let mut protocol = read_protocol(&text).map_err(|cause| Error::Refused {
         path: path.to_path_buf(),
         cause,
     })?;
+    if let Some(version) = pinned.version {
+        protocol = capped(protocol, version, path)?;
+    }
     Ok(Source {
         module: pinned.module.clone(),
         file: format!("{PROTOCOLS}/{}", pinned.file()),
         protocol,
         sides: pinned.sides.clone(),
     })
+}
+
+/// `protocol`, read from `path`, as version `version` speaks it: each
+/// interface's version capped to it, and its requests, events,
+/// enumerations and values newer than it left out.
+///
+/// # Errors
+///
+/// [`Error::Uncapped`] for a message newer than `version` before one that
+/// is not.
+fn capped(mut protocol: Protocol, version: u32, path: &Path) -> Result<Protocol, Error> {
+    for interface in &mut protocol.interfaces {
+        interface.version = interface.version.min(version);
+        for messages in [&mut interface.requests, &mut interface.events] {
+            let kept = messages
+                .iter()
+                .position(|message| message.since > version)
+                .unwrap_or(messages.len());
+            if messages[kept..]
+                .iter()
+                .any(|message| message.since <= version)
+            {
+                return Err(Error::Uncapped {
+                    path: path.to_path_buf(),
+                    interface: interface.name.clone(),
+                    message: messages[kept].name.clone(),
+                    version,
+                });
+            }
+            messages.truncate(kept);
+        }
+        interface
+            .enumerations
+            .retain(|enumeration| enumeration.since <= version);
+        for enumeration in &mut interface.enumerations {
+            enumeration.entries.retain(|entry| entry.since <= version);
+        }
+    }
+    Ok(protocol)
 }
 
 /// The file at `path`, read up to one byte past the reader's bound: a file

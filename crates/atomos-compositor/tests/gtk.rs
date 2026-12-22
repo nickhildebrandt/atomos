@@ -10,12 +10,13 @@ mod common;
 
 use std::cell::Cell;
 use std::io::{BufRead as _, BufReader, Read as _};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::desktop::ClientRole;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
@@ -26,6 +27,7 @@ use gtk::prelude::{
     WidgetExt as _, WidgetExtManual as _,
 };
 
+use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
 
 /// Set in the client process.
@@ -146,7 +148,9 @@ fn rerun_as_client(
 /// clients' requests read, the frame due drawn.
 fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
     if let Ok((stream, _)) = listener.accept() {
-        session.insert_client(stream).expect("the client served");
+        session
+            .insert_client(stream, None)
+            .expect("the client served");
     }
     session
         .dispatch_clients(now_us().expect("the clock"))
@@ -917,4 +921,307 @@ fn the_references_are_taken_from_the_one_mutter_they_are_of_and_no_other() {
         "nothing started: {:?}",
         std::fs::read_to_string(&started)
     );
+}
+
+/// What the composing test types on the German layout with its compose
+/// key: the umlauts and the sharp s, each a key of its own; the
+/// circumflex's and the acute's dead keys, each before an e; and the
+/// compose key before a double quote and an a, and before an o and a c.
+const COMPOSED: &str = "\u{e4}\u{f6}\u{fc}\u{df}\u{ea}\u{e9}\u{e4}\u{a9}";
+
+/// The keys that type [`COMPOSED`], each chord pressed and released, by
+/// the German keyboard's engravings: the three umlauts' keys and the sharp
+/// s's; the circumflex and E; the acute and E; Menu, the compose key, then
+/// Shift with 2, the double quote, and A; Menu, O and C.
+const COMPOSING_KEYS: [&[u32]; 14] = [
+    &[40],
+    &[39],
+    &[26],
+    &[12],
+    &[41],
+    &[18],
+    &[13],
+    &[18],
+    &[127],
+    &[42, 3],
+    &[30],
+    &[127],
+    &[24],
+    &[46],
+];
+
+/// A client of an entry that says `ready` once the entry has the keyboard
+/// and `text TEXT` at each change of its text, and ends once it holds
+/// `wanted`.
+fn entry_client(wanted: &'static str) {
+    gtk::init().expect("GTK on the compositor's display");
+    let entry = gtk::Entry::builder().vexpand(true).build();
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .child(&entry)
+        .build();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    entry.connect_changed(move |entry| {
+        println!("text {}", entry.text());
+        if entry.text() == wanted {
+            quit.quit();
+        }
+    });
+    let watched = entry.clone();
+    window.connect_is_active_notify(move |window| {
+        let focused =
+            gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(&watched));
+        if window.is_active() && focused {
+            println!("ready");
+        }
+    });
+    entry.grab_focus();
+    window.present();
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+/// The output lines of `child`, as they come, read in a thread of their
+/// own.
+fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
+    let stdout = child.stdout.take().expect("the client's output");
+    let (said, heard) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if said.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    (heard, reader)
+}
+
+/// Turns `session` until `done` holds of the client's lines, gathered into
+/// `lines` from `heard`, or the patience runs out: whether it held.
+fn turned_until(
+    session: &mut Session<Headless>,
+    listener: &UnixListener,
+    heard: &mpsc::Receiver<String>,
+    lines: &mut Vec<String>,
+    mut done: impl FnMut(&[String]) -> bool,
+) -> bool {
+    let start = Instant::now();
+    while !done(lines) && start.elapsed() < PATIENCE {
+        turn(session, listener);
+        lines.extend(heard.try_iter());
+        thread::sleep(Duration::from_millis(2));
+    }
+    done(lines)
+}
+
+/// The key `code` pressed or released, handed to `session` as the seat's.
+fn typed(session: &mut Session<Headless>, code: u32, pressed: bool) {
+    session.input(
+        Event::Key {
+            time_us: now_us().expect("the clock"),
+            code,
+            pressed,
+        },
+        now_us().expect("the clock"),
+    );
+}
+
+/// The keys `codes` handed to `session` pressed in order and released in
+/// reverse, no client served between them: a key with its modifiers.
+fn handed_chord(session: &mut Session<Headless>, codes: &[u32]) {
+    for code in codes {
+        typed(session, *code, true);
+    }
+    for code in codes.iter().rev() {
+        typed(session, *code, false);
+    }
+}
+
+#[test]
+fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboard() {
+    if std::env::var_os(CLIENT).is_some() {
+        entry_client(COMPOSED);
+        return;
+    }
+    let (runtime, listener) = listening();
+    let mut session = small_session(de());
+    let mut child = client_started(
+        &runtime,
+        "umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboard",
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut lines = Vec::new();
+    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        lines.iter().any(|line| line == "ready")
+    });
+    if ready {
+        for codes in COMPOSING_KEYS {
+            handed_chord(&mut session, codes);
+            turn(&mut session, &listener);
+        }
+    }
+    let wanted = format!("text {COMPOSED}");
+    let typed = ready
+        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+            lines.contains(&wanted)
+        });
+    let said = ended(child);
+    let _joined = reader.join();
+    assert!(typed, "ready {ready}; lines {lines:?}; the client {said}");
+}
+
+/// The client of the withholding test: an entry and a password entry. It
+/// says `ready` once the entry has the keyboard; once the entry holds
+/// [`JAPANESE`], `composed`, and gives the password entry the focus; once
+/// that has it, `secret ready`; and once it holds `pw`, `secret pw`.
+fn withholding_client() {
+    gtk::init().expect("GTK on the compositor's display");
+    let entry = gtk::Entry::builder().vexpand(true).build();
+    let password = gtk::PasswordEntry::builder().vexpand(true).build();
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .homogeneous(true)
+        .build();
+    column.append(&entry);
+    column.append(&password);
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .child(&column)
+        .build();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let secret = password.clone();
+    entry.connect_changed(move |entry| {
+        println!("text {}", entry.text());
+        if entry.text() == JAPANESE {
+            println!("composed");
+            secret.grab_focus();
+        }
+    });
+    let quit = main.clone();
+    let password_changed = password.clone();
+    password_changed.connect_changed(move |password| {
+        let text = password.text();
+        println!("secret {text}");
+        if text == "pw" {
+            quit.quit();
+        }
+    });
+    let watched = entry.clone();
+    window.connect_is_active_notify(move |window| {
+        let focused =
+            gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(&watched));
+        if window.is_active() && focused {
+            println!("ready");
+        }
+    });
+    // The password entry's text, a child of it, takes the focus.
+    window.connect_focus_widget_notify(move |window| {
+        if gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(&password)) {
+            println!("secret ready");
+        }
+    });
+    entry.grab_focus();
+    window.present();
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+#[test]
+fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key() {
+    if std::env::var_os(CLIENT).is_some() {
+        withholding_client();
+        return;
+    }
+    let (runtime, listener) = listening();
+    let mut session = small_session(de());
+    let (near, far) = UnixStream::pair().expect("a socket pair");
+    session
+        .insert_client(near, Some(ClientRole::InputMethod))
+        .expect("the input method served");
+    // J, pressed, is the input method's Japanese.
+    let method = common::input_method::started(far, Deactivated::KeepsGrab);
+    let mut child = client_started(
+        &runtime,
+        "an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key",
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut lines = Vec::new();
+    let mut told = Vec::new();
+    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        lines.iter().any(|line| line == "ready")
+    });
+    // The field activated the input method, which takes the keyboard.
+    let start = Instant::now();
+    while !told.contains(&Told::Activated) && start.elapsed() < PATIENCE {
+        turn(&mut session, &listener);
+        told.extend(method.heard());
+        thread::sleep(Duration::from_millis(2));
+    }
+    for _ in 0..20 {
+        turn(&mut session, &listener);
+        thread::sleep(Duration::from_millis(2));
+    }
+    if ready {
+        handed_chord(&mut session, &[J]);
+    }
+    let composed = ready
+        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+            lines.iter().any(|line| line == "composed")
+        });
+    let secret_ready = composed
+        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+            lines.iter().any(|line| line == "secret ready")
+        });
+    // The password field took the focus: the input method is deactivated.
+    let start = Instant::now();
+    told.extend(method.heard());
+    let mut deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
+    while deactivated.is_none() && start.elapsed() < PATIENCE {
+        turn(&mut session, &listener);
+        told.extend(method.heard());
+        deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
+    }
+    for _ in 0..20 {
+        turn(&mut session, &listener);
+        thread::sleep(Duration::from_millis(2));
+    }
+    // p and w, typed into the password field.
+    if secret_ready {
+        handed_chord(&mut session, &[25]);
+        handed_chord(&mut session, &[17]);
+    }
+    let typed = secret_ready
+        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+            lines.iter().any(|line| line == "secret pw")
+        });
+    told.extend(method.heard());
+    let said = ended(child);
+    let _joined = reader.join();
+    assert!(
+        ready && composed && secret_ready && typed,
+        "ready {ready}, composed {composed}, secret ready {secret_ready}, typed {typed}; the input method was told {told:?}; lines {lines:?}; the client {said}"
+    );
+    // The entry's field was a normal one, and J went to the input method.
+    assert!(told.contains(&Told::Purpose(0)), "{told:?}");
+    assert!(told.contains(&Told::Key(J, true)), "{told:?}");
+    // From the password field's focus on, the input method was told no key
+    // and nothing of the field, though it kept the keyboard's grab.
+    let Some(deactivated) = deactivated else {
+        panic!("the input method was never deactivated: {told:?}");
+    };
+    let after = &told[deactivated..];
+    assert!(
+        after.iter().all(|told| *told == Told::Deactivated),
+        "the input method was told {after:?} after the password field took the focus"
+    );
+    assert!(!method.has_ended());
 }
