@@ -53,7 +53,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use atomos_syscall::fs::{Locked, Untaken};
+use atomos_syscall_process::locked::{Locked, Untaken};
 
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
 /// no `PATH` decides which program writes.

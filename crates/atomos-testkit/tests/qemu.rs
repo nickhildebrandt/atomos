@@ -181,7 +181,8 @@ impl Parts {
         // One test at a time asks, fetches and unpacks; the others wait for
         // it, and then find what it kept.
         let lock = std::fs::File::create(root.join("lock")).expect("the parts' lock");
-        let _alone = atomos_syscall::fs::Locked::exclusive(lock).expect("the parts, to themselves");
+        let _alone = atomos_syscall_process::locked::Locked::exclusive(lock)
+            .expect("the parts, to themselves");
 
         let archive = Debian::asked(&root);
         let image = kernel_named(&archive.newest(KERNEL).depends)

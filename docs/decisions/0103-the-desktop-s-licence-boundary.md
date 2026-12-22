@@ -102,3 +102,12 @@ from a later clean-up.
   nothing grants.
 - **To reverse it** is to remove the desktop's crates: a GPL port cannot be
   relicensed by atomos.
+
+## Amendment of 2026-12-22: the check in the CI's driver
+
+`ci/licence-boundary.py` is ported into the `deps` stage's graph job
+(`atomos-ci::deps::licences`, decision 0200, roadmap M0.83), its fixed
+cases now its tests. It reads the graphs from the locks as they are;
+a grant naming no copyleft package is judged only where both graphs
+were read. The fence around the manual's toolchain is the deps stage's
+rule §11.
