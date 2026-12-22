@@ -8,9 +8,12 @@ service's offset kept on the disk across its idle restarts
 ([decision 0201](../decisions/0201-the-location-service.md)), and how
 close would it come were the offset drawn afresh at every start?
 **Answer:** **Kept, the average stays about as far from the truth as one
-answer is: 0.45 of the city grid after a day, 0.47 after a week, 0.39 after
-a month; drawn afresh at each start, it falls to 0.12, 0.09 and 0.09 --
-some 180 m of a 2 km grid.** The country grid behaves the same at ten
+answer is: 0.48 of the city grid after a day, 0.44 after a week, 0.43
+after a month; drawn afresh at each start, it falls to 0.12, 0.09 and
+0.09 -- some 180 m of a 2 km grid.** These are the numbers of the rerun
+on the grid that tiles the sphere (the last section, 2026-12-22), the
+construction the service runs; the first run's, on Android's grid, were
+0.45, 0.47 and 0.39. The country grid behaves the same at ten
 times the scale. A service that ends after a minute idle and draws a new
 offset at each start would hand an application the averaging attack the
 offset exists to stop; the kept offset is what makes socket activation
@@ -69,7 +72,8 @@ quarter grid for both grids.
 ## Reading
 
 - With the offset kept, a month of answers every minute -- 43 200 of them
-  -- leaves the application three quarters of a grid from the truth. The
+  -- leaves the application some four tenths of a grid from the truth
+  (771 m of 2 km, and 852 m in the rerun). The
   offset's correlation time at 3 % an hour is some 33 hours, so a month
   holds about 20 independent offsets; the average of those is what the
   application learns, and it shrinks as their square root, slowly.
@@ -81,3 +85,28 @@ quarter grid for both grids.
   not end; a service that ends when idle has to keep it elsewhere. The
   file is the machine's alone (mode 0600, the unit's state directory) and
   holds nothing of the position.
+
+## Again, on the grid that tiles the sphere
+
+Rerun on 2026-12-22 (block antimeridian, decision 0201 point 4 amended):
+the same simulation, seed and places, with `coarsened` making its grid
+of whole rows and columns, its offset a step along the great circle, in
+a test binary built `--release` on the build VM atomos-build3 (Debian 13,
+Rust 1.100.1).
+
+| Grid | Days | One answer | Average, offset kept | Average, offset drawn afresh at each start |
+| --- | --- | --- | --- | --- |
+| City, 2 km | 1 | 996 m | 968 m | 241 m |
+| City, 2 km | 7 | 965 m | 888 m | 189 m |
+| City, 2 km | 30 | 1036 m | 852 m | 180 m |
+| Country, 20 km | 1 | 9457 m | 8955 m | 2472 m |
+| Country, 20 km | 7 | 10032 m | 9316 m | 1866 m |
+| Country, 20 km | 30 | 8937 m | 7533 m | 1784 m |
+
+The answer stands: kept, the average stays about as far from the truth
+as one answer (0.48, 0.44 and 0.43 of the city grid after a day, a week
+and a month); drawn afresh, it falls to 0.12, 0.09 and 0.09. The
+differences from the first table are of the size the 200 places' mean
+varies by: a row is now 2000.3 m rather than 2000 m high, which moves the
+grid's points at 50 degrees north by up to half a cell -- another phase of
+the grid beneath the same places, not another behaviour.

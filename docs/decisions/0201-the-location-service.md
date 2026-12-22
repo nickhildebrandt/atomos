@@ -114,6 +114,27 @@ The owner's decisions (follow-ups, "location P-"):
    (`/var/lib/atomos-location/offset`, mode 0600): a service started anew
    every idle minute with a fresh draw would hand an application the
    averaging attack it is meant to stop (measurement 0147).
+   **Amended 2026-12-22** (block antimeridian; accepted by the
+   coordinator as an implementation detail): the grid is Android's in
+   size, not in geometry, and the construction is now atomos's own.
+   Android snaps to multiples of the grid in degrees, which divide neither
+   the half circle of latitude nor a parallel's circle, so a point snapped
+   past the antimeridian or a pole lands on no point of the grid (stage
+   2's property test found two). Special-casing the last column of each
+   parallel and the polar rows would be a second construction beside the
+   first; instead one construction holds everywhere: a whole number of
+   rows from the equator to each pole and of columns round each row's
+   parallel, each at least the grid along its meridian and its parallel,
+   the poles single points. That moves every grid point on Earth (a row
+   is 2000.3 m high on the city grid, not 2000 m). The offset is a step
+   along the great circle, and the radius covers the cell to its farthest
+   corner on the sphere. The grid sizes, the offset's process and the
+   radius rule are unchanged. The privacy argument therefore rests no
+   longer on Android's publication but on measurement 0147's rerun on
+   this construction, whose answer holds, and on the proofs and property
+   tests of `atomos-location`'s coarsening: every answer on the grid, the
+   radius covering the truth within three deviations everywhere on the
+   sphere, the antimeridian's two spellings one answer.
 5. **The configuration**, decision 0100's way:
    - `location.lookup` in the project, a choice where a machine has a
      desktop -- `beacondb`, recommended, `google`, or `none` -- refused
@@ -139,8 +160,12 @@ The owner's decisions (follow-ups, "location P-"):
   under two names averages two independent offsets; one machine-wide offset
   gives every application the same error, which no number of names
   averages away.
-- **S2 cells** (Chromium): a grid of its own adds nothing an offset grid
-  does not, and Android's construction is published and measured.
+- **S2 cells** (Chromium): their equal-area hierarchy of cells is not
+  needed -- one level per grant, snapped beneath a slow offset, is what
+  the averaging attack asks for -- and a hierarchy of cube faces would
+  bring a second construction and its own proofs. The grid of point 4
+  (amended 2026-12-22) is the least change that makes Android's sizes and
+  offset hold everywhere on the sphere.
 - **The public address before the zone for an approximate grant**: a
   city's worth for a site-less laptop, where the zone is as wide as a
   country -- bought with a request that carries the machine's address and
