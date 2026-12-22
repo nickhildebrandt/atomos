@@ -93,6 +93,25 @@ the host's network namespace alone. **Realtime scheduling is refused**
 a service's own calls alone; a grant made for it from outside still holds
 (M22.100, below).
 
+**For people alone.** Every service manager reads `/etc/systemd/user`:
+a person's, and a system account's too -- root's at an SSH login, and
+`nobody`'s, which a session `su` opens for it starts, as the memory
+module's login claims open theirs. Each drop-in therefore opens with
+`ConditionUser=!@system` and `ConditionUser=!nobody`, which systemd joins
+with "and", and so does a drop-in on each socket unit that starts a
+service, `pipewire.socket` and `pipewire-pulse.socket`: a system
+account's manager skips them, and a unit skipped for a condition is no
+failure. `@system` is every id up to the system range's end, 999, root
+and every service account included; `nobody`'s 65534 lies above it, and
+systemd 257 does not count it a system account
+(`src/basic/uid-classification.c`, `uid_is_system`), so it is named on
+its own. Debian's PipeWire units hold off root alone
+(`ConditionUser=!root`); without the second condition WirePlumber
+started for `nobody` and failed on its state directory, under
+`nobody`'s home, `/nonexistent`. The two kinds are one list,
+`atomos_config::accounts::NO_PERSON`, which the drop-ins and the claims
+read.
+
 What a person's manager cannot lay is a device list or IP filters (both BPF
 programs on the control group, which needs a privilege it lacks); the sound
 cards are reached by the session's access lists, as any program of the
@@ -179,6 +198,7 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 | --- | --- | --- | --- |
 | `media:sound/starts_for_a_person` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists, to PipeWire's socket | The sound server starts for each person who logs in: the decision `pipewire`'s own script makes, kept |
 | `media:sound/confined/<unit>` | L3 | `systemd-analyze security --offline=true --user --threshold=25 <unit>`, for `pipewire.service`, `wireplumber.service` and `pipewire-pulse.service`, with a runtime directory made for the claim and removed after -- a person's manager looks one up, and the daemon that asks is nobody's session | Each sound service, as a person's service manager reads it with its drop-in, is under its ceiling, 2.5. The breaker moves the drop-in aside, and Debian's unit alone scores over it |
+| `media:sound/not_for_system_accounts/<account>` | L3 | For `daemon` (base-passwd's, id 1: `@system`) and `nobody` (65534), each in a session `su` opens for it: its own service manager comes up (`systemctl --user is-system-running --wait`, asked again for up to 20 s until its socket is there) as `running`, no unit of it failed, and `ActiveState` of `pipewire.service`, `wireplumber.service`, `pipewire-pulse.service`, `pipewire.socket` and `pipewire-pulse.socket` is `inactive` | No system account runs the sound stack, and nothing of it fails there: each condition proven on its own. The breaker takes that account's `ConditionUser=` line out of every drop-in, keeping each file aside in `/run`, and stops the account's service manager, so that its next session's -- which the session's scope wants -- reads them anew: PipeWire runs for the account. The mender puts each file back and stops the manager again |
 | `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4` -- and with the consent `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,

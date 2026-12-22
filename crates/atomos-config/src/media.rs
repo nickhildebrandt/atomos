@@ -125,6 +125,11 @@ pub const SOUND_UNITS: [&str; 3] = [
     "pipewire-pulse.service",
 ];
 
+/// The socket units that start two of [`SOUND_UNITS`], PipeWire and its
+/// PulseAudio server, by the services' own names: each held to the people's
+/// accounts as its service is.
+pub const SOUND_SOCKETS: [&str; 2] = ["pipewire.socket", "pipewire-pulse.socket"];
+
 /// The ceiling for each of [`SOUND_UNITS`] confined, in tenths, as
 /// `systemd-analyze security --offline=true --user` scores it: Debian's
 /// units score 6.9 to 7.6; confined, 1.5 to 2.0 (measurement 0157).

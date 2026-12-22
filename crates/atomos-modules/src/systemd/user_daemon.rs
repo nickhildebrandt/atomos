@@ -27,9 +27,18 @@
 //! broker's, roadmap M22.37). The devices the service opens -- the sound
 //! cards, for PipeWire -- are the person's by the session's access lists,
 //! as any program of theirs.
+//!
+//! Each serves a person, and no other account: every service manager reads
+//! the units of [`person::DIRECTORY`] -- root's at an SSH login, `nobody`'s
+//! for a probe that opens a session through `su` -- so the drop-in holds
+//! the service, and its socket unit, to the people's accounts, with a
+//! negated `ConditionUser=` for each kind of account that is no person's
+//! ([`NO_PERSON`]): a system account's manager skips them, which systemd
+//! counts no failure.
 
 use std::fmt::Write as _;
 
+use atomos_config::accounts::NO_PERSON;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -95,48 +104,87 @@ pub struct UserDaemon<'a> {
     /// read-only runtime directory, and opens one that is there to read,
     /// which a read-only file system admits, to lock it.
     pub locks: &'a [&'a str],
+    /// Whether a socket unit of its own name starts it --
+    /// `pipewire.socket` for `pipewire.service` --, held to the people's
+    /// accounts as the service is: one that listened for an account its
+    /// service never runs for would start it at a client's call, skip it,
+    /// and fail once systemd's limit on its triggers is met.
+    pub socket: bool,
 }
 
 impl UserDaemon<'_> {
     /// Its drop-in's path.
     #[must_use]
     pub fn drop_in(&self) -> String {
-        format!("{}/{}.d/{HARDENING_DROP_IN}", person::DIRECTORY, self.unit)
+        drop_in_of(self.unit)
     }
 
-    /// Its socket unit's drop-in's path, where it has locks to be made:
-    /// the socket unit of the service's own name.
+    /// The socket unit that starts it, where one does: the socket unit of
+    /// the service's own name.
+    #[must_use]
+    pub fn socket_unit(&self) -> Option<String> {
+        let name = self.unit.strip_suffix(".service")?;
+        self.socket.then(|| format!("{name}.socket"))
+    }
+
+    /// Its socket unit's drop-in's path, where a socket unit starts it.
     #[must_use]
     pub fn socket_drop_in(&self) -> Option<String> {
-        let name = self.unit.strip_suffix(".service")?;
-        (!self.locks.is_empty())
-            .then(|| format!("{}/{name}.socket.d/{HARDENING_DROP_IN}", person::DIRECTORY))
+        self.socket_unit().as_deref().map(drop_in_of)
     }
 }
 
-/// The socket unit's drop-in's text: its service's locks made as it starts.
+/// The path of the drop-in atomos lays over the user unit `unit`.
+fn drop_in_of(unit: &str) -> String {
+    format!("{}/{unit}.d/{HARDENING_DROP_IN}", person::DIRECTORY)
+}
+
+/// The `[Unit]` section that holds a unit to the people's accounts, its
+/// reason first.
+fn people_only(out: &mut String, unit: &str) {
+    let _ = writeln!(
+        out,
+        "[Unit]\n\
+         # {unit} serves a person: no system account's service manager -- root's,\n\
+         # nobody's -- starts it. A unit skipped for a condition is no failure."
+    );
+    for (accounts, _) in NO_PERSON {
+        let _ = writeln!(out, "ConditionUser=!{accounts}");
+    }
+}
+
+/// The socket unit's drop-in's text: held to the people's accounts as its
+/// service is, and its service's locks made as it starts.
 #[must_use]
-fn rendered_socket(daemon: &UserDaemon<'_>) -> String {
-    let made: Vec<String> = daemon
-        .locks
-        .iter()
-        .map(|lock| format!("%t/{lock}"))
-        .collect();
-    format!(
-        "[Socket]\n\
-         # {} locks each of its sockets by a file beside it,\n\
-         # which it cannot make in its read-only runtime directory: made here,\n\
-         # by the person's manager, with the sockets (decision 0220).\n\
-         ExecStartPre=/usr/bin/touch {}\n",
-        daemon.unit,
-        made.join(" ")
-    )
+fn rendered_socket(daemon: &UserDaemon<'_>, socket: &str) -> String {
+    let mut out = String::new();
+    people_only(&mut out, socket);
+    if !daemon.locks.is_empty() {
+        let made: Vec<String> = daemon
+            .locks
+            .iter()
+            .map(|lock| format!("%t/{lock}"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "\n[Socket]\n\
+             # {} locks each of its sockets by a file beside it,\n\
+             # which it cannot make in its read-only runtime directory: made here,\n\
+             # by the person's manager, with the sockets (decision 0220).\n\
+             ExecStartPre=/usr/bin/touch {}",
+            daemon.unit,
+            made.join(" ")
+        );
+    }
+    out
 }
 
 /// The drop-in's text.
 #[must_use]
 fn rendered(daemon: &UserDaemon<'_>) -> String {
-    let mut out = String::from("[Service]\n");
+    let mut out = String::new();
+    people_only(&mut out, daemon.unit);
+    out.push_str("\n[Service]\n");
     for line in daemon.because {
         let _ = writeln!(out, "# {line}");
     }
@@ -185,8 +233,8 @@ fn rendered(daemon: &UserDaemon<'_>) -> String {
 ///
 /// [`Error::Unsupported`] for a unit that is no service's name, a reason
 /// that is not one line, a family that is not one, a state directory
-/// or runtime directory that is not one name, or a lock that is not one
-/// file's name; [`Error::Tree`].
+/// or runtime directory that is not one name, a lock that is not one
+/// file's name, or locks with no socket unit to make them; [`Error::Tree`].
 pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable(daemon) {
         return Err(Error::Unsupported {
@@ -202,13 +250,13 @@ pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), E
             because: format!("the hardening of the user unit {}", daemon.unit),
         },
     )?;
-    match daemon.socket_drop_in() {
-        Some(path) => systemfile::install(
+    match daemon.socket_unit() {
+        Some(socket) => systemfile::install(
             rootfs,
             &SystemFile {
-                path,
-                contents: rendered_socket(daemon),
-                because: format!("the locks of the user unit {}", daemon.unit),
+                path: drop_in_of(&socket),
+                contents: rendered_socket(daemon, &socket),
+                because: format!("the hardening of the user unit {socket}"),
             },
         ),
         None => Ok(()),
@@ -245,11 +293,11 @@ fn unsayable(daemon: &UserDaemon<'_>) -> Option<String> {
     if let Some(name) = daemon.state.iter().chain(daemon.writes).find(one) {
         return Some(format!("{name:?} is not a directory's name"));
     }
-    daemon
-        .locks
-        .iter()
-        .find(one)
-        .map(|name| format!("{name:?} is not a file's name"))
+    if let Some(name) = daemon.locks.iter().find(one) {
+        return Some(format!("{name:?} is not a file's name"));
+    }
+    (!daemon.locks.is_empty() && !daemon.socket)
+        .then(|| "locks, and no socket unit to make them".to_owned())
 }
 
 #[cfg(test)]
@@ -266,13 +314,14 @@ mod tests {
         state: None,
         writes: &[],
         locks: &[],
+        socket: false,
     };
 
     #[test]
     fn the_drop_in_says_why_resets_each_list_and_keeps_state_only_where_asked() {
         let text = rendered(&PLAIN);
         assert!(
-            text.starts_with("[Service]\n# PipeWire serves sound.\n#\n"),
+            text.contains("\n\n[Service]\n# PipeWire serves sound.\n#\n"),
             "{text}"
         );
         for line in [
@@ -316,6 +365,43 @@ mod tests {
     }
 
     #[test]
+    fn no_system_account_s_manager_starts_it_nor_its_socket() {
+        // Root's and every service account's (`@system`, ids to 999), and
+        // nobody's, 65534, which systemd counts no system account: each
+        // condition a line of its own, which systemd joins with "and".
+        let held = "[Unit]\n\
+                    # pipewire.service serves a person: no system account's service manager -- root's,\n\
+                    # nobody's -- starts it. A unit skipped for a condition is no failure.\n\
+                    ConditionUser=!@system\n\
+                    ConditionUser=!nobody\n";
+        let service = rendered(&PLAIN);
+        assert!(
+            service.starts_with(&format!("{held}\n[Service]\n")),
+            "{service}"
+        );
+        assert_eq!(service.matches("[Unit]").count(), 1, "{service}");
+        // Its socket unit's, where one starts it, held the same way --
+        // with nothing else to say where it locks nothing.
+        let socketed = UserDaemon {
+            socket: true,
+            ..PLAIN
+        };
+        assert_eq!(
+            rendered_socket(&socketed, "pipewire.socket"),
+            held.replace("# pipewire.service serves", "# pipewire.socket serves")
+        );
+        let locking = UserDaemon {
+            locks: &["pipewire-0.lock"],
+            ..socketed
+        };
+        let said = rendered_socket(&locking, "pipewire.socket");
+        assert!(
+            said.contains("ConditionUser=!nobody\n\n[Socket]\n"),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn it_is_laid_beside_the_package_s_unit_for_every_person() {
         let mut image = Rootfs::new();
         harden_user(&mut image, &PLAIN).expect("laid");
@@ -323,16 +409,32 @@ mod tests {
         assert_eq!(PLAIN.drop_in(), path);
         let laid = String::from_utf8(image.read(path).expect("there").to_vec()).expect("text");
         assert!(laid.ends_with(&rendered(&PLAIN)), "{laid}");
-        // No locks, nothing beside its socket unit.
+        // No socket unit, nothing beside one.
         let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
         assert_eq!(PLAIN.socket_drop_in(), None);
         assert!(!image.exists(socket));
+        // A socket unit that starts it, held as its service is.
+        let socketed = UserDaemon {
+            socket: true,
+            ..PLAIN
+        };
+        let mut image = Rootfs::new();
+        harden_user(&mut image, &socketed).expect("laid");
+        assert_eq!(socketed.socket_drop_in().as_deref(), Some(socket));
+        let laid = String::from_utf8(image.read(socket).expect("there").to_vec()).expect("text");
+        assert_eq!(socketed.socket_unit().as_deref(), Some("pipewire.socket"));
+        assert!(
+            laid.ends_with(&rendered_socket(&socketed, "pipewire.socket")),
+            "{laid}"
+        );
+        assert!(!laid.contains("[Socket]"), "{laid}");
     }
 
     #[test]
     fn its_locks_are_made_by_its_socket_unit_and_nothing_made_writable() {
         let locking = UserDaemon {
             locks: &["pipewire-0.lock", "pipewire-0-manager.lock"],
+            socket: true,
             ..PLAIN
         };
         let mut image = Rootfs::new();
@@ -340,10 +442,10 @@ mod tests {
         let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
         assert_eq!(locking.socket_drop_in().as_deref(), Some(socket));
         let laid = String::from_utf8(image.read(socket).expect("there").to_vec()).expect("text");
-        assert!(laid.ends_with(&rendered_socket(&locking)), "{laid}");
-        let said = rendered_socket(&locking);
+        let said = rendered_socket(&locking, "pipewire.socket");
+        assert!(laid.ends_with(&said), "{laid}");
         assert!(
-            said.starts_with("[Socket]\n# pipewire.service locks"),
+            said.contains("\n\n[Socket]\n# pipewire.service locks"),
             "{said}"
         );
         assert!(
@@ -429,6 +531,13 @@ mod tests {
                     ..PLAIN
                 },
                 "\".\" is not a file's name",
+            ),
+            (
+                UserDaemon {
+                    locks: &["pipewire-0.lock"],
+                    ..PLAIN
+                },
+                "locks, and no socket unit to make them",
             ),
         ] {
             let refused = harden_user(&mut Rootfs::new(), &daemon).expect_err("refused");

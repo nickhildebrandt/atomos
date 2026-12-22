@@ -126,6 +126,7 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
         // and so are the files beside them it locks.
         writes: &[],
         locks: &["pipewire-0.lock", "pipewire-0-manager.lock"],
+        socket: true,
     },
     UserDaemon {
         unit: SOUND_UNITS[1],
@@ -136,9 +137,10 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
         ],
         families: &["AF_UNIX", "AF_NETLINK"],
         state: Some("wireplumber"),
-        // A client of PipeWire's socket alone.
+        // A client of PipeWire's socket alone, started with PipeWire.
         writes: &[],
         locks: &[],
+        socket: false,
     },
     UserDaemon {
         unit: SOUND_UNITS[2],
@@ -152,6 +154,7 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
         // writes its process's id.
         writes: &["pulse"],
         locks: &[],
+        socket: true,
     },
 ];
 

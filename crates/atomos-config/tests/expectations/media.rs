@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The media stack's claims (decision 0220): the sound server starting for
-//! a person, each sound service under its ceiling, and GStreamer's plugins
-//! by the project's consent.
+//! a person, each sound service under its ceiling, none of them run by a
+//! system account, and GStreamer's plugins by the project's consent.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind};
-use atomos_config::media::{CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_UNITS};
+use atomos_config::media::{CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_SOCKETS, SOUND_UNITS};
 
 use super::common::claims::{claim, claims, claims_on};
 
@@ -41,6 +41,8 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
             "media:sound/confined/pipewire.service",
             "media:sound/confined/wireplumber.service",
             "media:sound/confined/pipewire-pulse.service",
+            "media:sound/not_for_system_accounts/daemon",
+            "media:sound/not_for_system_accounts/nobody",
         ]
     );
     // Pointed at the hardware's line, the one a sound card is named on.
@@ -104,7 +106,7 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     ] {
         assert!(ids.contains(&id), "{id} in {ids:?}");
     }
-    assert_eq!(ids.len(), 4 + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len());
+    assert_eq!(ids.len(), 6 + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len());
     let gtk = claim(&claimed, "media:gstreamer/gtk4");
     assert_eq!(gtk.origin.field, "desktop");
     // The consented ones are the consent's: said at its line in the
@@ -139,7 +141,7 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     // the build's guard holds the rest out.
     let free = claims_on("proprietary: false\n", DESKTOP);
     let ids = media(&free);
-    assert_eq!(ids.len(), 4 + FREE_PLUGINS.len(), "{ids:?}");
+    assert_eq!(ids.len(), 6 + FREE_PLUGINS.len(), "{ids:?}");
     assert!(!ids.contains(&"media:gstreamer/libav"), "{ids:?}");
 }
 
@@ -152,4 +154,275 @@ fn the_claims_say_the_line_that_brought_the_stack() {
         (started.origin.field.as_str(), started.origin.line),
         ("hardware", Some(3))
     );
+}
+
+/// The claim that no account of `account`'s kind runs the sound stack, on
+/// a machine with a sound card.
+fn not_for(account: &str) -> atomos_config::expectations::Expectation {
+    claim(
+        &claims("hardware: [audio]\n"),
+        &format!("media:sound/not_for_system_accounts/{account}"),
+    )
+    .clone()
+}
+
+/// The sound stack's units, its services and their socket units.
+fn sound_units() -> impl Iterator<Item = &'static str> {
+    SOUND_UNITS.into_iter().chain(SOUND_SOCKETS)
+}
+
+/// What the claim's script, run as `su` runs it for `nobody`, says of a
+/// service manager that answers `is-system-running` with each of `states`
+/// in turn (the last for good) -- an empty one as `systemctl` answers where
+/// the manager's socket is not there: nothing on its standard output -- and
+/// `ActiveState` with `active` for the units named there, `inactive` for
+/// the rest: whether it holds, what it said, and how often it asked the
+/// state.
+fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
+    use std::fmt::Write as _;
+    let claim = not_for("nobody");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-people-only-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    std::fs::write(at.join("states"), states.join("\n") + "\n").expect("written");
+    let mut units = String::new();
+    for (unit, state) in active {
+        let _ = writeln!(units, "  '{unit}') echo '{state}' ;;");
+    }
+    // `systemctl --user`, as the manager answers: each state asked takes
+    // the first line off, the last kept, and an empty one is said on
+    // standard error alone; any other question refused.
+    let fake = format!(
+        "#!/bin/sh\n\
+         [ \"$1\" = --user ] || {{ echo \"not the person's manager: $*\" >&2; exit 2; }}\n\
+         case \"$2 $3 $4\" in\n\
+         'is-system-running --wait ') echo asked >> {asked}; state=$(head -n 1 {states}); \
+         [ $(wc -l < {states}) -gt 1 ] && sed -i 1d {states}; \
+         if [ -z \"$state\" ]; then echo 'Failed to connect to bus' >&2; exit 1; fi; \
+         echo \"$state\"; [ \"$state\" = running ] ;;\n\
+         'show -P ActiveState') case \"$5\" in\n{units}  *) echo inactive ;;\n  esac ;;\n\
+         '--failed --no-legend --plain') echo 'wireplumber.service loaded failed failed' ;;\n\
+         *) echo \"unasked: $*\" >&2; exit 2 ;;\n\
+         esac\n",
+        asked = at.join("asked").display(),
+        states = at.join("states").display(),
+    );
+    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+    let out = std::process::Command::new("/bin/sh")
+        .args(["-c", &argv[4]])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("sh runs");
+    let asked = std::fs::read_to_string(at.join("asked"))
+        .unwrap_or_default()
+        .lines()
+        .count();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        asked,
+    )
+}
+
+#[test]
+fn each_kind_of_account_that_is_no_person_s_is_asked_in_a_session_of_its_own() {
+    // `@system` asked of base-passwd's `daemon`, and `nobody` of itself:
+    // the same script, in a session `su` opens for the account.
+    let claimed = claims("hardware: [audio]\n");
+    let script = |account: &str| {
+        let claim = claim(
+            &claimed,
+            &format!("media:sound/not_for_system_accounts/{account}"),
+        );
+        assert_eq!(
+            (claim.level, claim.origin.field.as_str()),
+            (Level::Three, "hardware")
+        );
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a script: {:?}", claim.check);
+        };
+        assert_eq!(
+            argv.iter()
+                .enumerate()
+                .filter(|(at, _)| *at != 4)
+                .map(|(_, word)| word.as_str())
+                .collect::<Vec<_>>(),
+            ["su", "-s", "/bin/sh", "-c", account]
+        );
+        argv[4].clone()
+    };
+    assert_eq!(script("daemon"), script("nobody"));
+}
+
+#[test]
+fn a_system_account_s_session_holds_when_its_manager_runs_no_sound_unit() {
+    // Up, nothing failed, every unit inactive.
+    assert_eq!(asked_of(&["running"], &[]), (true, String::new(), 1));
+    // Its socket not yet there, then starting: asked again until it is up.
+    let (held, said, asked) = asked_of(&["", "", "running"], &[]);
+    assert!(held, "{said}");
+    assert_eq!(asked, 3);
+}
+
+#[test]
+fn a_system_account_s_session_fails_on_a_unit_failed_or_a_sound_unit_run() {
+    // A unit of its manager's failed: said, with the failed units listed.
+    let (held, said, _) = asked_of(&["degraded"], &[]);
+    assert!(!held);
+    assert!(said.starts_with("the service manager of "), "{said}");
+    assert!(
+        said.ends_with(" is degraded\nwireplumber.service loaded failed failed\n"),
+        "{said}"
+    );
+    // Each of the sound stack's units, run or failed: said by name -- and
+    // an answer that is none, as one.
+    for unit in sound_units() {
+        for (state, said_as) in [
+            ("active", "active"),
+            ("activating", "activating"),
+            ("failed", "failed"),
+            ("", "unknown"),
+        ] {
+            let (held, said, _) = asked_of(&["running"], &[(unit, state)]);
+            assert!(!held, "{unit} {state}");
+            assert!(
+                said.starts_with(&format!("{unit} is {said_as} for ")),
+                "{said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_system_account_whose_manager_never_comes_up_fails_after_its_last_asking() {
+    // Its socket never there: asked a hundred times and once more, 0.2 s
+    // apart, and said as unreachable.
+    let (held, said, asked) = asked_of(&[""], &[]);
+    assert!(!held);
+    assert_eq!(asked, 101);
+    assert!(said.starts_with("the service manager of "), "{said}");
+    assert!(
+        said.ends_with(" is unreachable\nwireplumber.service loaded failed failed\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
+    // Run as written against a copy of the drop-ins: only the line of the
+    // condition the claim asks taken out, each file put back as it was, and
+    // the account's service manager stopped both times, so that its next
+    // session reads them anew.
+    for (account, condition, kept) in [
+        ("daemon", "@system", "nobody"),
+        ("nobody", "nobody", "@system"),
+    ] {
+        let claim = not_for(account);
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains(&format!("sed -i '/^ConditionUser=!{condition}$/d' ")),
+            "{breaks}"
+        );
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-people-only-breaker-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let stopped = at.join("stopped");
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!("#!/bin/sh\necho \"$*\" >> {}\n", stopped.display()),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("id"),
+            "#!/bin/sh\n[ \"$*\" = \"-u daemon\" ] && echo 1 || echo 65534\n",
+            0o755,
+        );
+        let run = |command: &str| {
+            let command = command
+                .replace("/etc/", &format!("{}/etc/", at.display()))
+                .replace("/run/", &format!("{}/run/", at.display()));
+            std::process::Command::new("sh")
+                .args(["-c", &command])
+                .env(
+                    "PATH",
+                    format!(
+                        "{}:{}",
+                        at.display(),
+                        std::env::var("PATH").unwrap_or_default()
+                    ),
+                )
+                .status()
+                .expect("sh runs")
+                .success()
+        };
+        let drop_in = |unit: &str| {
+            at.join(format!(
+                "etc/systemd/user/{unit}.d/90-atomos-hardening.conf"
+            ))
+        };
+        let laid = |unit: &str| {
+            format!(
+                "[Unit]\n# {unit} serves a person\nConditionUser=!@system\n\
+                 ConditionUser=!nobody\n\n[Service]\nPrivateUsers=yes\n"
+            )
+        };
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for unit in sound_units() {
+            std::fs::create_dir_all(drop_in(unit).parent().expect("a directory")).expect("made");
+            std::fs::write(drop_in(unit), laid(unit)).expect("written");
+        }
+        assert!(run(breaks), "{breaks}");
+        for unit in sound_units() {
+            assert_eq!(
+                std::fs::read_to_string(drop_in(unit)).expect("readable"),
+                format!(
+                    "[Unit]\n# {unit} serves a person\nConditionUser=!{kept}\n\n\
+                     [Service]\nPrivateUsers=yes\n"
+                ),
+                "{account}"
+            );
+        }
+        assert!(run(mends), "{mends}");
+        for unit in sound_units() {
+            assert_eq!(
+                std::fs::read_to_string(drop_in(unit)).expect("readable"),
+                laid(unit)
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(at.join("run")).expect("readable").count(),
+            0,
+            "nothing left aside"
+        );
+        let uid = if account == "daemon" { 1 } else { 65534 };
+        assert_eq!(
+            std::fs::read_to_string(&stopped).expect("readable"),
+            format!("stop user@{uid}.service\nstop user@{uid}.service\n")
+        );
+        // Mended after a breaking that failed before it took anything
+        // aside: nothing to put back, and the manager stopped all the same.
+        assert!(run(mends), "{mends}");
+        for unit in sound_units() {
+            assert_eq!(
+                std::fs::read_to_string(drop_in(unit)).expect("readable"),
+                laid(unit)
+            );
+        }
+    }
 }

@@ -224,7 +224,7 @@ fn each_sound_service_is_confined_with_what_it_needs() {
         assert!(pulse.contains(line), "{line:?} in:\n{pulse}");
     }
     // PipeWire's locks, beside its sockets, made by its socket unit as it
-    // starts: the only socket unit given a drop-in.
+    // starts.
     let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
     assert_eq!(SOUND_SERVICES[0].socket_drop_in().as_deref(), Some(socket));
     let made = text(&image, socket);
@@ -235,7 +235,38 @@ fn each_sound_service_is_confined_with_what_it_needs() {
             ),
         "{made}"
     );
-    for service in &SOUND_SERVICES[1..] {
-        assert_eq!(service.socket_drop_in(), None, "{}", service.unit);
+    // The PulseAudio server's socket unit is held to the people too, and
+    // locks nothing; WirePlumber has none, started with PipeWire.
+    let pulse = "/etc/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf";
+    assert_eq!(SOUND_SERVICES[2].socket_drop_in().as_deref(), Some(pulse));
+    assert!(!text(&image, pulse).contains("[Socket]"));
+    assert_eq!(SOUND_SERVICES[1].socket_drop_in(), None);
+}
+
+#[test]
+fn no_system_account_starts_a_sound_service_nor_its_socket() {
+    // Root's manager at an SSH login, a service account's, and nobody's,
+    // which `su nobody` starts: each skips every one of them. Nobody's id,
+    // 65534, is above systemd's system range, so it is named on its own.
+    let image = common::build(DESKTOP, &Recording::default());
+    let held = "\nConditionUser=!@system\nConditionUser=!nobody\n";
+    // The socket units held are the ones the claims ask after.
+    assert_eq!(
+        SOUND_SERVICES
+            .iter()
+            .filter_map(atomos_modules::systemd::UserDaemon::socket_unit)
+            .collect::<Vec<_>>(),
+        atomos_config::media::SOUND_SOCKETS
+    );
+    for service in &SOUND_SERVICES {
+        // Under the header that says who wrote it, before anything else.
+        let laid = text(&image, &service.drop_in());
+        assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
+        assert!(laid.contains(held), "{laid}");
+        if let Some(socket) = service.socket_drop_in() {
+            let laid = text(&image, &socket);
+            assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
+            assert!(laid.contains(held), "{laid}");
+        }
     }
 }

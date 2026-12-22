@@ -13,6 +13,20 @@ the sound server) · [measurement
 0157](../measurements/0157-the-media-stack-s-closure-and-confinement.md) ·
 [the module's page](../modules/media.md)
 
+**Amended 2026-12-22** (the coordinator; block systemusers): the sound
+services are a person's alone. Every service manager reads the user units,
+a system account's too -- root's at an SSH login, `nobody`'s for the
+memory module's login claims, which open a session through `su` -- and
+WirePlumber, started for `nobody`, failed on its state directory under
+`/nonexistent`. Each drop-in of point 4, and one on each socket unit that
+starts a service (`pipewire.socket`, `pipewire-pulse.socket`), now opens
+with `ConditionUser=!@system` and `ConditionUser=!nobody`: `@system` is
+every id up to 999, and systemd 257 does not count `nobody`'s 65534 a
+system account, so it is named on its own. A system account's manager
+skips them, which is no failure; the claims
+`media:sound/not_for_system_accounts/<account>` ask `daemon`'s manager
+(`@system`) and `nobody`'s.
+
 ## Context
 
 The atomos Desktop plays and records through GStreamer (R22.18) and has one
