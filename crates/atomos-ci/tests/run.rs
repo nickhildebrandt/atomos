@@ -2,21 +2,25 @@
 
 //! A plan run job by job (`atomos_ci::run::execute`), on a repository of
 //! the test's own whose stages are a shell script of the test's: a failure
-//! ends the other jobs unless the run keeps going, and a job's log taken
-//! away while it runs is relayed as far as it was there, where one that
-//! cannot be read ends the run with why.
+//! ends the other jobs unless the run keeps going, a job past its deadline
+//! is ended with its group and named, and a job's log taken away while it
+//! runs is relayed as far as it was there, where one that cannot be read
+//! ends the run with why.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicI32;
 use std::time::{Duration, Instant};
 
+use atomos_ci::deadline::{self, Basis, Bounds, COUNTED, Deadline};
+use atomos_ci::history::Row;
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
-use atomos_ci::plan::{self, Asked, GIB};
+use atomos_ci::plan::{self, Asked, GIB, Job};
 use atomos_ci::run::{Done, Outcome, Setting, execute};
 use atomos_output::Output;
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
 use atomos_testkit::timeout::Timeout;
 
 /// The stages: `format` fails where asked, once `secrets` has started,
@@ -24,10 +28,16 @@ use atomos_testkit::timeout::Timeout;
 /// and then passes or,
 /// told to linger, runs until it is ended -- so that which ends first is
 /// never a race of the machine's load; `docs` says its process's ID and
-/// waits for the file its environment names; every other passes.
+/// waits for the file its environment names, or, told to hang, starts a
+/// child deaf to SIGTERM, says its group, and sleeps; every other passes.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
+if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
+    (trap '' TERM; exec sleep 600) &
+    echo "$$" > "$ATOMOS_FIXTURE_HANG.part" && mv "$ATOMOS_FIXTURE_HANG.part" "$ATOMOS_FIXTURE_HANG"
+    sleep 600
+fi
 case "$stage" in
     format)
         if [ -n "$ATOMOS_FIXTURE_FAIL" ]; then
@@ -58,13 +68,29 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
     (directory, root, run)
 }
 
-/// The run of `stages` on 2 cores, told `environment`.
+/// The run of `stages` on 2 cores, told `environment`, each job held to the
+/// deadline of a stage never measured.
 fn ran(
     root: &Path,
     run: &Path,
     stages: &[Stage],
     environment: &[(String, String)],
     keep_going: bool,
+) -> std::io::Result<Vec<Done>> {
+    held(root, run, stages, environment, keep_going, &|job| {
+        deadline::of_job(job.stage, "commit", &[], &deadline::Work::default())
+    })
+}
+
+/// The run of `stages` on 2 cores, told `environment`, each job held to the
+/// deadline `deadline` draws for it.
+fn held(
+    root: &Path,
+    run: &Path,
+    stages: &[Stage],
+    environment: &[(String, String)],
+    keep_going: bool,
+    deadline: &dyn Fn(&Job) -> Deadline,
 ) -> std::io::Result<Vec<Done>> {
     let plan = plan::plan(
         &Asked {
@@ -89,6 +115,7 @@ fn ran(
             output: &output,
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going,
+            deadline,
         },
     )
 }
@@ -225,4 +252,82 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     let file = directory.path().join("a-file");
     std::fs::write(&file, "").expect("written");
     assert!(ran(&root, &file.join("run"), &[Stage::Format], &[], false).is_err());
+}
+
+// Requirement: decisions 0051 and 0200 -- every job has a deadline, past
+// which its group is sent SIGTERM and, ten seconds later, SIGKILL -- and
+// the audit's finding that a hung stage was ended only by vm-gate's outer
+// timeout, unnamed. The breaker: a job that sleeps past its deadline, with
+// a child deaf to SIGTERM in its group. Technique: state transition through
+// the run, the deadline drawn by the CI's one rule from a history of the
+// test's own. Oracle: the decision's text -- the stage failed, named with
+// its deadline, how long it ran and its log; nothing of its group is left.
+#[test]
+fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
+    let (directory, root, run) = fixture();
+    let group = directory.path().join("group");
+    let environment = [(
+        "ATOMOS_FIXTURE_HANG".to_owned(),
+        group.display().to_string(),
+    )];
+    // Its runs here took a tenth of a second: three times that, cut to
+    // whole seconds, is none, and the floor holds -- a bound of the test's
+    // own, the category of an answer, long enough for the stage to say its
+    // group however loaded the machine.
+    let history = [Row {
+        when: "1797800000".to_owned(),
+        tier: "commit".to_owned(),
+        commit: "6fa85eb5".to_owned(),
+        seconds: 0.1,
+        result: "ok".to_owned(),
+        name: "docs".to_owned(),
+    }];
+    let floor = Timeout::Answer.duration();
+    let bounds = Bounds::new(floor, Timeout::Start.duration());
+    let rule =
+        |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
+    let began = Instant::now();
+    let done = held(&root, &run, &[Stage::Docs], &environment, false, &rule).expect("ran");
+    // Ended at its deadline, not after its sleep of ten minutes.
+    assert!(began.elapsed() < floor + Timeout::Answer.duration());
+    let Outcome::Overran(overrun) = &done[0].outcome else {
+        panic!("{:?}", done[0].outcome);
+    };
+    assert_eq!(
+        overrun.deadline,
+        Deadline {
+            within: floor,
+            basis: Basis::Floor,
+        }
+    );
+    assert!(overrun.ran >= floor, "{:?}", overrun.ran);
+    assert_eq!(overrun.log, run.join("docs-legacy.log"));
+    assert!(!overrun.given_up);
+    let said = done[0].outcome.failure().expect("a failure");
+    let named = format!(
+        "it ran past its deadline of {} (the least it is given) and was ended after ",
+        atomos_output::duration(floor)
+    );
+    assert!(said.starts_with(&named), "{said}");
+    assert!(said.contains("docs-legacy.log"), "{said}");
+    // Nothing of its group is left: the child deaf to SIGTERM ended with
+    // it. Asked of the group alone, never of the machine's processes.
+    let leader: i32 = std::fs::read_to_string(&group)
+        .expect("the stage said its group before its deadline")
+        .trim()
+        .parse()
+        .expect("a process's ID");
+    let group = Pid::from_raw(leader).expect("an ID");
+    let bound = Instant::now() + Timeout::Answer.duration();
+    while kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH) {
+        assert!(Instant::now() < bound, "a process of its group lived on");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The run's events say the deadline it started with, and how it ended.
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    assert!(events.contains(r#""event":"started""#), "{events}");
+    let deadline = format!(r#""deadline":{:?}"#, floor.as_secs_f64());
+    assert!(events.contains(&deadline), "{events}");
+    assert!(events.contains(r#""outcome":"overran""#), "{events}");
+    assert!(events.contains(&named), "{events}");
 }

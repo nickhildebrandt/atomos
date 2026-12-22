@@ -406,12 +406,15 @@ impl Output {
 /// A command has everything it leaves behind in place before it answers, so
 /// nothing is lost by stopping there.
 pub fn answer(text: &str) {
+    answer_bytes(text.as_bytes());
+}
+
+/// What a command answers, on standard output, as its bytes are: an answer
+/// that holds what it was asked byte for byte, a name that is no UTF-8
+/// among it ([`answer`]).
+pub fn answer_bytes(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
-    if out
-        .write_all(text.as_bytes())
-        .and_then(|()| out.flush())
-        .is_err()
-    {
+    if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
         std::process::exit(THE_READER_IS_GONE);
     }
 }

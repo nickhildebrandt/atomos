@@ -59,47 +59,114 @@ impl Row {
     }
 }
 
-/// The rows of a history's text, in order. A line that is not six fields,
-/// or whose seconds are no number, says nothing of how long anything takes:
-/// it is passed over, not read as a run. Lines end as Python's universal
-/// newlines end them, as the judge the pipeline had read them.
+/// A row of a history as its bytes were written: each field but its
+/// seconds as it stands, so that a name is the same bytes it was kept with,
+/// whatever they are -- as the shell script's awk compared them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fields<'a> {
+    /// When it ended.
+    pub when: &'a [u8],
+    /// The tier it is kept under.
+    pub tier: &'a [u8],
+    /// The commit the run was on.
+    pub commit: &'a [u8],
+    /// What it took.
+    pub seconds: f64,
+    /// How it came out.
+    pub result: &'a [u8],
+    /// What it was.
+    pub name: &'a [u8],
+}
+
+impl Fields<'_> {
+    /// The row as text, each byte that is no UTF-8 the replacement
+    /// character.
+    #[must_use]
+    pub fn row(&self) -> Row {
+        let text = |field: &[u8]| String::from_utf8_lossy(field).into_owned();
+        Row {
+            when: text(self.when),
+            tier: text(self.tier),
+            commit: text(self.commit),
+            seconds: self.seconds,
+            result: text(self.result),
+            name: text(self.name),
+        }
+    }
+}
+
+impl Row {
+    /// The row's fields, as [`fields`] reads them from its [`Row::line`].
+    #[must_use]
+    pub fn fields(&self) -> Fields<'_> {
+        Fields {
+            when: self.when.as_bytes(),
+            tier: self.tier.as_bytes(),
+            commit: self.commit.as_bytes(),
+            seconds: self.seconds,
+            result: self.result.as_bytes(),
+            name: self.name.as_bytes(),
+        }
+    }
+}
+
+/// The rows of a history's bytes, in order, as written. A line that is
+/// not six fields, or whose seconds are no number, says nothing of how
+/// long anything takes: it is passed over, not read as a run. Lines end as
+/// Python's universal newlines end them, as the judge the pipeline had
+/// read them: a carriage return, a line feed, or the two.
 #[must_use]
-pub fn rows(text: &str) -> Vec<Row> {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .split('\n')
+pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
+    bytes
+        .split(|byte| matches!(byte, b'\n' | b'\r'))
         .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
+            let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
             let [when, tier, commit, seconds, result, name] = fields.as_slice() else {
                 return None;
             };
-            let seconds: f64 = seconds.trim().parse().ok()?;
-            Some(Row {
-                when: (*when).to_owned(),
-                tier: (*tier).to_owned(),
-                commit: (*commit).to_owned(),
+            let seconds: f64 = std::str::from_utf8(seconds).ok()?.trim().parse().ok()?;
+            Some(Fields {
+                when,
+                tier,
+                commit,
                 seconds,
-                result: (*result).to_owned(),
-                name: (*name).to_owned(),
+                result,
+                name,
             })
         })
         .collect()
 }
 
-/// The rows of the history in `path`: none where there is none yet.
+/// The rows of a history's text, in order: its [`fields`].
+#[must_use]
+pub fn rows(text: &str) -> Vec<Row> {
+    fields(text.as_bytes()).iter().map(Fields::row).collect()
+}
+
+/// The bytes of the history in `path`: none where there is none yet.
 ///
 /// # Errors
 ///
 /// A file that is there and cannot be read.
-pub fn read_file(path: &Path) -> Result<Vec<Row>, Error> {
+pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(rows(&String::from_utf8_lossy(&bytes))),
+        Ok(bytes) => Ok(bytes),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(source) => Err(Error::Read {
             path: path.to_owned(),
             source,
         }),
     }
+}
+
+/// The rows of the history in `path` ([`read`]), each byte that is no
+/// UTF-8 the replacement character: none where there is none yet.
+///
+/// # Errors
+///
+/// A file that is there and cannot be read.
+pub fn read_file(path: &Path) -> Result<Vec<Row>, Error> {
+    read(path).map(|bytes| fields(&bytes).iter().map(Fields::row).collect())
 }
 
 /// The history's directory `directory`, made where it is not yet -- each
@@ -225,7 +292,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Places, Row, append, read_file, rows};
+    use super::{Error, Places, Row, append, fields, read, read_file, rows};
 
     fn row(seconds: f64, name: &str) -> Row {
         Row {
@@ -261,11 +328,32 @@ mod tests {
         assert_eq!(said, [("4", 2.5), ("5", 3.0), ("6", 10.0)]);
     }
 
+    // Requirement: a name is the bytes it was kept with, whatever they are
+    // (the shell script's awk compared bytes), and two names that are no
+    // UTF-8 stay two. Technique: partition (bytes that are UTF-8, bytes
+    // that are not). Oracle: the bytes written.
+    #[test]
+    fn a_row_s_fields_are_the_bytes_written() {
+        let bytes = b"1\tfeature\ta\t2.5\tok\tt\xff\n2\tfeature\ta\t3\tok\tt\xfe\n";
+        let read = fields(bytes);
+        let names: Vec<&[u8]> = read.iter().map(|fields| fields.name).collect();
+        assert_eq!(names, [&b"t\xff"[..], &b"t\xfe"[..]]);
+        assert_eq!(read[0].tier, b"feature");
+        assert_eq!(read[1].seconds, 3.0);
+        // As text, each is the replacement character, the two the same.
+        assert_eq!(read[0].row().name, "t\u{fffd}");
+        assert_eq!(read[0].row().name, read[1].row().name);
+        // A row's fields are what its line reads back as.
+        let kept = row(1.5, "lint");
+        assert_eq!(fields(kept.line().as_bytes()), [kept.fields()]);
+    }
+
     #[test]
     fn a_history_is_appended_to_and_read_back() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("machine/stages.tsv");
         assert_eq!(read_file(&path).expect("none yet"), []);
+        assert_eq!(read(&path).expect("none yet"), b"");
         append(&path, &row(1.0, "lint")).expect("kept");
         append(&path, &row(2.0, "docs")).expect("kept");
         assert_eq!(
@@ -275,6 +363,7 @@ mod tests {
         // A directory where the file should be is neither read nor written.
         let blocked = directory.path().join("machine");
         assert!(matches!(read_file(&blocked), Err(Error::Read { .. })));
+        assert!(matches!(read(&blocked), Err(Error::Read { .. })));
         let error = append(&blocked, &row(1.0, "lint")).expect_err("a directory");
         let said = atomos_error::said(&error);
         assert!(said.starts_with("the history "), "{said}");

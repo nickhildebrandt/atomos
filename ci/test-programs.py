@@ -334,7 +334,9 @@ class Measured:
         return max(LEAST_NEED, max(busy for _, busy in self.passed[-MEDIAN_OF:]))
 
     def deadline(self, floor, unmeasured, ceiling):
-        """ci/run-all.sh's deadlines_of, for one program: three times the most
+        """The CI's deadline rule (atomos_ci::deadline, decision 0144's point
+        4) for one program, deleted when CI-6 calls the driver's (roadmap
+        M0.87): three times the most
         its last MEDIAN_OF runs took, passed or hung -- a hung one no further
         than three times the most one that did not hang took, or `ceiling`
         -- `floor` at the least, and `unmeasured` where it never ran so."""

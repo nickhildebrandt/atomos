@@ -227,6 +227,20 @@ seconds, `ok`, `failed` or `hung`, the cores, the program's key -- in the
 machine's state directory, written under its lock, for the order and the
 cores, and in the tree's, for the deadlines.
 
+*Amended 2026-12-22 by the coordinator* (roadmap M0.159): point 4's rule
+is written once, in Rust, as `atomos_ci::deadline` -- the steps' and the
+acceptance tests' `deadlines_of` asks the driver for it (`cargo xtask
+deadlines`) rather than keep it in awk, a differential against that awk
+on the histories the build machines recorded showed the same answers, and
+the driver holds every job it starts to the same rule, between bounds
+each stage declares, sized from the stages' measured runs ([measurement
+0194](../measurements/0194-stage-durations-and-the-bounds-of-a-job.md)):
+a test step's five minutes and half an hour would have ended 17 healthy
+stage runs. `ci/test-programs.py`'s copy for each program
+(`Measured.deadline`, whose bound of the never measured and whose ceiling
+differ) is deleted when the runner moves to Rust in CI-6 (roadmap M0.87),
+which calls the same function: its bounds carry the two apart.
+
 ## Consequences
 
 - The same tests run, with the same arguments, in the same directories and

@@ -12,7 +12,9 @@
 //! tool the jobs need is looked at, from the one list of the host's tools
 //! ([`tools`]). The jobs then run side by side, the cheapest first as they
 //! fit, each in a process group of its own ([`process`], the one place a
-//! program is started), what each said relayed in the order of the plan
+//! program is started) and held to a deadline drawn from its stage's own
+//! runs ([`deadline`], the CI's one rule), what each said relayed in the
+//! order of the plan
 //! and written to the run's directory with its events ([`run`]); the
 //! process `cargo xtask ci` is reaps what the driver leaves, so that no job
 //! outlives the run however the driver ends ([`reaper`]). Every
@@ -38,6 +40,7 @@
 #![warn(missing_docs)]
 
 pub mod bless;
+pub mod deadline;
 pub mod fold;
 pub mod frametrace;
 pub mod history;

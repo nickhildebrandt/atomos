@@ -19,9 +19,14 @@
 //! - **a process group of its own**, its standard input closed, so that a
 //!   job and everything it starts is ended as one ([`Started::end`]), and
 //!   nothing waits for a person;
-//! - **a deadline** where one is given: past it the group is asked to end
-//!   (`SIGTERM`), and ended (`SIGKILL`) a grace later -- and so on a signal
-//!   the driver noted, which ends a wait at once ([`Waited::Interrupted`]);
+//! - **a deadline**: past it the group is asked to end (`SIGTERM`), and
+//!   ended (`SIGKILL`) a [`GRACE`] later -- held without waiting
+//!   ([`Started::hold_to`]), at every look of the run that supervises its
+//!   jobs side by side, and by a wait for one program alone
+//!   ([`Started::wait`]); a job's from its stage's own runs
+//!   ([`crate::deadline`]), a program the driver runs for itself from what
+//!   it is for -- and on a signal the driver noted, which ends a wait at
+//!   once ([`Waited::Interrupted`]);
 //! - **an end learnt without reaping** (`waitid(2)` with `WNOWAIT`): until
 //!   the driver reaps a program, its ID -- its group's -- is no other
 //!   process's, so that what signals its group after it ended reaches its
@@ -399,7 +404,7 @@ impl Program {
         let mut output = child.stdout.take().map(drained);
         let mut errors = child.stderr.take().map(drained);
         let mut started = Started::new(self.said(), child);
-        let waited_for = started.wait(Some(within)).map_err(waited)?;
+        let waited_for = started.wait(within).map_err(waited)?;
         if let Some(writer) = writer {
             let _ = writer.join();
         }
@@ -500,6 +505,8 @@ pub struct Started {
     reaped: bool,
     /// Whether the driver asked it to end, or ended it, before it had.
     asked: bool,
+    /// When its group was asked to end as it ran past its deadline.
+    overran: Option<Instant>,
 }
 
 impl Drop for Started {
@@ -522,6 +529,7 @@ impl Started {
             exited: false,
             reaped: false,
             asked: false,
+            overran: None,
         }
     }
 
@@ -567,6 +575,41 @@ impl Started {
         self.asked
     }
 
+    /// Whether it ran past its deadline, and its group was asked to end
+    /// for it ([`Started::hold_to`]).
+    #[must_use]
+    pub fn overran(&self) -> bool {
+        self.overran.is_some()
+    }
+
+    /// Held to its deadline, `within` of its start, without waiting: once
+    /// past it, its group is asked to end (`SIGTERM`), and ended
+    /// (`SIGKILL`) a [`GRACE`] later where it has not ended by then. One
+    /// that ended, or that the driver asked to end before its deadline --
+    /// on a signal, or on another job's failure -- is left to that. Its
+    /// supervisor calls it at every look; [`Started::overran`] says whether
+    /// it ran past its deadline.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn hold_to(&mut self, within: Duration) -> std::io::Result<()> {
+        match self.overran {
+            None => {
+                if !self.asked && self.began.elapsed() >= within && !self.ended()? {
+                    self.end();
+                    self.overran = Some(Instant::now());
+                }
+            }
+            Some(asked) => {
+                if asked.elapsed() >= GRACE && !self.ended()? {
+                    self.kill();
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Its group asked to end, `SIGTERM` to every process in it.
     pub fn end(&mut self) {
         self.signal(Signal::TERM);
@@ -589,26 +632,30 @@ impl Started {
         }
     }
 
-    /// Waited for, to its end, until `within` of its start is gone, or
-    /// until the driver notes a signal: then its group is asked to end,
-    /// ended a [`GRACE`] later, and said so.
+    /// Waited for, to its end, held to its deadline `within` of its start
+    /// ([`Started::hold_to`]), or until the driver notes a signal: then its
+    /// group is asked to end, ended a [`GRACE`] later, and said so.
     ///
     /// # Errors
     ///
     /// What the kernel answered a wait with.
-    pub fn wait(&mut self, within: Option<Duration>) -> std::io::Result<Waited> {
+    pub fn wait(&mut self, within: Duration) -> std::io::Result<Waited> {
         loop {
             if self.ended()? {
+                if self.overran() {
+                    // What it started may outlive it in its group: ended
+                    // too, before it is reaped and its group's ID is free.
+                    self.kill();
+                    self.waited()?;
+                    return Ok(Waited::Overran);
+                }
                 return self.waited().map(Waited::Exited);
             }
             if let Some(signal) = noted_signal() {
                 self.stop()?;
                 return Ok(Waited::Interrupted(signal.as_raw()));
             }
-            if within.is_some_and(|within| self.began.elapsed() >= within) {
-                self.stop()?;
-                return Ok(Waited::Overran);
-            }
+            self.hold_to(within)?;
             std::thread::sleep(LOOK);
         }
     }
@@ -667,11 +714,13 @@ pub fn grown(path: &Path, offset: u64) -> std::io::Result<(Vec<u8>, u64)> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Exit, Program, Started, Waited, fixed_mask, grown};
+    use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown};
 
     #[test]
     fn a_program_runs_in_the_fixed_environment_and_says_what_it_says() {
@@ -757,6 +806,139 @@ mod tests {
         assert_eq!(exit.status(), 137);
         assert!(started.elapsed() >= super::GRACE);
         assert!(started.said().starts_with("/bin/sh -c trap"));
+    }
+
+    /// `script` started by `/bin/sh` with its output in a log of the
+    /// test's own, once it said `ready`: the program, and the log's
+    /// directory, removed when it is dropped.
+    fn ready(script: &str) -> (Started, tempfile::TempDir) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("log");
+        let log = std::fs::File::create(&path).expect("made");
+        let started = Program::new("/bin/sh")
+            .args(["-c", script])
+            .start(&log, None)
+            .expect("started");
+        let bound = Instant::now() + Timeout::Start.duration();
+        while !String::from_utf8_lossy(&grown(&path, 0).expect("read").0).contains("ready") {
+            assert!(Instant::now() < bound, "it never said it was ready");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        (started, directory)
+    }
+
+    /// `started` looked at until it ended, held to a deadline gone by:
+    /// how long that took at the most is a category's.
+    fn held_to_its_end(started: &mut Started, within: Timeout) {
+        let bound = Instant::now() + within.duration();
+        while !started.ended().expect("looked") {
+            assert!(Instant::now() < bound, "it never ended");
+            started.hold_to(Duration::ZERO).expect("held");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Whether a process of `group` is left, zombies included: `kill(2)`
+    /// with no signal to the group, which only the group's own processes
+    /// answer -- never a look at the machine's.
+    fn left_in(group: Pid) -> bool {
+        kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH)
+    }
+
+    // Requirement: decision 0200, "a deadline after which the group is
+    // sent TERM". Technique: state transition (before its deadline, left
+    // alone; past it, asked to end, once). Oracle: the decision's text,
+    // and its end by SIGTERM rather than SIGKILL.
+    #[test]
+    fn a_program_is_left_alone_before_its_deadline_and_asked_to_end_past_it() {
+        let (mut started, _directory) = ready("echo ready; exec sleep 600");
+        // Long past what the start took, however loaded the machine.
+        started.hold_to(Timeout::Build.duration()).expect("held");
+        assert!(!started.asked());
+        assert!(!started.overran());
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(started.asked());
+        assert!(started.overran());
+        held_to_its_end(&mut started, Timeout::Answer);
+        assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
+    }
+
+    // Requirement: a program that ended before its deadline is not
+    // signalled, nor said to have overrun. Technique: state transition
+    // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
+    // its own status.
+    #[test]
+    fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
+        let (mut started, _directory) = ready("echo ready; exit 5");
+        let bound = Instant::now() + Timeout::Answer.duration();
+        while !started.ended().expect("looked") {
+            assert!(Instant::now() < bound, "it never ended");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(!started.asked());
+        assert!(!started.overran());
+        assert_eq!(started.waited().expect("reaped"), Exit::Code(5));
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(!started.overran());
+    }
+
+    // Requirement: decision 0200, "who ended a job decides its outcome":
+    // one the driver asked to end before its deadline -- on a signal, on
+    // another job's failure -- is the driver's, not an overrun. Technique:
+    // state transition. Oracle: the decision's text.
+    #[test]
+    fn a_program_asked_to_end_before_its_deadline_is_left_to_that() {
+        let (mut started, _directory) = ready("echo ready; exec sleep 600");
+        started.end();
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(!started.overran());
+        assert_eq!(started.stop().expect("stopped"), Exit::Signal(15));
+    }
+
+    // Requirement: decision 0200, "and, ten seconds later, KILL".
+    // Technique: state transition (deaf to SIGTERM: held through the grace,
+    // then killed). Oracle: its end by SIGKILL, no sooner than the grace
+    // after the SIGTERM.
+    #[test]
+    fn a_program_deaf_to_its_deadline_is_killed_a_grace_later() {
+        let (mut started, _directory) =
+            ready("trap '' TERM; echo ready; while :; do sleep 0.05; done");
+        let asked = Instant::now();
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(started.overran());
+        held_to_its_end(&mut started, Timeout::Answer);
+        assert!(asked.elapsed() >= GRACE, "killed before the grace was out");
+        assert_eq!(started.waited().expect("reaped"), Exit::Signal(9));
+        assert!(started.overran());
+    }
+
+    // Requirement: decision 0200, a job "and everything it starts is ended
+    // as one". Technique: state transition (the leader ends at SIGTERM, a
+    // child deaf to it is left in its group). Oracle: the job's group,
+    // which only its own processes answer, holds the child once the leader
+    // ended, and nothing once the wait for it ended.
+    #[test]
+    fn a_child_that_outlives_its_leader_past_its_deadline_is_ended_with_its_group() {
+        let (mut started, _directory) = ready("(trap '' TERM; echo ready; exec sleep 600) & wait");
+        let group = started.group.expect("a group of its own");
+        started.hold_to(Duration::ZERO).expect("held");
+        assert!(started.overran());
+        let bound = Instant::now() + Timeout::Answer.duration();
+        while !started.ended().expect("looked") {
+            assert!(Instant::now() < bound, "the leader never ended");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(left_in(group), "the deaf child outlived its leader");
+        assert_eq!(
+            started.wait(Duration::ZERO).expect("waited"),
+            Waited::Overran
+        );
+        let bound = Instant::now() + Timeout::Answer.duration();
+        while left_in(group) {
+            assert!(Instant::now() < bound, "the deaf child lived on");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// The name this module's tests run under.
@@ -902,7 +1084,7 @@ mod tests {
             .start(&log, Some(&jobserver))
             .expect("started");
         assert_eq!(
-            started.wait(None).expect("waited"),
+            started.wait(Timeout::Answer.duration()).expect("waited"),
             Waited::Exited(Exit::Code(0))
         );
         let (bytes, end) = grown(&path, 0).expect("read");

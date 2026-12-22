@@ -25,6 +25,8 @@ cargo xtask judge --replay <history> <tier>   # the judge of times over a histor
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
+cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
+cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -121,6 +123,64 @@ after which its group is sent TERM and then KILL. A program's end is learnt
 before it is reaped, so that its group is signalled while its ID is still
 its own. A signal to the driver ends every job's group -- and ends at once
 whatever the driver waits for before its first job, the sweep or the hold.
+
+**Every job has a deadline.** It is drawn as the job starts, by the CI's
+one rule ([decision 0144](decisions/0144-test-programs-side-by-side.md),
+point 4, `atomos_ci::deadline`) over its stage's times on this machine in
+the run's tier: three times the most its last five runs took, the
+stage's floor at the least, the stage's bound of the never measured where
+it has no run yet; a run that hung raises it no further than that bound,
+or three times the most a run that did not hang took. Each stage declares
+its two bounds, sized from what the stages took on the build machines
+([measurement 0194](measurements/0194-stage-durations-and-the-bounds-of-a-job.md)):
+
+| Stages | Floor | Never measured |
+|---|---|---|
+| commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
+| unsafe, deps | 15 min | 30 min |
+| contract, clippy, docbuild | 30 min | 1 h |
+| package | 30 min | 2 h |
+| readme | 1 h | 2 h |
+| coverage | 1 h 15 min | 2 h |
+| affected, mechanism | 2 h | 4 h |
+| flakes | 1 h | 8 h, times the rounds asked over the default 42 |
+| mutation | 1 h; 4 days for every file's mutants | 8 h; a week for every file's mutants |
+| effect, measurements | 9 h | 10 h |
+| fuzz | 30 min and the campaign | 1 h and the campaign |
+
+A floor is about twice the slowest passing run measured on any build
+machine, so that a slow run after five fast ones is not ended. Where a
+stage's tests hold deadlines of their own -- each step of affected and
+mechanism, each acceptance test of effect, up to eight hours never
+measured in the release tier -- those are the first line, and the
+stage's deadline is the backstop: its floor lies above theirs, so that a
+hung test that started early is named by its own deadline first. One that
+started later -- an acceptance test whose slot was freed after the first
+hour of effect, a step late in a wide affected run -- may be ended by the
+stage's deadline first, and the finding then names the stage and its
+log, in which the test is the one that never ended. More work asked
+raises its stage's bounds, and no history of the default cuts it short:
+the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
+`ATOMOS_FLAKES_ROUNDS`, every file's mutants by
+`ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
+group is asked to end, TERM, and ended ten seconds later, KILL; the
+driver's own work on a thread, which cannot be ended safely, is given up
+on and ends with the driver. A program a job started in a group of its
+own -- `timeout` makes one for each acceptance test and for the test
+programs' runner -- is asked to end by the job's own trap, and what is
+left of it once the job ended is the reaper's to end as the run ends,
+which a failure starts at once. Either way the job failed: the failure says
+its deadline and what that was drawn from, how long it ran and its log,
+`events.jsonl` says each job's deadline as it started, and the stage's
+time is kept as `hung` -- so that a stage that grew on purpose fails once
+and is given three times as long the next time, and one that hangs for
+good costs its bound. The script's test steps and acceptance tests are
+held to the same rule, which they ask the driver for
+(`cargo xtask deadlines`). Whether the bounds still fit is checked by
+replaying the machines' stage histories against them,
+`cargo xtask deadlines --replay <stages.tsv>...`: what each history's
+deadlines would have ended, and the least room each stage's passing runs
+had; it fails where one of them would have been ended.
 
 **No job outlives the run.** The process `cargo xtask ci` starts is the
 run's reaper: it starts the driver beneath it, hands it every signal, and

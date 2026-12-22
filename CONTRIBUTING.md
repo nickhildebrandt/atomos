@@ -4205,6 +4205,24 @@ tree's runs of a program of the same name -- a test split, or hung, on
 another branch -- move no deadline. A history that cannot be written is
 said, and fails no step.
 
+**Every job the CI's driver starts has a deadline, by the same rule.** The
+rule is written in Rust once, `atomos_ci::deadline`; the script's steps
+and acceptance tests ask the driver for theirs (`cargo xtask deadlines`),
+`ci/test-programs.py`'s copy for each program is deleted when that runner
+moves to Rust in CI-6 (roadmap M0.87), and the driver draws each job's as
+it starts, from its stage's times on the machine in the tier, between the
+floor and the bound of the never measured its stage declares ([the
+CI](docs/ci.md#from-a-request-to-a-run), [measurement
+0194](docs/measurements/0194-stage-durations-and-the-bounds-of-a-job.md)).
+A test's own deadline is the first line, which names a hung test; the
+stage's is the backstop. Past it, the job's process group is sent
+`SIGTERM` and, ten seconds later, `SIGKILL`; the job fails, named with its
+deadline, how long it ran and its log, and its stage's time is kept as
+`hung` (decisions 0051 and 0200, roadmap M0.159). A stage given new
+bounds says why where it declares them, and a stage whose work a variable
+scales says by how much there; `cargo xtask deadlines --replay` checks the
+bounds against the machines' runs (roadmap M0.179).
+
 **A step's test programs run side by side, and the steps of a stage
 together** ([decision
 0144](docs/decisions/0144-test-programs-side-by-side.md), Q-334, Q-546,

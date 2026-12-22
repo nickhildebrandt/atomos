@@ -155,7 +155,28 @@ of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
   `cargo run` set for the driver removed (cargo-machete took itself for a
   package's program under them) and `LD_LIBRARY_PATH`, which `cargo run`
   points at the driver's own build, mask `022`, a deadline after which the
-  group is sent TERM and, ten seconds later, KILL. A program's end is
+  group is sent TERM and, ten seconds later, KILL (*Amended 2026-12-22 by
+  the coordinator*, roadmap M0.159: a job's deadline is drawn as it starts
+  by decision 0144's rule, point 4, from its stage's runs on the machine
+  in the run's tier, between bounds each stage declares -- a floor, a
+  bound of the never measured and a ceiling for a run that hung, raised
+  by the work a person asks -- sized from 5 608 stage runs, where a test
+  step's bounds for every stage would have ended 17 healthy ones
+  ([measurement 0194](../measurements/0194-stage-durations-and-the-bounds-of-a-job.md));
+  the driver's own work on a thread is given up on past it, as decision
+  0051's watchdog ends work it cannot interrupt; the job fails, named
+  with its deadline, how long it ran and its log, and its stage is kept
+  as `hung`. No fixed limit holds a stage or a tier, as the owner's F14 of
+  2026-12-08 dropped the acceptance tests' 3 600 s: a deadline follows the
+  stage's own history. The tests' own deadlines inside a stage -- each
+  test step's, each acceptance test's -- are the first line, which names
+  a hung test; the stage's deadline is the backstop, its floor above
+  theirs, which ends what they do not reach: a test that started late in
+  its stage, the stage's own work between its tests. Its price is a hung
+  stage held to its bound -- affected two hours, coverage an hour and a
+  quarter, effect nine -- which is never killing a healthy run; the bounds
+  are checked against the machines' runs again with
+  `cargo xtask deadlines --replay`, roadmap M0.179). A program's end is
   learnt without reaping it (`waitid` with `WNOWAIT`); its group is
   signalled, then it is reaped, so that a signal to the group can never
   reach a group whose ID was given to another process meanwhile. The
@@ -195,7 +216,9 @@ of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
   alternative where systemd delegates one; on the build VMs a gate runs
   in an SSH session's scope, which is root's and not delegated.
 - **Who ended a job decides its outcome.** A job the driver ended -- on a
-  signal to the run, or on another job's failure -- is cancelled; a job
+  signal to the run, or on another job's failure -- is cancelled (*Amended
+  2026-12-22 by the coordinator*, roadmap M0.159: one it ended at its
+  deadline failed, as `overran`); a job
   ended by a signal the driver did not send -- the kernel's out-of-memory
   killer, a person's `kill` -- failed. A run with no signal and no failure
   in which a job was cancelled or never ran ends with 1, never 0.

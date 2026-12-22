@@ -14,9 +14,10 @@
 # (ATOMOS_CI_STRICT), the file a skip is said into (ATOMOS_CI_SKIPS), the
 # cores the driver's ledger granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
-# times (ATOMOS_CI_DRIVER), and a system bus where nothing listens
-# (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING §7), which every program a stage
-# starts inherits. Run by itself it
+# times, the deadline of each test step and acceptance test and the tests
+# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
+# system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
+# §7), which every program a stage starts inherits. Run by itself it
 # refuses: `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
 #
 # Exit codes, a stage's: 0 it passed, 2 it passed but something was
@@ -13266,37 +13267,20 @@ sample_beside() {
     done
 }
 
-# How long each of the rest may run, by the times kept in `file`: three
-# times the most it took in its last five runs in the tier that came out
-# one of `counted` (a list, a space between), `floor` at the least, and
-# `unmeasured` where none did, past which it is taken for hung -- the
-# deadline and its name, a line each. A run counted that `hung` raises it
-# no further than `unmeasured`, or three times the most a run that did not
-# hang took: a test that hangs for good is then given half an hour at
-# most, never three times as long each run.
+# How long each of the rest may run, by the times kept in `file`: the CI's
+# one deadline rule (decision 0144, point 4), the driver's own
+# (atomos_ci::deadline, asked as `cargo xtask deadlines`) -- three times the
+# most it took in its last five runs in the tier that came out one of
+# `counted` (a list, a space between), `floor` at the least, and
+# `unmeasured` where none did, past which it is taken for hung; a run
+# counted that `hung` raises it no further than `unmeasured`, or three times
+# the most a run that did not hang took -- the deadline and its name, a
+# line each. The driver's jobs are held to the same rule.
 deadlines_of() {
     local file="$1" floor="$2" unmeasured="$3" counted="$4"
     shift 4
     [ -f "$file" ] || file=/dev/null
-    printf '%s\n' "$@" | awk -F '\t' -v tier="$KEPT" -v floor="$floor" -v unmeasured="$unmeasured" \
-        -v counted=" $counted " '
-        FILENAME == ARGV[1] {
-            if ($2 == tier && index(counted, " " $5 " ")) {
-                n[$6]++; took[$6, n[$6]] = $4; hung[$6, n[$6]] = ($5 == "hung")
-            }
-            next
-        }
-        {
-            most = 0; ended = 0
-            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++) {
-                if (took[$0, i] + 0 > most) most = took[$0, i] + 0
-                if (!hung[$0, i] && took[$0, i] + 0 > ended) ended = took[$0, i] + 0
-            }
-            deadline = n[$0] ? int(3 * most) : unmeasured
-            ceiling = 3 * ended > unmeasured ? int(3 * ended) : unmeasured
-            if (deadline > ceiling) deadline = ceiling
-            print (deadline < floor ? floor : deadline) "\t" $0
-        }' "$file" -
+    printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" deadlines "$file" "$KEPT" "$floor" "$unmeasured" "$counted"
 }
 
 # One acceptance test, as the effect stage runs it: in its crate's directory,

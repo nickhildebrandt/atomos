@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A plan run: its jobs started the cheapest first as the machine has room
-//! for them, each supervised to its end, what each said relayed in the
-//! order of the plan, and a failure or a signal ending the rest (decision
-//! 0200).
+//! for them, each supervised to its end and held to its deadline, what each
+//! said relayed in the order of the plan, and a failure or a signal ending
+//! the rest (decision 0200).
+//!
+//! **Every job has a deadline** (decisions 0051 and 0200), drawn as it
+//! starts by the one rule of [`crate::deadline`] -- from its stage's own
+//! runs on the machine, in the run's tier -- and held at every look: past
+//! it, a program's group is asked to end (`SIGTERM`) and ended (`SIGKILL`)
+//! ten seconds later ([`crate::process::Started::hold_to`]); the driver's
+//! own work on a thread, which cannot be ended safely, is given up on and
+//! ends with the driver (decision 0051's watchdog). Either way the job
+//! failed, named with its deadline, what that was drawn from, how long it
+//! ran and its log ([`Overrun`]), and the run ends the rest as on any
+//! failure. A deadline is part of what a running job is, in the run's
+//! own state of each: none runs without one.
 //!
 //! What each job does, when it starts and ends, what it holds and how it
 //! comes out is written as it happens to the run's directory,
@@ -22,6 +34,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
 
+use crate::deadline::Deadline;
 use crate::ledger::{Bank, Ledger, Tokens};
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
@@ -50,6 +63,9 @@ pub enum Outcome {
     /// It failed: how. A job ended by a signal the driver did not send --
     /// the kernel's, a person's, another program's -- failed.
     Failed(String),
+    /// It ran past its deadline, and was ended -- or, the driver's own
+    /// work, given up on: a failure, said with its deadline.
+    Overran(Overrun),
     /// The driver ended it before its end: on a signal to the run, or on
     /// another job's failure.
     Cancelled,
@@ -65,9 +81,51 @@ impl Outcome {
             Self::Passed => "passed",
             Self::Skipped(_) => "skipped",
             Self::Failed(_) => "failed",
+            Self::Overran(_) => "overran",
             Self::Cancelled => "cancelled",
             Self::NotRun => "not run",
         }
+    }
+
+    /// How it failed, where it did: ran past its deadline, or otherwise.
+    #[must_use]
+    pub fn failure(&self) -> Option<String> {
+        match self {
+            Self::Failed(why) => Some(why.clone()),
+            Self::Overran(overrun) => Some(overrun.to_string()),
+            Self::Passed | Self::Skipped(_) | Self::Cancelled | Self::NotRun => None,
+        }
+    }
+}
+
+/// A job that ran past its deadline: what its failure names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overrun {
+    /// Its deadline, and what that was drawn from.
+    pub deadline: Deadline,
+    /// How long it ran, to its end or to when it was given up on.
+    pub ran: Duration,
+    /// Its log, whole.
+    pub log: PathBuf,
+    /// Whether it was the driver's own work, which cannot be ended and was
+    /// given up on rather than ended.
+    pub given_up: bool,
+}
+
+impl std::fmt::Display for Overrun {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "it ran past its deadline of {} and was {} after {} (log {})",
+            self.deadline,
+            if self.given_up {
+                "given up on, the driver's own work, which cannot be ended,"
+            } else {
+                "ended"
+            },
+            atomos_output::duration(self.ran),
+            self.log.display()
+        )
     }
 }
 
@@ -81,7 +139,6 @@ pub struct Done {
 }
 
 /// Where a run is, and what its jobs are given.
-#[derive(Debug)]
 pub struct Setting<'a> {
     /// The repository's root.
     pub root: &'a Path,
@@ -99,6 +156,24 @@ pub struct Setting<'a> {
     /// Whether one job's failure leaves the others to their end, rather
     /// than end them.
     pub keep_going: bool,
+    /// The deadline of a job, drawn as it starts: by the CI's one rule
+    /// over its stage's runs ([`crate::deadline::of_job`]).
+    pub deadline: &'a dyn Fn(&Job) -> Deadline,
+}
+
+impl std::fmt::Debug for Setting<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Setting")
+            .field("root", &self.root)
+            .field("directory", &self.directory)
+            .field("environment", &self.environment)
+            .field("jobserver", &self.jobserver)
+            .field("output", &self.output)
+            .field("interrupted", &self.interrupted)
+            .field("keep_going", &self.keep_going)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A job while it runs.
@@ -109,11 +184,21 @@ enum Running {
     Thread(std::thread::JoinHandle<Outcome>),
 }
 
+/// A job while it runs, and what it is held to.
+struct Supervised {
+    running: Running,
+    /// The jobserver's token it holds.
+    tokens: Tokens,
+    began: Instant,
+    at: SystemTime,
+    deadline: Deadline,
+}
+
 /// The state of one job of the run.
 struct Slot {
     log: PathBuf,
     skips: PathBuf,
-    running: Option<(Running, Tokens, Instant, SystemTime)>,
+    running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
 }
@@ -164,24 +249,19 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
             let slot = &mut slots[index];
             let Some(done) = ended(slot)? else { continue };
             ledger.give(&job.need);
-            let failed = matches!(done.outcome, Outcome::Failed(_));
-            event(&mut events, job, "ended", Some(&done))?;
-            match done.outcome {
-                Outcome::Failed(_) | Outcome::Cancelled => route.fail(steps[index]),
-                _ => route.end(steps[index], Ended::Done),
+            let failed = done.outcome.failure().is_some();
+            event(&mut events, job, "ended", Some(&done), None)?;
+            if failed || done.outcome == Outcome::Cancelled {
+                route.fail(steps[index]);
+            } else {
+                route.end(steps[index], Ended::Done);
             }
             slot.done = Some(done);
             if failed && !setting.keep_going && ending.is_none() {
                 ending = Some(Instant::now());
             }
         }
-        if ending.is_some() {
-            for slot in &mut slots {
-                if let Some((Running::Program(started), ..)) = &mut slot.running {
-                    started.end();
-                }
-            }
-        }
+        supervised(&mut slots, ending.is_some())?;
         // The next jobs that fit, in the plan's order.
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
@@ -194,11 +274,18 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
                 let Some(tokens) = bank.take(1)? else {
                     break;
                 };
+                let deadline = (setting.deadline)(job);
                 let running = start(job, slot, setting)?;
                 ledger.take(&job.need);
                 route.begin(steps[index]);
-                event(&mut events, job, "started", None)?;
-                slot.running = Some((running, tokens, Instant::now(), SystemTime::now()));
+                event(&mut events, job, "started", None, Some(&deadline))?;
+                slot.running = Some(Supervised {
+                    running,
+                    tokens,
+                    began: Instant::now(),
+                    at: SystemTime::now(),
+                    deadline,
+                });
             }
         }
         head = relay(&mut slots, head, setting.output, false)?;
@@ -221,6 +308,25 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
             })
         })
         .collect())
+}
+
+/// Each running program held to its deadline, and asked to end where the
+/// run is `ending`.
+fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
+    for slot in slots {
+        if let Some(Supervised {
+            running: Running::Program(started),
+            deadline,
+            ..
+        }) = &mut slot.running
+        {
+            started.hold_to(deadline.within)?;
+            if ending {
+                started.end();
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A job started.
@@ -254,30 +360,64 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
     }
 }
 
-/// How the job of `slot` ended, where it has since the last look.
+/// How the job of `slot` ended, where it has since the last look: a
+/// program that ended, or the driver's own work that ended or ran past its
+/// deadline.
 fn ended(slot: &mut Slot) -> std::io::Result<Option<Done>> {
     let finished = match &mut slot.running {
         None => false,
-        Some((Running::Program(started), ..)) => started.ended()?,
-        Some((Running::Thread(thread), ..)) => thread.is_finished(),
+        Some(Supervised {
+            running: Running::Program(started),
+            ..
+        }) => started.ended()?,
+        Some(Supervised {
+            running: Running::Thread(thread),
+            began,
+            deadline,
+            ..
+        }) => thread.is_finished() || began.elapsed() >= deadline.within,
     };
-    let Some((running, tokens, began, at)) = slot.running.take_if(|_| finished) else {
+    let Some(Supervised {
+        running,
+        tokens,
+        began,
+        at,
+        deadline,
+    }) = slot.running.take_if(|_| finished)
+    else {
         return Ok(None);
     };
     drop(tokens);
+    let ran = began.elapsed();
+    let overran = |given_up| {
+        Outcome::Overran(Overrun {
+            deadline,
+            ran,
+            log: slot.log.clone(),
+            given_up,
+        })
+    };
     let outcome = match running {
         Running::Program(mut started) => {
             // What it started may outlive it in its group: ended too, while
             // it is unreaped and its ID is its group's alone.
             started.kill();
             let asked = started.asked();
-            outcome_of(started.waited()?, &slot.skips, asked)
+            let exit = started.waited()?;
+            if started.overran() {
+                overran(false)
+            } else {
+                outcome_of(exit, &slot.skips, asked)
+            }
         }
-        Running::Thread(thread) => joined(thread.join()),
+        Running::Thread(thread) if thread.is_finished() => joined(thread.join()),
+        // The driver's own work cannot be ended safely (decision 0051): its
+        // thread is left to end with the driver, and the job failed.
+        Running::Thread(_) => overran(true),
     };
     Ok(Some(Done {
         outcome,
-        ran: Some((at, began.elapsed())),
+        ran: Some((at, ran)),
     }))
 }
 
@@ -317,7 +457,11 @@ fn stop_overdue(slots: &mut [Slot], asked: Instant) {
         return;
     }
     for slot in slots {
-        if let Some((Running::Program(started), ..)) = &mut slot.running {
+        if let Some(Supervised {
+            running: Running::Program(started),
+            ..
+        }) = &mut slot.running
+        {
             started.kill();
         }
     }
@@ -435,18 +579,24 @@ struct Event<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     seconds: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    why: Option<&'a str>,
+    deadline: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
 }
 
-/// A line of the run's events written.
-fn event(events: &mut File, job: &Job, what: &str, done: Option<&Done>) -> std::io::Result<()> {
+/// A line of the run's events written: a job started, with its deadline,
+/// or ended, with how.
+fn event(
+    events: &mut File,
+    job: &Job,
+    what: &str,
+    done: Option<&Done>,
+    deadline: Option<&Deadline>,
+) -> std::io::Result<()> {
     let at = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64());
-    let why = done.and_then(|done| match &done.outcome {
-        Outcome::Failed(why) => Some(why.as_str()),
-        _ => None,
-    });
+    let why = done.and_then(|done| done.outcome.failure());
     let line = serde_json::to_string(&Event {
         what,
         job: job.id(),
@@ -458,6 +608,7 @@ fn event(events: &mut File, job: &Job, what: &str, done: Option<&Done>) -> std::
         seconds: done
             .and_then(|done| done.ran)
             .map(|(_, took)| took.as_secs_f64()),
+        deadline: deadline.map(|deadline| deadline.within.as_secs_f64()),
         why,
     })
     .map_err(std::io::Error::other)?;
@@ -466,11 +617,20 @@ fn event(events: &mut File, job: &Job, what: &str, done: Option<&Done>) -> std::
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicI32;
+    use std::time::{Duration, Instant, SystemTime};
 
     use atomos_output::Output;
+    use atomos_testkit::timeout::Timeout;
 
-    use super::{Done, Outcome, Slot, joined, outcome_of, pruned, relay};
+    use super::{
+        Done, Outcome, Overrun, Running, Setting, Slot, Supervised, ended, joined, outcome_of,
+        pruned, relay,
+    };
+    use crate::deadline::{Basis, Deadline};
+    use crate::ledger::Tokens;
     use crate::process::Exit;
 
     #[test]
@@ -536,8 +696,155 @@ mod tests {
         }
     }
 
+    /// The slot of the driver's own work running on `thread` since
+    /// `began`, held to `deadline`.
+    fn on_a_thread(
+        thread: std::thread::JoinHandle<Outcome>,
+        began: Instant,
+        deadline: Duration,
+    ) -> Slot {
+        Slot {
+            log: PathBuf::from("/run/rules.log"),
+            skips: PathBuf::from("/run/rules.skips"),
+            running: Some(Supervised {
+                running: Running::Thread(thread),
+                tokens: Tokens::default(),
+                began,
+                at: SystemTime::now(),
+                deadline: Deadline {
+                    within: deadline,
+                    basis: Basis::Floor,
+                },
+            }),
+            done: None,
+            relayed: 0,
+        }
+    }
+
+    // Requirement: decision 0051, work in the driver's own process cannot
+    // be ended safely: past its deadline it is given up on, and the job
+    // fails with the report. Technique: state transition (within its
+    // deadline, running; past it, given up on; ended in time, joined).
+    // Oracle: the decision's text.
+    #[test]
+    fn the_driver_s_own_work_past_its_deadline_is_given_up_on() {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            let _ = held.recv_timeout(Timeout::Answer.duration());
+            Outcome::Passed
+        });
+        let mut slot = on_a_thread(thread, Instant::now(), Timeout::Start.duration());
+        assert_eq!(
+            ended(&mut slot).expect("looked"),
+            None,
+            "within its deadline"
+        );
+        let Some(Supervised { began, .. }) = &mut slot.running else {
+            panic!("still running");
+        };
+        *began -= Timeout::Start.duration();
+        let done = ended(&mut slot).expect("looked").expect("given up on");
+        assert!(slot.running.is_none());
+        let Outcome::Overran(overrun) = &done.outcome else {
+            panic!("{:?}", done.outcome);
+        };
+        assert!(overrun.given_up);
+        assert!(overrun.ran >= Timeout::Start.duration());
+        assert_eq!(overrun.log, Path::new("/run/rules.log"));
+        let said = done.outcome.failure().expect("a failure");
+        assert!(
+            said.starts_with(&format!(
+                "it ran past its deadline of {} (the least it is given) and was given up \
+                     on, the driver's own work, which cannot be ended, after ",
+                atomos_output::duration(Timeout::Start.duration())
+            )),
+            "{said}"
+        );
+        assert!(said.ends_with(" (log /run/rules.log)"), "{said}");
+        let _ = release.send(());
+        // Work that ended past its deadline, but before the look that
+        // would give up on it, came out as it did.
+        let finished = std::thread::spawn(|| Outcome::Passed);
+        while !finished.is_finished() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let mut slot = on_a_thread(finished, Instant::now(), Duration::ZERO);
+        let done = ended(&mut slot).expect("looked").expect("ended");
+        assert_eq!(done.outcome, Outcome::Passed);
+    }
+
+    // Requirement: decision 0154, a finding names what failed and how;
+    // the CI's, the job, its deadline, how long it ran and its log.
+    // Technique: partition over the outcomes. Oracle: the outcome's words.
+    #[test]
+    fn an_overrun_is_a_failure_said_with_its_deadline_its_time_and_its_log() {
+        let overrun = Overrun {
+            deadline: Deadline {
+                within: Duration::from_mins(15),
+                basis: Basis::Measured { runs: 5 },
+            },
+            ran: Duration::from_secs(902),
+            log: PathBuf::from("target/ci/1-2/coverage-legacy.log"),
+            given_up: false,
+        };
+        let outcome = Outcome::Overran(overrun);
+        assert_eq!(outcome.word(), "overran");
+        assert_eq!(
+            outcome.failure().as_deref(),
+            Some(
+                "it ran past its deadline of 15 min 00 s (three times the most its last 5 \
+                 runs here took) and was ended after 15 min 02 s (log \
+                 target/ci/1-2/coverage-legacy.log)"
+            )
+        );
+        assert_eq!(
+            Outcome::Failed("it ended with status 1".to_owned())
+                .failure()
+                .as_deref(),
+            Some("it ended with status 1")
+        );
+        for other in [
+            Outcome::Passed,
+            Outcome::Skipped(Vec::new()),
+            Outcome::Cancelled,
+            Outcome::NotRun,
+        ] {
+            assert_eq!(other.failure(), None, "{other:?}");
+        }
+    }
+
+    // Requirement: every public type says itself for a debugger
+    // (`missing_debug_implementations`); a rule of deadlines, a closure,
+    // has nothing to say. Technique: partition. Oracle: the fields shown.
+    #[test]
+    fn a_setting_is_said_without_its_rule_of_deadlines() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let output = Output::new(false);
+        let said = format!(
+            "{:?}",
+            Setting {
+                root: Path::new("/repository"),
+                directory: Path::new("/run"),
+                environment: &[],
+                jobserver: &jobserver,
+                output: &output,
+                interrupted: &Arc::new(AtomicI32::new(0)),
+                keep_going: true,
+                deadline: &|_| Deadline {
+                    within: Duration::ZERO,
+                    basis: Basis::Floor,
+                },
+            }
+        );
+        assert!(
+            said.starts_with("Setting { root: \"/repository\""),
+            "{said}"
+        );
+        assert!(said.ends_with("keep_going: true, .. }"), "{said}");
+    }
+
     /// The slot of a job that ended, its log `log`.
-    fn ended(log: &Path) -> Slot {
+    fn finished(log: &Path) -> Slot {
         Slot {
             log: log.to_owned(),
             skips: log.with_extension("skips"),
@@ -556,9 +863,13 @@ mod tests {
         let at = |name: &str| directory.path().join(name);
         std::fs::write(at("first.log"), "first\n").expect("written");
         std::fs::write(at("failed.log"), "the failure, said\n").expect("written");
-        let mut never = ended(&at("never.log"));
+        let mut never = finished(&at("never.log"));
         never.done = None;
-        let mut slots = vec![ended(&at("first.log")), never, ended(&at("failed.log"))];
+        let mut slots = vec![
+            finished(&at("first.log")),
+            never,
+            finished(&at("failed.log")),
+        ];
         let output = Output::new(false);
         // While the run goes on, the order holds: the one that has not
         // started yet is waited for.

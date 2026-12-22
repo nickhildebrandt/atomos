@@ -14,6 +14,11 @@
 //!   of a test program, from its listing on standard input and its
 //!   `--ignored` listing in the file `ignored`: those not ignored, or with
 //!   `--ignored` the ignored alone ([`crate::listing`]);
+//! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
+//!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
+//!   each name on standard input, as the shell script's test steps and
+//!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
+//!   histories replayed against the deadlines of the driver's jobs;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -37,6 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_output::{Output, Summary};
 
+use crate::deadline::{self, Bounds};
 use crate::history::{self, Places, Row};
 use crate::machine::{self, Told};
 use crate::model::{Stage, Tier, kept_word};
@@ -82,6 +88,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "ci" => ci(rest),
         "judge" => judge(rest),
         "gating" => gating(rest),
+        "deadlines" => deadlines(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -111,6 +118,10 @@ fn usage() -> String {
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
          \x20                    with --ignored, those of the --ignored listing alone\n\
+         \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
+         \x20                    the deadline of each name on standard input, by its runs\n\
+         \x20 deadlines --replay <history>...\n\
+         \x20                    stage histories replayed against the deadlines of the jobs\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -413,6 +424,12 @@ fn pipeline(
     }
     let history = Places::from_environment().directory(&plan.machine.key)?;
     history::made(&history)?;
+    // Each job's deadline, drawn as it starts from its stage's runs here in
+    // the run's tier (decision 0144, point 4, and decision 0200).
+    let stages = history::read_file(&history.join(STAGES))?;
+    let work = deadline::Work::asked(|name| std::env::var(name).ok());
+    let deadline_of =
+        |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from);
@@ -465,6 +482,7 @@ fn pipeline(
             output,
             interrupted,
             keep_going: false,
+            deadline: &deadline_of,
         },
     )
     .map_err(Error::Run)?;
@@ -584,8 +602,14 @@ fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(pairs)
 }
 
+/// The file of a machine's history its stages' times are kept in, and each
+/// job's deadline drawn from.
+const STAGES: &str = "stages.tsv";
+
 /// The run's times kept: each stage whose jobs all ended, by the time from
-/// its first job's start to its last's end, and a whole run's own.
+/// its first job's start to its last's end -- `hung` where a job of it ran
+/// past its deadline, as the deadline rule counts it, `failed` where one
+/// failed otherwise -- and a whole run's own.
 fn kept(
     plan: &Plan,
     done: &[Done],
@@ -599,7 +623,7 @@ fn kept(
             .to_string()
     };
     let tier = kept_word(plan.kept).to_owned();
-    let stages = history.join("stages.tsv");
+    let stages = history.join(STAGES);
     let mut seen: Vec<Stage> = Vec::new();
     for job in &plan.jobs {
         if seen.contains(&job.stage) {
@@ -616,7 +640,7 @@ fn kept(
         let finished = of_stage.iter().all(|done| {
             matches!(
                 done.outcome,
-                Outcome::Passed | Outcome::Skipped(_) | Outcome::Failed(_)
+                Outcome::Passed | Outcome::Skipped(_) | Outcome::Failed(_) | Outcome::Overran(_)
             )
         });
         if !finished {
@@ -634,9 +658,19 @@ fn kept(
             .map(|(at, took)| *at + *took)
             .max()
             .unwrap_or(SystemTime::UNIX_EPOCH);
-        let failed = of_stage
+        let result = if of_stage
             .iter()
-            .any(|done| matches!(done.outcome, Outcome::Failed(_)));
+            .any(|done| matches!(done.outcome, Outcome::Overran(_)))
+        {
+            deadline::HUNG
+        } else if of_stage
+            .iter()
+            .any(|done| matches!(done.outcome, Outcome::Failed(_)))
+        {
+            "failed"
+        } else {
+            deadline::PASSED
+        };
         history::append(
             &stages,
             &Row {
@@ -644,7 +678,7 @@ fn kept(
                 tier: tier.clone(),
                 commit: commit.to_owned(),
                 seconds: last.duration_since(first).unwrap_or_default().as_secs_f64(),
-                result: if failed { "failed" } else { "ok" }.to_owned(),
+                result: result.to_owned(),
                 name: job.stage.word().to_owned(),
             },
         )?;
@@ -660,7 +694,7 @@ fn kept(
                 tier: tier.clone(),
                 commit: commit.to_owned(),
                 seconds: took.as_secs_f64(),
-                result: "ok".to_owned(),
+                result: deadline::PASSED.to_owned(),
                 name: format!("the {tier} tier"),
             },
         )?;
@@ -686,9 +720,10 @@ fn summarised(
             .ran
             .map_or_else(String::new, |(_, took)| atomos_output::duration(took));
         let how = match &done.outcome {
-            Outcome::Failed(why) => format!("failed: {why}"),
             Outcome::Skipped(reasons) => format!("passed, {} skipped", reasons.len()),
-            other => other.word().to_owned(),
+            other => other
+                .failure()
+                .map_or_else(|| other.word().to_owned(), |why| format!("failed: {why}")),
         };
         summary.row([job.id(), how, time]);
     }
@@ -728,10 +763,7 @@ fn summarised(
         .jobs
         .iter()
         .zip(done)
-        .find_map(|(job, done)| match &done.outcome {
-            Outcome::Failed(why) => Some((job, why)),
-            _ => None,
-        });
+        .find_map(|(job, done)| done.outcome.failure().map(|why| (job, why)));
     if let Some((job, why)) = failed {
         output.error(&format!(
             "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone with: cargo xtask ci {}",
@@ -867,6 +899,94 @@ fn gating(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:
+/// the deadline of each name on standard input, a line each -- its whole
+/// seconds, a tab, the name -- by the CI's one rule over its runs in the
+/// history kept under the tier whose result is one of the words of
+/// `counted`, `floor` seconds at the least and `unmeasured` where none
+/// counts, which is the ceiling of a run that hung too. The shell script's
+/// test steps and acceptance tests are held to it, rather than to a rule
+/// of the script's own.
+fn deadlines(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    if let Some((first, histories)) = arguments.split_first()
+        && first == "--replay"
+    {
+        return replayed(&output, histories);
+    }
+    let [path, tier, floor, unmeasured, counted] = arguments else {
+        usage_error(
+            "deadlines takes a history, a tier, a floor, a bound and the results counted: \
+             deadlines <history> <tier> <floor> <unmeasured> <counted>",
+        );
+        return ExitCode::from(USAGE);
+    };
+    let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
+        usage_error("deadlines takes its floor and its bound in whole seconds");
+        return ExitCode::from(USAGE);
+    };
+    let history = match history::read(Path::new(path)) {
+        Ok(history) => history,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    // Read, matched and answered as the script's awk did, by their bytes,
+    // whatever they are: a name is answered as it was asked, never refused.
+    let mut names = Vec::new();
+    if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut names) {
+        return failed(
+            &output,
+            &format!(
+                "the names could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    atomos_output::answer_bytes(&deadline::said(
+        &history::fields(&history),
+        tier,
+        counted,
+        &names,
+        Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
+    ));
+    ExitCode::SUCCESS
+}
+
+/// `cargo xtask deadlines --replay <history>...`: each machine's stage
+/// history replayed against the deadlines the driver holds its jobs to
+/// ([`deadline::replay`], measurement 0194), what each would have ended
+/// and the least room each stage's passing runs had said: 0 where no run
+/// that passed would have been ended, 1 where one would, or where a
+/// history could not be read.
+fn replayed(output: &Output, histories: &[String]) -> ExitCode {
+    if histories.is_empty() {
+        usage_error(
+            "deadlines --replay takes the stage histories to replay: \
+             deadlines --replay <history>...",
+        );
+        return ExitCode::from(USAGE);
+    }
+    let mut passed_ended = 0;
+    for path in histories {
+        let history = match history::read_file(Path::new(path)) {
+            Ok(history) => history,
+            Err(error) => return failed(output, &atomos_error::said(&error)),
+        };
+        let replay = deadline::replay(&history);
+        passed_ended += replay.passed_ended();
+        atomos_output::answer(&format!("{path}\n{replay}"));
+    }
+    if passed_ended == 0 {
+        return ExitCode::SUCCESS;
+    }
+    failed(
+        output,
+        &format!(
+            "the deadlines would have ended {passed_ended} run(s) that passed: \
+             raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
+        ),
+    )
+}
+
 /// `setup`'s command line read: whether only to look, and the stages to
 /// set up for -- every stage where `--for` names none.
 ///
@@ -940,10 +1060,11 @@ mod tests {
     use atomos_output::Output;
 
     use super::{COMMIT_TARGET, Command, Misused, kept, read_command, read_setup, summarised};
+    use crate::deadline::{Basis, Deadline};
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
     use crate::plan::{self, Asked, GIB};
-    use crate::run::{Done, Outcome};
+    use crate::run::{Done, Outcome, Overrun};
 
     /// The plan of `asked` on a machine of 4 cores and 8 GiB.
     fn planned(asked: &Asked) -> plan::Plan {
@@ -1075,6 +1196,75 @@ mod tests {
         // A history that cannot be written fails.
         let blocked = directory.path().join("stages.tsv");
         assert!(kept(&whole, &passed, &blocked, "-", Duration::ZERO).is_err());
+    }
+
+    // Requirement: decision 0144's point 4 -- a run that hung is counted,
+    // "the one that hung took its deadline at least", so that a stage that
+    // grew on purpose fails once and is given three times as long the next
+    // time -- and decision 0200, a job past its deadline fails the run.
+    // Technique: state transition (an overrun kept, then drawn from).
+    // Oracle: the rule's text.
+    #[test]
+    fn a_stage_whose_job_overran_is_kept_as_hung_and_fails_the_run() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let whole = planned(&Asked::default());
+        let overran = Outcome::Overran(Overrun {
+            deadline: Deadline {
+                within: Duration::from_mins(5),
+                basis: Basis::Floor,
+            },
+            ran: COMMIT_TARGET,
+            log: directory.path().join("lint-legacy.log"),
+            given_up: false,
+        });
+        let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        // The lint stage's two jobs: one overran, one failed otherwise.
+        for (index, job) in whole.jobs.iter().enumerate() {
+            if job.stage == Stage::Lint {
+                ended[index] = done(if job.name == "rules" {
+                    Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
+                } else {
+                    overran.clone()
+                });
+            }
+        }
+        let output = Output::new(false);
+        assert_eq!(
+            format!(
+                "{:?}",
+                summarised(
+                    &whole,
+                    &ended,
+                    &output,
+                    (Duration::ZERO, 0),
+                    directory.path()
+                )
+            ),
+            format!("{:?}", std::process::ExitCode::FAILURE)
+        );
+        kept(&whole, &ended, directory.path(), "abc1234", COMMIT_TARGET).expect("kept");
+        let rows = crate::history::read_file(&directory.path().join("stages.tsv")).expect("read");
+        let lint = rows
+            .iter()
+            .find(|row| row.name == "lint")
+            .expect("the lint stage kept");
+        assert_eq!(lint.result, "hung");
+        assert!(
+            rows.iter()
+                .all(|row| row.name == "lint" || row.result == "ok")
+        );
+        assert!(!rows.iter().any(|row| row.name == "the commit tier"));
+        // The next run's deadline counts it: three times what it took.
+        assert_eq!(
+            crate::deadline::of_job(
+                Stage::Lint,
+                "commit",
+                &rows,
+                &crate::deadline::Work::default()
+            )
+            .within,
+            COMMIT_TARGET * 3
+        );
     }
 
     fn read(words: &[&str]) -> Result<Command, Misused> {
