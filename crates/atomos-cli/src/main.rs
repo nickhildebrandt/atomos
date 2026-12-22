@@ -21,6 +21,7 @@ use atomos_output::{Output, say};
 use clap::Parser as _;
 
 mod admin;
+mod admission;
 mod approve;
 mod brake;
 mod build;
