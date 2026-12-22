@@ -11,8 +11,8 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 # The window, its panels and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

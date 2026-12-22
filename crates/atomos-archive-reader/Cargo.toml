@@ -13,8 +13,8 @@ description = "The helper that reads an archive for the Archive Manager: its for
 # when it is started as the probe, which a libtest harness, starting its
 # threads first, could not.
 [[test]]
-name = "confined"
 harness = false
+name = "confined"
 
 [dependencies]
 # tar and ZIP read by atomos's own readers (decision 0135).

@@ -12,14 +12,14 @@ description = "The atomos compositor's event loop: descriptors, timers, signals 
 # libtest runs every test on a thread of its own: these run on the one
 # thread of their own program.
 [[test]]
-name = "signals"
 harness = false
+name = "signals"
 
 # A stop and a continue of the whole process, which every thread of it
 # would suffer: a program of its own too.
 [[test]]
-name = "interrupted"
 harness = false
+name = "interrupted"
 
 [dependencies]
 # epoll(7), signalfd(2) and the thread's signal mask, safe to call

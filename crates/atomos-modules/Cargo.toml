@@ -3,13 +3,13 @@ name = "atomos-modules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "The module standard library"
-# cargo-machete reads a crate's targets but not its build script, the one
-# user of atomos-epoch (§4: an ignore says why).
-metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
@@ -134,7 +134,7 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
@@ -167,7 +167,7 @@ serde_json = { workspace = true }
 # The derivation's source, read as Rust for the strings it writes claims'
 # ids with: the module contract's reverse check, exact where a text search
 # misses ids in helpers and macros (decision 0007).
-syn = { workspace = true, features = ["full", "parsing", "visit"] }
+syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

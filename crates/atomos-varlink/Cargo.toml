@@ -20,7 +20,7 @@ atomos-syscall-process = { workspace = true }
 # double nearest it, so that what is relayed is what was sent: serde_json's
 # faster reading may be a step of the last digit off, and the message
 # written again then says another number (found by `read_varlink_message`).
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

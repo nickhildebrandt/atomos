@@ -11,14 +11,14 @@ description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported t
 # The window, its pages and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 # Printing where the print portal cannot be reached: a process of its own,
 # with GTK told to use portals and no session bus (the harness's).
 [[test]]
-name = "print_without_portal"
 harness = false
+name = "print_without_portal"
 
 [dependencies]
 adw = { workspace = true }

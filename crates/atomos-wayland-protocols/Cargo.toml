@@ -10,8 +10,8 @@ description = "The Wayland protocols the atomos Desktop speaks, as Rust generate
 
 [dependencies]
 wayland-backend = { workspace = true }
-wayland-client = { workspace = true, optional = true }
-wayland-server = { workspace = true, optional = true }
+wayland-client = { optional = true, workspace = true }
+wayland-server = { optional = true, workspace = true }
 
 [dev-dependencies]
 # A refusal said with every cause under it, as every test says one.
@@ -21,10 +21,10 @@ atomos-error = { workspace = true }
 atomos-wayland-scanner = { workspace = true }
 
 [features]
+client = ["dep:wayland-client"]
 # Both sides by default, so that the crate's own tests compile and lint
 # every line generated; a compositor or a client takes its side alone.
 default = ["client", "server"]
-client = ["dep:wayland-client"]
 server = ["dep:wayland-server"]
 
 [lints]

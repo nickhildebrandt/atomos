@@ -41,7 +41,7 @@ serde = { workspace = true }
 # MET's answer, a Varlink message's parameters and what the cache keeps are
 # JSON; a number read to the double nearest it, so that a forecast kept
 # reads back as the one written.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

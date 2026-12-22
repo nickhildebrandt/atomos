@@ -12,8 +12,8 @@ description = "The Weather of the atomos Desktop: GNOME Weather ported to Rust o
 # display and a private bus: GTK on one thread, the harness's (decision
 # 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

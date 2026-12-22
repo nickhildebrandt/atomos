@@ -24,7 +24,7 @@ atomos-error = { workspace = true }
 # 0053).
 hex = { workspace = true }
 proptest = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 # Any YAML read into one type, the differential's common ground with the
 # readings recorded of the former parser (tests/corpus.rs).
 serde_json = { workspace = true }
