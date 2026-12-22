@@ -21,7 +21,7 @@
 
 use std::cmp::Ordering;
 
-use atomos_engine::version::compare;
+use atomos_debian::version::compare;
 
 /// An upstream whose releases atomos builds a package from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

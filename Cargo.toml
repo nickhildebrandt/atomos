@@ -129,6 +129,7 @@ members = [
     "crates/atomos-crc",
     "crates/atomos-png",
     "crates/atomos-accounts",
+    "crates/atomos-debian",
     "crates/atomos-camera-model",
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
@@ -372,6 +373,7 @@ atomos-confinement = { path = "crates/atomos-confinement", version = "0.1.0" }
 atomos-conformance = { path = "crates/atomos-conformance", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
+atomos-debian = { path = "crates/atomos-debian", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }

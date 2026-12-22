@@ -1423,7 +1423,9 @@ check_dependency_direction() {
         # by: a leaf.
         # And base-passwd's master files, read as passwd(5) and group(5) by
         # the one reader of the account databases (decision 0290).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts"
+        # And Debian's rule for a package's name, which a project's package
+        # lists are held to (decision 0273).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1438,20 +1440,24 @@ check_dependency_direction() {
         # by DNS's one codec (decision 0271).
         # And an image's /etc/passwd and /etc/group, read by the one reader
         # of the account databases (decision 0290).
-        "atomos-engine: atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        # And Debian's own formats -- the archive's index and release file,
+        # relationships, versions, dpkg's status, a package's members --
+        # read by the one reader of each (decision 0273).
+        "atomos-engine: atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
-        # build's results are, fetched over the one HTTPS client, and Debian's
-        # order of versions and a moment as a record writes it from the
-        # engine; its digests and encodings atomos-cryptography's (decision
-        # 0074). Build side: nothing on a device reaches it.
+        # build's results are, fetched over the one HTTPS client, and a
+        # moment as a record writes it and the store's name for the scan's
+        # entries from the engine; Debian's order of versions atomos-debian's
+        # (decision 0273); its digests and encodings atomos-cryptography's
+        # (decision 0074). Build side: nothing on a device reaches it.
         # And an error made text, said with every cause under it (§5d rule
         # 39).
         # And OSV's archive of advisories, read by the one ZIP reader
         # (decision 0135).
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-epoch"
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-epoch atomos-debian"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
@@ -1468,7 +1474,7 @@ check_dependency_direction() {
         # reflector reads it, and where it lies (roadmap M5.68).
         # And an image's /etc/passwd and /etc/group, read and written by the
         # one reader of the account databases (decision 0290).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1687,8 +1693,10 @@ check_dependency_direction() {
         # and written with atomos-cargo, a leaf (R9-4). No crate of the
         # product: the commit-msg hook builds it from a tree whose product
         # may not build (decision 0059). Nothing depends on it but cargo
-        # xtask.
-        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace"
+        # xtask. And dpkg's status, which its preflight reads the host's
+        # tools from, by the one reader of it (decision 0273): a pure leaf, as
+        # atomos-conformance.
+        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -1982,6 +1990,12 @@ check_dependency_direction() {
         # the build's, the scan's -- is the one reader under one set of
         # bounds.
         "atomos-archive:"
+        # Debian's own formats, read once (decision 0273): a leaf, pure,
+        # depending on nothing of this project, so that the build, the
+        # modules, the scan and the CI read a control file, a relationship,
+        # a version and dpkg's status alike. Its signatures are the
+        # engine's to check (decision 0024); it reads what was verified.
+        "atomos-debian:"
         "atomos-archive-manager-model: atomos-syscall atomos-archive atomos-matching atomos-syscall-process"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The compositor (decision 0112): Mesa behind the graphics exception
@@ -9703,7 +9717,7 @@ oracle_groups() {
         # And a detached signature, as Rust's manifests carry one (Q-212).
         "atomos-engine:sqv gpgv:every_verdict_on_a_detached_signature"
         # Debian's order of versions, which picks the rescue shell (Q-094).
-        "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
+        "atomos-debian:dpkg:dpkg_orders_versions_as_this_does"
         # Secure Boot's keys as OpenSSL makes them: a pair that is not one is
         # refused before anything is signed, and an image is signed once (Q-163).
         "atomos-engine:openssl:openssl_"

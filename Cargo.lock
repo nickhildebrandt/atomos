@@ -317,6 +317,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-conformance",
+ "atomos-debian",
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
@@ -525,6 +526,7 @@ dependencies = [
  "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
@@ -678,6 +680,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-debian"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
@@ -808,6 +819,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-debian",
  "atomos-dns",
  "atomos-epoch",
  "atomos-error",
@@ -1344,6 +1356,7 @@ dependencies = [
  "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -1858,6 +1871,7 @@ dependencies = [
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
@@ -2282,6 +2296,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-debian",
  "atomos-engine",
  "atomos-error",
  "atomos-hardware",

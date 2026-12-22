@@ -67,6 +67,12 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # `read_dbus_names`, `read_dbus_match_rule`, `read_dbus_address`,
 # `read_dbus_authentication`).
 atomos-dbus = { path = "../crates/atomos-dbus" }
+# Debian's own formats, read once (decision 0273): a control file's
+# paragraphs, relationships, versions, dpkg's status, a release file, the
+# archive's index and a package's members (`read_control_paragraphs`,
+# `read_relations`, `read_versions`, `read_dpkg_status`,
+# `read_release_file`, `read_packages_index`, `read_deb_members`).
+atomos-debian = { path = "../crates/atomos-debian" }
 # DNS's wire format, read once for the project (decision 0271): a message
 # and a name (`read_dns_message`, `read_dns_name`), and the code of an
 # answer believed (`read_dns_answer`).
@@ -452,6 +458,34 @@ path = "targets/read_zip.rs"
 [[bin]]
 name = "read_deb"
 path = "targets/read_deb.rs"
+
+[[bin]]
+name = "read_deb_members"
+path = "targets/read_deb_members.rs"
+
+[[bin]]
+name = "read_control_paragraphs"
+path = "targets/read_control_paragraphs.rs"
+
+[[bin]]
+name = "read_relations"
+path = "targets/read_relations.rs"
+
+[[bin]]
+name = "read_versions"
+path = "targets/read_versions.rs"
+
+[[bin]]
+name = "read_dpkg_status"
+path = "targets/read_dpkg_status.rs"
+
+[[bin]]
+name = "read_release_file"
+path = "targets/read_release_file.rs"
+
+[[bin]]
+name = "read_packages_index"
+path = "targets/read_packages_index.rs"
 
 [[bin]]
 name = "read_dbus_message"

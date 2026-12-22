@@ -20,6 +20,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 
+use atomos_debian::packages::Package;
+use atomos_debian::paragraph;
+use atomos_debian::provides::{self, Provided};
+use atomos_debian::relation::{self, Relation};
 use atomos_modulekit::step::Step;
 
 use crate::store::{Cache, Unstored};
@@ -82,22 +86,34 @@ pub enum Malformed {
     /// An index that is not UTF-8.
     #[error("an index that is not UTF-8")]
     NotUtf8,
-    /// A stanza without a field every package has.
-    #[error("a package without its name, version, architecture, SHA256 or file")]
-    Incomplete,
-    /// A field that holds more than one value, or none.
+    /// A package of the index that does not read.
+    #[error("a package of the index does not read")]
+    Package(#[source] atomos_debian::packages::Error),
+    /// A field of relationships that does not read.
+    #[error("{name}: its {field} does not read")]
+    Relations {
+        /// The package.
+        name: String,
+        /// The field.
+        field: &'static str,
+        /// Why it does not, boxed so that the error stays a few words wide.
+        #[source]
+        why: Box<relation::Error>,
+    },
+    /// A `Provides` that does not read.
+    #[error("{name}: its Provides does not read")]
+    Provides {
+        /// The package.
+        name: String,
+        /// Why it does not, boxed so that the error stays a few words wide.
+        #[source]
+        why: Box<provides::Error>,
+    },
+    /// A fact the table keeps between tabs that holds white space.
     #[error("{name}: a field that is not one value")]
     NotOneValue {
         /// The package.
         name: String,
-    },
-    /// A size that is not a number.
-    #[error("{name}: a {field} that is not a number")]
-    NotANumber {
-        /// The package.
-        name: String,
-        /// The field.
-        field: String,
     },
     /// What was kept is not text.
     #[error("a kept index that is not text")]
@@ -174,32 +190,55 @@ pub struct Entry {
     /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
     /// the index does not say.
     pub installed: u64,
-    /// What it needs configured before it is unpacked, as the index writes
-    /// it (`Pre-Depends`); empty where it names nothing.
-    pub pre_depends: String,
+    /// What it needs configured before it is unpacked (`Pre-Depends`);
+    /// none where it names nothing.
+    pub pre_depends: Vec<Relation>,
     /// What it needs configured with it (`Depends`), the same way.
-    pub depends: String,
+    pub depends: Vec<Relation>,
     /// The virtual packages it provides (`Provides`), the same way.
-    pub provides: String,
+    pub provides: Vec<Provided>,
     /// Whether it is `Essential: yes`: part of every Debian system.
     pub essential: bool,
     /// Its `Priority`, as the index writes it; empty where it says none.
     pub priority: String,
-    /// The source package it was built from, as its `Source` field writes
+    /// The source package it was built from, as its `Source` field names
     /// it -- `busybox (1:1.37.0-6)` where a binary-only upload gave the
-    /// package a version of its own -- empty where the index names none
-    /// and the package is its own source (Debian Policy 5.6.1).
-    pub source: String,
-    /// The source packages it carries the code of (`Built-Using`), as the
-    /// index writes it; empty where it names none.
-    pub built_using: String,
+    /// package a version of its own -- read by atomos-debian; none where
+    /// the index names none and the package is its own source (Debian
+    /// Policy 5.6.1).
+    pub source: Option<Source>,
+    /// The source packages it carries the code of (`Built-Using`, Debian
+    /// Policy 7.8), read as every relationship is; none where it names none.
+    pub built_using: Vec<Relation>,
     /// The source packages linked statically into it
     /// (`Static-Built-Using`), the same way.
-    pub static_built_using: String,
+    pub static_built_using: Vec<Relation>,
     /// The component of the archive the index that named it lists -- what
     /// the archive says the package is in, whatever directory of its pool
     /// the file lies in -- or none, for an index of no component Debian has.
     pub component: Option<Component>,
+}
+
+/// The source package an entry was built from, as its `Source` field
+/// names it ([`atomos_debian::source`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// Its name.
+    pub name: String,
+    /// Its version, where the field names one: where it does not, it is
+    /// the package's own.
+    pub version: Option<String>,
+}
+
+impl Source {
+    /// The source as atomos-debian names one.
+    #[must_use]
+    pub fn named(&self) -> atomos_debian::source::Source<'_> {
+        atomos_debian::source::Source {
+            name: &self.name,
+            version: self.version.as_deref(),
+        }
+    }
 }
 
 /// A component of Debian's archive (Debian Policy 2.2): what an index lists,
@@ -306,7 +345,7 @@ impl Catalogue {
             .take_while(|((listed, _, _), _)| listed == name)
             .filter(|((_, _, built_for), _)| built_for == architecture)
             .map(|((_, version, _), entry)| (version.as_str(), entry))
-            .max_by(|(one, _), (other, _)| crate::version::compare(one, other))
+            .max_by(|(one, _), (other, _)| atomos_debian::version::compare(one, other))
     }
 
     /// What installing these packages takes at most, each with what it
@@ -343,18 +382,19 @@ impl Catalogue {
             // Of a choice, the first the archive has: a virtual package is
             // provided by another, which an index names only as itself.
             next.extend(
-                needed([
-                    Some(entry.pre_depends.as_str()),
-                    Some(entry.depends.as_str()),
-                ])
-                .split(',')
-                .filter_map(|choice| {
-                    choice
-                        .split('|')
-                        .find(|name| self.names.contains(*name) || counted.contains(*name))
-                })
-                .filter(|name| !counted.contains(*name))
-                .map(str::to_owned),
+                entry
+                    .pre_depends
+                    .iter()
+                    .chain(&entry.depends)
+                    .filter_map(|relation| {
+                        relation
+                            .alternatives
+                            .iter()
+                            .map(|alternative| alternative.name.as_str())
+                            .find(|name| self.names.contains(*name) || counted.contains(*name))
+                    })
+                    .filter(|name| !counted.contains(*name))
+                    .map(str::to_owned),
             );
             counted.insert(name);
         }
@@ -595,83 +635,67 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
 ///
 /// # Errors
 ///
-/// [`Malformed`], for an index that is not UTF-8 or has a package without one
-/// of its five facts, or with one of them that is not one value.
+/// [`Malformed`], for an index that is not UTF-8, a package of it that
+/// does not read (atomos-debian's reader, decision 0273), relationships or
+/// a `Provides` that do not, or a fact the table keeps that is not one value.
 pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
     let text = std::str::from_utf8(index).map_err(|_| Malformed::NotUtf8)?;
     let mut out = String::with_capacity(index.len() / 4);
-    for stanza in text
-        .split("\n\n")
-        .filter(|stanza| !stanza.trim().is_empty())
-    {
-        let field = |name: &str| {
-            stanza
-                .lines()
-                .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
-        };
-        let (Some(name), Some(version), Some(architecture), Some(sha256), Some(file)) = (
-            field("Package"),
-            field("Version"),
-            field("Architecture"),
-            field("SHA256"),
-            field("Filename"),
-        ) else {
-            return Err(Malformed::Incomplete);
-        };
-        let plain = |value: &str| !value.is_empty() && !value.contains(['\t', ' ']);
-        if ![name, version, architecture, file].into_iter().all(plain)
-            || sha256.len() != 64
-            || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+    for paragraph in paragraph::paragraphs(text) {
+        let package = paragraph
+            .map_err(|error| Malformed::Package(atomos_debian::packages::Error::Paragraph(error)))
+            .and_then(|paragraph| Package::of(paragraph).map_err(Malformed::Package))?;
+        let name = package.name;
+        if [package.architecture, package.filename]
+            .iter()
+            .any(|value| value.contains(['\t', ' ']))
         {
             return Err(Malformed::NotOneValue {
                 name: name.to_owned(),
             });
         }
-        let number = |field_name: &str| {
-            field(field_name).map_or(Ok(0), |value| {
-                value.parse::<u64>().map_err(|_| Malformed::NotANumber {
-                    name: name.to_owned(),
-                    field: field_name.to_owned(),
-                })
-            })
-        };
-        let (size, installed) = (number("Size")?, number("Installed-Size")?);
         // A field with the lines that continue it -- a long relationship
-        // field may be folded -- as one line, each space one.
-        let spaced = |name: &str| {
-            let mut lines = stanza.lines();
-            lines
-                .by_ref()
-                .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
-                .map_or_else(String::new, |first| {
-                    std::iter::once(first)
-                        .chain(lines.take_while(|line| line.starts_with([' ', '\t'])))
-                        .flat_map(str::split_whitespace)
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                })
+        // field may be folded -- as one line, each run of white space one
+        // space: no tab of an index is one in the table.
+        let folded = |field: &str| {
+            package
+                .paragraph
+                .get(field)
+                .map_or_default(|value| value.folded().into_owned())
         };
-        let essential = if field("Essential") == Some("yes") {
-            "yes"
-        } else {
-            "no"
-        };
+        for field in [
+            "Pre-Depends",
+            "Depends",
+            "Built-Using",
+            "Static-Built-Using",
+        ] {
+            relation::read(&folded(field)).map_err(|why| Malformed::Relations {
+                name: name.to_owned(),
+                field,
+                why: Box::new(why),
+            })?;
+        }
+        provides::read(&folded("Provides")).map_err(|why| Malformed::Provides {
+            name: name.to_owned(),
+            why: Box::new(why),
+        })?;
+        let essential = if package.essential { "yes" } else { "no" };
         for value in [
             name,
-            version,
-            architecture,
-            &sha256.to_ascii_lowercase(),
-            file,
-            &size.to_string(),
-            &installed.to_string(),
-            &spaced("Pre-Depends"),
-            &spaced("Depends"),
-            &spaced("Provides"),
+            package.version,
+            package.architecture,
+            &package.sha256.to_ascii_lowercase(),
+            package.filename,
+            &package.size.unwrap_or(0).to_string(),
+            &package.installed_size.unwrap_or(0).to_string(),
+            &folded("Pre-Depends"),
+            &folded("Depends"),
+            &folded("Provides"),
             essential,
-            &spaced("Priority"),
-            &spaced("Source"),
-            &spaced("Built-Using"),
-            &spaced("Static-Built-Using"),
+            &folded("Priority"),
+            &folded("Source"),
+            &folded("Built-Using"),
+            &folded("Static-Built-Using"),
         ] {
             out.push_str(value);
             out.push('\t');
@@ -736,6 +760,28 @@ impl Catalogue {
                 "no" => false,
                 _ => return Err(Malformed::KeptNotATable),
             };
+            // What derived it read each field already; a table whose fields
+            // do not read again is not one it made.
+            let (
+                Ok(pre_depends),
+                Ok(depends),
+                Ok(provides),
+                Ok(built_using),
+                Ok(static_built_using),
+                Ok(source),
+            ) = (
+                relation::read(pre_depends),
+                relation::read(depends),
+                provides::read(provides),
+                relation::read(built_using),
+                relation::read(static_built_using),
+                (!source.is_empty())
+                    .then(|| atomos_debian::source::read(source))
+                    .transpose(),
+            )
+            else {
+                return Err(Malformed::KeptNotATable);
+            };
             self.names.insert((*name).to_owned());
             let key = (
                 (*name).to_owned(),
@@ -752,14 +798,17 @@ impl Catalogue {
                         url,
                         size,
                         installed,
-                        pre_depends: (*pre_depends).to_owned(),
-                        depends: (*depends).to_owned(),
-                        provides: (*provides).to_owned(),
+                        pre_depends,
+                        depends,
+                        provides,
                         essential,
                         priority: (*priority).to_owned(),
-                        source: (*source).to_owned(),
-                        built_using: (*built_using).to_owned(),
-                        static_built_using: (*static_built_using).to_owned(),
+                        source: source.map(|named| Source {
+                            name: named.name.to_owned(),
+                            version: named.version.map(str::to_owned),
+                        }),
+                        built_using,
+                        static_built_using,
                         component,
                     },
                 );
@@ -769,44 +818,13 @@ impl Catalogue {
     }
 }
 
-/// What relationship fields name, between commas, each choice's names
-/// between bars, without their versions or architectures -- `libc6 (>=
-/// 2.38), default-dbus | dbus-x11, perl:any` is
-/// `libc6,default-dbus|dbus-x11,perl`.
-fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
-    let mut needs: Vec<String> = Vec::new();
-    for relation in fields
-        .into_iter()
-        .flatten()
-        .flat_map(|field| field.split(','))
-    {
-        let choice = relation
-            .split('|')
-            // Any white space ends a name, a tab too: a tab in what is kept
-            // would be one field more than a table has.
-            .map(|one| {
-                one.trim()
-                    .split(|character: char| character.is_whitespace() || "(:".contains(character))
-                    .next()
-                    .unwrap_or_default()
-            })
-            .filter(|name| !name.is_empty())
-            .collect::<Vec<_>>()
-            .join("|");
-        if !choice.is_empty() && !needs.contains(&choice) {
-            needs.push(choice);
-        }
-    }
-    needs.join(",")
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{
-        Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, needed, read,
-    };
+    use atomos_debian::relation::Relation;
+
+    use super::{Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read};
     use crate::manifest::digest;
     use crate::store::Cache;
 
@@ -918,66 +936,132 @@ mod tests {
             busybox.url,
             "http://deb.debian.org/debian/pool/main/b/busybox/b.deb"
         );
+        let written = |relations: &[Relation]| {
+            relations
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        assert_eq!(
+            busybox.source,
+            Some(super::Source {
+                name: "busybox".to_owned(),
+                version: Some("1:1.37.0-6".to_owned())
+            })
+        );
+        assert_eq!(
+            busybox.source.as_ref().map(super::Source::named),
+            Some(atomos_debian::source::Source {
+                name: "busybox",
+                version: Some("1:1.37.0-6")
+            })
+        );
         assert_eq!(
             (
-                busybox.source.as_str(),
-                busybox.built_using.as_str(),
-                busybox.static_built_using.as_str()
+                written(&busybox.built_using).as_str(),
+                written(&busybox.static_built_using).as_str()
             ),
             (
-                "busybox (1:1.37.0-6)",
                 "glibc (= 2.41-12)",
                 "golang-1.24 (= 1.24.4-1), rust-x (= 1)"
             ),
             "kept as the index writes them, folded lines one, each space one"
         );
         let vim = catalogue.entry("vim", "2:9.1", "amd64").expect("named");
-        assert!(vim.source.is_empty() && vim.built_using.is_empty());
+        assert!(vim.source.is_none() && vim.built_using.is_empty());
         assert!(catalogue.names("vim"));
         assert!(!catalogue.names("emacs"));
         assert!(catalogue.entry("busybox", "1:1.36", "amd64").is_none());
     }
 
+    /// Technique: a round trip through the kept table; oracle: Debian
+    /// Policy 7.1, by which a tab in a relationship field is white space
+    /// like any other and a folded field one logical line.
     #[test]
-    fn what_a_relationship_needs_is_the_first_of_each_choice_by_name() {
-        assert_eq!(
-            needed([
-                Some("dpkg (>= 1.15)"),
-                Some("libc6 (>= 2.38), default-dbus | dbus-x11, perl:any, libc6")
-            ]),
-            "dpkg,libc6,default-dbus|dbus-x11,perl"
-        );
-        assert_eq!(needed([None, None]), "");
-        // A tab ends a name as a space does.
-        assert_eq!(needed([Some("libc6\t(>= 2.38)")]), "libc6");
-        // And what is kept of an index with one there is one space, so that
-        // it still reads back as a table; the rest of the field as written.
+    fn what_a_package_needs_and_provides_is_kept_as_the_index_says_it() {
         let table = derived(
             format!(
                 "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n\
-                 Depends: b\t(>= 1)\nProvides: c\nEssential: yes\nPriority: required\n",
+                 Depends: b\t(>= 1),\n c | d\nProvides: e (= 2)\nEssential: yes\nPriority: required\n",
                 "0".repeat(64)
             )
             .as_bytes(),
         )
         .expect("an index");
-        let catalogue = Catalogue::of(
-            std::str::from_utf8(&table).expect("text"),
-            "http://archive",
-            Some(Component::Main),
-        )
-        .expect("read back");
+        let text = std::str::from_utf8(&table).expect("text");
+        assert!(text.contains("\tb (>= 1), c | d\te (= 2)\t"), "{text}");
+        let catalogue =
+            Catalogue::of(text, "http://archive", Some(Component::Main)).expect("read back");
         let entry = catalogue.entry("a", "1", "all").expect("named");
+        let depends: Vec<String> = entry.depends.iter().map(ToString::to_string).collect();
+        assert_eq!(depends, ["b (>= 1)", "c | d"]);
+        assert_eq!(entry.pre_depends, Vec::new());
         assert_eq!(
             (
-                entry.pre_depends.as_str(),
-                entry.depends.as_str(),
-                entry.provides.as_str(),
-                entry.essential,
-                entry.priority.as_str()
+                entry.provides[0].name.as_str(),
+                entry.provides[0].version.as_deref()
             ),
-            ("", "b (>= 1)", "c", true, "required")
+            ("e", Some("2"))
         );
+        assert_eq!(
+            (entry.essential, entry.priority.as_str()),
+            (true, "required")
+        );
+    }
+
+    /// Technique: one invalid field per kind of relationship; oracle:
+    /// Debian Policy 7.1 and 7.5. Before decision 0273 the index's reader
+    /// kept a field like these, and the resolver read each alternative that
+    /// did not read as naming nothing.
+    #[test]
+    fn an_index_whose_relationships_do_not_read_is_refused() {
+        let stanza = |extra: &str| {
+            format!(
+                "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n{extra}\n",
+                "0".repeat(64)
+            )
+        };
+        for (extra, field) in [
+            ("Depends: b (>= )", "Depends"),
+            ("Pre-Depends: B", "Pre-Depends"),
+            ("Built-Using: (= 2)", "Built-Using"),
+            ("Static-Built-Using: c (= )", "Static-Built-Using"),
+        ] {
+            assert!(
+                matches!(
+                    derived(stanza(extra).as_bytes()),
+                    Err(Malformed::Relations { field: refused, .. }) if refused == field
+                ),
+                "{extra}"
+            );
+        }
+        assert!(matches!(
+            derived(stanza("Provides: b (>= 1)").as_bytes()),
+            Err(Malformed::Provides { .. })
+        ));
+        // A source of a name Policy forbids, its version left open: once
+        // read as `Busybox` and written into the record (the review of
+        // 2026-12-22).
+        assert!(matches!(
+            derived(stanza("Source: Busybox (1:1.37.0-6").as_bytes()),
+            Err(Malformed::Package(
+                atomos_debian::packages::Error::Source { .. }
+            ))
+        ));
+        // A table nobody derived, whose relationships or source do not read.
+        for table in [
+            "a\t1\tall\t00\ta.deb\t1\t1\t\tB\t\tno\t\t\t\t",
+            "a\t1\tall\t00\ta.deb\t1\t1\t\t\t\tno\t\tBusybox\t\t",
+        ] {
+            assert!(
+                matches!(
+                    Catalogue::of(table, "http://x", Some(Component::Main)),
+                    Err(Malformed::KeptNotATable)
+                ),
+                "{table:?}"
+            );
+        }
     }
 
     #[test]
@@ -1058,17 +1142,33 @@ mod tests {
             "a checksum that is not one"
         );
         assert!(derived(&[0xff, 0xfe]).is_err(), "not text");
+        assert!(
+            matches!(
+                derived(b"nothing\n"),
+                Err(Malformed::Package(
+                    atomos_debian::packages::Error::Paragraph(_)
+                ))
+            ),
+            "not paragraphs"
+        );
         let sha = "0".repeat(64);
         for (version, what) in [("1 2", "two values"), ("", "no value")] {
             let stanza = format!(
                 "Package: a\nVersion: {version}\nArchitecture: all\nFilename: f\nSHA256: {sha}\n"
             );
             assert!(
-                derived(stanza.as_bytes())
-                    .is_err_and(|error| error.to_string().contains("not one value")),
+                matches!(derived(stanza.as_bytes()), Err(Malformed::Package(_))),
                 "a version of {what}"
             );
         }
+        // A file's place with white space in it, which the table could not
+        // keep as one value.
+        let stanza =
+            format!("Package: a\nVersion: 1\nArchitecture: all\nFilename: f g\nSHA256: {sha}\n");
+        assert!(
+            derived(stanza.as_bytes())
+                .is_err_and(|error| error.to_string().contains("not one value"))
+        );
         assert!(
             Catalogue::default()
                 .add(b"a\tb\n", "x", Some(Component::Main))

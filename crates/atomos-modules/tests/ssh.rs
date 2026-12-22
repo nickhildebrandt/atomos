@@ -234,6 +234,7 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
         };
         let image = common::build_config(&config, &sandbox);
         atomos_engine::disabled::notices(&config, &plan, &registry, &image)
+            .expect("dpkg's database reads")
             .into_iter()
             .map(|notice| {
                 assert_eq!(notice.id(), "package-unit-disabled");

@@ -799,7 +799,13 @@ and [decision 0284](docs/decisions/0284-mdns-and-ssdp-reflected-one-way.md),
 which made the reflection of multicast DNS and SSDP between a router's
 networks a program of its own, `atomos-reflect` -- never in the node agent,
 as it parses multicast from every client network, with no capability and
-nothing else in its process.
+nothing else in its process;
+and [decision 0273](docs/decisions/0273-debian-s-formats-read-once.md),
+which made Debian's own formats -- a control file's paragraphs, the
+archive's index and release file, relationships, versions, dpkg's status,
+a package's members -- one pure leaf, `atomos-debian`, in place of the
+readers of each that the build, the modules, the scan and the CI's
+preflight held apart and that disagreed.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -820,11 +826,11 @@ can test.
 | --- | --- |
 | `atomos-cli` | Command line that builds bootable Debian system images from one YAML file |
 | `atomos-config` | Configuration schema, parsing and validation |
-| `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery |
+| `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery, and what Debian's archive signs about itself, checked by atomos's own OpenPGP verifier (decision 0024) |
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
-| `atomos-oci` | Fetching container images by digest from their registries (Q-377), what Debian's archive signs about itself, and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
+| `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
@@ -909,6 +915,7 @@ can test.
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
+| `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
@@ -1368,9 +1375,11 @@ inherited from the workspace, each by the crate it is:
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, on `atomos-config`, whose catalogue names the warnings
-  it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
-  `dpkg --compare-versions` -- and moment as a record writes it it takes
-  rather than a second copy, on `atomos-cryptography`, whose SHA-256
+  it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
+  own, held to `dpkg --compare-versions` -- it takes rather than a second
+  copy (decision 0273), on `atomos-engine`, whose moment as a record writes
+  it and whose name for the scan's entries in the store it takes, on
+  `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
   reader reads OSV's archive; its build script on `atomos-epoch`, which
@@ -1397,6 +1406,17 @@ inherited from the workspace, each by the crate it is:
   each under one set of bounds, and a name it hands over becomes a path
   only in the crate that writes it -- the refusal of `..` and of a link
   that leads out stays there.
+- `atomos-debian` depends on nothing of this project, and of the libraries
+  on `thiserror` alone. It is Debian's own formats, read once ([decision
+  0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
+  file's paragraphs (Debian Policy 5.1), the archive's `Packages` and
+  release files, relationships (7.1), the order of versions (5.6.12),
+  dpkg's status and a package's members (deb(5)). The build
+  (`atomos-engine`), the modules, the configuration's rule for a package's
+  name, the scan and the CI's preflight read each with the one reader of
+  it; it does no input or output, so that a reader is held by its tests and
+  its fuzz target alone. What it reads of the archive was verified first:
+  the signature is the engine's to check (decision 0024).
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,
@@ -1495,18 +1515,20 @@ inherited from the workspace, each by the crate it is:
   and says its last word, on `atomos-syscall-process`, whose signals
   it notes and sends and whose children it reaps, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
-  gives their grammar (decision 0225), and on `atomos-cargo`, whose reader
+  gives their grammar (decision 0225), on `atomos-cargo`, whose reader
   of a lock a fold's merge of one reads each side with and whose writer of
-  the resolved features `cargo xtask features` writes with; its `hardware`
-  task starts the hardware harness's program on a machine under test over
-  SSH and reads its records by its own copy of their format, linking
-  nothing of the harness (decision 0263);
-  `atomos-conformance` and `atomos-cargo` are leaves. None of them links the product, so that
-  the driver compiles in seconds after a change of it and builds while a
-  product crate does not, as the commit-msg hook needs (decisions 0059 and
-  0200), and nothing depends on them. The program runs in the repository,
-  or copied into a test guest to record a trace there, never on a machine
-  atomos builds.
+  the resolved features `cargo xtask features` writes with, and on
+  `atomos-debian`, the one reader of dpkg's status, which its preflight
+  reads the host's tools from (decision 0273); its `hardware` task starts
+  the hardware harness's program on a machine under test over SSH and
+  reads its records by its own copy of their format, linking nothing of
+  the harness (decision 0263);
+  `atomos-conformance`, `atomos-cargo` and `atomos-debian` are leaves. None
+  of them links the product, so that the driver compiles in seconds after a
+  change of it and builds while a product crate does not, as the commit-msg
+  hook needs (decisions 0059 and 0200), and nothing depends on them. The
+  program runs in the repository, or copied into a test guest to record a
+  trace there, never on a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line

@@ -28,6 +28,7 @@ use std::path::Path;
 
 use atomos_accounts::Database;
 use atomos_archive::tar::Kind;
+use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 use crate::deb::Shipped;
@@ -74,6 +75,13 @@ pub enum Error {
         version: String,
         /// Its name in the cache.
         file: String,
+    },
+    /// dpkg's database in the image does not read.
+    #[error("the image's dpkg database does not read")]
+    Database {
+        /// Why it does not.
+        #[source]
+        why: status::Error,
     },
     /// The `.deb` is the one the index names, and does not read.
     #[error("{file}")]
@@ -161,30 +169,24 @@ pub fn unlike_their_packages(image: &Rootfs, installed: &[(String, Vec<Shipped>)
 /// Every package dpkg's status says has its files on disk, by its name and
 /// architecture: its version. Read before a step, it is what the step was
 /// given; after it, what the step left.
-#[must_use]
-pub fn installed(image: &Rootfs) -> Installed {
-    let status = text(image, "var/lib/dpkg/status").unwrap_or_default();
-    status
-        .split("\n\n")
-        .filter_map(|paragraph| {
-            let field = |name: &str| {
-                paragraph
-                    .lines()
-                    .find_map(|line| line.strip_prefix(name).map(str::trim))
-            };
-            // What is wanted, whether it is in error, and its state: the
-            // state alone says whether its files are there.
-            let state = field("Status:")?.split_whitespace().nth(2)?;
-            ON_DISK.contains(&state).then_some(())?;
+///
+/// # Errors
+///
+/// [`status::Error`], for a database that does not read.
+pub fn installed(image: &Rootfs) -> Result<Installed, status::Error> {
+    let text = text(image, status::RELATIVE).unwrap_or_default();
+    Ok(status::read(&text)?
+        .into_iter()
+        // What is wanted, whether it is in error, and its state: the state
+        // alone says whether its files are there.
+        .filter(|package| package.status.state.files_on_disk())
+        .filter_map(|package| {
             Some((
-                (
-                    field("Package:")?.to_owned(),
-                    field("Architecture:")?.to_owned(),
-                ),
-                field("Version:")?.to_owned(),
+                (package.name.to_owned(), package.architecture()?.to_owned()),
+                package.version()?.to_owned(),
             ))
         })
-        .collect()
+        .collect())
 }
 
 /// Installed packages, by name and architecture: each one's version.
@@ -217,7 +219,7 @@ pub fn held_to_their_packages(
     catalogue: Option<&crate::index::Catalogue>,
 ) -> Result<Vec<Unlike>, Error> {
     let mut installed = Vec::new();
-    for behind in packages_behind(image, changed) {
+    for behind in packages_behind(image, changed)? {
         let Behind {
             name,
             architecture,
@@ -260,17 +262,6 @@ pub fn held_to_their_packages(
         .collect())
 }
 
-/// The states dpkg keeps a package in whose files are on disk: all but
-/// `not-installed` and `config-files`.
-const ON_DISK: [&str; 6] = [
-    "installed",
-    "half-installed",
-    "unpacked",
-    "half-configured",
-    "triggers-awaited",
-    "triggers-pending",
-];
-
 /// A package one of a step's paths is in.
 #[derive(Debug, PartialEq, Eq)]
 struct Behind {
@@ -285,8 +276,8 @@ struct Behind {
 /// Each package one of `paths` is in, by the lists dpkg keeps in the image.
 /// Only a package dpkg's status says has its files on disk, whatever is
 /// wanted of it: one on hold is as installed as any other.
-fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Vec<Behind> {
-    let installed = installed(image);
+fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Result<Vec<Behind>, Error> {
+    let installed = installed(image).map_err(|why| Error::Database { why })?;
     let mut behind = BTreeSet::new();
     for (key, entry) in image.entries().range::<str, _>((
         std::ops::Bound::Included("var/lib/dpkg/info/"),
@@ -306,7 +297,7 @@ fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Vec<Behind> {
             behind.insert(stem.to_owned());
         }
     }
-    behind
+    Ok(behind
         .into_iter()
         .filter_map(|stem| {
             // A package of several architectures at once keeps its list
@@ -326,7 +317,7 @@ fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Vec<Behind> {
                 file,
             })
         })
-        .collect()
+        .collect())
 }
 
 /// What is not as `said` -- owner, group, and the mode where there is one
@@ -443,10 +434,11 @@ fn diversions(image: &Rootfs) -> BTreeMap<String, (String, String)> {
 #[cfg(test)]
 mod tests {
     use atomos_archive::tar::Kind;
+    use atomos_debian::status;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
     use super::{
-        Behind, Installed, Unlike, held_to_their_packages, installed, packages_behind, said,
+        Behind, Error, Installed, Unlike, held_to_their_packages, installed, packages_behind, said,
         unlike_their_packages,
     };
     use crate::deb::Shipped;
@@ -621,7 +613,7 @@ mod tests {
         .concat();
         let list = |paths: &str| Entry::file(paths.replace(' ', "\n"), 0o644);
         image(&[
-            ("var/lib/dpkg/status", Entry::file(status, 0o644)),
+            (status::RELATIVE, Entry::file(status, 0o644)),
             ("var/lib/dpkg/info", Entry::directory(0o755)),
             (
                 "var/lib/dpkg/info/tool:i386.list",
@@ -655,12 +647,30 @@ mod tests {
             packages_behind(
                 &listed(),
                 &paths(&["usr/lib/i386/tool", "usr/bin/old", "usr/bin/gone", "etc/x"])
-            ),
+            )
+            .expect("a database that reads"),
             [
                 behind("old", "all", "2:3.1-1", "old_2%3a3.1-1_all.deb"),
                 behind("tool", "i386", "1.0", "tool_1.0_i386.deb"),
             ]
         );
+    }
+
+    /// Technique: an invalid input at the reader's boundary; oracle: Debian
+    /// Policy 5.1, which a line of no field and no continuation breaks.
+    #[test]
+    fn a_database_that_does_not_read_is_refused_rather_than_read_as_empty() {
+        let image = image(&[(
+            status::RELATIVE,
+            Entry::file("Package: old\nnothing\n", 0o644),
+        )]);
+        assert!(installed(&image).is_err());
+        let changed = ["usr/bin/old".to_owned()].into_iter().collect();
+        let temporary = cache("unread");
+        assert!(matches!(
+            held_to_their_packages(&image, temporary.path(), &changed, &Installed::new(), None),
+            Err(Error::Database { .. })
+        ));
     }
 
     /// A package cache of its own, gone when the test is.
@@ -690,7 +700,7 @@ mod tests {
         let temporary = cache("base");
         let archives = temporary.path();
         let changed = ["usr/bin/old".to_owned()].into_iter().collect();
-        let given = installed(&listed());
+        let given = installed(&listed()).expect("a database that reads");
         // Given to the step at this version: nothing to hold it to.
         assert_eq!(
             held_to_their_packages(&listed(), archives, &changed, &given, None).ok(),

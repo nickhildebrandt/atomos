@@ -31,6 +31,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_debian::status;
 use atomos_output::Output;
 
 use crate::model::Stage;
@@ -391,6 +392,8 @@ pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
 pub struct Host {
     /// The Debian packages installed, as dpkg's status says them.
     pub packages: BTreeSet<String>,
+    /// Why dpkg's status does not read, where it does not.
+    pub unread: Option<status::Error>,
     /// The directories a program is found in, in order: `PATH`.
     pub path: Vec<PathBuf>,
     /// The person's name.
@@ -420,8 +423,13 @@ impl Host {
         variable: &dyn Fn(&str) -> Option<OsString>,
     ) -> Self {
         let text = |path: &str| String::from_utf8_lossy(&read(path)).into_owned();
+        let (packages, unread) = match installed(&text(status::PATH)) {
+            Ok(packages) => (packages, None),
+            Err(why) => (BTreeSet::new(), Some(why)),
+        };
         Self {
-            packages: installed(&text("/var/lib/dpkg/status")),
+            packages,
+            unread,
             path: variable("PATH")
                 .map_or_else(Vec::new, |path| std::env::split_paths(&path).collect()),
             user: variable("USER")
@@ -449,25 +457,19 @@ impl Host {
     }
 }
 
-/// The packages dpkg's status file says are installed.
-#[must_use]
-pub fn installed(status: &str) -> BTreeSet<String> {
-    let mut packages = BTreeSet::new();
-    for paragraph in status.split("\n\n") {
-        let mut name = None;
-        let mut whole = false;
-        for line in paragraph.lines() {
-            if let Some(package) = line.strip_prefix("Package: ") {
-                name = Some(package.trim().to_owned());
-            } else if let Some(status) = line.strip_prefix("Status: ") {
-                whole = status.trim() == "install ok installed";
-            }
-        }
-        if let (Some(name), true) = (name, whole) {
-            packages.insert(name);
-        }
-    }
-    packages
+/// The packages dpkg's status file says are installed and settled
+/// ([`status::Status::settled`]): one on hold as much as any other, as
+/// atomos-debian reads the file (decision 0273).
+///
+/// # Errors
+///
+/// [`status::Error`], for a status file that does not read.
+pub fn installed(text: &str) -> Result<BTreeSet<String>, status::Error> {
+    Ok(status::read(text)?
+        .into_iter()
+        .filter(|package| package.status.settled())
+        .map(|package| package.name.to_owned())
+        .collect())
 }
 
 /// A row the machine lacks, and what it found instead.
@@ -511,6 +513,12 @@ pub fn lacking(tools: &[Tool], stages: &[Stage], host: &Host) -> Vec<Missing> {
 fn lacks(tool: &Tool, host: &Host) -> Option<String> {
     match tool.kind {
         Kind::Package => {
+            if let Some(error) = &host.unread {
+                return Some(format!(
+                    "dpkg's status does not read: {}",
+                    atomos_error::said(error)
+                ));
+            }
             if !host.packages.contains(&tool.name) {
                 return Some("not installed".to_owned());
             }
@@ -1193,6 +1201,7 @@ mod tests {
         };
         let host = Host::read(&files, &variables);
         assert_eq!(host.packages, BTreeSet::from(["git".to_owned()]));
+        assert_eq!(host.unread, None);
         assert_eq!(host.path, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(host.user, "ada", "the login's name where USER is not set");
         assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
@@ -1209,6 +1218,16 @@ mod tests {
         );
         let named = Host::read(&files, &|name| (name == "USER").then(|| "bob".into()));
         assert_eq!(named.user, "bob");
+        // A status file that does not read: no package, and why kept.
+        let broken = Host::read(
+            &|path| match path {
+                "/var/lib/dpkg/status" => b"Package: git\n".to_vec(),
+                _ => Vec::new(),
+            },
+            &|_| None,
+        );
+        assert!(broken.packages.is_empty());
+        assert_eq!(broken.unread, installed("Package: git\n").err());
         // This machine's own look at an empty list lacks nothing.
         assert_eq!(missing(&[], &Stage::ALL), []);
     }
@@ -1242,15 +1261,32 @@ mod tests {
         );
     }
 
+    /// Technique: one equivalence class per want, flag and state that
+    /// decides whether a package is settled, and a database that does not
+    /// read; oracle: dpkg(1)'s definitions of each, as
+    /// `atomos_debian::status::Status::settled` holds them.
     #[test]
     fn dpkg_s_status_says_what_is_installed() {
+        // Held is installed: before decision 0273 this reader took only
+        // `install ok installed`, and a package on hold read as missing.
+        // One about to be removed, or needing to be installed again, is
+        // not settled.
         let status = "Package: git\nStatus: install ok installed\nVersion: 1\n\n\
                       Package: vim\nStatus: deinstall ok config-files\n\n\
+                      Package: make\nStatus: hold ok installed\n\n\
+                      Package: curl\nStatus: deinstall ok installed\n\n\
+                      Package: wget\nStatus: install reinstreq installed\n\n\
+                      Package: gcc\nStatus: install ok unpacked\n\n\
                       Package: bash\nStatus: install ok installed\n";
         assert_eq!(
             installed(status),
-            BTreeSet::from(["bash".to_owned(), "git".to_owned()])
+            Ok(BTreeSet::from([
+                "bash".to_owned(),
+                "git".to_owned(),
+                "make".to_owned()
+            ]))
         );
+        assert!(installed("Package: git\n").is_err());
     }
 
     /// A program `name` that says `said` when asked its version, written by
@@ -1319,6 +1355,18 @@ mod tests {
             ..Host::default()
         };
         assert_eq!(lacking(&tools, &[Stage::Deps, Stage::Format], &host), []);
+        // A status that does not read lacks every package, and says why.
+        let unread = Host {
+            unread: installed("Package: git\n").err(),
+            ..host.clone()
+        };
+        let lacked = lacking(&tools, &[Stage::Deps, Stage::Format], &unread);
+        assert!(
+            lacked
+                .iter()
+                .any(|missing| missing.found.starts_with("dpkg's status does not read")),
+            "{lacked:?}"
+        );
         let lacked = lacking(&tools, &Stage::ALL, &host);
         let names: Vec<(&str, &str)> = lacked
             .iter()
