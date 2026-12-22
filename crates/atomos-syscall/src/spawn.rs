@@ -280,6 +280,10 @@ mod tests {
         assert!(leaked.as_raw_fd() > 2);
     }
 
+    /// The child `pidfd_spawn` starts, through its hand-written declaration,
+    /// has exactly the environment and arguments it was handed.
+    ///
+    /// Verifies: SC-16
     #[test]
     fn the_environment_and_arguments_are_the_child_s_whole() {
         let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
@@ -306,6 +310,11 @@ mod tests {
         assert_eq!(ended(&child), ChildStatus::Exited(0));
     }
 
+    /// A spawn of a program that is not there, made after its file actions and
+    /// attributes, says so and leaves no child, and a map that gives a number
+    /// twice is refused.
+    ///
+    /// Verifies: SC-13
     #[test]
     fn a_program_that_is_not_there_is_said_and_no_child_is_left() {
         assert_eq!(

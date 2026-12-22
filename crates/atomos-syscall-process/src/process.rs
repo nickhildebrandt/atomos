@@ -355,6 +355,11 @@ mod tests {
         assert_eq!(super::kill_process(group, Signal::TERM), Err(Errno::SRCH));
     }
 
+    /// A child that has not ended is no child named, read from the `siginfo_t`
+    /// that starts all zero, and one that ended is named by the ID the call
+    /// wrote.
+    ///
+    /// Verifies: SC-4
     #[test]
     fn an_ended_child_is_named_and_left_to_be_reaped() {
         let mut child = Command::new("/bin/sleep")
@@ -385,6 +390,10 @@ mod tests {
         );
     }
 
+    /// A number no signal has is answered `EINVAL`, by the kernel where it
+    /// reaches it, and acted on by no call.
+    ///
+    /// Verifies: SC-15
     #[test]
     fn a_number_no_signal_has_is_refused_unnoted() {
         assert_eq!(super::note_signals(&[Signal(0)]), Err(Errno::INVAL));

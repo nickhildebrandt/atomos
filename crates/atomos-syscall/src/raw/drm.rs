@@ -493,6 +493,11 @@ mod tests {
         slice.as_ptr().addr() as u64
     }
 
+    /// A resources request carries each list's address and count from one
+    /// slice, and a list not asked for as no address and no count, so the
+    /// kernel writes no element past a list.
+    ///
+    /// Verifies: SC-7
     #[test]
     fn a_resources_request_carries_each_list_by_its_own_address_and_length() {
         let (mut crtcs, mut connectors) = ([0_u32; 3], [0_u32; 5]);

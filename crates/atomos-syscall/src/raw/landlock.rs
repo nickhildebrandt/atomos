@@ -44,9 +44,9 @@ pub(crate) fn create_ruleset(attr: &RulesetAttr) -> Result<OwnedFd, Errno> {
 
 /// `landlock_create_ruleset(2)` asked for the ABI the kernel speaks.
 pub(crate) fn abi_version() -> Result<libc::c_long, Errno> {
-    // SAFETY: a null attribute of size nought and the version flag, which
-    // the kernel takes as the question alone: it reads and writes no
-    // memory and returns a number, no descriptor.
+    // SAFETY: SC-15 -- a null attribute of size nought and the version
+    // flag, which the kernel takes as the question alone: it reads and
+    // writes no memory and returns a number, no descriptor.
     checked_long(unsafe {
         libc::syscall(
             libc::SYS_landlock_create_ruleset,

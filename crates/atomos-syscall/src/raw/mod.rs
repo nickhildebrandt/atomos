@@ -109,6 +109,30 @@
 //!   wrote, and copied out while the list lives; and the list is freed
 //!   once, by the function the library names for it (`if_freenameindex`),
 //!   after its last read and before the call returns.
+//! - **SC-15** A call whose arguments are integers alone -- or that takes
+//!   none, or a null pointer where its definition gives null a meaning of
+//!   its own -- hands the kernel or the C library no memory of the
+//!   process: nothing of ours is read or written through it, so no borrow,
+//!   length or layout is at stake. Each integer is the callee's to check,
+//!   and one it does not take is answered with an error number, never
+//!   acted on; a descriptor's number is looked up in the process's table,
+//!   and one where nothing is open is answered `EBADF`. Such a call closes
+//!   or replaces no descriptor, so no `OwnedFd` or `BorrowedFd` is made
+//!   invalid by it: what it changes is state the kernel keeps -- the
+//!   process's mask, session, limits or signals, a descriptor's flags, the
+//!   machine's buffers -- and a descriptor it returns is owned as SC-5
+//!   says.
+//! - **SC-16** A function this crate declares by hand, in an `extern`
+//!   block of its own where `libc` declares none -- Linux-PAM's, glibc's
+//!   `pidfd_spawn` -- is declared as its header declares it: each
+//!   parameter and its result of the header's C type, a pointer `const`
+//!   where the header's is. A declaration that differed would be a call
+//!   with other arguments than the library reads, which the calls' own
+//!   tests see fail against the library.
+//! - **SC-17** A slice the kernel only reads -- a host name's bytes, a list
+//!   of groups -- is borrowed for the call, and the kernel is told its
+//!   length in the slice's own elements, never more; it reads no element
+//!   past it and needs no NUL after it.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -206,7 +230,7 @@ fn zeroed<T: Zeroable>() -> T {
 /// a zero variant, no `bool` -- at any depth. It is unsafe to implement so
 /// that the promise is made only where the `unsafe` stage reads it, under
 /// `raw/`, never by a safe `impl` anywhere in the crate.
-// SAFETY: a declaration, no unsafe operation: it makes every
+// SAFETY: SC-4 -- a declaration, no unsafe operation: it makes every
 // implementation an `unsafe impl` that answers for the promise above.
 pub(crate) unsafe trait Zeroable {}
 
@@ -215,43 +239,45 @@ pub(crate) unsafe trait Zeroable {}
 // union of such members (`ifreq`, whose pointer members are null when
 // zero and read only after the call that writes them).
 unsafe impl Zeroable for libc::stat {}
-// SAFETY: as above, integers, `statx_timestamp`s of integers, and
+// SAFETY: SC-4 -- as above, integers, `statx_timestamp`s of integers, and
 // padding arrays of integers.
 unsafe impl Zeroable for libc::statx {}
-// SAFETY: as above, integers alone.
+// SAFETY: SC-4 -- as above, integers alone.
 unsafe impl Zeroable for libc::statfs {}
-// SAFETY: as above, six arrays of `char`.
+// SAFETY: SC-4 -- as above, six arrays of `char`.
 unsafe impl Zeroable for libc::utsname {}
-// SAFETY: as above, integers alone.
+// SAFETY: SC-4 -- as above, integers alone.
 unsafe impl Zeroable for libc::statvfs {}
-// SAFETY: as above, two integers.
+// SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::timespec {}
-// SAFETY: as above, two `timespec`.
+// SAFETY: SC-4 -- as above, two `timespec`.
 unsafe impl Zeroable for libc::itimerspec {}
-// SAFETY: as above, two integers.
+// SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::rlimit64 {}
-// SAFETY: as above, integers and a union of integers and pointers, null
-// when zero, read only after `waitid` wrote them.
+// SAFETY: SC-4 -- as above, integers and a union of integers and
+// pointers, null when zero, read only after `waitid` wrote them.
 unsafe impl Zeroable for libc::siginfo_t {}
-// SAFETY: as above, three integers.
+// SAFETY: SC-4 -- as above, three integers.
 unsafe impl Zeroable for libc::ucred {}
-// SAFETY: as above, two integers.
+// SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::timeval {}
-// SAFETY: as above, two integers.
+// SAFETY: SC-4 -- as above, two integers.
 unsafe impl Zeroable for libc::linger {}
-// SAFETY: as above, a name of bytes and a union read after the call.
+// SAFETY: SC-4 -- as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
-// SAFETY: as above, two `in_addr`s of an integer each, and an integer.
+// SAFETY: SC-4 -- as above, two `in_addr`s of an integer each, and an
+// integer.
 unsafe impl Zeroable for libc::ip_mreqn {}
-// SAFETY: as above, integers and raw pointers, which are null when zero;
-// each pointer is set to a borrowed buffer before the call reads it.
+// SAFETY: SC-4 -- as above, integers and raw pointers, which are null
+// when zero; each pointer is set to a borrowed buffer before the call
+// reads it.
 unsafe impl Zeroable for libc::msghdr {}
-// SAFETY: as above, integers, a `seccomp_data` of integers and an array of
-// them.
+// SAFETY: SC-4 -- as above, integers, a `seccomp_data` of integers and
+// an array of them.
 unsafe impl Zeroable for libc::seccomp_notif {}
-// SAFETY: as above, integers and an array of `u8` padding.
+// SAFETY: SC-4 -- as above, integers and an array of `u8` padding.
 unsafe impl Zeroable for libc::signalfd_siginfo {}
-// SAFETY: as above, an array of integers.
+// SAFETY: SC-4 -- as above, an array of integers.
 unsafe impl Zeroable for libc::sigset_t {}
 
 #[cfg(test)]

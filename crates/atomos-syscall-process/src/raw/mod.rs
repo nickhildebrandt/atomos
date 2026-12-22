@@ -13,7 +13,7 @@
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
-//! three of them:
+//! five of them:
 //!
 //! - **SC-2** A descriptor handed to the kernel is a
 //!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
@@ -28,6 +28,19 @@
 //!   non-negative, and by nothing else: the kernel made it for this call.
 //! - **SC-7** An `ioctl` is made only with a request this crate names, and
 //!   handed the argument that request is defined with: a value of its type.
+//! - **SC-15** A call whose arguments are integers alone -- or that takes
+//!   none, or a null pointer where its definition gives null a meaning of
+//!   its own -- hands the kernel or the C library no memory of the
+//!   process: nothing of ours is read or written through it, so no borrow,
+//!   length or layout is at stake. Each integer is the callee's to check,
+//!   and one it does not take is answered with an error number, never
+//!   acted on; a descriptor's number is looked up in the process's table,
+//!   and one where nothing is open is answered `EBADF`. Such a call closes
+//!   or replaces no descriptor, so no `OwnedFd` or `BorrowedFd` is made
+//!   invalid by it: what it changes is state the kernel keeps -- the
+//!   process's mask, session, limits or signals, a descriptor's flags, the
+//!   machine's buffers -- and a descriptor it returns is owned as SC-5
+//!   says.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -69,22 +82,22 @@ fn zeroed<T: Zeroable>() -> T {
 /// a zero variant, no `bool` -- at any depth. It is unsafe to implement so
 /// that the promise is made only where the `unsafe` stage reads it, under
 /// `raw/`, never by a safe `impl` anywhere in the crate.
-// SAFETY: a declaration, no unsafe operation: it makes every
+// SAFETY: SC-4 -- a declaration, no unsafe operation: it makes every
 // implementation an `unsafe impl` that answers for the promise above.
 pub(crate) unsafe trait Zeroable {}
 
 // SAFETY: SC-4 -- an array of unsigned integers (glibc's declaration, as
 // `libc` mirrors it).
 unsafe impl Zeroable for libc::sigset_t {}
-// SAFETY: as above, a set, integers and the handler as an integer, whose
-// nought is `SIG_DFL`.
+// SAFETY: SC-4 -- as above, a set, integers and the handler as an
+// integer, whose nought is `SIG_DFL`.
 unsafe impl Zeroable for libc::sigaction {}
-// SAFETY: as above, integers and an array of `cc_t`.
+// SAFETY: SC-4 -- as above, integers and an array of `cc_t`.
 unsafe impl Zeroable for libc::termios {}
-// SAFETY: as above, four `unsigned short`.
+// SAFETY: SC-4 -- as above, four `unsigned short`.
 unsafe impl Zeroable for libc::winsize {}
-// SAFETY: as above, integers and a union of integers and pointers, null
-// when zero, read only after `waitid` wrote them.
+// SAFETY: SC-4 -- as above, integers and a union of integers and
+// pointers, null when zero, read only after `waitid` wrote them.
 unsafe impl Zeroable for libc::siginfo_t {}
 
 #[cfg(test)]

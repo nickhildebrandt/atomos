@@ -243,6 +243,10 @@ mod tests {
         file
     }
 
+    /// Descriptors sent beside bytes arrive as numbers of their own, each owned
+    /// by one `OwnedFd`, close-on-exec, and reading the file that was sent.
+    ///
+    /// Verifies: SC-10
     #[test]
     fn descriptors_sent_beside_bytes_arrive_owned_and_closed_on_exec() {
         let (one_end, other_end) = pair(SocketType::STREAM);
@@ -284,6 +288,11 @@ mod tests {
         assert_eq!((heard.length, heard.descriptors.len()), (1, 0));
     }
 
+    /// A datagram reaches the address the kernel reads in its wire form, its
+    /// descriptor arrives beside it, and what is received is cut to the buffer
+    /// the kernel was told the length of.
+    ///
+    /// Verifies: SC-6, SC-10
     #[test]
     fn a_datagram_with_a_descriptor_reaches_an_address_and_is_cut_to_the_buffer() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -412,6 +421,10 @@ mod tests {
         );
     }
 
+    /// Control data of another kind, cut short, or with a length past its end
+    /// yields no descriptor number beyond the rights it holds whole.
+    ///
+    /// Verifies: SC-10
     #[test]
     fn control_data_of_another_kind_or_cut_short_yields_no_descriptor() {
         // SCM_CREDENTIALS, passed over; then rights; then a header whose

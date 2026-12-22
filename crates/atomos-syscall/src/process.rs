@@ -577,6 +577,10 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    /// `execv` runs a program with every argument of the vector it was handed,
+    /// and says a program that is not there.
+    ///
+    /// Verifies: SC-9
     #[test]
     fn a_program_is_become_and_a_missing_one_said() {
         let status = forked(|| {

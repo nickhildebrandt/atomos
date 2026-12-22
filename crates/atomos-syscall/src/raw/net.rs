@@ -220,7 +220,7 @@ pub(crate) fn recvmsg(
 /// it is read or written as (SC-4): the kernel writes as many bytes as the
 /// option's own type has, up to the length it is told, and a type that
 /// does not match would be read with bytes of another's.
-// SAFETY: a declaration, no unsafe operation: it makes every
+// SAFETY: SC-4 -- a declaration, no unsafe operation: it makes every
 // implementation an `unsafe impl` that answers for the promise above.
 pub(crate) unsafe trait OptionValue: Zeroable {}
 

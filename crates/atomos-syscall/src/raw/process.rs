@@ -16,25 +16,25 @@ use super::{checked, checked_long, owned_long, returned, zeroed};
 
 /// `getuid(2)`.
 pub(crate) fn getuid() -> u32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-15 -- no argument; it cannot fail.
     unsafe { libc::getuid() }
 }
 
 /// `geteuid(2)`.
 pub(crate) fn geteuid() -> u32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-15 -- no argument; it cannot fail.
     unsafe { libc::geteuid() }
 }
 
 /// `getgid(2)`.
 pub(crate) fn getgid() -> u32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-15 -- no argument; it cannot fail.
     unsafe { libc::getgid() }
 }
 
 /// `getegid(2)`.
 pub(crate) fn getegid() -> u32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-15 -- no argument; it cannot fail.
     unsafe { libc::getegid() }
 }
 
@@ -46,7 +46,7 @@ pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
 
 /// `getpid(2)`.
 pub(crate) fn getpid() -> i32 {
-    // SAFETY: no argument; it cannot fail.
+    // SAFETY: SC-15 -- no argument; it cannot fail.
     unsafe { libc::getpid() }
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn pivot_root(new: &CStr, old: &CStr) -> Result<(), Errno> {
 
 /// `setsid(2)`.
 pub(crate) fn setsid() -> Result<i32, Errno> {
-    // SAFETY: no argument.
+    // SAFETY: SC-15 -- no argument.
     checked(unsafe { libc::setsid() })
 }
 
@@ -193,8 +193,9 @@ pub(crate) fn sigwait(set: &libc::sigset_t) -> Result<i32, Errno> {
 /// saying so.
 #[cfg(test)]
 pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
-    // SAFETY: fork(2) takes nothing; in the child only this thread runs,
-    // and it runs `child` and exits without returning into the test.
+    // SAFETY: SC-15 -- fork(2) takes nothing; in the child only this
+    // thread runs, and it runs `child` and exits without returning into the
+    // test.
     let pid = unsafe { libc::fork() };
     if pid == 0 {
         let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(child));
@@ -204,16 +205,17 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
     let deadline = std::time::Instant::now() + FORKED_WITHIN;
     let mut status = 0;
     loop {
-        // SAFETY: the child just forked, and a status the call writes; not
-        // waiting, so that the deadline is kept.
+        // SAFETY: SC-4 -- the child just forked, and a status the call
+        // writes; not waiting, so that the deadline is kept.
         let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
         if waited == pid {
             return status;
         }
         assert_eq!(waited, 0, "waitpid: {}", Errno::last());
         if std::time::Instant::now() >= deadline {
-            // SAFETY: a child of this process, not yet reaped, so its ID is
-            // still its own; then reaped, its status written into ours.
+            // SAFETY: SC-15, SC-4 -- a child of this process, not yet
+            // reaped, so its ID is still its own; then reaped, its status
+            // written into ours.
             unsafe {
                 libc::kill(pid, libc::SIGKILL);
                 libc::waitpid(pid, &raw mut status, 0);

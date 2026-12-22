@@ -444,6 +444,10 @@ mod tests {
         assert_eq!(&link.bytes()[8..20], &[0, 0, 0, 6, 2, 0, 0, 0, 0, 9, 0, 0]);
     }
 
+    /// An address is read from the bytes in its wire form, and bytes longer
+    /// than any address are refused rather than read past.
+    ///
+    /// Verifies: SC-6
     #[test]
     fn an_address_is_read_from_its_bytes_and_no_longer_than_any_is() {
         let v4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 7), 443);

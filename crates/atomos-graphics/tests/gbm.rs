@@ -107,6 +107,10 @@ fn frames_on_a_gbm_surface_are_presented_until_every_buffer_is_held() {
     ));
 }
 
+/// A locked buffer keeps its surfaces alive past its target, and its GEM
+/// handle is read the same while it lives.
+///
+/// Verifies: GR-10, GR-13
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
 fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13() {
@@ -142,6 +146,10 @@ fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13
     drop(renderer);
 }
 
+/// A GBM display is terminated only when nothing made on it is left, in
+/// either order a backend drops in.
+///
+/// Verifies: GR-1
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
 fn a_gbm_display_torn_down_leaves_its_thread_free_for_the_next_renderer_gr_1() {

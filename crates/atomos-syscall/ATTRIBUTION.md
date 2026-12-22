@@ -77,7 +77,7 @@ One line per module of this crate and the upstream files it follows. Where
 rustix's code reached the kernel through its own raw system calls, this
 crate calls the C library instead, and every `unsafe` block of the crate is
 in `raw`, each under a SAFETY comment that names its preconditions
-(`SC-1` to `SC-13` in `raw/mod.rs`).
+(`SC-1` to `SC-17` in `raw/mod.rs`).
 
 - `errno` -- `src/io/errno.rs`, `src/backend/libc/io/errno.rs` (a newtype
   over the number; only the constants atomos names).
