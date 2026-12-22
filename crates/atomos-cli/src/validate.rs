@@ -156,7 +156,7 @@ pub(crate) fn validate(
     // build cannot read is found by reading it, the way the build will, and a
     // "valid" above that error would be the one line a script looks for.
     let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = crate::sources_beside(place.file());
+    let sources = crate::program::sources_beside(place.file());
     // Against no material: validating makes no key, because a command that
     // reads a configuration should not leave a private key on the disk. A
     // generated key is therefore absent from this plan and present in the

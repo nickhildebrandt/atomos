@@ -40,7 +40,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cli::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
@@ -56,7 +55,8 @@ use self::disturbing::Disturbance;
 use self::report::{Answer, Claim};
 use self::running::tested;
 use crate::build::Afterwards;
-use crate::{Wanted, Where};
+use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
+use crate::program::{Inputs, Wanted, Where, cache_root};
 
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
@@ -472,7 +472,7 @@ pub(crate) fn test(
         return built_then_tested(place, asked, output);
     }
     let carried = carried(path)?;
-    let run = workspace(&crate::cache_root(asked.building.cache)?, path)?;
+    let run = workspace(&cache_root(asked.building.cache)?, path)?;
     tested(
         (path, &path.display().to_string()),
         &carried,
@@ -547,7 +547,7 @@ fn built_for_a_test(
             },
             command,
         ),
-        crate::Inputs::NOW,
+        Inputs::NOW,
         Wanted::ATest(asked.testd),
         (output, asked.asking),
         Afterwards::Told,
@@ -789,7 +789,7 @@ pub(crate) fn after_a_build(
         Ok(path) => tested(
             (path, &path.display().to_string()),
             &carried,
-            &workspace(&crate::cache_root(asked.building.cache)?, path)?,
+            &workspace(&cache_root(asked.building.cache)?, path)?,
             asked,
             output,
         ),
@@ -1142,13 +1142,13 @@ fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
 mod tests {
     use std::path::Path;
 
-    use atomos_cli::arguments::ReportFormat;
     use atomos_image::uki::Section;
     use atomos_output::Summary;
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
     use super::{Declared, Report, a_configuration, prober_doubts_itself, summary, testable};
+    use crate::command_line::arguments::ReportFormat;
 
     /// An image that carries `networks` and `claims` and is wired by
     /// `wires`, and nothing else: a UKI of no bytes.
@@ -1572,7 +1572,7 @@ mod tests {
             unbroken: &[],
             borrowed: &[],
             root: None,
-            building: crate::Where::default(),
+            building: crate::program::Where::default(),
             neighbours: &[],
             found: super::Found::default(),
             sources: None,
@@ -1592,9 +1592,9 @@ mod tests {
         let cache = directory.path().join("cache");
         let asked = super::Asked {
             vault: Some(named),
-            building: crate::Where {
+            building: crate::program::Where {
                 cache: Some(&cache),
-                ..crate::Where::default()
+                ..crate::program::Where::default()
             },
             ..asked_plainly(&asking)
         };

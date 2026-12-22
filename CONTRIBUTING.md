@@ -4239,7 +4239,7 @@ README's links among them; the `lint` stage's rule of §8 index ids
 the README (`check_readme`): its paths, its steps, its clone, the programs
 it builds and its status table by `ci/readme.py`, which asks itself its
 `FIXED` cases first, and every `atomos` command it shows by `atomos-cli`'s
-`tests/readme.rs`, against the grammar `atomos_cli::command` parses with.
+`tests/readme.rs`, against the grammar `atomos_cli::command_line::command` parses with.
 The release tier's `readme` stage follows its marked steps on a new
 Debian 13 booted from Debian's cloud image (`ci/readme-install.sh`), the
 commit under test handed to its clone as a Git bundle, and holds the atomos

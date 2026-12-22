@@ -5,7 +5,7 @@
 //!
 //! The program parses its arguments with these types; the workspace's own
 //! tasks render the manual's command reference and the manual pages from
-//! them ([`crate::command`]), so that neither can describe an option the
+//! them ([`crate::command_line::command`]), so that neither can describe an option the
 //! parser does not take.
 
 use std::num::NonZeroU64;
