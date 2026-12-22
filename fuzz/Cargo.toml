@@ -297,9 +297,12 @@ atomos-picture-loader = { path = "../crates/atomos-picture-loader" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
-# An archive the Archive Manager opens, tests and extracts
-# (`extract_archive`).
+# The messages between the Archive Manager's engine and its reader
+# (`read_archive_answer`, `serve_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
+# An archive the Archive Manager's reader identifies, lists and reads
+# (`serve_archive`).
+atomos-archive-reader = { path = "../crates/atomos-archive-reader" }
 # The geometry of a client's pixels, checked before GL reads them
 # (`check_texture_upload`), and the planes of its DMA-BUFs before EGL
 # imports them (`check_dmabuf_layout`): the graphics crate's pure checks.
@@ -919,8 +922,12 @@ name = "describe_camera"
 path = "targets/describe_camera.rs"
 
 [[bin]]
-name = "extract_archive"
-path = "targets/extract_archive.rs"
+name = "serve_archive"
+path = "targets/serve_archive.rs"
+
+[[bin]]
+name = "read_archive_answer"
+path = "targets/read_archive_answer.rs"
 
 [[bin]]
 name = "check_texture_upload"

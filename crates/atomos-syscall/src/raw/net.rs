@@ -26,6 +26,21 @@ pub(crate) fn socket(family: i32, kind: i32, protocol: i32) -> Result<OwnedFd, E
     owned(unsafe { libc::socket(family, kind, protocol) })
 }
 
+/// `socketpair(2)`: two sockets connected to each other.
+pub(crate) fn socketpair(
+    family: i32,
+    kind: i32,
+    protocol: i32,
+) -> Result<(OwnedFd, OwnedFd), Errno> {
+    let mut pair = [-1; 2];
+    // SAFETY: integers, and an array of two the call writes the two
+    // descriptors into; SC-5 for them, each owned once below.
+    checked(unsafe { libc::socketpair(family, kind, protocol, pair.as_mut_ptr()) })?;
+    // SAFETY: SC-5 -- the kernel wrote both for this call, which
+    // succeeded, and nothing else owns them.
+    Ok(unsafe { (OwnedFd::from_raw_fd(pair[0]), OwnedFd::from_raw_fd(pair[1])) })
+}
+
 /// `bind(2)`.
 pub(crate) fn bind(socket: BorrowedFd<'_>, address: &[u8]) -> Result<(), Errno> {
     let length = length(address)?;

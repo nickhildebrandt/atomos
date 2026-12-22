@@ -798,7 +798,12 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader;
+and the owner's amendment of decision 0114 on
+2026-12-20 (roadmap M12.26), which moved the reading of an archive out of
+the Archive Manager's process into `atomos-archive-reader`, a helper of its
+own per open archive, confined as decision 0139 asks of every reader of
+what an app must not trust.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -904,8 +909,10 @@ can test.
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
-| `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
+| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
+| `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
+| `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
@@ -1346,10 +1353,16 @@ inherited from the workspace, each by the crate it is:
   read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
   the layer reader (`atomos-oci`), the package reader and writer
   (`atomos-engine`, `atomos-modules`), the scan's OSV archive
-  (`atomos-scan`) and the Archive Manager's model reach the one reader of
+  (`atomos-scan`) and the Archive Manager's reader reach the one reader of
   each under one set of bounds, and a name it hands over becomes a path
   only in the crate that writes it -- the refusal of `..` and of a link
   that leads out stays there.
+- `atomos-archive-encoder` depends on nothing of this project. It holds
+  the compressions' encoders as a type of its own, and no decoder: the
+  Archive Manager's model, which writes compressed archives and decodes
+  none (decision 0114 as amended 2026-12-20), depends on it and on no
+  compression's crate, so that a compression's decoder is a name it
+  cannot reach.
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,

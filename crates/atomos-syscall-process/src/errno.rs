@@ -33,6 +33,9 @@ impl Errno {
     pub const CHILD: Self = Self(libc::ECHILD);
     /// `ECONNABORTED`: a connection ended before it was accepted.
     pub const CONNABORTED: Self = Self(libc::ECONNABORTED);
+    /// `ECONNRESET`: the other end closed the connection with what was
+    /// sent to it unread.
+    pub const CONNRESET: Self = Self(libc::ECONNRESET);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
     /// `EINTR`: a signal interrupted the call.
@@ -169,6 +172,7 @@ mod tests {
             (Errno::CANCELED, kernel::ECANCELED),
             (Errno::CHILD, kernel::ECHILD),
             (Errno::CONNABORTED, kernel::ECONNABORTED),
+            (Errno::CONNRESET, kernel::ECONNRESET),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),
             (Errno::INTR, kernel::EINTR),

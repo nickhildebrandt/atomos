@@ -1,0 +1,24 @@
+[package]
+name = "atomos-archive-encoder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
+
+[dependencies]
+# The compressions encoded, Debian's libraries each (decision 0039):
+# bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard by
+# libzstd. Each crate holds a decoder beside its encoder; this crate hands
+# on an encoder of its own alone, so that a crate that writes compressed
+# streams and must decode none -- the Archive Manager's engine (decision
+# 0114 as amended 2026-12-20) -- depends on it and on none of them.
+bzip2 = { workspace = true }
+flate2 = { workspace = true }
+liblzma = { workspace = true }
+zstd = { workspace = true }
+
+[lints]
+workspace = true

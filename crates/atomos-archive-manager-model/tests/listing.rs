@@ -4,10 +4,6 @@
 //! of a folder and of the flat view, the sizes a folder holds, what a
 //! selection takes along, and the names upstream's own test held to.
 
-#[expect(
-    dead_code,
-    reason = "the helpers of the other test targets, which this one does not need"
-)]
 mod common;
 
 use std::path::Path;

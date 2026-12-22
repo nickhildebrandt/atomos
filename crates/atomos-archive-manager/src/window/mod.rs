@@ -20,6 +20,7 @@ pub mod operations;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive_manager_model::reading::Reader;
 use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
 use atomos_desktop_kit::window_state;
@@ -71,13 +72,14 @@ fn folders_first() -> gtk::NumericSorter {
 
 impl Window {
     /// A window of the application, laid out as the settings say, with no
-    /// archive.
+    /// archive; the archives it opens are read by `reader`.
     #[must_use]
-    pub fn new(application: &adw::Application, settings: &gio::Settings) -> Self {
+    pub fn new(application: &adw::Application, settings: &gio::Settings, reader: &Reader) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
             .property("settings", settings)
             .build();
+        window.session().read_by(reader);
         window.made();
         window
     }

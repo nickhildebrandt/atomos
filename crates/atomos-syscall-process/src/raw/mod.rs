@@ -207,6 +207,11 @@ mod tests {
             // `shutdown(2)` of a socket's reading, which bounds the broker's
             // read of a connection it lets go (decision 0228's amendment).
             "shutdown",
+            // a connected pair of sockets, the archive reader's channel
+            // (decision 0139, roadmap M12.26): the call, and its two
+            // descriptors owned.
+            "socketpair",
+            "socketpair's descriptors",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }
