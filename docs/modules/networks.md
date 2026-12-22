@@ -79,7 +79,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there. A machine on two that are `exposed` says which it goes out by first, each's `priority` (Q-272): which one an opening, a certificate or a peer's endpoint means is never the order of the file. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272) | Bound |
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's. A network with a pool and no `subdomain` answers under its `name`: its clients name themselves, and a client's name is never directly under the `domain`, where it could shadow a public name ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
-| `isolation` | `none` \| `clients` | `none` | no | What the network's provider keeps apart: nothing, or its clients from each other — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
+| `isolation` | `none` | its clients kept apart, never written | no | What the network's provider keeps apart: its clients from each other, the standard (Q-492; `isolation: clients` written is refused, atomos's standard being written only to depart from it, [decision 0100](../decisions/0100-no-implicit-choices.md)) -- WireGuard's peers among them. A client reaches another only through the provider, and only on what a machine of the project on the network opens to it (`reachable_from`), at that machine's address: [the firewall](firewall.md#clients-kept-apart). `none`: they reach each other unfiltered, a weakening held until it is acknowledged, [`clients-not-isolated`](../warnings/clients-not-isolated.md). On a wire what one client sends another reaches the provider only where the switch keeps its ports apart: until atomos detects the wiring (M5.74) the provider answers there for no address but its own, and says once for the machine that isolation on its wired networks depends on the switch, [`clients-isolated-on-a-wire`](../warnings/clients-isolated-on-a-wire.md) | Yes |
 | `rate`, `upload`, `download` | [a rate](../schema/rules.md#values), `20MiB/s` | none | no | What the network's clients start through its provider, every route from it taken together: `rate` both ways alike, or `upload` and `download` each its own, a way left out not held. One named limit each way beside each route's own; refused on a network no route leaves, and on one nobody of the project provides (roadmap M5.64, [firewall](firewall.md)) | Yes |
 | `connections.concurrent`, `connections.new` | 1 to 131072; `1/s` to `65535/s` | what every client may: 8192 and `256/s` | no | What each of the network's clients may have forwarded through its provider, raised or lowered from the image's own, either or both; refused where its clients start nothing through its provider, and on a network nobody of the project provides (roadmap M5.64, [firewall](firewall.md)) | Yes |
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
@@ -243,7 +243,9 @@ level is the one the code assigns:
 | `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on a `consumer` network's interface (`ss -0 -p`) — the negative that matters, asked of the server and not of its configuration. Asked only where the interface is there and Kea serves on another: with neither, no socket is no evidence, and the breaker could make none, so the claim fails rather than holding unasked. Broken by adding the network to Kea's interfaces and restarting it |
 | `networks:dhcp_range/<network>` | L1 | The pool is in `/etc/kea/subnets/<network>.json` |
 | `networks:lease_name_in_its_subdomain/<network>`, `networks:lease_name_never_given/<network>`, `networks:lease_name_reserved/<network>/<machine>`, `networks:lease_name_held/<network>` | L3 | A `provider` network with a pool under the instance's domain: a client of the prober's own asks DHCP for `mail`, whose name under the instance's domain stays the public one's, for `wpad`, for the first project machine's name on DHCP there, and for a name another of its clients asked for first -- none given, each broken through the network's names file -- the subdomain's with Kea's qualifying suffix too ([`kea`](kea.md#tests)) |
-| `networks:isolation/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where it isolates nothing, and holds none where it says `isolation: clients` |
+| `networks:isolation/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where it isolates nothing, and holds none where it keeps them apart, the standard -- broken there by inserting that accept at the head of the forward chain, ahead of the drop, where it takes effect |
+| `networks:peers_counted/<network>` | L2 | Where its clients are kept apart: `nft list ruleset` holds the drop of what one client sends another, its sender counted in the set `network.<network>.peer_attempts` -- `update @network.<network>.peer_attempts { ip saddr counter` -- each sender kept ten minutes after its last attempt, for the monitoring to read (Q-492) |
+| `networks:reached_apart/<network>/tcp/<port>` | L4 | On a machine a network's provider keeps apart from the network's other clients (Q-492), with an address of its own there: each TCP port it opens to the network -- but one narrowed to one sender -- reached by [the prober](../planning/the-prober.md) as a client that takes the latest answer for a neighbour, as Windows and macOS do, and what it sends acknowledged. Asked with the provider beside, it finds a provider that answers on the wire for the machine's address, whose path would carry the client one way and drop the rest of its connection (the coordinator's decision of 2026-12-22). Broken by the machine's input dropping the port |
 | `networks:subdomain/<network>` | L1 | The resolver's file says `local-zone: "<the full subdomain>." static` -- the declared one, or the network's name where it has a pool and declares none |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
@@ -505,7 +507,8 @@ networks:
 ```
 
 A gateway that uses every field there is: in the project, two networks it
-runs — one with a subdomain, one whose clients are kept apart — a DSL line
+runs — one with a subdomain, each keeping its clients apart, as every network
+does unless it says `isolation: none` — a DSL line
 dialled on the VLAN its provider insists on, and a wireless network to join
 as a fallback:
 
@@ -529,7 +532,6 @@ networks:
   - name: visitors
     range: 192.168.60.0/24
     vlan: 60
-    isolation: clients
     dhcp: 192.168.60.100-192.168.60.250
   - name: uplink
     internet: exposed
@@ -589,9 +591,6 @@ vault:
 acknowledge:
   - warning: unbuilt-tpm-staging
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
-  - warning: clients-isolated-on-a-wire
-    subject: visitors
-    because: the switch keeps every client of the visitors' VLAN apart
   - warning: state-in-memory
     because: what it keeps is fetched or handed out again at every start
 ```

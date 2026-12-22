@@ -9,6 +9,7 @@
 
 mod common;
 
+use atomos_config::expectations::Breaker;
 use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -541,13 +542,11 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
          \"route.private.external.egress\" drop",
         "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
          original proto-dst { 443 } limit name \"route.private.external.ingress\" drop",
-        // And the network's clients reach each other, as its setting says
-        // by default (Q-199): the wire's hosts and the peers, both ways, and
-        // the peers among themselves.
-        "iifname \"private\" oifname \"private\" accept",
-        "iifname \"private-wg\" oifname \"private-wg\" accept",
-        "iifname \"private-wg\" oifname \"private\" accept",
-        "iifname \"private\" oifname \"private-wg\" accept",
+        // And the network's clients kept apart, the peers among them
+        // (Q-492): what one of them sends another, on the wire or through
+        // the tunnel, dropped and its sender counted.
+        "iifname { \"private\", \"private-wg\" } oifname { \"private\", \"private-wg\" } update \
+         @network.private.peer_attempts { ip saddr counter } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -564,25 +563,99 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
 }
 
 #[test]
-fn an_isolated_network_s_clients_reach_nothing_of_each_other_here() {
-    // Q-199: isolated, nothing passes this machine from one client of the
-    // network to another -- not between the peers, not between a peer and
-    // the wire's hosts, not back out of the wire it came in on.
-    let isolated =
-        joined_router().project_with("    vlan: 20\n", "    vlan: 20\n    isolation: clients\n");
-    assert_ne!(isolated, joined_router(), "the setting is written");
-    let baseline = isolated.rules();
-    for (from, to) in [
+fn a_network_s_clients_are_kept_apart_here_unless_it_says_none() {
+    // Q-492, both partitions of `isolation`. Kept apart, the standard:
+    // nothing passes this machine from one client of the network to another
+    // -- not between the peers, not between a peer and the wire's hosts, not
+    // back out of the wire it came in on -- and the sender is counted.
+    let apart = joined_router().rules();
+    let pairs = [
         ("private", "private"),
         ("private-wg", "private-wg"),
         ("private-wg", "private"),
         ("private", "private-wg"),
-    ] {
+    ];
+    for (from, to) in pairs {
         let rule = format!("iifname \"{from}\" oifname \"{to}\" accept");
-        assert!(!baseline.contains(&rule), "{rule} is there:\n{baseline}");
+        assert!(!apart.contains(&rule), "{rule} is there:\n{apart}");
     }
+    let declared = "set network.private.peer_attempts {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
+                    flags dynamic,timeout\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
+    assert!(apart.contains(declared), "{apart}");
     // What the network may reach elsewhere it still reaches.
-    assert!(baseline.contains("iifname \"private-wg\" oifname \"external\""));
+    assert!(apart.contains("iifname \"private-wg\" oifname \"external\""));
+
+    // `none`: the wire's hosts and the peers reach each other, both ways,
+    // and the peers among themselves -- and nothing is counted or dropped.
+    let together = joined_router()
+        .project_with("    vlan: 20\n", "    vlan: 20\n    isolation: none\n")
+        .rules();
+    for (from, to) in pairs {
+        let rule = format!("iifname \"{from}\" oifname \"{to}\" accept");
+        assert!(together.contains(&rule), "{rule} is missing:\n{together}");
+    }
+    assert!(!together.contains("peer_attempts"), "{together}");
+}
+
+/// The office of [`hairpinned`]: `gw` provides `private`, on which the
+/// file server `nas` answers SMB to the network, and routes `private` to
+/// `external` on HTTPS.
+const OFFICE: &str = "name: office\ndomain: home.arpa\nsites:\n  - name: here\n    timezone: \
+                      UTC\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+                      vlan: 20\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: external\n    \
+                      internet: exposed\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+                      nas\n    instances: one\n";
+
+/// The router's file in [`OFFICE`], its clients routed out to the web.
+const GW: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                  provider\n  - network: external\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                  firewall:\n  routes:\n    - from: private\n      to: external\n      ports: \
+                  [tcp/443]\n";
+
+/// The file server's file in [`OFFICE`].
+const NAS: &str = "networks:\n  - network: private\n    address: 192.168.10.20\nservices:\n  - \
+                   name: files\n    package: samba\n    command: [/usr/sbin/smbd, --foreground]\n    \
+                   ports: [tcp/445]\n    reachable_from: [private]\n";
+
+/// The router of [`OFFICE`], assembled with its file server.
+fn hairpinned() -> atomos_config::schema::Config {
+    atomos_config::recommended::assembled(
+        atomos_config::project::FILE,
+        OFFICE,
+        &[
+            ("gw", "gw.atomos.yaml", GW),
+            ("nas", "nas.atomos.yaml", NAS),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("the office assembles: {}", atomos_error::said(&error)))
+    .remove(0)
+}
+
+#[test]
+fn a_client_kept_apart_reaches_a_machine_of_the_project_on_what_it_opens() {
+    // Q-492, research network-isolation section 2.1: the one expression of
+    // reachability is an opening's `reachable_from`, read project-wide --
+    // the router lets one client of `private` through to the file server at
+    // its address, on SMB, and on nothing else; the drop of the rest comes
+    // after it, so the allowance is reached first.
+    let config = hairpinned();
+    let written = rules(&common::build_config(&config, &Recording::default()));
+    let allowance = "iifname \"private\" oifname \"private\" ip daddr 192.168.10.20 tcp dport 445 \
+                     accept";
+    let drop = "iifname \"private\" oifname \"private\" update @network.private.peer_attempts { \
+                ip saddr counter } drop";
+    let (Some(allowed_at), Some(dropped_at)) = (written.find(allowance), written.find(drop)) else {
+        panic!("the allowance and the drop:\n{written}");
+    };
+    assert!(allowed_at < dropped_at, "{written}");
+    // Exactly the file server's openings on the network, nothing of the
+    // router's own (its input chain answers those) and nothing else.
+    let between: Vec<&str> = written
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("iifname \"private\" oifname \"private\" ip "))
+        .collect();
+    assert_eq!(between, [allowance], "{written}");
 }
 
 #[test]
@@ -592,8 +665,9 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // its own rather than as the absence of something in a larger test.
     let baseline = serving(30, false, "external", "").rules();
 
-    // What is forwarded at all is the private network's clients to each
-    // other, which is the network's own and crosses to no other (Q-199).
+    // What is written of forwarding at all is the private network's clients
+    // to each other, which is the network's own and crosses to no other:
+    // dropped, as they are kept apart (Q-492).
     let forwarded: Vec<&str> = baseline
         .lines()
         .map(str::trim)
@@ -601,7 +675,10 @@ fn nothing_crosses_between_networks_that_no_route_named() {
         .collect();
     assert_eq!(
         forwarded,
-        ["iifname \"private\" oifname \"private\" accept"],
+        [
+            "iifname \"private\" oifname \"private\" update @network.private.peer_attempts { ip \
+             saddr counter } drop"
+        ],
         "{baseline}"
     );
     assert!(
@@ -714,6 +791,7 @@ fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else()
     let forward = baseline
         .split("chain forward")
         .nth(1)
+        .and_then(|forward| forward.split("chain output").next())
         .expect("a forward chain");
     assert!(
         forward
@@ -1841,6 +1919,92 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     );
 }
 
+/// Whether clients kept apart are apart, where what one sends another
+/// reaches the router, is a question of what a packet meets, which no
+/// ruleset's text answers (Q-492): two clients and the file server of
+/// [`hairpinned`], each on a port of a switch that keeps its ports apart, the
+/// router's interface on the one port that is not and answering for every
+/// address there, which brings a client's traffic to a peer to it (the
+/// scaffold's, standing for a peer beside a wire, and for a wire once its
+/// wiring is known, M5.74) -- the network namespaces of a user namespace of
+/// the test's own -- and the router's ruleset loaded. The oracle is the
+/// specification: a client reaches the server's opening and nothing else of
+/// it, never the other client, and is counted for trying; with the
+/// isolation claim's own breaker run on the loaded ruleset -- the accept of
+/// the network's clients together, put ahead of the drop -- it reaches the
+/// other client through the router.
+#[test]
+#[ignore = "an oracle: needs nftables, ip, python3 and unshare, and the mechanism stage runs it"]
+fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
+    let written = rules(&common::build_config(&hairpinned(), &Recording::default()));
+    let asked = |ruleset: &str, breaker: &str| {
+        let temporary = tempfile::Builder::new()
+            .suffix(".conf")
+            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a file of the test's own");
+        std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/firewall/isolation.sh"
+        );
+        let pipes = tempfile::Builder::new()
+            .prefix("firewall-isolation-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let asked = atomos_testkit::run::command("timeout")
+            .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+            .arg(temporary.path())
+            .arg(pipes.path())
+            .arg(breaker)
+            .output()
+            .expect("timeout, unshare and sh are installed");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&asked.stdout),
+            String::from_utf8_lossy(&asked.stderr)
+        )
+    };
+    let said = asked(&written, "");
+    for (told, why) in [
+        ("to the server's opening: connected b'445'", "the allowance"),
+        (
+            "to the server's other port: no answer",
+            "the server's other port",
+        ),
+        ("to the other client: no answer", "the other client"),
+    ] {
+        assert!(
+            said.contains(told),
+            "{why}: {said}\n--- the ruleset ---\n{written}"
+        );
+    }
+    let counted = said
+        .lines()
+        .find_map(|line| line.strip_prefix("counted: "))
+        .unwrap_or_default();
+    assert!(counted.contains("192.168.10.7"), "{said}");
+
+    // The isolation claim's breaker, its nft command as the claim writes it
+    // (after the ruleset is saved, which here nothing restores).
+    let claims = atomos_config::expectations::derive(&hairpinned());
+    let Some(Breaker::Commands { breaks, .. }) = claims
+        .iter()
+        .find(|claim| claim.id == "networks:isolation/private")
+        .map(|claim| &claim.breaker)
+    else {
+        panic!("no isolation claim with commands: {claims:#?}");
+    };
+    let planted = breaks
+        .rsplit(" && nft ")
+        .next()
+        .expect("the breaker runs nft");
+    let together = asked(&written, planted);
+    assert!(
+        together.contains("to the other client: connected b'80'"),
+        "{together}"
+    );
+}
+
 #[test]
 fn an_hour_is_a_window_like_the_other_two() {
     // For something that should happen a handful of times a day at most.
@@ -1970,17 +2134,26 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             "    vlan: 20\n",
             "    vlan: 20\n    download: 300/min\n    connections:\n      new: 8/s\n",
         ),
+        // Its clients reaching each other, `isolation: none` (Q-492).
+        router().project_with("    vlan: 20\n", "    vlan: 20\n    isolation: none\n"),
     ];
-    for (n, case) in fixtures.iter().enumerate() {
-        let config = case.config();
+    // And a router whose network a machine of its project is on, reached
+    // by the network's clients through it (Q-492).
+    let office = rules(&common::build_config(&hairpinned(), &Recording::default()));
+    let fixtures: Vec<(atomos_config::schema::Config, String)> = fixtures
+        .iter()
+        .map(|case| (case.config(), case.rules()))
+        .chain(std::iter::once((hairpinned(), office)))
+        .collect();
+    for (n, (config, rules)) in fixtures.iter().enumerate() {
         // And the sets as the loader fills them on such a machine (decision
         // 0092): each feed's holding its canary, each set of countries a
         // network that is not the whole internet.
-        let written = format!("{}{}", case.rules(), loaded(&config));
+        let written = format!("{rules}{}", loaded(config));
 
         // A needle and whether it is there, or `None` for a claim that is
         // the command's yes or no.
-        let claims: Vec<_> = expectations::derive(&config)
+        let claims: Vec<_> = expectations::derive(config)
             .into_iter()
             .filter_map(|claim| {
                 let (argv, needle) = match &claim.check {

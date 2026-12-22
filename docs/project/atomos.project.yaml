@@ -40,11 +40,10 @@ networks:
     vlan: 50
     dhcp: 192.168.50.100-192.168.50.250
 
-  # Visitors, each kept from the others.
+  # Visitors, each kept from the others, as every network's clients are.
   - name: visitors
     range: 192.168.60.0/24
     vlan: 60
-    isolation: clients
     dhcp: 192.168.60.100-192.168.60.250
 
   # The workshop's bench, where the test machines are.

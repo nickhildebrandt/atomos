@@ -36,7 +36,6 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     each_permission_is_stated_once(path, config)?;
     a_machine_that_serves_nothing_routes_nothing(path, config)?;
     a_network_s_rate_has_a_route_to_limit(path, config)?;
-    a_network_s_ceilings_have_connections_to_hold(path, config)?;
     Ok(())
 }
 
@@ -83,12 +82,22 @@ fn a_network_s_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<
 }
 
 /// A network's ceilings hold the connections its clients start through
-/// this machine (roadmap M5.64): through a route from it, to each other
-/// where it keeps them together (Q-199), or over a link between sites it
-/// sends across (Q-274). Where none of the three carries anything of
-/// theirs, the ceilings hold nothing, the same kind of sentence as a rate
-/// no route applies (Q-089, Q-156).
-fn a_network_s_ceilings_have_connections_to_hold(path: &str, config: &Config) -> Result<(), Error> {
+/// this machine (roadmap M5.64): through a route from it, to each other --
+/// all of them where it keeps them together (Q-199), and where it keeps them
+/// apart to what a machine of the project there opens (Q-492) -- or over a
+/// link between sites it sends across (Q-274). Where none of these carries
+/// anything of theirs, the ceilings hold nothing, the same kind of sentence
+/// as a rate no route applies (Q-089, Q-156). Asked once the project is
+/// assembled, as what the machines there open is the project's to tell
+/// ([`crate::project::Neighbour::openings`]).
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] at the first network's ceilings that hold nothing.
+pub(crate) fn a_network_s_ceilings_have_connections_to_hold(
+    path: &str,
+    config: &Config,
+) -> Result<(), Error> {
     for network in &config.networks {
         let Some(connections) = &network.connections else {
             continue;
@@ -117,9 +126,10 @@ fn a_network_s_ceilings_have_connections_to_hold(path: &str, config: &Config) ->
 }
 
 /// Whether this machine forwards anything a client of `network` starts: a
-/// route from it, its clients reaching each other through it, or a link
-/// between sites -- which carries every network its end provides (Q-274),
-/// and a network's ceilings reach its provider alone.
+/// route from it, its clients reaching each other through it -- all of
+/// them, or, kept apart, a machine of the project there on what it opens
+/// (Q-492) -- or a link between sites -- which carries every network its
+/// end provides (Q-274), and a network's ceilings reach its provider alone.
 fn forwards_from(config: &Config, network: &Network) -> bool {
     let name = network.name.value.as_str();
     let provides = network.role.value == Role::Provider;
@@ -129,6 +139,9 @@ fn forwards_from(config: &Config, network: &Network) -> bool {
         .iter()
         .any(|route| route.from.value == name)
         || (provides && network.isolation_or_default() == Isolation::None)
+        || crate::openings::hairpins(config)
+            .iter()
+            .any(|hairpin| hairpin.network == name)
         || (provides && !config.links.is_empty())
 }
 

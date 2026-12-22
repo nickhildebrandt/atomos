@@ -40,6 +40,7 @@ use crate::schema::networks::{Role, mask, parse_cidr, parse_octets};
 use crate::schema::storage::{Mounted, hides_the_system};
 use crate::schema::{Config, Target, at as location};
 
+pub(crate) use firewall::a_network_s_ceilings_have_connections_to_hold;
 pub(crate) use networks::a_subdomain_hides;
 
 /// Check the configuration as a whole.

@@ -824,42 +824,100 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
 
 #[test]
 fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() {
-    // Q-199: together by default, the ruleset's accept from the network back
-    // into it there; isolated, claimed absent -- the negative counterpart of
-    // the same claim, from the same line.
+    // Q-492, both partitions of `isolation` on a provided network: kept
+    // apart by default, the ruleset's accept from the network back into it
+    // claimed absent, its breaker planting that accept; `none`, the same
+    // accept claimed present -- the negative counterpart of one claim.
     let blocks = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
                   192.168.10.0/24\n  - name: uplink\n    internet: exposed\n";
     let source = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
                   provider\n  - network: uplink\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-    let together = claims_on(blocks, source);
     let rule = "iifname \"lan\" oifname \"lan\" accept".to_owned();
+    let apart = claims_on(blocks, source);
     assert_eq!(
-        check_of(&together, "networks:isolation/lan"),
-        Check::CommandOutputContains {
+        check_of(&apart, "networks:isolation/lan"),
+        Check::CommandOutputExcludes {
             argv: argv(&["nft", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
+    let Some(Breaker::Commands { breaks, .. }) = apart
+        .iter()
+        .find(|expectation| expectation.id == "networks:isolation/lan")
+        .map(|expectation| &expectation.breaker)
+    else {
+        panic!("the isolation claim breaks by commands");
+    };
+    assert!(
+        breaks.contains(&format!("nft insert rule inet atomos forward {rule}")),
+        "{breaks}"
+    );
     // A network somebody else runs claims nothing of its clients.
     assert!(
-        !together
+        !apart
             .iter()
             .any(|expectation| expectation.id == "networks:isolation/uplink")
     );
 
-    let isolated = claims_on(
+    let together = claims_on(
         &blocks.replace(
             "range: 192.168.10.0/24\n",
-            "range: 192.168.10.0/24\n    isolation: clients\n",
+            "range: 192.168.10.0/24\n    isolation: none\n",
         ),
         source,
     );
     assert_eq!(
-        check_of(&isolated, "networks:isolation/lan"),
-        Check::CommandOutputExcludes {
+        check_of(&together, "networks:isolation/lan"),
+        Check::CommandOutputContains {
             argv: argv(&["nft", "list", "ruleset"]),
             needle: rule,
         }
+    );
+    // Together, nothing is counted.
+    assert!(
+        !together
+            .iter()
+            .any(|expectation| expectation.id == "networks:peers_counted/lan")
+    );
+}
+
+#[test]
+fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_proxy() {
+    // Q-492 and the coordinator's decision of 2026-12-22: what one client
+    // sends another is counted; and on a wire, until the wiring is known
+    // (M5.74), the provider answers for no address but its own -- no claim
+    // of `proxy_arp_pvlan` or of an address answered for by proxy, which a
+    // switch that does not keep its ports apart turns into connections that
+    // hang. No claim of redirects either: hardening's holds on every
+    // interface (`hardening:redirects/send/everywhere`).
+    let blocks = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+                  192.168.10.0/24\n    dhcp: 192.168.10.2-192.168.10.200\n  - name: uplink\n    \
+                  internet: exposed\n";
+    let source = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                  provider\n  - network: uplink\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let claims = claims_on(blocks, source);
+    assert_eq!(
+        check_of(&claims, "networks:peers_counted/lan"),
+        Check::CommandOutputContains {
+            argv: argv(&["nft", "list", "ruleset"]),
+            needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
+        }
+    );
+    let proxied: Vec<&str> = claims
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .filter(|id| {
+            id.contains("proxy_arp")
+                || id.starts_with("networks:proxied")
+                || id.starts_with("networks:no_redirect")
+        })
+        .collect();
+    assert!(proxied.is_empty(), "{proxied:?}");
+    assert!(
+        !claims
+            .iter()
+            .any(|expectation| matches!(expectation.check, Check::AnswersFor { .. })),
+        "an address claimed answered for by proxy"
     );
 }
 

@@ -207,8 +207,13 @@ as `choice-not-written` ([decision
 derived is its recommendation, which the refusal proposes: each network
 the project runs that the machine is on -- one it provides, or one
 another machine of the project provides -- but one the internet reaches
-into, and one whose clients its provider keeps apart
-(`isolation: clients`). Never, so, a network somebody else runs, behind
+into, and a network for guests. Every network keeps its clients apart
+(Q-492), so that no longer tells a network for guests from another: until
+`for: guests` names one (roadmap M5.125), a network whose DHCP pool hands
+an address to any device is taken for one and left out. A network kept
+apart that the machine takes its address on by DHCP or from a session is
+left out as well: its provider can let no client through to it there.
+Never, so, a network somebody else runs, behind
 which the internet is: a provider's uplink, a cafe's Wi-Fi. A network
 named there that the internet reaches into makes the receiver public, and
 is warned of
