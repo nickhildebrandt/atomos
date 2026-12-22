@@ -880,6 +880,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             "write one kind a test, and a test of its own for each other",
         ));
     }
+    written_out(path, test)?;
     beside(path, test)?;
     placed(path, test)?;
     if let Some(on) = &test.on {
@@ -938,6 +939,47 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         // and memory, a size, which is more than nothing as it is read.
         Some(Kind::Command(_) | Kind::Ntp(_) | Kind::Memory(_)) | None => Ok(()),
     }
+}
+
+/// The parts `atomos coverage show` leaves open in a test it proposes, each
+/// what only the test's author knows (decision 0277 §9): a page's path, a
+/// name the service answers, a file.
+pub const OPEN_PARTS: [&str; 3] = ["<page>", "<name>", "<file>"];
+
+/// The part of a test `atomos coverage show` proposed and left open, where
+/// `value` holds one ([`OPEN_PARTS`]): written as no URL, name or path a
+/// person writes is (RFC 3986 has no angle brackets in a URL).
+#[must_use]
+pub fn open_part(value: &str) -> Option<&'static str> {
+    OPEN_PARTS.into_iter().find(|part| value.contains(part))
+}
+
+/// A test whose kind is written out: no part of it that a proposal left
+/// open ([`open_part`]) in the field a proposal writes it in -- refused at
+/// that field, since such a test asks nothing its author meant.
+fn written_out(path: &str, test: &Test) -> Result<(), Error> {
+    let open = [
+        ("tests.http", &test.http),
+        ("tests.resolves", &test.resolves),
+        ("tests.file", &test.file),
+    ]
+    .into_iter()
+    .filter_map(|(field, text)| Some((field, text.as_ref()?)))
+    .find_map(|(field, text)| Some((field, at(text), open_part(&text.value)?)));
+    let Some((field, location, open)) = open else {
+        return Ok(());
+    };
+    Err(invalid(
+        path,
+        location,
+        field,
+        "a part of a proposed test still to be written",
+        "what only you know in its place: for <page> the page's path, for <name> a name the \
+         service answers, for <file> the file",
+        open.to_owned(),
+        "write it: `atomos coverage show` proposed this test and left this part to you, \
+         which nothing atomos derives can know",
+    ))
 }
 
 /// A kind that names something by a word: a unit, a process, a setting, a
