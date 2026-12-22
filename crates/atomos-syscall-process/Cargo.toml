@@ -35,6 +35,9 @@ atomos-testkit = { workspace = true }
 # headers by bindgen: what every constant and layout of libc's this crate
 # hands the kernel is held to (decision 0125).
 linux-raw-sys = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the files the locks' tests lock.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

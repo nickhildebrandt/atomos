@@ -33,8 +33,9 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # (`read_ci_host`), a fold's sides and its bless's list (decision 0252:
 # `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`), the
 # hardware task's command line, a claim's record and a machine's identity
-# (`read_hardware_record`, decision 0263), and what the release's signer
-# and its lane read (`read_release_statements`, decision 0115).
+# (`read_hardware_record`, decision 0263), what the release's signer and
+# its lane read (`read_release_statements`, decision 0115), and what the
+# deps stage reads (`read_deps_inputs`).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -43,7 +44,8 @@ atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
 # The repository's rules over a file of the CI's own crates
-# (`check_conformance`, decision 0200).
+# (`check_conformance`) and over the manifests, locks and records the
+# dependency rules read (`check_dependency_rules`), decision 0200.
 atomos-conformance = { path = "../crates/atomos-conformance" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
@@ -378,6 +380,9 @@ atomos-yaml = { path = "../crates/atomos-yaml" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
+# The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
+# workspace takes it.
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # A typed reading of atomos's YAML, the shapes serde derives -- a table of
 # fields, a choice, a value with its place (`read_yaml`).
 serde = { version = "1.0.228", features = ["derive"] }
@@ -1286,6 +1291,14 @@ path = "targets/judge_commit_message.rs"
 [[bin]]
 name = "read_allowed_skips"
 path = "targets/read_allowed_skips.rs"
+
+[[bin]]
+name = "check_dependency_rules"
+path = "targets/check_dependency_rules.rs"
+
+[[bin]]
+name = "read_deps_inputs"
+path = "targets/read_deps_inputs.rs"
 
 [[bin]]
 name = "read_frame_trace"

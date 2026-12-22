@@ -11,7 +11,7 @@ doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE"
 # system's temporary directory is refused alike, in the crates that have
 # tempfile (allow-invalid: the others cannot name it).
 #
-# A lock on a file is taken and let go through atomos_syscall::fs::Locked,
+# A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
 # which lets it go by name the moment it is dropped: a close lets it go only
 # with the last copy of its descriptor, which a program another thread
 # starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
@@ -27,11 +27,11 @@ disallowed-methods = [
     { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program says why in an expect" },
     { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
     { path = "tempfile::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)", allow-invalid = true },
-    { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall::fs::Locked's drop (§5d rule 42)" },
+    { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)" },
 ]
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's

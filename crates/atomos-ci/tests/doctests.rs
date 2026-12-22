@@ -18,6 +18,7 @@ use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB};
 use atomos_ci::run::{self, Done};
+use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
 use atomos_output::Output;
 
 /// The three stand-ins, as their crates document theirs.
@@ -103,6 +104,11 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             // Each job held to the deadline of a stage never measured.
             deadline: &|job| {
                 deadline::of_job(job.stage, "feature", &[], &deadline::Work::default())
+            },
+            // No snapshot: none of these jobs judges against one.
+            snapshots: &Snapshots {
+                advisories: Err(NotCurrent::Placeless(Kind::Advisories)),
+                toolchain: Err(NotCurrent::Placeless(Kind::Toolchain)),
             },
         },
     )

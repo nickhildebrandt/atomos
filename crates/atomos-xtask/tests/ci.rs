@@ -12,6 +12,7 @@
 //! plan under `tests/golden/plan/` again.
 
 mod common;
+mod deps_fixture;
 
 use std::fmt::Write as _;
 use std::os::unix::net::UnixListener;
@@ -338,11 +339,11 @@ fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
     let (system, system_address) = listening("system");
     let (session, session_address) = listening("session");
     let said = fixture.xtask(
-        &["ci", "deps"],
+        &["ci", "clippy"],
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", &system_address),
             ("DBUS_SESSION_BUS_ADDRESS", &session_address),
-            ("ATOMOS_FIXTURE_BUS", "deps"),
+            ("ATOMOS_FIXTURE_BUS", "clippy"),
         ],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -369,7 +370,7 @@ fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
 #[test]
 fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let fixture = Fixture::new(TOOLS);
-    let said = fixture.xtask(&["ci", "deps", "contract"], &[]);
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
     assert!(all.contains("every job ran and passed"), "{all}");
@@ -377,14 +378,14 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     // to the reaper.
     assert!(!said.errors.contains("process(es)"), "{said:?}");
     assert!(
-        all.contains("== deps tier=commit kept=feature strict=0 revision=0123abc"),
+        all.contains("== clippy tier=commit kept=feature strict=0 revision=0123abc"),
         "the stage is handed the run's tier and revision: {all}"
     );
     assert!(all.contains("a line not ended yet, and ended"), "{all}");
     assert_eq!(
         fixture.kept(),
         [
-            row("feature", "ok", "deps"),
+            row("feature", "ok", "clippy"),
             row("feature", "ok", "contract")
         ]
     );
@@ -397,7 +398,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     for file in [
         "plan.txt",
         "events.jsonl",
-        "deps-legacy.log",
+        "clippy-legacy.log",
         "contract-legacy.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
@@ -415,12 +416,12 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
     std::fs::create_dir(&home).expect("a fresh home");
     let said = Said::from(
         fixture
-            .command(&["ci", "deps"])
+            .command(&["ci", "clippy"])
             .current_dir(fixture.root())
             .env_remove("ATOMOS_CI_HISTORY")
             .env_remove("XDG_STATE_HOME")
             .env("HOME", &home)
-            .env("ATOMOS_FIXTURE_KEEPS", "deps")
+            .env("ATOMOS_FIXTURE_KEEPS", "clippy")
             .output()
             .expect("ran"),
     );
@@ -440,12 +441,12 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
         .collect();
     assert_eq!(machines.len(), 1, "one machine: {machines:?}");
     let kept = std::fs::read_to_string(machines[0].join("stages.tsv")).expect("the stages' times");
-    assert!(kept.ends_with("\tok\tdeps\n"), "{kept}");
+    assert!(kept.ends_with("\tok\tclippy\n"), "{kept}");
     // The stage's own times went where the driver made the directory before
     // it ran: every directory at 0700, none at the jobs' mask.
     let its_own = std::fs::read_to_string(machines[0].join("acceptance-commit.tsv"))
         .expect("the stage's own times");
-    assert_eq!(its_own, "1\tcommit\ta\t1.0\tok\tdeps\n");
+    assert_eq!(its_own, "1\tcommit\ta\t1.0\tok\tclippy\n");
     for made in [
         &home.join(".local"),
         &state,
@@ -474,7 +475,7 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
         "-m",
         "a fixture",
     ]);
-    assert_eq!(fixture.xtask(&["ci", "deps"], &[]).code, Some(0));
+    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
     let stages = std::fs::read_to_string(fixture.history().join("stages.tsv")).expect("kept");
     let commit = stages.split('\t').nth(2).expect("a commit");
     assert!(
@@ -498,8 +499,23 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
 #[test]
 fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time() {
     let fixture = Fixture::new(TOOLS);
-    let path = fixture.conformant();
-    let said = fixture.xtask(&["ci"], &[("PATH", &path)]);
+    let conformant = fixture.conformant();
+    // The deps stage's jobs judge a workspace: one each passes.
+    deps_fixture::workspace(&fixture.root());
+    fixture.git(&["add", "."]);
+    let tools = deps_fixture::tools(
+        &fixture.directory.path().join("tools"),
+        &fixture.directory.path().join("cargo-home"),
+    );
+    let path = format!("{}:{conformant}", tools.display());
+    let cargo_home = fixture.directory.path().join("cargo-home");
+    let said = fixture.xtask(
+        &["ci"],
+        &[
+            ("PATH", path.as_str()),
+            ("CARGO_HOME", cargo_home.to_str().expect("a UTF-8 path")),
+        ],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
     assert!(all.contains("swept the build directories"), "{all}");
@@ -508,6 +524,13 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         "format/rustfmt",
         "lint/rules",
         "unsafe/rules",
+        "deps/rules",
+        "deps/graph",
+        "deps/shipped",
+        "deps/deny",
+        "deps/deny-fuzz",
+        "deps/audit",
+        "deps/machete",
         "secrets/scan",
         "docs/rules",
         "docs/style",
@@ -624,13 +647,13 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
 fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
     let skipping = [("ATOMOS_FIXTURE_SKIP", "contract")];
-    let said = fixture.xtask(&["ci", "deps", "contract"], &skipping);
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &skipping);
     assert_eq!(said.code, Some(2), "{said:?}");
     let all = said.all();
     assert!(all.contains("1 check(s) did not run"), "{all}");
     assert!(all.contains("contract: no tool for contract"), "{all}");
     assert!(all.contains("rerun with --strict"), "{all}");
-    let said = fixture.xtask(&["ci", "--strict", "deps", "contract"], &skipping);
+    let said = fixture.xtask(&["ci", "--strict", "clippy", "contract"], &skipping);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("strict=1"), "{said:?}");
     assert!(
@@ -644,21 +667,21 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     let said = fixture.xtask(
-        &["ci", "deps", "contract"],
-        &[("ATOMOS_FIXTURE_FAIL", "deps")],
+        &["ci", "clippy", "contract"],
+        &[("ATOMOS_FIXTURE_FAIL", "clippy")],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
-    assert!(all.contains("FAIL  deps: as the test asked"), "{all}");
+    assert!(all.contains("FAIL  clippy: as the test asked"), "{all}");
     assert!(
-        all.contains("the pipeline failed at deps/legacy: it ended with status 1"),
+        all.contains("the pipeline failed at clippy/legacy: it ended with status 1"),
         "{all}"
     );
     assert!(
-        all.contains("rerun it alone with: cargo xtask ci deps"),
+        all.contains("rerun it alone with: cargo xtask ci clippy"),
         "{all}"
     );
-    assert!(fixture.kept().contains(&row("feature", "failed", "deps")));
+    assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
 }
 
 /// Verifies: REQ-CI-23. Technique: partition. Oracle: specification.
@@ -777,7 +800,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let fixture = Fixture::new(&format!(
         "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tnothing\n"
     ));
-    let said = fixture.xtask(&["ci", "deps", "contract"], &[]);
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -791,7 +814,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     assert!(all.contains("cargo xtask setup"), "{all}");
     assert!(!all.contains("== "), "no stage ran: {all}");
     // A stage that needs nothing of it runs.
-    assert_eq!(fixture.xtask(&["ci", "deps"], &[]).code, Some(0));
+    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
     // The setup says the same, and with --check installs nothing.
     let said = fixture.xtask(&["setup", "--check"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -838,7 +861,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
         ),
     ];
     for (environment, why) in cases {
-        let said = fixture.xtask(&["ci", "deps"], environment);
+        let said = fixture.xtask(&["ci", "clippy"], environment);
         assert_eq!(said.code, Some(1), "{environment:?}: {said:?}");
         assert!(said.errors.contains(why), "{environment:?}: {said:?}");
         assert!(!said.all().contains("== "), "no stage ran: {said:?}");
@@ -848,7 +871,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     // No history named, and no home to keep it in.
     let said = Said::from(
         fixture
-            .command(&["ci", "deps"])
+            .command(&["ci", "clippy"])
             .current_dir(fixture.root())
             .env_remove("ATOMOS_CI_HISTORY")
             .env_remove("XDG_STATE_HOME")
@@ -862,7 +885,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     std::fs::write(&file, "").expect("written");
     let said = Said::from(
         fixture
-            .command(&["ci", "deps"])
+            .command(&["ci", "clippy"])
             .current_dir(fixture.root())
             .env("CARGO_TARGET_DIR", &file)
             .output()
@@ -872,7 +895,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     assert!(said.errors.contains("Not a directory"), "{said:?}");
     // A list of tools out of its form.
     fixture.write("ci/tools.tsv", "package\tgit\n");
-    let said = fixture.xtask(&["ci", "deps"], &[]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("ci/tools.tsv, line 1"), "{said:?}");
 }
@@ -881,7 +904,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
 fn outside_a_repository_nothing_is_planned() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     for arguments in [
-        &["ci", "deps"][..],
+        &["ci", "clippy"][..],
         &["ci", "--plan"],
         &["ci", "--fix"],
         &["setup", "--check"],
@@ -1144,7 +1167,7 @@ fn sleeping(
     let pids = fixture.directory.path().join("pids");
     let mut command = atomos_testkit::run::command(PROGRAM);
     command
-        .args(["ci", "deps", "contract"])
+        .args(["ci", "clippy", "contract"])
         .current_dir(fixture.root())
         .env("ATOMOS_CI_HISTORY", fixture.history())
         .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
@@ -1265,9 +1288,9 @@ fn what_a_passing_run_left_is_ended_and_said() {
     let pids = fixture.directory.path().join("pids");
     let pids_said = pids.display().to_string();
     let said = fixture.xtask(
-        &["ci", "deps"],
+        &["ci", "clippy"],
         &[
-            ("ATOMOS_FIXTURE_LEAK", "deps"),
+            ("ATOMOS_FIXTURE_LEAK", "clippy"),
             ("ATOMOS_FIXTURE_PIDS", &pids_said),
         ],
     );
@@ -1341,7 +1364,7 @@ fn a_job_ended_by_a_signal_the_driver_did_not_send_fails_the_run() {
 fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
     for (stages, variable) in [
         (&[][..], "ATOMOS_FIXTURE_SWEEP_SLEEP"),
-        (&["deps"][..], "ATOMOS_FIXTURE_HOLD_SLEEP"),
+        (&["clippy"][..], "ATOMOS_FIXTURE_HOLD_SLEEP"),
     ] {
         let fixture = Fixture::new(TOOLS);
         let marker = fixture.directory.path().join("waiting");
@@ -1396,7 +1419,7 @@ fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
         // before the signal is.
         let kept = fixture.kept();
         assert!(
-            kept.is_empty() || kept == [row("feature", "ok", "deps")],
+            kept.is_empty() || kept == [row("feature", "ok", "clippy")],
             "deaf: {deaf}: {kept:?}"
         );
     }
@@ -1406,14 +1429,14 @@ fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
 fn a_driver_not_beneath_the_reaper_it_is_told_of_does_not_run() {
     let fixture = Fixture::new(TOOLS);
     // The init process is no driver's reaper.
-    let said = fixture.xtask(&["ci", "deps"], &[("ATOMOS_CI_REAPER", "1")]);
+    let said = fixture.xtask(&["ci", "clippy"], &[("ATOMOS_CI_REAPER", "1")]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
             .contains("the run's reaper 1 ended before its driver started; it is not run"),
         "{said:?}"
     );
-    assert!(!said.output.contains("== deps"), "no job ran: {said:?}");
+    assert!(!said.output.contains("== clippy"), "no job ran: {said:?}");
 }
 
 #[test]
@@ -1428,7 +1451,7 @@ fn a_reaper_that_cannot_find_its_own_program_says_so() {
             "--mount",
             "sh",
             "-c",
-            "mount -t tmpfs none /proc && exec \"$0\" ci deps",
+            "mount -t tmpfs none /proc && exec \"$0\" ci clippy",
             PROGRAM,
         ])
         .current_dir(fixture.root())
@@ -1444,7 +1467,7 @@ fn a_reaper_that_cannot_find_its_own_program_says_so() {
             .contains("the driver's own program could not be found: "),
         "{said:?}"
     );
-    assert!(!said.output.contains("== deps"), "no job ran: {said:?}");
+    assert!(!said.output.contains("== clippy"), "no job ran: {said:?}");
 }
 
 #[test]
@@ -1456,10 +1479,10 @@ fn a_run_whose_directory_cannot_be_made_starts_no_job() {
     // none to be made in it.
     std::os::unix::fs::symlink(fixture.directory.path().join("nowhere"), target.join("ci"))
         .expect("linked");
-    let said = fixture.xtask(&["ci", "deps"], &[]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be made"), "{said:?}");
-    assert!(!said.output.contains("== deps"), "no job ran: {said:?}");
+    assert!(!said.output.contains("== clippy"), "no job ran: {said:?}");
 }
 
 /// A test program as libtest lists one with a test it ignores, the

@@ -1109,10 +1109,10 @@ fn written_anew(path: &Path, said: &str) {
 /// If another holds it -- another run of the test, or this test already --
 /// if the directory was taken away between its opening and its lock, which
 /// leaves a lock on a directory no path names, or if another user owns it.
-fn held(path: &Path) -> atomos_syscall::fs::Locked {
+fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
     use std::os::unix::fs::MetadataExt as _;
     let directory = std::fs::File::open(path).expect("an opened workspace");
-    let held = match atomos_syscall::fs::Locked::try_exclusive(directory) {
+    let held = match atomos_syscall_process::locked::Locked::try_exclusive(directory) {
         Ok(held) => held,
         Err(untaken) => panic!(
             "{} could not be locked for the test -- another run of the test holds it, or this \
@@ -1257,7 +1257,7 @@ pub struct Workspace {
     /// The file beside it that says whose it is: `<directory>.test`.
     named: PathBuf,
     /// The directory's lock, let go after the directory is taken away.
-    _held: atomos_syscall::fs::Locked,
+    _held: atomos_syscall_process::locked::Locked,
 }
 
 impl std::ops::Deref for Workspace {

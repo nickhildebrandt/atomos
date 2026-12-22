@@ -368,3 +368,65 @@ run as parallel lanes.
 - A machine's history starts anew in its new place.
 - §5 counts sixty-five crates; §10 describes the driver; §15 grants twelve
   exceptions.
+
+## Amendment of 2026-12-22: CI-4, the `deps` stage in Rust (M0.83)
+
+The `deps` stage runs in the driver. Each check of the script is ported
+or constructed, and deleted from the script in the same block:
+
+- **Rules of the index** (`atomos-conformance`, stage set `DEPS`, each
+  with breakers and passers): §4 every external dependency with its
+  decision record -- now including target tables and a dependency
+  renamed with `package =`, which the script missed; §5 the crate table
+  and the members as one list; §5d.1 every dependency `{ workspace = true
+  }` and the fuzz lock at the workspace's versions; §5d.2 one manifest
+  shape; §11 the fence around the manual's toolchain. Manifests are read
+  as TOML by the `toml` crate -- the reading Cargo itself uses -- in
+  place of the script's line patterns; the `toml` crate joins the
+  workspace's dependencies for it (§4: Cargo's own reader, no format of
+  atomos's).
+- **The graph job** (`atomos-ci::deps`): `cargo metadata --locked
+  --offline` of both workspaces, then the licence boundary (decision
+  0103, the SPDX evaluator ported with the script's fixed cases as
+  tests), every package published or adopted (decision 0149) and every C
+  library Debian's.
+- **Constructions in place of absence scans** (decision 0259 §14):
+  tracing without `log` is a `[[bans.features]]` of `deny.toml`; clap
+  without `color` in a shipped program is `ci/deny-shipped.toml`, which
+  the shipped job runs `cargo deny --exclude-dev` with for each program a
+  release ships, since a whole-workspace run counts libtest-mimic's test
+  edge.
+- **The index, never the working tree.** The rules read the index
+  through Git; Cargo and the tools read files, so each job writes the
+  index's manifests, locks, configurations and Rust sources to a
+  directory of its own out of the repository, in the person's own
+  cache, and hands them that: what is staged is what is judged, and a
+  change not staged, a file not tracked or a configuration of Cargo's in
+  the working tree -- or above the shared `/tmp` -- reaches no job.
+- **The tools side by side**, each its own job: `cargo deny --frozen` over
+  the workspace and over the fuzz targets, `cargo audit --no-fetch`
+  against the snapshot, `cargo machete` without `--with-metadata`. Every
+  run of Cargo is locked: an unlocked one rewrites a lock that no longer
+  fits its manifests while the stage judges it, which the script did.
+- **The snapshots** are jobs of one definition, `atomos_ci::schedule`,
+  every six hours: the advisories and, by the same age rule, Rust's
+  current stable release, which the `contract` stage's toolchain check
+  now reads offline. `cargo xtask schedule` lists, runs, checks and
+  installs them; docs/ci.md's table is written from the definition;
+  `ci/advisory-snapshot.py` and its units are gone, and the install
+  removes the script's installed copy. The index entries of the crates
+  adopted code follows, which the script had kept for the yanked check
+  since block laneuids, are the advisories' refresh's in Rust
+  (`atomos_ci::snapshot::adopted`): recorded from every checkout a refresh
+  is given, or a lock handed over, fetched with the Rust release it pins,
+  one refresh at a time. The toolchain's snapshot is kept
+  under `$RUSTUP_HOME`, beside the toolchains every user of the machine
+  shares, so that a gate host's slots read the one the person refreshes;
+  `schedule check` holds the program a timer runs to the one checking.
+
+Still in the script: `check_adopted`, whose offline form is the block
+adoptedwatch's. The dependency direction (D6 -- an edge renamed, or under
+`[target.*]`, which the script's parser lets through) is no longer
+CI-4's proof: it is a `contract` rule read from `cargo metadata`, and
+moves to CI-5c (M0.86), which reads the metadata rules from it (the
+coordinator, 2026-12-22), so that one row owns it.

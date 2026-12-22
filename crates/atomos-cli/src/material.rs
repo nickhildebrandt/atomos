@@ -594,7 +594,7 @@ pub(crate) fn synced(directory: &Path) -> Result<()> {
 /// exclusive, on the open file -- held while what it guards is read and
 /// written, `doing` it, so that two commands at once never write over
 /// what the other kept. Let go the moment it is dropped
-/// ([`atomos_syscall::fs::Locked`]), whatever process carries a copy of its
+/// ([`atomos_syscall_process::locked::Locked`]), whatever process carries a copy of its
 /// descriptor, or when its command ends however it ends. Waited for,
 /// polled, for `wait` at most: a lock held past it is said rather than
 /// waited on for ever.
@@ -607,7 +607,7 @@ pub(crate) fn locked(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
-) -> Result<atomos_syscall::fs::Locked> {
+) -> Result<atomos_syscall_process::locked::Locked> {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -616,9 +616,9 @@ pub(crate) fn locked(
         .with_context(|| format!("opening {}", lock.display()))?;
     let began = std::time::Instant::now();
     loop {
-        match atomos_syscall::fs::Locked::try_exclusive(file) {
+        match atomos_syscall_process::locked::Locked::try_exclusive(file) {
             Ok(held) => return Ok(held),
-            Err(atomos_syscall::fs::Untaken::Held(again)) => {
+            Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
                 anyhow::ensure!(
                     began.elapsed() < wait,
                     "{} is held by another command {doing}, and was not let go within {} \
@@ -630,7 +630,7 @@ pub(crate) fn locked(
                 file = again;
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            Err(atomos_syscall::fs::Untaken::Failed(error)) => {
+            Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
                 return Err(error).with_context(|| format!("locking {}", lock.display()));
             }
         }

@@ -1,0 +1,1622 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The workspace's manifests, read as TOML from the tree a commit holds:
+//! the table of crates (§5), every dependency from the workspace and the
+//! fuzz targets' lock at the workspace's versions (§5d rule 1), a member
+//! manifest's shape (§5d rule 2), and a decision's paragraph for every
+//! direct dependency (§4).
+//!
+//! The rules read what Cargo reads -- the manifests parsed as TOML, every
+//! spelling the format allows -- and the table of §5 as CONTRIBUTING.md
+//! writes it, a row of one shape ([`row`]). A member is what the root
+//! manifest's `[workspace] members` names, a `*` in it one directory's
+//! name; a crate is a directory under `crates/` holding a `Cargo.toml`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{Case, Class, Finding, Rule, Set, Tree};
+
+/// The root manifest.
+const ROOT: &str = "Cargo.toml";
+
+/// The book whose §5 holds the table of crates.
+const CONTRIBUTING: &str = "CONTRIBUTING.md";
+
+/// The fuzz targets' manifest: ours, though no member (§4).
+const FUZZ: &str = "fuzz/Cargo.toml";
+
+/// The tables of a manifest that declare dependencies.
+const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+
+/// The sections a member manifest may have, in the order it has them
+/// (§5d rule 2): `[[bin]]` and `[[test]]` as their headers are read.
+const SECTIONS: [&str; 9] = [
+    "package",
+    "package.metadata.deb",
+    "[bin]",
+    "[test]",
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "features",
+    "lints",
+];
+
+/// The TOML document at `path` of `tree`, read for `rule`.
+///
+/// # Errors
+///
+/// The tree holds no file there, or one that is no UTF-8 or no TOML: the
+/// finding of `rule` that says which.
+pub fn toml_of(tree: &Tree, path: &str, rule: &'static str) -> Result<toml::Table, Finding> {
+    let unread = |why: String| finding(path, 0, rule, why);
+    let bytes = tree
+        .file(path)
+        .ok_or_else(|| unread(format!("{path} is not there")))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| unread(format!("{path} is no UTF-8")))?;
+    text.parse::<toml::Table>()
+        .map_err(|unparsed| unread(format!("{path} is no TOML: {}", unparsed.message().trim())))
+}
+
+/// A finding of `rule` at `path`, line `line`.
+fn finding(path: &str, line: usize, rule: &'static str, message: String) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule,
+        message,
+    }
+}
+
+/// The text of §5 of CONTRIBUTING.md -- from its heading to the next of
+/// its level -- with the number of the line before its first, or None
+/// where the book has no §5.
+fn section_five(contributing: &str) -> Option<(usize, &str)> {
+    let start = contributing.find("\n## §5 ")?;
+    let rest = &contributing[start + 1..];
+    let section = rest.find("\n## ").map_or(rest, |end| &rest[..end]);
+    let before = contributing[..=start].matches('\n').count();
+    Some((before, section))
+}
+
+/// A row of §5's table, `` | `atomos-<name>` | <responsibility> | ``: the
+/// crate's name and its responsibility, or None for a line of another
+/// shape.
+#[must_use]
+pub fn row(line: &str) -> Option<(&str, &str)> {
+    let rest = line.strip_prefix("| `")?;
+    let (name, rest) = rest.split_once('`')?;
+    let responsibility = rest.strip_prefix(" | ")?.strip_suffix(" |")?;
+    let words = name.strip_prefix("atomos-")?;
+    let lawful = words.split('-').all(|word| {
+        !word.is_empty()
+            && word
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    });
+    lawful.then_some((name, responsibility))
+}
+
+/// The rows of §5's table: each crate's name, its responsibility and its
+/// line; and every line of the table of another shape, with its line.
+type Rows<'a> = (Vec<(&'a str, &'a str, usize)>, Vec<(&'a str, usize)>);
+
+/// The rows of the table in `section`, whose first line is line `first`.
+fn rows(section: &str, first: usize) -> Rows<'_> {
+    let mut rows = Vec::new();
+    let mut shapeless = Vec::new();
+    for (index, line) in section.lines().enumerate() {
+        if !line.starts_with("| `") {
+            continue;
+        }
+        match row(line) {
+            Some((name, responsibility)) => rows.push((name, responsibility, first + index)),
+            None => shapeless.push((line, first + index)),
+        }
+    }
+    (rows, shapeless)
+}
+
+/// Whether `path` is a crate's manifest under `crates/`: one directory
+/// down, as Cargo's own place for a member.
+fn is_crate_manifest(path: &str) -> bool {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
+        .is_some_and(|directory| !directory.is_empty() && !directory.contains('/'))
+}
+
+/// Every crate's manifest under `crates/`, in the order of their paths.
+fn crate_manifests(tree: &Tree) -> Vec<&str> {
+    tree.under(&["crates/"])
+        .map(|(path, _)| path)
+        .filter(|path| is_crate_manifest(path))
+        .collect()
+}
+
+/// Whether the directory name `name` matches `pattern`, a `*` in it any
+/// run of characters.
+fn matches(pattern: &str, name: &str) -> bool {
+    // Greedy, going back to the last `*` alone: linear in the pattern for
+    // each place of the name, however many stars a pattern holds.
+    let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
+    let (mut at, mut of) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while of < name.len() {
+        match pattern.get(at) {
+            Some(b'*') => {
+                star = Some((at, of));
+                at += 1;
+            }
+            Some(byte) if *byte == name[of] => {
+                at += 1;
+                of += 1;
+            }
+            _ => match star {
+                Some((star_at, from)) => {
+                    at = star_at + 1;
+                    of = from + 1;
+                    star = Some((star_at, from + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    pattern[at..].iter().all(|byte| *byte == b'*')
+}
+
+/// The directories `pattern` -- a member of `[workspace] members` -- names
+/// in `tree`, as Cargo expands it, in order; the pattern itself where it
+/// names none, so that a member Cargo cannot find is still named.
+fn expanded(tree: &Tree, pattern: &str) -> Vec<String> {
+    if !pattern.contains('*') {
+        return vec![pattern.to_owned()];
+    }
+    let depth = pattern.split('/').count();
+    let mut found = BTreeSet::new();
+    for (path, _) in tree.under(&[""]) {
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() <= depth {
+            continue;
+        }
+        let directory = &parts[..depth];
+        if pattern
+            .split('/')
+            .zip(directory)
+            .all(|(wanted, name)| matches(wanted, name))
+        {
+            found.insert(directory.join("/"));
+        }
+    }
+    if found.is_empty() {
+        vec![pattern.to_owned()]
+    } else {
+        found.into_iter().collect()
+    }
+}
+
+/// A package's name in its manifest, where it says one.
+fn package_name(manifest: &toml::Table) -> Option<&str> {
+    manifest.get("package")?.get("name")?.as_str()
+}
+
+/// The workspace's members `root` names, each by its package's name with
+/// its directory; what cannot be read of them pushed to `found`.
+fn members(tree: &Tree, root: &toml::Table, found: &mut Vec<Finding>) -> BTreeMap<String, String> {
+    let patterns: Vec<&str> = root
+        .get("workspace")
+        .and_then(|workspace| workspace.get("members"))
+        .and_then(toml::Value::as_array)
+        .map_or_else(Vec::new, |members| {
+            members.iter().filter_map(toml::Value::as_str).collect()
+        });
+    let mut members: BTreeMap<String, String> = BTreeMap::new();
+    for pattern in patterns {
+        for place in expanded(tree, pattern) {
+            let manifest = format!("{place}/Cargo.toml");
+            if tree.file(&manifest).is_none() {
+                found.push(finding(
+                    ROOT,
+                    0,
+                    TABLE,
+                    format!("the workspace names the member {place}, which holds no Cargo.toml"),
+                ));
+                continue;
+            }
+            match toml_of(tree, &manifest, TABLE) {
+                Ok(read) => match package_name(&read) {
+                    Some(name) => {
+                        members.insert(name.to_owned(), place);
+                    }
+                    None => found.push(finding(
+                        &manifest,
+                        0,
+                        TABLE,
+                        format!("{manifest} names no package"),
+                    )),
+                },
+                Err(unread) => found.push(unread),
+            }
+        }
+    }
+    members
+}
+
+// ---------------------------------------------------------------------
+// §5: the table of crates.
+// ---------------------------------------------------------------------
+
+/// §5's paragraph.
+const TABLE: &str = "§5";
+
+/// §5: every member has its row, every row names a member once, every
+/// crate under `crates/` is a member.
+fn table(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let Some(contributing) = tree
+        .file(CONTRIBUTING)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+    else {
+        return vec![finding(
+            CONTRIBUTING,
+            0,
+            TABLE,
+            "CONTRIBUTING.md is not there, or no UTF-8, and its §5 lists every crate".to_owned(),
+        )];
+    };
+    let Some((first, section)) = section_five(contributing) else {
+        return vec![finding(
+            CONTRIBUTING,
+            0,
+            TABLE,
+            "CONTRIBUTING.md has no §5, whose table lists every crate".to_owned(),
+        )];
+    };
+    let (rows, shapeless) = rows(section, first + 1);
+    for (line, number) in shapeless {
+        found.push(finding(
+            CONTRIBUTING,
+            number,
+            TABLE,
+            format!(
+                "a line of the table of §5 is no row of the form | `atomos-<name>` | <responsibility> |: {line}"
+            ),
+        ));
+    }
+    let root = match toml_of(tree, ROOT, TABLE) {
+        Ok(root) => root,
+        Err(unread) => {
+            found.push(unread);
+            return found;
+        }
+    };
+    let members = members(tree, &root, &mut found);
+    let places: BTreeSet<&str> = members.values().map(String::as_str).collect();
+    for manifest in crate_manifests(tree) {
+        let place = manifest.trim_end_matches("/Cargo.toml");
+        if !places.contains(place) {
+            found.push(finding(
+                manifest,
+                0,
+                TABLE,
+                format!("{place} holds a crate that is no member of the workspace"),
+            ));
+        }
+    }
+    let mut counted: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for (name, _, line) in &rows {
+        let entry = counted.entry(name).or_insert((0, *line));
+        entry.0 += 1;
+        entry.1 = *line;
+    }
+    for (package, place) in &members {
+        if !counted.contains_key(package.as_str()) {
+            found.push(finding(
+                &format!("{place}/Cargo.toml"),
+                0,
+                TABLE,
+                format!(
+                    "{package}, a member of the workspace ({place}), has no row in the table of §5"
+                ),
+            ));
+        }
+    }
+    for (name, (count, line)) in counted {
+        if !members.contains_key(name) {
+            found.push(finding(
+                CONTRIBUTING,
+                line,
+                TABLE,
+                format!(
+                    "the table of §5 has a row for {name}, which is no member of the workspace"
+                ),
+            ));
+        }
+        if count > 1 {
+            found.push(finding(
+                CONTRIBUTING,
+                line,
+                TABLE,
+                format!("the table of §5 has {count} rows for {name}"),
+            ));
+        }
+    }
+    found
+}
+
+/// The table's cases' workspace: two members, each with its manifest.
+const WORKSPACE: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\"]\n",
+);
+/// The first member's manifest.
+const ALPHA: (&str, &str) = (
+    "crates/atomos-alpha/Cargo.toml",
+    "[package]\nname = \"atomos-alpha\"\n",
+);
+/// The second member's manifest.
+const BETA: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n",
+);
+/// A book whose §5 lists both, a row each.
+const LISTED: (&str, &str) = (
+    CONTRIBUTING,
+    "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n\n## §6 Next\n",
+);
+
+/// §5's rule.
+pub(crate) const CRATE_TABLE: Rule = Rule {
+    paragraph: TABLE,
+    holds: "the table of §5 and the workspace's members are one list: a row a member, every crate under crates/ a member",
+    // A table matched to the tree (measurement 0182).
+    class: Class::Positive,
+    set: Set::Deps,
+    places: &[CONTRIBUTING, ROOT, "crates/"],
+    check: table,
+    breakers: &[
+        Case {
+            name: "a member without its row",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n## §5 Workspace\n\n| `atomos-alpha` | One |\n\n## §6 Next\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row of no member",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n## §5 Workspace\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n| `atomos-gamma` | Three |\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member's row twice",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n## §5 Workspace\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n| `atomos-alpha` | One again |\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a crate under crates/ that is no member",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                LISTED,
+                (
+                    "crates/atomos-gamma/Cargo.toml",
+                    "[package]\nname = \"atomos-gamma\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member renamed in its manifest",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                (
+                    "crates/atomos-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-beta-renamed\"\n",
+                ),
+                LISTED,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a line of the table in another shape",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n## §5 Workspace\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member that holds no manifest",
+            files: &[WORKSPACE, ALPHA, LISTED],
+            links: &[],
+        },
+        Case {
+            name: "the table moved out of §5",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                BETA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "no book at all",
+            files: &[WORKSPACE, ALPHA, BETA],
+            links: &[],
+        },
+        Case {
+            name: "a root manifest that is no TOML",
+            files: &[(ROOT, "[workspace\n"), ALPHA, BETA, LISTED],
+            links: &[],
+        },
+        Case {
+            name: "a member's manifest that names no package",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                ("crates/atomos-beta/Cargo.toml", "[lib]\n"),
+                LISTED,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member's manifest that is no TOML",
+            files: &[
+                WORKSPACE,
+                ALPHA,
+                ("crates/atomos-beta/Cargo.toml", "[package\n"),
+                LISTED,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a pattern of members that names no directory",
+            files: &[
+                (
+                    ROOT,
+                    "[workspace]\nmembers = [\"crates/atomos-alpha\", \"tools/*\"]\n",
+                ),
+                ALPHA,
+                (
+                    CONTRIBUTING,
+                    "# Contributing\n\n## §5 Workspace\n\n| `atomos-alpha` | One |\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "two members, each with its row",
+            files: &[WORKSPACE, ALPHA, BETA, LISTED],
+            links: &[],
+        },
+        Case {
+            name: "the members by a pattern",
+            files: &[
+                (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
+                ALPHA,
+                BETA,
+                LISTED,
+            ],
+            links: &[],
+        },
+    ],
+};
+
+// ---------------------------------------------------------------------
+// §5d rule 1: every dependency from the workspace, the fuzz lock at the
+// workspace's versions.
+// ---------------------------------------------------------------------
+
+/// §5d rule 1's paragraph.
+const ONCE: &str = "§5d.1";
+
+/// The workspace's lock.
+const LOCK: &str = "Cargo.lock";
+
+/// The fuzz targets' lock.
+const FUZZ_LOCK: &str = "fuzz/Cargo.lock";
+
+/// Every version of every package a lock resolves.
+fn versions(lock: &toml::Table) -> BTreeMap<&str, BTreeSet<&str>> {
+    let mut resolved: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for package in lock
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let (Some(name), Some(version)) = (
+            package.get("name").and_then(toml::Value::as_str),
+            package.get("version").and_then(toml::Value::as_str),
+        ) {
+            resolved.entry(name).or_default().insert(version);
+        }
+    }
+    resolved
+}
+
+/// The versions Cargo counts as compatible with `version`: the same major,
+/// or the same minor below 1.0, or the same patch below 0.1 -- as a key;
+/// None for a version of no `major.minor.patch` shape.
+#[must_use]
+pub fn compatibility(version: &str) -> Option<(u64, u64, u64)> {
+    let digits = |part: &str| -> Option<u64> {
+        let end = part
+            .find(|character: char| !character.is_ascii_digit())
+            .unwrap_or(part.len());
+        part[..end].parse().ok().filter(|_| end > 0)
+    };
+    let mut parts = version.splitn(3, '.');
+    let major = parts.next().and_then(|part| part.parse::<u64>().ok())?;
+    let minor = parts.next().and_then(|part| part.parse::<u64>().ok())?;
+    let patch = parts.next().and_then(digits)?;
+    Some(if major > 0 {
+        (major, u64::MAX, u64::MAX)
+    } else if minor > 0 {
+        (0, minor, u64::MAX)
+    } else {
+        (0, 0, patch)
+    })
+}
+
+/// §5d rule 1: every member's dependency written `{ workspace = true }`,
+/// and the fuzz targets' lock resolving each crate it shares with the
+/// workspace's at the workspace's version, wherever Cargo counts the two
+/// compatible.
+fn once(tree: &Tree) -> Vec<Finding> {
+    let mut found = inherited(tree);
+    found.extend(fuzz_lock(tree));
+    found
+}
+
+/// Every member's dependency written `{ workspace = true }`, naming no
+/// source of its own.
+fn inherited(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for manifest in crate_manifests(tree) {
+        // A manifest that is no TOML is §5's one finding, which reads
+        // every member's.
+        let Ok(read) = toml_of(tree, manifest, ONCE) else {
+            continue;
+        };
+        for table in DEPENDENCY_TABLES {
+            for (dependency, value) in read
+                .get(table)
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flatten()
+            {
+                let inherited = value
+                    .get("workspace")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(false);
+                if !value.is_table() || !inherited {
+                    found.push(finding(
+                        manifest,
+                        0,
+                        ONCE,
+                        format!(
+                            "[{table}] {dependency} is written {value}, not {{ workspace = true }}"
+                        ),
+                    ));
+                } else if ["version", "path", "git"]
+                    .iter()
+                    .any(|key| value.get(key).is_some())
+                {
+                    found.push(finding(
+                        manifest,
+                        0,
+                        ONCE,
+                        format!("[{table}] {dependency} inherits from the workspace and names its own source as well"),
+                    ));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The fuzz targets' lock resolving each crate it shares with the
+/// workspace's at the workspace's version, wherever Cargo counts the two
+/// compatible.
+fn fuzz_lock(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    if tree.file(FUZZ).is_none() {
+        found.push(finding(
+            FUZZ,
+            0,
+            ONCE,
+            "fuzz/Cargo.toml is not there, and the fuzz lock's check reads it: a check with nothing to read holds nothing (§10)".to_owned(),
+        ));
+        return found;
+    }
+    if tree.file(FUZZ_LOCK).is_none() {
+        found.push(finding(
+            FUZZ_LOCK,
+            0,
+            ONCE,
+            "fuzz/Cargo.lock is missing, and fuzz/Cargo.toml resolves through it: cargo generate-lockfile --manifest-path fuzz/Cargo.toml, then commit it".to_owned(),
+        ));
+        return found;
+    }
+    let (workspace, fuzz) = match (toml_of(tree, LOCK, ONCE), toml_of(tree, FUZZ_LOCK, ONCE)) {
+        (Ok(workspace), Ok(fuzz)) => (workspace, fuzz),
+        (Err(unread), _) | (_, Err(unread)) => {
+            found.push(unread);
+            return found;
+        }
+    };
+    let (workspace, fuzz) = (versions(&workspace), versions(&fuzz));
+    for (name, theirs) in &fuzz {
+        let Some(ours) = workspace.get(name) else {
+            continue;
+        };
+        for version in theirs.difference(ours) {
+            let wanted: Vec<&str> = ours
+                .iter()
+                .filter(|other| {
+                    compatibility(other).is_some() && compatibility(other) == compatibility(version)
+                })
+                .copied()
+                .collect();
+            if !wanted.is_empty() {
+                found.push(finding(
+                    FUZZ_LOCK,
+                    0,
+                    ONCE,
+                    format!(
+                        "fuzz/Cargo.lock resolves {name} {version}, and the workspace's lock {}: cargo update --manifest-path fuzz/Cargo.toml -p {name}@{version} --precise {}",
+                        wanted.join(" "),
+                        wanted[0]
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// A lock of one package, `syn` at 2.0.1.
+const LOCK_SYN_201: &str = "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.1\"\n";
+/// The fuzz targets' manifest.
+const FUZZ_MANIFEST: (&str, &str) = (FUZZ, "[package]\nname = \"atomos-fuzz\"\n");
+
+/// §5d rule 1's rule.
+pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
+    paragraph: ONCE,
+    holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
+    class: Class::Positive,
+    set: Set::Deps,
+    places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
+    check: once,
+    breakers: &[
+        Case {
+            name: "a member's dependency with a version of its own",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = \"2\"\n",
+                ),
+                (LOCK, LOCK_SYN_201),
+                FUZZ_MANIFEST,
+                (FUZZ_LOCK, LOCK_SYN_201),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a dependency inherited with a path of its own",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nsyn = { workspace = true, path = \"../syn\" }\n",
+                ),
+                (LOCK, LOCK_SYN_201),
+                FUZZ_MANIFEST,
+                (FUZZ_LOCK, LOCK_SYN_201),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the fuzz lock a compatible version behind",
+            files: &[
+                (LOCK, LOCK_SYN_201),
+                FUZZ_MANIFEST,
+                (
+                    FUZZ_LOCK,
+                    "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.0\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "no fuzz manifest to read",
+            files: &[(LOCK, LOCK_SYN_201)],
+            links: &[],
+        },
+        Case {
+            name: "no fuzz lock beside the fuzz manifest",
+            files: &[(LOCK, LOCK_SYN_201), FUZZ_MANIFEST],
+            links: &[],
+        },
+        Case {
+            name: "a lock that is no TOML",
+            files: &[
+                (LOCK, "[[package]\n"),
+                FUZZ_MANIFEST,
+                (FUZZ_LOCK, LOCK_SYN_201),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "inherited dependencies and one version of a shared crate",
+            files: &[
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = { workspace = true, features = [\"full\"] }\n",
+                ),
+                (LOCK, LOCK_SYN_201),
+                FUZZ_MANIFEST,
+                (FUZZ_LOCK, LOCK_SYN_201),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a version of the fuzz harness's own, incompatible with the workspace's",
+            files: &[
+                (LOCK, LOCK_SYN_201),
+                FUZZ_MANIFEST,
+                (
+                    FUZZ_LOCK,
+                    "version = 4\n\n[[package]]\nname = \"syn\"\nversion = \"1.0.109\"\n\n[[package]]\nname = \"arbitrary\"\nversion = \"1.4.2\"\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+};
+
+// ---------------------------------------------------------------------
+// §5d rule 2: a member manifest's shape.
+// ---------------------------------------------------------------------
+
+/// §5d rule 2's paragraph.
+const SHAPE: &str = "§5d.2";
+
+/// The headers of a TOML text, each as it is written between its
+/// brackets -- `package`, `[bin]` for `[[bin]]` -- with its line.
+fn headers(text: &str) -> Vec<(String, usize)> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let line = line.trim_end();
+            let inner = line.strip_prefix('[')?.strip_suffix(']')?;
+            let header = if let Some(array) = inner.strip_prefix('[') {
+                format!("[{}]", array.strip_suffix(']')?)
+            } else {
+                inner.to_owned()
+            };
+            let lawful = header.trim_start_matches('[').trim_end_matches(']');
+            (!lawful.is_empty() && !lawful.contains(['[', ']'])).then_some((header, index + 1))
+        })
+        .collect()
+}
+
+/// The sections of `manifest`, whose package is `name` and whose text is
+/// `text`, held to §5d rule 2's order; what breaks it pushed to `found`.
+fn sections(manifest: &str, name: &str, text: &str, found: &mut Vec<Finding>) {
+    let mut rank: Option<usize> = None;
+    for (header, line) in headers(text) {
+        match SECTIONS.iter().position(|section| *section == header) {
+            None => found.push(finding(
+                manifest,
+                line,
+                SHAPE,
+                format!("[{header}] is not one of the sections §5d rule 2 names"),
+            )),
+            Some(_) if header == "package.metadata.deb" && name != "atomos-cli" => {
+                found.push(finding(
+                    manifest,
+                    line,
+                    SHAPE,
+                    format!("[{header}] is the Debian package, and that is atomos-cli alone"),
+                ));
+            }
+            Some(position) => match rank {
+                Some(before) if position < before => found.push(finding(
+                    manifest,
+                    line,
+                    SHAPE,
+                    format!("[{header}] comes after [{}]", SECTIONS[before]),
+                )),
+                _ => rank = Some(position),
+            },
+        }
+    }
+}
+
+/// §5d rule 2: the sections in their order, `publish` inherited, the
+/// description the sentence of §5's table, each table of dependencies in
+/// the order of their names.
+fn shape(tree: &Tree) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let sentences: BTreeMap<&str, &str> = tree
+        .file(CONTRIBUTING)
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(section_five)
+        .map_or_else(BTreeMap::new, |(first, section)| {
+            rows(section, first)
+                .0
+                .into_iter()
+                .map(|(name, responsibility, _)| (name, responsibility))
+                .collect()
+        });
+    for manifest in crate_manifests(tree) {
+        // A manifest that is no TOML is §5's one finding, which reads
+        // every member's.
+        let Ok(read) = toml_of(tree, manifest, SHAPE) else {
+            continue;
+        };
+        let name = package_name(&read).unwrap_or(manifest);
+        let package = read.get("package");
+        let said = package
+            .and_then(|package| package.get("description"))
+            .and_then(toml::Value::as_str);
+        if let Some(sentence) = sentences.get(name)
+            && said != Some(*sentence)
+        {
+            found.push(finding(
+                manifest,
+                0,
+                SHAPE,
+                format!(
+                    "the description \"{}\" is not the sentence of the table of §5, \"{sentence}\"",
+                    said.unwrap_or("")
+                ),
+            ));
+        }
+        let inherited = package
+            .and_then(|package| package.get("publish"))
+            .and_then(toml::Value::as_table)
+            .is_some_and(|publish| {
+                publish.len() == 1
+                    && publish.get("workspace").and_then(toml::Value::as_bool) == Some(true)
+            });
+        if !inherited {
+            found.push(finding(
+                manifest,
+                0,
+                SHAPE,
+                "publish is not inherited from [workspace.package]".to_string(),
+            ));
+        }
+        for table in DEPENDENCY_TABLES {
+            let names: Vec<&String> = read
+                .get(table)
+                .and_then(toml::Value::as_table)
+                .map_or_else(Vec::new, |table| table.keys().collect());
+            for pair in names.windows(2) {
+                if pair[1] < pair[0] {
+                    found.push(finding(
+                        manifest,
+                        0,
+                        SHAPE,
+                        format!(
+                            "[{table}] lists {} after {}, out of order",
+                            pair[1], pair[0]
+                        ),
+                    ));
+                }
+            }
+        }
+        let text = tree
+            .file(manifest)
+            .map_or_else(Default::default, String::from_utf8_lossy);
+        sections(manifest, name, &text, &mut found);
+    }
+    found
+}
+
+/// A member manifest of the shape §5d rule 2 asks, its description its row's.
+const SHAPED: (&str, &str) = (
+    "crates/atomos-a/Cargo.toml",
+    "[package]\nname = \"atomos-a\"\npublish.workspace = true\ndescription = \"One\"\n\n[[bin]]\nname = \"a\"\n\n[dependencies]\nalpha = { workspace = true }\nbeta = { workspace = true }\n\n[lints]\nworkspace = true\n",
+);
+/// The book whose table holds atomos-a's sentence.
+const SENTENCE: (&str, &str) = (
+    CONTRIBUTING,
+    "# Contributing\n\n## §5 Workspace\n\n| `atomos-a` | One |\n",
+);
+
+/// §5d rule 2's rule.
+pub(crate) const MANIFEST_SHAPE: Rule = Rule {
+    paragraph: SHAPE,
+    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, and lists its dependencies by name",
+    class: Class::Positive,
+    set: Set::Deps,
+    places: &[CONTRIBUTING, "crates/"],
+    check: shape,
+    breakers: &[
+        Case {
+            name: "a description that is not the table's sentence",
+            files: &[
+                SENTENCE,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\ndescription = \"Another\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "no description where the table has a sentence",
+            files: &[
+                SENTENCE,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "publish not inherited",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish = false\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "dependencies out of order",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[dependencies]\nbeta = { workspace = true }\nalpha = { workspace = true }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a section §5d rule 2 does not name",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[badges]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the Debian package's section in another crate",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "sections out of order",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[lints]\nworkspace = true\n\n[dependencies]\n",
+            )],
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "a manifest of the shape, its description the table's",
+            files: &[SENTENCE, SHAPED],
+            links: &[],
+        },
+        Case {
+            name: "atomos-cli with its Debian package",
+            files: &[(
+                "crates/atomos-cli/Cargo.toml",
+                "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n\n[[test]]\nname = \"t\"\n\n[features]\n",
+            )],
+            links: &[],
+        },
+    ],
+};
+
+// ---------------------------------------------------------------------
+// §4: every direct dependency with its decision.
+// ---------------------------------------------------------------------
+
+/// §4's paragraph.
+const RECORDED: &str = "§4";
+
+/// The decisions' directory.
+const DECISIONS: &str = "docs/decisions/";
+
+/// The packages a manifest depends on directly, outside atomos's own: each
+/// by the name of the package -- a dependency renamed is its `package`'s,
+/// written in the entry or, for one inherited, in `inherited`, the root's
+/// `[workspace.dependencies]`, where Cargo reads it -- in every table of
+/// dependencies, a target's included, in order.
+fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTreeSet<String> {
+    let mut tables: Vec<&toml::Table> = DEPENDENCY_TABLES
+        .iter()
+        .filter_map(|table| manifest.get(*table).and_then(toml::Value::as_table))
+        .collect();
+    for target in manifest
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+    {
+        tables.extend(
+            DEPENDENCY_TABLES
+                .iter()
+                .filter_map(|table| target.get(*table).and_then(toml::Value::as_table)),
+        );
+    }
+    tables
+        .into_iter()
+        .flat_map(toml::Table::iter)
+        .map(|(key, value)| {
+            let from_the_workspace =
+                value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+            let entry = if from_the_workspace {
+                inherited.and_then(|table| table.get(key)).unwrap_or(value)
+            } else {
+                value
+            };
+            entry
+                .get("package")
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key)
+                .to_owned()
+        })
+        .filter(|name| !name.starts_with("atomos-"))
+        .collect()
+}
+
+/// Whether `text` names `word` as a word: neither a letter, a digit, `_`
+/// nor `-` beside it.
+fn names(text: &str, word: &str) -> bool {
+    let part = |character: char| {
+        character.is_ascii_lowercase()
+            || character.is_ascii_digit()
+            || character == '_'
+            || character == '-'
+    };
+    text.match_indices(word).any(|(at, _)| {
+        !text[..at].chars().next_back().is_some_and(part)
+            && !text[at + word.len()..].chars().next().is_some_and(part)
+    })
+}
+
+/// §4: every direct dependency of a member or of the fuzz targets has a
+/// paragraph in docs/decisions/ that names it.
+fn recorded(tree: &Tree) -> Vec<Finding> {
+    let decisions: Vec<String> = tree
+        .under(&[DECISIONS])
+        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+        .collect();
+    let mut found = Vec::new();
+    if decisions.is_empty() {
+        found.push(finding(
+            DECISIONS,
+            0,
+            RECORDED,
+            "docs/decisions/ is not there, and the dependencies' record reads it: a check with nothing to read holds nothing (§10)".to_owned(),
+        ));
+        return found;
+    }
+    // The root's entries, which an inherited dependency is read through;
+    // a root that is no TOML is §5's finding.
+    let root = toml_of(tree, ROOT, RECORDED).ok();
+    let inherited = root
+        .as_ref()
+        .and_then(|root| root.get("workspace"))
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(toml::Value::as_table);
+    let mut manifests = crate_manifests(tree);
+    if tree.file(FUZZ).is_some() {
+        manifests.push(FUZZ);
+    }
+    for manifest in manifests {
+        // A manifest that is no TOML is §5's one finding, which reads
+        // every member's.
+        let Ok(read) = toml_of(tree, manifest, RECORDED) else {
+            continue;
+        };
+        let crate_name = package_name(&read).unwrap_or(manifest);
+        for dependency in dependencies(&read, inherited) {
+            if !decisions.iter().any(|text| names(text, &dependency)) {
+                found.push(finding(
+                    manifest,
+                    0,
+                    RECORDED,
+                    format!(
+                        "{crate_name} depends on \"{dependency}\" with no entry in docs/decisions/: write what it does, why this one, and what the alternative was"
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// A decision that names `syn`.
+const DECIDED: (&str, &str) = ("docs/decisions/0001-syn.md", "# syn, the parser\n");
+
+/// §4's rule.
+pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
+    paragraph: RECORDED,
+    holds: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
+    class: Class::Positive,
+    set: Set::Deps,
+    places: &[ROOT, DECISIONS, "crates/", FUZZ],
+    check: recorded,
+    breakers: &[
+        Case {
+            name: "a dependency no decision names",
+            files: &[
+                DECIDED,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nquote = { workspace = true }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a target's dependency no decision names",
+            files: &[
+                DECIDED,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[target.'cfg(unix)'.dependencies]\nquote = { workspace = true }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a dependency the workspace renames, whose package no decision names",
+            files: &[
+                DECIDED,
+                (
+                    ROOT,
+                    "[workspace.dependencies]\nsyn = { package = \"quote\", version = \"1\" }\n",
+                ),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dependencies]\nsyn = { workspace = true }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
+            files: &[
+                DECIDED,
+                (
+                    FUZZ,
+                    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\nsyn = { package = \"quote\", version = \"1\" }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a name only as part of another word",
+            files: &[
+                (
+                    "docs/decisions/0002-synapse.md",
+                    "# synapse and syn_tools\n",
+                ),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nsyn = { workspace = true }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fuzz target's dependency no decision names",
+            files: &[
+                DECIDED,
+                (
+                    FUZZ,
+                    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\nlibfuzzer-sys = \"0.4\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "no decisions to read",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\n",
+            )],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "every dependency decided, atomos's own passed over",
+        files: &[
+            DECIDED,
+            (
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\n\n[dependencies]\natomos-b = { workspace = true }\nsyn = { workspace = true }\n",
+            ),
+            (
+                FUZZ,
+                "[package]\nname = \"atomos-fuzz\"\n\n[build-dependencies]\nsyn = \"3\"\n",
+            ),
+        ],
+        links: &[],
+    }],
+};
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{
+        DEPENDENCY_RECORDS, MANIFEST_SHAPE, WORKSPACE_VERSIONS, compatibility, headers, matches,
+        names, row, versions,
+    };
+    use crate::Tree;
+
+    #[test]
+    fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {
+        // One finding per cause: §5 reads every member's manifest and says
+        // one that is no TOML; §5d.1, §5d.2 and §4 pass over it. Oracle:
+        // each rule's first passing tree, a broken member added.
+        for rule in [WORKSPACE_VERSIONS, MANIFEST_SHAPE, DEPENDENCY_RECORDS] {
+            let mut tree: Tree = rule.passers[0].tree();
+            tree.insert("crates/atomos-broken/Cargo.toml", "[package\n");
+            let found = (rule.check)(&tree);
+            assert_eq!(found, Vec::new(), "{}", rule.paragraph);
+        }
+    }
+
+    #[test]
+    fn a_lock_s_package_of_no_name_or_version_is_passed_over() {
+        let lock: toml::Table = "[[package]]\nname = \"a\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"b\"\n\n[[package]]\nversion = \"2.0.0\"\n"
+            .parse()
+            .expect("a lock");
+        let read = versions(&lock);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read["a"].iter().copied().collect::<Vec<_>>(), ["1.0.0"]);
+    }
+
+    #[test]
+    fn a_row_has_one_shape() {
+        // Partition: a row; a row without its closing bar; a name that is
+        // no atomos crate's; an empty word in the name.
+        assert_eq!(
+            row("| `atomos-a-b2` | It does | this |"),
+            Some(("atomos-a-b2", "It does | this"))
+        );
+        assert_eq!(row("| `atomos-a` | Two"), None);
+        assert_eq!(row("| `serde` | Two |"), None);
+        assert_eq!(row("| `atomos--a` | Two |"), None);
+        assert_eq!(row("| `atomos-A` | Two |"), None);
+        assert_eq!(row("| `atomos-a` |"), None);
+    }
+
+    #[test]
+    fn compatible_versions_are_cargo_s() {
+        // Boundary: the major, the minor below 1.0, the patch below 0.1, as
+        // the Cargo book's SemVer compatibility says.
+        assert_eq!(compatibility("2.0.1"), compatibility("2.9.0"));
+        assert_ne!(compatibility("0.4.1"), compatibility("0.5.0"));
+        assert_eq!(compatibility("0.4.1"), compatibility("0.4.9"));
+        assert_ne!(compatibility("0.0.1"), compatibility("0.0.2"));
+        assert_eq!(compatibility("1.2.3+spec-1.1.0"), compatibility("1.0.0"));
+        assert_eq!(compatibility("1.2"), None);
+        assert_eq!(compatibility("x.1.2"), None);
+        assert_eq!(compatibility("1.2.x"), None);
+    }
+
+    #[test]
+    fn headers_are_read_as_toml_writes_them() {
+        assert_eq!(
+            headers("[package]\nname = 1\n[[bin]]\n[ lints ]x\n[]\n[a]]\n"),
+            [
+                ("package".to_owned(), 1),
+                ("[bin]".to_owned(), 3),
+                ("a]".to_owned(), 6)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pattern_matches_one_directory_s_name() {
+        assert!(matches("atomos-*", "atomos-a"));
+        assert!(matches("*", ""));
+        assert!(matches("a*b*c", "aXbYc"));
+        assert!(!matches("a*b", "ac"));
+        assert!(!matches("x", "y"));
+        // Back to the last star: a first cut that fails is not the end.
+        assert!(matches("a*ab", "aaab"));
+        assert!(!matches("a*b*", "aaa"));
+        // Many stars, a name that never matches: answered, not searched.
+        let stars = "*a".repeat(40);
+        assert!(!matches(&stars, &"a".repeat(39)));
+    }
+
+    #[test]
+    fn a_word_is_named_with_no_word_beside_it() {
+        assert!(names("uses syn.", "syn"));
+        assert!(names("syn", "syn"));
+        assert!(!names("synapse", "syn"));
+        assert!(!names("my-syn", "syn"));
+        assert!(names("my syn and synapse", "syn"));
+    }
+
+    /// What each breaker must be found for, by the rule's paragraph and
+    /// the breaker's name: where `ci/legacy.sh` had a breaker of the same
+    /// tree, the words its BREAKERS row expected, so that the port finds
+    /// what the script found (decision 0200's differential).
+    const EXPECTED: &[(&str, &str, &str)] = &[
+        (
+            "§5",
+            "a member without its row",
+            "atomos-beta, a member of the workspace (crates/atomos-beta), has no row in the table of §5",
+        ),
+        (
+            "§5",
+            "a row of no member",
+            "the table of §5 has a row for atomos-gamma, which is no member of the workspace",
+        ),
+        (
+            "§5",
+            "a member's row twice",
+            "the table of §5 has 2 rows for atomos-alpha",
+        ),
+        (
+            "§5",
+            "a crate under crates/ that is no member",
+            "crates/atomos-gamma holds a crate that is no member of the workspace",
+        ),
+        (
+            "§5",
+            "a member renamed in its manifest",
+            "atomos-beta-renamed, a member of the workspace (crates/atomos-beta), has no row in the table of §5",
+        ),
+        (
+            "§5",
+            "a line of the table in another shape",
+            "a line of the table of §5 is no row of the form",
+        ),
+        (
+            "§5",
+            "a member that holds no manifest",
+            "the workspace names the member crates/atomos-beta, which holds no Cargo.toml",
+        ),
+        (
+            "§5",
+            "the table moved out of §5",
+            "CONTRIBUTING.md has no §5, whose table lists every crate",
+        ),
+        ("§5", "no book at all", "CONTRIBUTING.md is not there"),
+        (
+            "§5",
+            "a root manifest that is no TOML",
+            "Cargo.toml is no TOML",
+        ),
+        (
+            "§5",
+            "a member's manifest that names no package",
+            "crates/atomos-beta/Cargo.toml names no package",
+        ),
+        (
+            "§5",
+            "a member's manifest that is no TOML",
+            "crates/atomos-beta/Cargo.toml is no TOML",
+        ),
+        (
+            "§5",
+            "a pattern of members that names no directory",
+            "the workspace names the member tools/*, which holds no Cargo.toml",
+        ),
+        (
+            "§5d.1",
+            "a member's dependency with a version of its own",
+            "[dependencies] syn is written \"2\", not { workspace = true }",
+        ),
+        (
+            "§5d.1",
+            "a dependency inherited with a path of its own",
+            "[dev-dependencies] syn inherits from the workspace and names its own source as well",
+        ),
+        (
+            "§5d.1",
+            "the fuzz lock a compatible version behind",
+            "fuzz/Cargo.lock resolves syn 2.0.0, and the workspace's lock 2.0.1",
+        ),
+        (
+            "§5d.1",
+            "no fuzz manifest to read",
+            "fuzz/Cargo.toml is not there",
+        ),
+        (
+            "§5d.1",
+            "no fuzz lock beside the fuzz manifest",
+            "fuzz/Cargo.lock is missing",
+        ),
+        ("§5d.1", "a lock that is no TOML", "Cargo.lock is no TOML"),
+        (
+            "§5d.2",
+            "a description that is not the table's sentence",
+            "the description \"Another\" is not the sentence of the table of §5, \"One\"",
+        ),
+        (
+            "§5d.2",
+            "no description where the table has a sentence",
+            "the description \"\" is not the sentence of the table of §5, \"One\"",
+        ),
+        (
+            "§5d.2",
+            "publish not inherited",
+            "publish is not inherited from [workspace.package]",
+        ),
+        (
+            "§5d.2",
+            "dependencies out of order",
+            "[dependencies] lists alpha after beta, out of order",
+        ),
+        (
+            "§5d.2",
+            "a section §5d rule 2 does not name",
+            "[badges] is not one of the sections §5d rule 2 names",
+        ),
+        (
+            "§5d.2",
+            "the Debian package's section in another crate",
+            "[package.metadata.deb] is the Debian package, and that is atomos-cli alone",
+        ),
+        (
+            "§5d.2",
+            "sections out of order",
+            "[dependencies] comes after [lints]",
+        ),
+        (
+            "§4",
+            "a dependency no decision names",
+            "atomos-a depends on \"quote\" with no entry in docs/decisions/",
+        ),
+        (
+            "§4",
+            "a target's dependency no decision names",
+            "atomos-a depends on \"quote\"",
+        ),
+        (
+            "§4",
+            "a dependency the workspace renames, whose package no decision names",
+            "atomos-a depends on \"quote\"",
+        ),
+        (
+            "§4",
+            "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
+            "atomos-fuzz depends on \"quote\"",
+        ),
+        (
+            "§4",
+            "a name only as part of another word",
+            "atomos-a depends on \"syn\"",
+        ),
+        (
+            "§4",
+            "a fuzz target's dependency no decision names",
+            "atomos-fuzz depends on \"libfuzzer-sys\"",
+        ),
+        ("§4", "no decisions to read", "docs/decisions/ is not there"),
+        (
+            "§11",
+            "an exception unfenced",
+            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
+        ),
+        (
+            "§11",
+            "an exception fenced with no wrapper",
+            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
+        ),
+        (
+            "§11",
+            "a shipped crate as a wrapper",
+            "deny.toml: mdbook-core may be reached through atomos-cli, which is neither atomos-manual-build nor excepted itself",
+        ),
+        ("§11", "no configuration to read", "deny.toml is not there"),
+    ];
+
+    #[test]
+    fn every_breaker_is_found_for_its_own_reason() {
+        // Oracle: the failure each breaker was written to cause, as the
+        // script's breakers named it; every breaker of the deps rules has
+        // its row, and its row's words are among what it is found for.
+        let mut named = 0;
+        for rule in &crate::of(crate::Set::Deps) {
+            for breaker in rule.breakers {
+                let expected = EXPECTED
+                    .iter()
+                    .find(|(paragraph, name, _)| {
+                        *paragraph == rule.paragraph && *name == breaker.name
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{}: '{}' has no expected finding",
+                            rule.paragraph, breaker.name
+                        )
+                    });
+                let found = (rule.check)(&breaker.tree());
+                assert!(
+                    found
+                        .iter()
+                        .any(|finding| finding.message.contains(expected.2)),
+                    "{}: '{}' is not found for '{}': {found:?}",
+                    rule.paragraph,
+                    breaker.name,
+                    expected.2
+                );
+                named += 1;
+            }
+        }
+        assert_eq!(
+            named,
+            EXPECTED.len(),
+            "every expected finding is a breaker's"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn compatibility_is_an_equivalence_of_shaped_versions(
+            major in 0u64..3, minor in 0u64..3, patch in 0u64..3,
+            other_minor in 0u64..3, other_patch in 0u64..3,
+        ) {
+            // Metamorphic: within the same major above 0, any minor and
+            // patch are compatible; below it, the relation is the
+            // leftmost non-zero part's.
+            let one = compatibility(&format!("{major}.{minor}.{patch}"));
+            let two = compatibility(&format!("{major}.{other_minor}.{other_patch}"));
+            prop_assert!(one.is_some() && two.is_some());
+            let expected = if major > 0 {
+                true
+            } else if minor > 0 || other_minor > 0 {
+                minor == other_minor
+            } else {
+                patch == other_patch
+            };
+            prop_assert_eq!(one == two, expected);
+        }
+    }
+}

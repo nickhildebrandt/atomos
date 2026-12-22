@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`,
-//! `bless` and `hardware`, as the CI's driver reads them (decisions 0200,
-//! 0225, 0252 and 0263): the words a person, a hook, a script or a QEMU
+//! `bless`, `hardware` and `schedule`, as the CI's driver reads them
+//! (decisions 0200, 0225, 0252 and 0263): the words a person, a hook, a script or a QEMU
 //! suite hands it, a line each. Whatever they are, `ci`'s is a run, a plan,
 //! the list or the fix -- asked by `--fix` with the lint stage at most --
 //! its arguments the commit stage's alone, or a usage error; `setup`'s is
@@ -14,13 +14,17 @@
 //! package and a test, no option among them, or a list; and `hardware`'s
 //! asks a claim the harness knows of a machine SSH cannot take for an
 //! option, or reboots one for a reason that is not blank and restores
-//! runtime files under `/run/` alone, or is a usage error.
+//! runtime files under `/run/` alone, or is a usage error; and
+//! `schedule`'s runs a job of the definition, the advisories' refresh alone
+//! given a checkout that is no option or a lock and a Rust release.
 
 use atomos_ci::bless;
 use atomos_ci::fold;
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::hardware::{self, CLAIMS};
 use atomos_ci::model::Stage;
+use atomos_ci::schedule;
+use atomos_ci::snapshot::adopted::{self, Given};
 use atomos_ci::task::{Command, read_command, read_setup};
 use atomos_ci::tools::scope;
 use atomos_frametrace::marker::Marker;
@@ -114,6 +118,35 @@ fn exercise(data: &[u8]) {
             );
         }
         Ok(hardware::Task::Help) | Err(_) => {}
+    }
+    if let Ok(schedule::Command::Run(job, given)) = schedule::read(&words) {
+        assert_eq!(
+            schedule::named(job.name),
+            Some(job),
+            "a job of the definition"
+        );
+        match given {
+            Given::Recorded => {}
+            Given::Checkout(checkout) => {
+                assert_eq!(
+                    job,
+                    &schedule::ADVISORY_SNAPSHOT,
+                    "only the advisories take one"
+                );
+                assert!(
+                    !checkout.to_string_lossy().starts_with('-'),
+                    "no option is a checkout"
+                );
+            }
+            Given::Handed { release, .. } => {
+                assert_eq!(
+                    job,
+                    &schedule::ADVISORY_SNAPSHOT,
+                    "only the advisories take one"
+                );
+                assert!(adopted::is_release(&release), "a release is three numbers");
+            }
+        }
     }
 }
 

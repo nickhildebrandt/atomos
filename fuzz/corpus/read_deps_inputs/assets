@@ -1,0 +1,5 @@
+[package]
+name = "atomos-cli"
+
+[package.metadata.deb]
+assets = [["target/release/atomos-cli", "usr/bin/", "755"]]
