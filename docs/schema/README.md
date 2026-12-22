@@ -2375,6 +2375,23 @@ space, that a scrub completes without correcting anything, that a particular
 directory has the ownership an application expects. Those are yours to write;
 the fields above are ours to check.
 
+**How much of your own surface your tests reach** is what [`atomos coverage
+show`](../cli.md#atomos-coverage-show) says (decision 0277 §9): each service's
+ports by every network `reachable_from` names, its unit, the paths it `reads`
+and the datasets that hold them, each beside the claims atomos derives for it
+and the tests of yours that ask it -- by what each asks: a port from its
+network, a page by its URL's port, a name by a resolver's `udp/53`, a unit's
+or a path's name -- and, with a run's record, the tests in whose time a port
+took a connection. For each part no test of yours reaches it proposes one to
+copy, every field atomos knows filled and the one only you know left open, a
+word in angle brackets -- `<page>` in `http`, `<name>` in `resolves`, `<file>`
+in `file`. `validate` refuses a test with such a part still in it, naming it:
+written out, it is a test like any other. A test that asks exactly what a
+derived claim asks -- the same check, asked the same way -- is said as
+information, [`test-repeats-a-claim`](../warnings/test-repeats-a-claim.md),
+and counts for nothing: each property is tested once (Q-566), and the claim
+already asks it.
+
 ## The project's administrators
 
 The project's file lists its administrators (decision 0057), and nothing
