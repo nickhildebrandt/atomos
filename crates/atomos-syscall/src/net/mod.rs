@@ -220,6 +220,18 @@ pub fn listen(socket: impl AsFd, backlog: i32) -> Result<(), Errno> {
     raw::net::listen(socket.as_fd(), backlog)
 }
 
+/// `shutdown(2)` of the socket's reading: what its peer sent before is
+/// still read, and then its end; what the peer sends after is refused
+/// (`EPIPE`, on a Unix stream). It is the socket's, not the descriptor's:
+/// every copy of the descriptor reads no more.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` where it is no socket.
+pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
+    raw::net::shutdown(socket.as_fd(), libc::SHUT_RD)
+}
+
 /// `accept4(2)`: the next connection taken, closed when the process
 /// executes a program.
 ///
@@ -307,6 +319,21 @@ mod tests {
         AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrLink, SocketAddrUnix, SocketType, eth,
         ipproto,
     };
+
+    #[test]
+    fn a_socket_whose_reading_is_shut_reads_what_was_sent_and_refuses_more() {
+        let (mut reading, mut peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        peer.write_all(b"before").expect("sent");
+        super::shutdown_reading(&reading).expect("shut");
+        let refused = peer.write_all(b"after").expect_err("refused");
+        assert_eq!(refused.kind(), std::io::ErrorKind::BrokenPipe);
+        let mut read = Vec::new();
+        reading.read_to_end(&mut read).expect("read to its end");
+        assert_eq!(read, b"before");
+        // No socket: a pipe's end.
+        let (end, _other) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::shutdown_reading(&end), Err(Errno::NOTSOCK));
+    }
 
     #[test]
     fn a_datagram_is_sent_to_a_bound_socket_and_received_with_its_sender() {

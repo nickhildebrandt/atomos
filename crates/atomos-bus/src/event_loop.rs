@@ -45,7 +45,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
-use atomos_syscall::net::{RecvFlags, SendFlags, accept, recvmsg, sendmsg};
+use atomos_syscall::net::{RecvFlags, SendFlags, accept, recvmsg, sendmsg, shutdown_reading};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -255,9 +255,10 @@ impl EventLoop {
     /// What `peer` sent, one read of it, handed to the broker; its socket
     /// closed where it hung up or broke the protocol.
     ///
-    /// The socket was said to be readable, and this thread alone reads it,
-    /// so the read finds something (never `EAGAIN`), and being
-    /// non-blocking, it is not interrupted (`EINTR`): an error is the
+    /// The socket was said to be readable, or is being let go
+    /// ([`EventLoop::drain`]), and this thread alone reads it, so a read
+    /// that finds nothing (`EAGAIN`) is of a connection that sends no more;
+    /// being non-blocking, it is not interrupted (`EINTR`): an error is the
     /// socket's end.
     fn read(&mut self, peer: PeerId) {
         let received = self
@@ -284,13 +285,28 @@ impl EventLoop {
     }
 
     /// As much as each connection's socket takes written to it; a socket
-    /// that fails is closed.
+    /// that fails is let go ([`EventLoop::drain`]).
     fn write(&mut self) {
         let peers: Vec<PeerId> = self.sockets.keys().copied().collect();
         for peer in peers {
             if !self.flush(peer) {
-                self.close(peer);
+                self.drain(peer);
             }
+        }
+    }
+
+    /// `peer`, whose socket refused a write -- its reading shut down then
+    /// ([`EventLoop::flushed`]) --, read to its end and closed: what it
+    /// sent before it went is handled. A client that sends a signal and
+    /// exits at once -- `dbus-send` -- closes its socket while the bus
+    /// still has its welcome to write; the write fails (`EPIPE`) in a round
+    /// whose `poll(2)` came before the close, and closed there, the signal
+    /// it sent was lost unread (found by `atomos-dbus`'s oracle of
+    /// `dbus-send`, 2026-12-22). `dbus-daemon` reads a connection's last
+    /// bytes before it lets it go too.
+    fn drain(&mut self, peer: PeerId) {
+        while self.sockets.contains_key(&peer) {
+            self.read(peer);
         }
     }
 
@@ -304,6 +320,17 @@ impl EventLoop {
     }
 
     /// As [`EventLoop::flush`]: `None` for a connection of no socket.
+    ///
+    /// A socket that refuses a write has its reading shut down
+    /// (`shutdown(2)`, `SHUT_RD`) before it is let go: no more is read from
+    /// it than its peer has sent already. A client that shut its own reading
+    /// -- the bus's write to it fails -- could otherwise keep the bus's one
+    /// thread reading what it sends on, past the round's fairness bound; now
+    /// its further writes fail (`EPIPE`), and what was queued, a socket's
+    /// buffer at most, is read to its end. The call takes no descriptor of
+    /// its own, and on a connected Unix socket the loop holds it has no
+    /// failure to answer: only a descriptor that is no socket, or none, is
+    /// refused.
     fn flushed(&mut self, peer: PeerId) -> Option<bool> {
         let socket = self.sockets.get(&peer)?;
         let outbox = self.broker.outbox(peer)?;
@@ -318,7 +345,10 @@ impl EventLoop {
             ) {
                 Ok(count) => outbox.written(count),
                 Err(Errno::AGAIN) => return Some(true),
-                Err(_) => return Some(false),
+                Err(_) => {
+                    let _ = shutdown_reading(socket);
+                    return Some(false);
+                }
             }
         }
         Some(true)
@@ -389,9 +419,201 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::io::{Read as _, Write as _};
+    use std::net::Shutdown;
+    use std::num::NonZeroU32;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
+
+    use atomos_dbus::authentication::Guid;
+    use atomos_dbus::message::Message;
     use atomos_syscall_process::Errno;
 
-    use super::listener_broken;
+    use super::{EventLoop, listener_broken};
+    use crate::broker::{Broker, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+
+    /// The bus's own path and name.
+    const BUS: &str = "org.freedesktop.DBus";
+
+    /// A loop of a session bus, driven by the test's hand rather than by
+    /// `poll(2)`: its listening socket in `directory`.
+    fn driven(directory: &std::path::Path) -> EventLoop {
+        let listener = UnixListener::bind(directory.join("bus")).expect("a listening socket");
+        let broker = Broker::new(Options {
+            guid: Guid::new([0x5a; 16]),
+            machine_id: None,
+            monitoring: Monitoring::Refused,
+            ownership: Ownership {
+                unlisted: Unlisted::Permitted,
+                grants: BTreeMap::new(),
+            },
+            limits: Limits::default(),
+            own_uid: atomos_syscall::process::getuid().as_raw(),
+            own_pid: std::process::id(),
+        });
+        EventLoop::new(OwnedFd::from(listener), broker).expect("a loop")
+    }
+
+    /// A client of `driven`, authenticated and greeted (`Hello`), its
+    /// connection read and the welcome written: its end, and its peer.
+    fn joined(driven: &mut EventLoop) -> (UnixStream, PeerId) {
+        let (bus, mut client) = UnixStream::pair().expect("a pair");
+        driven.connect(OwnedFd::from(bus));
+        let peer = *driven.sockets.keys().last().expect("connected");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let hex = hex::encode(uid.to_string());
+        client
+            .write_all(format!("\0AUTH EXTERNAL {hex}\r\nBEGIN\r\n").as_bytes())
+            .expect("authenticated");
+        sent(&mut client, &bus_call("Hello", Vec::new()), 1);
+        driven.read(peer);
+        driven.write();
+        (client, peer)
+    }
+
+    /// A call of the bus's `member` with `body`.
+    fn bus_call(member: &str, body: Vec<atomos_dbus::value::Value>) -> Message {
+        Message::method_call("/org/freedesktop/DBus", member)
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_body(body))
+            .expect("a call")
+    }
+
+    /// `message` written on `client` with `serial`.
+    fn sent(client: &mut UnixStream, message: &Message, serial: u32) {
+        let bytes = message
+            .encode(NonZeroU32::new(serial).expect("not nought"))
+            .expect("encoded");
+        client.write_all(&bytes).expect("written");
+    }
+
+    /// Every message the bus wrote `client` so far, its `OK` line passed
+    /// over.
+    fn received(client: &mut UnixStream) -> Vec<Message> {
+        client.set_nonblocking(true).expect("non-blocking");
+        let mut bytes = Vec::new();
+        let mut chunk = [0_u8; 4096];
+        while let Ok(count) = client.read(&mut chunk) {
+            if count == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&chunk[..count]);
+        }
+        let start = bytes
+            .windows(2)
+            .position(|pair| pair == b"\r\n")
+            .expect("the OK line")
+            + 2;
+        let mut rest = &bytes[start..];
+        let mut messages = Vec::new();
+        while let Some(length) = Message::length(rest).expect("a length") {
+            messages.push(Message::read(&rest[..length]).expect("a message"));
+            rest = &rest[length..];
+        }
+        messages
+    }
+
+    #[test]
+    fn what_a_client_sent_before_a_write_to_it_failed_is_handled() {
+        // A listener of the signals of `org.example.Test`, and a sender to
+        // whom the listener writes, so that the bus has something to write
+        // it: the sender's signal, sent as it closes its socket, is still
+        // unread when that write fails (EPIPE) -- as `dbus-send` closes
+        // while the bus has its welcome to write.
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut listener, listening) = joined(&mut driven);
+        sent(
+            &mut listener,
+            &bus_call(
+                "AddMatch",
+                vec!["type='signal',interface='org.example.Test'".into()],
+            ),
+            2,
+        );
+        driven.read(listening);
+        driven.write();
+        let (mut sender, sending) = joined(&mut driven);
+        let to_sender = Message::signal("/a", "org.example.Other", "Told")
+            .and_then(|signal| signal.with_destination(&sending.unique_name()))
+            .expect("a signal");
+        sent(&mut listener, &to_sender, 3);
+        driven.read(listening);
+        let said = Message::signal("/a", "org.example.Test", "Said").expect("a signal");
+        sent(&mut sender, &said, 2);
+        drop(sender);
+        driven.write();
+        assert!(
+            !driven.sockets.contains_key(&sending),
+            "the sender is let go"
+        );
+        // The listener was written before the sender failed: what the
+        // sender's last bytes queued for it goes in the next round, which
+        // `poll(2)` wakes for the listener's outbox.
+        assert!(
+            driven
+                .broker
+                .outbox_of(listening)
+                .is_some_and(|outbox| !outbox.is_empty()),
+            "the signal waits for the listener"
+        );
+        driven.write();
+        let heard: Vec<String> = received(&mut listener)
+            .iter()
+            .filter_map(|message| message.member().map(ToString::to_string))
+            .collect();
+        assert!(heard.iter().any(|member| member == "Said"), "{heard:?}");
+    }
+
+    #[test]
+    fn a_connection_let_go_after_a_failed_write_sends_no_more_than_it_had_queued() {
+        // A client that shut its own reading and sends on: the bus's write
+        // to it fails, its reading is shut down there, its next write
+        // fails, and what it queued before is still read and routed -- so
+        // the bus's thread reads no more than a socket's buffer of it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut listener, listening) = joined(&mut driven);
+        sent(
+            &mut listener,
+            &bus_call(
+                "AddMatch",
+                vec!["type='signal',interface='org.example.Test'".into()],
+            ),
+            2,
+        );
+        driven.read(listening);
+        driven.write();
+        let (mut sender, sending) = joined(&mut driven);
+        let to_sender = Message::signal("/a", "org.example.Other", "Told")
+            .and_then(|signal| signal.with_destination(&sending.unique_name()))
+            .expect("a signal");
+        sent(&mut listener, &to_sender, 3);
+        driven.read(listening);
+        let said = Message::signal("/a", "org.example.Test", "Said").expect("a signal");
+        sent(&mut sender, &said, 2);
+        sender.shutdown(Shutdown::Read).expect("its reading shut");
+        assert!(!driven.flush(sending), "the write to it fails");
+        let more = said
+            .encode(NonZeroU32::new(3).expect("not nought"))
+            .expect("encoded");
+        let refused = sender.write_all(&more).expect_err("no more is taken");
+        assert_eq!(refused.kind(), std::io::ErrorKind::BrokenPipe);
+        driven.drain(sending);
+        assert!(!driven.sockets.contains_key(&sending), "let go");
+        driven.write();
+        let heard: Vec<String> = received(&mut listener)
+            .iter()
+            .filter_map(|message| message.member().map(ToString::to_string))
+            .collect();
+        assert_eq!(
+            heard.iter().filter(|member| *member == "Said").count(),
+            1,
+            "{heard:?}"
+        );
+    }
 
     #[test]
     fn only_a_broken_listener_ends_the_bus_and_no_failure_of_one_connection() {
