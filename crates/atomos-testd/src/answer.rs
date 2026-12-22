@@ -469,6 +469,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "who answers for an address is asked on the wire, as a host there asks for a \
              neighbour, and not of the machine's own tables",
         ),
+        "reached-apart" => Answer::Elsewhere(
+            "what a client meets reaching the machine is the path its packets take, asked from \
+             the network as the client asks, and not of the machine",
+        ),
         "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
             "what the file was copied from is on the machine that built the image, which this \
              is not",
@@ -2314,6 +2318,7 @@ mod tests {
             "logs-in",
             "answers-for",
             "answers-not-for",
+            "reached-apart",
             "file-matches-source",
             "mode-from-source",
             "tree-matches-source",
