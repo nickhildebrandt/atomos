@@ -11,8 +11,8 @@ description = "The System Monitor of the atomos Desktop: GNOME System Monitor po
 # The window, its pages and dialogs on a headless display, fed by a source
 # of the tests' own: GTK on one thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

@@ -11,8 +11,8 @@ description = "The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on 
 # The window, its faces, pages and dialogs on a headless display: GTK on
 # one thread, the harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }

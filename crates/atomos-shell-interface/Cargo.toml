@@ -11,8 +11,8 @@ description = "What the atomos Desktop's shell and its providers share: the live
 # A list served and asked over the harness's private bus, on the main
 # context's one thread (decision 0104).
 [[test]]
-name = "serving"
 harness = false
+name = "serving"
 
 [dependencies]
 # The items' meaning and bounds (decision 0262).

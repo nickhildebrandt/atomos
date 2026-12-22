@@ -2,12 +2,12 @@
 name = "atomos-cli"
 version.workspace = true
 edition.workspace = true
+homepage.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "Command line that builds bootable Debian system images from one YAML file"
-homepage.workspace = true
 
 # The Debian package a release is (decision 0069), made by cargo-deb through
 # ci/release-package.sh, which writes what is generated -- the copyright file
@@ -20,7 +20,6 @@ homepage.workspace = true
 # line's own, read from its ELF by dpkg-shlibdeps ($auto). The maintainer is
 # the project, under the one address it is reached at (F43).
 [package.metadata.deb]
-maintainer = "atomos <info@ts13.de>"
 assets = [
     ["target/release/atomos", "usr/lib/atomos/", "755"],
     ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
@@ -75,6 +74,7 @@ reproducibly and without root: Debian's own packages, installed in a \
 sandbox, sealed with dm-verity and signed for Secure Boot. It tests the \
 images it builds in virtual machines against the claims their \
 configuration implies."""
+maintainer = "atomos <info@ts13.de>"
 name = "atomos"
 priority = "optional"
 section = "admin"
@@ -176,7 +176,7 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-clap = { workspace = true, features = ["derive"] }
+clap = { features = ["derive"], workspace = true }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
@@ -190,7 +190,7 @@ hex = { workspace = true }
 roff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 # The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
 # it and names it in what it takes: kept, not made, here.
@@ -204,7 +204,7 @@ atomos-activation = { workspace = true }
 # step writes is held to (tests/released.rs).
 atomos-cargo = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # Every bill of materials an acceptance test's build writes held to
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
