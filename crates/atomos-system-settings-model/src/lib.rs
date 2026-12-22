@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Settings' model, without a screen: GNOME Settings' panels and their
-//! search, and what each page of the first slice (roadmap M22.18) shows,
+//! search, and what each page (roadmap M22.18) shows,
 //! made of the state the one service that owns each setting reports
 //! (decision 0217).
 //!
@@ -17,8 +17,13 @@
 //! - [`network`]: the wired networks, from the atomos Network Manager's
 //!   model stream;
 //! - [`system`]: System's rows and its About subpage;
-//! - [`datetime`]: the date, the time zone and the clock format;
-//! - [`keyboard`]: the machine's layouts, named by XKB's list;
+//! - [`datetime`]: the clock's synchronisation, the date, the time zone
+//!   and the clock format;
+//! - [`keyboard`]: the machine's layouts, named by XKB's list in the
+//!   person's language;
+//! - [`sound`]: the output and input devices and their volumes, from
+//!   PipeWire's `PulseAudio` server, spoken to by `atomos_pulseaudio`;
+//! - [`users`]: the person's picture and name, from accountsservice;
 //! - [`waiting`]: the page of a panel that waits;
 //! - [`text`] and [`view`]: what a page says and shows.
 //!
@@ -33,8 +38,10 @@ pub mod keyboard;
 pub mod network;
 pub mod panel;
 pub mod power;
+pub mod sound;
 pub mod system;
 pub mod text;
+pub mod users;
 pub mod view;
 pub mod waiting;
 
@@ -53,6 +60,8 @@ pub fn messages() -> Vec<Message> {
     all.extend(system::all());
     all.extend(datetime::all());
     all.extend(keyboard::all());
+    all.extend(sound::all());
+    all.extend(users::all());
     all.extend([waiting::NOT_YET, waiting::UNREACHABLE, waiting::DENIED]);
     all
 }
@@ -67,7 +76,7 @@ mod tests {
         for (index, message) in all.iter().enumerate() {
             assert!(!all[index + 1..].contains(message), "{message:?} twice");
         }
-        // The panels' 33, then the pages' 20, 10, 9, 8, 2 and 3.
-        assert_eq!(all.len(), 85);
+        // The panels' 33, then the pages' 20, 10, 9, 13, 2, 12, 2 and 3.
+        assert_eq!(all.len(), 105);
     }
 }

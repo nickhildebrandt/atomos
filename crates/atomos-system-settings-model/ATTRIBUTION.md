@@ -46,6 +46,20 @@ headers of the files ported name Red Hat, Inc. (2010), William Jon McCann
 - `panels/system/cc-system-panel.c` and `about/cc-about-page.c` ->
   `system`: System's rows leading to its pages, and About's software
   information.
+- `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c` and
+  `cc-volume-slider.c` -> `sound`: the output and input groups, each its
+  device and its volume, and upstream's words for a direction without
+  devices.
+- `panels/system/users/cc-user-page.c` -> `users`: the person's name and
+  picture.
+- The clock's synchronisation in `datetime` stands where upstream's
+  "Automatic Date & Time" switch of `cc-datetime-page.c` stood, its words
+  kept; the layouts' names in `keyboard` are looked up in xkeyboard-config's
+  catalogues, as libgnome-desktop's `gnome-xkb-info.c` looks them up.
+
+The `PulseAudio` native protocol the Sound page speaks is the crate
+`atomos-pulseaudio`'s (decision 0241), which ports no code and names the
+sources its wire format was read from.
 
 The messages are upstream's words, kept by context and identifier so that
 upstream's translations apply; the port's own are listed with their reason

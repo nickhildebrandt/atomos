@@ -12,9 +12,11 @@
 //! remove and order input sources: a layout of the person's own waits for
 //! the compositor to read one (roadmap M22.18). Upstream names a layout by
 //! libgnome-desktop's reading of `evdev.xml`; the list in `evdev.lst`
-//! holds the same names, in a form read without an XML reader. The names
-//! are xkeyboard-config's English ones: its translations are not bound yet
-//! (roadmap M22.129).
+//! holds the same names, in a form read without an XML reader. A name is
+//! shown in the person's language as libgnome-desktop shows it
+//! (`gnome-xkb-info.c`): looked up in xkeyboard-config's own catalogue,
+//! the translation domain [`DOMAIN`], whose identifiers are the English
+//! names the list holds (roadmap M22.129).
 
 use std::collections::BTreeMap;
 
@@ -25,6 +27,11 @@ use crate::view::{Group, Kind, Row, View};
 
 /// Where XKB lists its layouts and variants.
 pub const LIST: &str = "/usr/share/X11/xkb/rules/evdev.lst";
+
+/// xkeyboard-config's translation domain, whose catalogues translate the
+/// names of its layouts and variants (`XKEYBOARD_CONFIG_GETTEXT_PACKAGE`
+/// in libgnome-desktop).
+pub const DOMAIN: &str = "xkeyboard-config";
 
 /// The most lines a list may have: `evdev.lst` has about 1,100.
 pub const LINES: usize = 20_000;
@@ -141,9 +148,15 @@ impl Registry {
 
 /// The layouts localed says -- `layouts` and `variants` comma-separated,
 /// one group of the keymap each -- named by `registry` where it names
-/// them, by XKB's own words where not.
+/// them, each name as `translated` gives it in the person's language; by
+/// XKB's own words where not, which no catalogue translates.
 #[must_use]
-pub fn view(layouts: &str, variants: &str, registry: &Registry) -> View {
+pub fn view(
+    layouts: &str,
+    variants: &str,
+    registry: &Registry,
+    translated: &dyn Fn(&str) -> String,
+) -> View {
     let mut variants = variants.split(',');
     let rows = layouts
         .split(',')
@@ -160,7 +173,7 @@ pub fn view(layouts: &str, variants: &str, registry: &Registry) -> View {
                         Text::verbatim(&format!("{layout} ({variant})"))
                     }
                 },
-                Text::verbatim,
+                |name| Text::verbatim(&translated(name)),
             );
             Row::new(&format!("layout-{index}"), title, Kind::Value(None))
                 .with_icon("input-keyboard-symbolic")
@@ -199,6 +212,11 @@ mod tests {
         read(LIST).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
+    /// The names as the list has them: English, no catalogue bound.
+    fn english(name: &str) -> String {
+        name.to_owned()
+    }
+
     #[test]
     fn layouts_and_variants_are_named_by_the_list() {
         let names = registry();
@@ -217,7 +235,7 @@ mod tests {
 
     #[test]
     fn the_machine_s_layouts_are_shown_one_row_each() {
-        let shown = view("de,us", "nodeadkeys,", &registry());
+        let shown = view("de,us", "nodeadkeys,", &registry(), &english);
         let titles: Vec<String> = shown.groups[0]
             .rows
             .iter()
@@ -237,14 +255,34 @@ mod tests {
 
     #[test]
     fn a_layout_the_list_does_not_name_is_shown_by_xkb_s_words() {
-        let shown = view("xx, yy", "var", &Registry::default());
+        let shown = view("xx, yy", "var", &Registry::default(), &english);
         let titles: Vec<String> = shown.groups[0]
             .rows
             .iter()
             .map(|row| row.title.to_string())
             .collect();
         assert_eq!(titles, ["xx (var)", "yy"]);
-        assert_eq!(view("", "", &Registry::default()).groups[0].rows, []);
+        assert_eq!(
+            view("", "", &Registry::default(), &english).groups[0].rows,
+            []
+        );
+    }
+
+    #[test]
+    fn a_named_layout_is_shown_as_its_catalogue_translates_it() {
+        let german = |name: &str| match name {
+            "German (no dead keys)" => String::from("Deutsch (ohne Akzenttasten)"),
+            other => other.to_owned(),
+        };
+        let shown = view("de,xx", "nodeadkeys,", &registry(), &german);
+        let titles: Vec<String> = shown.groups[0]
+            .rows
+            .iter()
+            .map(|row| row.title.to_string())
+            .collect();
+        // A code no list names is XKB's word, never looked up.
+        assert_eq!(titles, ["Deutsch (ohne Akzenttasten)", "xx"]);
+        assert_eq!(super::DOMAIN, "xkeyboard-config");
     }
 
     #[test]

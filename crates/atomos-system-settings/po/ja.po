@@ -273,10 +273,70 @@ msgstr "%Y年%B%-e日 %p %I:%M"
 msgid "%e %B %Y, %R"
 msgstr "%Y年%B%-e日 %H:%M"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "日付と時刻を自動設定(_D)"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "不明"
+
 msgid "Input Sources"
 msgstr "入力ソース"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "出力"
+
+msgid "_Output Device"
+msgstr "出力デバイス(_O)"
+
+msgid "O_utput Volume"
+msgstr "出力の音量(_U)"
+
+msgid "Output Device"
+msgstr "出力デバイス"
+
+msgid "No Output Devices"
+msgstr "出力デバイスがありません"
+
+msgid "Input"
+msgstr "入力"
+
+msgid "_Input Device"
+msgstr "入力デバイス(_I)"
+
+msgid "I_nput Volume"
+msgstr "入力の音量(_N)"
+
+msgid "Input Device"
+msgstr "入力デバイス"
+
+msgid "No Input Devices"
+msgstr "入力デバイスがありません"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Unmute"
+msgstr "ミュート解除"
+
+msgid "Volume"
+msgstr "音量"
+
+msgid "_Name"
+msgstr "名前(_N)"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

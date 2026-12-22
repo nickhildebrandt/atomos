@@ -14,6 +14,12 @@ what each module is now, and `ATTRIBUTION.md` beside each manifest what it
 ports. Where the code departs from this page, the code's documentation is
 right and this page is the record of what was planned.
 
+The second slice -- Sound, Users, the clock's synchronisation and the
+layouts' names in the person's language (roadmap M22.75, M22.78, M22.128,
+M22.129) -- follows [decision 0241](../../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
+from the same commit's `panels/sound/` and `panels/system/users/`, and its
+sections below are marked so.
+
 ## 1. Architecture map
 
 ### 1.1 Upstream structure (52.alpha)
@@ -49,8 +55,19 @@ every reader a `read` with a fuzz target):
 | `panels/system/datetime/cc-datetime-page.c` | date and time, time zone, time format | `datetime` | the zone read-only; no manual time |
 | `panels/keyboard/cc-input-list-box.c` | the input sources by XKB's names | `keyboard` | read-only; XKB's `evdev.lst` read with a bound of 20 000 lines |
 | `panels/system/cc-system-panel.c`, `about/cc-about-page.c` | System's rows; About's software information | `system` | |
+| `panels/system/datetime/cc-datetime-page.c` (`network_time_switch`) | Automatic Date & Time | `datetime::Synchronisation` | second slice; read only, timedated's `NTPSynchronized` |
+| `panels/keyboard/` through libgnome-desktop's `gnome-xkb-info.c` | the layouts' names in the person's language | `keyboard::DOMAIN`, `keyboard::view` | second slice; xkeyboard-config's catalogues |
+| `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c`, `cc-volume-slider.c` | the Sound page: output and input, each its device and volume | `sound` | second slice |
+| `panels/system/users/cc-user-page.c` | the person's name and picture | `users` | second slice; read only, the person's own account |
 | -- | a page that waits, a service that does not answer | `waiting` | new in the port |
 | -- | what a page shows: groups, rows and their kinds | `view`, `text` | new in the port (decision 0217, point 3) |
+
+Protocol crate `atomos-pulseaudio` (decision 0241, M22.136), Apache-2.0,
+as it ports no code:
+
+| Upstream | Content | Rust target | Notes |
+|---|---|---|---|
+| `libgvc` (`gvc-mixer-control.c`) and libpulse's `pulsecore/tagstruct.c`, `protocol-native.c` | the `PulseAudio` native protocol: packets, the tagstruct, sinks, sources, defaults, volumes | the crate | second slice; atomos's own client (decision 0241), version 35, no shared memory; the shell's volume its second user |
 
 Program crate `atomos-system-settings`:
 
@@ -59,7 +76,8 @@ Program crate `atomos-system-settings`:
 | `shell/cc-application.c`, `main.c` | the application, its command line | `application`, `main` | the kit's program; `--list`, `--search`, a panel's name |
 | `shell/cc-window.c`, `cc-window.blp` | the window, sidebar, search, navigation, narrow layout | `window`, `data/ui/window.ui` | the kit's sidebar |
 | the panels' `CcPanel` subclasses | one widget each | `page`, `row_item`, `data/ui/page.ui` | one page widget for every view |
-| libnm, the D-Bus proxies of the panels | the services | `varlink`, `feeds`, `sources` | Varlink over GIO on the main loop; GDBus for localed; the C library's zone and `os-release` through GLib |
+| libnm, the D-Bus proxies of the panels | the services | `varlink`, `feeds`, `sources` | Varlink over GIO on the main loop; GDBus for localed, timedated and accountsservice; the C library's zone and `os-release` through GLib |
+| `libgvc`'s connection to the server | the `PulseAudio` socket: one queue, one writer, a volume not yet written replaced by the next, every request answered within the deadline | `pulse` | second slice; GIO's socket client on the main loop |
 | `shell/org.gnome.Settings.gschema.xml` | `last-panel`, `window-state` | `settings`, `data/de.ts13.atomos.SystemSettings.gschema.xml` | the kit's window keys in place of `window-state` |
 | `shell/shortcuts-dialog.blp` | the shortcuts | `keys` | the kit's dialog, upstream's messages |
 
@@ -81,6 +99,18 @@ from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answer
   line is malformed or a variant names no layout, and past 20 000 lines;
   the file is read in parts on the main loop and refused past one
   mebibyte.
+- **The `PulseAudio` server's packets** (second slice): a 20-byte
+  descriptor of the payload's length and channel, then the payload, a
+  tagstruct -- the command, its tag, its values. A payload over one
+  mebibyte, or of a channel other than the control channel, is refused
+  before it is read; a value of another type than the place expects, a
+  string without its end or not UTF-8, a length past the payload, or
+  bytes left over refuse the packet, named by their offset. Replies are
+  read as the server's version, its defaults and its sinks and sources as
+  protocol version 35 writes them.
+- **The person's picture** (second slice): accountsservice's `IconFile`,
+  read in parts on the main loop, refused past one mebibyte, and decoded
+  by GDK's texture loader; the initials stand where it cannot be read.
 
 ## 3. Windows and dialogs
 
@@ -100,7 +130,11 @@ from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answer
   at the start, the row activating it), toggles (libadwaita's toggle
   group at the end, upstream's Time Format row), a link (the row leading
   to a page), a notice (an information icon and its sentence) and a level
-  (a level bar and its value).
+  (a level bar and its value). The second slice adds a list of choices
+  (libadwaita's combo row, upstream's device row), a volume (a mute toggle
+  button and a scale from 0 to 100, upstream's volume slider) and a
+  picture (libadwaita's avatar, 120 pixels, above the page's groups, as
+  upstream's user page shows it).
 - **Toasts**: a change the owning service refused.
 - **CSS**: `row levelbar { min-width: 120px; }`, from upstream's
   `shell/style.css`.
@@ -117,7 +151,11 @@ clock format is the desktop's `org.gnome.desktop.interface`
 `app.quit` Ctrl+Q, `window.close` Ctrl+W, `win.search` Ctrl+F, `app.help`
 F1, `app.shortcuts` Ctrl+?, Alt+Left back, Escape to leave the search;
 `win.show-panel(s)` opens a panel by its word, `win.power-profile(s)` and
-`win.clock-format(s)` are the pages' choices.
+`win.clock-format(s)` are the pages' choices. The Sound page's group
+`sound` holds `sound.output(s)` and `sound.input(s)` (a device chosen as
+the default), `sound.output-volume((su))` and `sound.input-volume((su))`
+(a device's volume in percent) and `sound.output-mute((sb))` and
+`sound.input-mute((sb))`.
 
 ## 6. Command line
 
@@ -130,29 +168,50 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
 
 ## 7. Tests
 
-- The model: 55 unit and property tests across `panel`, `power`,
-  `network`, `datetime`, `keyboard`, `system`, `waiting`, `view` and
-  `text`, and the search's table test (`tests/search.rs`, ten rows); one
-  fuzz target with six seeds.
-- The program: 15 unit tests (Varlink's replies, refusals, calls where a
-  reply belongs, a reply of the limit and one a byte longer, an ended
+- The protocol crate `atomos-pulseaudio`: 14 unit and property tests,
+  any payload read without a panic among them.
+- The model: 66 unit and property tests across `panel`, `power`,
+  `network`, `datetime`, `keyboard`, `system`, `waiting`, `view`, `text`,
+  `sound` and `users`, and the search's table test
+  (`tests/search.rs`, ten rows); one fuzz target with seven seeds, its
+  fifth choice the `PulseAudio` server's packets.
+- The protocol held to PipeWire 1.4.2's own `PulseAudio` server, a private
+  daemon of the test's (`tests/pulse.rs`, 6 tests): the devices and
+  defaults read, each request the page sends taken, a device the server
+  does not have refused, a device that comes and goes said in an event,
+  a halted server taking a request and answering it once it goes on, and
+  a server that goes away ending the connection and answering once back.
+- The program: 19 unit tests (the sound server's writer, Varlink's
+  replies, refusals, calls where a reply belongs, a reply of the limit and one a byte longer, an ended
   connection, a call written to a closed one and a stream's final reply
   that ends it; the journal's
   lines of a setting or resource that failed; the machine's sources); the window tests
   (`tests/window.rs`, harness = false, on a headless display and a
-  private bus): 37 tests -- each page fed by a fake service on a Varlink
-  socket or a fake localed on the bus -- which leaves it, idle, and
-  comes back -- the power mode set,
+  private bus): 57 tests -- each page fed by a fake service on a Varlink
+  socket, a fake localed, timedated or accountsservice on the bus, or
+  PipeWire's server on a socket of the test's -- localed leaving the bus,
+  idle, and coming back -- the power mode set,
   refused and left unanswered, a service that does not answer and one
   that refuses the account, the network stream subscribed to again after
   a new lineage and after `ResyncRequired`, the date on a fixed clock and
   its next minute, a closed window untouched by a later change of the
-  clock format, an XKB list absent, malformed or overlong, no bus at all,
+  clock format, an XKB list absent, malformed or overlong, the layouts
+  named from a German catalogue of xkb-data's domain, the clock
+  synchronised and not and timedated refusing, the Sound page's devices
+  coming and going,
+  chosen, set and muted, a change refused, a server without devices,
+  absent, going and coming back, refusing, silent, falling silent once
+  open, hanging under a change or breaking the protocol, the mute
+  button's three answers, a refused volume put back, the person's
+  picture and name, the person said changed and read again with a
+  picture written anew, the pictures read and refused -- a pipe in the
+  picture's place among them -- a picture that cannot be read,
+  accountsservice refusing or absent, no bus at all,
   the sidebar, its search and the narrow layout, the desktop's
   conformance, the keyboard reaching every control, the dark and high
   contrast styles, German, the shortcuts dialog and the command line --
   a second launch handed to the first, and a first without either schema,
-  on a display and bus of its own -- with 16 reference pictures and accessibility
+  on a display and bus of its own -- with 18 reference pictures and accessibility
   trees, About's of an os-release and the zone's of the tests' own, so
   that the pictures hold on every machine and at every commit; the
   window opened at the first panel, Network answering and Network and
@@ -166,7 +225,9 @@ interface definitions, the model's messages, the kit's, the program's, the
 desktop entry, the metainfo and the schema. The catalogues are upstream's
 113, merged by context and identifier: 43 languages translate every
 message `po/untranslated.tsv` does not list, and `po/LINGUAS` names them.
-The list names 40 messages: the kit's own (about dialog, licences, help,
+The second slice's upstream messages -- Sound's, "Automatic _Date &amp;
+Time", "Unknown", "_Name" -- took upstream's translations; its four new
+sentences are listed. The list names 49 messages: the kit's own (about dialog, licences, help,
 operations), the schema's window keys, and the port's new sentences --
 the read-only notes, the pages that wait, a service that does not answer
 or refuses the account, a refused change, an unknown panel, "Configure
@@ -182,6 +243,16 @@ without Night Light, which 23 and 10 older catalogues still translate.
 - Night Light (the rulebook, R1.6).
 - The search provider and the global shortcuts provider: no GNOME Shell.
 - The development profile, `--verbose`, the `launch-panel` action.
+- Sound (second slice): ports and profiles (`cc-profile-combo-row.c`),
+  balance, fade and subwoofer (`cc-balance-slider.c`, `cc-fade-slider.c`,
+  `cc-subwoofer-slider.c`), volume above 100 percent, the level meters
+  (`cc-level-bar.c`), the speaker test (`cc-output-test-window.c`), the
+  alert sounds (`cc-alert-chooser-page.c`) and the applications' volumes
+  (`cc-volume-levels-page.c`) -- each a row of its own (decision 0241).
+- Users (second slice): adding, removing and editing accounts, passwords,
+  automatic login, fingerprints and enterprise login -- the
+  configuration's and Identity's (decision 0241); the avatar chooser
+  (`cc-avatar-chooser.c`), which waits for a row of its own.
 
 ## 10. Rules still pending
 
@@ -190,11 +261,14 @@ without Night Light, which 23 and 10 older catalogues still translate.
   (decision 0217, open).
 - A page's code loading when it opens, and the 400 ms cold start (M22.18),
   are not measured yet.
-- Keyboard layouts are named in English: xkeyboard-config's translations
-  are not bound yet (M22.129).
-- The Date & Time page shows no NTS state yet (M22.128), and the Network
-  page cannot say that a cable is unplugged until the Network Manager's
-  link model carries the carrier (M21.35).
+- The Network page cannot say that a cable is unplugged until the
+  Network Manager's link model carries the carrier (M21.35).
+- The desktop image does not carry accountsservice yet (decision 0241,
+  open): until it does, the Users page says that its service does not
+  answer.
+- The Date & Time page shows whether the clock is synchronised, not yet
+  each time source's part, which the time service of decision 0207 writes
+  once it lands.
 - The helpers copied from the other apps -- the menu button's name, the
   settings action a window removes, the translations' test -- go into the
   kit and its test kit (M22.125).
@@ -350,3 +424,75 @@ comments were not reachable without an account. Line numbers are
   image's version, which the updates write and claim, not the Settings'
   own build -- and leaves the build's row out where none is stated.
   *Done* (`system::about`, `sources::machine_release`).
+
+### 11.6 Sound (second slice)
+
+- **F19** Upstream follows the server through `libgvc`, which keeps a
+  mirror of every stream, card and port and loads libpulse with its
+  codecs into the Settings' process. Here the page asks for the server's
+  defaults, sinks and sources, and asks again at every event the server
+  sends -- once more after the queries in flight, so that a device that
+  comes or goes while they are answered is not missed. *Done*
+  (`pulse`, `feeds`; the window test
+  `a_device_that_comes_and_goes_is_listed_while_it_is_there`).
+- **F20** A scale moved quickly sent one request a step. Here a volume not
+  yet written is replaced by the next of the same device, and the scale
+  keeps the person's position for half a second against the server's
+  answers to the steps before it, then shows the level the server holds
+  -- a refused volume's among them. *Done* (`pulse::Writer`,
+  `page::volume`; the window test
+  `a_volume_the_server_refuses_is_put_back_once_the_scale_is_let_be`).
+- **F21** A server that is not running, does not answer or refuses the
+  client is said as every page says it, and followed again; so is one that
+  stops answering once open, each request given the ten seconds of
+  decision 0217; a change the server refuses is said in a toast. *Done*
+  (`pulse::Connection`'s watchdog; the window tests of
+  `tests/window/sound.rs`, a halted server's among them).
+- **F23** Upstream's volume button chose its icon as muted at nothing,
+  low under 30 percent, medium "over 30 and under 70" and high otherwise
+  (`cc-volume-slider.c:66-84`, the conditions at 70 and 81), so a level
+  of exactly 30 percent showed high. Here 30 percent is medium. The rest is upstream's: a muted
+  device's scale stands at nothing and its button says "Unmute"; pressing
+  it unmutes, raises a silent device to a quarter, or mutes; moving the
+  scale of a muted device unmutes it. *Done* (`sound::icon`,
+  `sound::pressed`, `sound::volume`; the window test
+  `the_mute_button_unmutes_raises_a_silent_device_or_mutes`).
+- **D11** A sink's monitor is not offered as an input, as upstream's
+  device row leaves it out. *Done* (`sound::view`).
+
+### 11.7 Users and Date & Time (second slice)
+
+- **D12** The person's name and picture are shown read only, with a line
+  saying where the name is set (decision 0241). *Done* (`users::view`).
+- **F24** Upstream decoded the picture's file whole, whatever it was
+  (`user-utils.c:361`, `gdk_pixbuf_new_from_file_at_size` on the main
+  thread). Here the file is opened once, `O_NONBLOCK`, and only what was
+  opened, asked by `fstat`, is read where it is a regular file -- a pipe
+  would hold the read forever -- one mebibyte at most, on the main loop;
+  only a PNG or a JPEG
+  is handed to gdk-pixbuf, by the bytes it begins with; a picture with a
+  side over 4096 pixels is refused as its size is read, before its pixels
+  are; and it is decoded at the avatar's size. As upstream, GNOME's own picture
+  of the initials (`tEXt::source` "gnome-generated") leaves the avatar to
+  draw them. A picture is shown once read, and only while it is still the
+  person's, so that a slow read of one since replaced never comes back.
+  As upstream's `ActUser`, the person is read again whole where
+  accountsservice says only that they changed (its `Changed` signal), and
+  the picture with them, though its place is the same: a picture written
+  anew is shown. *Done* (`feeds::portrait`, `feeds::bounded`,
+  `page::picture`; the window tests
+  `a_picture_is_read_only_where_it_is_a_small_regular_picture`,
+  `a_picture_that_cannot_be_read_leaves_the_initials`,
+  `a_person_said_changed_is_read_again_their_picture_too`).
+- **D13** Upstream's "Automatic Date & Time" switch is a row that says
+  whether the clock is synchronised, "Unknown" where timedated does not
+  answer or refuses this account, its line then saying which in the
+  sentence every page says it in; the time service owns the clock
+  (decision 0217). *Done*
+  (`datetime::Synchronisation`; the window test
+  `the_clock_s_synchronisation_is_asked_of_timedated_each_minute`).
+- **F22** Layout names in the person's language, from xkeyboard-config's
+  own catalogues, as libgnome-desktop names them; a name the catalogue
+  does not hold stays English, a layout XKB does not know stays its
+  identifier. *Done* (`keyboard::view`; the window test
+  `the_keyboard_page_names_the_layouts_in_the_person_s_language`).

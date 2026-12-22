@@ -29,6 +29,15 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The `PulseAudio` native protocol's packets (decision 0241), which the
+# sound server's connection writes and reads on the main loop.
+atomos-pulseaudio = { workspace = true }
+# The person's picture opened without waiting on a pipe and asked what it
+# is once open, so that what is read is what was asked about (decision
+# 0241); and the tests' pipe in its place.
+atomos-syscall = { workspace = true }
+# The error number an open fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
 # The model: the panels, their search and what each page shows, without a
 # screen.
 atomos-system-settings-model = { workspace = true }
@@ -40,6 +49,8 @@ atomos-varlink = { workspace = true }
 # 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
+# The opened picture read as a stream on the main loop.
+gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
 # A Varlink call's parameters, a JSON object.
@@ -47,6 +58,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The test's client of the sound server, its socket read within a bound
+# and never ended sooner by a signal (§5d rule 38).
+atomos-cryptography = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

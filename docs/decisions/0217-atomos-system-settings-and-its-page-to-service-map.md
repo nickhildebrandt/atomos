@@ -3,7 +3,9 @@
 **Date:** 2026-12-21 · **Status:** accepted (decided in the block of
 roadmap M22.18 and reported; the scope of the Network Manager's
 subscription is open, below; the review's round of 2026-12-21 settled the
-slice with rows M22.75 to M22.78, Sound and Displays next) · roadmap
+slice with rows M22.75 to M22.78, Sound and Displays next; amended by
+[decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
+for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md)
 
@@ -55,11 +57,11 @@ Three facts of atomos shape the port:
    | Network | the atomos Network Manager | `org.atomos.NetworkManager`, `Subscribe` of the kinds `network` and `link` | shows the wired networks the configuration declares, their state and addresses; changes nothing. A link's `up` is the plan's word, administratively up, not a carrier: a link held down says "Disabled", one being written towards the plan "Connecting", one up whose network is not configured "Status unknown" -- "Cable unplugged" waits for the carrier in the link model (M21.35) |
    | Bluetooth | a Bluetooth service of atomos | -- | waits: row M22.20 |
    | Displays | the compositor | `de.ts13.atomos.Compositor.Displays`, stated below | waits: row M22.76 |
-   | Sound | PipeWire | -- | waits: row M22.75 |
+   | Sound | PipeWire, through its own `PulseAudio` server (decision 0241) | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory, a client of atomos's own | shows the output and input devices and their volumes, live as devices come and go; sets the default device, the volume and the muting |
    | Power | the atomos power service | `org.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
-   | Keyboard | the system configuration, as localed reports it | `org.freedesktop.locale1`, read; XKB's `evdev.lst` for the names (English until M22.129) | shows the layouts; keeps them while localed, idle, has left the bus, and reads them again as it comes back |
-   | Date & Time | the system configuration, as the C library reads it; the clock format the person's | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format` | shows the date, the time and the zone; sets the person's clock format; the time's synchronisation waits: row M22.128 |
-   | Users | the service that owns a person's name and picture | -- | waits: row M22.78 |
+   | Keyboard | the system configuration, as localed reports it | `org.freedesktop.locale1`, read; XKB's `evdev.lst` for the names, translated by xkeyboard-config's catalogues (decision 0241) | shows the layouts in the person's language; keeps them while localed, idle, has left the bus, and reads them again as it comes back |
+   | Date & Time | the system configuration, as the C library reads it; the clock format the person's; the clock's synchronisation the time service's, as the kernel says it | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format`; `org.freedesktop.timedate1`'s `NTPSynchronized` | shows the date, the time and the zone; sets the person's clock format; shows whether the clock is synchronised, timedated's `NTPSynchronized`, asked each minute (decision 0241) |
+   | Users | accountsservice (decision 0241) | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` | shows the person's picture and name, read only |
    | About | the machine's own statement | `/etc/os-release`'s `PRETTY_NAME` and `IMAGE_VERSION`, as upstream reads it | shows the system's name and its image's version, not the Settings' own build, which an update of the desktop alone would change |
 
    A page that waits says so, "This setting is not available yet.", and
@@ -78,8 +80,9 @@ Three facts of atomos shape the port:
    **The first panel.** Where no panel was shown before, the window opens
    at the first panel that shows the machine: Network where its service
    answers; where its page says its service refuses the account or does
-   not answer, the next panel whose service is there to read -- Power,
-   then Keyboard, then System -- each passed as its page says the same.
+   not answer, the next panel whose service is there to read -- Sound
+   (since decision 0241), Power, then Keyboard, then System -- each passed
+   as its page says the same.
    A panel reached so is not remembered as the one last shown, so that
    each start tries Network again until it answers; a person showing a
    panel ends the search, and that panel is remembered.

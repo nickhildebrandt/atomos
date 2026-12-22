@@ -275,10 +275,70 @@ msgstr "%-e-a de %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%-e-a de %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Aŭtomata _dato &amp; horo"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Nekonata"
+
 msgid "Input Sources"
 msgstr "Enigaj fontoj"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Eligo"
+
+msgid "_Output Device"
+msgstr "_Eliga aparato"
+
+msgid "O_utput Volume"
+msgstr "Eliga laŭte_co"
+
+msgid "Output Device"
+msgstr "Eliga aparato"
+
+msgid "No Output Devices"
+msgstr "Neniuj eliraj aparatoj"
+
+msgid "Input"
+msgstr "Enigo"
+
+msgid "_Input Device"
+msgstr "_Eniga aparato"
+
+msgid "I_nput Volume"
+msgstr "En_iga laŭteco"
+
+msgid "Input Device"
+msgstr "Eniga aparato"
+
+msgid "No Input Devices"
+msgstr "Neniu eniga aparato"
+
+msgid "Mute"
+msgstr "Silentigi"
+
+msgid "Unmute"
+msgstr "Malsilentigi"
+
+msgid "Volume"
+msgstr "Laŭteco"
+
+msgid "_Name"
+msgstr "_Nomo"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -26,32 +26,62 @@ impl RowItem {
     /// The item of `row`.
     #[must_use]
     pub fn of(row: &Row) -> Self {
-        let (kind, action, target, toggles) = match &row.kind {
-            Kind::Value(_) => ("value", "", "", &[][..]),
-            Kind::Choice { action, target } => ("choice", *action, target.as_str(), &[][..]),
-            Kind::Toggles {
-                action, toggles, ..
-            } => ("toggles", *action, "", toggles.as_slice()),
-            Kind::Link { action, target } => ("link", *action, target.as_str(), &[][..]),
-            Kind::Notice => ("notice", "", "", &[][..]),
-            Kind::Level { .. } => ("level", "", "", &[][..]),
-        };
+        let (kind, action, target, mute, entries): (_, &str, &str, &str, Vec<(String, String)>) =
+            match &row.kind {
+                Kind::Value(_) => ("value", "", "", "", Vec::new()),
+                Kind::Choice { action, target } => ("choice", action, target, "", Vec::new()),
+                Kind::Toggles {
+                    action, toggles, ..
+                } => (
+                    "toggles",
+                    action,
+                    "",
+                    "",
+                    toggles
+                        .iter()
+                        .map(|toggle| (toggle.name.clone(), messages::translated(toggle.label)))
+                        .collect(),
+                ),
+                Kind::Link { action, target } => ("link", action, target, "", Vec::new()),
+                Kind::Notice => ("notice", "", "", "", Vec::new()),
+                Kind::Level { .. } => ("level", "", "", "", Vec::new()),
+                Kind::Picture(_) => ("picture", "", "", "", Vec::new()),
+                Kind::Choices {
+                    action, entries, ..
+                } => (
+                    "choices",
+                    action,
+                    "",
+                    "",
+                    entries
+                        .iter()
+                        .map(|entry| (entry.name.clone(), entry.label.clone()))
+                        .collect(),
+                ),
+                Kind::Volume {
+                    action,
+                    mute,
+                    target,
+                    ..
+                } => ("volume", action, target, mute, Vec::new()),
+            };
         let item: Self = glib::Object::builder()
             .property("kind", kind)
             .property("action", action)
             .property("target", target)
+            .property("mute-action", mute)
             .property(
-                "toggle-names",
-                toggles
+                "names",
+                entries
                     .iter()
-                    .map(|toggle| toggle.name.clone())
+                    .map(|(name, _)| name.clone())
                     .collect::<Vec<String>>(),
             )
             .property(
-                "toggle-labels",
-                toggles
+                "labels",
+                entries
                     .iter()
-                    .map(|toggle| messages::translated(toggle.label))
+                    .map(|(_, label)| label.clone())
                     .collect::<Vec<String>>(),
             )
             .build();
@@ -64,20 +94,40 @@ impl RowItem {
         self.set_title(markup(&row.title));
         self.set_subtitle(row.subtitle.as_ref().map_or_else(String::new, markup));
         self.set_icon_name(row.icon.unwrap_or_default());
-        if let Kind::Toggles { active, .. } = &row.kind {
+        if let Kind::Toggles { active, .. } | Kind::Choices { active, .. } = &row.kind {
             self.set_active(active.clone());
+        }
+        if matches!(row.kind, Kind::Choices { .. }) {
+            // Told though unchanged: a list a person chose another entry
+            // in, which the service did not take, shows the service's again.
+            self.notify_active();
         }
         let (value, level) = match &row.kind {
             Kind::Value(Some(value)) => (markup(value), 0.0),
             Kind::Level { level, text } => (markup(text), f64::from(*level) / 100.0),
+            Kind::Picture(file) => (file.clone().unwrap_or_default(), 0.0),
+            Kind::Volume { level, muted, .. } => {
+                self.set_muted(*muted);
+                (String::new(), f64::from(*level) / 100.0)
+            }
             Kind::Value(None)
             | Kind::Choice { .. }
             | Kind::Toggles { .. }
+            | Kind::Choices { .. }
             | Kind::Link { .. }
             | Kind::Notice => (String::new(), 0.0),
         };
         self.set_value(value);
         self.set_level(level);
+        if matches!(row.kind, Kind::Volume { .. }) {
+            // Told though unchanged, as a list's choice is.
+            self.notify_level();
+        }
+        if matches!(row.kind, Kind::Picture(_)) {
+            // Told though unchanged: a picture written anew where the old
+            // one was is read again.
+            self.notify_value();
+        }
     }
 }
 

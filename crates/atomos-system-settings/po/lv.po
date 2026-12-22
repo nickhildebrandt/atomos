@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %H:%M"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Automātisks _datums un laiks"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Nezināms"
+
 msgid "Input Sources"
 msgstr "Ievades avoti"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Izvade"
+
+msgid "_Output Device"
+msgstr "_Izvades ierīce"
+
+msgid "O_utput Volume"
+msgstr "I_zvades skaļums"
+
+msgid "Output Device"
+msgstr "Izvades ierīce"
+
+msgid "No Output Devices"
+msgstr "Nav izvades ierīces"
+
+msgid "Input"
+msgstr "Ievade"
+
+msgid "_Input Device"
+msgstr "_Ievades ierīce"
+
+msgid "I_nput Volume"
+msgstr "Ie_vades skaļums"
+
+msgid "Input Device"
+msgstr "Ievades ierīce"
+
+msgid "No Input Devices"
+msgstr "Nav ievades ierīču"
+
+msgid "Mute"
+msgstr "Apklusināt"
+
+msgid "Unmute"
+msgstr "Atjaunot skaņu"
+
+msgid "Volume"
+msgstr "Skaļums"
+
+msgid "_Name"
+msgstr "_Nosaukums"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."
@@ -391,7 +451,7 @@ msgstr[1] ""
 msgstr[2] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Atpakaļ"
 
 msgid "Location"
 msgstr "Atrašanās vieta"

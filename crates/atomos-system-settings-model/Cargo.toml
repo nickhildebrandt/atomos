@@ -13,6 +13,9 @@ description = "The Settings' model, without a screen: GNOME Settings' panels, th
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The `PulseAudio` native protocol (decision 0241): the devices and the
+# defaults the Sound page shows, and the requests it makes of them.
+atomos-pulseaudio = { workspace = true }
 # A service's state as its Varlink interface sends it, read into the
 # model's own types (decision 0136: a Varlink message is a JSON object).
 serde = { workspace = true, features = ["derive"] }

@@ -6,7 +6,11 @@
 	These networks are part of the system configuration and change with a new version of it.	new in the port (decision 0217): the wired networks are declared by the system configuration and only read here, where upstream edited NetworkManager's profiles
 	No wired network is configured.	new in the port (decision 0217): the Network page where the configuration declares no wired network
 	Set by the system configuration	new in the port (decision 0217): the time zone is the system configuration's, where upstream chose it on a map
+	Kept by the time service, from time servers over NTS	new in the port (decision 0241): the clock's synchronisation is shown read only, where upstream's switch said "Requires internet access"
+	Synchronised	new in the port (decision 0241): the clock synchronised, as timedated reports the kernel's word, where upstream had a switch
+	Not synchronised	new in the port (decision 0241): the clock not synchronised, as timedated reports the kernel's word, where upstream had a switch
 	The keyboard layouts are part of the system configuration.	new in the port (decision 0217): the layouts are the system configuration's and only read here, where upstream added and removed input sources
+	Set by the system configuration or the organisation's identity service	new in the port (decision 0241): a person's name is the configuration's or Identity's and only read here, where upstream edited it
 	This setting is not available yet.	new in the port (decision 0217): a page whose owning service is not built yet, which upstream does not have
 	The service that owns this setting does not answer.	new in the port (decision 0217): a page whose owning service does not answer, where upstream's panels went blank
 	The service that owns this setting does not let this account read it.	new in the port (decision 0217): a page whose owning service refuses the account, where upstream's panels went blank

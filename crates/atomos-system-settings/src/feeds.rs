@@ -7,17 +7,20 @@
 //! | --- | --- | --- |
 //! | Power | `atomos-power` | `org.atomos.Power.Subscribe`, `SetProfile` (Varlink) |
 //! | Network | the atomos Network Manager | `org.atomos.NetworkManager.Subscribe` of networks and links (Varlink) |
-//! | Date & Time | the machine's time zone; the desktop's settings | the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
-//! | Keyboard | systemd-localed; XKB's list | `org.freedesktop.locale1`'s `X11Layout`, `X11Variant` (D-Bus); `evdev.lst` |
+//! | Sound | PipeWire's `PulseAudio` server | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory (decision 0241) |
+//! | Date & Time | the time service, as timedated reports the kernel's word; the machine's time zone; the desktop's settings | `org.freedesktop.timedate1`'s `NTPSynchronized` (D-Bus), asked each minute; the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
+//! | Users | accountsservice | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` (D-Bus) |
+//! | Keyboard | systemd-localed; XKB's list | `org.freedesktop.locale1`'s `X11Layout`, `X11Variant` (D-Bus); `evdev.lst`, its names in xkeyboard-config's catalogue |
 //! | System, About | none: the program's own version | -- |
 //!
 //! No page writes a file; a change goes to the service, and the page shows
-//! what the service then says. A Varlink service that does not answer, or
-//! refuses this account, is said on the page ([`waiting::unreachable`],
-//! [`waiting::denied`]) and once in the journal, and followed again as it
-//! comes back ([`varlink::follow`]); localed, which the bus starts as it
-//! is asked and which ends when idle, is said in the journal where the
-//! bus cannot be reached.
+//! what the service then says. A Varlink service or the sound server that
+//! does not answer, or refuses this account, is said on the page
+//! ([`waiting::unreachable`], [`waiting::denied`]) and once in the
+//! journal, and followed again as it comes back ([`varlink::follow`], and
+//! the same waits for the sound server); localed and accountsservice,
+//! which the bus starts as they are asked, are said so where the bus
+//! cannot reach them.
 //!
 //! Each feed holds its page and runs as the page's task; the page's window
 //! stops the page as it goes ([`Page::stop`]), which ends the feeds. A
@@ -25,23 +28,31 @@
 //! asks a handler that may run on any thread, so a local closure is
 //! connected instead.
 
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_desktop_kit::journal;
+use atomos_desktop_kit::{journal, translation};
 use atomos_journal::Priority;
-use atomos_system_settings_model::datetime::{self, ClockFormat};
+use atomos_pulseaudio::{self as pulse, Direction, Request};
+use atomos_syscall::fs::{self, FileType, Mode, OFlags};
+use atomos_syscall_process::Errno;
+use atomos_system_settings_model::datetime::{self, ClockFormat, Synchronisation};
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Applied, Networks};
 use atomos_system_settings_model::panel::Panel;
+use atomos_system_settings_model::sound::{self, Devices};
+use atomos_system_settings_model::users::{self, Person};
 use atomos_system_settings_model::view::View;
 use atomos_system_settings_model::{power, system, waiting};
 use atomos_varlink::message::{Call, Reply};
-use gio::prelude::*;
+use gtk::prelude::*;
 
 use crate::messages;
 use crate::page::Page;
-use crate::settings::keys;
+use crate::pulse::Writer;
+use crate::settings::{SCHEMA, keys};
 use crate::sources::Sources;
 use crate::varlink::{self, Flow, PERMISSION_DENIED};
 use crate::window::Window;
@@ -51,6 +62,24 @@ pub const LOCALE: &str = "org.freedesktop.locale1";
 
 /// localed's object.
 pub const LOCALE_PATH: &str = "/org/freedesktop/locale1";
+
+/// timedated's name and interface.
+pub const TIMEDATE: &str = "org.freedesktop.timedate1";
+
+/// timedated's object.
+pub const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
+
+/// accountsservice's name and interface.
+pub const ACCOUNTS: &str = "org.freedesktop.Accounts";
+
+/// accountsservice's object.
+pub const ACCOUNTS_PATH: &str = "/org/freedesktop/Accounts";
+
+/// The interface of a person's object of accountsservice's.
+pub const ACCOUNTS_USER: &str = "org.freedesktop.Accounts.User";
+
+/// The bus's error for a call its peer does not allow the caller.
+pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// The Network Manager's error for a stream that lost what it told and
 /// asks to be subscribed to anew.
@@ -71,18 +100,48 @@ pub enum Error {
     /// The Network Manager's answer could not be read.
     #[error("the network manager's answer could not be read")]
     Network(#[from] network::Error),
-    /// A file could not be opened or read.
+    /// A file could not be opened, or asked what it is.
+    #[error("the file could not be opened")]
+    Opened(#[source] Errno),
+    /// A file could not be read.
     #[error("the file could not be read")]
     File(#[source] glib::Error),
     /// A file is longer than what is read of it.
     #[error("the file is longer than {0} bytes")]
     TooLong(usize),
+    /// The sound server could not be spoken to.
+    #[error("the sound server could not be followed")]
+    Sound(#[from] crate::pulse::Error),
+    /// A service on the bus could not be asked.
+    #[error("the service on the bus could not be asked")]
+    Bus(#[source] glib::Error),
+    /// A file is not a regular file: a directory, a device or a pipe.
+    #[error("the file is not a regular file")]
+    Irregular,
+    /// A picture could not be decoded, or is larger than is decoded.
+    #[error("the picture could not be decoded")]
+    Picture(#[source] glib::Error),
+    /// A picture is neither a PNG nor a JPEG.
+    #[error("the picture is neither a PNG nor a JPEG")]
+    Unknown,
 }
 
 impl Error {
     /// Whether the service refused this account.
     fn denied(&self) -> bool {
-        matches!(self, Self::Varlink(error) if error.is(PERMISSION_DENIED))
+        match self {
+            Self::Varlink(error) => error.is(PERMISSION_DENIED),
+            Self::Sound(error) => error.denied(),
+            Self::Bus(error) => refused(error),
+            Self::Power(_)
+            | Self::Network(_)
+            | Self::Opened(_)
+            | Self::File(_)
+            | Self::TooLong(_)
+            | Self::Irregular
+            | Self::Picture(_)
+            | Self::Unknown => false,
+        }
     }
 }
 
@@ -102,9 +161,11 @@ pub fn fed(window: &Window, page: &Page, panel: Panel) {
         Panel::Network => page.feed(network_fed(page.clone(), &sources)),
         Panel::DateTime => datetime_fed(page, &window.interface(), &sources),
         Panel::Keyboard => page.feed(keyboard_fed(page.clone(), sources)),
+        Panel::Sound => page.feed(sound_fed(window.clone(), page.clone(), sources)),
+        Panel::Users => page.feed(users_fed(page.clone(), sources)),
         Panel::System => page.show(system::view()),
         Panel::About => page.show(system::about(&(sources.release)())),
-        Panel::Wifi | Panel::Bluetooth | Panel::Displays | Panel::Sound | Panel::Users => {
+        Panel::Wifi | Panel::Bluetooth | Panel::Displays => {
             page.show(waiting::view(panel).unwrap_or_default());
         }
     }
@@ -235,17 +296,21 @@ fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<
     )
 }
 
-/// The Date & Time page fed by the machine's time zone, the desktop's
-/// clock format and the clock of `sources`: shown again where the format
-/// changes, and at every minute's start.
+/// The Date & Time page fed by the clock's synchronisation as timedated
+/// reports it, the machine's time zone, the desktop's clock format and the
+/// clock of `sources`: shown again where the format changes, and at every
+/// minute's start, timedated asked again then.
 fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
     let clock = sources.clock;
     let zone = sources.zone;
+    let synchronisation = Rc::new(Cell::new(Synchronisation::Asked));
     let shown: Rc<dyn Fn()> = Rc::new(glib::clone!(
         #[strong]
         page,
         #[strong]
         interface,
+        #[strong]
+        synchronisation,
         move || {
             let format = if interface.string(keys::CLOCK_FORMAT) == ClockFormat::Hours12.word() {
                 ClockFormat::Hours12
@@ -255,25 +320,86 @@ fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
             let now = clock()
                 .and_then(|now| now.format(&messages::translated(format.format())))
                 .map_or_else(|_| String::new(), |now| now.to_string());
-            page.show(datetime::view(&now, Some(&zone()), format));
+            page.show(datetime::view(
+                synchronisation.get(),
+                &now,
+                Some(&zone()),
+                format,
+            ));
         }
     ));
     shown();
     let changed = shown.clone();
     let handler = interface.connect_changed(Some(keys::CLOCK_FORMAT), move |_, _| changed());
     page.watch(interface, handler);
-    page.feed(minutely(clock, shown));
+    page.feed(minutely(sources.clone(), synchronisation, shown));
 }
 
-/// `shown` called again at the start of each minute by `clock`, until the
-/// task ends with its page.
-async fn minutely(clock: fn() -> Result<glib::DateTime, glib::BoolError>, shown: Rc<dyn Fn()>) {
+/// timedated asked whether the clock is synchronised, and `shown` called,
+/// at once and again at the start of each minute by the clock of
+/// `sources`, until the task ends with its page: timedated says no change
+/// of the kernel's word, which it reads as it is asked. The new minute is
+/// shown before timedated is asked, so that a slow answer does not hold
+/// the clock; a failure to ask is said in the journal once, as the page
+/// comes to say "Unknown", not each minute after.
+async fn minutely(
+    sources: Sources,
+    synchronisation: Rc<Cell<Synchronisation>>,
+    shown: Rc<dyn Fn()>,
+) {
     loop {
-        let second = clock().map_or(0, |now| now.second());
+        let asked = synchronised(&sources).await;
+        let now = match &asked {
+            Ok(answer) => Synchronisation::from(*answer),
+            Err(error) if refused(error) => Synchronisation::Denied,
+            Err(_) => Synchronisation::Unreachable,
+        };
+        let was = synchronisation.replace(now);
+        if let Err(error) = &asked
+            && was != now
+        {
+            journal::failed(Priority::Notice, "timedated could not be asked", error);
+        }
+        shown();
+        let second = (sources.clock)().map_or(0, |now| now.second());
         let wait = u64::try_from(60 - second.clamp(0, 59)).unwrap_or(60);
         glib::timeout_future(std::time::Duration::from_secs(wait)).await;
         shown();
     }
+}
+
+/// Whether the clock is synchronised, as timedated on the bus of
+/// `sources` says within their deadline: its `NTPSynchronized`, none
+/// where that is not a truth.
+async fn synchronised(sources: &Sources) -> Result<Option<bool>, glib::Error> {
+    let connection = gio::bus_get_future(sources.bus).await?;
+    let reply = connection
+        .call_future(
+            Some(TIMEDATE),
+            TIMEDATE_PATH,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(TIMEDATE, "NTPSynchronized").to_variant()),
+            Some(glib::VariantTy::new("(v)").unwrap_or(glib::VariantTy::VARIANT)),
+            gio::DBusCallFlags::NONE,
+            milliseconds(sources.answer),
+        )
+        .await?;
+    Ok(reply
+        .child_value(0)
+        .as_variant()
+        .and_then(|value| value.get::<bool>()))
+}
+
+/// Whether a service on the bus answered `error` as a refusal of this
+/// account.
+fn refused(error: &glib::Error) -> bool {
+    gio::DBusError::remote_error(error).as_deref() == Some(ACCESS_DENIED)
+}
+
+/// `duration` as the milliseconds a bus call is given.
+fn milliseconds(duration: std::time::Duration) -> i32 {
+    i32::try_from(duration.as_millis()).unwrap_or(i32::MAX)
 }
 
 /// The string property `name` of `proxy`, where it has one.
@@ -284,17 +410,92 @@ fn string_property(proxy: &gio::DBusProxy, name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// The file at `path`, `limit` bytes at most, read on the main loop.
+/// The most bytes of a person's picture read: accountsservice keeps one
+/// at 96 by 96 pixels, a few kilobytes.
+pub const PICTURE: usize = 1024 * 1024;
+
+/// The formats a person's picture is decoded from, by the bytes each
+/// begins with: what accountsservice and GNOME write. No other of
+/// gdk-pixbuf's loaders is handed what the file holds, as some decode a
+/// picture whole before they say its size.
+const FORMATS: [(&[u8], &str); 2] = [(b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpeg")];
+
+/// The longest side of a person's picture decoded: a picture with a longer
+/// one is refused as its size is read, before its pixels are, so that a
+/// small file of a huge picture is never decoded whole.
+pub const PICTURE_SIDE: i32 = 4096;
+
+/// The person's picture in the file at `path`, as upstream's
+/// `setup_avatar_for_user` (`user-utils.c`) takes it: decoded at `size`
+/// pixels a side at most, its proportions kept; none where the file is
+/// not there, or holds the picture GNOME made of the initials
+/// (`tEXt::source` "gnome-generated"), which the avatar draws itself.
 ///
 /// # Errors
 ///
-/// [`Error::File`] where it cannot be opened or read, [`Error::TooLong`]
-/// where it holds more.
-async fn bounded(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
-    let stream = gio::File::for_path(path)
-        .read_future(glib::Priority::DEFAULT)
-        .await
-        .map_err(Error::File)?;
+/// [`Error::Opened`] where it cannot be opened, [`Error::Irregular`] where
+/// it is no regular file, [`Error::File`] where it cannot be read,
+/// [`Error::TooLong`] past [`PICTURE`], [`Error::Unknown`] where it is
+/// neither a PNG nor a JPEG, and [`Error::Picture`] where it cannot be
+/// decoded, or has a side longer than [`PICTURE_SIDE`].
+pub async fn portrait(path: &Path, size: i32) -> Result<Option<gtk::gdk::Texture>, Error> {
+    let bytes = match bounded(path, PICTURE).await {
+        Err(Error::Opened(Errno::NOENT)) => return Ok(None),
+        read => read?,
+    };
+    let format = FORMATS
+        .iter()
+        .find(|(magic, _)| bytes.starts_with(magic))
+        .map(|(_, format)| *format)
+        .ok_or(Error::Unknown)?;
+    let loader = gtk::gdk_pixbuf::PixbufLoader::with_type(format).map_err(Error::Picture)?;
+    loader.connect_size_prepared(move |loader, width, height| {
+        let longest = width.max(height);
+        if longest > PICTURE_SIDE {
+            // A size of nothing ends the decoding (gdk-pixbuf's
+            // `GdkPixbufModuleSizeFunc`).
+            loader.set_size(0, 0);
+        } else if longest > size {
+            loader.set_size(
+                (width * size / longest).max(1),
+                (height * size / longest).max(1),
+            );
+        }
+    });
+    loader
+        .write(&bytes)
+        .and_then(|()| loader.close())
+        .map_err(Error::Picture)?;
+    Ok(loader
+        .pixbuf()
+        .filter(|pixbuf| pixbuf.option("tEXt::source").as_deref() != Some("gnome-generated"))
+        .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf)))
+}
+
+/// The regular file at `path`, `limit` bytes at most, read on the main
+/// loop. It is opened first and asked what it is after, so that what is
+/// read is what was asked about (decision 0241); opened `O_NONBLOCK`, so
+/// that a pipe in its place answers the open at once rather than holding
+/// it until a writer comes.
+///
+/// # Errors
+///
+/// [`Error::Opened`] where it cannot be opened or asked about,
+/// [`Error::Irregular`] where it is a directory, a device or a pipe,
+/// [`Error::File`] where it cannot be read, [`Error::TooLong`] where it
+/// holds more.
+pub async fn bounded(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
+    let file = fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(Error::Opened)?;
+    let status = fs::fstat(&file).map_err(Error::Opened)?;
+    if FileType::from_raw_mode(status.st_mode) != FileType::RegularFile {
+        return Err(Error::Irregular);
+    }
+    let stream = gio_unix::InputStream::take_fd(file);
     let mut read = Vec::new();
     loop {
         let chunk = stream
@@ -351,7 +552,9 @@ async fn keyboard_fed(page: Page, sources: Sources) {
             let read = move |proxy: &gio::DBusProxy| -> View {
                 let layouts = string_property(proxy, "X11Layout").unwrap_or_default();
                 let variants = string_property(proxy, "X11Variant").unwrap_or_default();
-                keyboard::view(&layouts, &variants, &registry)
+                keyboard::view(&layouts, &variants, &registry, &|name| {
+                    translation::text(keyboard::DOMAIN, name)
+                })
             };
             page.show(read(&proxy));
             let shown = page.clone();
@@ -378,5 +581,367 @@ async fn keyboard_fed(page: Page, sources: Sources) {
             journal::failed(Priority::Notice, "localed could not be reached", &error);
             page.show(waiting::unreachable(Panel::Keyboard));
         }
+    }
+}
+
+/// The Sound page fed by PipeWire's `PulseAudio` server: followed again as
+/// it comes back, with the waits a Varlink service is followed with
+/// ([`varlink::RETRY`], [`varlink::RETRY_LIMIT`]).
+async fn sound_fed(window: Window, page: Page, sources: Sources) {
+    let mut wait = varlink::RETRY;
+    loop {
+        let (taken, error) = sound_followed(&window, &page, &sources).await;
+        page.insert_action_group(sound::actions::GROUP, None::<&gio::ActionGroup>);
+        gone(&page, Panel::Sound, &error);
+        if taken {
+            wait = varlink::RETRY;
+        }
+        glib::timeout_future(wait).await;
+        wait = (wait * 2).min(varlink::RETRY_LIMIT);
+    }
+}
+
+/// What a query of the sound server's state asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// The defaults.
+    Defaults,
+    /// Every device of a direction.
+    Devices(Direction),
+}
+
+/// The state's three queries sent on `writer`, each tag kept in `asked`.
+fn ask(writer: &Rc<Writer>, asked: &mut BTreeMap<u32, Asked>) {
+    asked.insert(writer.send(&Request::Server), Asked::Defaults);
+    for direction in [Direction::Output, Direction::Input] {
+        asked.insert(
+            writer.send(&Request::Devices(direction)),
+            Asked::Devices(direction),
+        );
+    }
+}
+
+/// The page fed by one connection to the sound server, until it ends:
+/// whether it showed the server's state, and why it ended. Each event the
+/// server says asks the state again -- once more after the queries in
+/// flight, where events come while they are -- and the page shows it
+/// once the three replies are in.
+async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (bool, Error) {
+    let connection = match crate::pulse::Connection::opened(
+        &sources.sound,
+        &messages::translated(messages::SETTINGS),
+        SCHEMA,
+        sources.answer,
+    )
+    .await
+    {
+        Ok(connection) => connection,
+        Err(error) => return (false, error.into()),
+    };
+    let writer = connection.writer();
+    let devices: Rc<RefCell<Devices>> = Rc::default();
+    let changes: Rc<RefCell<BTreeSet<u32>>> = Rc::default();
+    page.insert_action_group(
+        sound::actions::GROUP,
+        Some(&sound_actions(&writer, &devices, &changes)),
+    );
+    let mut asked = BTreeMap::new();
+    let mut stale = false;
+    let mut taken = false;
+    ask(&writer, &mut asked);
+    loop {
+        let packet = match connection.receive().await {
+            Ok(packet) => packet,
+            Err(error) => return (taken, error.into()),
+        };
+        match packet {
+            pulse::Packet::Reply { tag, values } => {
+                let Some(what) = asked.remove(&tag) else {
+                    // A change taken; a reply of nothing asked breaks the
+                    // protocol.
+                    if !changes.borrow_mut().remove(&tag) {
+                        return (taken, crate::pulse::Error::Unexpected(tag).into());
+                    }
+                    continue;
+                };
+                let read = match what {
+                    Asked::Defaults => pulse::defaults(&values)
+                        .map(|defaults| devices.borrow_mut().defaults = defaults),
+                    Asked::Devices(direction) => pulse::devices(&values, direction).map(|listed| {
+                        let mut held = devices.borrow_mut();
+                        match direction {
+                            Direction::Output => held.outputs = listed,
+                            Direction::Input => held.inputs = listed,
+                        }
+                    }),
+                };
+                if let Err(error) = read {
+                    return (taken, crate::pulse::Error::from(error).into());
+                }
+                if asked.is_empty() {
+                    page.show(sound::view(&devices.borrow()));
+                    taken = true;
+                    if std::mem::take(&mut stale) {
+                        ask(&writer, &mut asked);
+                    }
+                }
+            }
+            pulse::Packet::Failed { tag, code } => {
+                if !changes.borrow_mut().remove(&tag) {
+                    return (taken, crate::pulse::Error::Failed(code).into());
+                }
+                window.refused(&Error::Sound(crate::pulse::Error::Failed(code)));
+                // The device and volume in force shown again in place of
+                // the ones the server refused.
+                page.show(sound::view(&devices.borrow()));
+            }
+            pulse::Packet::Event => {
+                if asked.is_empty() {
+                    ask(&writer, &mut asked);
+                } else {
+                    stale = true;
+                }
+            }
+            pulse::Packet::Other(_) => {}
+        }
+    }
+}
+
+/// The Sound page's actions ([`sound::actions`]), each sent on `writer`,
+/// its tag kept in `changes` so that the server's refusal is said; a
+/// volume as [`sound::volume`] asks it of `devices`.
+fn sound_actions(
+    writer: &Rc<Writer>,
+    devices: &Rc<RefCell<Devices>>,
+    changes: &Rc<RefCell<BTreeSet<u32>>>,
+) -> gio::SimpleActionGroup {
+    let group = gio::SimpleActionGroup::new();
+    let asking = {
+        let writer = Rc::clone(writer);
+        let changes = Rc::clone(changes);
+        move |request: &Request| {
+            changes.borrow_mut().insert(writer.send(request));
+        }
+    };
+    for (direction, choose, level, mute) in [
+        (Direction::Output, "output", "output-volume", "output-mute"),
+        (Direction::Input, "input", "input-volume", "input-mute"),
+    ] {
+        let chosen = gio::SimpleAction::new(choose, Some(glib::VariantTy::STRING));
+        let send = asking.clone();
+        chosen.connect_activate(move |_, target| {
+            if let Some(name) = target.and_then(glib::Variant::str) {
+                send(&Request::Default(direction, name.to_owned()));
+            }
+        });
+        group.add_action(&chosen);
+        let volume = gio::SimpleAction::new(
+            level,
+            Some(glib::VariantTy::new("(su)").unwrap_or(glib::VariantTy::VARIANT)),
+        );
+        let send = asking.clone();
+        let held = Rc::clone(devices);
+        volume.connect_activate(move |_, target| {
+            if let Some((name, percent)) = target.and_then(glib::Variant::get::<(String, u32)>) {
+                let percent = u8::try_from(percent.min(100)).unwrap_or(100);
+                for request in sound::volume(&held.borrow(), direction, &name, percent) {
+                    send(&request);
+                }
+            }
+        });
+        group.add_action(&volume);
+        let muted = gio::SimpleAction::new(
+            mute,
+            Some(glib::VariantTy::new("(sb)").unwrap_or(glib::VariantTy::VARIANT)),
+        );
+        let send = asking.clone();
+        muted.connect_activate(move |_, target| {
+            if let Some((name, muted)) = target.and_then(glib::Variant::get::<(String, bool)>) {
+                send(&Request::Mute(direction, name, muted));
+            }
+        });
+        group.add_action(&muted);
+    }
+    group
+}
+
+/// The Users page fed by accountsservice's word on the person running the
+/// Settings: their object found by their account's name, its properties
+/// followed as accountsservice says they change -- one at a time, or all
+/// of them by its own `Changed` signal, which it sends where a picture is
+/// written anew at the same place and no property changes, and on which
+/// upstream's `ActUser` reads every property again.
+async fn users_fed(page: Page, sources: Sources) {
+    match person_proxy(&sources).await {
+        Ok(proxy) => {
+            page.show(person_read(&proxy));
+            let shown = page.clone();
+            proxy.connect_closure(
+                "g-properties-changed",
+                false,
+                glib::closure_local!(
+                    move |proxy: gio::DBusProxy,
+                          _changed: glib::Variant,
+                          _invalidated: glib::StrV| {
+                        shown.show(person_read(&proxy));
+                    }
+                ),
+            );
+            let shown = page.clone();
+            let answer = sources.answer;
+            proxy.connect_closure(
+                "g-signal",
+                false,
+                glib::closure_local!(
+                    move |proxy: gio::DBusProxy,
+                          _sender: Option<String>,
+                          signal: String,
+                          _parameters: glib::Variant| {
+                        if signal == "Changed" {
+                            glib::spawn_future_local(person_reread(proxy, shown.clone(), answer));
+                        }
+                    }
+                ),
+            );
+            page.keep(proxy.upcast());
+        }
+        Err(error) => gone(&page, Panel::Users, &error),
+    }
+}
+
+/// The Users page's view of the person `proxy` holds.
+fn person_read(proxy: &gio::DBusProxy) -> View {
+    users::view(&Person {
+        name: string_property(proxy, "RealName").unwrap_or_default(),
+        account: string_property(proxy, "UserName")
+            .unwrap_or_else(|| glib::user_name().to_string_lossy().into_owned()),
+        picture: string_property(proxy, "IconFile"),
+    })
+}
+
+/// Every property of the person read again into `proxy` (`GetAll`, within
+/// `answer`) and shown on `page`; where they cannot be read, the page shows
+/// what it holds, and the journal says why.
+async fn person_reread(proxy: gio::DBusProxy, page: Page, answer: std::time::Duration) {
+    let reply = proxy
+        .connection()
+        .call_future(
+            proxy.name().as_deref(),
+            &proxy.object_path(),
+            "org.freedesktop.DBus.Properties",
+            "GetAll",
+            Some(&(ACCOUNTS_USER,).to_variant()),
+            Some(glib::VariantTy::new("(a{sv})").unwrap_or(glib::VariantTy::VARIANT)),
+            gio::DBusCallFlags::NONE,
+            milliseconds(answer),
+        )
+        .await;
+    match reply {
+        Ok(reply) => {
+            for (name, value) in reply
+                .child_value(0)
+                .get::<BTreeMap<String, glib::Variant>>()
+                .unwrap_or_default()
+            {
+                proxy.set_cached_property(&name, Some(&value));
+            }
+        }
+        Err(error) => journal::failed(
+            Priority::Notice,
+            "the person's properties could not be read again",
+            &Error::Bus(error),
+        ),
+    }
+    page.show(person_read(&proxy));
+}
+
+/// The proxy of the person's object of accountsservice's, on the bus of
+/// `sources`: their account's name asked of `FindUserByName`, within the
+/// deadline of `sources`.
+async fn person_proxy(sources: &Sources) -> Result<gio::DBusProxy, Error> {
+    let connection = gio::bus_get_future(sources.bus).await.map_err(Error::Bus)?;
+    let account = glib::user_name().to_string_lossy().into_owned();
+    let reply = connection
+        .call_future(
+            Some(ACCOUNTS),
+            ACCOUNTS_PATH,
+            ACCOUNTS,
+            "FindUserByName",
+            Some(&(account,).to_variant()),
+            Some(glib::VariantTy::new("(o)").unwrap_or(glib::VariantTy::VARIANT)),
+            gio::DBusCallFlags::NONE,
+            milliseconds(sources.answer),
+        )
+        .await
+        .map_err(Error::Bus)?;
+    let path = reply
+        .child_value(0)
+        .get::<glib::variant::ObjectPath>()
+        .map_or_else(String::new, |path| path.as_str().to_owned());
+    gio::DBusProxy::for_bus_future(
+        sources.bus,
+        gio::DBusProxyFlags::NONE,
+        None,
+        ACCOUNTS,
+        &path,
+        ACCOUNTS_USER,
+    )
+    .await
+    .map_err(Error::Bus)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeSet;
+    use std::rc::Rc;
+
+    use gio::prelude::*;
+
+    use super::{Error, sound_actions};
+    use crate::pulse::Writer;
+
+    #[test]
+    fn a_sound_action_without_its_parameter_asks_the_server_nothing() {
+        let context = glib::MainContext::new();
+        let acquired = context
+            .acquire()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        context
+            .with_thread_default(|| {
+                let output = gio::MemoryOutputStream::new_resizable();
+                let writer = Rc::new(Writer::new(output.upcast()));
+                let changes: Rc<RefCell<BTreeSet<u32>>> = Rc::default();
+                let group = sound_actions(&writer, &Rc::default(), &changes);
+                // GIO hands an action no parameter of another type; the
+                // signal, emitted by hand, hands none at all.
+                for name in group.list_actions() {
+                    group
+                        .lookup_action(&name)
+                        .unwrap_or_else(|| panic!("no action {name}"))
+                        .emit_by_name::<()>("activate", &[&None::<glib::Variant>]);
+                }
+                assert!(changes.borrow().is_empty());
+                group.activate_action("output", Some(&"speakers".to_variant()));
+                assert_eq!(changes.borrow().len(), 1);
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        drop(acquired);
+    }
+
+    #[test]
+    fn only_a_service_s_refusal_is_a_refusal_of_the_account() {
+        let failed = || glib::Error::new(gio::IOErrorEnum::Failed, "failed");
+        for error in [
+            Error::File(failed()),
+            Error::TooLong(1),
+            Error::Irregular,
+            Error::Picture(failed()),
+            Error::Unknown,
+            Error::Bus(failed()),
+        ] {
+            assert!(!error.denied(), "{}", atomos_error::said(&error));
+        }
+        assert!(Error::Sound(crate::pulse::Error::Failed(1)).denied());
     }
 }

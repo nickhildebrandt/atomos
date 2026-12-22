@@ -275,10 +275,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Sjálfvirk _dagsetning og tími"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Óþekkt"
+
 msgid "Input Sources"
 msgstr "Inntaksgjafar"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Úttak"
+
+msgid "_Output Device"
+msgstr ""
+
+msgid "O_utput Volume"
+msgstr ""
+
+msgid "Output Device"
+msgstr "Úttakstæki"
+
+msgid "No Output Devices"
+msgstr ""
+
+msgid "Input"
+msgstr "Inntak"
+
+msgid "_Input Device"
+msgstr ""
+
+msgid "I_nput Volume"
+msgstr ""
+
+msgid "Input Device"
+msgstr "Inntakstæki"
+
+msgid "No Input Devices"
+msgstr ""
+
+msgid "Mute"
+msgstr "Þagga niður"
+
+msgid "Unmute"
+msgstr ""
+
+msgid "Volume"
+msgstr "Hljóðstyrkur"
+
+msgid "_Name"
+msgstr "_Heiti"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

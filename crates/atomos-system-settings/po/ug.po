@@ -275,10 +275,70 @@ msgstr "%Y-يىلى %B-%e، %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%Y-يىلى %B-%e، %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "چېسلا ۋە ۋاقىتنى ئۆزلۈكىدىن تەڭشە"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "يوچۇن"
+
 msgid "Input Sources"
 msgstr "كىرگۈزۈش مەنبەلىرى"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "چىقار"
+
+msgid "_Output Device"
+msgstr "چىقىرىش ئۈسكۈنىسى(_O)"
+
+msgid "O_utput Volume"
+msgstr "چىقىرىش ئاۋازى(_U)"
+
+msgid "Output Device"
+msgstr "چىقىرىش ئۈسكۈنىسى"
+
+msgid "No Output Devices"
+msgstr "چىقىرىش ئۈسكۈنىسى يوق"
+
+msgid "Input"
+msgstr "كىرگۈزگۈچ"
+
+msgid "_Input Device"
+msgstr "كىرگۈزۈش ئۈسكۈنىسى(_I)"
+
+msgid "I_nput Volume"
+msgstr "كىرگۈزۈش ئاۋازى(_N)"
+
+msgid "Input Device"
+msgstr "كىرگۈزۈش ئۈسكۈنىسى"
+
+msgid "No Input Devices"
+msgstr "كىرگۈزۈش ئۈسكۈنىسى يوق"
+
+msgid "Mute"
+msgstr "ئۈنسىز"
+
+msgid "Unmute"
+msgstr "ئۈنلۈك"
+
+msgid "Volume"
+msgstr "ئاۋاز كۈچلۈكلۈكى"
+
+msgid "_Name"
+msgstr "ئاتى(_N)"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

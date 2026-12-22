@@ -19,7 +19,13 @@
 //!   reported;
 //! - `3`: the rest as a search of the panels by their English texts,
 //!   through `panel::matches`: never a panic, and the same panels match
-//!   the query's words in the reverse order.
+//!   the query's words in the reverse order;
+//! - `4`: the rest as what a `PulseAudio` server sends, packet after packet,
+//!   through `pulse::length` and `pulse::read`, each reply's values read as
+//!   the server's defaults and as its sinks and sources (decision 0241):
+//!   each reads or is refused, the Sound page shown after each has its own
+//!   keys, and every device's volume set to its own level reads as that
+//!   level again.
 
 use std::collections::BTreeSet;
 
@@ -27,6 +33,8 @@ use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Networks};
 use atomos_system_settings_model::panel::{self, ALL, Searched};
 use atomos_system_settings_model::power;
+use atomos_pulseaudio::{self as pulse, Direction, Packet};
+use atomos_system_settings_model::sound::{self, Devices};
 use atomos_system_settings_model::view::View;
 
 /// A page's groups and each group's rows have their own keys.
@@ -46,7 +54,7 @@ fn exercise(data: &[u8]) {
     let Some((&choice, rest)) = data.split_first() else {
         return;
     };
-    match choice % 4 {
+    match choice % 5 {
         0 => {
             if let Ok(state) = power::read(rest) {
                 keyed(&power::view(&state));
@@ -66,13 +74,49 @@ fn exercise(data: &[u8]) {
             let (list, reported) = text.split_once('\0').unwrap_or((&text, ""));
             let (layouts, variants) = reported.split_once('\t').unwrap_or((reported, ""));
             let registry = keyboard::read(list).unwrap_or_else(|_| Registry::default());
-            let shown = keyboard::view(layouts, variants, &registry);
+            let shown = keyboard::view(layouts, variants, &registry, &str::to_owned);
             keyed(&shown);
             let rows: usize = shown.groups.iter().map(|group| group.rows.len()).sum();
             assert!(
                 rows <= layouts.split(',').count(),
                 "one row a layout at most"
             );
+        }
+        4 => {
+            let mut devices = Devices::default();
+            let mut stream = rest;
+            while let Some((descriptor, after)) = stream.split_first_chunk() {
+                let Ok(length) = pulse::length(descriptor) else {
+                    return;
+                };
+                let Some((payload, after)) = after.split_at_checked(length) else {
+                    return;
+                };
+                stream = after;
+                let Ok(Packet::Reply { values, .. }) = pulse::read(payload) else {
+                    continue;
+                };
+                if let Ok(defaults) = pulse::defaults(&values) {
+                    devices.defaults = defaults;
+                }
+                if let Ok(outputs) = pulse::devices(&values, Direction::Output) {
+                    devices.outputs = outputs;
+                }
+                if let Ok(inputs) = pulse::devices(&values, Direction::Input) {
+                    devices.inputs = inputs;
+                }
+                keyed(&sound::view(&devices));
+                for device in devices.outputs.iter().chain(&devices.inputs) {
+                    let level = pulse::percent(&device.volumes);
+                    if !device.volumes.is_empty() {
+                        assert_eq!(
+                            pulse::percent(&pulse::scaled(&device.volumes, level)),
+                            level,
+                            "a volume set to its own level reads as that level"
+                        );
+                    }
+                }
+            }
         }
         _ => {
             let query = String::from_utf8_lossy(rest);

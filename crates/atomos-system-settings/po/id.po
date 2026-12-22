@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Tanggal &amp; Waktu Otomatis"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Unknown"
+
 msgid "Input Sources"
 msgstr "Sumber Masukan"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Keluaran"
+
+msgid "_Output Device"
+msgstr "Perangkat _Keluaran"
+
+msgid "O_utput Volume"
+msgstr "Vol_ume Keluaran"
+
+msgid "Output Device"
+msgstr "Perangkat Keluaran"
+
+msgid "No Output Devices"
+msgstr "Tidak Ada Perangkat Keluaran"
+
+msgid "Input"
+msgstr "Masukan"
+
+msgid "_Input Device"
+msgstr "Perangkat _Masukan"
+
+msgid "I_nput Volume"
+msgstr "Volume Masuka_n"
+
+msgid "Input Device"
+msgstr "Perangkat Masukan"
+
+msgid "No Input Devices"
+msgstr "Tidak Ada Perangkat Masukan"
+
+msgid "Mute"
+msgstr "Bisu"
+
+msgid "Unmute"
+msgstr "Bunyikan"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "_Name"
+msgstr "_Nama"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -273,10 +273,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "_ວັນທີ ແລະ ເວລາອັດຕະໂນມັດ"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "ບໍ່ຮູ້ຈັກ"
+
 msgid "Input Sources"
 msgstr "ແຫຼ່ງ​ປ້ອນ​ຂໍ້​ມູນ"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "ສຽງອອກ"
+
+msgid "_Output Device"
+msgstr "_ອຸປະກອນສຽງອອກ"
+
+msgid "O_utput Volume"
+msgstr "ລະດັບສຽງ_ອອກ"
+
+msgid "Output Device"
+msgstr "ອຸປະກອນສຽງອອກ"
+
+msgid "No Output Devices"
+msgstr "ບໍ່ມີອຸປະກອນສຽງອອກ"
+
+msgid "Input"
+msgstr "ສຽງເຂົ້າ"
+
+msgid "_Input Device"
+msgstr "_ອຸປະກອນສຽງເຂົ້າ"
+
+msgid "I_nput Volume"
+msgstr "ລະດັບສຽງ_ເຂົ້າ"
+
+msgid "Input Device"
+msgstr "ອຸປະກອນສຽງເຂົ້າ"
+
+msgid "No Input Devices"
+msgstr "ບໍ່ມີອຸປະກອນສຽງເຂົ້າ"
+
+msgid "Mute"
+msgstr "ປິດສຽງ"
+
+msgid "Unmute"
+msgstr "ເປີດສຽງ"
+
+msgid "Volume"
+msgstr "ລະດັບສຽງ"
+
+msgid "_Name"
+msgstr "_ຊື່"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

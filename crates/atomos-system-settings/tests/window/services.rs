@@ -4,16 +4,17 @@
 //! Varlink service on a socket in a shallow directory of the test's own
 //! (CONTRIBUTING §5d rule 31: the program connects to it by its path) that
 //! answers each call with the replies a test gives it and records what it
-//! was asked; and systemd's localed as an object on the harness's private
-//! bus, its properties what a test sets, which leaves the bus and comes
-//! back as localed does when idle.
+//! was asked; and systemd's localed, timedated and accountsservice as
+//! objects on the harness's private bus, their properties what a test
+//! sets -- localed leaving the bus and coming back as it does when idle,
+//! accountsservice refusing the account where a test says.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use atomos_varlink::message::{self, Call, Message, Reply};
@@ -169,15 +170,96 @@ pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
     }
 }
 
-/// localed's object on the private bus, its properties what a test sets.
+/// localed's, timedated's and accountsservice's objects on the private
+/// bus, their properties what a test sets.
 pub(crate) struct Buses {
-    /// The connection it is on.
+    /// The connection they are on.
     connection: gio::DBusConnection,
     /// localed's properties.
     locale: Arc<Mutex<Vec<(String, glib::Variant)>>>,
-    /// Its name's ownership, while it holds the name.
+    /// localed's name's ownership, while it holds the name.
     owner: Rc<RefCell<Option<gio::OwnerId>>>,
+    /// Whether timedated says the clock is synchronised.
+    synchronised: Rc<Cell<bool>>,
+    /// The objects whose every call is refused, read on the bus's own
+    /// thread, and how many calls were.
+    refused: Arc<Refused>,
+    /// The person's properties, as accountsservice says them.
+    person: Rc<RefCell<Vec<(String, String)>>>,
+    /// Whether accountsservice refuses to find the person.
+    refusing: Rc<Cell<bool>>,
 }
+
+/// timedated's name and interface.
+const TIMEDATE: &str = "org.freedesktop.timedate1";
+
+/// timedated's object.
+const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
+
+/// timedated's interface, the part the page reads.
+const TIMEDATE_XML: &str = r#"<node><interface name="org.freedesktop.timedate1">
+  <property name="NTPSynchronized" type="b" access="read"/>
+</interface></node>"#;
+
+/// The objects of the tests' services whose every call is refused, and
+/// how many calls were.
+#[derive(Default)]
+struct Refused {
+    /// The objects' paths.
+    paths: Mutex<Vec<&'static str>>,
+    /// How many calls were refused.
+    count: AtomicUsize,
+}
+
+impl Refused {
+    /// Whether the object at `path` is refused.
+    fn holds(&self, path: &str) -> bool {
+        self.paths
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&path)
+    }
+
+    /// The object at `path` refused, or no longer.
+    fn set(&self, path: &'static str, refusing: bool) {
+        let mut paths = self
+            .paths
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        paths.retain(|held| *held != path);
+        if refusing {
+            paths.push(path);
+        }
+    }
+}
+
+/// accountsservice's name and interface.
+const ACCOUNTS: &str = "org.freedesktop.Accounts";
+
+/// accountsservice's object.
+const ACCOUNTS_PATH: &str = "/org/freedesktop/Accounts";
+
+/// The person's object, which `FindUserByName` answers with.
+const PERSON_PATH: &str = "/org/freedesktop/Accounts/User1000";
+
+/// The person's interface.
+const PERSON: &str = "org.freedesktop.Accounts.User";
+
+/// accountsservice's interfaces, the parts the page asks and reads.
+const ACCOUNTS_XML: &str = r#"<node><interface name="org.freedesktop.Accounts">
+  <method name="FindUserByName">
+    <arg name="name" direction="in" type="s"/>
+    <arg name="user" direction="out" type="o"/>
+  </method>
+</interface><interface name="org.freedesktop.Accounts.User">
+  <property name="RealName" type="s" access="read"/>
+  <property name="UserName" type="s" access="read"/>
+  <property name="IconFile" type="s" access="read"/>
+  <signal name="Changed"/>
+</interface></node>"#;
+
+/// The person accountsservice says first: a name, an account, no picture.
+pub(crate) const PERSON_NAME: &str = "Ada Lovelace";
 
 /// localed's name and interface.
 const LOCALE: &str = "org.freedesktop.locale1";
@@ -204,6 +286,10 @@ impl Buses {
             connection: buses.connection.clone(),
             locale: buses.locale.clone(),
             owner: buses.owner.clone(),
+            synchronised: buses.synchronised.clone(),
+            refused: Arc::clone(&buses.refused),
+            person: buses.person.clone(),
+            refusing: buses.refusing.clone(),
         })
     }
 
@@ -248,9 +334,183 @@ impl Buses {
             connection,
             locale,
             owner: Rc::default(),
+            synchronised: Rc::new(Cell::new(true)),
+            refused: Arc::default(),
+            person: Rc::new(RefCell::new(vec![
+                (String::from("RealName"), String::from(PERSON_NAME)),
+                (String::from("UserName"), String::from("ada")),
+                (String::from("IconFile"), String::new()),
+            ])),
+            refusing: Rc::default(),
         };
+        buses.timedated();
+        buses.accountsservice();
         buses.localed_returns();
         buses
+    }
+
+    /// timedated's object registered, its name owned.
+    fn timedated(&self) {
+        let info = gio::DBusNodeInfo::for_xml(TIMEDATE_XML)
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .lookup_interface(TIMEDATE)
+            .unwrap_or_else(|| panic!("no interface {TIMEDATE}"));
+        let synchronised = self.synchronised.clone();
+        self.connection
+            .register_object(TIMEDATE_PATH, &info)
+            .property(move |_, _, _, _, _| synchronised.get().to_variant())
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        // A refusal as a bus's policy says it: every call of a refused
+        // object answered `AccessDenied` before the object sees it, which a
+        // property's reader cannot answer.
+        let refused = Arc::clone(&self.refused);
+        self.connection
+            .add_filter(move |connection, message, incoming| {
+                if incoming
+                    && message.message_type() == gio::DBusMessageType::MethodCall
+                    && message
+                        .path()
+                        .is_some_and(|path| refused.holds(path.as_str()))
+                {
+                    let refusal = message.new_method_error_literal(
+                        "org.freedesktop.DBus.Error.AccessDenied",
+                        "the tests' service refuses",
+                    );
+                    let _ = connection.send_message(&refusal, gio::DBusSendMessageFlags::NONE);
+                    refused.count.fetch_add(1, Ordering::SeqCst);
+                    return None;
+                }
+                Some(message.clone())
+            });
+        gio::bus_own_name_on_connection(
+            &self.connection,
+            TIMEDATE,
+            gio::BusNameOwnerFlags::NONE,
+            |_, _| {},
+            |_, _| {},
+        );
+    }
+
+    /// accountsservice's objects registered, its name owned: the
+    /// person found by any name, as the one person of the tests' machine,
+    /// or refused where a test says.
+    fn accountsservice(&self) {
+        let info = gio::DBusNodeInfo::for_xml(ACCOUNTS_XML)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let accounts = info
+            .lookup_interface(ACCOUNTS)
+            .unwrap_or_else(|| panic!("no interface {ACCOUNTS}"));
+        let refusing = self.refusing.clone();
+        self.connection
+            .register_object(ACCOUNTS_PATH, &accounts)
+            .method_call(move |_, _, _, _, _, _, invocation| {
+                if refusing.get() {
+                    invocation.return_dbus_error(
+                        "org.freedesktop.DBus.Error.AccessDenied",
+                        "the tests' accountsservice refuses",
+                    );
+                } else {
+                    let path = glib::variant::ObjectPath::try_from(PERSON_PATH)
+                        .unwrap_or_else(|error| panic!("{}", said(&error)));
+                    invocation.return_value(Some(&(path,).to_variant()));
+                }
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let person = info
+            .lookup_interface(PERSON)
+            .unwrap_or_else(|| panic!("no interface {PERSON}"));
+        let properties = self.person.clone();
+        self.connection
+            .register_object(PERSON_PATH, &person)
+            .property(move |_, _, _, _, property| {
+                properties
+                    .borrow()
+                    .iter()
+                    .find(|(name, _)| name == property)
+                    .map_or_else(String::new, |(_, value)| value.clone())
+                    .to_variant()
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        gio::bus_own_name_on_connection(
+            &self.connection,
+            ACCOUNTS,
+            gio::BusNameOwnerFlags::NONE,
+            |_, _| {},
+            |_, _| {},
+        );
+    }
+
+    /// Sets whether timedated says the clock is synchronised: read as it
+    /// is asked, as timedated reads the kernel's word.
+    pub(crate) fn synchronised(&self, synchronised: bool) {
+        self.synchronised.set(synchronised);
+    }
+
+    /// Sets accountsservice's `name` of the person to `value`, and says so
+    /// as accountsservice does.
+    pub(crate) fn person(&self, name: &str, value: &str) {
+        self.person_held(name, value);
+        self.changed(PERSON_PATH, PERSON, name, &value.to_variant());
+    }
+
+    /// Sets accountsservice's `name` of the person to `value`, and says
+    /// only that the person changed, by accountsservice's own `Changed`
+    /// signal, as it does where it writes a picture anew at its place.
+    pub(crate) fn person_rewritten(&self, name: &str, value: &str) {
+        self.person_held(name, value);
+        self.connection
+            .emit_signal(None, PERSON_PATH, PERSON, "Changed", None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+
+    /// Holds `value` as the person's `name`.
+    fn person_held(&self, name: &str, value: &str) {
+        let mut held = self.person.borrow_mut();
+        held.retain(|(held, _)| held != name);
+        held.push((name.to_owned(), value.to_owned()));
+    }
+
+    /// Whether timedated refuses this account.
+    pub(crate) fn time_refusing(&self, refusing: bool) {
+        self.refused.set(TIMEDATE_PATH, refusing);
+    }
+
+    /// Whether accountsservice refuses this account the person's object.
+    pub(crate) fn person_refusing(&self, refusing: bool) {
+        self.refused.set(PERSON_PATH, refusing);
+    }
+
+    /// How many calls the refused objects were asked.
+    pub(crate) fn refusals(&self) -> usize {
+        self.refused.count.load(Ordering::SeqCst)
+    }
+
+    /// Whether accountsservice refuses to find the person.
+    pub(crate) fn refusing(&self, refusing: bool) {
+        self.refusing.set(refusing);
+    }
+
+    /// Says that `object`'s `interface`'s `name` changed to `value`.
+    fn changed(&self, object: &str, interface: &str, name: &str, value: &glib::Variant) {
+        let changed = glib::VariantDict::new(None);
+        changed.insert_value(name, value);
+        let empty: Vec<String> = Vec::new();
+        self.connection
+            .emit_signal(
+                None,
+                object,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+                Some(&glib::Variant::tuple_from_iter([
+                    interface.to_variant(),
+                    changed.end(),
+                    empty.to_variant(),
+                ])),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
 
     /// localed takes its name: it starts, or comes back.
@@ -293,22 +553,7 @@ impl Buses {
     /// Sets localed's `name` to `value`, and says so as localed does.
     pub(crate) fn locale(&self, name: &str, value: &str) {
         self.held(name, value);
-        let changed = glib::VariantDict::new(None);
-        changed.insert_value(name, &value.to_variant());
-        let empty: Vec<String> = Vec::new();
-        self.connection
-            .emit_signal(
-                None,
-                LOCALE_PATH,
-                "org.freedesktop.DBus.Properties",
-                "PropertiesChanged",
-                Some(&glib::Variant::tuple_from_iter([
-                    LOCALE.to_variant(),
-                    changed.end(),
-                    empty.to_variant(),
-                ])),
-            )
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        self.changed(LOCALE_PATH, LOCALE, name, &value.to_variant());
     }
 
     /// Sets localed's `name` to `value` without saying so: what it reads

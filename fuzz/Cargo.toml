@@ -235,6 +235,9 @@ atomos-system-monitor-model = { path = "../crates/atomos-system-monitor-model" }
 # layouts and a search of the panels, as the Settings read them
 # (`read_settings_answers`).
 atomos-system-settings-model = { path = "../crates/atomos-system-settings-model" }
+# What a `PulseAudio` server sends, packet after packet, as the Settings'
+# Sound page reads it (`read_settings_answers`).
+atomos-pulseaudio = { path = "../crates/atomos-pulseaudio" }
 # What a program in the Console's terminal sets and the kernel says of its
 # processes: a title, a directory, a link and a process
 # (`read_console_title`, `read_console_location`, `read_console_link`,

@@ -276,10 +276,70 @@ msgstr "%e. %Bta %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e. %Bta %Y, %H.%M"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Automaattinen _päivä ja aika"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Tuntematon"
+
 msgid "Input Sources"
 msgstr "Syötelähteet"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Ulostulo"
+
+msgid "_Output Device"
+msgstr "Ul_ostulolaite"
+
+msgid "O_utput Volume"
+msgstr "_Ulostulon äänenvoimakkuus"
+
+msgid "Output Device"
+msgstr "Ulostulolaite"
+
+msgid "No Output Devices"
+msgstr "Ei ulostulolaitteita"
+
+msgid "Input"
+msgstr "Sisääntulo"
+
+msgid "_Input Device"
+msgstr "S_isääntulolaite"
+
+msgid "I_nput Volume"
+msgstr "Sisää_ntulon äänenvoimakkuus"
+
+msgid "Input Device"
+msgstr "Sisääntulolaite"
+
+msgid "No Input Devices"
+msgstr "Ei sisääntulolaitteita"
+
+msgid "Mute"
+msgstr "Mykistä"
+
+msgid "Unmute"
+msgstr "Palauta ääni"
+
+msgid "Volume"
+msgstr "Äänenvoimakkuus"
+
+msgid "_Name"
+msgstr "_Nimi"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

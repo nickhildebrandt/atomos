@@ -274,10 +274,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "ავტომატური _თარიღი და დრო"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "უცნობი"
+
 msgid "Input Sources"
 msgstr "შემოტანის წყაროები"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "გამოტანა"
+
+msgid "_Output Device"
+msgstr "გამ_ოტანის მოწყობილობა"
+
+msgid "O_utput Volume"
+msgstr "_ხმის სიძლიერე"
+
+msgid "Output Device"
+msgstr "გამოტანის მოწყობილობები"
+
+msgid "No Output Devices"
+msgstr "გამოტანის მოწყობილობების გარეშე"
+
+msgid "Input"
+msgstr "შეყვანა"
+
+msgid "_Input Device"
+msgstr "შეყვან_ის მოწყობილობა"
+
+msgid "I_nput Volume"
+msgstr "შეყვა_ნის ხმის დონე"
+
+msgid "Input Device"
+msgstr "შეყვანის მოწყობილობა"
+
+msgid "No Input Devices"
+msgstr "შეყვანის მოწყობილობის გარეშე"
+
+msgid "Mute"
+msgstr "დადუმება"
+
+msgid "Unmute"
+msgstr "დადუმების გამორთვა"
+
+msgid "Volume"
+msgstr "ხმის სიმაღლე"
+
+msgid "_Name"
+msgstr "_სახელი"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

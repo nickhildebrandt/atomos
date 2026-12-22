@@ -275,10 +275,70 @@ msgstr "%e. %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e. %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Automatický _dátum a čas"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Neznámy"
+
 msgid "Input Sources"
 msgstr "Zdroje vstupu"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Výstup"
+
+msgid "_Output Device"
+msgstr "Výst_upné zariadenie"
+
+msgid "O_utput Volume"
+msgstr "Hl_asitosť výstupu"
+
+msgid "Output Device"
+msgstr "Výstupné zariadenie"
+
+msgid "No Output Devices"
+msgstr "Žiadne výstupné zariadenie"
+
+msgid "Input"
+msgstr "Vstup"
+
+msgid "_Input Device"
+msgstr "Vs_tupné zariadenie"
+
+msgid "I_nput Volume"
+msgstr "Hlas_itosť vstupu"
+
+msgid "Input Device"
+msgstr "Vstupné zariadenie"
+
+msgid "No Input Devices"
+msgstr "Žiadne vstupné zariadenia"
+
+msgid "Mute"
+msgstr "Stlmiť"
+
+msgid "Unmute"
+msgstr "Zrušiť stlmenie"
+
+msgid "Volume"
+msgstr "Hlasitosť"
+
+msgid "_Name"
+msgstr "_Názov"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

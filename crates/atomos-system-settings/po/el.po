@@ -276,10 +276,70 @@ msgstr "%e %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e %B %Y, %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Αυτόματη _ημερομηνία και ώρα"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Άγνωστο"
+
 msgid "Input Sources"
 msgstr "Πηγές εισόδου"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Έξοδος"
+
+msgid "_Output Device"
+msgstr "Συσκευή _εξόδου"
+
+msgid "O_utput Volume"
+msgstr "Ένταση ε_ξόδου"
+
+msgid "Output Device"
+msgstr "Συσκευή εξόδου"
+
+msgid "No Output Devices"
+msgstr "Δεν υπάρχουν συσκευές εξόδου"
+
+msgid "Input"
+msgstr "Είσοδος"
+
+msgid "_Input Device"
+msgstr "Συσκευή ε_ισόδου"
+
+msgid "I_nput Volume"
+msgstr "Ένταση ει_σόδου"
+
+msgid "Input Device"
+msgstr "Συσκευή εισόδου"
+
+msgid "No Input Devices"
+msgstr "Δεν υπάρχουν συσκευές εισόδου"
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "Unmute"
+msgstr "Κατάργηση σίγασης"
+
+msgid "Volume"
+msgstr "Ένταση"
+
+msgid "_Name"
+msgstr "Ό_νομα"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."

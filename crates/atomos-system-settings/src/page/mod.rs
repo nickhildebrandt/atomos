@@ -13,10 +13,19 @@
 
 mod imp;
 
+use std::cell::Cell;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::operations::launcher;
+use atomos_journal::Priority;
 use atomos_system_settings_model::panel::Panel;
-use atomos_system_settings_model::view::View;
+use atomos_system_settings_model::sound;
+use atomos_system_settings_model::view::{Kind, View};
 
 use crate::messages;
 use crate::row_item::{self, RowItem};
@@ -118,16 +127,26 @@ impl Page {
             let widget = adw::PreferencesGroup::new();
             group_texts(&widget, group);
             let items = gio::ListStore::new::<RowItem>();
-            for row in &group.rows {
-                items.append(&RowItem::of(row));
+            let made: Vec<RowItem> = group.rows.iter().map(RowItem::of).collect();
+            for item in &made {
+                items.append(item);
             }
-            let list = gtk::ListBox::builder()
-                .selection_mode(gtk::SelectionMode::None)
-                .css_classes(["boxed-list"])
-                .build();
-            list.bind_model(Some(&items), row);
-            list.set_visible(items.n_items() > 0);
-            widget.add(&list);
+            match (group.rows.as_slice(), made.as_slice()) {
+                // A picture stands alone in its group, as upstream's user
+                // page shows it, not in a list.
+                ([single], [item]) if matches!(single.kind, Kind::Picture(_)) => {
+                    widget.add(&picture(item.upcast_ref()));
+                }
+                _ => {
+                    let list = gtk::ListBox::builder()
+                        .selection_mode(gtk::SelectionMode::None)
+                        .css_classes(["boxed-list"])
+                        .build();
+                    list.bind_model(Some(&items), row);
+                    list.set_visible(items.n_items() > 0);
+                    widget.add(&list);
+                }
+            }
             imp.groups.add(&widget);
             shown.push((widget, items));
         }
@@ -183,8 +202,8 @@ pub fn row(item: &glib::Object) -> gtk::Widget {
                 .valign(gtk::Align::Center)
                 .homogeneous(true)
                 .build();
-            let names = item.property::<Vec<String>>("toggle-names");
-            let labels = item.property::<Vec<String>>("toggle-labels");
+            let names = item.property::<Vec<String>>("names");
+            let labels = item.property::<Vec<String>>("labels");
             for (name, label) in names.iter().zip(&labels) {
                 group.add(
                     adw::Toggle::builder()
@@ -236,9 +255,266 @@ pub fn row(item: &glib::Object) -> gtk::Widget {
             row.add_suffix(&bar);
             row.add_suffix(&value_label(item));
         }
+        "choices" => return choices(item),
+        "volume" => return volume(item),
         _ => row.add_suffix(&value_label(item)),
     }
     row.upcast()
+}
+
+/// A person's picture, `AdwAvatar` as upstream's user page has it: the
+/// picture's file read by [`crate::feeds::portrait`] on the main loop, the
+/// initials of the item's title where there is none or it cannot be read.
+/// A picture is shown once its file is read, and only where the item still
+/// names that file, so that a slow read of a picture since replaced never
+/// comes back.
+fn picture(item: &glib::Object) -> gtk::Widget {
+    let avatar = adw::Avatar::builder()
+        .size(AVATAR)
+        .show_initials(true)
+        .halign(gtk::Align::Center)
+        .build();
+    item.bind_property("title", &avatar, "text")
+        .transform_to(|_, title: String| {
+            Some(
+                gtk::pango::parse_markup(&title, '\0')
+                    .map_or(title, |(_, text, _)| text.to_string()),
+            )
+        })
+        .sync_create()
+        .build();
+    let loaded = glib::clone!(
+        #[weak]
+        avatar,
+        move |item: &glib::Object| {
+            let file = item.property::<String>("value");
+            if file.is_empty() {
+                avatar.set_custom_image(None::<&gtk::gdk::Paintable>);
+                return;
+            }
+            let scale = avatar.scale_factor().max(1);
+            glib::spawn_future_local(glib::clone!(
+                #[weak]
+                item,
+                async move {
+                    let read = crate::feeds::portrait(Path::new(&file), AVATAR * scale).await;
+                    if item.property::<String>("value") == file {
+                        avatar.set_custom_image(read.as_ref().ok().and_then(Option::as_ref));
+                        if let Err(error) = read {
+                            journal::failed(
+                                Priority::Notice,
+                                "the person's picture could not be read",
+                                &error,
+                            );
+                        }
+                    }
+                }
+            ));
+        }
+    );
+    loaded(item);
+    item.connect_notify_local(Some("value"), move |item, _| loaded(item));
+    avatar.upcast()
+}
+
+/// The size of a person's picture, upstream's.
+pub const AVATAR: i32 = 120;
+
+/// A drop-down of entries, `AdwComboRow` as upstream's `CcDeviceComboRow`:
+/// choosing an entry other than the item's active one activates the item's
+/// action with its name; the item's active one, as the service then says
+/// it, is the one shown.
+fn choices(item: &glib::Object) -> gtk::Widget {
+    let names = item.property::<Vec<String>>("names");
+    let labels = item.property::<Vec<String>>("labels");
+    let strings: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let row = adw::ComboRow::builder()
+        .use_underline(true)
+        .model(&gtk::StringList::new(&strings))
+        .build();
+    item.bind_property("title", &row, "title")
+        .sync_create()
+        .build();
+    let position = {
+        let names = names.clone();
+        move |active: &str| {
+            names
+                .iter()
+                .position(|name| name == active)
+                .and_then(|index| u32::try_from(index).ok())
+                .unwrap_or(gtk::INVALID_LIST_POSITION)
+        }
+    };
+    row.set_selected(position(&item.property::<String>("active")));
+    item.connect_notify_local(
+        Some("active"),
+        glib::clone!(
+            #[weak]
+            row,
+            move |item, _| row.set_selected(position(&item.property::<String>("active")))
+        ),
+    );
+    let action = item.property::<String>("action");
+    row.connect_selected_notify(glib::clone!(
+        #[weak]
+        item,
+        move |row| {
+            let chosen = usize::try_from(row.selected())
+                .ok()
+                .and_then(|index| names.get(index));
+            if let Some(chosen) = chosen
+                && *chosen != item.property::<String>("active")
+            {
+                let _ = row.activate_action(&action, Some(&chosen.to_variant()));
+            }
+        }
+    ));
+    row.upcast()
+}
+
+/// How long after a person moved a volume's scale the service's word on
+/// the volume is not shown on it: the service's answer to an earlier step
+/// would move the scale back under the pointer.
+pub const MOVED: Duration = Duration::from_millis(500);
+
+/// A volume, upstream's `CcVolumeSlider` in its row: the row's title, a
+/// button that mutes and a scale to 100 percent. Moving the scale
+/// activates the item's action with `(target, percent)`; the button, its
+/// icon the item's, asks what [`sound::pressed`] says -- its mute action
+/// with `(target, muted)`, or the volume raised; the item's level and
+/// muting, as the service then says them, are what is shown.
+fn volume(item: &glib::Object) -> gtk::Widget {
+    let target = item.property::<String>("target");
+    let label = gtk::Label::builder()
+        .use_underline(true)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    item.bind_property("title", &label, "label")
+        .sync_create()
+        .build();
+    let mute = mute_button(item);
+    let adjustment = gtk::Adjustment::new(0.0, 0.0, 100.0, 1.0, 10.0, 0.0);
+    let scale = gtk::Scale::builder()
+        .adjustment(&adjustment)
+        .hexpand(true)
+        .round_digits(0)
+        .build();
+    scale.update_property(&[gtk::accessible::Property::Label(&messages::translated(
+        sound::messages::VOLUME,
+    ))]);
+    label.set_mnemonic_widget(Some(&scale));
+    let moved: Rc<Cell<Option<Instant>>> = Rc::default();
+    let following = Rc::new(Cell::new(false));
+    let follow = glib::clone!(
+        #[weak]
+        adjustment,
+        #[strong]
+        moved,
+        #[strong]
+        following,
+        move |item: &glib::Object| {
+            following.set(true);
+            if moved.get().is_none_or(|at| at.elapsed() >= MOVED) {
+                adjustment.set_value((item.property::<f64>("level") * 100.0).round());
+            }
+            following.set(false);
+        }
+    );
+    follow(item);
+    let followed = follow.clone();
+    item.connect_notify_local(Some("level"), move |item, _| followed(item));
+    let action = item.property::<String>("action");
+    adjustment.connect_value_changed(glib::clone!(
+        #[weak]
+        scale,
+        #[weak]
+        item,
+        move |adjustment| {
+            if following.get() {
+                return;
+            }
+            moved.set(Some(Instant::now()));
+            // The service's word as it stands once the person has let the
+            // scale be: what it said meanwhile -- a refusal's level among
+            // it -- was held back, and is shown then.
+            let follow = follow.clone();
+            glib::timeout_add_local_once(
+                MOVED,
+                glib::clone!(
+                    #[weak]
+                    item,
+                    move || follow(&item)
+                ),
+            );
+            let percent = u32::from(launcher::percent(adjustment.value() / 100.0));
+            let _ = scale.activate_action(&action, Some(&(target.clone(), percent).to_variant()));
+        }
+    ));
+    let line = gtk::Box::builder()
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    line.append(&label);
+    line.append(&mute);
+    line.append(&scale);
+    let row = adw::PreferencesRow::builder()
+        .activatable(false)
+        .child(&line)
+        .build();
+    item.bind_property("title", &row, "title")
+        .sync_create()
+        .build();
+    row.upcast()
+}
+
+/// A volume's button, upstream's `mute_button`: its icon the item's, its
+/// tooltip and name [`sound::tooltip`]'s of the item's level, and pressed,
+/// what [`sound::pressed`] says -- the item's mute action with `(target,
+/// muted)`, or its action with `(target, percent)` raising the volume.
+fn mute_button(item: &glib::Object) -> gtk::Button {
+    let mute = gtk::Button::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    item.bind_property("icon-name", &mute, "icon-name")
+        .sync_create()
+        .build();
+    let said = glib::clone!(
+        #[weak]
+        mute,
+        move |item: &glib::Object| {
+            let level = launcher::percent(item.property::<f64>("level"));
+            let said = messages::translated(sound::tooltip(level));
+            mute.set_tooltip_text(Some(&said));
+            mute.update_property(&[gtk::accessible::Property::Label(&said)]);
+        }
+    );
+    said(item);
+    item.connect_notify_local(Some("level"), move |item, _| said(item));
+    let target = item.property::<String>("target");
+    let action = item.property::<String>("action");
+    let muting = item.property::<String>("mute-action");
+    mute.connect_clicked(glib::clone!(
+        #[weak]
+        item,
+        move |mute| {
+            let level = launcher::percent(item.property::<f64>("level"));
+            let _ = match sound::pressed(level, item.property::<bool>("muted")) {
+                sound::Press::Muted(muted) => {
+                    mute.activate_action(&muting, Some(&(target.clone(), muted).to_variant()))
+                }
+                sound::Press::Raised(raised) => mute.activate_action(
+                    &action,
+                    Some(&(target.clone(), u32::from(raised)).to_variant()),
+                ),
+            };
+        }
+    ));
+    mute
 }
 
 /// The label of a row's value, at its end: on one line where the row has

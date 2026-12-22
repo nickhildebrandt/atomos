@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The Settings' Sound page (manual/src/desktop/settings.md, decision 0241):
+// the page speaks the PulseAudio protocol to PipeWire's PulseAudio server,
+// which hands it the devices PipeWire has; WirePlumber keeps the device
+// chosen as the default.
+
+digraph "How the Sound page reaches the sound card" {
+    page [label="Sound page\nin Settings", class="accent"];
+    pulse [label="pipewire-pulse\nPipeWire's PulseAudio server"];
+    pipewire [label="PipeWire\nthe sound server"];
+    wireplumber [label="WirePlumber\nthe session manager"];
+    card [label="Sound card\nspeakers, microphone", class="external"];
+
+    page -> pulse [label="PulseAudio protocol"];
+    pulse -> pipewire;
+    wireplumber -> pipewire [label="keeps the default"];
+    pipewire -> card;
+}

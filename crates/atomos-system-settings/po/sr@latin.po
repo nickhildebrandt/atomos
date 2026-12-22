@@ -275,10 +275,70 @@ msgstr "%A, %e.%m.%Y. %l:%M %P"
 msgid "%e %B %Y, %R"
 msgstr "%e. %B %Y. %R"
 
+msgid "Automatic _Date &amp; Time"
+msgstr "Automatsko vreme i _datum"
+
+msgid "Kept by the time service, from time servers over NTS"
+msgstr ""
+
+msgid "Synchronised"
+msgstr ""
+
+msgid "Not synchronised"
+msgstr ""
+
+msgid "Unknown"
+msgstr "Nepoznato"
+
 msgid "Input Sources"
 msgstr "Izvori ulaza"
 
 msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "Output"
+msgstr "Izlaz"
+
+msgid "_Output Device"
+msgstr "_Izlazni uređaj"
+
+msgid "O_utput Volume"
+msgstr "Jačina zvuka na _izlazu"
+
+msgid "Output Device"
+msgstr "Izlazni uređaj"
+
+msgid "No Output Devices"
+msgstr "Nema izlaznih uređaja"
+
+msgid "Input"
+msgstr "Ulaz"
+
+msgid "_Input Device"
+msgstr "U_lazni uređaj"
+
+msgid "I_nput Volume"
+msgstr "Jačina zvuka na _ulazu"
+
+msgid "Input Device"
+msgstr "Ulazni uređaj"
+
+msgid "No Input Devices"
+msgstr "Nema ulaznih uređaja"
+
+msgid "Mute"
+msgstr "Utišaj"
+
+msgid "Unmute"
+msgstr "Poništi utišavanje"
+
+msgid "Volume"
+msgstr "Jačina zvuka"
+
+msgid "_Name"
+msgstr "_Naziv"
+
+msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
 msgid "This setting is not available yet."
@@ -405,7 +465,7 @@ msgstr[2] ""
 msgstr[3] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Na_zad"
 
 msgid "Location"
 msgstr "Mesto"

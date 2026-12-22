@@ -4,7 +4,9 @@
 //! interaction patterns (§23), every page as a person and a screen reader
 //! meet it, each fed by its service played in the tests' process -- the
 //! power service and the Network Manager on Varlink sockets of the test's
-//! own, localed on the harness's private bus -- the changes
+//! own, PipeWire's `PulseAudio` server as a daemon of the test's own,
+//! localed, timedated and accountsservice on the harness's private bus --
+//! the changes
 //! a person makes asked of those services, the search, the keys, the
 //! dialogs, the styles, the translations and the command line.
 //!
@@ -30,16 +32,24 @@ pub(crate) use services::{Buses, Place, Service};
 
 #[path = "window/application.rs"]
 mod application_run;
+#[path = "window/daemon.rs"]
+mod daemon;
 #[path = "window/pages.rs"]
 mod pages;
 #[path = "window/search.rs"]
 mod search;
 #[path = "window/services.rs"]
 mod services;
+#[path = "window/sound.rs"]
+mod sound;
+#[path = "window/users.rs"]
+mod users;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
     tests.extend(pages::pages_tests());
+    tests.extend(sound::sound_tests());
+    tests.extend(users::users_tests());
     tests.extend(search::search_tests());
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
@@ -129,6 +139,7 @@ pub(crate) fn nowhere(directory: &Path) -> Sources {
     Sources {
         power: directory.join("power"),
         network: directory.join("network"),
+        sound: directory.join("sound"),
         bus: gio::BusType::Session,
         layouts: fixture("xkb").join("evdev.lst"),
         answer: Timeout::Answer.duration(),
