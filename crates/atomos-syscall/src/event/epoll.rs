@@ -239,6 +239,10 @@ mod tests {
         );
     }
 
+    /// A wait is told the room its buffer has, and the count it returns, and
+    /// the events read, are at most that room.
+    ///
+    /// Verifies: SC-3
     #[test]
     fn a_wait_returns_no_more_events_than_it_has_room_for() {
         let epoll = super::create().expect("an instance");

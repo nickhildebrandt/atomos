@@ -181,7 +181,7 @@ GI, OS -- the prefixes of their preconditions):
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
   its functions makes one foreign call and nothing else, and each `SAFETY:`
-  comment names the preconditions (GR-1 to GR-16) it relies on.
+  comment names the preconditions (GR-1 to GR-17) it relies on.
 - `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8

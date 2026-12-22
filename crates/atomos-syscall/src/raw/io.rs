@@ -44,18 +44,18 @@ pub(crate) fn fcntl_setfd(file: BorrowedFd<'_>, flags: libc::c_int) -> Result<()
 /// `fcntl(F_GETFD)` of a descriptor number no Rust value holds: its own
 /// flags, or [`Errno::BADF`] where the number is no open descriptor.
 pub(crate) fn fcntl_getfd_number(number: libc::c_int) -> Result<libc::c_int, Errno> {
-    // SAFETY: an integer, which the kernel looks up in the process's table
-    // and answers `EBADF` for where nothing is open; the command writes no
-    // memory and changes nothing.
+    // SAFETY: SC-16 -- an integer, which the kernel looks up in the
+    // process's table and answers `EBADF` for where nothing is open; the
+    // command writes no memory and changes nothing.
     checked(unsafe { libc::fcntl(number, libc::F_GETFD) })
 }
 
 /// `fcntl(F_SETFD)` of a descriptor number no Rust value holds: its own
 /// flags set to `flags`.
 pub(crate) fn fcntl_setfd_number(number: libc::c_int, flags: libc::c_int) -> Result<(), Errno> {
-    // SAFETY: integers, which the kernel looks up in the process's table and
-    // answers `EBADF` for where nothing is open; the command writes no
-    // memory and changes the flags of the number alone.
+    // SAFETY: SC-16 -- integers, which the kernel looks up in the process's
+    // table and answers `EBADF` for where nothing is open; the command
+    // writes no memory and changes the flags of the number alone.
     checked(unsafe { libc::fcntl(number, libc::F_SETFD, flags) }).map(drop)
 }
 
