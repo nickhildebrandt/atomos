@@ -19,8 +19,13 @@
 //! modules are not written to be called from two threads, and a [`Pam`] is
 //! neither `Send` nor `Sync`.
 //!
-//! ```no_run
-//! use atomos_syscall::pam::{Answer, Conversation, Flags, Message, Pam, Style};
+//! The login daemon names no configuration directory, and PAM reads the
+//! service's stack from `/etc/pam.d`; the example names one of its own,
+//! whose `pam_exec` asks the conversation for the password and hands it to
+//! a shell that accepts `secret` alone, so that it runs as a test runs it:
+//!
+//! ```
+//! use atomos_syscall::pam::{Answer, Conversation, Flags, Message, Pam, Status, Style};
 //!
 //! /// Answers every secret prompt with the password it was given.
 //! struct Typed(Vec<u8>);
@@ -28,15 +33,29 @@
 //! impl Conversation for Typed {
 //!     fn converse(&mut self, messages: &[Message]) -> Option<Vec<Option<Answer>>> {
 //!         Some(messages.iter().map(|message| {
-//!             (message.style == Style::Secret).then(|| Answer::new(self.0.clone()))
+//!             (message.style == Style::Secret).then(|| Answer::from(self.0.clone()))
 //!         }).collect())
 //!     }
 //! }
 //!
-//! let mut pam = Pam::start("atomos-login", Some("alice"), Typed(b"secret".to_vec()), None)?;
+//! let stack = tempfile::tempdir()?;
+//! std::fs::write(
+//!     stack.path().join("atomos-login"),
+//!     "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet \
+//!          /bin/sh -c [test \"$(tr -d '\\000')\" = secret]\n\
+//!      auth requisite pam_deny.so\n\
+//!      auth required pam_permit.so\n\
+//!      account required pam_permit.so\n",
+//! )?;
+//! let directory = Some(stack.path());
+//!
+//! let mut pam = Pam::start("atomos-login", Some("alice"), Typed(b"secret".to_vec()), directory)?;
 //! pam.authenticate(Flags::DISALLOW_NULL_AUTHTOK)?;
 //! pam.acct_mgmt(Flags::DISALLOW_NULL_AUTHTOK)?;
-//! # Ok::<(), atomos_syscall::pam::Status>(())
+//!
+//! let mut wrong = Pam::start("atomos-login", Some("alice"), Typed(b"guess".to_vec()), directory)?;
+//! assert_eq!(wrong.authenticate(Flags::DISALLOW_NULL_AUTHTOK), Err(Status::AUTH_ERR));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 use std::ffi::{CStr, CString, c_int};
