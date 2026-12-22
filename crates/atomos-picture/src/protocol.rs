@@ -1,0 +1,783 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The protocol a program speaks with the decode helper (decision 0247):
+//! fixed binary messages on a datagram socket, each one datagram of at most
+//! [`LONGEST_MESSAGE`] bytes, every number little-endian.
+//!
+//! - **The request**, the parent's, [`REQUEST_LENGTH`] bytes: [`MAGIC`], the
+//!   size asked for -- a box the frame is fitted into ([`Size::Fitted`]),
+//!   or the picture whole ([`Size::Whole`]) -- and the colour space wanted
+//!   ([`Colour`]). The box is the screen's: in the orientation the picture
+//!   is shown in, which the helper, knowing the picture's metadata, turns
+//!   back to the stored pixels' before it fits them.
+//! - **The answer**, the helper's: either a [`Message::Refused`] with why,
+//!   or a [`Message::Metadata`] -- the record of the one metadata reader
+//!   (decision 0233) written as a fresh EXIF block by that reader's own
+//!   writer -- followed by a [`Message::Frame`], whose [`Header`] says the
+//!   frame's size, memory format and colour space, and which carries the
+//!   pixels beside it as one descriptor: a memory file the helper filled
+//!   and sealed against every change.
+//!
+//! A frame's pixels are as the file stores them: never turned by the
+//! orientation the record names, which the program applies as it shows
+//! them (the model's `pipeline::Source` does). Its samples are eight bits,
+//! or sixteen bits little-endian, its alpha straight, not premultiplied --
+//! GDK's memory formats of the same names.
+//!
+//! The reader of every message, [`read`], and of the request,
+//! [`Request::read`], are total and pure: every input is a value that holds
+//! to the bounds below or a [`Malformed`] that says why, never a panic
+//! (both fuzzed in `read_picture_message`). What a
+//! message is checked against beyond itself -- the frame's size against
+//! the request, its memory against its header -- is the client's
+//! ([`crate::client`]).
+
+use atomos_image_viewer_model::metadata::jpeg::LARGEST_BLOCK;
+use atomos_image_viewer_model::picture::{LONGEST_SIDE, MOST_PIXELS};
+
+/// The bytes every message begins with.
+pub const MAGIC: [u8; 4] = *b"ATPI";
+
+/// The bytes of a request.
+pub const REQUEST_LENGTH: usize = 16;
+
+/// The bytes of a frame's message, without the descriptor beside it.
+pub const FRAME_LENGTH: usize = 29;
+
+/// The bytes of a refusal.
+pub const REFUSED_LENGTH: usize = 6;
+
+/// The bytes of a metadata message before its block.
+pub const METADATA_HEADER_LENGTH: usize = 5;
+
+/// The bytes of the longest message: a metadata message whose block is the
+/// longest a JPEG's `APP1` segment holds, which every record the reader
+/// keeps fits (decision 0233). Within the 64 KiB of the archive reader's
+/// messages (roadmap M12.26).
+pub const LONGEST_MESSAGE: usize = METADATA_HEADER_LENGTH + LARGEST_BLOCK;
+
+/// The bytes of a picture's file the helper reads at most: a picture longer
+/// is refused, unread beyond them. Four times the largest camera files of
+/// 2026 (a 100-megapixel JPEG is some 60 MB), and well inside the helper's
+/// memory.
+pub const MAXIMUM_IMAGE_BYTES: u64 = 256 << 20;
+
+/// The message kinds, as their tag byte says them.
+const METADATA: u8 = 1;
+/// A frame.
+const FRAME: u8 = 2;
+/// A refusal.
+const REFUSED: u8 = 3;
+
+/// The size of the frame asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Size {
+    /// The picture fitted into a box of this width and height, each 1 to
+    /// `LONGEST_SIDE`, in the orientation it is shown in: as large as fits,
+    /// its proportions kept, never larger than it is stored.
+    Fitted {
+        /// The box's width.
+        width: u32,
+        /// The box's height.
+        height: u32,
+    },
+    /// The picture as large as it is stored.
+    Whole,
+}
+
+/// A colour space a frame is in, each with the sRGB transfer function, as
+/// the image editor's colour policy names them (the research's §7.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Space {
+    /// sRGB (IEC 61966-2-1): its primaries and its transfer.
+    Srgb,
+    /// Display P3: the primaries of DCI-P3 with the white of D65, and
+    /// sRGB's transfer.
+    DisplayP3,
+    /// The primaries of ITU-R BT.2020 with sRGB's transfer: the space a
+    /// picture of any other profile is converted into, wide enough for
+    /// every camera's and printer's, in sixteen bits.
+    Rec2020,
+}
+
+impl Space {
+    /// Every space, in the order of its code.
+    pub const ALL: [Self; 3] = [Self::Srgb, Self::DisplayP3, Self::Rec2020];
+
+    /// Its code in a message: 1 and up.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Srgb => 1,
+            Self::DisplayP3 => 2,
+            Self::Rec2020 => 3,
+        }
+    }
+
+    /// The space of a code, where it is one.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|space| space.code() == code)
+    }
+}
+
+/// The colour space a request asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Colour {
+    /// The picture's own where it is sRGB or Display P3, its pixels as they
+    /// are; [`Space::Rec2020`] for any other profile, its pixels converted:
+    /// the space of a document's first layer (the research's §7.4).
+    Native,
+    /// This space, the pixels converted into it where the picture's is
+    /// another: a layer added to a document of that space.
+    Into(Space),
+}
+
+impl Colour {
+    /// Its code in a request: nought for [`Colour::Native`], the space's
+    /// code for [`Colour::Into`].
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Native => 0,
+            Self::Into(space) => space.code(),
+        }
+    }
+
+    /// The colour of a code, where it is one.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Self> {
+        if code == 0 {
+            Some(Self::Native)
+        } else {
+            Space::of_code(code).map(Self::Into)
+        }
+    }
+}
+
+/// A request: the size and the colour space of the frame asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Request {
+    size: Size,
+    colour: Colour,
+}
+
+impl Request {
+    /// The request for a frame fitted into a box of `width` by `height`,
+    /// in `colour`.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Box`] for a side outside 1 to `LONGEST_SIDE`.
+    pub fn fitted(width: u32, height: u32, colour: Colour) -> Result<Self, Malformed> {
+        if side(width) && side(height) {
+            Ok(Self {
+                size: Size::Fitted { width, height },
+                colour,
+            })
+        } else {
+            Err(Malformed::Box { width, height })
+        }
+    }
+
+    /// The request for the whole picture, in `colour`.
+    #[must_use]
+    pub fn whole(colour: Colour) -> Self {
+        Self {
+            size: Size::Whole,
+            colour,
+        }
+    }
+
+    /// The size asked for.
+    #[must_use]
+    pub fn size(self) -> Size {
+        self.size
+    }
+
+    /// The colour space asked for.
+    #[must_use]
+    pub fn colour(self) -> Colour {
+        self.colour
+    }
+
+    /// The request as the parent writes it: the magic, the kind -- 1 a box,
+    /// 2 whole --, the colour's code, two bytes of nought, and the box's
+    /// width and height, nought for the whole picture.
+    #[must_use]
+    pub fn bytes(self) -> [u8; REQUEST_LENGTH] {
+        let mut bytes = [0; REQUEST_LENGTH];
+        bytes[..4].copy_from_slice(&MAGIC);
+        let (kind, width, height) = match self.size {
+            Size::Fitted { width, height } => (1, width, height),
+            Size::Whole => (2, 0, 0),
+        };
+        bytes[4] = kind;
+        bytes[5] = self.colour.code();
+        bytes[8..12].copy_from_slice(&width.to_le_bytes());
+        bytes[12..].copy_from_slice(&height.to_le_bytes());
+        bytes
+    }
+
+    /// A request as the helper reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Length`] for other than [`REQUEST_LENGTH`] bytes,
+    /// [`Malformed::Magic`], [`Malformed::Kind`], [`Malformed::Colour`],
+    /// [`Malformed::Reserved`] for a reserved byte not nought, and
+    /// [`Malformed::Box`] for a box outside the bounds, or one given with
+    /// the whole picture.
+    pub fn read(input: &[u8]) -> Result<Self, Malformed> {
+        let bytes: &[u8; REQUEST_LENGTH] = input.try_into().map_err(|_| Malformed::Length {
+            expected: REQUEST_LENGTH,
+            length: input.len(),
+        })?;
+        if bytes[..4] != MAGIC {
+            return Err(Malformed::Magic);
+        }
+        let colour = Colour::of_code(bytes[5]).ok_or(Malformed::Colour { code: bytes[5] })?;
+        if bytes[6..8] != [0, 0] {
+            return Err(Malformed::Reserved);
+        }
+        let width = word(bytes, 8);
+        let height = word(bytes, 12);
+        match bytes[4] {
+            1 => Self::fitted(width, height, colour),
+            2 if width == 0 && height == 0 => Ok(Self::whole(colour)),
+            2 => Err(Malformed::Box { width, height }),
+            kind => Err(Malformed::Kind { kind }),
+        }
+    }
+}
+
+/// The formats the helper decodes, told by their first bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Format {
+    /// JPEG (ITU-T T.81), its JFIF and Exif forms.
+    Jpeg,
+    /// PNG (ISO/IEC 15948, the W3C's third edition).
+    Png,
+}
+
+impl Format {
+    /// Every format, in the order of its code.
+    pub const ALL: [Self; 2] = [Self::Jpeg, Self::Png];
+
+    /// Its code in a message: 1 and up.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Jpeg => 1,
+            Self::Png => 2,
+        }
+    }
+
+    /// The format of a code, where it is one.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.code() == code)
+    }
+
+    /// The format whose first bytes `first` begins with -- PNG's signature,
+    /// a JPEG's start of image and first marker -- never by a name its file
+    /// was given; none for any other.
+    #[must_use]
+    pub fn of_signature(first: &[u8]) -> Option<Self> {
+        if first.starts_with(b"\x89PNG\r\n\x1a\n") {
+            Some(Self::Png)
+        } else if first.starts_with(b"\xff\xd8\xff") {
+            Some(Self::Jpeg)
+        } else {
+            None
+        }
+    }
+}
+
+/// How a frame's pixels lie in its memory: GDK's memory formats of the same
+/// names, the alpha straight, sixteen-bit samples little-endian.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MemoryFormat {
+    /// Grey, eight bits.
+    G8,
+    /// Grey and alpha, eight bits each.
+    G8a8,
+    /// Red, green and blue, eight bits each.
+    R8g8b8,
+    /// Red, green, blue and alpha, eight bits each.
+    R8g8b8a8,
+    /// Grey, sixteen bits.
+    G16,
+    /// Grey and alpha, sixteen bits each.
+    G16a16,
+    /// Red, green and blue, sixteen bits each.
+    R16g16b16,
+    /// Red, green, blue and alpha, sixteen bits each.
+    R16g16b16a16,
+}
+
+impl MemoryFormat {
+    /// Every format, in the order of its code.
+    pub const ALL: [Self; 8] = [
+        Self::G8,
+        Self::G8a8,
+        Self::R8g8b8,
+        Self::R8g8b8a8,
+        Self::G16,
+        Self::G16a16,
+        Self::R16g16b16,
+        Self::R16g16b16a16,
+    ];
+
+    /// The format of `channels` samples of `sixteen` bits or eight.
+    #[must_use]
+    pub fn of(channels: usize, sixteen: bool) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format| format.channels() == channels && format.sixteen_bits() == sixteen)
+    }
+
+    /// Its code in a message: 1 and up.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::G8 => 1,
+            Self::G8a8 => 2,
+            Self::R8g8b8 => 3,
+            Self::R8g8b8a8 => 4,
+            Self::G16 => 5,
+            Self::G16a16 => 6,
+            Self::R16g16b16 => 7,
+            Self::R16g16b16a16 => 8,
+        }
+    }
+
+    /// The format of a code, where it is one.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.code() == code)
+    }
+
+    /// The samples of a pixel: one for grey, two with alpha, three for
+    /// colour, four with alpha.
+    #[must_use]
+    pub fn channels(self) -> usize {
+        match self {
+            Self::G8 | Self::G16 => 1,
+            Self::G8a8 | Self::G16a16 => 2,
+            Self::R8g8b8 | Self::R16g16b16 => 3,
+            Self::R8g8b8a8 | Self::R16g16b16a16 => 4,
+        }
+    }
+
+    /// Whether a sample is sixteen bits, not eight.
+    #[must_use]
+    pub fn sixteen_bits(self) -> bool {
+        matches!(
+            self,
+            Self::G16 | Self::G16a16 | Self::R16g16b16 | Self::R16g16b16a16
+        )
+    }
+
+    /// Whether a pixel has alpha.
+    #[must_use]
+    pub fn has_alpha(self) -> bool {
+        self.channels().is_multiple_of(2)
+    }
+
+    /// Whether a pixel is grey.
+    #[must_use]
+    pub fn grey(self) -> bool {
+        self.channels() <= 2
+    }
+
+    /// The bytes of a pixel.
+    #[must_use]
+    pub fn pixel_bytes(self) -> usize {
+        self.channels() * if self.sixteen_bits() { 2 } else { 1 }
+    }
+}
+
+/// A frame's header: the picture as stored, and the frame's size, memory
+/// format and colour space. A record: what [`read`] checks it by holds for
+/// every header read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Header {
+    /// The picture's format.
+    pub format: Format,
+    /// The width the picture is stored at, 1 to `LONGEST_SIDE`.
+    pub stored_width: u32,
+    /// The height it is stored at, 1 to `LONGEST_SIDE`; the two at most
+    /// `MOST_PIXELS` together.
+    pub stored_height: u32,
+    /// The frame's width, 1 to the stored width.
+    pub width: u32,
+    /// The frame's height, 1 to the stored height.
+    pub height: u32,
+    /// The bytes from one row of the frame to the next: exactly a row's.
+    pub stride: u32,
+    /// How its pixels lie in its memory.
+    pub memory: MemoryFormat,
+    /// Its colour space.
+    pub space: Space,
+    /// Whether the file holds images beside the one decoded -- a JPEG's
+    /// further pictures, a PNG's animation -- as the metadata reader finds
+    /// them: no save of the picture keeps them.
+    pub more_images: bool,
+}
+
+impl Header {
+    /// The bytes of the frame's pixels: its stride times its height.
+    #[must_use]
+    pub fn length(&self) -> u64 {
+        u64::from(self.stride) * u64::from(self.height)
+    }
+}
+
+/// Why the helper made no frame, as it says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum Refusal {
+    /// The request was not one: the program and the helper do not speak
+    /// alike.
+    #[error("the request was not one")]
+    Request,
+    /// The picture's file could not be read.
+    #[error("the picture's file could not be read")]
+    Unreadable,
+    /// The file is longer than [`MAXIMUM_IMAGE_BYTES`].
+    #[error("the picture's file is longer than the helper reads")]
+    TooLarge,
+    /// The file is no JPEG and no PNG, by its first bytes.
+    #[error("the file is no JPEG and no PNG")]
+    Unsupported,
+    /// The picture declares a side longer than `LONGEST_SIDE`, or more
+    /// pixels than `MOST_PIXELS`.
+    #[error("the picture declares more pixels than the helper decodes")]
+    TooManyPixels,
+    /// The decoder refused the picture.
+    #[error("the decoder refused the picture")]
+    Corrupt,
+    /// The picture's colours could not be converted into the space asked
+    /// for.
+    #[error("the picture's colours could not be converted")]
+    Colour,
+}
+
+impl Refusal {
+    /// Every refusal, in the order of its code.
+    pub const ALL: [Self; 7] = [
+        Self::Request,
+        Self::Unreadable,
+        Self::TooLarge,
+        Self::Unsupported,
+        Self::TooManyPixels,
+        Self::Corrupt,
+        Self::Colour,
+    ];
+
+    /// Its code in a refusal: 1 and up.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Request => 1,
+            Self::Unreadable => 2,
+            Self::TooLarge => 3,
+            Self::Unsupported => 4,
+            Self::TooManyPixels => 5,
+            Self::Corrupt => 6,
+            Self::Colour => 7,
+        }
+    }
+
+    /// The refusal of a code, where it is one.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|refusal| refusal.code() == code)
+    }
+}
+
+/// A message of the helper's.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Message {
+    /// The picture's metadata: the record of the one reader, written as a
+    /// fresh EXIF block by its writer; empty where the record is.
+    Metadata(Vec<u8>),
+    /// A frame's header; its pixels come beside it as a descriptor.
+    Frame(Header),
+    /// No frame, and why.
+    Refused(Refusal),
+}
+
+impl Message {
+    /// The message as the helper writes it.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut bytes = MAGIC.to_vec();
+        match self {
+            Self::Metadata(block) => {
+                bytes.push(METADATA);
+                bytes.extend_from_slice(block);
+            }
+            Self::Frame(header) => {
+                bytes.extend([
+                    FRAME,
+                    header.format.code(),
+                    header.memory.code(),
+                    header.space.code(),
+                    u8::from(header.more_images),
+                ]);
+                for word in [
+                    header.stored_width,
+                    header.stored_height,
+                    header.width,
+                    header.height,
+                    header.stride,
+                ] {
+                    bytes.extend_from_slice(&word.to_le_bytes());
+                }
+            }
+            Self::Refused(refusal) => bytes.extend([REFUSED, refusal.code()]),
+        }
+        bytes
+    }
+}
+
+/// A request or a message that does not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// It does not begin with [`MAGIC`].
+    #[error("it does not begin with the decode helper's magic")]
+    Magic,
+    /// Its length is not its kind's.
+    #[error("it is {length} bytes long, and its kind is {expected}")]
+    Length {
+        /// Its kind's length, or the most its kind holds.
+        expected: usize,
+        /// Its length.
+        length: usize,
+    },
+    /// Its tag names no message.
+    #[error("its tag {tag} names no message")]
+    Tag {
+        /// The tag.
+        tag: u8,
+    },
+    /// A request's kind is neither a box nor the whole picture.
+    #[error("the request's kind {kind} is neither a box nor the whole picture")]
+    Kind {
+        /// The kind.
+        kind: u8,
+    },
+    /// A request's colour names no space.
+    #[error("the request's colour {code} names no space")]
+    Colour {
+        /// The code.
+        code: u8,
+    },
+    /// A reserved byte is not nought.
+    #[error("a reserved byte of the request is not nought")]
+    Reserved,
+    /// A box outside 1 to `LONGEST_SIDE` a side, or one beside the whole
+    /// picture.
+    #[error("a box of {width} by {height} pixels is outside the bounds of its request")]
+    Box {
+        /// Its width.
+        width: u32,
+        /// Its height.
+        height: u32,
+    },
+    /// A frame's format, memory format or space names none.
+    #[error("the frame's {field} {code} names none")]
+    Code {
+        /// Which: format, memory format or space.
+        field: &'static str,
+        /// The code.
+        code: u8,
+    },
+    /// A flag that is neither nought nor one.
+    #[error("the frame's flag {flag} is neither nought nor one")]
+    Flag {
+        /// The flag.
+        flag: u8,
+    },
+    /// A picture stored with a side outside 1 to `LONGEST_SIDE`, or with
+    /// more pixels than `MOST_PIXELS`.
+    #[error("a picture stored at {width} by {height} pixels is outside the bounds")]
+    Stored {
+        /// Its width.
+        width: u32,
+        /// Its height.
+        height: u32,
+    },
+    /// A frame with a side of nought or larger than the picture's.
+    #[error("a frame of {width} by {height} pixels does not fit its picture")]
+    Frame {
+        /// Its width.
+        width: u32,
+        /// Its height.
+        height: u32,
+    },
+    /// A stride other than a row's bytes.
+    #[error("a stride of {stride} bytes is not a row of {width} pixels")]
+    Stride {
+        /// The stride.
+        stride: u32,
+        /// The width.
+        width: u32,
+    },
+    /// A refusal's code names none.
+    #[error("the refusal's code {code} names none")]
+    Refusal {
+        /// The code.
+        code: u8,
+    },
+}
+
+/// Whether `length` is a side a picture or a box may have.
+fn side(length: u32) -> bool {
+    (1..=LONGEST_SIDE).contains(&length)
+}
+
+/// The four bytes at `at` of `bytes` as a little-endian `u32`; the caller
+/// checked they are there.
+fn word(bytes: &[u8], at: usize) -> u32 {
+    let mut four = [0; 4];
+    four.copy_from_slice(&bytes[at..at + 4]);
+    u32::from_le_bytes(four)
+}
+
+/// A message as the parent reads it, whole: one datagram.
+///
+/// # Errors
+///
+/// [`Malformed::Magic`], [`Malformed::Tag`], [`Malformed::Length`] for
+/// other than its kind's length or a metadata block longer than a JPEG's
+/// `APP1` segment holds; for a frame, [`Malformed::Code`],
+/// [`Malformed::Flag`], [`Malformed::Stored`], [`Malformed::Frame`] and
+/// [`Malformed::Stride`]; for a refusal, [`Malformed::Refusal`].
+pub fn read(input: &[u8]) -> Result<Message, Malformed> {
+    if input.get(..4).is_none_or(|magic| magic != MAGIC) {
+        return Err(Malformed::Magic);
+    }
+    let Some(&tag) = input.get(4) else {
+        return Err(Malformed::Length {
+            expected: METADATA_HEADER_LENGTH,
+            length: input.len(),
+        });
+    };
+    let exactly = |expected: usize| {
+        if input.len() == expected {
+            Ok(())
+        } else {
+            Err(Malformed::Length {
+                expected,
+                length: input.len(),
+            })
+        }
+    };
+    match tag {
+        METADATA if input.len() <= LONGEST_MESSAGE => {
+            Ok(Message::Metadata(input[METADATA_HEADER_LENGTH..].to_vec()))
+        }
+        METADATA => Err(Malformed::Length {
+            expected: LONGEST_MESSAGE,
+            length: input.len(),
+        }),
+        FRAME => {
+            exactly(FRAME_LENGTH)?;
+            frame(input).map(Message::Frame)
+        }
+        REFUSED => {
+            exactly(REFUSED_LENGTH)?;
+            Refusal::of_code(input[5])
+                .map(Message::Refused)
+                .ok_or(Malformed::Refusal { code: input[5] })
+        }
+        tag => Err(Malformed::Tag { tag }),
+    }
+}
+
+/// A frame's header from its message's [`FRAME_LENGTH`] bytes.
+fn frame(input: &[u8]) -> Result<Header, Malformed> {
+    let code = |field: &'static str, code: u8| Malformed::Code { field, code };
+    let format = Format::of_code(input[5]).ok_or(code("format", input[5]))?;
+    let memory = MemoryFormat::of_code(input[6]).ok_or(code("memory format", input[6]))?;
+    let space = Space::of_code(input[7]).ok_or(code("space", input[7]))?;
+    let more_images = match input[8] {
+        0 => false,
+        1 => true,
+        flag => return Err(Malformed::Flag { flag }),
+    };
+    let [stored_width, stored_height, width, height, stride] =
+        [9, 13, 17, 21, 25].map(|at| word(input, at));
+    if !side(stored_width)
+        || !side(stored_height)
+        || u64::from(stored_width) * u64::from(stored_height) > MOST_PIXELS
+    {
+        return Err(Malformed::Stored {
+            width: stored_width,
+            height: stored_height,
+        });
+    }
+    if !(1..=stored_width).contains(&width) || !(1..=stored_height).contains(&height) {
+        return Err(Malformed::Frame { width, height });
+    }
+    // Both bounded now: a row of the longest side at eight bytes a pixel
+    // is far inside a u64, and inside a u32.
+    let row = u64::from(width) * memory.pixel_bytes() as u64;
+    if u64::from(stride) != row {
+        return Err(Malformed::Stride { stride, width });
+    }
+    Ok(Header {
+        format,
+        stored_width,
+        stored_height,
+        width,
+        height,
+        stride,
+        memory,
+        space,
+        more_images,
+    })
+}
+
+/// The size a picture stored at `width` by `height` is fitted to in a box
+/// of `box_width` by `box_height`: its own where it fits, else as large as
+/// fits with its proportions kept -- the side the box limits exactly the
+/// box's, the other rounded to the nearest pixel and at least one. The
+/// helper makes this size and the parent holds a frame to it, both by this
+/// one function.
+#[must_use]
+pub fn fitted(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32, u32) {
+    let (wide, high) = (u64::from(width), u64::from(height));
+    let (box_wide, box_high) = (u64::from(box_width), u64::from(box_height));
+    if wide <= box_wide && high <= box_high {
+        return (width, height);
+    }
+    // The box limits the width where the picture is wider than the box in
+    // proportion: width / height >= box width / box height.
+    let other = |side: u64, limit: u64, by: u64| {
+        let scaled = (side * limit + by / 2) / by.max(1);
+        u32::try_from(scaled.max(1)).unwrap_or(u32::MAX)
+    };
+    if wide * box_high >= high * box_wide {
+        (box_width, other(high, box_wide, wide))
+    } else {
+        (other(wide, box_high, high), box_height)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONGEST_MESSAGE, word};
+
+    #[test]
+    fn the_longest_message_fits_the_archive_readers_bound() {
+        const { assert!(LONGEST_MESSAGE <= 64 << 10) };
+    }
+
+    #[test]
+    fn a_word_is_read_little_endian() {
+        assert_eq!(word(&[0, 1, 2, 3, 4], 1), 0x0403_0201);
+    }
+}

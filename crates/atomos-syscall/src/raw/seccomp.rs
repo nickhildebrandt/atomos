@@ -29,7 +29,7 @@ fn set_mode_filter(
     // end without a return, is `EINVAL`); SC-12 -- every instruction is one
     // `seccomp::Instruction` makes, so no program returns a value it
     // computed or an error of nought, and every call the filter lets
-    // through either runs or fails as a call does.
+    // through either runs or fails as a call does, or with `ENOSYS`.
     checked_long(unsafe {
         libc::syscall(
             libc::SYS_seccomp,

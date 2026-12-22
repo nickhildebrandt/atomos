@@ -1,0 +1,31 @@
+# Attribution
+
+This crate, the program's side of the decode helper of the atomos Desktop
+(decision 0247), takes the place of the client of **glycin** (repository
+<https://gitlab.gnome.org/GNOME/glycin>), the sandboxed image loading GNOME
+uses, as the crates `glycin` 2.2.6, `glycin-core` 4.0.5, `glycin-common`
+2.0.0 and `glycin-utils` 5.0.1 publish it (MPL-2.0 OR LGPL-2.1-or-later).
+GNOME is named here as the origin only.
+
+What it takes from upstream is behaviour, read and rewritten, not code:
+
+| Upstream file | What is followed | atomos file |
+| --- | --- | --- |
+| `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its stride exactly a row, its memory's length | `src/client.rs` (`checked`, `sealed`) |
+| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file the loader seals, the seals checked by the client | `src/client.rs` (`SEALS`, `sealed`) |
+| `glycin-common/src/memory_format.rs` | GDK's memory formats, their channels, alpha and sample bits | `src/protocol.rs` (`MemoryFormat`) |
+
+Where it departs from upstream, deliberately: the transport is a datagram
+socket pair of fixed binary messages (the archive reader's kind, roadmap
+M12.26), not peer-to-peer D-Bus; the metadata is the record of atomos's
+one reader (decision 0233), re-read by the client, not the loader's own
+key-value lists; and colours are managed in the helper, not converted to
+sRGB in the client (`glycin-core/src/icc.rs` clips a wide gamut, which the
+image editor's colour policy does not, research §7.4).
+
+## Licence
+
+This crate is GPL-3.0-or-later, as every crate of the atomos Desktop is
+(decision 0103); the text is in `LICENSES/GPL-3.0-or-later.txt`. It holds no
+code of glycin's, so glycin's licence binds none of it; it is named here
+for what was learned from it.

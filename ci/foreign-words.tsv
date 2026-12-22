@@ -62,3 +62,10 @@ crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normali
 crates/atomos-files-model/src/search.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 maximize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry maximize the generated WmCapabilities::Maximize names (atomos-wayland-protocols)
 minimize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry minimize the generated WmCapabilities::Minimize names (atomos-wayland-protocols)
+crates/atomos-picture-loader/src/colour.rs:color	moxcms's ColorProfile, DataColorSpace, CicpColorPrimaries and their fields color_space and color_primaries, as that crate names them
+crates/atomos-picture-loader/src/colour.rs:gray	moxcms's DataColorSpace::Gray and Layout::Gray and GrayAlpha, as that crate names them
+crates/atomos-picture-loader/src/decode/jpeg.rs:color	zune-core's ColorSpace, the colours zune-jpeg is asked to decode into
+crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and the cICP chunk's color_primaries, as that crate names them
+crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
+crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed
+crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it

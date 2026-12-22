@@ -1,0 +1,558 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The pictures the tests hand the helper, each made here by the test that
+//! needs it, none of anybody's (rules R22.56):
+//!
+//! - JPEGs written by a baseline encoder of the tests' own -- a real
+//!   forward DCT, the quantisation tables of ITU-T T.81's Annex K scaled
+//!   to a quality as libjpeg scales them, chroma subsampled 4:2:0, every
+//!   coefficient entropy-coded -- so that a decoder does a photo's work on
+//!   them, the 24-megapixel picture of the first frame's budget among
+//!   them; grey ones too; and EXIF and ICC segments put into them;
+//! - PNGs of eight and sixteen bits, grey, grey and alpha, RGB and RGBA,
+//!   their rows stored in uncompressed deflate blocks, and `iCCP`, `cICP`
+//!   and `eXIf` chunks put into them;
+//! - the broken forms of each.
+
+/// A deterministic generator of the tests' noise: xorshift64*, seeded.
+pub(crate) struct Noise(u64);
+
+impl Noise {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(seed | 1)
+    }
+
+    /// The next number, 0 to 255.
+    pub(crate) fn byte(&mut self) -> u8 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d).to_be_bytes()[0]
+    }
+}
+
+/// The colour of a photo-like picture of `width` by `height` at `x`, `y`:
+/// a sky's gradient above a ground's, broad shapes, and noise of a few
+/// steps -- every block of eight carries coefficients, as a camera's do.
+pub(crate) fn photo_pixel(x: u32, y: u32, width: u32, height: u32, noise: &mut Noise) -> [u8; 3] {
+    let (fx, fy) = (
+        f64::from(x) / f64::from(width),
+        f64::from(y) / f64::from(height),
+    );
+    let wave = (fx * 37.0).sin() * (fy * 23.0).cos() * 40.0;
+    let base = if fy < 0.45 {
+        [90.0 + 100.0 * fy, 140.0 + 80.0 * fy, 220.0 - 30.0 * fx]
+    } else {
+        [110.0 + 60.0 * fx, 90.0 + 50.0 * fy, 50.0 + 30.0 * fx]
+    };
+    let mut pixel = [0; 3];
+    for (channel, value) in base.into_iter().enumerate() {
+        let jitter = f64::from(noise.byte()) / 255.0 * 24.0 - 12.0;
+        #[expect(clippy::cast_possible_truncation, reason = "clamped to 0 to 255")]
+        #[expect(clippy::cast_sign_loss, reason = "clamped to 0 to 255")]
+        let sample = (value + wave + jitter).round().clamp(0.0, 255.0) as u8;
+        pixel[channel] = sample;
+    }
+    pixel
+}
+
+/// The pixels of a photo-like picture, RGB, rows packed.
+pub(crate) fn photo(width: u32, height: u32) -> Vec<u8> {
+    let mut noise = Noise::new(u64::from(width) << 32 | u64::from(height));
+    let mut pixels = Vec::with_capacity(usize::try_from(width * height * 3).expect("a size"));
+    for y in 0..height {
+        for x in 0..width {
+            pixels.extend(photo_pixel(x, y, width, height, &mut noise));
+        }
+    }
+    pixels
+}
+
+// ---------------------------------------------------------------------------
+// JPEG
+// ---------------------------------------------------------------------------
+
+/// The luminance quantisation table of T.81 Annex K.1, in natural order.
+const LUMINANCE: [u16; 64] = [
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113,
+    92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+];
+
+/// The chrominance quantisation table of T.81 Annex K.1, in natural order.
+const CHROMINANCE: [u16; 64] = [
+    17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99,
+    47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+];
+
+/// The zigzag order: the natural index of each coefficient in turn.
+const ZIGZAG: [usize; 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+];
+
+/// `table` scaled to `quality`, 1 to 100, as libjpeg's `jpeg_quality_scaling`
+/// does, each step 1 to 255.
+fn scaled(table: &[u16; 64], quality: u32) -> [u16; 64] {
+    let factor = if quality < 50 {
+        5000 / quality
+    } else {
+        200 - 2 * quality
+    };
+    table.map(|step| {
+        let step = (u32::from(step) * factor + 50) / 100;
+        u16::try_from(step.clamp(1, 255)).expect("a step")
+    })
+}
+
+/// The JPEG segment of `marker` and `data`, appended to `jpeg`.
+pub(crate) fn segment(jpeg: &mut Vec<u8>, marker: u8, data: &[u8]) {
+    jpeg.extend([0xff, marker]);
+    let length = u16::try_from(data.len() + 2).expect("a segment");
+    jpeg.extend(length.to_be_bytes());
+    jpeg.extend_from_slice(data);
+}
+
+/// A JPEG's entropy-coded data, its bits highest first, a byte of 0xff
+/// followed by a nought.
+#[derive(Default)]
+struct Entropy {
+    bytes: Vec<u8>,
+    byte: u32,
+    used: u32,
+}
+
+impl Entropy {
+    /// The `count` lowest bits of `value`, its highest first.
+    fn put(&mut self, value: u32, count: u32) {
+        for bit in (0..count).rev() {
+            self.byte = (self.byte << 1) | ((value >> bit) & 1);
+            self.used += 1;
+            if self.used == 8 {
+                let byte = u8::try_from(self.byte).expect("a byte");
+                self.bytes.push(byte);
+                if byte == 0xff {
+                    self.bytes.push(0);
+                }
+                (self.byte, self.used) = (0, 0);
+            }
+        }
+    }
+
+    /// The bytes, the last filled with ones.
+    fn finished(mut self) -> Vec<u8> {
+        if self.used > 0 {
+            self.put(u32::MAX, 8 - self.used);
+        }
+        self.bytes
+    }
+}
+
+/// The bits a coefficient's magnitude takes: its category.
+fn category(value: i32) -> u32 {
+    32 - value.unsigned_abs().leading_zeros()
+}
+
+/// `value`'s bits in its category, a negative one in ones' complement.
+fn magnitude(value: i32) -> u32 {
+    let bits = if value < 0 {
+        value + (1 << category(value)) - 1
+    } else {
+        value
+    };
+    u32::try_from(bits).expect("non-negative")
+}
+
+/// The AC symbols in the order their codes are given: the end of a block,
+/// sixteen noughts, then each run of noughts and size.
+fn ac_symbols() -> Vec<u8> {
+    let mut symbols = vec![0x00, 0xf0];
+    for run in 0..16_u8 {
+        for size in 1..=10_u8 {
+            symbols.push(run << 4 | size);
+        }
+    }
+    symbols
+}
+
+/// A cosine table of the DCT: `C(u) cos((2x + 1) u pi / 16) / 2` at
+/// `[u][x]`.
+fn cosines() -> [[f64; 8]; 8] {
+    let mut table = [[0.0; 8]; 8];
+    for (u, row) in table.iter_mut().enumerate() {
+        let scale = if u == 0 { 1.0 / 2.0_f64.sqrt() } else { 1.0 };
+        for (x, value) in row.iter_mut().enumerate() {
+            #[expect(clippy::cast_precision_loss, reason = "indices below eight")]
+            let angle = (2.0 * x as f64 + 1.0) * u as f64 * std::f64::consts::PI / 16.0;
+            *value = scale * angle.cos() / 2.0;
+        }
+    }
+    table
+}
+
+/// The quantised coefficients of an eight-by-eight block of `samples`,
+/// level-shifted, in zigzag order.
+fn quantised(samples: &[f64; 64], table: &[u16; 64], cosines: &[[f64; 8]; 8]) -> [i32; 64] {
+    let mut rows = [0.0; 64];
+    for y in 0..8 {
+        for u in 0..8 {
+            rows[y * 8 + u] = (0..8)
+                .map(|x| (samples[y * 8 + x] - 128.0) * cosines[u][x])
+                .sum();
+        }
+    }
+    let mut coefficients = [0; 64];
+    for (order, &natural) in ZIGZAG.iter().enumerate() {
+        let (v, u) = (natural / 8, natural % 8);
+        let value: f64 = (0..8).map(|y| rows[y * 8 + u] * cosines[v][y]).sum();
+        #[expect(clippy::cast_possible_truncation, reason = "within -2048 and 2048")]
+        let quantised = (value / f64::from(table[natural])).round() as i32;
+        coefficients[order] = quantised;
+    }
+    coefficients
+}
+
+/// The planes of `pixels`, each at full size: Y, then Cb and Cr where the
+/// picture is colour (JFIF's conversion).
+fn planes(pixels: &[u8], count: usize, grey: bool) -> Vec<Vec<f64>> {
+    if grey {
+        return vec![pixels.iter().map(|&sample| f64::from(sample)).collect()];
+    }
+    let mut planes = vec![vec![0.0_f64; count]; 3];
+    for (index, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
+        let [red, green, blue] = pixel.map(f64::from);
+        planes[0][index] = 0.299 * red + 0.587 * green + 0.114 * blue;
+        planes[1][index] = 128.0 - 0.168_736 * red - 0.331_264 * green + 0.5 * blue;
+        planes[2][index] = 128.0 + 0.5 * red - 0.418_688 * green - 0.081_312 * blue;
+    }
+    planes
+}
+
+/// A JPEG's start and its segments up to its scan's data: the tables of
+/// quantisation, the frame, the Huffman tables -- every DC category a code
+/// of four bits, every AC symbol one of eight -- and the scan's header.
+fn headers(
+    width: u32,
+    height: u32,
+    channels: u8,
+    tables: [&[u16; 64]; 2],
+    symbols: &[u8],
+) -> Vec<u8> {
+    let mut jpeg = vec![0xff, 0xd8];
+    let mut quantisation = Vec::new();
+    for (id, table) in tables.into_iter().enumerate() {
+        quantisation.push(u8::try_from(id).expect("an id"));
+        quantisation.extend(
+            ZIGZAG
+                .iter()
+                .map(|&at| u8::try_from(table[at]).expect("a step")),
+        );
+    }
+    segment(&mut jpeg, 0xdb, &quantisation);
+    let [high, low] = u16::try_from(height).expect("a height").to_be_bytes();
+    let [wide, narrow] = u16::try_from(width).expect("a width").to_be_bytes();
+    let mut frame = vec![8, high, low, wide, narrow, channels];
+    if channels == 1 {
+        frame.extend([1, 0x11, 0]);
+    } else {
+        frame.extend([1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+    }
+    segment(&mut jpeg, 0xc0, &frame);
+    let mut huffman = vec![0x00, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    huffman.extend(0..12);
+    huffman.extend([0x10, 0, 0, 0, 0, 0, 0, 0, 162, 0, 0, 0, 0, 0, 0, 0, 0]);
+    huffman.extend(symbols);
+    segment(&mut jpeg, 0xc4, &huffman);
+    let mut scan = vec![channels];
+    for component in 1..=channels {
+        scan.extend([component, 0x00]);
+    }
+    scan.extend([0, 63, 0]);
+    segment(&mut jpeg, 0xda, &scan);
+    jpeg
+}
+
+/// A block's coefficients entropy-coded into `bits`: the DC's difference
+/// from `predicted`, which it then becomes, and each AC run.
+fn coded(bits: &mut Entropy, coefficients: &[i32; 64], predicted: &mut i32, codes: &[u8]) {
+    let code = |symbol: u8| -> u32 {
+        u32::try_from(
+            codes
+                .iter()
+                .position(|&known| known == symbol)
+                .expect("a symbol"),
+        )
+        .expect("a code")
+    };
+    let difference = coefficients[0] - *predicted;
+    *predicted = coefficients[0];
+    bits.put(category(difference), 4);
+    bits.put(magnitude(difference), category(difference));
+    let mut run = 0_u8;
+    for &value in &coefficients[1..] {
+        if value == 0 {
+            run += 1;
+            continue;
+        }
+        while run >= 16 {
+            bits.put(code(0xf0), 8);
+            run -= 16;
+        }
+        let size = u8::try_from(category(value)).expect("a size");
+        bits.put(code(run << 4 | size), 8);
+        bits.put(magnitude(value), category(value));
+        run = 0;
+    }
+    if run > 0 {
+        bits.put(code(0x00), 8);
+    }
+}
+
+/// A baseline JPEG of `width` by `height` of `pixels` -- RGB, or grey
+/// where `grey` -- at `quality`, colour subsampled 4:2:0: valid, if larger
+/// than an optimised file, and every coefficient decoded as a camera's
+/// are.
+pub(crate) fn jpeg(width: u32, height: u32, pixels: &[u8], grey: bool, quality: u32) -> Vec<u8> {
+    let cosines = cosines();
+    let luminance = scaled(&LUMINANCE, quality);
+    let chrominance = scaled(&CHROMINANCE, quality);
+    let (w, h) = (
+        usize::try_from(width).expect("a width"),
+        usize::try_from(height).expect("a height"),
+    );
+    let planes = planes(pixels, w * h, grey);
+    let symbols = ac_symbols();
+    let channels = u8::try_from(planes.len()).expect("1 or 3");
+    let mut jpeg = headers(
+        width,
+        height,
+        channels,
+        [&luminance, &chrominance],
+        &symbols,
+    );
+    let mut bits = Entropy::default();
+    let mut predicted = [0_i32; 3];
+    let sample = |plane: &[f64], x: usize, y: usize| plane[y.min(h - 1) * w + x.min(w - 1)];
+    let unit = if grey { 8 } else { 16 };
+    let luma: &[(usize, usize)] = if grey {
+        &[(0, 0)]
+    } else {
+        &[(0, 0), (0, 8), (8, 0), (8, 8)]
+    };
+    for top in (0..h).step_by(unit) {
+        for left in (0..w).step_by(unit) {
+            for &(dy, dx) in luma {
+                let mut samples = [0.0; 64];
+                for (at, value) in samples.iter_mut().enumerate() {
+                    *value = sample(&planes[0], left + dx + at % 8, top + dy + at / 8);
+                }
+                let coefficients = quantised(&samples, &luminance, &cosines);
+                coded(&mut bits, &coefficients, &mut predicted[0], &symbols);
+            }
+            for (component, plane) in planes.iter().enumerate().skip(1) {
+                let mut samples = [0.0; 64];
+                for (at, value) in samples.iter_mut().enumerate() {
+                    let (x, y) = (left + 2 * (at % 8), top + 2 * (at / 8));
+                    *value = (sample(plane, x, y)
+                        + sample(plane, x + 1, y)
+                        + sample(plane, x, y + 1)
+                        + sample(plane, x + 1, y + 1))
+                        / 4.0;
+                }
+                let coefficients = quantised(&samples, &chrominance, &cosines);
+                coded(
+                    &mut bits,
+                    &coefficients,
+                    &mut predicted[component],
+                    &symbols,
+                );
+            }
+        }
+    }
+    jpeg.extend(bits.finished());
+    jpeg.extend([0xff, 0xd9]);
+    jpeg
+}
+
+/// A photo-like JPEG of `width` by `height`, at quality 90.
+pub(crate) fn photo_jpeg(width: u32, height: u32) -> Vec<u8> {
+    jpeg(width, height, &photo(width, height), false, 90)
+}
+
+/// A grey JPEG of `width` by `height`: the photo's green.
+pub(crate) fn grey_jpeg(width: u32, height: u32) -> Vec<u8> {
+    let grey: Vec<u8> = photo(width, height)
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|pixel| pixel[1])
+        .collect();
+    jpeg(width, height, &grey, true, 90)
+}
+
+/// `jpeg` with a segment of `marker` and `data` after its start.
+pub(crate) fn with_segment(jpeg: &[u8], marker: u8, data: &[u8]) -> Vec<u8> {
+    let mut changed = jpeg[..2].to_vec();
+    segment(&mut changed, marker, data);
+    changed.extend_from_slice(&jpeg[2..]);
+    changed
+}
+
+/// `jpeg` with `exif` in an `APP1` segment.
+pub(crate) fn with_exif(jpeg: &[u8], exif: &[u8]) -> Vec<u8> {
+    with_segment(jpeg, 0xe1, &[b"Exif\0\0".as_slice(), exif].concat())
+}
+
+/// `jpeg` with the ICC `profile` in one `APP2` segment, as ICC.1's Annex B
+/// puts one: the signature, its number 1 of 1, then the profile.
+pub(crate) fn with_profile(jpeg: &[u8], profile: &[u8]) -> Vec<u8> {
+    with_segment(
+        jpeg,
+        0xe2,
+        &[b"ICC_PROFILE\0\x01\x01".as_slice(), profile].concat(),
+    )
+}
+
+/// `jpeg` with the size its frame declares changed to `width` by `height`.
+pub(crate) fn declaring(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
+    let mut changed = jpeg.to_vec();
+    let frame = changed
+        .windows(2)
+        .position(|pair| pair == [0xff, 0xc0])
+        .expect("a baseline frame");
+    changed[frame + 5..frame + 7].copy_from_slice(&height.to_be_bytes());
+    changed[frame + 7..frame + 9].copy_from_slice(&width.to_be_bytes());
+    changed
+}
+
+/// EXIF data, from its TIFF header on, little-endian, whose first
+/// directory holds the orientation `turned` and the camera's make `make`.
+pub(crate) fn exif(turned: u16, make: &str) -> Vec<u8> {
+    let mut tiff = b"II".to_vec();
+    tiff.extend(42_u16.to_le_bytes());
+    tiff.extend(8_u32.to_le_bytes());
+    let text = [make.as_bytes(), &[0]].concat();
+    // Two entries, then no next directory, then the make's text.
+    let values = 8 + 2 + 2 * 12 + 4;
+    tiff.extend(2_u16.to_le_bytes());
+    tiff.extend(0x010f_u16.to_le_bytes());
+    tiff.extend(2_u16.to_le_bytes());
+    tiff.extend(u32::try_from(text.len()).expect("a count").to_le_bytes());
+    tiff.extend(u32::try_from(values).expect("an offset").to_le_bytes());
+    tiff.extend(0x0112_u16.to_le_bytes());
+    tiff.extend(3_u16.to_le_bytes());
+    tiff.extend(1_u32.to_le_bytes());
+    tiff.extend(turned.to_le_bytes());
+    tiff.extend([0, 0]);
+    tiff.extend(0_u32.to_le_bytes());
+    tiff.extend(text);
+    tiff
+}
+
+// ---------------------------------------------------------------------------
+// PNG
+// ---------------------------------------------------------------------------
+
+/// The kinds of pixel a PNG's header names.
+pub(crate) const GREY: u8 = 0;
+/// RGB.
+pub(crate) const RGB: u8 = 2;
+/// A palette.
+pub(crate) const PALETTE: u8 = 3;
+/// Grey and alpha.
+pub(crate) const GREY_ALPHA: u8 = 4;
+/// RGBA.
+pub(crate) const RGBA: u8 = 6;
+
+/// CRC-32 of ISO 3309, bit by bit.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// A PNG chunk of `kind` and `data`, appended to `png`.
+pub(crate) fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    png.extend(u32::try_from(data.len()).expect("a chunk").to_be_bytes());
+    let mut checked = kind.to_vec();
+    checked.extend_from_slice(data);
+    png.extend_from_slice(&checked);
+    png.extend(crc32(&checked).to_be_bytes());
+}
+
+/// `data` as a zlib stream of stored deflate blocks.
+pub(crate) fn zlib(data: &[u8]) -> Vec<u8> {
+    let mut stream = vec![0x78, 0x01];
+    let blocks = data.chunks(0xffff).count().max(1);
+    if data.is_empty() {
+        stream.extend([1, 0, 0, 0xff, 0xff]);
+    }
+    for (index, block) in data.chunks(0xffff).enumerate() {
+        stream.push(u8::from(index + 1 == blocks));
+        let length = u16::try_from(block.len()).expect("a block");
+        stream.extend(length.to_le_bytes());
+        stream.extend((!length).to_le_bytes());
+        stream.extend_from_slice(block);
+    }
+    let (mut first, mut second) = (1_u32, 0_u32);
+    for &byte in data {
+        first = (first + u32::from(byte)) % 65_521;
+        second = (second + first) % 65_521;
+    }
+    stream.extend(((second << 16) | first).to_be_bytes());
+    stream
+}
+
+/// A PNG of `width` by `height` of pixels of `kind` at `depth` bits a
+/// sample, `data` its samples row by row (sixteen-bit ones big-endian),
+/// each row unfiltered; `chunks` put after its header.
+pub(crate) fn png(
+    width: u32,
+    height: u32,
+    kind: u8,
+    depth: u8,
+    data: &[u8],
+    chunks: &[([u8; 4], Vec<u8>)],
+) -> Vec<u8> {
+    let rows = usize::try_from(height).expect("a height");
+    let row = data.len() / rows;
+    let mut raw = Vec::with_capacity(data.len() + rows);
+    for line in data.chunks_exact(row) {
+        raw.push(0);
+        raw.extend_from_slice(line);
+    }
+    let mut header = Vec::new();
+    header.extend_from_slice(&width.to_be_bytes());
+    header.extend_from_slice(&height.to_be_bytes());
+    header.extend_from_slice(&[depth, kind, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut png, *b"IHDR", &header);
+    for (kind, data) in chunks {
+        chunk(&mut png, *kind, data);
+    }
+    chunk(&mut png, *b"IDAT", &zlib(&raw));
+    chunk(&mut png, *b"IEND", &[]);
+    png
+}
+
+/// The `iCCP` chunk's data for `profile`: a name, the method nought, the
+/// profile deflated.
+pub(crate) fn iccp(profile: &[u8]) -> Vec<u8> {
+    [b"profile\0\0".as_slice(), &zlib(profile)].concat()
+}
+
+/// The first `bytes` of a picture: one whose data ends early.
+pub(crate) fn cut(picture: &[u8], bytes: usize) -> Vec<u8> {
+    picture[..bytes].to_vec()
+}

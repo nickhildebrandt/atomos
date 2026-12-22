@@ -6,7 +6,8 @@ mechanism, built early; roadmap M12.24) · **Paragraphs:** §3, §5, §7 ·
 **Amends:** [0125](0125-atomos-syscall.md) (the preconditions SC-12 and
 SC-13, and the crate's first calls of its own beyond rustix's) · **Settled:**
 [Q-541](../QUESTIONS.md), by the coordinator under the owner's standing
-rules (2026-12-20)
+rules (2026-12-20) · **Amended by:** [0247](0247-the-decode-helper.md)
+(`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds)
 
 ## Context
 
@@ -199,14 +200,23 @@ call with its reason): the calls that run another program (`execve`,
 `writev`, `pidfd_getfd`), mount or change a namespace (`mount`, the new
 mount API, `pivot_root`, `chroot`, `setns`, `unshare`), load into the
 kernel (`bpf`, `init_module`, `kexec_load`, `perf_event_open`), make a
-process or a thread (`clone`, `clone3`: a helper works on one thread, and
-`clone3`'s flags, namespaces among them, are in memory no filter reads),
+process or a thread by `clone3`, whose flags, namespaces among them, are
+in memory no filter reads,
 change the segment table (`modify_ldt`), reach another process's memory or
 objects (`process_madvise`, `move_pages`, `migrate_pages`, `kcmp`), reach the
 kernel's key store (`keyctl`, `add_key`, `request_key`), open a file by its
 handle, change the personality, or are the surfaces most of the kernel's
 exploits have gone through and seccomp cannot see into (`io_uring_*`,
-`userfaultfd`). A list that names one does not read, so a trace that shows
+`userfaultfd`). `clone` was refused too, a helper working on one thread,
+until decision 0247 (2026-12-22) let the decode helper filter its frame
+on four: a list may hold `clone`, and its filter then lets it run only
+with a thread's flags as the C library makes one (`CLONE_VM`, `FS`,
+`FILES`, `SIGHAND`, `THREAD`, `SYSVSEM`, with or without `SETTLS`,
+`PARENT_SETTID` and `CHILD_CLEARTID`, nothing in the high word) and ends
+the process at any other `clone` -- a process, a `vfork`, new namespaces
+-- while it answers `clone3` with `ENOSYS`, so that the C library falls
+back to `clone`, which the filter can read. A list that names a refused
+call does not read, so a trace that shows
 one fails its helper's tests rather than allowing it. And however a list
 was made -- read, made in code, made again from a trace -- the layer that
 installs its filter refuses one that names such a call, before anything is
@@ -256,7 +266,14 @@ SC-9:
   returns of `Allow`, `KillProcess` or `Notify` -- and of no other, so that
   no filter can make a call seem to succeed that never ran (`RET_ERRNO`
   with nought, or a returned accumulator, would answer `mmap` with address
-  nought); a notified call is answered only by letting it run.
+  nought); a notified call is answered only by letting it run. Decision
+  0247 (2026-12-22) adds three kinds, for `clone`'s flags: loads of either
+  half of the call's first argument, an `and` with a constant, and the
+  return `Unsupported`, `RET_ERRNO` with `ENOSYS` and never another
+  number. The reason holds as it was: a fixed, nonzero error is a call
+  failing as one the kernel lacks, which no caller takes for success, and
+  the C library answers it by its older call; no value a filter computed
+  is ever returned.
 - **SC-13**: an object of the C library's that an `_init` function
   initialises is owned by one value from then on and destroyed once by its
   `Drop`; its error is the number the function returns, never `errno`.

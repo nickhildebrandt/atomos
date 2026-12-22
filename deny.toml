@@ -68,6 +68,8 @@ exceptions = [
     { crate = "atomos-sound-recorder", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-sound-recorder-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-image-viewer-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-picture", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-picture-loader", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-manager", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-compositor", allow = ["GPL-3.0-or-later"] },

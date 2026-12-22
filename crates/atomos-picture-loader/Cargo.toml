@@ -1,0 +1,51 @@
+[package]
+name = "atomos-picture-loader"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte"
+
+# The trace, the breakers and their controls, the picture opened under the
+# helper's own confinement and the first frame's processor time, on the
+# test binary as the probe it starts: its `main` lays the helper's layers
+# before anything else when it is started as the probe, which a libtest
+# harness, starting its threads first, could not.
+[[test]]
+name = "confined"
+harness = false
+
+[dependencies]
+# The layers the helper lays before it reads a byte, and its list of
+# system calls (decision 0139).
+atomos-confinement = { workspace = true }
+# The one metadata reader (decision 0233), run beside the decoder.
+atomos-image-viewer-model = { workspace = true }
+# The protocol the helper answers in.
+atomos-picture = { workspace = true }
+# A frame's memory made, filled and sealed, and sent beside its header.
+atomos-syscall = { workspace = true }
+# The picture's ICC profile read and applied (decision 0247).
+moxcms = { workspace = true }
+# The picture decoded by the memory-safe decoders glycin uses (decisions
+# 0235 and 0247): PNG and JPEG, each whole (measurement 0173).
+png = { workspace = true }
+zune-jpeg = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The signal that ends a helper, which a test expects (decision 0139).
+atomos-syscall-process = { workspace = true }
+# How long a test waits for a helper (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs (decision 0104).
+libtest-mimic = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

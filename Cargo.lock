@@ -1333,6 +1333,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-picture"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-image-viewer-model",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-picture-loader"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-image-viewer-model",
+ "atomos-picture",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "libtest-mimic",
+ "moxcms",
+ "png",
+ "proptest",
+ "tempfile",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "atomos-places"
 version = "0.1.0"
 dependencies = [
@@ -3621,6 +3654,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "moxcms"
+version = "0.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f3bde630df94effd8757e7c27b9d9871141a5f79f1b39727c7ace2e47c5a0bf"
+dependencies = [
+ "num-traits",
+ "pxfm",
+]
+
+[[package]]
 name = "muldiv"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4040,6 +4083,12 @@ name = "pulldown-cmark-escape"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+
+[[package]]
+name = "pxfm"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "quick-error"

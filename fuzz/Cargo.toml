@@ -243,6 +243,11 @@ atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
+# The decode helper's messages and requests (`read_picture_message`), and
+# a picture worked as the helper works it, JPEG and PNG
+# (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
+atomos-picture = { path = "../crates/atomos-picture" }
+atomos-picture-loader = { path = "../crates/atomos-picture-loader" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
@@ -1106,3 +1111,15 @@ path = "targets/read_polkit_helper.rs"
 [[bin]]
 name = "check_polkit_request"
 path = "targets/check_polkit_request.rs"
+
+[[bin]]
+name = "read_picture_message"
+path = "targets/read_picture_message.rs"
+
+[[bin]]
+name = "decode_picture_jpeg"
+path = "targets/decode_picture_jpeg.rs"
+
+[[bin]]
+name = "decode_picture_png"
+path = "targets/decode_picture_png.rs"

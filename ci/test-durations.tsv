@@ -377,3 +377,5 @@ crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed t
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
 crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after
 crates/atomos-forecasts/tests/program.rs	Duration::from_millis(300)	the longest run handed to the loop under test, the bound whose end the test expects
+crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
+crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it

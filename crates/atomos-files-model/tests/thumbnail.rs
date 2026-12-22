@@ -10,6 +10,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_confinement::launch;
 use atomos_files_model::thumbnail::{
     self, Answer, CONTENT_TYPES, Error, HEADER_LENGTH, LIMIT, MADE_HEADER_LENGTH, MAGIC,
     MAXIMUM_ANSWER_LENGTH, MAXIMUM_IMAGE_BYTES, MAXIMUM_SIZE, MINIMUM_ICON_SIZE, Malformed,
@@ -319,19 +320,8 @@ fn every_error_of_the_client_says_itself() {
             "a thumbnail of 0 pixels was asked for; its longest side is 1 to 1024",
         ),
         (
-            Error::Open {
-                path: path.clone(),
-                source: std::io::ErrorKind::NotFound.into(),
-            },
-            "the image \"/a/b.png\" could not be opened",
-        ),
-        (
-            Error::Special { path: path.clone() },
-            "the image \"/a/b.png\" is no regular file",
-        ),
-        (
-            Error::TooLarge { path, bytes: 9 },
-            "the image \"/a/b.png\" is 9 bytes long, more than the thumbnailer reads",
+            Error::File(launch::Input::TooLarge { path, bytes: 9 }),
+            "the image could not be handed to the thumbnailer",
         ),
         (
             Error::Channel(std::io::ErrorKind::BrokenPipe.into()),
@@ -406,13 +396,13 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     }
     let missing = make(helper, &directory.path().join("missing"), 256, within);
     assert!(
-        matches!(&missing, Err(Error::Open { source, .. }) if source.kind() == std::io::ErrorKind::NotFound),
+        matches!(&missing, Err(Error::File(launch::Input::Open { source, .. })) if source.kind() == std::io::ErrorKind::NotFound),
         "{missing:?}"
     );
     for special in [Path::new("/dev/null"), directory.path()] {
         let refused = make(helper, special, 256, within);
         assert!(
-            matches!(&refused, Err(Error::Special { path }) if path == special),
+            matches!(&refused, Err(Error::File(launch::Input::Special { path })) if path == special),
             "{refused:?}"
         );
     }
@@ -422,7 +412,7 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
         .expect("a sparse file");
     let refused = make(helper, &large, 256, within);
     assert!(
-        matches!(refused, Err(Error::TooLarge { bytes, .. }) if bytes == MAXIMUM_IMAGE_BYTES + 1),
+        matches!(refused, Err(Error::File(launch::Input::TooLarge { bytes, .. })) if bytes == MAXIMUM_IMAGE_BYTES + 1),
         "{refused:?}"
     );
     // A file of the limit is read; the helper that is not there is said.

@@ -22,8 +22,14 @@
 //! A wait a signal interrupts is made again. A helper the kernel cannot
 //! end at once -- one in an uninterruptible wait on a device -- holds its
 //! drop until it can.
+//!
+//! What every caller hands a helper is made here once, so that a hardening
+//! of it reaches each: the file it reads, opened by [`opened`]; its
+//! environment, [`environment`]; and how it ended, as an error says it,
+//! [`Ending`].
 
 use std::ffi::{CString, OsStr, OsString};
+use std::fs::File;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -32,6 +38,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall::time::Timespec;
@@ -81,6 +88,97 @@ pub enum Error {
     /// The helper could not be ended.
     #[error("the helper could not be ended")]
     End(#[source] Errno),
+}
+
+/// A file a parent was to hand its helper that it did not: refused before
+/// anything is started.
+#[derive(Debug, thiserror::Error)]
+pub enum Input {
+    /// The file could not be opened, or its status read.
+    #[error("the file {path:?} could not be opened")]
+    Open {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file is no regular file: a folder, a device, a pipe.
+    #[error("the file {path:?} is no regular file")]
+    Special {
+        /// The file.
+        path: PathBuf,
+    },
+    /// The file is longer than the helper reads.
+    #[error("the file {path:?} is {bytes} bytes long, more than the helper reads")]
+    TooLarge {
+        /// The file.
+        path: PathBuf,
+        /// Its length.
+        bytes: u64,
+    },
+}
+
+/// The file at `path` opened to be handed to a helper that reads no more
+/// than `longest` bytes of it: read-only, no terminal taken and without
+/// waiting where it is a pipe; a regular file of at most `longest` bytes.
+///
+/// # Errors
+///
+/// [`Input::Open`], [`Input::Special`] and [`Input::TooLarge`].
+pub fn opened(path: &Path, longest: u64) -> Result<File, Input> {
+    let refused = |source: std::io::Error| Input::Open {
+        path: path.to_path_buf(),
+        source,
+    };
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let opened = atomos_syscall::fs::open(path, flags, Mode::empty()).map_err(std::io::Error::from);
+    let file = File::from(opened.map_err(refused)?);
+    let metadata = file.metadata().map_err(refused)?;
+    if !metadata.is_file() {
+        return Err(Input::Special {
+            path: path.to_path_buf(),
+        });
+    }
+    if metadata.len() > longest {
+        return Err(Input::TooLarge {
+            path: path.to_path_buf(),
+            bytes: metadata.len(),
+        });
+    }
+    Ok(file)
+}
+
+/// A helper's environment: where a build measured for coverage counts, if
+/// anywhere, and nothing else of its parent's (decision 0139, "Coverage").
+#[must_use]
+pub fn environment() -> Vec<OsString> {
+    std::env::var_os("LLVM_PROFILE_FILE")
+        .map(|file| {
+            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
+            variable.push(file);
+            variable
+        })
+        .into_iter()
+        .collect()
+}
+
+/// How a helper ended, as an error says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ending(pub ChildStatus);
+
+impl std::fmt::Display for Ending {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            ChildStatus::Exited(code) => write!(formatter, "it exited with {code}"),
+            ChildStatus::Killed(signal) => {
+                write!(formatter, "signal {} ended it", signal.as_raw())
+            }
+            ChildStatus::Dumped(signal) => {
+                write!(formatter, "signal {} ended it with a dump", signal.as_raw())
+            }
+        }
+    }
 }
 
 /// A helper as its parent starts it.
@@ -340,7 +438,61 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Helper, Program, again, gone};
+    use super::{Ending, Error, Helper, Input, Program, again, environment, gone, opened};
+
+    #[test]
+    fn a_file_to_hand_over_is_a_regular_one_no_longer_than_the_helper_reads() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("picture");
+        std::fs::write(&path, b"four").expect("written");
+        let mut file = opened(&path, 4).expect("opened");
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).expect("read");
+        assert_eq!(read, b"four");
+        assert!(matches!(
+            opened(&path, 3),
+            Err(Input::TooLarge { bytes: 4, .. })
+        ));
+        assert!(matches!(
+            opened(directory.path(), 4),
+            Err(Input::Special { path }) if path == directory.path()
+        ));
+        let missing = opened(&directory.path().join("missing"), 4);
+        assert!(
+            matches!(&missing, Err(Input::Open { source, .. }) if source.kind() == std::io::ErrorKind::NotFound)
+        );
+        let said = missing.map(|_| ()).expect_err("refused").to_string();
+        assert!(said.ends_with("missing\" could not be opened"), "{said}");
+    }
+
+    #[test]
+    fn a_helpers_environment_is_where_coverage_counts_and_nothing_else() {
+        let expected: Vec<std::ffi::OsString> = std::env::var_os("LLVM_PROFILE_FILE")
+            .map(|file| {
+                let mut variable = std::ffi::OsString::from("LLVM_PROFILE_FILE=");
+                variable.push(file);
+                variable
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(environment(), expected);
+    }
+
+    #[test]
+    fn an_ending_says_how_the_helper_ended() {
+        assert_eq!(
+            Ending(ChildStatus::Exited(3)).to_string(),
+            "it exited with 3"
+        );
+        assert_eq!(
+            Ending(ChildStatus::Killed(Signal::KILL)).to_string(),
+            format!("signal {} ended it", Signal::KILL.as_raw())
+        );
+        assert_eq!(
+            Ending(ChildStatus::Dumped(Signal::SYS)).to_string(),
+            format!("signal {} ended it with a dump", Signal::SYS.as_raw())
+        );
+    }
 
     #[test]
     fn a_wait_a_signal_interrupts_is_made_again_and_any_other_answer_is_kept() {
