@@ -22,6 +22,9 @@
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
+//! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
+//!   processes that ended inside a call, set apart ([`crate::conservation`]),
+//!   which the coverage stage starts;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -42,7 +45,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_output::{Output, Summary};
@@ -95,6 +98,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
         "control-groups" => crate::control_groups::main(rest),
+        "conservation" => conservation(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -132,6 +136,9 @@ fn usage() -> String {
          \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
          \x20                    the control groups of a run of acceptance tests: its guests\n\
          \x20                    weighed above its builds, each test's killed when it ends\n\
+         \x20 conservation <run> <lcov> <tools>\n\
+         \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
+         \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -998,6 +1005,30 @@ fn replayed(output: &Output, histories: &[String]) -> ExitCode {
              raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
         ),
     )
+}
+
+/// `cargo xtask conservation`: what it found, a line each, or why it could
+/// not evaluate the run.
+fn conservation(arguments: &[String]) -> ExitCode {
+    let [run, out, tools] = arguments else {
+        usage_error(
+            "conservation takes a run's directory, the export to write and LLVM's tools' directory",
+        );
+        return ExitCode::from(USAGE);
+    };
+    let tools = crate::conservation::Tools::in_directory(Path::new(tools));
+    // Its one stop, set by its own first failure; the coverage job's end
+    // reaches it as a signal, noted, which ends each tool it runs too.
+    let stop = Arc::new(AtomicBool::new(false));
+    let apart = crate::conservation::noted()
+        .and_then(|()| crate::conservation::apart(Path::new(run), Path::new(out), &tools, &stop));
+    match apart {
+        Ok(apart) => {
+            atomos_output::answer(&apart.said());
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+    }
 }
 
 /// `setup`'s command line read: whether only to look, and the stages to

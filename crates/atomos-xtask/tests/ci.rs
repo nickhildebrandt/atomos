@@ -480,6 +480,7 @@ fn a_misused_command_line_ends_in_three() {
         &[],
         &["deploy"],
         &["judge"],
+        &["conservation", "run", "lcov"],
         &["setup", "--now"],
     ] {
         let said = fixture.xtask(arguments, &[]);
@@ -872,6 +873,31 @@ fn the_control_groups_of_a_run_are_the_driver_s_task() {
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
         said.errors.contains("control-groups takes lay <shell>"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
+    let fixture = Fixture::new(TOOLS);
+    // A run with no program and no profile: nothing to evaluate, and no
+    // tool started.
+    let run = fixture.directory.path().join("measured");
+    std::fs::create_dir_all(run.join("debug")).expect("made");
+    let out = fixture.directory.path().join("lcov.info.apart");
+    let (run, out) = (run.display().to_string(), out.display().to_string());
+    let said = fixture.xtask(&["conservation", &run, &out, "/nonexistent/tools"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        said.output,
+        "0 profile(s) evaluated alone: 0 of a process that ended inside a call, a region below zero, set apart\n"
+    );
+    assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
+    let missing = format!("{run}-none");
+    let said = fixture.xtask(&["conservation", &missing, &out, "/nonexistent/tools"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains("could not be read, made or moved"),
         "{said:?}"
     );
 }

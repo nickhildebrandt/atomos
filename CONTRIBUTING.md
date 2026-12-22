@@ -3315,7 +3315,16 @@ Two rules govern them, and the second is the one that gets forgotten:
   linked, as cargo's messages name them, and the profiles its tests wrote --
   never a program an earlier build left in the build directory, which would
   count the lines of code that is gone as uncovered. A breaker runs first and
-  plants such a program; a measurement that reads it is not taken. The core -- planner, cache-key derivation, composer
+  plants such a program; a measurement that reads it is not taken. The
+  build's own processes, build scripts, count where no report reads them.
+  Each profile is evaluated alone before the profiles are summed: a process
+  that ended inside a call counts a region below zero, which summed would
+  cancel another test's count of its line, so such a profile is set apart
+  and joins the report only by the lines it counted, and a summed count
+  below zero fails the stage (`cargo xtask conservation`,
+  `atomos_ci::conservation`, measurement 0180); its breaker, atomos-ci's
+  `tests/conservation.rs`, plants a fall in a counter -- a process that
+  ends inside a call -- and holds racing threads' counts exact. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on no list. Generated code is not measured:
   `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
@@ -4493,6 +4502,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
+| `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
