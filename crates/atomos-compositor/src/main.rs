@@ -12,28 +12,39 @@
 //! 1920x1080 framebuffer at 60 Hz instead, with no seat. `--shell PATH`
 //! starts the shell's components from the program at `PATH` --
 //! `/usr/lib/atomos/atomos-shell` on a desktop -- and keeps them running;
-//! without it the compositor shows windows alone, as a kiosk's does. The keyboard's
-//! layout is the machine's, as `/etc/default/keyboard` says it. It serves
-//! Wayland on the first
-//! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
-//! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. Before it, it says what a failure in one client's
-//! request ends: that client alone, built to unwind as the
-//! `release-compositor` profile builds it, or, as a warning, the whole
-//! compositor where it was built to abort. SIGUSR1 switches the check of
-//! every frame drawn by its damage against it drawn whole on, and off
-//! again (`atomos_compositor::compose`). It serves its privileged
-//! interfaces on the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there
-//! is one (`interfaces`). Its lines go to its standard error, as
-//! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
-//! there before it.
+//! without it the compositor shows windows alone. `--kiosk` makes it a
+//! kiosk's (`kiosk`): it serves one client at a time on `wayland-0` -- the
+//! program its own unit starts -- full screen on the primary monitor,
+//! keeps no key but the chord `--administrator-key CHORD` names, and turns
+//! every monitor off after `--blank-after SECONDS` without input where
+//! that is given; both come before `--kiosk`. The keyboard's layout is the
+//! machine's, as `/etc/default/keyboard` says it. Its standard input, where
+//! it is a virtual terminal, is the session's console, on which a switch of
+//! the virtual terminal is made (`console`). It serves Wayland on the first
+//! free `wayland-N` under `$XDG_RUNTIME_DIR`, a kiosk on `wayland-0`, and
+//! names it in its line `<6>serving wayland-N on ...` -- a kiosk's
+//! `<6>serving the kiosk on ..., at PATH` -- said once it is ready, when it
+//! also tells systemd it is (`READY=1`, where `NOTIFY_SOCKET` names
+//! where), and that it is alive (`WATCHDOG=1`, every half of
+//! `WATCHDOG_USEC`, where systemd watches it); it stops cleanly on SIGTERM
+//! or SIGINT. Before it, it says what a failure in one client's request
+//! ends: that client alone, built to unwind as the `release-compositor`
+//! profile builds it, or, as a warning, the whole compositor where it was
+//! built to abort. SIGUSR1 switches the check of every frame drawn by its
+//! damage against it drawn whole on, and off again
+//! (`atomos_compositor::compose`). It serves its privileged interfaces on
+//! the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
+//! (`interfaces`). Its lines go to its standard error, as `sd-daemon(3)`
+//! prefixes them (`journal`); Mesa may write its own lines there before it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_compositor::console::VirtualTerminal;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
@@ -41,12 +52,14 @@ use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::journal::say;
+use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
+use atomos_kiosk_options::Chord;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -56,13 +69,21 @@ enum Screen {
     Device(PathBuf),
 }
 
+/// What the compositor is: a desktop's, with the shell's program where the
+/// command line named one, or a kiosk's.
+#[derive(Debug, PartialEq, Eq)]
+enum Profile {
+    Desktop { shell: Option<PathBuf> },
+    Kiosk(Kiosk),
+}
+
 /// What the compositor was asked for: by its command line the screen, and
-/// the shell's program where it named one; by its environment the
-/// session's bus, where it names one.
+/// what the compositor is on it; by its environment the session's bus,
+/// where it names one.
 #[derive(Debug, PartialEq, Eq)]
 struct Asked {
     screen: Screen,
-    shell: Option<PathBuf>,
+    profile: Profile,
     /// `DBUS_SESSION_BUS_ADDRESS`, the bus the privileged interfaces are
     /// served on.
     bus: Option<String>,
@@ -72,7 +93,10 @@ struct Asked {
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// An argument it does not know.
-    #[error("unknown argument {0:?}; known: --headless, --device PATH, --shell PATH")]
+    #[error(
+        "unknown argument {0:?}; known: --headless, --device PATH, --administrator-key CHORD, \
+         --blank-after SECONDS, --shell PATH, --kiosk"
+    )]
     Unknown(String),
     /// `--device` without the path after it.
     #[error("--device needs the path of a DRM device")]
@@ -84,6 +108,21 @@ enum Error {
     /// looked for along `PATH` (CONTRIBUTING.md §15.16).
     #[error("--shell needs an absolute path, not {0:?}")]
     RelativeShellPath(PathBuf),
+    /// `--administrator-key` without the chord after it.
+    #[error("--administrator-key needs a chord, as in Ctrl+Alt+F12")]
+    NoChord,
+    /// `--administrator-key` with what is no chord.
+    #[error(transparent)]
+    Chord(#[from] atomos_kiosk_options::Malformed),
+    /// `--blank-after` without the seconds after it.
+    #[error("--blank-after needs a number of seconds")]
+    NoSeconds,
+    /// `--blank-after` with what is no number of seconds.
+    #[error(transparent)]
+    Seconds(#[from] kiosk::NoSeconds),
+    /// An option of a kiosk's with no `--kiosk` after it.
+    #[error("{0} is a kiosk's, and needs --kiosk after it")]
+    NotKiosk(&'static str),
     /// An argument after the one asked.
     #[error("unexpected argument {0:?}")]
     Unexpected(String),
@@ -106,9 +145,15 @@ enum Error {
     /// by, did not read.
     #[error("the monotonic clock could not be read")]
     Clock(#[from] atomos_syscall_process::Errno),
+    /// What standard input is could not be read.
+    #[error("the compositor's standard input could not be read as its console")]
+    Console(#[source] std::io::Error),
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] wayland_server::BindError),
+    /// A kiosk's socket could not be opened to its group.
+    #[error("the kiosk's socket could not be opened to its group")]
+    SocketMode(#[source] std::io::Error),
 }
 
 fn main() -> ExitCode {
@@ -150,7 +195,7 @@ fn run() -> Result<(), Error> {
     let serving = Serving {
         signals,
         keyboard: machine_keyboard()?,
-        shell: asked.shell,
+        profile: asked.profile,
         bus: asked.bus,
     };
     match asked.screen {
@@ -190,18 +235,19 @@ struct Serving {
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,
-    /// The shell's program, where the command line named one.
-    shell: Option<PathBuf>,
+    /// What the compositor is.
+    profile: Profile,
     /// The session's bus, where the environment named one.
     bus: Option<String>,
 }
 
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
-/// `seat`'s devices where it has one, the shell's components started from
-/// `serving`'s shell where it names a program and its privileged interfaces
-/// served on `serving`'s bus where it names one, until SIGTERM or SIGINT;
-/// says the socket's name first, and the outputs it serves on -- what the
-/// screen found of its monitors follows among the session's lines.
+/// `seat`'s devices where it has one, as the desktop's -- the shell's
+/// components started from `serving`'s shell where it names a program --
+/// or as a kiosk's, and its privileged interfaces served on `serving`'s bus
+/// where it names one, until SIGTERM or SIGINT; says that it serves first,
+/// and the outputs it serves on -- what the screen found of its monitors
+/// follows among the session's lines -- and tells systemd.
 fn serve<S: session::Screen + 'static>(
     screen: S,
     serving: Serving,
@@ -210,7 +256,7 @@ fn serve<S: session::Screen + 'static>(
     let Serving {
         signals,
         keyboard,
-        shell,
+        profile,
         bus,
     } = serving;
     let shown: Vec<String> = screen
@@ -229,24 +275,67 @@ fn serve<S: session::Screen + 'static>(
     let mut session = Session::new(screen, keyboard, seat)?;
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
-    let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
-    let socket_name = socket.name().to_owned();
+    session.set_console(VirtualTerminal::standard_input().map_err(Error::Console)?);
+    // A kiosk's program finds the compositor at a name of its own, the
+    // first, as its unit names it.
+    let (socket, serving) = match &profile {
+        Profile::Desktop { .. } => {
+            let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
+            let serving = format!("serving {} on {}", socket.name(), shown.join("; "));
+            (socket, serving)
+        }
+        Profile::Kiosk(kiosk) => {
+            session.set_kiosk(*kiosk, now_us()?);
+            let socket = ListeningSocketSource::bind(KIOSK_SOCKET).map_err(Error::Socket)?;
+            // Bound: the runtime directory is set.
+            let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default())
+                .join(KIOSK_SOCKET);
+            // The program runs as an account of its own, in the
+            // compositor's group: the socket is the group's to connect to,
+            // which connect(2) asks write permission on it for. Everything
+            // else the compositor makes stays its own.
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(KIOSK_SOCKET_MODE))
+                .map_err(Error::SocketMode)?;
+            let serving = format!(
+                "serving the kiosk on {}, at {}",
+                shown.join("; "),
+                path.display()
+            );
+            (socket, serving)
+        }
+    };
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the
     // compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, socket, signals)?;
     serve_interfaces(&event_loop.handle(), bus)?;
     say(Priority::Info, &session.machine().said());
-    // Said at once: what starts the compositor waits for this line.
-    say(
-        Priority::Info,
-        &format!("serving {socket_name} on {}", shown.join("; ")),
-    );
+    // Said at once: what starts the compositor waits for this line, or for
+    // systemd to be told.
+    say(Priority::Info, &serving);
+    let told = std::env::var("NOTIFY_SOCKET").ok();
+    if let Err(error) = atomos_journal::notify::notify(told.as_deref(), "READY=1") {
+        say(
+            Priority::Warning,
+            &format!(
+                "systemd could not be told the compositor is ready: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
     // After the loop, which watches each component's pidfd from its first
     // turn on.
-    if let Some(program) = shell {
+    if let Profile::Desktop {
+        shell: Some(program),
+    } = profile
+    {
         session.start_shell(&program, now_us()?);
     }
-    session::serve(&mut session, &mut event_loop, say)?;
+    session::serve(
+        &mut session,
+        &mut event_loop,
+        say,
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+    )?;
     Ok(())
 }
 
@@ -269,36 +358,91 @@ fn serve_interfaces<S: session::Screen + 'static>(
     Ok(())
 }
 
+/// The mode of a kiosk's socket: the compositor's, and its group's -- the
+/// program's -- to connect to; nobody else's.
+const KIOSK_SOCKET_MODE: u32 = 0o660;
+
+/// The options a kiosk's compositor takes before `--kiosk`.
+const KIOSK_OPTIONS: [&str; 2] = ["--administrator-key", "--blank-after"];
+
 /// What the compositor was asked: by the command line's `arguments`, the
-/// screen first, where they name one, then the shell, where they name one;
+/// screen first, where they name one; then a kiosk's options, each once,
+/// where they name them; then the shell or the kiosk, where they name one;
 /// by its environment, the session's `bus`, where it names one.
 fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result<Asked, Error> {
     let mut arguments = arguments.peekable();
-    let screen = match arguments
-        .next_if(|argument| argument != "--shell")
-        .as_deref()
+    let screen = if arguments
+        .next_if(|argument| argument == "--headless")
+        .is_some()
     {
-        None => Screen::Device(PathBuf::from("/dev/dri/card0")),
-        Some("--headless") => Screen::Headless,
-        Some("--device") => {
-            Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
-        }
-        Some(other) => return Err(Error::Unknown(other.to_owned())),
+        Screen::Headless
+    } else if arguments
+        .next_if(|argument| argument == "--device")
+        .is_some()
+    {
+        Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
+    } else {
+        Screen::Device(PathBuf::from("/dev/dri/card0"))
     };
-    let shell = match arguments.next().as_deref() {
-        None => None,
+    let mut kiosk = Kiosk::default();
+    let mut options = Vec::new();
+    while let Some(option) = arguments.next_if(|argument| {
+        KIOSK_OPTIONS
+            .iter()
+            .any(|option| argument == option && !options.contains(option))
+    }) {
+        if option == "--administrator-key" {
+            let chord = arguments.next().ok_or(Error::NoChord)?;
+            kiosk.administrator_key = Some(Chord::read(&chord)?);
+            options.push(KIOSK_OPTIONS[0]);
+        } else {
+            let seconds = arguments.next().ok_or(Error::NoSeconds)?;
+            kiosk.blank_after_us = Some(kiosk::blank_after_us(&seconds)?);
+            options.push(KIOSK_OPTIONS[1]);
+        }
+    }
+    let profile = match arguments.next().as_deref() {
+        None => Profile::Desktop { shell: None },
         Some("--shell") => {
             let program = PathBuf::from(arguments.next().ok_or(Error::NoShellPath)?);
             if !program.is_absolute() {
                 return Err(Error::RelativeShellPath(program));
             }
-            Some(program)
+            Profile::Desktop {
+                shell: Some(program),
+            }
         }
-        Some(other) => return Err(Error::Unexpected(other.to_owned())),
+        Some("--kiosk") => Profile::Kiosk(kiosk),
+        Some(other) => return Err(unread(other)),
     };
+    if let (Profile::Desktop { .. }, Some(option)) = (&profile, options.first()) {
+        return Err(Error::NotKiosk(option));
+    }
     match arguments.next() {
-        None => Ok(Asked { screen, shell, bus }),
-        Some(extra) => Err(Error::Unexpected(extra)),
+        None => Ok(Asked {
+            screen,
+            profile,
+            bus,
+        }),
+        Some(extra) => Err(unread(&extra)),
+    }
+}
+
+/// Why `argument` was not read where it stands: an option the compositor
+/// knows, or a word, out of its place; or an option it does not know.
+fn unread(argument: &str) -> Error {
+    let known = [
+        "--headless",
+        "--device",
+        "--administrator-key",
+        "--blank-after",
+        "--shell",
+        "--kiosk",
+    ];
+    if argument.starts_with("--") && !known.contains(&argument) {
+        Error::Unknown(argument.to_owned())
+    } else {
+        Error::Unexpected(argument.to_owned())
     }
 }
 
@@ -306,7 +450,10 @@ fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Asked, Error, Screen, asked};
+    use atomos_compositor::kiosk::Kiosk;
+    use atomos_kiosk_options::Chord;
+
+    use super::{Asked, Error, Profile, Screen, asked};
 
     fn read(arguments: &[&str]) -> Result<Asked, Error> {
         asked(
@@ -315,40 +462,53 @@ mod tests {
         )
     }
 
+    fn refused(arguments: &[&str]) -> String {
+        read(arguments).err().map_or_else(
+            || panic!("{arguments:?} was read"),
+            |error| error.to_string(),
+        )
+    }
+
+    fn desktop(screen: Screen, shell: Option<&str>) -> Asked {
+        Asked {
+            screen,
+            profile: Profile::Desktop {
+                shell: shell.map(PathBuf::from),
+            },
+            bus: None,
+        }
+    }
+
     #[test]
     fn no_argument_draws_on_the_first_drm_device() {
         let card = Screen::Device(PathBuf::from("/dev/dri/card0"));
-        assert_eq!(
-            read(&[]).ok(),
-            Some(Asked {
-                screen: card,
-                shell: None,
-                bus: None
-            })
-        );
+        assert_eq!(read(&[]).ok(), Some(desktop(card, None)));
         assert_eq!(
             read(&["--headless"]).ok(),
-            Some(Asked {
-                screen: Screen::Headless,
-                shell: None,
-                bus: None
-            })
+            Some(desktop(Screen::Headless, None))
         );
     }
 
     #[test]
     fn the_session_s_bus_is_the_environment_s_beside_whatever_the_command_line_asks() {
         let bus = String::from("unix:path=/run/atomos-desktop/bus");
-        for (arguments, screen, shell) in [
+        for (arguments, screen, profile) in [
             (
                 &[][..],
                 Screen::Device(PathBuf::from("/dev/dri/card0")),
-                None,
+                Profile::Desktop { shell: None },
             ),
             (
                 &["--headless", "--shell", "/usr/lib/atomos/atomos-shell"][..],
                 Screen::Headless,
-                Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
+                Profile::Desktop {
+                    shell: Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
+                },
+            ),
+            (
+                &["--headless", "--kiosk"][..],
+                Screen::Headless,
+                Profile::Kiosk(Kiosk::default()),
             ),
         ] {
             assert_eq!(
@@ -359,7 +519,7 @@ mod tests {
                 .ok(),
                 Some(Asked {
                     screen,
-                    shell,
+                    profile,
                     bus: Some(bus.clone())
                 })
             );
@@ -368,7 +528,7 @@ mod tests {
 
     #[test]
     fn the_shell_s_program_follows_the_screen_or_stands_alone() {
-        let shell = Some(PathBuf::from("/usr/lib/atomos/atomos-shell"));
+        let shell = Some("/usr/lib/atomos/atomos-shell");
         assert_eq!(
             read(&[
                 "--device",
@@ -377,19 +537,17 @@ mod tests {
                 "/usr/lib/atomos/atomos-shell"
             ])
             .ok(),
-            Some(Asked {
-                screen: Screen::Device(PathBuf::from("/dev/dri/card1")),
-                shell: shell.clone(),
-                bus: None
-            })
+            Some(desktop(
+                Screen::Device(PathBuf::from("/dev/dri/card1")),
+                shell
+            ))
         );
         assert_eq!(
             read(&["--shell", "/usr/lib/atomos/atomos-shell"]).ok(),
-            Some(Asked {
-                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
-                shell,
-                bus: None
-            })
+            Some(desktop(
+                Screen::Device(PathBuf::from("/dev/dri/card0")),
+                shell
+            ))
         );
         for (arguments, said) in [
             (
@@ -409,18 +567,114 @@ mod tests {
                 &["--headless", "--shell", "/x", "more"][..],
                 "unexpected argument \"more\"",
             ),
+            (&["--headless", "word"][..], "unexpected argument \"word\""),
             (
                 &["--window"][..],
-                "unknown argument \"--window\"; known: --headless, --device PATH, --shell PATH",
+                "unknown argument \"--window\"; known: --headless, --device PATH, \
+                 --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk",
             ),
         ] {
-            assert_eq!(
-                read(arguments)
-                    .err()
-                    .map(|error| error.to_string())
-                    .as_deref(),
-                Some(said)
-            );
+            assert_eq!(refused(arguments), said, "{arguments:?}");
+        }
+    }
+
+    #[test]
+    fn a_kiosk_comes_last_with_its_options_before_it() {
+        assert_eq!(
+            read(&[
+                "--headless",
+                "--blank-after",
+                "600",
+                "--administrator-key",
+                "Ctrl+Alt+F12",
+                "--kiosk"
+            ])
+            .ok(),
+            Some(Asked {
+                screen: Screen::Headless,
+                profile: Profile::Kiosk(Kiosk {
+                    administrator_key: Chord::read("Ctrl+Alt+F12").ok(),
+                    blank_after_us: Some(600_000_000),
+                }),
+                bus: None,
+            })
+        );
+        // Without a screen named, and without the kiosk's options.
+        assert_eq!(
+            read(&["--kiosk"]).ok(),
+            Some(Asked {
+                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
+                profile: Profile::Kiosk(Kiosk::default()),
+                bus: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_kiosk_s_options_are_read_once_each_and_only_for_a_kiosk() {
+        for (arguments, said) in [
+            (
+                &["--kiosk", "/usr/bin/foot"][..],
+                "unexpected argument \"/usr/bin/foot\"",
+            ),
+            (
+                &["--kiosk", "--headless"][..],
+                "unexpected argument \"--headless\"",
+            ),
+            (
+                &["--administrator-key"][..],
+                "--administrator-key needs a chord, as in Ctrl+Alt+F12",
+            ),
+            (
+                &["--administrator-key", "Ctrl+F2", "--kiosk"][..],
+                "\"Ctrl+F2\" is not a key chord: two or more of Ctrl, Alt, Shift and Super, in \
+                 that order, and a function key from F1 to F12, joined by + -- Ctrl+Alt+F12",
+            ),
+            (
+                &["--blank-after"][..],
+                "--blank-after needs a number of seconds",
+            ),
+            (
+                &["--blank-after", "0", "--kiosk"][..],
+                "\"0\" is no number of seconds from 1 to 86400",
+            ),
+            (
+                &["--blank-after", "5", "--blank-after", "6", "--kiosk"][..],
+                "unexpected argument \"--blank-after\"",
+            ),
+            (
+                &["--blank-after", "5"][..],
+                "--blank-after is a kiosk's, and needs --kiosk after it",
+            ),
+            (
+                &["--administrator-key", "Ctrl+Alt+F2", "--shell", "/x"][..],
+                "--administrator-key is a kiosk's, and needs --kiosk after it",
+            ),
+        ] {
+            assert_eq!(refused(arguments), said, "{arguments:?}");
+        }
+    }
+
+    proptest::proptest! {
+        // Every chord a kiosk's configuration accepts -- and writes, as its
+        // module hands it on -- is the chord the compositor takes: one
+        // grammar for both (atomos_kiosk_options).
+        #[test]
+        fn every_chord_the_configuration_writes_is_the_kiosk_s_chord(
+            held in proptest::array::uniform4(proptest::prelude::any::<bool>()),
+            function in 1_u8..=12,
+        ) {
+            if let Some(chord) = Chord::new(held, function) {
+                let written = chord.to_string();
+                let asked = read(&["--administrator-key", &written, "--kiosk"]).ok();
+                proptest::prop_assert_eq!(
+                    asked.map(|asked| asked.profile),
+                    Some(Profile::Kiosk(Kiosk {
+                        administrator_key: Some(chord),
+                        blank_after_us: None,
+                    }))
+                );
+            }
         }
     }
 }

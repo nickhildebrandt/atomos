@@ -379,6 +379,9 @@ pub struct Kms {
     /// Whether the heads' configuration is on the device, or the session
     /// away from the front.
     standing: Standing,
+    /// Whether every monitor is off for want of input ([`Screen::blank`]):
+    /// nothing is drawn until it is on again, its configuration set anew.
+    blanked: bool,
     /// Whether every frame drawn is checked against it drawn whole
     /// ([`compose`]): a head set anew is checked too.
     checking: bool,
@@ -451,6 +454,7 @@ impl Kms {
             inventory: Inventory::default(),
             objects: Objects::default(),
             standing: Standing::Unset,
+            blanked: false,
             checking: false,
             heads_changed: false,
             numbered: 0,
@@ -878,10 +882,33 @@ impl Screen for Kms {
 
     fn is_busy(&self, head: usize) -> bool {
         self.standing == Standing::Away
+            || self.blanked
             || self
                 .heads
                 .get(head)
                 .is_none_or(|running| running.flipping.is_some())
+    }
+
+    /// Off: every connector, CRTC and plane turned off in one commit -- the
+    /// configuration of no head ([`plan::modeset`]) -- so that each monitor
+    /// has no signal and sleeps, as DPMS's off comes to on the atomic
+    /// interface (Mutter's power save turns each CRTC's `ACTIVE` off the
+    /// same way). Nothing is drawn until [`Screen::unblank`], a monitor
+    /// plugged meanwhile included: its next frame sets the configuration
+    /// again, each head showing the picture it showed.
+    fn blank(&mut self) -> Result<(), session::Error> {
+        if self.standing == Standing::Away {
+            return Err(session::Error::Away);
+        }
+        self.commit_first(0, &[], Commit::Modeset)?;
+        self.blanked = true;
+        self.standing = Standing::Unset;
+        Ok(())
+    }
+
+    /// On again: the next frame sets the heads' configuration anew.
+    fn unblank(&mut self) {
+        self.blanked = false;
     }
 
     /// The session left the front, or came back to it: while it is away

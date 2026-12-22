@@ -17,6 +17,12 @@
 //! then that the type opens in an application installed on the machine,
 //! whichever the project's list names.
 //!
+//! **The kiosk's login is not there** (the owner, 2026-12-22): the kiosk's
+//! unit logs its account in at boot with no password, and a machine with a
+//! session for people never carries it -- systemd knows no such unit, and
+//! starts none. The check of the file and the build's audit refuse it
+//! first; this is the machine's own word for it.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -100,5 +106,34 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             entry: (!lays_its_own_defaults(&config.files)).then(|| BROWSER.to_owned()),
         },
     });
+    out.push(no_kiosk_login(origin()));
     out
+}
+
+/// systemd knows no kiosk unit on a desktop's machine. Broken by laying
+/// one, a unit that does nothing, where systemd reads the units of the
+/// moment, for as long as the breaker holds.
+fn no_kiosk_login(origin: Origin) -> Expectation {
+    let unit = format!("{}.service", crate::schema::kiosk::UNIT);
+    let laid = format!("/run/systemd/system/{unit}");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Service]\\nExecStart=/bin/true\\n' > {laid} && systemctl daemon-reload"
+            ),
+            mends: format!("rm {laid} && systemctl daemon-reload"),
+        },
+        id: "desktop:no-kiosk".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=LoadState".to_owned(),
+                unit,
+            ],
+            needle: "LoadState=not-found".to_owned(),
+        },
+    }
 }

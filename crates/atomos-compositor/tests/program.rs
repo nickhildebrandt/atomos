@@ -7,7 +7,7 @@ mod common;
 
 use std::ffi::OsStr;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::process::{ChildStderr, Stdio};
 use std::time::Duration;
 
@@ -60,7 +60,8 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --shell PATH\n"
+        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, \
+         --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk\n"
     );
 }
 
@@ -336,6 +337,20 @@ fn sigterm_as_soon_as_it_serves_stops_it_cleanly_every_time() {
             "the socket is removed"
         );
     }
+}
+
+#[test]
+fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
+    let program = started_with(&[(
+        "NOTIFY_SOCKET",
+        OsStr::new("/nonexistent/atomos-compositor/notify"),
+    )]);
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        said.starts_with("<4>systemd could not be told the compositor is ready: "),
+        "{said}"
+    );
 }
 
 #[test]
@@ -731,4 +746,157 @@ fn the_release_compositor_profile_is_the_release_one_unwinding() {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
     assert_eq!(profile, ["inherits = \"release\"", "panic = \"unwind\""]);
+}
+
+/// The program started headless as a kiosk's, systemd's notification
+/// socket bound by the test: the program, the socket, and the directory
+/// the socket is in.
+fn started_as_kiosk() -> (Started, UnixDatagram, tempfile::TempDir) {
+    started_as_watched_kiosk(None)
+}
+
+/// [`started_as_kiosk`], watched by systemd for `watchdog`'s microseconds
+/// (`WATCHDOG_USEC`) where it names some.
+fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, tempfile::TempDir) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let notify = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
+    let mut variables = vec![("NOTIFY_SOCKET", notify.as_os_str())];
+    variables.extend(watchdog.map(|micros| ("WATCHDOG_USEC", OsStr::new(micros))));
+    let program = started_on(
+        &[
+            "--blank-after".as_ref(),
+            "3600".as_ref(),
+            "--kiosk".as_ref(),
+        ],
+        &variables,
+    );
+    (program, systemd, directory)
+}
+
+/// What systemd was told, read without waiting, again and again until
+/// told: a socket waiting with a timeout would take a signal for a failed
+/// read (§5d rule 38).
+fn systemd_was_told(systemd: &UnixDatagram) -> String {
+    systemd.set_nonblocking(true).expect("not waiting");
+    let mut told = [0_u8; 64];
+    let asked = std::time::Instant::now();
+    loop {
+        match systemd.recv(&mut told) {
+            Ok(read) => return String::from_utf8_lossy(&told[..read]).into_owned(),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(asked.elapsed() < Timeout::Answer.duration(), "never told");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    }
+}
+
+/// A Wayland client connected to `socket`, served: the display answered
+/// its round trip.
+fn connected_and_served(socket: &std::path::Path) -> wayland_client::Connection {
+    let stream = UnixStream::connect(socket).expect("a connection");
+    let connection = wayland_client::Connection::from_socket(stream).expect("a client");
+    let mut queue = connection.new_event_queue::<()>();
+    queue.roundtrip(&mut ()).expect("a round trip");
+    connection
+}
+
+#[test]
+fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_0() {
+    let (mut program, systemd, _directory) = started_as_kiosk();
+    let socket = program.runtime.path().join("wayland-0");
+    assert_eq!(
+        program.serving,
+        format!(
+            "<6>serving the kiosk on HEADLESS-1, 1920x1080 at 60.000 Hz, at {}",
+            socket.display()
+        )
+    );
+    // Ready before any client, with its socket there to connect to.
+    assert_eq!(systemd_was_told(&systemd), "READY=1");
+    assert!(socket.exists(), "{}", socket.display());
+    let first = connected_and_served(&socket);
+    assert_eq!(
+        line_after(&mut program.lines, "<6>the kiosk's program "),
+        "<6>the kiosk's program connected"
+    );
+    // A second while the first is connected: closed at once, and said.
+    let mut second = UnixStream::connect(&socket).expect("a connection");
+    assert_eq!(
+        line_after(&mut program.lines, "<4>"),
+        "<4>refused a second client of the kiosk, while one is connected"
+    );
+    let mut byte = [0_u8; 1];
+    assert_eq!(second.read(&mut byte).expect("its end"), 0);
+    // The first leaves; the next is served.
+    drop(first);
+    assert_eq!(
+        line_after(&mut program.lines, "<6>the kiosk's program "),
+        "<6>the kiosk's program left; waiting for it to connect again"
+    );
+    let _third = connected_and_served(&socket);
+    assert_eq!(
+        line_after(&mut program.lines, "<6>the kiosk's program "),
+        "<6>the kiosk's program connected"
+    );
+    let (succeeded, said, runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        !runtime.path().join("wayland-0").exists(),
+        "the socket is removed"
+    );
+}
+
+#[test]
+fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time() {
+    // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)): told from
+    // the loop, so that a loop that stands still falls silent. Two seconds
+    // watched: alive every second, never as late as the two.
+    let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
+    assert_eq!(systemd_was_told(&systemd), "READY=1");
+    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let first = std::time::Instant::now();
+    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let between = first.elapsed();
+    assert!(
+        between >= Duration::from_millis(500) && between < Duration::from_secs(2),
+        "{between:?} between two signs of life"
+    );
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+}
+
+#[test]
+fn a_watchdog_of_any_length_neither_spins_nor_overflows_the_loop() {
+    // The longest WATCHDOG_USEC there is: no sign of life is due for ages,
+    // and the loop's next wait, its time added to now, saturates rather
+    // than overflow; it serves, and stops cleanly.
+    let (mut program, systemd, _directory) = started_as_watched_kiosk(Some("18446744073709551615"));
+    assert_eq!(systemd_was_told(&systemd), "READY=1");
+    let _client = connected_and_served(&program.runtime.path().join("wayland-0"));
+    assert_eq!(
+        line_after(&mut program.lines, "<6>the kiosk's program "),
+        "<6>the kiosk's program connected"
+    );
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+}
+
+#[test]
+fn a_kiosk_s_socket_is_its_group_s_to_connect_to_and_nobody_else_s() {
+    // The program runs as an account of its own in the compositor's group
+    // (CONTRIBUTING §12b): connect(2) asks write permission on the socket.
+    use std::os::unix::fs::PermissionsExt as _;
+    let (program, systemd, _directory) = started_as_kiosk();
+    assert_eq!(systemd_was_told(&systemd), "READY=1");
+    let socket = program.runtime.path().join("wayland-0");
+    let mode = std::fs::metadata(&socket)
+        .expect("the socket")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o660, "{mode:o}");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
 }

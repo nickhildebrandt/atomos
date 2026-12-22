@@ -402,9 +402,10 @@ atomos names -- FFmpeg, x264, x265, Chromium and the rest, by their sources,
 and Mesa's VA-API and VDPAU drivers -- and any package of no provenance it
 can tell. It cannot take out what Debian builds into Mesa, which a graphics
 category needs: its Vulkan drivers decode H.264 and H.265 through Vulkan
-Video, and the warning says so. A kiosk on a graphical display is refused,
-as Weston, which draws it, needs FFmpeg and a page is Chromium's. NVIDIA's own driver is none of it either way:
-there is nouveau alone ([Q-072](../QUESTIONS.md)).
+Video, and the warning says so. A kiosk's page is refused, as Chromium shows
+it; an application on a graphical display is not, as the atomos Desktop's
+compositor, which draws it, links no codec. NVIDIA's own driver is none of
+it either way: there is nouveau alone ([Q-072](../QUESTIONS.md)).
 
 ## Which country the radio is in
 
@@ -860,11 +861,12 @@ kiosk:
   command: [/usr/bin/foot, --fullscreen]
 ```
 
-**On what.** `display: graphical`, the default: Weston's kiosk shell on Wayland — a
-graphical application there speaks Wayland, because nothing atomos ships brings
-an X server. Or `display: text`: no display server at all, the command alone
-on the first console, drawing in text. A page needs a browser, and a browser
-Weston: `url` with `display: text` is refused.
+**On what.** `display: graphical`, the default: the atomos Desktop's compositor
+in its kiosk profile, on Wayland — a graphical application there speaks
+Wayland, because nothing atomos ships brings an X server. Or `display:
+text`: no display server at all, the command alone on the first console,
+drawing in text. A page needs a browser, and a browser
+a compositor: `url` with `display: text` is refused.
 
 **As whom.** `user`, a reference and never a declaration: the account is
 declared under `users`, as a service's is — `service: true`, because the kiosk
@@ -872,11 +874,37 @@ is shown to whoever walks past and the account it runs as has no way in. A name
 `users` does not declare, or a person's account, is refused at `kiosk.user`, and
 so is a kiosk that names none. **A kiosk never runs as root** (Q-226): what it
 shows, and whoever gets at it through the screen, would have the whole machine;
-the devices it needs are given to its account by name.
+the devices it needs are given to its account by name. On a graphical display
+the account runs the program alone: the compositor runs as an account of its
+own, `atomos-kiosk-screen`, which atomos makes and no `users` may declare, so
+that the program can neither stop the compositor nor end its session, and
+reaches it by its socket alone.
 
 **An address is written as an address**: absolute, `http` or `https`, with a
 host, a port — if one is written — from 1 to 65535, and a space or a character
 beyond ASCII percent-encoded — not left for a browser to guess at.
+
+**No way out, and a screen that stays lit, unless written.** On a graphical
+display no key leads out of the kiosk -- no other console, no window
+switcher, no closing shortcut -- and the screen never blanks. Each can be
+written:
+
+```yaml
+kiosk:
+  user: kiosk
+  command: [/usr/bin/foot]
+  display: graphical
+  administrator_key: Ctrl+Alt+F12   # leads to the second console's login prompt
+  blank_after: 10min                # dark after ten minutes without input
+```
+
+`administrator_key` is two or more of `Ctrl`, `Alt`, `Shift` and `Super`, in
+that order, and a function key from `F1` to `F12`, joined by `+`: a function
+key is the same key on every layout, and two modifiers keep the program's own
+typing from being the chord by accident. `blank_after` is a duration from a
+second to a day; the key or touch that lights the screen again reaches nobody.
+On `display: text` neither is a field: there is no compositor to read them,
+and each is refused there.
 
 **The language and the keyboard are not fields.** They are the machine's,
 `locale` and `keyboard`, read from there; a kiosk in another

@@ -357,8 +357,11 @@ pub enum Pids {
     /// Each process the first of one of its own (`PrivatePIDs=yes`), for a
     /// service of an account whose instances -- one for each connection --
     /// must not signal one another: one taken over cannot signal another's
-    /// away. It keeps running only where it handles `SIGTERM`, which no
-    /// other signal than `SIGKILL` reaches it as the first of one.
+    /// away; and for a program a person stands in front of and could lead
+    /// astray -- a kiosk's -- which then sees no process but its own, and
+    /// has no number to signal another by. It keeps running only where it
+    /// handles `SIGTERM`, which no other signal than `SIGKILL` reaches it as
+    /// the first of one.
     Own,
 }
 
@@ -521,7 +524,9 @@ pub enum User {
 /// `SIGINT` for the console's three keys and reboots. In its own namespace
 /// `kill(-1)` reaches nothing and no other process has a number. A user of
 /// the moment and a service account of its own share their uid with nobody,
-/// so the namespace is root's alone: as the first of one, a program is given
+/// so against `kill(-1)` the namespace is root's alone -- an account's unit
+/// has one where it is asked for what else it hides ([`Pids::Own`]): as the
+/// first of one, a program is given
 /// no signal it has no handler for, which would change how a service that
 /// keeps running is stopped -- so root runs only what runs to its end. The
 /// cases that tell who asks them by the asking process's number -- the
@@ -772,6 +777,13 @@ pub enum Stopped {
     /// could, and its next run tidies -- rather than after a minute and a
     /// half.
     AtOnce,
+    /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
+    /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
+    /// that is the first of a PID namespace of its own ([`Pids::Own`]) and
+    /// may handle `SIGTERM` -- which then reaches it, as nothing else but
+    /// `SIGKILL` does -- and whose stop stands between a screen and the next
+    /// start: a kiosk's program, stopped with its compositor.
+    WithinSeconds,
 }
 
 /// What happens when a service stops.
@@ -797,6 +809,15 @@ pub enum Restart {
     /// stopped for good, and whose every start is cheap: what the
     /// resilience research's G3 asks of a service that serves.
     Recovering(Recovery),
+    /// Whenever it stops, however it stopped, after a wait that grows from
+    /// the first to the last ([`Recovery`]) -- and never given up: no start
+    /// limit (`StartLimitIntervalSec=0`). For what is to be on the screen
+    /// whatever ended it -- a kiosk, which whoever walks past finds empty
+    /// otherwise -- and whose crash loop must not take the processor. systemd
+    /// counts the restarts for as long as the unit is not stopped, never
+    /// from its last stable run: once it has ended `steps` times, every
+    /// later end waits `last`, which is to be short.
+    Persisting(Recovery),
 }
 
 /// The waits before each start of a [`Restart::Recovering`] service, as
@@ -1085,6 +1106,13 @@ pub enum GroupAccess {
     /// leaves requests that services of other accounts take away, each of
     /// which is in its group ([`Watch`]).
     RuntimeRequests,
+    /// Connect to a socket it serves under `/run`: its runtime directory its
+    /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
+    /// still its own alone (`UMask=0077`), and the socket made its group's
+    /// to write -- which `connect(2)` asks -- by the program itself. For a
+    /// service whose one client runs as another account, in its group: a
+    /// kiosk's compositor, and the program it shows.
+    Connect,
 }
 
 /// How much of the machine a service may use.
@@ -1328,7 +1356,7 @@ impl Restart {
             // A backoff starts it again on its status alone, which
             // `RestartForceExitStatus=` says beside `Restart=no`.
             Self::Never | Self::Backing(_) => "no",
-            Self::Always => "always",
+            Self::Always | Self::Persisting(_) => "always",
             Self::OnFailure | Self::Recovering(_) => "on-failure",
         }
     }
@@ -1392,7 +1420,12 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.kind == Kind::Held {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
-    if service.starts == Starts::Unlimited || matches!(service.restart, Restart::Recovering(_)) {
+    if service.starts == Starts::Unlimited
+        || matches!(
+            service.restart,
+            Restart::Recovering(_) | Restart::Persisting(_)
+        )
+    {
         let _ = writeln!(out, "StartLimitIntervalSec=0");
     }
     if let Some(template) = &service.then_starts {
@@ -1457,6 +1490,9 @@ fn directories(out: &mut String, service: &Service) {
         }
         GroupAccess::RuntimeRequests => {
             let _ = writeln!(out, "RuntimeDirectoryMode=0770");
+        }
+        GroupAccess::Connect => {
+            let _ = writeln!(out, "RuntimeDirectoryMode=0750");
         }
     }
     if service.directories.operator_service {
@@ -1535,7 +1571,9 @@ fn what_it_does(out: &mut String, service: &Service) {
             let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
             Some((backoff.first, backoff.steps, backoff.last))
         }
-        Restart::Recovering(recovery) => Some((recovery.first, recovery.steps, recovery.last)),
+        Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
+            Some((recovery.first, recovery.steps, recovery.last))
+        }
         Restart::Never | Restart::Always | Restart::OnFailure => None,
     };
     if let Some((first, steps, last)) = waits {
@@ -1550,6 +1588,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         Stopped::AsAnything => &[],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
         Stopped::AtOnce => &["KillSignal=SIGKILL"],
+        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
     };
     for line in stopping {
         let _ = writeln!(out, "{line}");
@@ -1570,7 +1609,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
     if let Some(session) = &service.session {
-        session_on_its_console(out, session);
+        session_on_its_console(out, session, service.directories.group_access);
     }
 
     if let Some(directory) = &service.working_directory {
@@ -1711,7 +1750,7 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
 /// A session opened through PAM on its console, which the service holds as
 /// its terminal: what logind needs to make the session the console's, and to
 /// hand it the screen.
-fn session_on_its_console(out: &mut String, session: &Session) {
+fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
     let tty = format!("tty{}", session.console);
     let _ = writeln!(out, "PAMName={}", session.pam);
     let _ = writeln!(out, "TTYPath=/dev/{tty}");
@@ -1721,8 +1760,10 @@ fn session_on_its_console(out: &mut String, session: &Session) {
     // It has to be the console's, or it is not the session on the screen.
     let _ = writeln!(out, "StandardInput=tty-fail");
     // What it makes under /run is the account's alone, as a session's runtime
-    // directory is.
-    let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    // directory is -- but where its group is given more, in its directories.
+    if group_access == GroupAccess::None {
+        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
     let _ = writeln!(
         out,
         "StandardOutput={}",

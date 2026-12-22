@@ -985,6 +985,18 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **`PrivateDevices=yes`** for the kiosk: **Built** (Q-154). **Allow and deny
   with wildcards**: **Built**, held to Chromium itself; `*.example.com` is the
   domain and every name under it, Chromium's own meaning (Q-153, Q-194).
+- **The atomos Desktop's kiosk mode** (the owner, voice 2026-12-22 ~07:05;
+  roadmap M22.15): a very minimal image ships without the apps and without
+  the shell -- the desktop's compositor and one program, full screen,
+  undecorated, the compositor optimised for it; no way out by keys but an
+  administrator's chord the configuration names; started again with a
+  backoff when it ends; the screen never blanks unless configured. **The
+  kiosk's autologin is its own unit** (login 2, the same day), strictly apart
+  from the greeter's path, and a machine with people never starts it.
+  **Built 2026-12-22, waits for stage 3** (block desktopkiosk): Weston left
+  every image; the program runs in a unit of its own beside the
+  compositor's, which starts no program (CONTRIBUTING §3) and serves it
+  alone, one client at a time.
 
 ### The firewall
 
