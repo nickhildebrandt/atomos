@@ -53,10 +53,11 @@ fn the_timezone_is_the_link_the_c_library_follows() {
 }
 
 #[test]
-fn the_timezone_defaults_to_utc_and_replaces_what_the_image_had() {
-    // tzdata makes /etc/localtime point at Etc/UTC. A module that
-    // could not replace a link would leave the image's answer in place and
-    // report success.
+fn the_recommended_timezone_utc_replaces_what_the_image_had() {
+    // The case's project writes no site, and the tests' reader writes the
+    // choice as atomos recommends it, a site on UTC (decision 0100). tzdata
+    // makes /etc/localtime point at Etc/UTC. A module that could not replace
+    // a link would leave the image's answer in place and report success.
     let rootfs = build("", &Nothing);
     assert_eq!(target(&rootfs, "/etc/localtime"), "/usr/share/zoneinfo/UTC");
 }
@@ -159,7 +160,9 @@ fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
 }
 
 #[test]
-fn the_keyboard_defaults_to_us_and_says_where_it_came_from() {
+fn the_recommended_keyboard_us_says_where_it_came_from() {
+    // The case writes no layout, and the tests' reader writes the choice as
+    // atomos recommends it, `us` (decision 0100).
     let rootfs = build("", &Nothing);
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(keyboard.contains("KEYMAP=us"), "{keyboard}");

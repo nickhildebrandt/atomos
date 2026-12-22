@@ -8,8 +8,10 @@
 //!   project's `threats` names (Q-496, Q-518, decision 0100), each under
 //!   the terms the project accepts by naming it: Feodo Tracker's and
 //!   Spamhaus's free of charge; URLhaus's and ThreatFox's with the key of
-//!   an account at abuse.ch, which the list names. Never a list of
-//!   advertising or tracking.
+//!   an account at abuse.ch, which the list names. Security lists are
+//!   what atomos recommends; a list of advertising or tracking is to be an
+//!   opt-in category, never recommended (Q-569), and none is in the
+//!   catalogue yet (roadmap M5.54).
 //! - **The names never blocked** are derived, and nobody edits them: what
 //!   the machine and atomos need to stay themselves whatever a feed says --
 //!   the instance's domain, every name the configuration serves or reaches

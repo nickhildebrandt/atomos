@@ -10,8 +10,10 @@ device on the network looks up is asked of it first. That makes it the one
 place where a connection to a known botnet controller, a malware download
 site or a phishing host can be stopped for every device at once -- the
 printer and the camera as much as the laptop. atomos does this with lists
-of known threats that security researchers maintain, and with nothing else:
-no advertising, tracking or adult lists.
+of known threats that security researchers maintain. Lists of advertising,
+tracking, adult content and the like are a different matter -- a decision
+about people rather than threats -- and are never recommended
+([filtering by category](#filtering-by-category)).
 
 ## How a resolver refuses a name
 
@@ -37,7 +39,7 @@ matches decides.
         |
   the names never refused                              -> answered, no more rules
         |
-  the names dns.allow lets through, for that client    -> answered, no more rules
+  the names dns.allowances lets through, for a client  -> answered, no more rules
         |
   each threat feed's zone                              -> "does not exist", logged
         |
@@ -49,8 +51,8 @@ matches decides.
 
 atomos fetches the lists from abuse.ch, a research project at the Bern
 University of Applied Sciences whose lists are a reference for malware
-infrastructure. Each list is published under terms, and atomos fetches only
-what those terms allow for how the project is used:
+infrastructure. Each list is published under terms, and the project says
+which lists its machines take, in its `threats`:
 
 | List | What it lists | Terms |
 | --- | --- | --- |
@@ -58,11 +60,18 @@ what those terms allow for how the project is used:
 | URLhaus | Hosts that distribute malware | Free for not-for-profit use, with a key |
 | ThreatFox | Hosts named as indicators of compromise | Free for not-for-profit use, with a key |
 
-A project is taken to be commercial unless its project file says
-`commercial: false`. A company's machines fetch Feodo Tracker alone; a home,
-a club or a charity that gives abuse.ch's key fetches all three. A company
-that wants name-based protection buys a commercial feed; atomos does not
-fetch one for it.
+atomos recommends every free list. Where a machine of the project resolves
+upstream or forwards for others and the project writes no `threats`,
+`atomos validate` refuses it and proposes the list to copy, each free list
+with its terms as its comment, and the command that writes it
+(`atomos project set threats=[...]`). A free list left out -- or
+`threats: []` -- is a weakening the build holds until the project
+acknowledges it (`threat-feed-left-out`). URLhaus and ThreatFox need an
+account at abuse.ch: a project takes them by naming each with `key`, the
+vault entry the account's key is kept in. Naming a list accepts its terms,
+and whether a use is not-for-profit, or covered by Spamhaus's licence, is
+for whoever holds the key to answer -- atomos asks nobody what the project
+is used for, and refuses no key for it.
 
 ## What atomos checks before a list is used
 
@@ -88,10 +97,10 @@ version.
 
 ## Letting a name through
 
-A list can be wrong about a name your organisation needs. `dns.allow` lets a
-name through, with every name below it, for every client or for the clients
-of named networks and firewall groups, and always with a reason somebody can
-read later. `atomos dns why <name> <machine file>` tells you whether a list
+A list can be wrong about a name your organisation needs. `dns.allowances`
+lets a name through, with every name below it, for every client or for the
+clients of named networks, and always with a reason somebody can read
+later. `atomos dns why <name> <machine file>` tells you whether a list
 refuses a name and prints the lines to let it through.
 
 ## Where DNS filtering does not help
@@ -114,12 +123,19 @@ look up a name.
 
 ## Filtering by category
 
-Some organisations want more than security lists: gambling or social media
-blocked for their staff, say. That is a decision about people, not about
-threats. In Germany, a technical measure that can monitor employees'
-behaviour needs the works council's agreement (§87(1) no. 6 BetrVG). atomos
-does not offer category filtering yet; when it does, it is a choice a
-company makes in so many words.
+Some organisations want more than security lists: advertising, tracking,
+adult content or gambling blocked, say. That is a decision about people,
+not about threats. The owner's decision (Q-569) is one model of categories
+for the resolver and the firewall's sets alike: the security categories --
+malware, command and control, phishing, botnets -- recommended, and every
+other category opt-in, taken only where a project writes it and never
+recommended, with the same safeguards against blocking too much: failing
+open, never the updates or atomos's own names, `atomos dns why`, and
+allowances. Today the catalogue holds the security lists alone; the
+categories are planned (roadmap M5.54). In Germany, a technical measure
+that can monitor employees' behaviour needs the works council's agreement
+(§87(1) no. 6 BetrVG), so a company that turns such a category on for its
+staff asks its works council first.
 
 ## Related
 
