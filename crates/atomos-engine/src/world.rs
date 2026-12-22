@@ -23,7 +23,6 @@
 //! and so is the same certificate at every run, which a test image alone
 //! trusts; chrony's TLS checks an Ed25519 chain as it checks any.
 
-use std::cmp::Ordering;
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -34,6 +33,7 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
+use atomos_dns::name::Name;
 
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
@@ -113,7 +113,7 @@ pub struct Error {
 /// One record: whose, of which type, and what it says -- on the wire, and as
 /// a zone file writes it.
 struct Record {
-    owner: String,
+    owner: Name,
     kind: u16,
     data: Vec<u8>,
     text: String,
@@ -196,7 +196,7 @@ fn signed_with(
     let dnskey = [&[1u8, 1, 3, ALGORITHM][..], &public].concat();
     let tag = key_tag(&dnskey);
 
-    let mut records = named(&dnskey, &public, clocks);
+    let mut records = named(&dnskey, &public, clocks)?;
     chained(&mut records);
     signatures(&mut records, &key, tag, now)?;
 
@@ -209,7 +209,7 @@ fn signed_with(
         // are not there.
         let mut data = record.data.clone();
         if record.kind == RRSIG
-            && record.owner == format!("{BOGUS}.")
+            && record.owner.to_string() == BOGUS
             && data.starts_with(&A.to_be_bytes())
             && let Some(last) = data.last_mut()
         {
@@ -218,14 +218,14 @@ fn signed_with(
         let _ = writeln!(
             zone,
             "{} {} {TTL} {}",
-            record.owner,
+            absolute(&record.owner),
             record.kind,
             hex::encode(&data)
         );
         let _ = writeln!(
             master,
             "{}\t{TTL}\tIN\t{}\t{}",
-            record.owner,
+            absolute(&record.owner),
             name_of(record.kind),
             record.text
         );
@@ -448,7 +448,7 @@ fn key_of(seed: &[u8; 32]) -> Result<openssl::pkey::PKey<openssl::pkey::Private>
 /// says one: a DS record of the key's tag, its algorithm and the SHA-256 of
 /// the key (RFC 4034, 5).
 fn anchored(dnskey: &[u8]) -> String {
-    let digest = atomos_cryptography::digest::sha256(&[&wire(".")[..], dnskey].concat());
+    let digest = atomos_cryptography::digest::sha256(&[Name::root().wire(), dnskey].concat());
     format!(
         "server:\n    trust-anchor: \". DS {} {ALGORITHM} 2 {}\"\n",
         key_tag(dnskey),
@@ -466,14 +466,19 @@ fn failed(what: &'static str) -> impl Fn(openssl::error::ErrorStack) -> Error {
 
 /// The zone's own records -- its SOA, its name server and its key -- and the
 /// names' addresses, the time servers' among them.
-fn named(dnskey: &[u8], public: &[u8], clocks: &[(String, Ipv4Addr)]) -> Vec<Record> {
+fn named(
+    dnskey: &[u8],
+    public: &[u8],
+    clocks: &[(String, Ipv4Addr)],
+) -> Result<Vec<Record>, Error> {
+    let server = name("a.root-servers.net")?;
     let mut records = vec![
         Record {
-            owner: ".".to_owned(),
+            owner: Name::root(),
             kind: SOA,
             data: [
-                wire("a.root-servers.net"),
-                wire("nobody.invalid"),
+                server.canonical_wire(),
+                name("nobody.invalid")?.canonical_wire(),
                 [1u32, 1800, 900, 604_800, TTL]
                     .iter()
                     .flat_map(|field| field.to_be_bytes())
@@ -483,13 +488,13 @@ fn named(dnskey: &[u8], public: &[u8], clocks: &[(String, Ipv4Addr)]) -> Vec<Rec
             text: format!("a.root-servers.net. nobody.invalid. 1 1800 900 604800 {TTL}"),
         },
         Record {
-            owner: ".".to_owned(),
+            owner: Name::root(),
             kind: NS,
-            data: wire("a.root-servers.net"),
+            data: server.canonical_wire(),
             text: "a.root-servers.net.".to_owned(),
         },
         Record {
-            owner: ".".to_owned(),
+            owner: Name::root(),
             kind: DNSKEY,
             data: dnskey.to_vec(),
             text: format!(
@@ -501,22 +506,41 @@ fn named(dnskey: &[u8], public: &[u8], clocks: &[(String, Ipv4Addr)]) -> Vec<Rec
     let clocks = clocks
         .iter()
         .map(|(name, address)| (name.as_str(), address.octets()));
-    for (name, address) in NAMES.into_iter().chain(clocks) {
+    for (owner, address) in NAMES.into_iter().chain(clocks) {
         records.push(Record {
-            owner: format!("{name}."),
+            owner: name(owner)?,
             kind: A,
             data: address.to_vec(),
             text: Ipv4Addr::from(address).to_string(),
         });
     }
-    records
+    Ok(records)
+}
+
+/// `text` as a DNS name, in lower case.
+fn name(text: &str) -> Result<Name, Error> {
+    text.parse::<Name>()
+        .map(|name| name.lowercased())
+        .map_err(|error| Error {
+            what: "naming a record",
+            why: atomos_error::said(&error),
+        })
+}
+
+/// `name` as a zone file writes an owner: with its final dot.
+fn absolute(name: &Name) -> String {
+    if name.is_root() {
+        ".".to_owned()
+    } else {
+        format!("{name}.")
+    }
 }
 
 /// The chain: every owner, in canonical order, says which comes next and
 /// which types it has -- the last naming the first again.
 fn chained(records: &mut Vec<Record>) {
-    let mut owners: Vec<String> = records.iter().map(|record| record.owner.clone()).collect();
-    owners.sort_by(|a, b| canonical(a, b));
+    let mut owners: Vec<Name> = records.iter().map(|record| record.owner.clone()).collect();
+    owners.sort();
     owners.dedup();
     for (at, owner) in owners.iter().enumerate() {
         let next = &owners[(at + 1) % owners.len()];
@@ -531,9 +555,10 @@ fn chained(records: &mut Vec<Record>) {
         records.push(Record {
             owner: owner.clone(),
             kind: NSEC,
-            data: [wire(next), bitmap(&kinds)].concat(),
+            data: [next.canonical_wire(), bitmap(&kinds)].concat(),
             text: format!(
-                "{next} {}",
+                "{} {}",
+                absolute(next),
                 kinds
                     .iter()
                     .map(|kind| name_of(*kind))
@@ -562,11 +587,11 @@ fn signatures(
         .unwrap_or(u32::MAX)
     };
     let (inception, expiration) = (now - BEFORE, now + AFTER);
-    let mut sets: Vec<(String, u16)> = records
+    let mut sets: Vec<(Name, u16)> = records
         .iter()
         .map(|record| (record.owner.clone(), record.kind))
         .collect();
-    sets.sort_by(|(a, x), (b, y)| canonical(a, b).then(x.cmp(y)));
+    sets.sort();
     sets.dedup();
     for (owner, kind) in sets {
         let mut set: Vec<&Record> = records
@@ -574,8 +599,7 @@ fn signatures(
             .filter(|record| record.owner == owner && record.kind == kind)
             .collect();
         set.sort_by(|a, b| a.data.cmp(&b.data));
-        let labels = u8::try_from(owner.split('.').filter(|label| !label.is_empty()).count())
-            .unwrap_or(u8::MAX);
+        let labels = u8::try_from(owner.label_count()).unwrap_or(u8::MAX);
         let mut header = Vec::new();
         header.extend_from_slice(&kind.to_be_bytes());
         header.extend_from_slice(&[ALGORITHM, labels]);
@@ -583,10 +607,10 @@ fn signatures(
         header.extend_from_slice(&since(expiration).to_be_bytes());
         header.extend_from_slice(&since(inception).to_be_bytes());
         header.extend_from_slice(&tag.to_be_bytes());
-        header.extend_from_slice(&wire("."));
+        header.extend_from_slice(Name::root().wire());
         let mut signed = header.clone();
         for record in &set {
-            signed.extend_from_slice(&wire(&record.owner));
+            signed.extend_from_slice(&record.owner.canonical_wire());
             signed.extend_from_slice(&record.kind.to_be_bytes());
             signed.extend_from_slice(&1u16.to_be_bytes());
             signed.extend_from_slice(&TTL.to_be_bytes());
@@ -610,32 +634,6 @@ fn signatures(
         });
     }
     Ok(())
-}
-
-/// A name as the wire carries it: its labels, in lower case, each after its
-/// length, and the empty label of the root last.
-fn wire(name: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    for label in name.split('.').filter(|label| !label.is_empty()) {
-        out.push(u8::try_from(label.len()).unwrap_or(u8::MAX));
-        out.extend(label.bytes().map(|byte| byte.to_ascii_lowercase()));
-    }
-    out.push(0);
-    out
-}
-
-/// Two names in DNSSEC's canonical order (RFC 4034, 6.1): label by label
-/// from the root, each compared in lower case as bytes, the shorter name
-/// first where one ends.
-fn canonical(a: &str, b: &str) -> Ordering {
-    let labels = |name: &str| -> Vec<Vec<u8>> {
-        name.split('.')
-            .filter(|label| !label.is_empty())
-            .rev()
-            .map(|label| label.to_ascii_lowercase().into_bytes())
-            .collect()
-    };
-    labels(a).cmp(&labels(b))
 }
 
 /// The types an NSEC says its owner has (RFC 4034, 4.1.2): the first window
@@ -776,38 +774,27 @@ fn name_of(kind: u16) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::cmp::Ordering;
     use std::net::Ipv4Addr;
 
+    use atomos_dns::name::Name;
+
     use super::{
-        A, ANCHOR, BOGUS, NSEC, RRSIG, authority, bitmap, canonical, key_tag, placed, provided,
-        signed, signed_by, signed_naming, wire,
+        A, ANCHOR, BOGUS, NSEC, RRSIG, absolute, authority, bitmap, key_tag, name, placed,
+        provided, signed, signed_by, signed_naming,
     };
 
     #[test]
-    fn names_are_ordered_from_the_root_as_dnssec_orders_them() {
-        // RFC 4034, 6.1's own example, in order.
-        let ordered = [
-            ".",
-            "example.",
-            "a.example.",
-            "yljkjljk.a.example.",
-            "Z.a.example.",
-            "zABC.a.EXAMPLE.",
-            "z.example.",
-            "*.z.example.",
-        ];
-        for pair in ordered.windows(2) {
-            assert_eq!(canonical(pair[0], pair[1]), Ordering::Less, "{pair:?}");
-        }
-        assert_eq!(canonical("A.example.", "a.example"), Ordering::Equal);
-    }
-
-    #[test]
-    fn a_name_is_its_labels_in_lower_case_and_the_root_last() {
-        assert_eq!(wire("."), [0]);
-        assert_eq!(wire("A.b."), [1, b'a', 1, b'b', 0]);
-        assert_eq!(wire("a.b"), wire("a.b."));
+    fn a_name_is_lower_case_and_written_with_its_final_dot() {
+        let named = name("A.Root-Servers.NET.").expect("a name");
+        assert_eq!(named.wire(), b"\x01a\x0croot-servers\x03net\x00");
+        assert_eq!(absolute(&named), "a.root-servers.net.");
+        assert_eq!(absolute(&Name::root()), ".");
+        let error = name(&"x".repeat(64)).expect_err("no name");
+        assert_eq!(
+            error.to_string(),
+            "signing the test's world: naming a record failed: a label longer than 63 bytes at \
+             byte 0"
+        );
     }
 
     #[test]

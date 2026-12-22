@@ -57,7 +57,7 @@ impl SuffixList {
         if self.names.contains(&written) {
             return true;
         }
-        let parent = name.labels()[1..].join(".");
+        let parent = name.labels().skip(1).collect::<Vec<_>>().join(".");
         if parent.is_empty() {
             // The implicit rule `*`, for a top-level domain the list knows.
             return self.tops.contains(&written);

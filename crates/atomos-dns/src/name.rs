@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A domain name (RFC 1035 section 3.1): its labels, each the bytes the
+//! wire carries, their case kept and compared without regard to ASCII case
+//! (RFC 4343); no label empty or longer than 63 bytes, the name at most 255
+//! on the wire (section 2.3.4); the root has no label.
+//!
+//! A [`Name`] is kept as it goes on the wire, uncompressed -- each label
+//! after its length, a zero at the end -- so that a label's length is made
+//! a byte once, where the name is made and may be refused, and writing it
+//! cannot fail.
+//!
+//! [`read`] is the one reader of a name compressed by pointers (section
+//! 4.1.4), for a message and for DHCP's option 119 (RFC 3397), whose
+//! pointers count from the option's first byte.
+//!
+//! Names are ordered as DNSSEC orders them (RFC 4034 section 6.1): label by
+//! label from the root, each compared as its bytes in lower case, a name
+//! before the names below it.
+
+use std::cmp::Ordering;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::str::FromStr;
+
+use crate::{Error, Fault};
+
+/// The most bytes of a name on the wire, the zero at its end counted (RFC
+/// 1035 section 2.3.4).
+pub const LONGEST: usize = 255;
+
+/// The most bytes of one label.
+pub const LONGEST_LABEL: usize = 63;
+
+/// The most compression pointers one name follows: one before each of the
+/// 127 labels a name of 255 bytes has at most, and one more. A chain of
+/// pointers to pointers adds no label, so without this bound a name of
+/// strictly backward pointers could take as many steps as the message has
+/// bytes.
+pub const MOST_POINTERS: usize = 128;
+
+/// A domain name, checked.
+#[derive(Clone)]
+pub struct Name {
+    wire: Vec<u8>,
+}
+
+impl Name {
+    /// The root, the name of no label.
+    #[must_use]
+    pub fn root() -> Self {
+        Self { wire: vec![0] }
+    }
+
+    /// The name whose uncompressed wire `wire` is, which the crate wrote
+    /// itself within the bounds: a constant's.
+    pub(crate) fn from_wire(wire: &[u8]) -> Self {
+        Self {
+            wire: wire.to_vec(),
+        }
+    }
+
+    /// The name of `labels`, the leftmost first, each the bytes it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Fault::EmptyLabel`], [`Fault::LabelTooLong`] or
+    /// [`Fault::NameTooLong`], at the byte of the name on the wire where the
+    /// label that breaks the bound begins.
+    pub fn from_labels<L: AsRef<[u8]>>(labels: impl IntoIterator<Item = L>) -> Result<Self, Error> {
+        let mut wire = Vec::new();
+        for label in labels {
+            let at = wire.len();
+            push_label(&mut wire, label.as_ref(), at)?;
+        }
+        wire.push(0);
+        Ok(Self { wire })
+    }
+
+    /// `label` before `parent`: an instance of a DNS-SD service (RFC 6763
+    /// section 4.1), whatever dots its label holds, or a wildcard (`*`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Name::from_labels`].
+    pub fn below(label: &[u8], parent: &Self) -> Result<Self, Error> {
+        Self::from_labels(std::iter::once(label).chain(parent.labels()))
+    }
+
+    /// Its labels, the leftmost first.
+    #[must_use]
+    pub fn labels(&self) -> Labels<'_> {
+        Labels {
+            rest: &self.wire[..self.wire.len() - 1],
+        }
+    }
+
+    /// How many labels it has: none for the root.
+    #[must_use]
+    pub fn label_count(&self) -> usize {
+        self.labels().count()
+    }
+
+    /// Whether it is the root.
+    #[must_use]
+    pub fn is_root(&self) -> bool {
+        self.wire.len() == 1
+    }
+
+    /// The name it is directly below: none for the root.
+    #[must_use]
+    pub fn parent(&self) -> Option<Self> {
+        let (&first, _) = self.wire.split_first().filter(|_| !self.is_root())?;
+        Some(Self {
+            wire: self.wire[1 + usize::from(first)..].to_vec(),
+        })
+    }
+
+    /// Whether it is `other` or a name below it, without regard to ASCII
+    /// case. Every name is within the root.
+    #[must_use]
+    pub fn is_within(&self, other: &Self) -> bool {
+        let mine = self.label_count();
+        let theirs = other.label_count();
+        theirs <= mine
+            && self
+                .labels()
+                .skip(mine - theirs)
+                .zip(other.labels())
+                .all(|(mine, theirs)| mine.eq_ignore_ascii_case(theirs))
+    }
+
+    /// It on the wire, uncompressed, its case as it was made.
+    #[must_use]
+    pub fn wire(&self) -> &[u8] {
+        &self.wire
+    }
+
+    /// It on the wire in canonical form (RFC 4034 section 6.2): uncompressed
+    /// and in lower case, as DNSSEC signs it and TSIG digests a key's and an
+    /// algorithm's name (RFC 8945 section 4.3.3).
+    #[must_use]
+    pub fn canonical_wire(&self) -> Vec<u8> {
+        // A length byte is 63 at the most, below every upper-case letter,
+        // so lowering the whole lowers the labels alone.
+        self.wire.to_ascii_lowercase()
+    }
+
+    /// The same name in lower case.
+    #[must_use]
+    pub fn lowercased(&self) -> Self {
+        Self {
+            wire: self.canonical_wire(),
+        }
+    }
+
+    /// How many bytes it takes on the wire, uncompressed.
+    #[must_use]
+    pub fn wire_length(&self) -> usize {
+        self.wire.len()
+    }
+}
+
+/// `label` after `wire`, which `at` is where on the wire it begins: held to
+/// a label's bounds and the name's, counting the zero still to come.
+fn push_label(wire: &mut Vec<u8>, label: &[u8], at: usize) -> Result<(), Error> {
+    if label.is_empty() {
+        return Err(Error::new(at, Fault::EmptyLabel));
+    }
+    let length = u8::try_from(label.len())
+        .ok()
+        .filter(|length| usize::from(*length) <= LONGEST_LABEL)
+        .ok_or(Error::new(at, Fault::LabelTooLong))?;
+    if wire.len() + 1 + label.len() + 1 > LONGEST {
+        return Err(Error::new(at, Fault::NameTooLong));
+    }
+    wire.push(length);
+    wire.extend_from_slice(label);
+    Ok(())
+}
+
+/// A name's labels, the leftmost first.
+#[derive(Debug, Clone)]
+pub struct Labels<'a> {
+    rest: &'a [u8],
+}
+
+impl<'a> Iterator for Labels<'a> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<&'a [u8]> {
+        let (&length, after) = self.rest.split_first()?;
+        // Every length was checked where the name was made, so the label is
+        // there: a name's wire is never handed in from outside.
+        let (label, next) = after.split_at(usize::from(length));
+        self.rest = next;
+        Some(label)
+    }
+}
+
+/// The name a text writes, as RFC 1035 section 5.1 writes one: labels
+/// split at each dot, a final dot allowed, `""` and `"."` the root. Inside
+/// a label `\DDD` is the byte of that decimal value and a backslash before
+/// any other character is that character, a dot or a backslash among them;
+/// any other character is its UTF-8 bytes, as DNS-SD names are (RFC 6763
+/// section 4.3).
+impl FromStr for Name {
+    type Err = Error;
+
+    fn from_str(text: &str) -> Result<Self, Error> {
+        if text == "." {
+            return Ok(Self::root());
+        }
+        let bytes = text.as_bytes();
+        let mut wire = Vec::new();
+        let mut label = Vec::new();
+        let mut label_at = 0;
+        let mut at = 0;
+        // Whether the last character read was a dot that ends a label: a
+        // final dot ends the name, where an escaped one is the label's own.
+        let mut ended = text.is_empty();
+        while let Some(&byte) = bytes.get(at) {
+            ended = byte == b'.';
+            match byte {
+                b'.' => {
+                    push_label(&mut wire, &label, label_at)?;
+                    label.clear();
+                    at += 1;
+                    label_at = at;
+                }
+                b'\\' => {
+                    let (escaped, after) = unescaped(bytes, at)?;
+                    label.push(escaped);
+                    at = after;
+                }
+                _ => {
+                    label.push(byte);
+                    at += 1;
+                }
+            }
+        }
+        if !ended {
+            push_label(&mut wire, &label, label_at)?;
+        }
+        wire.push(0);
+        Ok(Self { wire })
+    }
+}
+
+/// The byte the backslash at `at` in `text` escapes, and where what follows
+/// the escape begins: three decimal digits, or any one byte that is no digit.
+fn unescaped(text: &[u8], at: usize) -> Result<(u8, usize), Error> {
+    match text.get(at + 1) {
+        Some(first @ b'0'..=b'9') => {
+            let mut value = u16::from(first - b'0');
+            for offset in 2..4 {
+                let digit = text
+                    .get(at + offset)
+                    .filter(|digit| digit.is_ascii_digit())
+                    .ok_or(Error::new(at, Fault::EscapeCutShort))?;
+                value = value * 10 + u16::from(digit - b'0');
+            }
+            u8::try_from(value)
+                .map(|byte| (byte, at + 4))
+                .map_err(|_| Error::new(at, Fault::EscapeAboveByte))
+        }
+        Some(&byte) => Ok((byte, at + 2)),
+        None => Err(Error::new(at, Fault::EscapeOfNothing)),
+    }
+}
+
+/// Dotted, as [`Name`]'s `FromStr` reads it back: inside a label a dot and
+/// a backslash escaped as `\.` and `\\`, each byte of a control character
+/// -- C0, DEL and C1 alike, none of which a terminal shows as itself -- and
+/// each byte that is no UTF-8 as `\DDD`; other characters as themselves.
+/// The root is `.`, and no other name has a final dot.
+impl fmt::Display for Name {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_root() {
+            return formatter.write_str(".");
+        }
+        for (index, label) in self.labels().enumerate() {
+            if index > 0 {
+                formatter.write_str(".")?;
+            }
+            for chunk in label.utf8_chunks() {
+                for character in chunk.valid().chars() {
+                    match character {
+                        '.' | '\\' => write!(formatter, "\\{character}")?,
+                        control if control.is_control() => {
+                            let mut bytes = [0; 4];
+                            for byte in control.encode_utf8(&mut bytes).bytes() {
+                                write!(formatter, "\\{byte:03}")?;
+                            }
+                        }
+                        _ => write!(formatter, "{character}")?,
+                    }
+                }
+                for byte in chunk.invalid() {
+                    write!(formatter, "\\{byte:03}")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// As its text: `Name("printer.local")`.
+impl fmt::Debug for Name {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Name({:?})", self.to_string())
+    }
+}
+
+/// Without regard to ASCII case (RFC 4343).
+impl PartialEq for Name {
+    fn eq(&self, other: &Self) -> bool {
+        // Length bytes are below every upper-case letter, so they compare
+        // as themselves.
+        self.wire.eq_ignore_ascii_case(&other.wire)
+    }
+}
+
+impl Eq for Name {}
+
+/// As its canonical form, so that names equal without regard to case hash
+/// alike.
+impl Hash for Name {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for byte in &self.wire {
+            state.write_u8(byte.to_ascii_lowercase());
+        }
+    }
+}
+
+impl PartialOrd for Name {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// DNSSEC's canonical order (RFC 4034 section 6.1): label by label from the
+/// root, each as its bytes in lower case, a name before every name below
+/// it.
+impl Ord for Name {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let mine: Vec<&[u8]> = self.labels().collect();
+        let theirs: Vec<&[u8]> = other.labels().collect();
+        for (mine, theirs) in mine.iter().rev().zip(theirs.iter().rev()) {
+            let order = mine
+                .iter()
+                .map(u8::to_ascii_lowercase)
+                .cmp(theirs.iter().map(u8::to_ascii_lowercase));
+            if order != Ordering::Equal {
+                return order;
+            }
+        }
+        mine.len().cmp(&theirs.len())
+    }
+}
+
+/// The name at `at` in `input`, its compression pointers followed (RFC
+/// 1035 section 4.1.4), and where what follows it begins: past its root, or
+/// past the first pointer it ended in.
+///
+/// `origin` is where names may begin: a pointer to before it is refused --
+/// a message's header, twelve bytes, holds none; DHCP's option 119 counts
+/// its pointers from its first byte, `0`. Each pointer points before where
+/// the name began, or before where the last pointer pointed, so that the
+/// places jumped to fall at every jump and the reading ends (RFC 9267
+/// section 2); a name follows at most [`MOST_POINTERS`] and is refused at
+/// the label that makes it longer than 255 bytes, before it is kept.
+///
+/// # Errors
+///
+/// [`Error`] at the byte that breaks a rule: a name, label or pointer past
+/// the end, a pointer before `origin` or not back, too many pointers, a
+/// reserved label type, a name too long.
+pub fn read(input: &[u8], at: usize, origin: usize) -> Result<(Name, usize), Error> {
+    let mut wire = Vec::new();
+    let mut cursor = at;
+    let mut floor = at;
+    let mut after = None;
+    let mut pointers = 0;
+    loop {
+        let length = *input
+            .get(cursor)
+            .ok_or(Error::new(cursor, Fault::NamePastEnd))?;
+        match length >> 6 {
+            0b00 if length == 0 => {
+                wire.push(0);
+                return Ok((Name { wire }, after.unwrap_or(cursor + 1)));
+            }
+            0b00 => {
+                let label = input
+                    .get(cursor + 1..cursor + 1 + usize::from(length))
+                    .ok_or(Error::new(cursor, Fault::LabelPastEnd))?;
+                // The label, its length and the zero still to come.
+                if wire.len() + 1 + label.len() + 1 > LONGEST {
+                    return Err(Error::new(cursor, Fault::NameTooLong));
+                }
+                wire.push(length);
+                wire.extend_from_slice(label);
+                cursor += 1 + label.len();
+            }
+            0b11 => {
+                let low = *input
+                    .get(cursor + 1)
+                    .ok_or(Error::new(cursor, Fault::PointerCutShort))?;
+                let target = usize::from(u16::from_be_bytes([length & 0x3F, low]));
+                if target < origin {
+                    return Err(Error::new(cursor, Fault::PointerBeforeNames));
+                }
+                if target >= floor {
+                    return Err(Error::new(cursor, Fault::PointerNotBackward));
+                }
+                pointers += 1;
+                if pointers > MOST_POINTERS {
+                    return Err(Error::new(cursor, Fault::TooManyPointers));
+                }
+                after.get_or_insert(cursor + 2);
+                floor = target;
+                cursor = target;
+            }
+            _ => return Err(Error::new(cursor, Fault::ReservedLabelType)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Labels, Name};
+
+    #[test]
+    fn a_name_s_labels_end_where_its_wire_does() {
+        let labels = Labels {
+            rest: b"\x01a\x02bc",
+        };
+        assert_eq!(labels.collect::<Vec<_>>(), [&b"a"[..], b"bc"]);
+        assert_eq!(Name::root().labels().next(), None);
+    }
+}

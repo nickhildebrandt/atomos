@@ -250,7 +250,15 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-dns"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -271,6 +279,7 @@ name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-https",
  "atomos-journal",
@@ -291,6 +300,7 @@ dependencies = [
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-epoch",
  "atomos-error",
  "atomos-hardware",
@@ -348,6 +358,7 @@ name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-https",
  "atomos-journal",
@@ -439,6 +450,7 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-dbus",
  "atomos-dhcp",
+ "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-dyndns",
  "atomos-engine",
@@ -703,6 +715,7 @@ name = "atomos-mdns"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1053,6 +1066,7 @@ name = "atomos-scand"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-escl",
  "atomos-https",
@@ -1248,6 +1262,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dhcp",
+ "atomos-dns",
  "atomos-error",
  "atomos-hardware",
  "atomos-ingress",

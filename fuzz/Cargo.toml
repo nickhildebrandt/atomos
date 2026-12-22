@@ -58,6 +58,10 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # `read_dbus_names`, `read_dbus_match_rule`, `read_dbus_address`,
 # `read_dbus_authentication`).
 atomos-dbus = { path = "../crates/atomos-dbus" }
+# DNS's wire format, read once for the project (decision 0271): a message
+# and a name (`read_dns_message`, `read_dns_name`), and the code of an
+# answer believed (`read_dns_answer`).
+atomos-dns = { path = "../crates/atomos-dns" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
@@ -450,6 +454,14 @@ path = "targets/render_config.rs"
 [[bin]]
 name = "read_dns_answer"
 path = "targets/read_dns_answer.rs"
+
+[[bin]]
+name = "read_dns_message"
+path = "targets/read_dns_message.rs"
+
+[[bin]]
+name = "read_dns_name"
+path = "targets/read_dns_name.rs"
 
 [[bin]]
 name = "read_cmdline"

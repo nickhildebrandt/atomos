@@ -9,11 +9,8 @@
 //! (decision 0074).
 
 use atomos_cryptography::mac;
-
-use crate::wire::{self, CLASS_ANY, Malformed, TYPE_TSIG};
-
-/// The algorithm, as the record names it.
-pub const ALGORITHM: &str = "hmac-sha256";
+use atomos_dns::name::Name;
+use atomos_dns::tsig::{self as framing, BADKEY, BADSIG, BADTIME, Signature, hmac_sha256};
 
 /// How far apart the two clocks may be, in seconds: what RFC 8945 §5.2.3
 /// recommends.
@@ -22,7 +19,7 @@ pub const FUDGE: u16 = 300;
 /// A key the server shares: its name, as the server's configuration has it,
 /// and the secret.
 pub struct Key {
-    name: String,
+    name: Name,
     secret: mac::Key,
 }
 
@@ -31,17 +28,26 @@ impl std::fmt::Debug for Key {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Key")
-            .field("name", &self.name)
+            .field("name", &self.name.to_string())
             .finish_non_exhaustive()
     }
 }
 
-/// A secret that could not be held as a key.
+/// A key that could not be held.
 #[derive(Debug, thiserror::Error)]
-#[error("the key: {why}")]
-pub struct Unkeyed {
-    /// Why.
-    pub why: mac::Refused,
+pub enum Unkeyed {
+    /// Its name is none a message carries.
+    #[error("the key's name is no DNS name")]
+    Name(#[from] atomos_dns::Error),
+    /// Its name is the root, which names no key.
+    #[error("the key's name is the root")]
+    Root,
+    /// Its secret could not be held as a key.
+    #[error("the key: {why}")]
+    Secret {
+        /// Why.
+        why: mac::Refused,
+    },
 }
 
 impl Key {
@@ -49,24 +55,36 @@ impl Key {
     ///
     /// # Errors
     ///
-    /// [`Unkeyed`], with why, where the secret could not be held as a key.
+    /// [`Unkeyed`], with why, where the name is none or the root, or the
+    /// secret could not be held as a key.
     pub fn new(name: &str, secret: &atomos_secret::Bytes) -> Result<Self, Unkeyed> {
+        let name = name.parse::<Name>()?;
+        if name.is_root() {
+            return Err(Unkeyed::Root);
+        }
         Ok(Self {
-            name: name.trim_end_matches('.').to_ascii_lowercase(),
-            secret: mac::Key::new(secret).map_err(|why| Unkeyed { why })?,
+            name: name.lowercased(),
+            secret: mac::Key::new(secret).map_err(|why| Unkeyed::Secret { why })?,
         })
     }
+}
 
-    /// HMAC-SHA256 of `message` with this key.
-    fn mac(&self, message: &[u8]) -> Result<Vec<u8>, mac::Refused> {
-        self.secret.sign(message)
-    }
+/// Why a message could not be signed.
+#[derive(Debug, thiserror::Error)]
+pub enum Unsigned {
+    /// It is no message a signature can be framed in.
+    #[error("the message could not be framed with its signature")]
+    Malformed(#[from] atomos_dns::Error),
+    /// The key refused to make its MAC. Its reason is not kept: a cause
+    /// that could say the secret's input stays out of an error (§6).
+    #[error("the message could not be signed with the key")]
+    Refused,
 }
 
 /// Why an answer is not believed.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unbelieved {
-    /// It carries no signature, or not as its last record.
+    /// It carries no signature.
     #[error("the answer is not signed")]
     Unsigned,
     /// It is signed with another key or another algorithm.
@@ -95,8 +113,8 @@ pub enum Unbelieved {
         now: u64,
     },
     /// It is not a DNS message.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
+    #[error("the answer is no DNS message")]
+    Malformed(#[from] atomos_dns::Error),
 }
 
 /// `message`, complete and unsigned, signed with `key` at `now`: the message
@@ -104,51 +122,26 @@ pub enum Unbelieved {
 ///
 /// # Errors
 ///
-/// [`Malformed`] for a message shorter than its header, or a key name a
-/// message cannot carry.
-pub fn sign(message: &[u8], key: &Key, now: u64) -> Result<(Vec<u8>, Vec<u8>), Malformed> {
-    if message.len() < wire::HEADER {
-        return Err(Malformed("shorter than a header"));
-    }
-    let key_name = wire::name(&key.name)?;
-    let algorithm = wire::name(ALGORITHM)?;
-    let time = time48(now);
-    let mut variables = key_name.clone();
-    variables.extend_from_slice(&CLASS_ANY.to_be_bytes());
-    variables.extend_from_slice(&0u32.to_be_bytes());
-    variables.extend_from_slice(&algorithm);
-    variables.extend_from_slice(&time);
-    variables.extend_from_slice(&FUDGE.to_be_bytes());
-    variables.extend_from_slice(&0u16.to_be_bytes());
-    variables.extend_from_slice(&0u16.to_be_bytes());
-    let mac = key
-        .mac(&[message, &variables].concat())
-        .map_err(|_| Malformed("it could not be signed with the key"))?;
-    let mac = mac.as_slice();
-
-    let mut data = algorithm;
-    data.extend_from_slice(&time);
-    data.extend_from_slice(&FUDGE.to_be_bytes());
-    data.extend_from_slice(&u16::try_from(mac.len()).unwrap_or(0).to_be_bytes());
-    data.extend_from_slice(mac);
-    data.extend_from_slice(&message[0..2]);
-    data.extend_from_slice(&0u16.to_be_bytes());
-    data.extend_from_slice(&0u16.to_be_bytes());
-
-    let mut signed = message.to_vec();
-    let additional = u16::from_be_bytes([signed[10], signed[11]]).wrapping_add(1);
-    signed[10..12].copy_from_slice(&additional.to_be_bytes());
-    signed.extend_from_slice(&key_name);
-    signed.extend_from_slice(&TYPE_TSIG.to_be_bytes());
-    signed.extend_from_slice(&CLASS_ANY.to_be_bytes());
-    signed.extend_from_slice(&0u32.to_be_bytes());
-    signed.extend_from_slice(
-        &u16::try_from(data.len())
-            .map_err(|_| Malformed("a signature too long for its record"))?
-            .to_be_bytes(),
-    );
-    signed.extend_from_slice(&data);
-    Ok((signed, mac.to_vec()))
+/// [`Unsigned`] for a message shorter than its header or one that holds no
+/// more records, a time beyond 48 bits, or a MAC the key refused to make.
+pub fn sign(message: &[u8], key: &Key, now: u64) -> Result<(Vec<u8>, Vec<u8>), Unsigned> {
+    let mut signature = Signature {
+        algorithm: hmac_sha256(),
+        signed: now,
+        fudge: FUDGE,
+        mac: Vec::new(),
+        original_id: message
+            .get(0..2)
+            .map_or(0, |id| u16::from_be_bytes([id[0], id[1]])),
+        error: 0,
+        other: Vec::new(),
+    };
+    signature.mac = key
+        .secret
+        .sign(&framing::covered(None, message, &key.name, &signature)?)
+        .map_err(|_| Unsigned::Refused)?;
+    let signed = framing::signed(message, &key.name, &signature)?;
+    Ok((signed, signature.mac))
 }
 
 /// Believe `answer` only where `key` signed it, at a time within the fudge of
@@ -158,99 +151,50 @@ pub fn sign(message: &[u8], key: &Key, now: u64) -> Result<(Vec<u8>, Vec<u8>), M
 ///
 /// [`Unbelieved`], saying why not.
 pub fn verify(answer: &[u8], key: &Key, request: &[u8], now: u64) -> Result<(), Unbelieved> {
-    let [_, _, additional] = wire::records(answer)?;
-    let record = additional
-        .last()
-        .filter(|record| record.kind == TYPE_TSIG && record.class == CLASS_ANY)
-        .ok_or(Unbelieved::Unsigned)?;
-    let data = &answer[record.data.clone()];
-    let (algorithm, mut at) = wire::read_name(answer, record.data.start)?;
-    at -= record.data.start;
-    let field = |from: usize, length: usize| {
-        data.get(from..from + length)
-            .ok_or(Malformed("a signature cut short"))
-    };
-    if record.name != key.name || algorithm != ALGORITHM {
-        return Err(Unbelieved::Stranger(format!("{} {algorithm}", record.name)));
+    let signed = framing::read(answer)?.ok_or(Unbelieved::Unsigned)?;
+    let signature = &signed.signature;
+    if signed.key != key.name || signature.algorithm != hmac_sha256() {
+        return Err(Unbelieved::Stranger(format!(
+            "{} {}",
+            signed.key, signature.algorithm
+        )));
     }
-    let time = field(at, 6)?;
-    let fudge = field(at + 6, 2)?;
-    let size = usize::from(u16::from_be_bytes(
-        field(at + 8, 2)?.try_into().unwrap_or([0; 2]),
-    ));
-    let mac = field(at + 10, size)?;
-    let rest = at + 10 + size;
-    let original = field(rest, 2)?;
-    let error = u16::from_be_bytes(field(rest + 2, 2)?.try_into().unwrap_or([0; 2]));
-    let other_length = usize::from(u16::from_be_bytes(
-        field(rest + 4, 2)?.try_into().unwrap_or([0; 2]),
-    ));
-    let other = field(rest + 6, other_length)?;
     // An error is answered unsigned where the server could not believe the
     // request (RFC 8945 §5.3.2), so it is read before the signature is.
-    match error {
+    match signature.error {
         0 => {}
-        16 => {
+        BADSIG => {
             return Err(Unbelieved::Refused(
                 "BADSIG, it was signed with another key or not as this one signs",
             ));
         }
-        17 => return Err(Unbelieved::Refused("BADKEY, it does not know the key")),
-        18 => return Err(Unbelieved::Clocks { now }),
+        BADKEY => return Err(Unbelieved::Refused("BADKEY, it does not know the key")),
+        BADTIME => return Err(Unbelieved::Clocks { now }),
         _ => {
             return Err(Unbelieved::Refused(
                 "a TSIG error this client does not know",
             ));
         }
     }
-
-    // The answer as it was before it was signed: without its signature, one
-    // record fewer, and the request's id where it had been changed.
-    let mut unsigned = answer[..record.start].to_vec();
-    let additional = u16::from_be_bytes([unsigned[10], unsigned[11]]).wrapping_sub(1);
-    unsigned[10..12].copy_from_slice(&additional.to_be_bytes());
-    unsigned[0..2].copy_from_slice(original);
-
-    let mut digested = u16::try_from(request.len())
-        .unwrap_or(0)
-        .to_be_bytes()
-        .to_vec();
-    digested.extend_from_slice(request);
-    digested.extend_from_slice(&unsigned);
-    digested.extend_from_slice(&wire::name(&key.name)?);
-    digested.extend_from_slice(&CLASS_ANY.to_be_bytes());
-    digested.extend_from_slice(&0u32.to_be_bytes());
-    digested.extend_from_slice(&wire::name(ALGORITHM)?);
-    digested.extend_from_slice(time);
-    digested.extend_from_slice(fudge);
-    digested.extend_from_slice(&error.to_be_bytes());
-    digested.extend_from_slice(&u16::try_from(other.len()).unwrap_or(0).to_be_bytes());
-    digested.extend_from_slice(other);
     // Compared in constant time, as a MAC is.
-    let verified = key.secret.verify(&digested, mac);
+    let covered = framing::covered(Some(request), &signed.unsigned, &signed.key, signature)?;
+    let verified = key.secret.verify(&covered, &signature.mac);
     if !verified.map_err(|_| Unbelieved::Forged)? {
         return Err(Unbelieved::Forged);
     }
-
-    let signed = time
-        .iter()
-        .fold(0u64, |value, byte| value << 8 | u64::from(*byte));
-    let fudge = u64::from(u16::from_be_bytes(fudge.try_into().unwrap_or([0; 2])));
-    if signed.abs_diff(now) > fudge {
-        return Err(Unbelieved::Late { signed, now });
+    let fudge = u64::from(signature.fudge);
+    if signature.signed.abs_diff(now) > fudge {
+        return Err(Unbelieved::Late {
+            signed: signature.signed,
+            now,
+        });
     }
     Ok(())
 }
 
-/// A time as TSIG writes it: 48 bits, seconds since 1970.
-fn time48(seconds: u64) -> [u8; 6] {
-    let bytes = seconds.to_be_bytes();
-    [bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Key, sign, verify};
+    use super::{Key, Unkeyed, sign, verify};
     use crate::update;
 
     fn key() -> Key {
@@ -271,6 +215,22 @@ mod tests {
         )
         .expect("a message");
         sign(&message, &key(), now).expect("signed").1
+    }
+
+    #[test]
+    fn a_key_is_named_by_a_name_that_is_not_the_root() {
+        let secret = atomos_secret::bytes(b"0123456789abcdef0123456789abcdef");
+        for root in ["", "."] {
+            assert!(
+                matches!(Key::new(root, &secret), Err(Unkeyed::Root)),
+                "{root:?}"
+            );
+        }
+        assert!(matches!(
+            Key::new("office..example.net", &secret),
+            Err(Unkeyed::Name(_))
+        ));
+        assert!(Key::new("Office-Update.Example.net.", &secret).is_ok());
     }
 
     #[test]

@@ -36,7 +36,7 @@ crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	8
 crates/atomos-dyndns/src/main.rs	116
 crates/atomos-dyndns/src/settings.rs	1
-crates/atomos-dyndns/src/tsig.rs	2
+crates/atomos-dyndns/src/tsig.rs	1
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	1
 crates/atomos-engine/src/build/mod.rs	3
@@ -100,7 +100,7 @@ crates/atomos-testd/src/answer.rs	67
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	34
 crates/atomos-testd/src/dhcp.rs	5
-crates/atomos-testd/src/dns.rs	7
+crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/handshake.rs	3
 crates/atomos-testd/src/main.rs	80
@@ -119,7 +119,7 @@ crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	72
 crates/atomos-testd/src/probe/tunnels.rs	179
 crates/atomos-testd/src/probe/world.rs	223
-crates/atomos-testd/src/provider.rs	137
+crates/atomos-testd/src/provider.rs	11
 crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	24
 crates/atomos-testd/src/tunnels.rs	27

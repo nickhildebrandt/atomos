@@ -10,6 +10,7 @@
 //! read; whatever an instance holds, a scanner made of it has an id the
 //! service names scanners by and a path of plain segments.
 
+use atomos_dns::name::Name;
 use atomos_mdns::{browse, message};
 use atomos_scand::found;
 
@@ -18,14 +19,15 @@ fn exercise(data: &[u8]) {
     let Ok(read) = message::read(data) else {
         return;
     };
+    let written = read.bytes().expect("a message read is written");
     assert_eq!(
-        read.bytes().and_then(|written| message::read(&written)),
+        message::read(&written),
         Ok(read.clone()),
         "a message read, written again, reads back as itself"
     );
-    let services: Vec<message::Name> = [found::SECURE, found::PLAIN]
+    let services: Vec<Name> = [found::SECURE, found::PLAIN]
         .into_iter()
-        .filter_map(|service| message::Name::new(service).ok())
+        .filter_map(|service| service.parse().ok())
         .collect();
     let instances = browse::instances(&[read], &services);
     // Every address admitted, so that the readers past the address are

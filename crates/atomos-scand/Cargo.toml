@@ -12,6 +12,9 @@ description = "The atomos scan service (decision 0224): the one owner of every s
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.
 atomos-cryptography = { workspace = true }
+# The names of the services browsed for and of the hosts found (decision
+# 0271).
+atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # eSCL: a scanner's capabilities, status and jobs (decision 0224).

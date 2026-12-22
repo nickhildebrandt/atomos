@@ -140,6 +140,7 @@ members = [
     "crates/atomos-openraster",
     "crates/atomos-xml",
     "crates/atomos-secret",
+    "crates/atomos-dns",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -363,6 +364,7 @@ atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0"
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
+atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }

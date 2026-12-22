@@ -12,7 +12,7 @@
 
 use std::net::Ipv4Addr;
 
-use atomos_dyndns::{tsig, update, wire};
+use atomos_dyndns::{tsig, update};
 
 /// When the update was signed, and the answer checked.
 const NOW: u64 = 1_760_000_000;
@@ -47,7 +47,9 @@ fn exercise(data: &[u8]) {
         return;
     };
     if tsig::verify(answer, &key, &mac, NOW).is_ok() {
-        let _ = wire::rcode(answer);
+        // Believed, so a message: its code is read as `update::send` reads it.
+        let read = atomos_dns::message::read(answer).expect("a message believed is one");
+        let _ = read.flags.rcode();
     }
 }
 

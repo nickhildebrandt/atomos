@@ -12,11 +12,12 @@ mod common;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
+use atomos_dns::message::{Data, Flag, Message, TYPE_PTR, TYPE_SRV, TYPE_TXT};
 use atomos_error::said;
 use atomos_mdns::browse::{instances, missing};
-use atomos_mdns::message::{self, Data, Message, TYPE_PTR};
+use atomos_mdns::message;
 
-use common::{instance, name, question, record, uscan};
+use common::{instance, name, question, record, responding, uscan};
 
 #[test]
 fn the_fuzzer_s_seeds_are_written_by_the_writer() {
@@ -39,8 +40,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
     .to_vec();
     let answer = Message {
         id: 0x5eed,
-        response: true,
-        truncated: false,
+        flags: responding(),
         questions: vec![ask.clone()],
         answers: vec![record(&uscan(), Data::Pointer(canon.clone()))],
         authorities: Vec::new(),
@@ -68,7 +68,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
     // of 120 and 17 bytes of data.
     let mut compressed = Message {
         id: 0x5eed,
-        response: true,
+        flags: responding(),
         questions: vec![ask.clone()],
         ..Message::default()
     }
@@ -80,7 +80,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
     let seeds = [
         (
             "uscan-query.bin",
-            Message::query(0x5eed, &[ask]).expect("written"),
+            message::query(0x5eed, &[ask]).expect("written"),
         ),
         ("uscan-answer.bin", answer.bytes().expect("written")),
         ("uscan-compressed.bin", compressed),
@@ -105,7 +105,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
         );
     }
     let read = |index: usize| message::read(&seeds[index].1).expect("a seed is a message");
-    assert!(!read(0).response, "the query");
+    assert!(!read(0).flags.has(Flag::Response), "the query");
     assert_eq!(read(1), answer);
     let found = instances(&[read(1)], &[uscan()]);
     assert_eq!(found.len(), 1);
@@ -116,10 +116,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
     assert_eq!(read(2).answers[0].data, Data::Pointer(canon.clone()));
     assert_eq!(
         missing(&[read(2)], &[uscan()]),
-        [
-            question(&canon, message::TYPE_TXT),
-            question(&canon, message::TYPE_SRV)
-        ],
+        [question(&canon, TYPE_TXT), question(&canon, TYPE_SRV)],
         "the compressed answer names the instance alone"
     );
 }

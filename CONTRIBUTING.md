@@ -749,7 +749,14 @@ and [decision 0242](docs/decisions/0242-atomos-s-own-secret-service.md),
 which made a person's secrets a program of atomos's own in the person's
 session, in place of GNOME Keyring -- in the keyring's family but not its
 process, as the machine's root keyring and a person's secrets share no
-caller, store or key.
+caller, store or key;
+and [decision 0271](docs/decisions/0271-dns-s-wire-format-read-once.md),
+which made DNS's wire format -- names and their compression, the header,
+questions, records and a transaction signature's framing -- one leaf,
+`atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
+client, the threat feeds, DHCP's option 119, the test world and the test
+daemon each kept, so that every message the machine reads is held to RFC
+1035's and RFC 9267's bounds by one reader.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -785,6 +792,7 @@ can test.
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
+| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -1013,7 +1021,8 @@ inherited from the workspace, each by the crate it is:
   hands over (decision 0219).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
-  `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
+  `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
+  zone's answer (decision 0271); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
   0092). It
@@ -1106,8 +1115,15 @@ inherited from the workspace, each by the crate it is:
   program: none of the atomos Desktop's crates is its, and it is none of
   theirs. The portal and the shell reach it over its socket alone, and are
   judged by their pidfds as they connect.
+- `atomos-dns` depends on nothing of this project. It reads and writes
+  DNS's wire format and does nothing else -- no socket, no clock, no
+  cryptography: a transaction signature's MAC is computed by its caller
+  over what the crate says is covered (decision 0271) -- so that every
+  crate that speaks DNS reads with one reader and inherits nothing through
+  it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
-  which says a refused option with its causes. It decides and does
+  which says a refused option with its causes, and `atomos-dns`, which
+  reads and writes option 119's names. It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
@@ -1294,8 +1310,10 @@ inherited from the workspace, each by the crate it is:
   identifier, and on `atomos-syscall`, for the cards a query goes out of
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
   and the wait on both its sockets at once, and on
-  `atomos-syscall-process`, the error number those calls fail with; it is a leaf the scan service browses by and `atomos-reflect` (roadmap
-  M5.68) will read the same messages by. `atomos-escl` depends on
+  `atomos-syscall-process`, the error number those calls fail with, and on
+  `atomos-dns`, which reads and writes its messages (decision 0271); the
+  scan service browses by it, and `atomos-reflect` (roadmap M5.68) will
+  read the same messages by `atomos-dns`. `atomos-escl` depends on
   `atomos-xml` alone, the one XML reader its documents are read by: it is
   handed an agent of `atomos-https`, the one HTTPS client its requests go
   over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
@@ -1304,7 +1322,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-syscall` and
   `atomos-syscall-process` for the waits on a connection and a page's pipe
   and the error number they fail with, and on `atomos-journal`,
-  `atomos-error` and `atomos-version` as every program; nothing depends on it but the fuzz
+  `atomos-error` and `atomos-version` as every program, and on `atomos-dns`
+  for the names of the services it browses and the hosts it finds
+  (decision 0271); nothing depends on it but the fuzz
   target of its calls ([decision
   0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)).
 - `atomos-event-loop` depends on `atomos-syscall` and
@@ -1884,7 +1904,7 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
-    dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
+    dns, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
     modulekit, modules, oci, peer, portal, pppoe, qemu, scan, scand,
     secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may

@@ -11,14 +11,16 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message, Question, Record};
+use atomos_dns::name::Name;
 use atomos_error::said;
-use atomos_mdns::message::{self, CLASS_IN, Data, Message, Name, Question, Record};
+use atomos_mdns::message;
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_testkit::timeout::Timeout;
 
 /// `text` as a name, which it is.
 pub(crate) fn name(text: &str) -> Name {
-    Name::new(text).expect("a name")
+    text.parse().expect("a name")
 }
 
 /// The service browsed for: eSCL's, a network scanner's (`_uscans` is it
@@ -29,7 +31,7 @@ pub(crate) fn uscan() -> Name {
 
 /// The instance `label` of [`uscan`].
 pub(crate) fn instance(label: &str) -> Name {
-    Name::with_instance(label, &uscan()).expect("an instance")
+    Name::below(label.as_bytes(), &uscan()).expect("an instance")
 }
 
 /// The question for the records of `kind` of `name`.
@@ -38,8 +40,15 @@ pub(crate) fn question(name: &Name, kind: u16) -> Question {
         name: name.clone(),
         kind,
         class: CLASS_IN,
-        unicast: false,
     }
+}
+
+/// A response's flags, authoritative as every mDNS response is (RFC 6762
+/// section 18.4).
+pub(crate) fn responding() -> Flags {
+    Flags::default()
+        .with(Flag::Response, true)
+        .with(Flag::Authoritative, true)
 }
 
 /// A record of `owner` saying `data`, kept two minutes.
@@ -47,7 +56,6 @@ pub(crate) fn record(owner: &Name, data: Data) -> Record {
     Record {
         name: owner.clone(),
         class: CLASS_IN,
-        flush: false,
         ttl: 120,
         data,
     }
@@ -78,8 +86,7 @@ pub(crate) fn complete(label: &str, host: &str, last: u8) -> Vec<Record> {
 pub(crate) fn reply(query: &Message, answers: Vec<Record>, additionals: Vec<Record>) -> Vec<u8> {
     Message {
         id: query.id,
-        response: true,
-        truncated: false,
+        flags: responding(),
         questions: query.questions.clone(),
         answers,
         authorities: Vec::new(),

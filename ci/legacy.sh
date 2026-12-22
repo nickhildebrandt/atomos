@@ -1919,7 +1919,9 @@ check_dependency_direction() {
         # written, by the one tar reader and writer (decision 0135).
         # And where a value of the configuration was written, which a
         # refusal names (decision 0126).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        # And the test world's names in DNSSEC's canonical order and form,
+        # by DNS's one codec (decision 0271).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -2000,7 +2002,10 @@ check_dependency_direction() {
         # the prober run, the flood's discoveries and their answers. And
         # the one reader of a process's control group, by its pidfd, which
         # places the machine's processes in their units (decision 0216).
-        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        # And DNS's messages, read and written by the one codec every
+        # client of the machine's speaks (decision 0271): the provider's
+        # zone server and the world's resolver.
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -2009,15 +2014,18 @@ check_dependency_direction() {
         # over D-Bus through atomos's own client (decision 0150); and which
         # system unit asks it, by the asker's pidfd (decision 0216).
         "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
-        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        # The dynamic DNS client (decision 0038): its update and its
+        # signature's framing by DNS's one codec (decision 0271).
+        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The login daemon (roadmap M22.16): PAM through atomos-syscall
         # (DQ-12), systemd asked over D-Bus through atomos's own client
         # (decision 0150); nothing from the build side.
         "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
-        # taken from; nothing from the build side.
-        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        # taken from; nothing from the build side. A zone's answer read by
+        # DNS's one codec (decision 0271).
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
         # The XDP ingress program's loader, its attaching units, the teller
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
@@ -2097,7 +2105,14 @@ check_dependency_direction() {
         # link-local, shared by the Network Manager's engines, the test
         # daemon's server and the installer's probe. It decides and does
         # nothing, and says an error with its causes as every crate does.
-        "atomos-dhcp: atomos-error"
+        # Option 119's names read and written by DNS's one codec (decision
+        # 0271).
+        "atomos-dhcp: atomos-dns atomos-error"
+        # DNS's wire format, read and written once (decision 0271): names
+        # and their compression, the header, questions, records and a
+        # transaction signature's framing, for every crate that speaks DNS.
+        # It does no input or output and no cryptography: a leaf.
+        "atomos-dns:"
         # The location service (decision 0201): its interface over
         # atomos's own Varlink, the kernel's interface for its socket and
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
@@ -2229,10 +2244,11 @@ check_dependency_direction() {
         # XML reader, and reaching nothing else of this project; and the
         # scan service over both, its key judged, its interface Varlink, its
         # caller named by atomos-peer (decision 0216), its waits the
-        # kernel's.
-        "atomos-mdns: atomos-cryptography atomos-syscall atomos-syscall-process"
+        # kernel's. Both name and read through DNS's one
+        # codec (decision 0271).
+        "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
-        "atomos-scand: atomos-cryptography atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
@@ -12102,9 +12118,13 @@ CORE_PATHS=(
     "crates/atomos-pppoe/src/ppp/chap.rs"
     "crates/atomos-pppoe/src/negotiation.rs"
     "crates/atomos-network-pppoe/src/authentication.rs"
-    # A reader of what comes from outside (M0.17): the DNS messages a
-    # dynamic-DNS provider's server answers with.
-    "crates/atomos-dyndns/src/wire.rs"
+    # A reader of what comes from outside (M0.17): DNS's wire format, which
+    # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
+    # a zone's primary's and a responder's on the link.
+    "crates/atomos-dns/src/lib.rs"
+    "crates/atomos-dns/src/name.rs"
+    "crates/atomos-dns/src/message.rs"
+    "crates/atomos-dns/src/tsig.rs"
     # Readers of what comes from outside (M0.17): a disk image in any of the
     # formats the hypervisors write, and what the firmware and the kernel
     # leave on a booted machine for the early init to read.

@@ -10,11 +10,12 @@ use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::str::FromStr as _;
 use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::name::Name;
 use atomos_mdns::browse::{Instance, Unasked};
-use atomos_mdns::message::Name;
 use atomos_scand::keys;
 use atomos_scand::service::{Discovery, Network, Service};
 use atomos_scand::serving::{self, Ended};
@@ -48,17 +49,17 @@ fn instance(scanner: &Scanner, uuid: &str) -> Instance {
         .and_then(|(_, rest)| rest.split('/').next())
         .and_then(|port| port.parse().ok())
         .expect("a port");
-    let service = Name::new(if secure {
+    let service = Name::from_str(if secure {
         "_uscans._tcp.local"
     } else {
         "_uscan._tcp.local"
     })
     .expect("a service");
     Instance {
-        name: Name::with_instance("Canon LiDE 400", &service).expect("a name"),
+        name: Name::below(b"Canon LiDE 400", &service).expect("a name"),
         instance: "Canon LiDE 400".to_owned(),
         service,
-        host: Name::new("scanner.local").expect("a host"),
+        host: Name::from_str("scanner.local").expect("a host"),
         port,
         addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
         text: atomos_mdns::text::read(&[

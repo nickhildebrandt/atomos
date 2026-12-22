@@ -31,7 +31,6 @@
 //! as a resolver closes one it keeps no longer (RFC 7766, 6.2.3). Every
 //! transport is answered by the one [`answer`], from the one zone.
 
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, UdpSocket};
@@ -40,6 +39,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_dns::message::{
+    self, CLASS_IN, Data, Flag, Flags, HEADER, Message, RCODE_FORMERR, RCODE_NXDOMAIN, Record,
+    TYPE_A, TYPE_NSEC, TYPE_OPT, TYPE_RRSIG, TYPE_SOA,
+};
+use atomos_dns::name::Name;
 use atomos_error::said;
 
 /// The port DNS is asked on, over UDP and TCP (RFC 1035, 4.2).
@@ -54,30 +58,18 @@ const TLS_PORT: u16 = 853;
 /// enough that a client gone without a word holds no thread for long.
 const IDLE: Duration = Duration::from_secs(10);
 
-/// The header, before the question.
-const HEADER: usize = 12;
-
-const CLASS_IN: u16 = 1;
-const A: u16 = 1;
-const SOA: u16 = 6;
-const OPT: u16 = 41;
-const RRSIG: u16 = 46;
-const NSEC: u16 = 47;
-
-/// Not found, as a response code.
-const NXDOMAIN: u8 = 3;
-
-/// Cannot be understood, as a response code.
-const FORMERR: u8 = 1;
-
 /// The largest answer sent to a client that did not say it takes more, and
 /// to one that did: what DNS over UDP fits in without fragments (RFC 1035;
 /// the 2020 DNS flag day's 1232).
 const PLAIN: usize = 512;
 const EXTENDED: u16 = 1232;
 
+/// EDNS's DO bit, DNSSEC's records asked for, in its record's TTL (RFC
+/// 3225).
+const DNSSEC_OK: u32 = 0x8000;
+
 /// A set of records, by its owner and its type.
-type Owned = (String, u16);
+type Owned = (Name, u16);
 
 /// How long the records of a set may be kept, and each one's data.
 type Set = (u32, Vec<Vec<u8>>);
@@ -88,9 +80,9 @@ pub(crate) struct Zone {
     /// Each owner's sets, by type.
     sets: BTreeMap<Owned, Set>,
     /// The signature over each set, by its owner and the type it covers.
-    signatures: BTreeMap<(String, u16), (u32, Vec<u8>)>,
+    signatures: BTreeMap<Owned, (u32, Vec<u8>)>,
     /// Every owner, in DNSSEC's canonical order.
-    owners: Vec<String>,
+    owners: Vec<Name>,
 }
 
 impl Zone {
@@ -99,7 +91,7 @@ impl Zone {
     ///
     /// # Errors
     ///
-    /// The first line that is no record.
+    /// The first line that is no record, its owner no name among them.
     pub(crate) fn read(text: &str) -> Result<Self, String> {
         let mut zone = Self::default();
         for (index, line) in text
@@ -109,12 +101,13 @@ impl Zone {
         {
             let fields: Vec<&str> = line.split(' ').collect();
             let record = match fields[..] {
-                [owner, kind, ttl, data] => kind
-                    .parse::<u16>()
+                [owner, kind, ttl, data] => owner
+                    .parse::<Name>()
                     .ok()
+                    .zip(kind.parse::<u16>().ok())
                     .zip(ttl.parse::<u32>().ok())
                     .zip(unhex(data))
-                    .map(|((kind, ttl), data)| (owner.to_ascii_lowercase(), kind, ttl, data)),
+                    .map(|(((owner, kind), ttl), data)| (owner, kind, ttl, data)),
                 _ => None,
             };
             let Some((owner, kind, ttl, data)) = record else {
@@ -124,7 +117,7 @@ impl Zone {
                     index + 1
                 ));
             };
-            if kind == RRSIG {
+            if kind == TYPE_RRSIG {
                 let covered = data
                     .get(..2)
                     .map(|covered| u16::from_be_bytes([covered[0], covered[1]]))
@@ -140,16 +133,17 @@ impl Zone {
             }
             zone.owners.push(owner);
         }
-        zone.owners.sort_by(|a, b| canonical(a, b));
+        // A name's own order is DNSSEC's canonical order (RFC 4034, 6.1).
+        zone.owners.sort();
         zone.owners.dedup();
         Ok(zone)
     }
 
     /// The address the zone gives `name`, where it gives one.
     pub(crate) fn address_of(&self, name: &str) -> Option<Ipv4Addr> {
-        let owner = format!("{}.", name.trim_end_matches('.').to_ascii_lowercase());
+        let owner = name.parse::<Name>().ok()?;
         self.sets
-            .get(&(owner, A))
+            .get(&(owner, TYPE_A))
             .and_then(|(_, data)| data.first())
             .and_then(|address| <[u8; 4]>::try_from(address.as_slice()).ok())
             .map(Ipv4Addr::from)
@@ -158,22 +152,36 @@ impl Zone {
     /// Whether a record is owned by `name` or by a name under it: a name
     /// with nothing of its own between the root and a name that has
     /// something exists all the same (RFC 4592, 2.2.2).
-    fn has(&self, name: &str) -> bool {
-        self.owners
-            .iter()
-            .any(|owner| owner == name || owner.ends_with(&format!(".{name}")) || name == ".")
+    fn has(&self, name: &Name) -> bool {
+        self.owners.iter().any(|owner| owner.is_within(name))
     }
 
     /// The NSEC whose span holds `name`: its owner before it and the next
     /// name after it, in canonical order -- the last one's span running past
     /// the end to the first.
-    fn covering(&self, name: &str) -> Option<&str> {
+    fn covering(&self, name: &Name) -> Option<&Name> {
         self.owners
             .iter()
             .rev()
-            .find(|owner| canonical(owner, name) == Ordering::Less)
+            .find(|owner| *owner < name)
             .or_else(|| self.owners.last())
-            .map(String::as_str)
+    }
+
+    /// The records of `sets`, each set's owner as the zone writes it, and --
+    /// `signed` -- each set's signature after it.
+    fn records(&self, sets: &[Owned], signed: bool) -> Vec<Record> {
+        let mut out = Vec::new();
+        for held in sets {
+            if let Some(((owner, kind), (ttl, set))) = self.sets.get_key_value(held) {
+                for data in set {
+                    out.push(record(owner, *kind, *ttl, data));
+                }
+                if signed && let Some((ttl, signature)) = self.signatures.get(held) {
+                    out.push(record(owner, TYPE_RRSIG, *ttl, signature));
+                }
+            }
+        }
+        out
     }
 }
 
@@ -190,106 +198,112 @@ pub(crate) enum Carried {
 }
 
 /// The answer to a query, carried as `carried`, or `None` for a message that
-/// is no query at all.
+/// is no query at all: a response, or fewer bytes than a header. A query
+/// atomos-dns cannot read, or one of other than one question, is answered
+/// FORMERR and nothing else.
 pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<u8>> {
-    if query.len() < HEADER || query[2] & 0x80 != 0 {
+    let header = query.get(..HEADER)?;
+    let asked = Flags::from_bits(u16::from_be_bytes([header[2], header[3]]));
+    if asked.has(Flag::Response) {
         return None;
     }
-    let questions = u16::from_be_bytes([query[4], query[5]]);
-    let parsed = (questions == 1).then(|| question(query)).flatten();
-
-    let mut reply = query[..HEADER].to_vec();
     // A response, the query's opcode and its wish for recursion, recursion
     // available: what a recursive resolver of the world says.
-    reply[2] = 0x80 | (query[2] & 0x79);
-    reply[3] = 0x80;
-    reply[4..12].fill(0);
-    let Some((name, kind, class, end)) = parsed else {
-        reply[3] |= FORMERR;
-        return Some(reply);
+    let mut reply = Message {
+        id: u16::from_be_bytes([header[0], header[1]]),
+        flags: Flags::default()
+            .with(Flag::Response, true)
+            .with_opcode(asked.opcode())
+            .with(Flag::RecursionDesired, asked.has(Flag::RecursionDesired))
+            .with(Flag::RecursionAvailable, true),
+        ..Message::default()
     };
-    reply[5] = 1;
-    reply.extend_from_slice(&query[HEADER..end]);
-    let extended = extension(query, end);
+    // One question, and at most one OPT: a query with two is answered
+    // FORMERR (RFC 6891 section 6.1.1).
+    let read = message::read(query).ok().filter(|query| {
+        query.questions.len() == 1
+            && query
+                .additionals
+                .iter()
+                .filter(|record| record.kind() == TYPE_OPT)
+                .count()
+                <= 1
+    });
+    let Some(query) = read else {
+        reply.flags = reply.flags.with_rcode(RCODE_FORMERR);
+        return reply.bytes().ok();
+    };
+    // The question as it was asked, its case kept: a client that varies
+    // the case of its question's letters (DNS 0x20) holds the answer to
+    // them.
+    let question = query.questions[0].clone();
+    let name = &question.name;
+    // What the query says of EDNS (RFC 6891), where it says anything: how
+    // much it takes over UDP, its OPT's class, and whether it asks for
+    // DNSSEC's records, its TTL's DO bit. Its OPT is the additional record of
+    // that type owned by the root.
+    let extended = query
+        .additionals
+        .iter()
+        .find(|record| record.kind() == TYPE_OPT && record.name.is_root())
+        .map(|opt| (opt.class, opt.ttl & DNSSEC_OK != 0));
     let signed = extended.is_some_and(|(_, signed)| signed);
 
-    let mut answers: Vec<(String, u16)> = Vec::new();
-    let mut authority: Vec<(String, u16)> = Vec::new();
-    if class == CLASS_IN && zone.sets.contains_key(&(name.clone(), kind)) {
-        answers.push((name.clone(), kind));
-    } else if zone.has(&name) {
+    let mut answers: Vec<Owned> = Vec::new();
+    let mut authority: Vec<Owned> = Vec::new();
+    if question.class == CLASS_IN && zone.sets.contains_key(&(name.clone(), question.kind)) {
+        answers.push((name.clone(), question.kind));
+    } else if zone.has(name) {
         // There, and nothing of that type: the zone's SOA, which says how
         // long to remember that (RFC 2308), and -- signed -- the NSEC that
         // lists what the name has, or that holds a name with nothing of its
         // own.
-        authority.push((".".to_owned(), SOA));
+        authority.push((Name::root(), TYPE_SOA));
         if signed {
-            let nsec = if zone.owners.contains(&name) {
+            let nsec = if zone.owners.contains(name) {
                 Some(name.clone())
             } else {
-                zone.covering(&name).map(str::to_owned)
+                zone.covering(name).cloned()
             };
-            authority.extend(nsec.map(|owner| (owner, NSEC)));
+            authority.extend(nsec.map(|owner| (owner, TYPE_NSEC)));
         }
     } else {
         // Not there: and -- signed -- the NSEC whose span holds it, and the
         // one that holds the wildcard of the name closest above it that is,
         // which shows nothing stood in for it.
-        reply[3] |= NXDOMAIN;
-        authority.push((".".to_owned(), SOA));
+        reply.flags = reply.flags.with_rcode(RCODE_NXDOMAIN);
+        authority.push((Name::root(), TYPE_SOA));
         if signed {
-            let mut above = name.as_str();
-            while !zone.has(above) {
-                above = above.split_once('.').map_or(".", |(_, rest)| rest);
-                if above.is_empty() {
-                    above = ".";
-                }
+            let mut above = name.clone();
+            while let Some(parent) = above.parent().filter(|_| !zone.has(&above)) {
+                above = parent;
             }
-            let wildcard = if above == "." {
-                "*.".to_owned()
-            } else {
-                format!("*.{above}")
-            };
-            for held in [&name, &wildcard] {
-                if let Some(owner) = zone.covering(held)
-                    && !authority.contains(&(owner.to_owned(), NSEC))
+            // The wildcard is always a name: `above` is a label shorter than
+            // the name asked, at the least, and `*` takes two bytes.
+            for held in std::iter::once(name.clone()).chain(Name::below(b"*", &above).ok()) {
+                if let Some(owner) = zone.covering(&held)
+                    && !authority.contains(&(owner.clone(), TYPE_NSEC))
                 {
-                    authority.push((owner.to_owned(), NSEC));
+                    authority.push((owner.clone(), TYPE_NSEC));
                 }
             }
         }
     }
-
-    let mut count = |sets: &[(String, u16)]| -> u16 {
-        let mut records = 0u16;
-        for (owner, kind) in sets {
-            if let Some((ttl, set)) = zone.sets.get(&(owner.clone(), *kind)) {
-                for data in set {
-                    record(&mut reply, owner, *kind, *ttl, data);
-                    records += 1;
-                }
-                if signed
-                    && let Some((ttl, signature)) = zone.signatures.get(&(owner.clone(), *kind))
-                {
-                    record(&mut reply, owner, RRSIG, *ttl, signature);
-                    records += 1;
-                }
-            }
-        }
-        records
-    };
-    let answered = count(&answers);
-    let authorities = count(&authority);
-    reply[6..8].copy_from_slice(&answered.to_be_bytes());
-    reply[8..10].copy_from_slice(&authorities.to_be_bytes());
+    reply.questions.push(question);
+    reply.answers = zone.records(&answers, signed);
+    reply.authorities = zone.records(&authority, signed);
     if extended.is_some() {
         // EDNS again (RFC 6891): this much over UDP, and DNSSEC's bit as it
         // was asked.
-        reply.push(0);
-        reply.extend_from_slice(&OPT.to_be_bytes());
-        reply.extend_from_slice(&EXTENDED.to_be_bytes());
-        reply.extend_from_slice(&[0, 0, if signed { 0x80 } else { 0 }, 0, 0, 0]);
-        reply[11] = 1;
+        reply.additionals.push(Record {
+            name: Name::root(),
+            class: EXTENDED,
+            ttl: if signed { DNSSEC_OK } else { 0 },
+            data: Data::Other {
+                kind: TYPE_OPT,
+                data: Vec::new(),
+            },
+        });
     }
     // Longer than the client takes: the question alone, and that there was
     // more, for it to ask again over TCP.
@@ -299,84 +313,29 @@ pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<
         }
         Carried::Stream => atomos_testd::framed::LONGEST,
     };
-    if reply.len() > room {
-        reply.truncate(end);
-        reply[2] |= 0x02;
-        reply[6..12].fill(0);
+    let whole = reply.bytes().ok()?;
+    if whole.len() <= room {
+        return Some(whole);
     }
-    Some(reply)
+    reply.flags = reply.flags.with(Flag::Truncated, true);
+    reply.answers.clear();
+    reply.authorities.clear();
+    reply.additionals.clear();
+    reply.bytes().ok()
 }
 
-/// One record, as the wire carries it: the owner uncompressed.
-fn record(reply: &mut Vec<u8>, owner: &str, kind: u16, ttl: u32, data: &[u8]) {
-    reply.extend_from_slice(&wire(owner));
-    reply.extend_from_slice(&kind.to_be_bytes());
-    reply.extend_from_slice(&CLASS_IN.to_be_bytes());
-    reply.extend_from_slice(&ttl.to_be_bytes());
-    reply.extend_from_slice(&u16::try_from(data.len()).unwrap_or(u16::MAX).to_be_bytes());
-    reply.extend_from_slice(data);
-}
-
-/// The question of a query: its name, lower case and with its final dot,
-/// its type and class, and where it ends.
-fn question(query: &[u8]) -> Option<(String, u16, u16, usize)> {
-    let mut labels = Vec::new();
-    let mut at = HEADER;
-    loop {
-        let length = usize::from(*query.get(at)?);
-        at += 1;
-        if length == 0 {
-            break;
-        }
-        // A pointer, or a label longer than a label may be: no question a
-        // client sends.
-        if length > 63 {
-            return None;
-        }
-        labels.push(String::from_utf8(query.get(at..at + length)?.to_vec()).ok()?);
-        at += length;
+/// One record of the zone's: its owner's, of the class of the internet,
+/// its data as the zone holds it.
+fn record(owner: &Name, kind: u16, ttl: u32, data: &[u8]) -> Record {
+    Record {
+        name: owner.clone(),
+        class: CLASS_IN,
+        ttl,
+        data: Data::Other {
+            kind,
+            data: data.to_vec(),
+        },
     }
-    let kind = u16::from_be_bytes(query.get(at..at + 2)?.try_into().ok()?);
-    let class = u16::from_be_bytes(query.get(at + 2..at + 4)?.try_into().ok()?);
-    // With its final dot, as the zone writes owners: the root is `.`.
-    let name = format!("{}.", labels.join(".").to_ascii_lowercase());
-    Some((name, kind, class, at + 4))
-}
-
-/// What the query says of EDNS (RFC 6891), where it says anything: how much
-/// it takes over UDP, and whether it asks for DNSSEC's records. Its OPT is
-/// the one record past the question, owned by the root.
-fn extension(query: &[u8], end: usize) -> Option<(u16, bool)> {
-    let additional = u16::from_be_bytes([query[10], query[11]]);
-    let opt = query.get(end..end + 11)?;
-    (additional == 1 && opt[0] == 0 && u16::from_be_bytes([opt[1], opt[2]]) == OPT)
-        .then(|| (u16::from_be_bytes([opt[3], opt[4]]), opt[7] & 0x80 != 0))
-}
-
-/// A name as the wire carries it: its labels, each after its length, and the
-/// empty label of the root last.
-pub(crate) fn wire(name: &str) -> Vec<u8> {
-    let mut out = Vec::new();
-    for label in name.split('.').filter(|label| !label.is_empty()) {
-        out.push(u8::try_from(label.len()).unwrap_or(u8::MAX));
-        out.extend_from_slice(label.as_bytes());
-    }
-    out.push(0);
-    out
-}
-
-/// Two names in DNSSEC's canonical order (RFC 4034, 6.1): label by label
-/// from the root, each compared in lower case as bytes, the shorter name
-/// first where one ends.
-fn canonical(a: &str, b: &str) -> Ordering {
-    let labels = |name: &str| -> Vec<Vec<u8>> {
-        name.split('.')
-            .filter(|label| !label.is_empty())
-            .rev()
-            .map(|label| label.to_ascii_lowercase().into_bytes())
-            .collect()
-    };
-    labels(a).cmp(&labels(b))
 }
 
 /// Hex, two digits a byte, as the signer writes data.
@@ -584,6 +543,10 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_cryptography::tls::{Server, Uninterrupted};
+    use atomos_dns::message::{
+        self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, Record, TYPE_OPT,
+    };
+    use atomos_dns::name::Name;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
@@ -597,52 +560,49 @@ mod tests {
     }
 
     /// A query for one name, of one type, with recursion wished for -- and,
-    /// `signed`, EDNS's record asking for DNSSEC's.
+    /// `signed`, EDNS's record asking for DNSSEC's, taking 1232 octets over
+    /// UDP.
+    fn asking(name: &str, kind: u16, signed: bool) -> Message {
+        Message {
+            id: 0x1234,
+            flags: Flags::default().with(Flag::RecursionDesired, true),
+            questions: vec![Question {
+                name: name.parse().expect("a name"),
+                kind,
+                class: CLASS_IN,
+            }],
+            additionals: if signed {
+                vec![Record {
+                    name: Name::root(),
+                    class: 1232,
+                    ttl: 0x8000,
+                    data: Data::Other {
+                        kind: TYPE_OPT,
+                        data: Vec::new(),
+                    },
+                }]
+            } else {
+                Vec::new()
+            },
+            ..Message::default()
+        }
+    }
+
+    /// [`asking`], on the wire.
     fn query(name: &str, kind: u16, signed: bool) -> Vec<u8> {
-        let mut query = vec![
-            0x12,
-            0x34,
-            0x01,
-            0x00,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            u8::from(signed),
-        ];
-        for label in name.split('.').filter(|label| !label.is_empty()) {
-            query.push(u8::try_from(label.len()).expect("short"));
-            query.extend_from_slice(label.as_bytes());
-        }
-        query.push(0);
-        query.extend_from_slice(&kind.to_be_bytes());
-        query.extend_from_slice(&1u16.to_be_bytes());
-        if signed {
-            query.extend_from_slice(&[0, 0, 41, 0x04, 0xd0, 0, 0, 0x80, 0, 0, 0]);
-        }
-        query
+        asking(name, kind, signed).bytes().expect("a message")
     }
 
     /// The types of the records in a reply's answer and authority sections,
     /// in order.
-    fn types(reply: &[u8], question: usize) -> Vec<u16> {
-        let records = usize::from(u16::from_be_bytes([reply[6], reply[7]]))
-            + usize::from(u16::from_be_bytes([reply[8], reply[9]]));
-        let mut at = question;
-        let mut out = Vec::new();
-        for _ in 0..records {
-            while reply[at] != 0 {
-                at += usize::from(reply[at]) + 1;
-            }
-            at += 1;
-            out.push(u16::from_be_bytes([reply[at], reply[at + 1]]));
-            let length = usize::from(u16::from_be_bytes([reply[at + 8], reply[at + 9]]));
-            at += 10 + length;
-        }
-        out
+    fn types(reply: &[u8]) -> Vec<u16> {
+        let reply = message::read(reply).expect("a message");
+        reply
+            .answers
+            .iter()
+            .chain(&reply.authorities)
+            .map(Record::kind)
+            .collect()
     }
 
     #[test]
@@ -674,6 +634,12 @@ mod tests {
             "the question as it was asked"
         );
         assert_eq!(&reply[reply.len() - 4..], &[198, 41, 0, 4]);
+        // And so to the prober, whatever case it names it in.
+        let address = Some(std::net::Ipv4Addr::new(198, 41, 0, 4));
+        assert_eq!(zone.address_of("A.Root-Servers.NET."), address);
+        assert_eq!(zone.address_of("a.root-servers.net"), address);
+        assert_eq!(zone.address_of("a..root-servers.net"), None, "no name");
+        assert_eq!(zone.address_of("b.root-servers.net.example"), None);
     }
 
     #[test]
@@ -696,7 +662,7 @@ mod tests {
         let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
         assert_eq!(&reply[6..8], &[0, 0], "and no answer");
-        assert_eq!(types(&reply, asked.len()), [6], "the zone's SOA alone");
+        assert_eq!(types(&reply), [6], "the zone's SOA alone");
     }
 
     #[test]
@@ -722,7 +688,7 @@ mod tests {
         let types_of = |name: &str, kind: u16| {
             let asked = query(name, kind, true);
             let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
-            (reply[3] & 0x0f, types(&reply, asked.len() - 11))
+            (reply[3] & 0x0f, types(&reply))
         };
         // An address and its signature.
         assert_eq!(types_of("a.root-servers.net", 1), (0, vec![1, 46]));
@@ -760,13 +726,113 @@ mod tests {
         truncated.truncate(20);
         let reply = answer(&truncated, &zone, Carried::Datagram).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 1, "FORMERR");
+        // Said as a resolver of the world says it: the query's id, a
+        // response, its wish for recursion, recursion available, and
+        // nothing else.
+        let read = message::read(&reply).expect("a message");
+        assert_eq!(read.id, 0x1234);
+        assert!(read.flags.has(Flag::Response) && read.flags.has(Flag::RecursionAvailable));
+        assert!(
+            read.flags.has(Flag::RecursionDesired),
+            "as it was wished for"
+        );
+        assert_eq!(read.flags.rcode(), RCODE_FORMERR);
+        assert_eq!(
+            read,
+            Message {
+                id: 0x1234,
+                flags: read.flags,
+                ..Message::default()
+            },
+            "no sections"
+        );
         let mut two = query("a.root-servers.net", 1, false);
         two[5] = 2;
         assert_eq!(
             answer(&two, &zone, Carried::Datagram).expect("an answer")[3] & 0x0f,
             1,
+            "a second question counted and not there"
+        );
+        let mut both = asking("a.root-servers.net", 1, false);
+        both.questions.push(both.questions[0].clone());
+        assert_eq!(
+            answer(&both.bytes().expect("a message"), &zone, Carried::Datagram).expect("an answer")
+                [3]
+                & 0x0f,
+            1,
             "two questions are one too many"
         );
+        let none = Message {
+            id: 0x1234,
+            ..Message::default()
+        };
+        assert_eq!(
+            answer(&none.bytes().expect("a message"), &zone, Carried::Datagram).expect("an answer")
+                [3]
+                & 0x0f,
+            1,
+            "and none too few"
+        );
+        let mut trailing = query("a.root-servers.net", 1, false);
+        trailing.push(0);
+        assert_eq!(
+            answer(&trailing, &zone, Carried::Datagram).expect("an answer")[3] & 0x0f,
+            1,
+            "bytes after the last record are no query, as BIND reads them"
+        );
+    }
+
+    #[test]
+    fn edns_is_the_root_s_opt_and_is_answered_with_the_size_and_the_dnssec_bit() {
+        let (zone, _) = world();
+        let opt = |reply: &[u8]| message::read(reply).expect("a message").additionals;
+        let answered = |asked: &Message| {
+            answer(&asked.bytes().expect("a message"), &zone, Carried::Datagram).expect("an answer")
+        };
+        let signed = asking("a.root-servers.net", 1, true);
+        let mut unsigned = signed.clone();
+        unsigned.additionals[0].ttl = 0;
+        for (asked, bit, kinds) in [(&signed, 0x8000, vec![1, 46]), (&unsigned, 0, vec![1])] {
+            let reply = answered(asked);
+            assert_eq!(
+                opt(&reply),
+                [Record {
+                    name: Name::root(),
+                    class: 1232,
+                    ttl: bit,
+                    data: Data::Other {
+                        kind: TYPE_OPT,
+                        data: Vec::new(),
+                    },
+                }]
+            );
+            assert_eq!(types(&reply), kinds, "signed as DNSSEC's bit asks");
+        }
+        // An OPT owned by another name is no EDNS: answered without, and
+        // nothing signed.
+        let mut elsewhere = signed.clone();
+        elsewhere.additionals[0].name = "example".parse().expect("a name");
+        let reply = answered(&elsewhere);
+        assert_eq!(opt(&reply), [], "no OPT");
+        assert_eq!(types(&reply), [1]);
+        // Two OPTs are no query (RFC 6891 section 6.1.1): FORMERR, and no
+        // record but the header.
+        let mut twice = signed.clone();
+        twice.additionals.push(signed.additionals[0].clone());
+        let reply = message::read(&answered(&twice)).expect("a message");
+        assert_eq!(reply.flags.rcode(), RCODE_FORMERR);
+        assert!(reply.questions.is_empty() && reply.additionals.is_empty());
+    }
+
+    #[test]
+    fn an_empty_world_says_every_name_is_not_there_and_ends() {
+        // No owner at all, not even the root: the closest name above one
+        // asked for is sought up to the root, and no further.
+        let zone = Zone::read("").expect("read");
+        let reply = answer(&query("nowhere.invalid", 1, true), &zone, Carried::Datagram)
+            .expect("an answer");
+        assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
+        assert!(types(&reply).is_empty(), "and nothing to prove it with");
     }
 
     #[test]
@@ -782,9 +848,9 @@ mod tests {
         .expect("read");
         // And one that says it takes 4096: held to what fits without
         // fragments all the same.
-        let mut greedy = query("many.example", 1, true);
-        let at = greedy.len() - 8;
-        greedy[at..at + 2].copy_from_slice(&4096_u16.to_be_bytes());
+        let mut greedy = asking("many.example", 1, true);
+        greedy.additionals[0].class = 4096;
+        let greedy = greedy.bytes().expect("a message");
         for asked in [
             query("many.example", 1, false),
             query("many.example", 1, true),
@@ -1073,6 +1139,8 @@ mod tests {
             (". 6 3600\n", 1),
             (". 6 3600 nothex\n", 1),
             (". 6 3600 00\n. 46 3600 00\n", 2),
+            (". 6 3600 00\na..b. 1 3600 c0000201\n", 2),
+            (format!("{}. 1 3600 c0000201\n", "a".repeat(64)).as_str(), 1),
         ] {
             let why = Zone::read(text).expect_err(text);
             assert!(why.contains(&format!("line {line}")), "{text}: {why}");

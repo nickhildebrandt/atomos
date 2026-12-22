@@ -12,6 +12,9 @@ description = "Determines the public address and keeps the record current"
 # HMAC-SHA256 for TSIG, the randomness of a message's id, and base64: the
 # policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# DNS's wire format and a transaction signature's framing, read and written
+# once (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
 # the machine's own trust store (Q-237).

@@ -64,6 +64,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::random;
+use atomos_dns::message::{
+    CLASS_IN, Data, Flag, Message, Question, TYPE_A, TYPE_AAAA, TYPE_PTR, TYPE_SRV, TYPE_TXT,
+};
+use atomos_dns::name::Name;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::netdevice::{self, InterfaceFlags};
@@ -71,10 +75,7 @@ use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
-use crate::message::{
-    self, CLASS_IN, Data, Malformed, Message, Name, Question, TYPE_A, TYPE_AAAA, TYPE_PTR,
-    TYPE_SRV, TYPE_TXT,
-};
+use crate::message;
 use crate::text::{self, Text};
 
 /// The port of multicast DNS.
@@ -194,7 +195,7 @@ pub enum Unasked {
     Unwritten {
         /// What the writer refused.
         #[from]
-        source: Malformed,
+        source: atomos_dns::Error,
     },
     /// A query could not be sent to any group out of any card, or to the
     /// one address asked.
@@ -346,7 +347,7 @@ impl Browse {
                             let id = identifier(&asking.sent, random::public_array::<2>)?;
                             asking.sent.insert(id);
                             Outgoing {
-                                bytes: Message::query(id, batch)?,
+                                bytes: message::query(id, batch)?,
                                 next: 0,
                                 reached: false,
                                 failure: None,
@@ -441,7 +442,7 @@ impl Browse {
     /// from the groups' port or the destination, of the local network,
     /// within the bounds of a message and of the answers kept, and a
     /// response to one of the queries sent.
-    fn answer(&self, datagram: &[u8], from: SocketAddr, asking: &Asking<'_>) -> Option<Message> {
+    fn answer(&self, datagram: &[u8], from: SocketAddr, asking: &Asking) -> Option<Message> {
         let responder = match &self.asked {
             Asked::Groups { port, .. } => from.port() == *port,
             Asked::Alone(address) => from == *address,
@@ -454,7 +455,7 @@ impl Browse {
             return None;
         }
         let message = message::read(datagram).ok()?;
-        (message.response && asking.sent.contains(&message.id)).then_some(message)
+        (message.flags.has(Flag::Response) && asking.sent.contains(&message.id)).then_some(message)
     }
 }
 
@@ -591,9 +592,7 @@ fn received(
 
 /// Where a browse is: what it heard and what it still has to ask.
 #[derive(Debug)]
-struct Asking<'a> {
-    /// The services browsed for.
-    services: &'a [Name],
+struct Asking {
     /// What the answers kept say.
     said: Said,
     /// How many answers were kept.
@@ -612,17 +611,16 @@ struct Asking<'a> {
     passed_over: usize,
 }
 
-impl<'a> Asking<'a> {
+impl Asking {
     /// A browse for `services` that has heard nothing: the question for
     /// each service's instances to send.
-    fn new(services: &'a [Name]) -> Self {
+    fn new(services: &[Name]) -> Self {
         let asked: BTreeSet<Question> = services
             .iter()
             .map(|service| question(service, TYPE_PTR))
             .collect();
         Self {
-            services,
-            said: Said::default(),
+            said: Said::new(services),
             kept: 0,
             last: None,
             open: false,
@@ -636,7 +634,7 @@ impl<'a> Asking<'a> {
     /// `message` kept, heard `at`: what it says gathered, and the questions
     /// it leaves open that were never asked put in queries to send.
     fn heard(&mut self, message: &Message, at: Instant) {
-        self.said.add(message, self.services);
+        self.said.add(message);
         self.kept += 1;
         self.last = Some(at);
         let missing = self.said.missing();
@@ -711,7 +709,6 @@ fn question(name: &Name, kind: u16) -> Question {
         name: name.clone(),
         kind,
         class: CLASS_IN,
-        unicast: false,
     }
 }
 
@@ -776,17 +773,19 @@ impl Located {
     fn order(&self, other: &Self) -> Ordering {
         (self.priority, Reverse(self.weight), self.port)
             .cmp(&(other.priority, Reverse(other.weight), other.port))
-            .then_with(|| self.target.spelling_order(&other.target))
+            .then_with(|| message::spelling_order(&self.target, &other.target))
     }
 }
 
 /// What the answers of some messages say, every record of the internet's
 /// class that is not said to be gone (a TTL of zero, RFC 6762 section
 /// 10.1) from their answers and additional records.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Said {
+    /// The services browsed for, the one preferred first.
+    services: Vec<Name>,
     /// Each instance a pointer of a service names: its spelling first in
-    /// [`Name::spelling_order`], and its service as asked.
+    /// [`message::spelling_order`], and its service as asked.
     instances: BTreeMap<Name, (Name, Name)>,
     /// Each instance's service record, the least in [`Located::order`].
     located: BTreeMap<Name, Located>,
@@ -799,37 +798,49 @@ struct Said {
 }
 
 impl Said {
+    /// Nothing yet said of the instances of `services`.
+    fn new(services: &[Name]) -> Self {
+        Self {
+            services: services.to_vec(),
+            instances: BTreeMap::new(),
+            located: BTreeMap::new(),
+            texts: BTreeMap::new(),
+            refused: BTreeSet::new(),
+            addresses: BTreeMap::new(),
+        }
+    }
+
     /// What `messages` say of the instances of `services`.
     fn of(messages: &[Message], services: &[Name]) -> Self {
-        let mut said = Self::default();
+        let mut said = Self::new(services);
         for message in messages {
-            said.add(message, services);
+            said.add(message);
         }
         said
     }
 
-    /// What `message` says of the instances of `services`, gathered with
+    /// What `message` says of the instances of the services, gathered with
     /// what was said before: nothing, where it is no response.
-    fn add(&mut self, message: &Message, services: &[Name]) {
-        if !message.response {
+    fn add(&mut self, message: &Message) {
+        if !message.flags.has(Flag::Response) {
             return;
         }
         let records = message
             .answers
             .iter()
             .chain(&message.additionals)
-            .filter(|record| record.class == CLASS_IN && record.ttl > 0);
+            .filter(|record| record.multicast_class() == CLASS_IN && record.ttl > 0);
         for record in records {
             let owner = record.name.clone();
             match &record.data {
                 Data::Pointer(instance) => {
-                    let service = services.iter().find(|service| {
-                        **service == record.name && instance.is_instance_of(service)
+                    let service = self.services.iter().find(|service| {
+                        **service == record.name && message::is_instance_of(instance, service)
                     });
                     if let Some(service) = service {
                         let named = (instance.clone(), service.clone());
                         kept_least(&mut self.instances, instance.clone(), named, |new, old| {
-                            new.0.spelling_order(&old.0)
+                            message::spelling_order(&new.0, &old.0)
                         });
                     }
                 }
@@ -868,17 +879,55 @@ impl Said {
                         .or_default()
                         .insert(IpAddr::V6(*address));
                 }
-                Data::Other { .. } => {}
+                Data::NameServer(_)
+                | Data::CanonicalName(_)
+                | Data::StartOfAuthority { .. }
+                | Data::TransactionSignature(_)
+                | Data::Other { .. } => {}
             }
         }
     }
 
-    /// The instances named, by name, but those refused: what a browse may
-    /// keep or ask about.
-    fn named(&self) -> impl Iterator<Item = (&Name, &(Name, Name))> {
-        self.instances
+    /// The instances named, but those refused: what a browse may keep or
+    /// ask about, in the order the first [`INSTANCES_KEPT`] are taken in
+    /// (SC-14, SC-15). A device is its instances' first label, without
+    /// regard to case, and its instances stay together, the one of the
+    /// service most preferred -- `services` are in the order of preference,
+    /// eSCL over TLS first -- before the others. The devices that offer a
+    /// more preferred service come first, so that a flood of instances
+    /// under a less preferred one, made up by anyone on the link, crowds
+    /// out none of a device that offers the preferred; among the devices
+    /// alike, by their label. No two instances are alike in all three: a
+    /// label and a service name one instance.
+    fn named(&self) -> Vec<(&Name, &(Name, Name))> {
+        let rank = |service: &Name| {
+            self.services
+                .iter()
+                .position(|preferred| preferred == service)
+                .unwrap_or(self.services.len())
+        };
+        let device = |name: &Name| {
+            name.labels()
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+        };
+        let mut named: Vec<(&Name, &(Name, Name))> = self
+            .instances
             .iter()
             .filter(|(key, _)| !self.refused.contains(*key))
+            .collect();
+        let mut best: BTreeMap<Vec<u8>, usize> = BTreeMap::new();
+        for (name, (_, service)) in &named {
+            let offered = best.entry(device(name)).or_insert(usize::MAX);
+            *offered = (*offered).min(rank(service));
+        }
+        let key = |name: &Name, service: &Name| {
+            let device = device(name);
+            (best.get(&device).copied(), device, rank(service))
+        };
+        named.sort_by_cached_key(|(name, (_, service))| key(name, service));
+        named
     }
 }
 
@@ -902,8 +951,11 @@ fn kept_least<V>(
     }
 }
 
-/// The complete instances of `services` that `messages` describe, by name
-/// and at most [`INSTANCES_KEPT`]: an instance a pointer of a service
+/// The complete instances of `services` -- given in the order they are
+/// preferred in -- that `messages` describe, at most [`INSTANCES_KEPT`]:
+/// by their first label without regard to case, a device's instances under
+/// several services together and the preferred service's first, so that a
+/// flood under one service crowds out none of another's. An instance a pointer of a service
 /// names, its service record's host and port, the host's addresses, and
 /// its TXT record's pairs where there is one. An instance without a
 /// service record, whose host has no address, or one of whose TXT records
@@ -915,7 +967,8 @@ pub fn instances(messages: &[Message], services: &[Name]) -> Vec<Instance> {
 }
 
 /// What a browse of `services` still has to ask, after `messages`: of each
-/// of the first [`INSTANCES_KEPT`] instances named, by name, its service
+/// of the first [`INSTANCES_KEPT`] instances named, in the order
+/// [`instances`] gives them, its service
 /// record and its TXT record where none was heard, and of the host of its
 /// service record its addresses (A and AAAA) where none was heard -- but
 /// of the root, a host that says the service is not there (RFC 2782). In
@@ -929,12 +982,13 @@ impl Said {
     /// The complete instances, as [`instances`] says them.
     fn instances(&self) -> Vec<Instance> {
         self.named()
+            .into_iter()
             .filter_map(|(key, (name, service))| {
                 let located = self.located.get(key)?;
                 let addresses = self.addresses.get(&located.target)?;
                 Some(Instance {
                     name: name.clone(),
-                    instance: name.first_label_text(),
+                    instance: message::first_label_text(name),
                     service: service.clone(),
                     host: located.target.clone(),
                     port: located.port,
@@ -949,7 +1003,7 @@ impl Said {
     /// What is still to ask, as [`missing`] says it.
     fn missing(&self) -> Vec<Question> {
         let mut questions = BTreeSet::new();
-        for (key, (name, _)) in self.named().take(INSTANCES_KEPT) {
+        for (key, (name, _)) in self.named().into_iter().take(INSTANCES_KEPT) {
             match self.located.get(key) {
                 None => {
                     questions.insert(question(name, TYPE_SRV));
@@ -975,6 +1029,11 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::time::Instant;
 
+    use atomos_dns::message::{
+        CLASS_IN, Data, Flag, Flags, Message, Question, Record, TYPE_A, TYPE_AAAA, TYPE_SRV,
+        TYPE_TXT,
+    };
+    use atomos_dns::name::Name;
     use proptest::prelude::*;
 
     use super::{
@@ -983,13 +1042,10 @@ mod tests {
         Unasked, WINDOW, batches, bound, identifier, instances, missing, multicasting, on_link,
         question, received, timespec, waited_out,
     };
-    use crate::message::{
-        CLASS_IN, Data, Message, Name, Question, Record, TYPE_A, TYPE_AAAA, TYPE_SRV, TYPE_TXT,
-    };
 
     /// `text` as a name, which it is.
     fn name(text: &str) -> Name {
-        Name::new(text).expect("a name")
+        text.parse().expect("a name")
     }
 
     /// The service of the tests.
@@ -999,7 +1055,15 @@ mod tests {
 
     /// The instance `label` of [`uscan`].
     fn instance(label: &str) -> Name {
-        Name::with_instance(label, &uscan()).expect("an instance")
+        Name::below(label.as_bytes(), &uscan()).expect("an instance")
+    }
+
+    /// A response's flags, authoritative as every mDNS response is (RFC
+    /// 6762 section 18.4).
+    fn responding() -> Flags {
+        Flags::default()
+            .with(Flag::Response, true)
+            .with(Flag::Authoritative, true)
     }
 
     /// A record of `owner` saying `data`, kept two minutes.
@@ -1007,7 +1071,6 @@ mod tests {
         Record {
             name: owner.clone(),
             class: CLASS_IN,
-            flush: false,
             ttl: 120,
             data,
         }
@@ -1016,18 +1079,24 @@ mod tests {
     /// A response whose answers are `records`.
     fn response(records: Vec<Record>) -> Message {
         Message {
-            response: true,
+            flags: responding(),
             answers: records,
             ..Message::default()
         }
     }
 
-    /// The records of a complete instance `label` on `host`, port 80, at
-    /// 192.0.2.`last`, its TXT record `rs=eSCL`.
+    /// The records of a complete instance `label` of [`uscan`] on `host`,
+    /// port 80, at 192.0.2.`last`, its TXT record `rs=eSCL`.
     fn complete(label: &str, host: &str, last: u8) -> Vec<Record> {
-        let named = instance(label);
+        complete_of(&uscan(), label, host, last)
+    }
+
+    /// The records of a complete instance `label` of `service`, as
+    /// [`complete`] writes them.
+    fn complete_of(service: &Name, label: &str, host: &str, last: u8) -> Vec<Record> {
+        let named = Name::below(label.as_bytes(), service).expect("an instance");
         vec![
-            record(&uscan(), Data::Pointer(named.clone())),
+            record(service, Data::Pointer(named.clone())),
             record(
                 &named,
                 Data::Service {
@@ -1046,8 +1115,8 @@ mod tests {
         use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
         use super::{
-            Data, INSTANCES_KEPT, Message, Record, complete, instance, instances, name, record,
-            response, uscan,
+            Data, INSTANCES_KEPT, Message, Record, complete, complete_of, instance, instances,
+            name, record, responding, response, uscan,
         };
 
         #[test]
@@ -1091,7 +1160,7 @@ mod tests {
             let messages: Vec<Message> = records
                 .into_iter()
                 .map(|record| Message {
-                    response: true,
+                    flags: responding(),
                     additionals: vec![record],
                     ..Message::default()
                 })
@@ -1155,7 +1224,7 @@ mod tests {
                 ..Message::default()
             };
             let authority = Message {
-                response: true,
+                flags: responding(),
                 authorities: complete("Claimed", "claimed.local", 7),
                 ..Message::default()
             };
@@ -1164,7 +1233,7 @@ mod tests {
                 &instance("Kept"),
                 Data::Other {
                     kind: 47,
-                    length: 3,
+                    data: vec![0; 3],
                 },
             );
             let messages = [
@@ -1244,6 +1313,78 @@ mod tests {
             assert_eq!(found.len(), INSTANCES_KEPT);
             assert_eq!(found[0].instance, "Scanner 000");
             assert_eq!(found[INSTANCES_KEPT - 1].instance, "Scanner 063");
+        }
+
+        #[test]
+        fn a_flood_of_plain_instances_crowds_out_no_device_that_offers_tls() {
+            // SC-14 and SC-15, and the coordinator's decision of 2026-12-22
+            // recorded in decision 0271: three printers offer eSCL over TLS
+            // and plain; anyone on the link names 64 plain instances more,
+            // their labels sorting before the printers'. Seventy in all,
+            // sixty-four kept. Oracle: the order the decision states.
+            let secure = name("_uscans._tcp.local");
+            let services = [secure.clone(), uscan()];
+            let mut records = Vec::new();
+            for (index, device) in ["Canon", "Epson", "HP"].into_iter().enumerate() {
+                let last = u8::try_from(index).expect("few");
+                for service in [&uscan(), &secure] {
+                    records.extend(complete_of(
+                        service,
+                        device,
+                        &format!("{device}.local"),
+                        last,
+                    ));
+                }
+            }
+            for index in 0..INSTANCES_KEPT {
+                let last = 100 + u8::try_from(index).expect("few");
+                records.extend(complete(&format!("Aaa {index:03}"), "flood.local", last));
+            }
+            let found = instances(&[response(records)], &services);
+            assert_eq!(found.len(), INSTANCES_KEPT);
+            let kept: Vec<(String, bool)> = found
+                .iter()
+                .map(|kept| (kept.instance.clone(), kept.service == secure))
+                .collect();
+            let mut expected: Vec<(String, bool)> = ["Canon", "Epson", "HP"]
+                .into_iter()
+                .flat_map(|device| [(device.to_owned(), true), (device.to_owned(), false)])
+                .collect();
+            expected
+                .extend((0..INSTANCES_KEPT - 6).map(|index| (format!("Aaa {index:03}"), false)));
+            assert_eq!(
+                kept, expected,
+                "every device that offers TLS first, its two instances together, TLS's first"
+            );
+        }
+
+        #[test]
+        fn a_device_s_instances_stay_together_whatever_the_case_of_their_labels() {
+            // Devices alike in what they offer sort by their label without
+            // regard to case, a device's instances side by side.
+            let secure = name("_uscans._tcp.local");
+            let mut records = complete("beta", "beta.local", 1);
+            records.extend(complete_of(&secure, "BETA", "beta.local", 1));
+            records.extend(complete("Alpha", "alpha.local", 2));
+            records.extend(complete_of(&secure, "alpha", "alpha.local", 2));
+            records.extend(complete("gamma", "gamma.local", 3));
+            records.extend(complete("Delta", "delta.local", 4));
+            let found = instances(&[response(records)], &[secure.clone(), uscan()]);
+            let kept: Vec<(&str, bool)> = found
+                .iter()
+                .map(|kept| (kept.instance.as_str(), kept.service == secure))
+                .collect();
+            assert_eq!(
+                kept,
+                [
+                    ("alpha", true),
+                    ("Alpha", false),
+                    ("BETA", true),
+                    ("beta", false),
+                    ("Delta", false),
+                    ("gamma", false)
+                ]
+            );
         }
     }
 
@@ -1332,7 +1473,7 @@ mod tests {
         use super::{
             ANSWERS_KEPT, Asked, Asking, Browse, Destination, LONGEST_DATAGRAM, MULTICAST,
             MULTICAST_V6, Message, PORT, Sockets, Unasked, WINDOW, bound, identifier, multicasting,
-            on_link, received, timespec, uscan, waited_out,
+            on_link, received, responding, timespec, uscan, waited_out,
         };
 
         /// The groups of the browse of every card.
@@ -1494,7 +1635,7 @@ mod tests {
             asking.sent.insert(7);
             let answer = Message {
                 id: 7,
-                response: true,
+                flags: responding(),
                 ..Message::default()
             }
             .bytes()
@@ -1580,8 +1721,9 @@ mod tests {
     mod waiting {
         use std::time::Instant;
 
+        use atomos_dns::message::{TYPE_SRV, TYPE_TXT};
+
         use super::{Asking, Data, QUIET, complete, instance, question, record, response, uscan};
-        use crate::message::{TYPE_SRV, TYPE_TXT};
 
         #[test]
         fn a_browse_is_quiet_only_after_an_answer_with_nothing_left_to_ask() {
@@ -1651,7 +1793,7 @@ mod tests {
         assert_eq!(packed.concat(), questions, "in their order");
         let lengths: Vec<usize> = packed
             .iter()
-            .map(|batch| Message::query(1, batch).expect("written").len())
+            .map(|batch| crate::message::query(1, batch).expect("written").len())
             .collect();
         assert!(
             lengths.iter().all(|length| *length <= LONGEST_QUERY),

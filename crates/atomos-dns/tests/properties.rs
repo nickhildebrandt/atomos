@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Properties of the codec over generated input (decision 0271, §7): what
+//! is written reads back as it was; any bytes are read or refused, never a
+//! panic, and what is read writes and reads back alike; a name's text
+//! names it again; and the canonical order is a total order consistent
+//! with equality (RFC 4034 section 6.1).
+//!
+//! Technique: property-based testing with proptest; the oracles are the
+//! round trips and the laws of an order.
+
+mod common;
+
+use std::cmp::Ordering;
+use std::net::{Ipv4Addr, Ipv6Addr};
+
+use atomos_dns::Fault;
+use atomos_dns::message::{
+    self, CLASS_ANY, CLASS_NONE, Data, Flags, Message, Question, Record, TYPE_MX, TYPE_TSIG,
+};
+use atomos_dns::name::{self, Name};
+use atomos_dns::tsig::{self, Signature, Signed};
+use proptest::collection::vec;
+use proptest::prelude::*;
+
+use common::hashed;
+
+/// A label of any bytes: 1 to 63 of them, but few so that names stay
+/// within 255 bytes.
+fn label() -> impl Strategy<Value = Vec<u8>> {
+    vec(any::<u8>(), 1..=20)
+}
+
+/// A name of up to 8 such labels: at most 169 bytes on the wire.
+fn a_name() -> impl Strategy<Value = Name> {
+    vec(label(), 0..=8).prop_map(|labels| Name::from_labels(labels).expect("within 255 bytes"))
+}
+
+/// Data of every kind the crate reads, as written uncompressed; an
+/// unknown type's bytes of a type the crate reads none of.
+fn data() -> impl Strategy<Value = Data> {
+    prop_oneof![
+        any::<u32>().prop_map(|bits| Data::Address4(Ipv4Addr::from(bits))),
+        any::<u128>().prop_map(|bits| Data::Address6(Ipv6Addr::from(bits))),
+        a_name().prop_map(Data::NameServer),
+        a_name().prop_map(Data::CanonicalName),
+        a_name().prop_map(Data::Pointer),
+        (a_name(), a_name(), any::<[u32; 5]>()).prop_map(|(primary, mailbox, numbers)| {
+            Data::StartOfAuthority {
+                primary,
+                mailbox,
+                serial: numbers[0],
+                refresh: numbers[1],
+                retry: numbers[2],
+                expire: numbers[3],
+                minimum: numbers[4],
+            }
+        }),
+        // At least one string: of class ANY or NONE, no data names a type
+        // alone (RFC 2136 section 2.5).
+        vec(vec(any::<u8>(), 0..=40), 1..=4).prop_map(Data::Text),
+        (any::<[u16; 3]>(), a_name()).prop_map(|(numbers, target)| Data::Service {
+            priority: numbers[0],
+            weight: numbers[1],
+            port: numbers[2],
+            target,
+        }),
+        (256_u16.., vec(any::<u8>(), 1..=40)).prop_map(|(kind, data)| Data::Other { kind, data }),
+        // RFC 1035's other types with names, kept as their bytes with each
+        // name whole (RFC 3597 section 4): one name, and MX's preference
+        // before one.
+        (prop::sample::select(vec![3_u16, 4, 7, 8, 9]), a_name()).prop_map(|(kind, name)| {
+            Data::Other {
+                kind,
+                data: name.wire().to_vec(),
+            }
+        }),
+        (any::<u16>(), a_name()).prop_map(|(preference, exchange)| Data::Other {
+            kind: TYPE_MX,
+            data: [&preference.to_be_bytes()[..], exchange.wire()].concat(),
+        }),
+    ]
+}
+
+/// A record of such data, of any class and time to live; or an update's
+/// record that names a type alone, of class ANY or NONE and no data (RFC
+/// 2136 section 2.5).
+fn any_record() -> impl Strategy<Value = Record> {
+    prop_oneof![
+        (a_name(), any::<u16>(), any::<u32>(), data()).prop_map(|(name, class, ttl, data)| {
+            Record {
+                name,
+                class,
+                ttl,
+                data,
+            }
+        }),
+        (
+            a_name(),
+            prop::sample::select(vec![CLASS_ANY, CLASS_NONE]),
+            any::<u16>().prop_filter("a signature always has data", |kind| *kind != TYPE_TSIG),
+        )
+            .prop_map(|(name, class, kind)| Record {
+                name,
+                class,
+                ttl: 0,
+                data: Data::Other {
+                    kind,
+                    data: Vec::new(),
+                },
+            }),
+    ]
+}
+
+/// A signature of any fields.
+fn any_signature() -> impl Strategy<Value = Signature> {
+    (
+        a_name(),
+        0..(1_u64 << 48),
+        any::<[u16; 3]>(),
+        vec(any::<u8>(), 0..=64),
+        vec(any::<u8>(), 0..=8),
+    )
+        .prop_map(|(algorithm, signed, numbers, mac, other)| Signature {
+            algorithm,
+            signed,
+            fudge: numbers[0],
+            mac,
+            original_id: numbers[1],
+            error: numbers[2],
+            other,
+        })
+}
+
+/// A message of up to three questions and records in each section, and no
+/// signature.
+fn a_plain_message() -> impl Strategy<Value = Message> {
+    (
+        any::<u16>(),
+        any::<u16>(),
+        vec(
+            (a_name(), any::<u16>(), any::<u16>()).prop_map(|(name, kind, class)| Question {
+                name,
+                kind,
+                class,
+            }),
+            0..=3,
+        ),
+        vec(any_record(), 0..=3),
+        vec(any_record(), 0..=3),
+        vec(any_record(), 0..=3),
+    )
+        .prop_map(
+            |(id, bits, questions, answers, authorities, additionals)| Message {
+                id,
+                flags: Flags::from_bits(bits),
+                questions,
+                answers,
+                authorities,
+                additionals,
+            },
+        )
+}
+
+/// Such a message, or one that ends in a signature.
+fn a_message() -> impl Strategy<Value = Message> {
+    (
+        a_plain_message(),
+        proptest::option::of((a_name(), any_signature())),
+    )
+        .prop_map(|(mut message, signed)| {
+            if let Some((key, signature)) = signed {
+                message.additionals.push(Record {
+                    name: key,
+                    class: CLASS_ANY,
+                    ttl: 0,
+                    data: Data::TransactionSignature(signature),
+                });
+            }
+            message
+        })
+}
+
+/// `name` with the case of each ASCII letter flipped where `flips` says.
+fn flipped(name: &Name, flips: &[bool]) -> Name {
+    let mut flips = flips.iter().cycle();
+    Name::from_labels(name.labels().map(|label| {
+        label
+            .iter()
+            .map(|byte| match flips.next() {
+                Some(true) if byte.is_ascii_lowercase() => byte.to_ascii_uppercase(),
+                Some(true) => byte.to_ascii_lowercase(),
+                _ => *byte,
+            })
+            .collect::<Vec<u8>>()
+    }))
+    .expect("as long as the name")
+}
+
+proptest! {
+    #[test]
+    fn a_message_written_reads_back_as_it_was(message in a_message()) {
+        let bytes = message.bytes().expect("written");
+        let read = message::read(&bytes);
+        prop_assert_eq!(&read, &Ok(message));
+        prop_assert_eq!(read.and_then(|read| read.bytes()), Ok(bytes), "byte for byte");
+    }
+
+    #[test]
+    fn a_signed_message_reads_back_as_it_was_signed(
+        message in a_plain_message(),
+        key in a_name(),
+        signature in any_signature(),
+        id in any::<u16>(),
+    ) {
+        let mut unsigned = message.bytes().expect("written");
+        unsigned[..2].copy_from_slice(&signature.original_id.to_be_bytes());
+        let mut signed = tsig::signed(&unsigned, &key, &signature).expect("signed");
+        signed[..2].copy_from_slice(&id.to_be_bytes());
+        prop_assert_eq!(
+            tsig::read(&signed),
+            Ok(Some(Signed { key, signature, unsigned }))
+        );
+    }
+
+    #[test]
+    fn any_bytes_are_read_or_refused_and_what_is_read_writes_alike(
+        bytes in vec(any::<u8>(), 0..=300),
+    ) {
+        // What is read writes again -- or is refused as longer than any
+        // message, the one refusal compressed names written whole may meet.
+        if let Ok(read) = message::read(&bytes) {
+            match read.bytes() {
+                Ok(written) => {
+                    let again = message::read(&written);
+                    prop_assert_eq!(&again, &Ok(read));
+                    prop_assert_eq!(
+                        again.and_then(|again| again.bytes()),
+                        Ok(written),
+                        "byte for byte"
+                    );
+                }
+                Err(error) => prop_assert_eq!(error.fault, Fault::MessageTooLong),
+            }
+        }
+        let _ = tsig::read(&bytes);
+    }
+
+    #[test]
+    fn any_bytes_are_a_name_within_its_bounds_or_refused(
+        bytes in vec(any::<u8>(), 0..=300),
+        at in 0_usize..=300,
+        origin in 0_usize..=12,
+    ) {
+        if let Ok((read, after)) = name::read(&bytes, at, origin) {
+            prop_assert!(after > at && after <= bytes.len());
+            prop_assert!(read.wire_length() <= 255);
+            prop_assert!(read.labels().all(|label| (1..=63).contains(&label.len())));
+        }
+    }
+
+    #[test]
+    fn a_name_s_text_names_it_again_byte_for_byte(name in a_name()) {
+        let again: Name = name.to_string().parse().expect("a name's text");
+        prop_assert_eq!(again.wire(), name.wire());
+    }
+
+    #[test]
+    fn the_canonical_order_is_total_and_agrees_with_equality(
+        names in vec(a_name(), 3),
+    ) {
+        let (a, b, c) = (&names[0], &names[1], &names[2]);
+        prop_assert_eq!(a.cmp(b) == Ordering::Equal, a == b);
+        prop_assert_eq!(a.cmp(b), b.cmp(a).reverse());
+        prop_assert_eq!(a.cmp(b), a.lowercased().cmp(&b.lowercased()));
+        if a <= b && b <= c {
+            prop_assert!(a <= c);
+        }
+    }
+
+    #[test]
+    fn a_name_in_another_case_is_equal_hashes_alike_and_sorts_together(
+        name in a_name(),
+        flips in vec(any::<bool>(), 1..=64),
+    ) {
+        // RFC 4343: ASCII letters compare without regard to case; RFC 4034
+        // section 6.2: the canonical form is the same name in lower case.
+        let other = flipped(&name, &flips);
+        prop_assert_eq!(&other, &name);
+        prop_assert_eq!(other.cmp(&name), Ordering::Equal);
+        prop_assert_eq!(hashed(&other), hashed(&name));
+        prop_assert_eq!(other.canonical_wire(), name.canonical_wire());
+        prop_assert!(other.wire().eq_ignore_ascii_case(name.wire()));
+    }
+
+    #[test]
+    fn a_name_sorts_before_every_name_below_it(name in a_name(), label in label()) {
+        let below = Name::below(&label, &name).expect("within 255 bytes");
+        prop_assert!(name < below);
+        prop_assert!(below.is_within(&name));
+    }
+}

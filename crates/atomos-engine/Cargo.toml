@@ -42,6 +42,8 @@ atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# The test world's names: DNSSEC's canonical order and form (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.

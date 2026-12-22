@@ -6,12 +6,14 @@
 //! one that does not exist.
 //!
 //! One question, of class IN, recursion desired, its id drawn at random
-//! ([`query`]). An answer is held to the id and to being an answer, and
-//! read for its code, whether it is said with authority (AA) and whether
-//! recursion is said available (RA), and the addresses and texts of its
-//! answer section ([`read`]). Every name in it is stepped over -- a
-//! compression pointer (4.1.4) ends one -- and nothing is believed of a
-//! length it says: a record that runs past the message refuses the whole.
+//! ([`query`]). An answer is read by atomos-dns's one codec of DNS's wire
+//! format (decision 0271): its names followed through their compression
+//! pointers (4.1.4), each held to point back, and nothing believed of a
+//! length it says -- a record that runs past the message refuses the
+//! whole. It is held to the id and to being an answer, and read for its
+//! code, whether it is said with authority (AA) and whether recursion is
+//! said available (RA), and the addresses and texts of its answer section
+//! ([`read`]).
 //!
 //! The question is sent from a socket connected to the server, which hears
 //! nobody else, and sent once again where no answer came within the
@@ -32,6 +34,7 @@ use std::time::Duration;
 
 use atomos_cryptography::random;
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question};
 
 use crate::name::Name;
 
@@ -44,17 +47,8 @@ pub const PATIENCE: Duration = Duration::from_secs(2);
 /// How many times the question is sent: once, and once again.
 const ATTEMPTS: usize = 2;
 
-/// The header, before the first section.
-const HEADER: usize = 12;
-
 /// The largest datagram UDP carries, which a server may answer with.
 const LARGEST: usize = 65_535;
-
-/// The most labels a name of 255 bytes has, and a pointer after them.
-const MOST_LABELS: usize = 128;
-
-/// The class of the internet.
-const CLASS_IN: u16 = 1;
 
 /// What is asked of a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,9 +152,15 @@ pub struct Answer {
 /// Why no answer could be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// What came is no answer to the question.
+    /// What came is no DNS message, or the name no question carries.
     #[error("what was answered is no DNS answer to the question: {0}")]
-    Malformed(&'static str),
+    Malformed(atomos_dns::Error),
+    /// What came answers another question.
+    #[error("what was answered is the answer to another question")]
+    Stranger,
+    /// What came is a question, not an answer.
+    #[error("what was answered is a question, not an answer")]
+    Question,
     /// Nothing that could be read came.
     #[error("{server} did not answer: {why}")]
     Unanswered {
@@ -173,123 +173,79 @@ pub enum Error {
 
 /// The question `id` puts: `kind` of `name`, of class IN, recursion
 /// desired.
-#[must_use]
-pub fn query(id: u16, name: &Name, kind: Kind) -> Vec<u8> {
-    let text = name.as_text();
-    let mut message = Vec::with_capacity(HEADER + text.len() + 6);
-    message.extend_from_slice(&id.to_be_bytes());
-    // QR 0, opcode QUERY, RD 1; one question.
-    message.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
-    for label in text.split('.') {
-        // A name's label is 63 bytes at the most (`name::read`).
-        message.push(u8::try_from(label.len()).unwrap_or(63));
-        message.extend_from_slice(label.as_bytes());
+///
+/// # Errors
+///
+/// [`Error::Malformed`] for a name no question carries, which a name a
+/// feed lists never is: its labels and its length are DNS's own.
+pub fn query(id: u16, name: &Name, kind: Kind) -> Result<Vec<u8>, Error> {
+    let name = name
+        .as_text()
+        .parse::<atomos_dns::name::Name>()
+        .map_err(Error::Malformed)?;
+    Message {
+        id,
+        flags: Flags::default().with(Flag::RecursionDesired, true),
+        questions: vec![Question {
+            name,
+            kind: kind.code(),
+            class: CLASS_IN,
+        }],
+        ..Message::default()
     }
-    message.push(0);
-    message.extend_from_slice(&kind.code().to_be_bytes());
-    message.extend_from_slice(&CLASS_IN.to_be_bytes());
-    message
+    .bytes()
+    .map_err(Error::Malformed)
 }
 
 /// The answer to the question `id` that `message` is.
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] for a message shorter than its header, of another
-/// id, that is a question, or whose sections run past its end or say an
-/// address of the wrong length.
+/// [`Error::Malformed`] for what is no DNS message, its sections running
+/// past its end or an address of the wrong length among them;
+/// [`Error::Stranger`] for an answer of another id; [`Error::Question`] for
+/// a question.
 pub fn read(id: u16, message: &[u8]) -> Result<Answer, Error> {
-    let header = message
-        .get(..HEADER)
-        .ok_or(Error::Malformed("shorter than a header"))?;
-    if u16::from_be_bytes([header[0], header[1]]) != id {
-        return Err(Error::Malformed("the answer to another question"));
+    let read = message::read(message).map_err(Error::Malformed)?;
+    if read.id != id {
+        return Err(Error::Stranger);
     }
-    if header[2] & 0x80 == 0 {
-        return Err(Error::Malformed("a question, not an answer"));
+    if !read.flags.has(Flag::Response) {
+        return Err(Error::Question);
     }
-    let questions = u16::from_be_bytes([header[4], header[5]]);
-    let records = u16::from_be_bytes([header[6], header[7]]);
     let mut answer = Answer {
-        code: Code::of(header[3]),
-        authoritative: header[2] & 0x04 != 0,
-        recursion: header[3] & 0x80 != 0,
+        code: Code::of(read.flags.rcode()),
+        authoritative: read.flags.has(Flag::Authoritative),
+        recursion: read.flags.has(Flag::RecursionAvailable),
         addresses: Vec::new(),
         texts: Vec::new(),
     };
-    let mut at = HEADER;
-    for _ in 0..questions {
-        at = past_name(message, at)? + 4;
-    }
-    for _ in 0..records {
-        at = past_name(message, at)?;
-        let fixed = message
-            .get(at..at + 10)
-            .ok_or(Error::Malformed("a record cut short"))?;
-        let kind = u16::from_be_bytes([fixed[0], fixed[1]]);
-        let class = u16::from_be_bytes([fixed[2], fixed[3]]);
-        let length = usize::from(u16::from_be_bytes([fixed[8], fixed[9]]));
-        let data = message
-            .get(at + 10..at + 10 + length)
-            .ok_or(Error::Malformed("a record's data past the end"))?;
-        at += 10 + length;
-        if class != CLASS_IN {
-            continue;
-        }
-        match kind {
-            1 => answer.addresses.push(Ipv4Addr::from(
-                <[u8; 4]>::try_from(data)
-                    .map_err(|_| Error::Malformed("an A of another length"))?,
-            )),
-            16 => answer.texts.push(text(data)?),
+    for record in read
+        .answers
+        .iter()
+        .filter(|record| record.class == CLASS_IN)
+    {
+        match &record.data {
+            Data::Address4(address) => answer.addresses.push(*address),
+            Data::Text(strings) => answer.texts.push(text(strings)),
             _ => {}
         }
     }
     Ok(answer)
 }
 
-/// Where what follows the name at `at` in `message` begins: past its
-/// labels, or past the pointer that ends it.
-fn past_name(message: &[u8], mut at: usize) -> Result<usize, Error> {
-    for _ in 0..MOST_LABELS {
-        let length = *message
-            .get(at)
-            .ok_or(Error::Malformed("a name past the end"))?;
-        match length {
-            0 => return Ok(at + 1),
-            1..=63 => at += 1 + usize::from(length),
-            0xC0..=0xFF => {
-                return message
-                    .get(at + 1)
-                    .map(|_| at + 2)
-                    .ok_or(Error::Malformed("a pointer cut short"));
-            }
-            _ => return Err(Error::Malformed("a label of a kind no longer used")),
-        }
-    }
-    Err(Error::Malformed(
-        "a name of more labels than 255 bytes hold",
-    ))
-}
-
-/// A TXT record's strings, joined: each a length and its bytes.
-fn text(mut data: &[u8]) -> Result<String, Error> {
+/// A TXT record's strings, joined, each byte that is no printable ASCII
+/// written as `\DDD`.
+fn text(strings: &[Vec<u8>]) -> String {
     let mut said = String::new();
-    while let Some((&length, rest)) = data.split_first() {
-        let length = usize::from(length);
-        let string = rest
-            .get(..length)
-            .ok_or(Error::Malformed("a text past its record"))?;
-        for &byte in string {
-            if byte == b' ' || (byte.is_ascii_graphic() && byte != b'\\') {
-                said.push(char::from(byte));
-            } else {
-                let _ = write!(said, "\\{byte:03}");
-            }
+    for &byte in strings.iter().flatten() {
+        if byte == b' ' || (byte.is_ascii_graphic() && byte != b'\\') {
+            said.push(char::from(byte));
+        } else {
+            let _ = write!(said, "\\{byte:03}");
         }
-        data = &rest[length..];
     }
-    Ok(said)
+    said
 }
 
 /// `kind` of `name`, asked of `server` from an IPv4 socket: sent, and sent
@@ -316,7 +272,7 @@ pub fn asked(
     // An id nobody on the path can guess; a fixed one where the generator
     // fails, the answer still held to the server the socket is connected to.
     let id = random::public_array::<2>().map_or(0x2A2A, u16::from_be_bytes);
-    let question = query(id, name, kind);
+    let question = query(id, name, kind)?;
     let mut received = vec![0u8; LARGEST];
     let mut sent = 0;
     loop {
@@ -334,6 +290,7 @@ pub fn asked(
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 
+    use atomos_dns::Fault;
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::{any, proptest};
 
@@ -374,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_question_is_one_name_of_class_in_with_recursion_desired() {
-        let question = query(0xBEEF, &named("C2.Example.NET."), Kind::Txt);
+        let question = query(0xBEEF, &named("C2.Example.NET."), Kind::Txt).expect("a question");
         assert_eq!(
             question,
             [
@@ -393,7 +350,7 @@ mod tests {
 
     #[test]
     fn an_answer_says_its_code_flags_ipv4_addresses_and_texts() {
-        let question = query(7, &named("c2.example.net"), Kind::A);
+        let question = query(7, &named("c2.example.net"), Kind::A).expect("a question");
         let mut v6 = [0u8; 16];
         v6[0] = 0x20;
         v6[1] = 0x01;
@@ -453,49 +410,59 @@ mod tests {
 
     #[test]
     fn what_is_no_answer_to_the_question_is_refused_with_why() {
-        let question = query(7, &named("c2.example.net"), Kind::A);
-        let refused = |message: &[u8], why: &'static str| {
-            assert_eq!(read(7, message), Err(Error::Malformed(why)));
+        let question = query(7, &named("c2.example.net"), Kind::A).expect("a question");
+        let malformed = |message: &[u8], fault: Fault| {
+            assert!(
+                matches!(read(7, message), Err(Error::Malformed(error)) if error.fault == fault),
+                "{fault:?}: {:?}",
+                read(7, message)
+            );
         };
-        refused(&question[..11], "shorter than a header");
-        refused(
-            &answered(
-                &query(8, &named("c2.example.net"), Kind::A),
-                [0x81, 0x80],
-                &[],
-            ),
-            "the answer to another question",
-        );
-        refused(&question, "a question, not an answer");
-        let whole = answered(&question, [0x81, 0x80], &[(1, &[1, 2, 3, 4])]);
-        refused(&whole[..whole.len() - 1], "a record's data past the end");
-        refused(&whole[..whole.len() - 8], "a record cut short");
-        refused(&whole[..whole.len() - 15], "a pointer cut short");
-        refused(&whole[..14], "a name past the end");
-        refused(
-            &answered(&question, [0x81, 0x80], &[(1, &[1, 2, 3])]),
-            "an A of another length",
-        );
-        refused(
-            &answered(&question, [0x81, 0x80], &[(16, b"\x05four")]),
-            "a text past its record",
-        );
-        let mut old = answered(&question, [0x81, 0x80], &[]);
-        old[12] = 0x40;
-        refused(&old, "a label of a kind no longer used");
-        let mut endless = answered(&question, [0x81, 0x80], &[]);
-        endless.truncate(12);
-        endless.extend(std::iter::repeat_n(1u8, 300));
-        refused(&endless, "a name of more labels than 255 bytes hold");
-        // An AAAA is never read, whatever its length says.
+        malformed(&question[..11], Fault::HeaderCutShort);
         assert_eq!(
             read(
                 7,
-                &answered(&question, [0x81, 0x80], &[(28, &[1, 2, 3, 4])])
-            )
-            .expect("an answer")
-            .addresses,
+                &answered(
+                    &query(8, &named("c2.example.net"), Kind::A).expect("a question"),
+                    [0x81, 0x80],
+                    &[],
+                ),
+            ),
+            Err(Error::Stranger)
+        );
+        assert_eq!(read(7, &question), Err(Error::Question));
+        let whole = answered(&question, [0x81, 0x80], &[(1, &[1, 2, 3, 4])]);
+        malformed(&whole[..whole.len() - 1], Fault::DataPastEnd);
+        malformed(&whole[..whole.len() - 8], Fault::FieldPastEnd);
+        malformed(&whole[..whole.len() - 15], Fault::PointerCutShort);
+        malformed(&whole[..14], Fault::LabelPastEnd);
+        malformed(
+            &answered(&question, [0x81, 0x80], &[(1, &[1, 2, 3])]),
+            Fault::DataLength,
+        );
+        malformed(
+            &answered(&question, [0x81, 0x80], &[(16, b"\x05four")]),
+            Fault::TextPastData,
+        );
+        let mut old = answered(&question, [0x81, 0x80], &[]);
+        old[12] = 0x40;
+        malformed(&old, Fault::ReservedLabelType);
+        let mut endless = answered(&question, [0x81, 0x80], &[]);
+        endless.truncate(12);
+        endless.extend(std::iter::repeat_n(1u8, 300));
+        malformed(&endless, Fault::NameTooLong);
+        // An AAAA is never read as an address.
+        let mut v6 = [0u8; 16];
+        v6[15] = 1;
+        assert_eq!(
+            read(7, &answered(&question, [0x81, 0x80], &[(28, &v6)]))
+                .expect("an answer")
+                .addresses,
             Vec::<Ipv4Addr>::new()
+        );
+        assert_eq!(
+            Error::Question.to_string(),
+            "what was answered is a question, not an answer"
         );
     }
 
@@ -559,7 +526,7 @@ mod tests {
         let (server, serving) = resolver(1, |_, question| Some(question.to_vec()));
         assert_eq!(
             asked(server, &named("c2.example.net"), Kind::A, PATIENCE),
-            Err(Error::Malformed("a question, not an answer"))
+            Err(Error::Question)
         );
         serving.join().expect("served");
     }

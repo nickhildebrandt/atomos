@@ -21,15 +21,22 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{
+    self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, HEADER, Message, OPCODE_QUERY,
+    OPCODE_UPDATE, Question, RCODE_FORMERR, RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP,
+    RCODE_NXDOMAIN, RCODE_REFUSED, RCODE_SERVFAIL, Record, TYPE_A, TYPE_ANY, TYPE_SOA,
+};
+use atomos_dns::name::Name;
+use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
 
-use crate::dns::{unhex, wire};
+use crate::dns::unhex;
 
 /// What the provider holds to, as `atomos test` hands it: the domain, the
 /// update it takes and how, and where it is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Terms {
     /// The domain it keeps.
-    pub(crate) domain: String,
+    pub(crate) domain: Name,
     /// How it takes an update.
     pub(crate) update: Update,
     /// Where it is asked, and for what.
@@ -63,13 +70,13 @@ pub(crate) enum Update {
     /// secret is `secret`, hex.
     Rfc2136 {
         /// The zone the domain is in.
-        zone: String,
-        /// The key's name, lower case.
-        key: String,
+        zone: Name,
+        /// The key's name.
+        key: Name,
         /// The key's secret, hex.
         secret: String,
         /// The server's own name, as the zone's SOA names its primary.
-        primary: String,
+        primary: Name,
     },
 }
 
@@ -112,42 +119,29 @@ const HEAD: usize = 8192;
 /// recommends.
 const FUDGE: u16 = 300;
 
-/// The algorithm, as a TSIG record names it.
-const ALGORITHM: &str = "hmac-sha256";
-
-/// DNS types and classes, and an UPDATE's opcode as its header holds it.
-const A: u16 = 1;
-const SOA: u16 = 6;
-const TSIG: u16 = 250;
-const IN: u16 = 1;
-const NONE: u16 = 254;
-const ANY: u16 = 255;
-const UPDATE: u16 = 5;
-
-/// Response codes (RFC 1035, RFC 2136) and TSIG's errors (RFC 8945).
-const NOERROR: u16 = 0;
-const FORMERR: u16 = 1;
-const SERVFAIL: u16 = 2;
-const NXDOMAIN: u16 = 3;
-const NOTIMP: u16 = 4;
-const REFUSED: u16 = 5;
-const NOTAUTH: u16 = 9;
-const BADSIG: u16 = 16;
-const BADKEY: u16 = 17;
-const BADTIME: u16 = 18;
-
 impl Terms {
     /// As `terms` writes them: `domain` and the name; `dyndns2`, the path
     /// and the authorization, or `rfc2136`, the zone, the key's name, its
     /// secret in hex and the primary's name; and for each place it is asked,
     /// `serve`, `update` or `address`, the host and the port -- a line each,
-    /// the fields apart by tabs.
+    /// the fields apart by tabs. A line with a name that is no domain name
+    /// is refused, as a line of no kind is.
     pub(crate) fn read(text: &str) -> Result<Self, String> {
         let mut domain = None;
         let mut update = None;
         let mut serves = Vec::new();
         for line in text.lines().filter(|line| !line.is_empty()) {
             let fields: Vec<&str> = line.split('\t').collect();
+            // The field and its value alone: a line of `rfc2136` holds the
+            // key's secret, which no error says (§6).
+            let named = |field: &str, name: &str| {
+                name.parse::<Name>().map_err(|error| {
+                    format!(
+                        "the provider's terms: the {field} {name:?} is no name: {}",
+                        atomos_error::said(&error)
+                    )
+                })
+            };
             match fields[..] {
                 ["serve", what @ ("update" | "address"), host, port]
                     if port.parse::<u16>().is_ok_and(|port| port > 0) =>
@@ -158,7 +152,7 @@ impl Terms {
                         port: port.parse().unwrap_or_default(),
                     });
                 }
-                ["domain", name] => domain = Some(name.trim_end_matches('.').to_ascii_lowercase()),
+                ["domain", name] => domain = Some(named("domain", name)?),
                 ["dyndns2", path, authorization] => {
                     update = Some(Update::Dyndns2 {
                         path: path.to_owned(),
@@ -167,13 +161,19 @@ impl Terms {
                 }
                 ["rfc2136", zone, key, secret, primary] if unhex(secret).is_some() => {
                     update = Some(Update::Rfc2136 {
-                        zone: zone.trim_end_matches('.').to_ascii_lowercase(),
-                        key: key.trim_end_matches('.').to_ascii_lowercase(),
+                        zone: named("zone", zone)?,
+                        key: named("key's name", key)?,
                         secret: secret.to_ascii_lowercase(),
-                        primary: primary.to_owned(),
+                        primary: named("primary", primary)?,
                     });
                 }
-                _ => return Err(format!("the provider's terms: {line:?} is none of them")),
+                // Its kind alone, as above: the line may hold a secret.
+                _ => {
+                    return Err(format!(
+                        "the provider's terms: a line of {:?} is none of them",
+                        fields[0]
+                    ));
+                }
             }
         }
         Ok(Self {
@@ -309,10 +309,7 @@ fn answered(
         let Some(hostname) = field("hostname") else {
             return Ok(("200 OK", "notfqdn".to_owned()));
         };
-        if !hostname
-            .trim_end_matches('.')
-            .eq_ignore_ascii_case(&terms.domain)
-        {
+        if hostname.parse::<Name>().ok().as_ref() != Some(&terms.domain) {
             return Ok(("200 OK", "nohost".to_owned()));
         }
         // Where it says none, the address it asked from, as Dyn takes it.
@@ -407,83 +404,13 @@ fn conversation(
     Ok(())
 }
 
-/// One record of a message: its owner, lower case and without its final
-/// dot, its type and class, its TTL, where its data is, and where it starts
-/// and ends.
-#[derive(Debug, Clone)]
-struct Record {
-    owner: String,
-    kind: u16,
-    class: u16,
-    ttl: u32,
-    data: std::ops::Range<usize>,
-    start: usize,
-}
-
-/// A name at `at` in `message`, following compression's pointers (RFC 1035
-/// §4.1.4): lower case, without its final dot, and where it ends.
-fn name_at(message: &[u8], mut at: usize) -> Option<(String, usize)> {
-    let mut labels = Vec::new();
-    let mut end = None;
-    for _ in 0..128 {
-        let length = *message.get(at)?;
-        if length & 0xc0 == 0xc0 {
-            let pointer = usize::from(u16::from_be_bytes([length & 0x3f, *message.get(at + 1)?]));
-            end.get_or_insert(at + 2);
-            at = pointer;
-            continue;
-        }
-        let length = usize::from(length);
-        if length == 0 {
-            return Some((labels.join(".").to_ascii_lowercase(), end.unwrap_or(at + 1)));
-        }
-        labels.push(String::from_utf8_lossy(message.get(at + 1..at + 1 + length)?).into_owned());
-        at += 1 + length;
-    }
-    None
-}
-
-/// A message's question or zone section, a name, type and class each, and
-/// its other three sections' records.
-type Sections = (Vec<(String, u16, u16)>, [Vec<Record>; 3]);
-
-/// The message's four sections: the zone (or question) section's names,
-/// types and classes, and the records of the other three.
-fn sections(message: &[u8]) -> Option<Sections> {
-    let count = |at: usize| usize::from(u16::from_be_bytes([message[at], message[at + 1]]));
-    if message.len() < 12 {
-        return None;
-    }
-    let mut at = 12;
-    let mut questions = Vec::new();
-    for _ in 0..count(4) {
-        let (name, end) = name_at(message, at)?;
-        let kind = u16::from_be_bytes(message.get(end..end + 2)?.try_into().ok()?);
-        let class = u16::from_be_bytes(message.get(end + 2..end + 4)?.try_into().ok()?);
-        questions.push((name, kind, class));
-        at = end + 4;
-    }
-    let mut out: [Vec<Record>; 3] = Default::default();
-    for (section, counted) in out.iter_mut().zip([6, 8, 10]) {
-        for _ in 0..count(counted) {
-            let start = at;
-            let (owner, end) = name_at(message, at)?;
-            let fixed = message.get(end..end + 10)?;
-            let length = usize::from(u16::from_be_bytes([fixed[8], fixed[9]]));
-            let data = end + 10..end + 10 + length;
-            message.get(data.clone())?;
-            section.push(Record {
-                owner,
-                kind: u16::from_be_bytes([fixed[0], fixed[1]]),
-                class: u16::from_be_bytes([fixed[2], fixed[3]]),
-                ttl: u32::from_be_bytes([fixed[4], fixed[5], fixed[6], fixed[7]]),
-                data: data.clone(),
-                start,
-            });
-            at = data.end;
-        }
-    }
-    Some((questions, out))
+/// What the zone server answers from: the zone, the primary its SOA names,
+/// the domain it keeps and the directory the domain's addresses are kept in.
+struct Authority<'a> {
+    zone: &'a Name,
+    primary: &'a Name,
+    domain: &'a Name,
+    directory: &'a Path,
 }
 
 /// The answer to `message`, from the provider's `terms` and what it holds
@@ -491,284 +418,248 @@ fn sections(message: &[u8]) -> Option<Sections> {
 /// address, or an update signed with the key. A message signed with the key
 /// is answered signed, as a client that signs believes no other answer; one
 /// signed with another key, or wrongly, is answered with TSIG's error alone.
-/// None for what is no message.
+/// A message that cannot be read is answered FORMERR with its id and
+/// operation and nothing else, as BIND answers it; none for what has no
+/// header to echo, and none from a provider that is no zone server.
 fn answer(message: &[u8], terms: &Terms, directory: &Path, now: u64) -> Option<Vec<u8>> {
-    let Update::Rfc2136 { key, secret, .. } = &terms.update else {
+    let Update::Rfc2136 {
+        zone,
+        key,
+        secret,
+        primary,
+    } = &terms.update
+    else {
         return None;
     };
-    let (questions, [prerequisites, updates, additional]) = sections(message)?;
-    let id = [message[0], message[1]];
-    let opcode = (u16::from_be_bytes([message[2], message[3]]) >> 11) & 0xf;
-    let (asked, kind, class) = questions.first()?.clone();
-    let echoed = |rcode: u16, (answers, authority): (usize, usize)| {
-        let mut reply = header(id, opcode, rcode, (answers, authority, 0));
-        reply.extend_from_slice(&wire(&asked));
-        reply.extend_from_slice(&kind.to_be_bytes());
-        reply.extend_from_slice(&class.to_be_bytes());
-        reply
+    let read = message::read(message)
+        .and_then(|request| tsig::read(message).map(|signed| (request, signed)));
+    let Ok((request, signed)) = read else {
+        let header = message.get(..HEADER)?;
+        let opcode = Flags::from_bits(u16::from_be_bytes([header[2], header[3]])).opcode();
+        return Message {
+            id: u16::from_be_bytes([header[0], header[1]]),
+            flags: flags(opcode, RCODE_FORMERR),
+            ..Message::default()
+        }
+        .bytes()
+        .ok();
     };
-    let time = time48(now);
+    let authority = Authority {
+        zone,
+        primary,
+        domain: &terms.domain,
+        directory,
+    };
+    replied(&request, signed.as_ref(), (key, secret), &authority, now).ok()
+}
+
+/// The reply to `request`, read whole, `signed` with the signature it
+/// ended in where it ended in one, from `authority` at `now`.
+fn replied(
+    request: &Message,
+    signed: Option<&Signed>,
+    (key, secret): (&Name, &str),
+    authority: &Authority<'_>,
+    now: u64,
+) -> Result<Vec<u8>, atomos_dns::Error> {
+    let Some(asked) = request.questions.first() else {
+        return reply(request, RCODE_FORMERR).bytes();
+    };
     // Believed, where it is signed: TSIG's errors answered unsigned but
     // BADTIME, which is signed with the provider's own time.
-    let signed = match additional.last().filter(|record| record.kind == TSIG) {
+    let verified = match signed {
         None => None,
-        Some(record) => {
-            let Some(signed) = Signature::read(message, record) else {
-                return Some(echoed(FORMERR, (0, 0)));
+        Some(signed) => {
+            let told = |error: u16| {
+                let unsigned = reply(request, RCODE_NOTAUTH).bytes()?;
+                tsig::signed(
+                    &unsigned,
+                    &signed.key,
+                    &Signature {
+                        algorithm: tsig::hmac_sha256(),
+                        signed: signed.signature.signed,
+                        fudge: FUDGE,
+                        mac: Vec::new(),
+                        original_id: request.id,
+                        error,
+                        other: Vec::new(),
+                    },
+                )
             };
-            let unsigned = |error: u16| {
-                let mut reply = echoed(NOTAUTH, (0, 0));
-                reply.extend_from_slice(&tsig_rr(&record.owner, signed.time, &[], id, error));
-                reply[11] = 1;
-                reply
-            };
-            if record.owner != *key || signed.algorithm != ALGORITHM {
-                return Some(unsigned(BADKEY));
+            if signed.key != *key || signed.signature.algorithm != tsig::hmac_sha256() {
+                return told(BADKEY);
             }
-            let mut covered = message[..record.start].to_vec();
-            let count = u16::from_be_bytes([covered[10], covered[11]]).wrapping_sub(1);
-            covered[10..12].copy_from_slice(&count.to_be_bytes());
-            covered[0..2].copy_from_slice(&signed.original);
-            covered.extend_from_slice(&variables(
-                key,
-                signed.time,
-                signed.fudge,
-                signed.error,
-                &signed.other,
-            ));
-            if mac(secret, &covered).as_deref() != Some(signed.mac.as_slice()) {
-                return Some(unsigned(BADSIG));
+            // A MAC that cannot be made is none the key made.
+            let made = tsig::covered(None, &signed.unsigned, &signed.key, &signed.signature)
+                .ok()
+                .and_then(|covered| mac(secret, &covered));
+            if made.as_deref() != Some(signed.signature.mac.as_slice()) {
+                return told(BADSIG);
             }
-            if signed.at().abs_diff(now) > u64::from(signed.fudge) {
-                return Some(signing(
+            if signed.signature.signed.abs_diff(now) > u64::from(signed.signature.fudge) {
+                let time = now.to_be_bytes()[2..].to_vec();
+                return signing(
                     (key, secret),
-                    &signed.mac,
-                    echoed(NOTAUTH, (0, 0)),
-                    (id, time, BADTIME, &time),
-                ));
+                    &signed.signature.mac,
+                    &reply(request, RCODE_NOTAUTH),
+                    (now, BADTIME, time),
+                );
             }
-            Some(signed)
+            Some(signed.signature.mac.as_slice())
         }
     };
-    let body = match opcode {
-        0 => {
-            let found = questioned((&asked, kind), terms, directory);
-            let mut reply = echoed(found.rcode, (found.answers, found.authority));
-            for record in found.records {
-                reply.extend_from_slice(&record);
+    let body = match request.flags.opcode() {
+        OPCODE_QUERY => {
+            let (rcode, answers, authorities) = questioned(asked, authority)?;
+            Message {
+                answers,
+                authorities,
+                ..reply(request, rcode)
             }
-            reply
         }
         // An update is taken signed with the key, or not at all.
-        UPDATE if signed.is_none() => echoed(REFUSED, (0, 0)),
-        UPDATE => echoed(
-            updated(
-                (&asked, kind, questions.len()),
-                (&prerequisites, &updates),
-                message,
-                terms,
-                directory,
-            ),
-            (0, 0),
+        OPCODE_UPDATE if verified.is_none() => reply(request, RCODE_REFUSED),
+        OPCODE_UPDATE => reply(request, updated(request, authority)),
+        _ => reply(request, RCODE_NOTIMP),
+    };
+    match verified {
+        Some(request_mac) => signing(
+            (key, secret),
+            request_mac,
+            &body,
+            (now, u16::from(RCODE_NOERROR), Vec::new()),
         ),
-        _ => echoed(NOTIMP, (0, 0)),
-    };
-    Some(match signed {
-        Some(signed) => signing((key, secret), &signed.mac, body, (id, time, NOERROR, &[])),
-        None => body,
-    })
+        None => body.bytes(),
+    }
 }
 
-/// What a question is answered with: its response code, and its answer and
-/// authority sections' records, one after the other, with how many of each.
-struct Found {
-    rcode: u16,
-    records: Vec<Vec<u8>>,
-    answers: usize,
-    authority: usize,
+/// A reply's flags: a response of the operation `opcode`, said with
+/// authority, with `rcode`.
+fn flags(opcode: u8, rcode: u8) -> Flags {
+    Flags::default()
+        .with(Flag::Response, true)
+        .with(Flag::Authoritative, true)
+        .with_opcode(opcode)
+        .with_rcode(rcode)
 }
 
-/// The answer to a question for `asked`, of `kind`: the zone's SOA, for
-/// whoever is finding the zone, and the domain's address.
-fn questioned((asked, kind): (&str, u16), terms: &Terms, directory: &Path) -> Found {
-    let Update::Rfc2136 { zone, primary, .. } = &terms.update else {
-        return Found {
-            rcode: REFUSED,
-            records: Vec::new(),
-            answers: 0,
-            authority: 0,
-        };
+/// The reply to `request` with `rcode` and no records: its id, its first
+/// question echoed as it was asked.
+fn reply(request: &Message, rcode: u8) -> Message {
+    Message {
+        id: request.id,
+        flags: flags(request.flags.opcode(), rcode),
+        questions: request.questions.iter().take(1).cloned().collect(),
+        ..Message::default()
+    }
+}
+
+/// What a question `asked` is answered with from `authority`: its response
+/// code, and its answer and authority sections -- the zone's SOA, for
+/// whoever is finding the zone, and the domain's addresses.
+fn questioned(
+    asked: &Question,
+    authority: &Authority<'_>,
+) -> Result<(u8, Vec<Record>, Vec<Record>), atomos_dns::Error> {
+    // The zone's SOA: its primary, its hostmaster, and numbers a minute's
+    // record needs.
+    let soa = Record {
+        name: authority.zone.clone(),
+        class: CLASS_IN,
+        ttl: 3600,
+        data: Data::StartOfAuthority {
+            primary: authority.primary.clone(),
+            mailbox: Name::below(b"hostmaster", authority.zone)?,
+            serial: 1,
+            refresh: 3600,
+            retry: 600,
+            expire: 86_400,
+            minimum: 60,
+        },
     };
-    let within = asked == zone || asked.ends_with(&format!(".{zone}"));
-    let soa = soa(zone, primary);
-    let held = record(directory);
-    let (rcode, answers, authority): (u16, Vec<Vec<u8>>, Vec<Vec<u8>>) = match (within, kind) {
-        (false, _) => (REFUSED, Vec::new(), Vec::new()),
-        (true, SOA) if asked == zone => (NOERROR, vec![soa], Vec::new()),
-        (true, A) if asked == terms.domain && !held.is_empty() => (
-            NOERROR,
+    let held = record(authority.directory);
+    let name = &asked.name;
+    Ok(match (name.is_within(authority.zone), asked.kind) {
+        (false, _) => (RCODE_REFUSED, Vec::new(), Vec::new()),
+        (true, TYPE_SOA) if name == authority.zone => (RCODE_NOERROR, vec![soa], Vec::new()),
+        (true, TYPE_A) if name == authority.domain && !held.is_empty() => (
+            RCODE_NOERROR,
             held.iter()
-                .map(|address| rr(&terms.domain, A, IN, 60, &address.octets()))
+                .map(|address| Record {
+                    name: authority.domain.clone(),
+                    class: CLASS_IN,
+                    ttl: 60,
+                    data: Data::Address4(*address),
+                })
                 .collect(),
             Vec::new(),
         ),
-        (true, _) if asked == terms.domain || asked == zone => (NOERROR, Vec::new(), vec![soa]),
-        (true, _) => (NXDOMAIN, Vec::new(), vec![soa]),
-    };
-    Found {
-        rcode,
-        answers: answers.len(),
-        authority: authority.len(),
-        records: answers.into_iter().chain(authority).collect(),
-    }
+        (true, _) if name == authority.domain || name == authority.zone => {
+            (RCODE_NOERROR, Vec::new(), vec![soa])
+        }
+        (true, _) => (RCODE_NXDOMAIN, Vec::new(), vec![soa]),
+    })
 }
 
 /// What an update the key signed comes to: the domain's addresses changed as
 /// it says, where it is an update of the zone that changes them and nothing
 /// else, and its response code.
-fn updated(
-    (zone, kind, zones): (&str, u16, usize),
-    (prerequisites, updates): (&[Record], &[Record]),
-    message: &[u8],
-    terms: &Terms,
-    directory: &Path,
-) -> u16 {
-    let Update::Rfc2136 { zone: own, .. } = &terms.update else {
-        return NOTAUTH;
-    };
-    if zones != 1 || kind != SOA || zone != own {
-        return NOTAUTH;
+fn updated(request: &Message, authority: &Authority<'_>) -> u8 {
+    if !matches!(
+        &request.questions[..],
+        [zone] if zone.kind == TYPE_SOA && zone.name == *authority.zone
+    ) {
+        return RCODE_NOTAUTH;
     }
     // Nothing is assumed of what is there: an update that asks something of
     // it first is one this provider does not take.
-    if !prerequisites.is_empty() {
-        return NOTIMP;
+    if !request.answers.is_empty() {
+        return RCODE_NOTIMP;
     }
-    let mut addresses = record(directory);
-    for update in updates {
+    let mut addresses = record(authority.directory);
+    for update in &request.authorities {
         // The key keeps the domain's address, and nothing else.
-        if update.owner != terms.domain || !matches!(update.kind, A | ANY) {
-            return REFUSED;
+        if update.name != *authority.domain || !matches!(update.kind(), TYPE_A | TYPE_ANY) {
+            return RCODE_REFUSED;
         }
-        let data = &message[update.data.clone()];
-        match (update.class, update.kind, <[u8; 4]>::try_from(data)) {
-            (IN, A, Ok(octets)) if update.ttl > 0 => {
-                let address = Ipv4Addr::from(octets);
-                if !addresses.contains(&address) {
-                    addresses.push(address);
+        match (update.class, &update.data) {
+            (CLASS_IN, Data::Address4(address)) if update.ttl > 0 => {
+                if !addresses.contains(address) {
+                    addresses.push(*address);
                 }
             }
-            (ANY, A | ANY, _) if data.is_empty() => addresses.clear(),
-            (NONE, A, Ok(octets)) => addresses.retain(|kept| *kept != Ipv4Addr::from(octets)),
-            _ => return FORMERR,
+            (CLASS_ANY, Data::Other { data, .. }) if data.is_empty() => addresses.clear(),
+            (CLASS_NONE, Data::Address4(address)) => addresses.retain(|kept| kept != address),
+            _ => return RCODE_FORMERR,
         }
     }
-    if keep(directory, &addresses).is_err() {
-        return SERVFAIL;
+    if keep(authority.directory, &addresses).is_err() {
+        return RCODE_SERVFAIL;
     }
-    NOERROR
+    RCODE_NOERROR
 }
 
 /// `reply`, signed with the key over the request's MAC `request` (RFC 8945
-/// §4.3.1): its TSIG record, at `time`, with `error` and `other` data.
+/// section 4.3.1): its TSIG record, at `now`, with `error` and `other` data.
 fn signing(
-    (key, secret): (&str, &str),
+    (key, secret): (&Name, &str),
     request: &[u8],
-    mut reply: Vec<u8>,
-    (id, time, error, other): ([u8; 2], [u8; 6], u16, &[u8]),
-) -> Vec<u8> {
-    let mut digested = u16::try_from(request.len())
-        .unwrap_or(0)
-        .to_be_bytes()
-        .to_vec();
-    digested.extend_from_slice(request);
-    digested.extend_from_slice(&reply);
-    digested.extend_from_slice(&variables(key, time, FUDGE, error, other));
-    let made = mac(secret, &digested).unwrap_or_default();
-    reply.extend_from_slice(&tsig_rr_other(key, time, &made, id, error, other));
-    let count = u16::from_be_bytes([reply[10], reply[11]]).wrapping_add(1);
-    reply[10..12].copy_from_slice(&count.to_be_bytes());
-    reply
-}
-
-/// What a TSIG record says.
-struct Signature {
-    algorithm: String,
-    time: [u8; 6],
-    fudge: u16,
-    mac: Vec<u8>,
-    original: [u8; 2],
-    error: u16,
-    other: Vec<u8>,
-}
-
-impl Signature {
-    /// The signature `record` of `message` carries, where it is one.
-    fn read(message: &[u8], record: &Record) -> Option<Self> {
-        let (algorithm, at) = name_at(message, record.data.start)?;
-        let data = message.get(at..record.data.end)?;
-        let size = usize::from(u16::from_be_bytes([*data.get(8)?, *data.get(9)?]));
-        let mac = data.get(10..10 + size)?.to_vec();
-        let rest = data.get(10 + size..16 + size)?;
-        let other = usize::from(u16::from_be_bytes([rest[4], rest[5]]));
-        Some(Self {
-            algorithm,
-            time: data.get(0..6)?.try_into().ok()?,
-            fudge: u16::from_be_bytes([data[6], data[7]]),
-            mac,
-            original: [rest[0], rest[1]],
-            error: u16::from_be_bytes([rest[2], rest[3]]),
-            other: data.get(16 + size..16 + size + other)?.to_vec(),
-        })
-    }
-
-    /// When it says it was signed, in seconds since 1970.
-    fn at(&self) -> u64 {
-        self.time
-            .iter()
-            .fold(0u64, |value, byte| value << 8 | u64::from(*byte))
-    }
-}
-
-/// TSIG's variables (RFC 8945 §4.3.3): the key's name, ANY, a TTL of none,
-/// the algorithm, when, the fudge, the error and the other data.
-fn variables(key: &str, time: [u8; 6], fudge: u16, error: u16, other: &[u8]) -> Vec<u8> {
-    let mut out = wire(key);
-    out.extend_from_slice(&ANY.to_be_bytes());
-    out.extend_from_slice(&0u32.to_be_bytes());
-    out.extend_from_slice(&wire(ALGORITHM));
-    out.extend_from_slice(&time);
-    out.extend_from_slice(&fudge.to_be_bytes());
-    out.extend_from_slice(&error.to_be_bytes());
-    out.extend_from_slice(&u16::try_from(other.len()).unwrap_or(0).to_be_bytes());
-    out.extend_from_slice(other);
-    out
-}
-
-/// A TSIG record with no other data.
-fn tsig_rr(key: &str, time: [u8; 6], mac: &[u8], id: [u8; 2], error: u16) -> Vec<u8> {
-    tsig_rr_other(key, time, mac, id, error, &[])
-}
-
-/// A TSIG record: the key's, at `time`, with `mac`, for the message `id`.
-fn tsig_rr_other(
-    key: &str,
-    time: [u8; 6],
-    mac: &[u8],
-    id: [u8; 2],
-    error: u16,
-    other: &[u8],
-) -> Vec<u8> {
-    let mut data = wire(ALGORITHM);
-    data.extend_from_slice(&time);
-    data.extend_from_slice(&FUDGE.to_be_bytes());
-    data.extend_from_slice(&u16::try_from(mac.len()).unwrap_or(0).to_be_bytes());
-    data.extend_from_slice(mac);
-    data.extend_from_slice(&id);
-    data.extend_from_slice(&error.to_be_bytes());
-    data.extend_from_slice(&u16::try_from(other.len()).unwrap_or(0).to_be_bytes());
-    data.extend_from_slice(other);
-    rr(key, TSIG, ANY, 0, &data)
+    reply: &Message,
+    (now, error, other): (u64, u16, Vec<u8>),
+) -> Result<Vec<u8>, atomos_dns::Error> {
+    let unsigned = reply.bytes()?;
+    let mut signature = Signature {
+        algorithm: tsig::hmac_sha256(),
+        signed: now,
+        fudge: FUDGE,
+        mac: Vec::new(),
+        original_id: reply.id,
+        error,
+        other,
+    };
+    let covered = tsig::covered(Some(request), &unsigned, key, &signature)?;
+    signature.mac = mac(secret, &covered).unwrap_or_default();
+    tsig::signed(&unsigned, key, &signature)
 }
 
 /// HMAC-SHA256 of `data` with the key `secret`, hex: the policy's MAC. None
@@ -779,51 +670,6 @@ fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
         .ok()
 }
 
-/// A time as TSIG writes it: 48 bits, seconds since 1970.
-fn time48(seconds: u64) -> [u8; 6] {
-    let bytes = seconds.to_be_bytes();
-    [bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]
-}
-
-/// A reply's header: the id, a response of `opcode`, authoritative, with
-/// `rcode`, one question or zone and the three counts.
-fn header(
-    id: [u8; 2],
-    opcode: u16,
-    rcode: u16,
-    (answers, authority, additional): (usize, usize, usize),
-) -> Vec<u8> {
-    let flags: u16 = 0x8000 | (opcode << 11) | 0x0400 | rcode;
-    let mut out = id.to_vec();
-    out.extend_from_slice(&flags.to_be_bytes());
-    for count in [1, answers, authority, additional] {
-        out.extend_from_slice(&u16::try_from(count).unwrap_or(0).to_be_bytes());
-    }
-    out
-}
-
-/// One record, its owner uncompressed.
-fn rr(owner: &str, kind: u16, class: u16, ttl: u32, data: &[u8]) -> Vec<u8> {
-    let mut out = wire(owner);
-    out.extend_from_slice(&kind.to_be_bytes());
-    out.extend_from_slice(&class.to_be_bytes());
-    out.extend_from_slice(&ttl.to_be_bytes());
-    out.extend_from_slice(&u16::try_from(data.len()).unwrap_or(0).to_be_bytes());
-    out.extend_from_slice(data);
-    out
-}
-
-/// The zone's SOA: its primary, its hostmaster, and numbers a minute's
-/// record needs.
-fn soa(zone: &str, primary: &str) -> Vec<u8> {
-    let mut data = wire(primary);
-    data.extend_from_slice(&wire(&format!("hostmaster.{zone}")));
-    for number in [1u32, 3600, 600, 86_400, 60] {
-        data.extend_from_slice(&number.to_be_bytes());
-    }
-    rr(zone, SOA, IN, 3600, &data)
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
@@ -831,10 +677,26 @@ mod tests {
 
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
+    use atomos_dns::message::{
+        self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, Message, OPCODE_QUERY,
+        OPCODE_UPDATE, Question, RCODE_FORMERR, RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP,
+        RCODE_NXDOMAIN, RCODE_REFUSED, RCODE_SERVFAIL, Record, TYPE_A, TYPE_AAAA, TYPE_ANY,
+        TYPE_SOA,
+    };
+    use atomos_dns::name::Name;
+    use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature};
 
     use super::{
-        Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve_request,
+        RECORD, Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve,
+        serve_request,
     };
+
+    /// The secret of the key `atomos test` hands the provider in these
+    /// tests, `AAECAw==`, as the terms write it: hex.
+    const SECRET: &str = "00010203";
+
+    /// When the provider is asked, in seconds since 1970.
+    const NOW: u64 = 1_800_000_000;
 
     #[test]
     fn an_update_is_never_printed_with_its_secret() {
@@ -850,14 +712,15 @@ mod tests {
             "Dyndns2 { path: \"/nic/update\", .. }"
         );
         let rfc2136 = Update::Rfc2136 {
-            zone: "example.net".to_owned(),
-            key: "update".to_owned(),
+            zone: name("example.net"),
+            key: name("update"),
             secret: "68756e74657232".to_owned(),
-            primary: "ns1.example.net".to_owned(),
+            primary: name("ns1.example.net"),
         };
         assert_eq!(
             format!("{rfc2136:?}"),
-            "Rfc2136 { zone: \"example.net\", key: \"update\", primary: \"ns1.example.net\", .. }"
+            "Rfc2136 { zone: Name(\"example.net\"), key: Name(\"update\"), \
+             primary: Name(\"ns1.example.net\"), .. }"
         );
     }
 
@@ -887,6 +750,11 @@ mod tests {
         Terms::read(&provided.terms).expect("read")
     }
 
+    /// `text`, a name.
+    fn name(text: &str) -> Name {
+        text.parse().expect("a name")
+    }
+
     #[test]
     fn a_signature_is_hmac_sha256_of_the_hex_secret() {
         // RFC 4231, test case 2: the key "Jefe", written as hex as a TSIG
@@ -897,19 +765,20 @@ mod tests {
         );
         assert_eq!(mac("not hex", b""), None);
     }
+
     #[test]
     fn the_terms_are_read_as_atomos_test_writes_them() {
         let temporary = workspace("read");
         let at = temporary.path();
         let signed = handed(at, Protocol::Rfc2136, "ns1.example.net:5353", "AAECAw==");
-        assert_eq!(signed.domain, "office.example.com");
+        assert_eq!(signed.domain, name("office.example.com"));
         assert_eq!(
             signed.update,
             Update::Rfc2136 {
-                zone: "example.com".to_owned(),
-                key: "office".to_owned(),
-                secret: "00010203".to_owned(),
-                primary: "ns1.example.net".to_owned(),
+                zone: name("example.com"),
+                key: name("office"),
+                secret: SECRET.to_owned(),
+                primary: name("ns1.example.net"),
             }
         );
         assert_eq!(
@@ -934,7 +803,54 @@ mod tests {
             "domain\toffice.example.com\ndyndns2\t/nic/update\tBasic x\nserve\tupdate\th\t0\n",
             "something\telse\n",
         ] {
-            assert!(Terms::read(refused).is_err(), "{refused:?}");
+            let why = Terms::read(refused).expect_err(refused);
+            assert!(!why.contains("not hex"), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_terms_line_whose_name_is_no_domain_name_is_refused_with_why() {
+        // A secret no error may say (§6), on every line of `rfc2136`.
+        let secret = "5ec2e75ec2e7";
+        let rfc2136 = format!("rfc2136\texample.com\toffice\t{secret}\tns1.example.net\n");
+        assert!(Terms::read(&format!("domain\toffice.example.com.\n{rfc2136}")).is_ok());
+        for (text, field, said) in [
+            (
+                format!("domain\toffice..example.com\n{rfc2136}"),
+                "domain",
+                "office..example.com",
+            ),
+            (
+                format!(
+                    "domain\toffice.example.com\nrfc2136\texample..com\toffice\t{secret}\tns1\n"
+                ),
+                "zone",
+                "example..com",
+            ),
+            (
+                format!(
+                    "domain\toffice.example.com\nrfc2136\texample.com\t{}\t{secret}\tns1\n",
+                    "k".repeat(64)
+                ),
+                "key's name",
+                &"k".repeat(64),
+            ),
+            (
+                format!(
+                    "domain\toffice.example.com\nrfc2136\texample.com\toffice\t{secret}\tns1\\\n"
+                ),
+                "primary",
+                "ns1\\",
+            ),
+        ] {
+            let why = Terms::read(&text).expect_err(&text);
+            assert!(
+                why.starts_with(&format!(
+                    "the provider's terms: the {field} {said:?} is no name: "
+                )),
+                "{why}"
+            );
+            assert!(!why.contains(secret), "{why}");
         }
     }
 
@@ -1035,6 +951,11 @@ mod tests {
                 "badauth",
             ),
             ("hostname=shop.example.com&myip=192.0.2.9", basic, "nohost"),
+            (
+                "hostname=office..example.com&myip=192.0.2.9",
+                basic,
+                "nohost",
+            ),
             ("myip=192.0.2.9", basic, "notfqdn"),
             ("hostname=office.example.com&myip=nowhere", basic, "dnserr"),
         ] {
@@ -1051,13 +972,105 @@ mod tests {
         assert!(asked(at, true, other).ends_with("\r\n\r\n203.0.113.10"));
     }
 
-    /// A question for `name`, of `kind`, unsigned.
-    fn question(name: &str, kind: u16) -> Vec<u8> {
-        let mut out = vec![0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
-        out.extend_from_slice(&super::wire(name));
-        out.extend_from_slice(&kind.to_be_bytes());
-        out.extend_from_slice(&1u16.to_be_bytes());
-        out
+    /// A message of `opcode` asking for `asked`, of `kind`, in the class of
+    /// the internet: the id 0x1234, no records.
+    fn asking(opcode: u8, asked: &str, kind: u16) -> Message {
+        Message {
+            id: 0x1234,
+            flags: Flags::default().with_opcode(opcode),
+            questions: vec![Question {
+                name: name(asked),
+                kind,
+                class: CLASS_IN,
+            }],
+            ..Message::default()
+        }
+    }
+
+    /// A question for `asked`, of `kind`, unsigned, on the wire.
+    fn question(asked: &str, kind: u16) -> Vec<u8> {
+        asking(OPCODE_QUERY, asked, kind)
+            .bytes()
+            .expect("a message")
+    }
+
+    /// `request` on the wire, signed as nsupdate signs it: by the key
+    /// `key`, with `secret`, hex, by `algorithm`, at `signed`. The message
+    /// and its MAC.
+    fn signed_by(
+        request: &Message,
+        (key, secret, algorithm): (&str, &str, &str),
+        signed: u64,
+    ) -> (Vec<u8>, Vec<u8>) {
+        let unsigned = request.bytes().expect("a message");
+        let mut signature = Signature {
+            algorithm: name(algorithm),
+            signed,
+            fudge: 300,
+            mac: Vec::new(),
+            original_id: request.id,
+            error: 0,
+            other: Vec::new(),
+        };
+        let covered =
+            tsig::covered(None, &unsigned, &name(key), &signature).expect("what is covered");
+        signature.mac = mac(secret, &covered).expect("a MAC");
+        let message = tsig::signed(&unsigned, &name(key), &signature).expect("signed");
+        (message, signature.mac)
+    }
+
+    /// `request`, signed with the provider's own key now.
+    fn signed(request: &Message) -> (Vec<u8>, Vec<u8>) {
+        signed_by(request, ("office", SECRET, "hmac-sha256"), NOW)
+    }
+
+    /// The reply `bytes` to a request whose MAC was `request`: held to be
+    /// signed with the provider's key over it (RFC 8945 section 4.3.1), and
+    /// read -- what it says, and its signature.
+    fn verified(bytes: &[u8], request: &[u8]) -> (Message, Signature) {
+        let signed = tsig::read(bytes).expect("a message").expect("signed");
+        assert_eq!(signed.key, name("office"), "the provider's key");
+        let covered = tsig::covered(
+            Some(request),
+            &signed.unsigned,
+            &signed.key,
+            &signed.signature,
+        )
+        .expect("what is covered");
+        assert_eq!(
+            mac(SECRET, &covered).as_deref(),
+            Some(signed.signature.mac.as_slice()),
+            "the key's MAC over the request's"
+        );
+        (
+            message::read(&signed.unsigned).expect("a message"),
+            signed.signature,
+        )
+    }
+
+    /// The reply `bytes` read, and the signature it ends in, which no key
+    /// made.
+    fn told(bytes: &[u8]) -> (Message, Signature) {
+        let signed = tsig::read(bytes).expect("a message").expect("a signature");
+        assert!(signed.signature.mac.is_empty(), "no MAC");
+        (
+            message::read(&signed.unsigned).expect("a message"),
+            signed.signature,
+        )
+    }
+
+    /// The response code, and the counts of the answer, authority and
+    /// additional sections, of the reply `bytes`.
+    fn said(bytes: &[u8]) -> (u8, [usize; 3]) {
+        let reply = message::read(bytes).expect("a message");
+        (
+            reply.flags.rcode(),
+            [
+                reply.answers.len(),
+                reply.authorities.len(),
+                reply.additionals.len(),
+            ],
+        )
     }
 
     #[test]
@@ -1077,7 +1090,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
             .expect("connected");
-        let asked = question("example.com", 6);
+        let asked = question("example.com", TYPE_SOA);
         let length = u16::try_from(asked.len()).expect("short");
         client
             .write_all(&[&length.to_be_bytes()[..], &asked].concat())
@@ -1104,7 +1117,22 @@ mod tests {
         let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
         client.read_exact(&mut reply).expect("the answer");
         assert_eq!(&reply[..2], &asked[..2], "the question's own id");
-        assert_eq!(reply[3] & 0x0f, 0, "the zone's SOA, answered");
+        assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
+    }
+
+    #[test]
+    fn a_zone_server_reports_terms_it_cannot_read_and_an_address_it_cannot_have() {
+        let temporary = workspace("serving");
+        let at = temporary.path();
+        let why = serve("127.0.0.1:0", at).expect_err("no terms");
+        assert!(why.starts_with("the provider's terms: "), "{why}");
+        let _ = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
+        let why = serve("192.0.2.1:53", at).expect_err("no address to bind");
+        assert!(
+            why.starts_with("192.0.2.1:53: ") && why.ends_with("(os error 99)"),
+            "{why}"
+        );
     }
 
     #[test]
@@ -1112,45 +1140,391 @@ mod tests {
         let temporary = workspace("rfc2136");
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
-        let rcode = |reply: &[u8]| reply[3] & 0x0f;
-        let counts =
-            |reply: &[u8]| [6, 8, 10].map(|at| u16::from_be_bytes([reply[at], reply[at + 1]]));
+        let asked = |asked: &str, kind: u16| {
+            answer(&question(asked, kind), &terms, at, NOW).expect("an answer")
+        };
         // The zone's SOA, where the zone is asked for; in the authority
         // section, where a name in it is -- as nsupdate finds the zone.
-        let zone = answer(&question("example.com", 6), &terms, at, 0).expect("an answer");
-        assert_eq!((rcode(&zone), counts(&zone)), (0, [1, 0, 0]));
-        let domain = answer(&question("office.example.com", 6), &terms, at, 0).expect("one");
-        assert_eq!((rcode(&domain), counts(&domain)), (0, [0, 1, 0]));
-        let missing = answer(&question("shop.example.com", 1), &terms, at, 0).expect("one");
-        assert_eq!((rcode(&missing), counts(&missing)), (3, [0, 1, 0]));
-        let elsewhere = answer(&question("example.net", 6), &terms, at, 0).expect("one");
-        assert_eq!((rcode(&elsewhere), counts(&elsewhere)), (5, [0, 0, 0]));
+        let zone = asked("example.com", TYPE_SOA);
+        assert_eq!(said(&zone), (RCODE_NOERROR, [1, 0, 0]));
+        assert_eq!(
+            message::read(&zone).expect("a message").answers[0].data,
+            Data::StartOfAuthority {
+                primary: name("ns1.example.net"),
+                mailbox: name("hostmaster.example.com"),
+                serial: 1,
+                refresh: 3600,
+                retry: 600,
+                expire: 86_400,
+                minimum: 60,
+            },
+            "its primary and its hostmaster"
+        );
+        assert_eq!(
+            said(&asked("office.example.com", TYPE_SOA)),
+            (RCODE_NOERROR, [0, 1, 0])
+        );
+        assert_eq!(
+            said(&asked("example.com", TYPE_A)),
+            (RCODE_NOERROR, [0, 1, 0])
+        );
+        assert_eq!(
+            said(&asked("shop.example.com", TYPE_A)),
+            (RCODE_NXDOMAIN, [0, 1, 0])
+        );
+        assert_eq!(
+            said(&asked("example.net", TYPE_SOA)),
+            (RCODE_REFUSED, [0, 0, 0])
+        );
         // The domain's address, once there is one.
-        std::fs::write(at.join(super::RECORD), "203.0.113.10\n").expect("written");
-        let address = answer(&question("office.example.com", 1), &terms, at, 0).expect("one");
-        assert_eq!((rcode(&address), counts(&address)), (0, [1, 0, 0]));
+        assert_eq!(
+            said(&asked("office.example.com", TYPE_A)),
+            (RCODE_NOERROR, [0, 1, 0]),
+            "none yet"
+        );
+        std::fs::write(at.join(RECORD), "203.0.113.10\n").expect("written");
+        let address = asked("office.example.com", TYPE_A);
+        assert_eq!(said(&address), (RCODE_NOERROR, [1, 0, 0]));
         assert!(address.ends_with(&[0, 4, 203, 0, 113, 10]));
+        // Every reply a response of its query, said with authority, its
+        // question echoed as it was asked, its case kept.
+        let mixed = asking(OPCODE_QUERY, "Office.EXAMPLE.com", TYPE_A);
+        let reply = message::read(
+            &answer(&mixed.bytes().expect("a message"), &terms, at, NOW).expect("an answer"),
+        )
+        .expect("a message");
+        assert_eq!(reply.id, 0x1234, "the question's own id");
+        assert!(reply.flags.has(Flag::Response) && reply.flags.has(Flag::Authoritative));
+        assert_eq!(reply.flags.opcode(), OPCODE_QUERY);
+        assert_eq!(reply.questions, mixed.questions);
+        assert_eq!(
+            reply.questions[0].name.wire(),
+            mixed.questions[0].name.wire()
+        );
         // An update nobody signed is refused, and changes nothing.
-        let mut unsigned = question("example.com", 6);
-        unsigned[2] = 5 << 3;
-        let refused = answer(&unsigned, &terms, at, 0).expect("an answer");
-        assert_eq!(rcode(&refused), 5);
-        assert_eq!(refused[2] >> 3 & 0x0f, 5, "an update's answer");
+        let update = asking(OPCODE_UPDATE, "example.com", TYPE_SOA);
+        let refused =
+            answer(&update.bytes().expect("a message"), &terms, at, NOW).expect("an answer");
+        assert_eq!(said(&refused).0, RCODE_REFUSED);
+        assert_eq!(
+            message::read(&refused).expect("a message").flags.opcode(),
+            OPCODE_UPDATE,
+            "an update's answer"
+        );
         // One signed with a key the provider does not know is told so, and
         // answered without a signature it could not make.
-        let mut stranger = unsigned.clone();
-        stranger[11] = 1;
-        let mut data = super::wire("hmac-sha256");
-        data.extend_from_slice(&[0, 0, 0, 0, 0, 1, 1, 44, 0, 0, 0x12, 0x34, 0, 0, 0, 0]);
-        stranger.extend_from_slice(&super::rr("someone-else", 250, 255, 0, &data));
-        let told = answer(&stranger, &terms, at, 0).expect("an answer");
-        assert_eq!(rcode(&told), 9, "NOTAUTH");
-        assert!(told.ends_with(&[0x12, 0x34, 0, 17, 0, 0]), "BADKEY");
+        let (stranger, _) = signed_by(&update, ("someone-else", SECRET, "hmac-sha256"), NOW);
+        let reply = answer(&stranger, &terms, at, NOW).expect("an answer");
+        assert_eq!(said(&reply).0, RCODE_NOTAUTH);
+        assert!(reply.ends_with(&[0x12, 0x34, 0, 17, 0, 0]), "BADKEY");
+        let (_, signature) = told(&reply);
+        assert_eq!(
+            (signature.error, signature.signed, signature.original_id),
+            (BADKEY, NOW, 0x1234),
+            "the request's time and id"
+        );
+        assert_eq!(
+            tsig::read(&reply).expect("a message").expect("signed").key,
+            name("someone-else"),
+            "the request's key"
+        );
         assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
         // dyndns2's provider is no zone server.
         let temporary_other = workspace("rfc2136-dyndns2");
         let other = temporary_other.path();
         let dyndns2 = handed(other, Protocol::Dyndns2, "https://d.example.net/u", "a");
-        assert!(answer(&question("example.com", 6), &dyndns2, other, 0).is_none());
+        assert!(answer(&question("example.com", TYPE_SOA), &dyndns2, other, NOW).is_none());
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_answered_formerr_with_its_id_and_operation_alone() {
+        let temporary = workspace("formerr");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        // A header that counts a question that is not there.
+        let mut cut = asking(OPCODE_UPDATE, "example.com", TYPE_SOA)
+            .bytes()
+            .expect("a message");
+        cut.truncate(14);
+        let reply =
+            message::read(&answer(&cut, &terms, at, NOW).expect("an answer")).expect("a message");
+        assert_eq!(
+            (reply.id, reply.flags.opcode(), reply.flags.rcode()),
+            (0x1234, OPCODE_UPDATE, RCODE_FORMERR)
+        );
+        assert!(reply.flags.has(Flag::Response));
+        assert_eq!(
+            reply,
+            Message {
+                flags: reply.flags,
+                id: 0x1234,
+                ..Message::default()
+            },
+            "no sections"
+        );
+        // A message of no question.
+        let none = Message {
+            id: 0x5678,
+            ..Message::default()
+        };
+        let reply = answer(&none.bytes().expect("a message"), &terms, at, NOW).expect("one");
+        assert_eq!(said(&reply), (RCODE_FORMERR, [0, 0, 0]));
+        assert_eq!(&reply[..2], &[0x56, 0x78]);
+        // Shorter than a header: nothing to echo, and nothing said.
+        assert_eq!(answer(&cut[..11], &terms, at, NOW), None);
+    }
+
+    #[test]
+    fn an_operation_other_than_a_query_or_an_update_is_not_implemented() {
+        let temporary = workspace("notimp");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        // NOTIFY (RFC 1996).
+        let notify = asking(4, "example.com", TYPE_SOA);
+        let reply =
+            answer(&notify.bytes().expect("a message"), &terms, at, NOW).expect("an answer");
+        assert_eq!(said(&reply), (RCODE_NOTIMP, [0, 0, 0]));
+        assert_eq!(message::read(&reply).expect("a message").flags.opcode(), 4);
+    }
+
+    /// An update of the zone `example.com` that changes `updates`.
+    fn changing(updates: Vec<Record>) -> Message {
+        Message {
+            authorities: updates,
+            ..asking(OPCODE_UPDATE, "example.com", TYPE_SOA)
+        }
+    }
+
+    /// `data` of the domain, of `class`, kept for `ttl`.
+    fn domain_s(class: u16, ttl: u32, data: Data) -> Record {
+        Record {
+            name: name("office.example.com"),
+            class,
+            ttl,
+            data,
+        }
+    }
+
+    /// The response code the provider of `terms` in `at` answers `request`
+    /// with, signed with its key: an answer held to be signed with the key
+    /// too, without a signature's error, and to echo the update's first
+    /// zone, as the provider echoes one question or zone alone.
+    fn answered_signed(request: &Message, terms: &Terms, at: &Path) -> u8 {
+        let (bytes, request_mac) = signed(request);
+        let (reply, signature) = verified(
+            &answer(&bytes, terms, at, NOW).expect("an answer"),
+            &request_mac,
+        );
+        assert_eq!(
+            (signature.error, signature.signed, signature.original_id),
+            (0, NOW, 0x1234)
+        );
+        assert_eq!(reply.flags.opcode(), OPCODE_UPDATE);
+        assert_eq!(reply.questions, request.questions[..1]);
+        reply.flags.rcode()
+    }
+
+    #[test]
+    fn an_update_signed_with_the_key_changes_the_domain_s_addresses_and_is_answered_signed() {
+        let temporary = workspace("signed");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let first = Ipv4Addr::new(203, 0, 113, 10);
+        let second = Ipv4Addr::new(198, 51, 100, 7);
+        let updated = |request: &Message| answered_signed(request, &terms, at);
+        let added = changing(vec![
+            domain_s(CLASS_IN, 60, Data::Address4(first)),
+            domain_s(CLASS_IN, 60, Data::Address4(second)),
+            domain_s(CLASS_IN, 60, Data::Address4(first)),
+        ]);
+        assert_eq!(updated(&added), RCODE_NOERROR);
+        assert_eq!(record(at), [first, second], "each once");
+        // A question signed is answered signed.
+        let (bytes, request_mac) = signed(&asking(OPCODE_QUERY, "office.example.com", TYPE_A));
+        let (reply, _) = verified(
+            &answer(&bytes, &terms, at, NOW).expect("an answer"),
+            &request_mac,
+        );
+        assert_eq!(
+            reply
+                .answers
+                .iter()
+                .map(|answer| answer.data.clone())
+                .collect::<Vec<_>>(),
+            [Data::Address4(first), Data::Address4(second)]
+        );
+        let removed = changing(vec![domain_s(CLASS_NONE, 0, Data::Address4(first))]);
+        assert_eq!(updated(&removed), RCODE_NOERROR);
+        assert_eq!(record(at), [second], "one removed");
+        for kind in [TYPE_A, TYPE_ANY] {
+            std::fs::write(at.join(RECORD), "198.51.100.7\n").expect("written");
+            let cleared = changing(vec![domain_s(
+                CLASS_ANY,
+                0,
+                Data::Other {
+                    kind,
+                    data: Vec::new(),
+                },
+            )]);
+            assert_eq!(updated(&cleared), RCODE_NOERROR);
+            assert!(record(at).is_empty(), "every address taken away");
+        }
+    }
+
+    #[test]
+    fn an_update_signed_with_the_key_that_the_provider_does_not_take_changes_nothing() {
+        let temporary = workspace("untaken");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let updated = |request: &Message| answered_signed(request, &terms, at);
+        let first = Ipv4Addr::new(203, 0, 113, 10);
+        let second = Ipv4Addr::new(198, 51, 100, 7);
+        std::fs::write(at.join(RECORD), "198.51.100.7\n").expect("written");
+        let elsewhere = Record {
+            name: name("shop.example.com"),
+            ..domain_s(CLASS_IN, 60, Data::Address4(first))
+        };
+        let prerequisite = Message {
+            answers: vec![domain_s(
+                CLASS_ANY,
+                0,
+                Data::Other {
+                    kind: TYPE_A,
+                    data: Vec::new(),
+                },
+            )],
+            ..changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))])
+        };
+        let other_zone = Message {
+            authorities: vec![domain_s(CLASS_IN, 60, Data::Address4(first))],
+            ..asking(OPCODE_UPDATE, "example.net", TYPE_SOA)
+        };
+        let not_a_zone = Message {
+            authorities: vec![domain_s(CLASS_IN, 60, Data::Address4(first))],
+            ..asking(OPCODE_UPDATE, "example.com", TYPE_A)
+        };
+        let mut two_zones = changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))]);
+        two_zones.questions.push(two_zones.questions[0].clone());
+        for (request, rcode, why) in [
+            (changing(vec![elsewhere]), RCODE_REFUSED, "another name"),
+            (
+                changing(vec![domain_s(
+                    CLASS_IN,
+                    60,
+                    Data::Address6(std::net::Ipv6Addr::LOCALHOST),
+                )]),
+                RCODE_REFUSED,
+                "another type",
+            ),
+            (
+                changing(vec![
+                    domain_s(CLASS_IN, 60, Data::Address4(first)),
+                    domain_s(CLASS_IN, 0, Data::Address4(first)),
+                ]),
+                RCODE_FORMERR,
+                "an address kept for no time",
+            ),
+            (
+                changing(vec![domain_s(
+                    CLASS_ANY,
+                    0,
+                    Data::Other {
+                        kind: TYPE_AAAA,
+                        data: Vec::new(),
+                    },
+                )]),
+                RCODE_REFUSED,
+                "a set of another type",
+            ),
+            (
+                changing(vec![domain_s(
+                    CLASS_NONE,
+                    0,
+                    Data::Other {
+                        kind: TYPE_A,
+                        data: Vec::new(),
+                    },
+                )]),
+                RCODE_FORMERR,
+                "an address to remove that is none",
+            ),
+            (prerequisite, RCODE_NOTIMP, "a prerequisite"),
+            (other_zone, RCODE_NOTAUTH, "another zone"),
+            (not_a_zone, RCODE_NOTAUTH, "a zone asked as no SOA"),
+            (two_zones, RCODE_NOTAUTH, "two zones"),
+        ] {
+            assert_eq!(updated(&request), rcode, "{why}");
+            assert_eq!(record(at), [second], "unchanged by {why}");
+        }
+        // A record it could not keep fails the server.
+        std::fs::create_dir(at.join(format!("{RECORD}.partial"))).expect("in the way");
+        let added = changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))]);
+        assert_eq!(updated(&added), RCODE_SERVFAIL);
+        assert_eq!(record(at), [second], "unchanged");
+    }
+
+    #[test]
+    fn an_update_signed_wrongly_is_told_badsig_or_badkey_unsigned_and_changes_nothing() {
+        let temporary = workspace("badsig");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let update = changing(vec![domain_s(
+            CLASS_IN,
+            60,
+            Data::Address4(Ipv4Addr::new(203, 0, 113, 10)),
+        )]);
+        for (signer, refusal) in [
+            (("office", "0a0b0c0d", "hmac-sha256"), BADSIG),
+            (("Office.", SECRET, "hmac-sha1"), BADKEY),
+        ] {
+            let (bytes, _) = signed_by(&update, signer, NOW - 5);
+            let reply = answer(&bytes, &terms, at, NOW).expect("an answer");
+            let (read, signature) = told(&reply);
+            assert_eq!(read.flags.rcode(), RCODE_NOTAUTH, "{refusal}");
+            assert_eq!(
+                (
+                    signature.error,
+                    signature.signed,
+                    signature.original_id,
+                    signature.algorithm
+                ),
+                (refusal, NOW - 5, 0x1234, tsig::hmac_sha256()),
+                "the request's time and id"
+            );
+            assert!(record(at).is_empty(), "unchanged");
+        }
+    }
+
+    #[test]
+    fn an_update_signed_outside_the_fudge_is_told_badtime_signed_with_the_provider_s_time() {
+        let temporary = workspace("badtime");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let update = changing(vec![domain_s(
+            CLASS_IN,
+            60,
+            Data::Address4(Ipv4Addr::new(203, 0, 113, 10)),
+        )]);
+        for late in [NOW - 301, NOW + 301] {
+            let (bytes, request_mac) = signed_by(&update, ("office", SECRET, "hmac-sha256"), late);
+            let reply = answer(&bytes, &terms, at, NOW).expect("an answer");
+            let (read, signature) = verified(&reply, &request_mac);
+            assert_eq!(read.flags.rcode(), RCODE_NOTAUTH);
+            assert_eq!(
+                (signature.error, signature.signed, signature.fudge),
+                (BADTIME, NOW, 300)
+            );
+            assert_eq!(
+                signature.other,
+                NOW.to_be_bytes()[2..],
+                "the provider's time"
+            );
+            assert!(record(at).is_empty(), "unchanged");
+        }
+        // Within the fudge, taken.
+        let (bytes, _) = signed_by(&update, ("office", SECRET, "hmac-sha256"), NOW - 300);
+        let reply = answer(&bytes, &terms, at, NOW).expect("an answer");
+        assert_eq!(said(&reply).0, RCODE_NOERROR);
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)]);
     }
 }

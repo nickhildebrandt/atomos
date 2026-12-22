@@ -15,9 +15,13 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{
+    self, CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_NOERROR,
+    RCODE_NOTAUTH, RCODE_NOTZONE, RCODE_REFUSED, RCODE_SERVFAIL, Record, TYPE_A, TYPE_SOA,
+};
+use atomos_dns::name::Name;
 
-use crate::tsig::{self, Key, Unbelieved};
-use crate::wire::{self, CLASS_ANY, CLASS_IN, Malformed, TYPE_A, TYPE_SOA};
+use crate::tsig::{self, Key, Unbelieved, Unsigned};
 
 /// How long the record may be kept by whoever asks: a minute, so that a
 /// changed address reaches them within one.
@@ -25,9 +29,6 @@ pub const TTL: u32 = 60;
 
 /// How long a server is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
-
-/// The opcode of an update (RFC 2136 §1.3), where the header keeps it.
-const UPDATE: u16 = 5 << 11;
 
 /// What went wrong.
 #[derive(Debug, thiserror::Error)]
@@ -40,9 +41,22 @@ pub enum Error {
         /// What the system said.
         source: std::io::Error,
     },
-    /// What came back is not an answer.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
+    /// What came back is not a DNS message, or a name given is none a
+    /// message carries.
+    #[error("a DNS message or name that is not one")]
+    Malformed(#[from] atomos_dns::Error),
+    /// The root where a domain or a zone is named: no record is kept there.
+    #[error("the root where a domain or zone is named")]
+    Root,
+    /// What came back answers another question.
+    #[error("an answer to another question")]
+    Stranger,
+    /// A message longer than TCP's length prefix says, which no update is.
+    #[error("a message longer than TCP's length prefix")]
+    TooLong,
+    /// The update could not be signed.
+    #[error("the update could not be signed")]
+    Unsigned(#[from] Unsigned),
     /// An answer nobody can say the server signed.
     #[error(transparent)]
     Unbelieved(#[from] Unbelieved),
@@ -107,8 +121,7 @@ impl Server {
             TcpStream::connect_timeout(&address, PATIENCE).map_err(unreachable)?,
             PATIENCE,
         );
-        let length = u16::try_from(message.len())
-            .map_err(|_| Malformed("a message longer than TCP's length prefix"))?;
+        let length = u16::try_from(message.len()).map_err(|_| Error::TooLong)?;
         stream
             .write_all(&[&length.to_be_bytes(), message].concat())
             .map_err(unreachable)?;
@@ -117,10 +130,21 @@ impl Server {
         let mut answer = vec![0u8; usize::from(u16::from_be_bytes(prefix))];
         stream.read_exact(&mut answer).map_err(unreachable)?;
         if answer.get(0..2) != message.get(0..2) {
-            return Err(Malformed("an answer to another question").into());
+            return Err(Error::Stranger);
         }
         Ok(answer)
     }
+}
+
+/// `text` as a name, in lower case, and never the root: the form TSIG digests names in (RFC
+/// 8945 section 4.3.3) and a server compares them without regard to case
+/// anyway.
+fn named(text: &str) -> Result<Name, Error> {
+    let name = text.parse::<Name>()?;
+    if name.is_root() {
+        return Err(Error::Root);
+    }
+    Ok(name.lowercased())
 }
 
 /// The zone `domain` is in, as `server` says: the owner of the SOA it answers
@@ -131,10 +155,16 @@ impl Server {
 ///
 /// [`Error`] where the server cannot be asked or names no zone.
 pub fn zone_of(server: &Server, domain: &str, id: u16) -> Result<String, Error> {
-    let mut query = header(id, 0, [1, 0, 0, 0]);
-    query.extend_from_slice(&wire::name(domain)?);
-    query.extend_from_slice(&TYPE_SOA.to_be_bytes());
-    query.extend_from_slice(&CLASS_IN.to_be_bytes());
+    let query = Message {
+        id,
+        questions: vec![Question {
+            name: named(domain)?,
+            kind: TYPE_SOA,
+            class: CLASS_IN,
+        }],
+        ..Message::default()
+    }
+    .bytes()?;
     zone_in(&server.exchange(&query)?, domain)
 }
 
@@ -146,21 +176,16 @@ pub fn zone_of(server: &Server, domain: &str, id: u16) -> Result<String, Error> 
 ///
 /// [`Error`] where the answer is not one, or names no zone the domain is in.
 pub fn zone_in(answer: &[u8], domain: &str) -> Result<String, Error> {
-    let [answers, authority, _] = wire::records(answer)?;
-    let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-    answers
+    let read = message::read(answer)?;
+    let domain = named(domain)?;
+    read.answers
         .iter()
-        .chain(&authority)
-        .filter(|record| record.kind == TYPE_SOA)
-        .map(|record| record.name.clone())
-        .find(|zone| {
-            !zone.is_empty()
-                && (domain == *zone
-                    || domain
-                        .strip_suffix(zone.as_str())
-                        .is_some_and(|within| within.ends_with('.')))
-        })
-        .ok_or(Error::NoZone(domain))
+        .chain(&read.authorities)
+        .filter(|record| matches!(record.data, Data::StartOfAuthority { .. }))
+        .map(|record| &record.name)
+        .find(|zone| !zone.is_root() && domain.is_within(zone))
+        .map(|zone| zone.lowercased().to_string())
+        .ok_or_else(|| Error::NoZone(domain.to_string()))
 }
 
 /// The update that makes `address` the domain's one address in `zone`:
@@ -169,27 +194,39 @@ pub fn zone_in(answer: &[u8], domain: &str) -> Result<String, Error> {
 ///
 /// # Errors
 ///
-/// [`Malformed`] for a name a message cannot carry.
-pub fn message(id: u16, zone: &str, domain: &str, address: Ipv4Addr) -> Result<Vec<u8>, Malformed> {
-    let mut out = header(id, UPDATE, [1, 0, 2, 0]);
-    out.extend_from_slice(&wire::name(zone)?);
-    out.extend_from_slice(&TYPE_SOA.to_be_bytes());
-    out.extend_from_slice(&CLASS_IN.to_be_bytes());
-    let owner = wire::name(domain)?;
-    // Every A record of the name, gone.
-    out.extend_from_slice(&owner);
-    out.extend_from_slice(&TYPE_A.to_be_bytes());
-    out.extend_from_slice(&CLASS_ANY.to_be_bytes());
-    out.extend_from_slice(&0u32.to_be_bytes());
-    out.extend_from_slice(&0u16.to_be_bytes());
-    // And the one there is.
-    out.extend_from_slice(&owner);
-    out.extend_from_slice(&TYPE_A.to_be_bytes());
-    out.extend_from_slice(&CLASS_IN.to_be_bytes());
-    out.extend_from_slice(&TTL.to_be_bytes());
-    out.extend_from_slice(&4u16.to_be_bytes());
-    out.extend_from_slice(&address.octets());
-    Ok(out)
+/// [`Error::Malformed`] for a name a message cannot carry.
+pub fn message(id: u16, zone: &str, domain: &str, address: Ipv4Addr) -> Result<Vec<u8>, Error> {
+    let owner = named(domain)?;
+    Ok(Message {
+        id,
+        flags: Flags::default().with_opcode(OPCODE_UPDATE),
+        questions: vec![Question {
+            name: named(zone)?,
+            kind: TYPE_SOA,
+            class: CLASS_IN,
+        }],
+        authorities: vec![
+            // Every A record of the name, gone.
+            Record {
+                name: owner.clone(),
+                class: CLASS_ANY,
+                ttl: 0,
+                data: Data::Other {
+                    kind: TYPE_A,
+                    data: Vec::new(),
+                },
+            },
+            // And the one there is.
+            Record {
+                name: owner,
+                class: CLASS_IN,
+                ttl: TTL,
+                data: Data::Address4(address),
+            },
+        ],
+        ..Message::default()
+    }
+    .bytes()?)
 }
 
 /// Make `address` the domain's address in `zone` at `server`, signed with
@@ -211,42 +248,38 @@ pub fn send(
     // Believed first: an unsigned "refused" is as much anybody's as an
     // unsigned "done".
     tsig::verify(&answer, key, &mac, now)?;
-    match wire::rcode(&answer) {
-        0 => Ok(()),
-        5 => Err(Error::Refused("REFUSED: the key may not update this name")),
-        9 => Err(Error::Refused(
+    match message::read(&answer)?.flags.rcode() {
+        RCODE_NOERROR => Ok(()),
+        RCODE_REFUSED => Err(Error::Refused("REFUSED: the key may not update this name")),
+        RCODE_NOTAUTH => Err(Error::Refused(
             "NOTAUTH: the server is not the zone's primary",
         )),
-        10 => Err(Error::Refused("NOTZONE: the domain is not in the zone")),
-        2 => Err(Error::Failed),
+        RCODE_NOTZONE => Err(Error::Refused("NOTZONE: the domain is not in the zone")),
+        RCODE_SERVFAIL => Err(Error::Failed),
         _ => Err(Error::Refused("an error this client does not know")),
     }
-}
-
-/// A header: the id, the flags, and the four counts.
-fn header(id: u16, flags: u16, counts: [u16; 4]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(512);
-    out.extend_from_slice(&id.to_be_bytes());
-    out.extend_from_slice(&flags.to_be_bytes());
-    for count in counts {
-        out.extend_from_slice(&count.to_be_bytes());
-    }
-    out
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_dns::message::{CLASS_IN, TYPE_SOA};
+    use atomos_dns::name::Name;
+
     use super::{Error, Portless, Server, message, zone_in};
-    use crate::wire::{self, CLASS_IN, TYPE_SOA};
+
+    /// `text` on the wire, which it is.
+    fn wire(text: &str) -> Vec<u8> {
+        text.parse::<Name>().expect("a name").wire().to_vec()
+    }
 
     /// An answer to the SOA question for `asked`, with the SOA of the zone
     /// `written` in its authority section, as a server answers for a name
     /// that has no SOA of its own.
     fn soa(asked: &str, written: &[u8]) -> Vec<u8> {
         let mut answer = vec![0, 7, 0x84, 0x03, 0, 1, 0, 0, 0, 1, 0, 0];
-        answer.extend_from_slice(&wire::name(asked).expect("a name"));
+        answer.extend_from_slice(&wire(asked));
         answer.extend_from_slice(&TYPE_SOA.to_be_bytes());
         answer.extend_from_slice(&CLASS_IN.to_be_bytes());
         answer.extend_from_slice(written);
@@ -262,13 +295,7 @@ mod tests {
 
     #[test]
     fn the_zone_is_one_the_domain_is_in() {
-        let zone = |asked, zone| {
-            zone_in(
-                &soa(asked, &wire::name(zone).expect("a name")),
-                "Office.Example.com.",
-            )
-            .ok()
-        };
+        let zone = |asked, zone| zone_in(&soa(asked, &wire(zone)), "Office.Example.com.").ok();
         assert_eq!(
             zone("office.example.com", "example.com"),
             Some("example.com".to_owned())
@@ -302,6 +329,25 @@ mod tests {
         expected.extend_from_slice(owner);
         expected.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 203, 0, 113, 7]);
         assert_eq!(written, expected);
+    }
+
+    #[test]
+    fn the_root_names_no_domain_and_no_zone() {
+        let address = Ipv4Addr::new(203, 0, 113, 7);
+        for (zone, domain) in [("example.com", ""), (".", "office.example.com")] {
+            assert!(
+                matches!(message(1, zone, domain, address), Err(Error::Root)),
+                "{zone:?} {domain:?}"
+            );
+        }
+        assert!(matches!(
+            zone_in(&soa("example.com", &wire("example.com")), "."),
+            Err(Error::Root)
+        ));
+        assert!(matches!(
+            message(1, "example..com", "office.example.com", address),
+            Err(Error::Malformed(_))
+        ));
     }
 
     #[test]
