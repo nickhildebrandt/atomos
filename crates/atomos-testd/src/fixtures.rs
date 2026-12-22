@@ -453,8 +453,9 @@ fn removed(placed: Vec<Placed>) -> Result<(), String> {
     }
 }
 
-/// A line of what placing did, on the daemon's standard error -- the
-/// journal and the console -- at `info`.
+/// A line of what placing did, in the daemon's journal -- which a test
+/// image forwards to the console -- at `info`, from the line that calls it.
+#[track_caller]
 fn say(line: &str) {
     crate::say(atomos_journal::Priority::Info, line);
 }

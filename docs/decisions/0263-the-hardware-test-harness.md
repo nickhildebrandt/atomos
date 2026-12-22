@@ -7,6 +7,15 @@ and Q-586: the test laptop runs the hardware tests by itself) ·
 [M22.33](../planning/roadmap.md), M22.102 ·
 **Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md)
 
+> **Amended 2026-12-23** by [decision
+> 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
+> block), as "Into the diagnostics standard" below foresaw: each record's
+> entry is the catalogue's message `hardware-claim` (its identifier
+> unchanged), encoded by atomos-journal's one encoder with the place in
+> the source that said it, its fields as below and the record whole; the
+> harness still sends it itself, so that a failed send is said to the
+> controller.
+
 ## Context
 
 Since Q-586 (2026-12-18) the test laptop signs releases and runs the

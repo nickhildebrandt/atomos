@@ -255,6 +255,7 @@ atomos installs, and what it does with what it has to say:
 | `atomos-update`, `atomos-pools`, `atomos-ingress`, `atomos-feeds`, `atomos-search-feed` | The journal | their standard error, as text with each line's priority: each ends when its work is done, and journald learns the unit of a line sent by its socket from the sender's `/proc`, which a process that ended no longer has; the stream's unit it knows as the stream is opened |
 | `atomos-init` | The kernel's log, which journald reads | `/dev/kmsg`, each line with its priority: it runs before journald |
 | A helper that confines itself (decision 0139) | The journal | its standard error, as text with each line's priority: its list of calls holds no socket's |
+| `atomos-hardware-harness`, copied to a machine under test for one run and carried by no image (decision 0263) | The journal | an entry of the catalogue's `hardware-claim` for each record, by journald's native protocol and the harness's own send, which tells its controller when it fails: the claim, its verdict, its measures and the record whole |
 | The kiosk's session | The journal | its unit's standard output and error |
 | `dpkg` | The journal, under the name `dpkg` | its status logger: each package as it is unpacked, configured or removed. Its own log file is named in Debian's `dpkg.cfg`, which `dpkg` reads after every file of ours, so `/var/log/dpkg.log` is a link to `/dev/null` |
 | `update-alternatives` | Nowhere | its log is a link to `/dev/null`; what changes is a package being configured, which `dpkg` says |
@@ -339,9 +340,16 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | Name | Identifier | Priority | Said by |
 | --- | --- | --- | --- |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
+| `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a
-reader matches an entry by its identifier, never by its words.
+reader matches an entry by its identifier, never by its words. Its
+messages are the operational kind of the one catalogue of findings
+([decision 0154](../decisions/0154-one-taxonomy-of-findings.md),
+[the findings](../warnings/README.md)): what a machine met while it ran,
+recorded and shown, never acknowledged. A message's name is never the
+identifier of a finding of the configuration's catalogue: the two are one
+name space.
 
 ## Pitfalls
 

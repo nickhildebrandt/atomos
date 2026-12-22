@@ -18,7 +18,7 @@ fn main() -> std::process::ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return std::process::ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let places = Places::of(atomos_syscall::process::getuid().as_raw(), |name| {
         std::env::var(name).ok()
     });
