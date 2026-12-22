@@ -983,16 +983,21 @@ fn typed(key: &RecoveryKey) -> String {
 }
 
 /// `atomos admin init ada` in a project of its own, as a person whose home
-/// is `home` and who names no state directory: whether it founded the
+/// is `home` -- with the tests' own state directory where `state` says so
+/// ([`common::state`]), with none named otherwise: whether it founded the
 /// project, and what it said.
-fn founded_at_home(name: &str, home: &Path) -> (bool, String) {
+fn founded_at_home(name: &str, home: &Path, state: bool) -> (bool, String) {
     let at = project_with(name, "");
+    let mut environment = vec![("HOME", Some(home))];
+    if !state {
+        environment.push(("XDG_STATE_HOME", None));
+    }
     let (code, said) = common::exited_in(
         &at,
         &common::administrator_key(&at),
         &["admin", "init", "ada", "--mail", "ada@example.org"],
         &[PHRASE, PHRASE],
-        &[("HOME", Some(home)), ("XDG_STATE_HOME", None)],
+        &environment,
     );
     (code == Some(0), said)
 }
@@ -1005,6 +1010,26 @@ fn mode_of(path: &Path) -> u32 {
         .permissions()
         .mode()
         & 0o7777
+}
+
+#[test]
+fn a_test_s_atomos_keeps_its_key_in_the_tests_state_directory_and_never_in_the_home() {
+    // Every atomos a test starts keeps its state in the tests' own
+    // directory (`common::atomos`): a home it is given is left untouched --
+    // nothing another program made there, nor anything it lacks, is the
+    // test's concern (roadmap M0.125).
+    let home = Workspace::new("untouched-home");
+    let (ok, said) = founded_at_home("untouched-home-founded", &home, true);
+    assert!(ok, "{said}");
+    assert_eq!(
+        std::fs::read_dir(&*home).expect("read").count(),
+        0,
+        "nothing written in the home"
+    );
+    let state = common::state();
+    assert!(state.is_absolute(), "{}", state.display());
+    assert_eq!(mode_of(&state.join("atomos")), 0o700);
+    assert_eq!(mode_of(&state.join("atomos/journal.key")), 0o600);
 }
 
 #[test]
@@ -1029,7 +1054,7 @@ fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_d
         "1766000000\tcommit\ta\t1.0\tok\tformat\n",
     )
     .expect("its times");
-    let (ok, said) = founded_at_home("fresh-home-founded", &home);
+    let (ok, said) = founded_at_home("fresh-home-founded", &home, false);
     assert!(ok, "{said}");
     assert_eq!(mode_of(&state.join("atomos")), 0o700);
     assert_eq!(mode_of(&state.join("atomos/journal.key")), 0o600);
@@ -1044,7 +1069,7 @@ fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_d
     let theirs = shared.join(".local/state/atomos");
     std::fs::create_dir_all(theirs.join("ci")).expect("made by another program");
     std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).expect("set");
-    let (ok, said) = founded_at_home("shared-home-refused", &shared);
+    let (ok, said) = founded_at_home("shared-home-refused", &shared, false);
     assert!(!ok, "{said}");
     assert!(says_whole(&said, &theirs.display().to_string()), "{said}");
     assert!(

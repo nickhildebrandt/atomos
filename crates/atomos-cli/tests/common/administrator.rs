@@ -6,7 +6,6 @@
 
 use std::path::Path;
 
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 /// The administrator with the key at `key` admitted to the project `project`
@@ -41,7 +40,7 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
     let _held = (!public.exists())
         .then(|| held(key))
         .filter(|_| !public.exists());
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let out = super::atomos(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", key)
         .args([
             "admin".as_ref(),
@@ -190,7 +189,7 @@ pub(crate) fn atomos_typed_within(
     typed: &[&str],
     within: Timeout,
 ) -> String {
-    let out = Run::new(crate::common::released::alone())
+    let out = super::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
         .stdin(

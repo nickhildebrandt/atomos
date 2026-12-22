@@ -2,7 +2,11 @@
 
 //! The allocator the program runs on, as the dynamic loader binds it.
 
-use atomos_testkit::run::Run;
+#[expect(
+    dead_code,
+    reason = "the one way a test starts atomos: this target asks only its version"
+)]
+mod common;
 
 #[test]
 fn the_program_allocates_through_debian_s_jemalloc() {
@@ -10,7 +14,7 @@ fn the_program_allocates_through_debian_s_jemalloc() {
     // only loaded, and not where `malloc` and `free` resolve, gives nothing
     // back -- which is what a library named after the C library would be. The
     // loader says where it binds each symbol when asked to.
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(["--version"])
         .env("LD_DEBUG", "bindings")
         .output()

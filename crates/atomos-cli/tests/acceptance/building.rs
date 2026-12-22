@@ -392,7 +392,7 @@ pub(crate) fn installer_written(
     }
     // Under a second a disk, in every format and sector size (measurement
     // 0130): a minute is the bound.
-    let write = Run::new(released::alone())
+    let write = crate::common::atomos(released::alone())
         .args([
             "installer".as_ref(),
             "write".as_ref(),
@@ -654,7 +654,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     let image = at.join("image");
     // Every build signs with its project's db key (Q-405): the test's own.
     signing_keys(&at.join("keys"));
-    let build = Run::new(released::alone())
+    let build = crate::common::atomos(released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["build".as_ref(), source.as_os_str()])
         .args(every_program("build"));

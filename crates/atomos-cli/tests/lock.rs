@@ -17,7 +17,6 @@ mod common;
 use std::path::Path;
 
 use atomos_engine::lock::Lock;
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
@@ -51,7 +50,7 @@ fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
 
 /// What `atomos --yes <arguments>` in `at` exits with, and says.
 fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
-    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let produced = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", at.join(".administrator/id_atomos"))
         .args(["--yes"])
         .args(arguments)

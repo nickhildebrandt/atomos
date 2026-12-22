@@ -15,7 +15,6 @@ mod common;
 use std::path::Path;
 use std::process::Command;
 
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::{PHRASE, Workspace, a_static_program, run};
@@ -1131,7 +1130,7 @@ fn fingerprint_of(key: &Path) -> String {
 
 /// What `vault show --reveal` prints of `entry`, opened with `phrase`.
 fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
-    let output = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let output = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
         .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
         .current_dir(at)

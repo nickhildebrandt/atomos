@@ -20,7 +20,6 @@ use std::path::{Path, PathBuf};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taking};
 use atomos_testkit::published::{Published, YEARS};
-use atomos_testkit::run::Run;
 
 use common::Workspace;
 use common::summary::report_line;
@@ -87,7 +86,7 @@ fn write_report(path: &Path, feeds: &[Kept]) {
 
 /// What `atomos <arguments>` in `at` exits with, answers and says.
 fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
-    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
+    let produced = common::atomos(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
         .output()
