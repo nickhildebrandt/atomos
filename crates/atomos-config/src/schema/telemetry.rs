@@ -12,9 +12,9 @@
 //! A fact of the project's, written once in its file: where its receiver
 //! is. Without the block nothing leaves a machine, and each keeps its own
 //! journal as `journal.keep` says. With it, every machine keeps its journal
-//! as before -- sealed where it is kept on a pool -- and ships it too,
-//! read from journald's own files by `atomos-node`, so that the journal is
-//! the buffer while the receiver is away.
+//! as before and ships it too, read from journald's own files by
+//! `atomos-node`, so that the journal is the buffer while the receiver is
+//! away.
 //!
 //! The machine proves who it is with a certificate of the internal CA's
 //! (§12f): a client's, for its name under the project's domain, issued by

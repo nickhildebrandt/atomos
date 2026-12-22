@@ -7,7 +7,12 @@ atomos verifies every file itself and runs no program, so the exception,
 the laid root, the cache's root at the lock list and the key on journalctl's
 command line are gone. The command, the escrow held to the console's
 SHA-256, the strict verdict per file, the active files listed with their
-span and the exits stand.
+span and the exits stand -- until **2026-12-22**, when the owner switched
+journald's sealing off (Q-439 as amended): the escrow, its SHA-256 on the
+console, `--from` and `--escrow-sha256`, the verdicts and the codes 0 and 4
+are gone with it; `atomos journal verify` names the machine alone, says
+its journal cannot be verified, and exits with 3 (see the amendment at the
+end).
 **Paragraphs:** §3, §4, §13, §14, §15.14
 
 ## Context
@@ -177,3 +182,26 @@ module would have no other user.
   Alternatives.
 - **Granted** 2026-12-15 by the coordinator on the question M4.46 raised;
   the owner's confirmation is pending, as §15 asks for it.
+
+## Amendments
+
+### 2026-12-22: the escrow and the verification gone with journald's sealing
+
+journald seals nothing on any machine until atomos's own sealer is built
+(the owner, by voice, 2026-12-22; Q-439 as amended; roadmap M4.123), and
+[0095](0095-journal-verification-in-rust.md)'s amendment records why. What
+this decision built around a sealed journal has nothing left to act on:
+the escrow of the verification key to the administrators
+(`verification-key.vault`, `atomos-keyring escrow`), its SHA-256 on the
+console and the record of it, the copy read with `--from`, and every
+verdict on a file. A machine's journal is not tamper-evident in the
+meantime -- whoever becomes root on it can change or remove an entry
+without a trace -- and every command says so of a machine that keeps its
+journal on a pool (`unbuilt-journal-sealing`). What a machine shipped to
+its project's receiver (decision 0122) stays as it was there. No secret is
+escrowed any more; atomos's sealer is to need none, its checkpoints
+verified by the device's public keys (the ownsealer report, variant
+(b')). The command `atomos journal verify [CONFIG]` stays, as the place
+the sealer's verification will answer, and exits with 3 until then: no
+verdict either way, the code `atomos scan` gives where it holds none
+(decision 0075).

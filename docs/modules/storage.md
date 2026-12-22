@@ -243,8 +243,6 @@ acknowledge:
   - warning: pool-on-external-disks
     subject: data
     because: the appliance stands in a locked rack, its one disk an SD card
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 A pool that does not say `external: true` refuses a member found on such a
@@ -868,8 +866,6 @@ pools:
 acknowledge:
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 A runner with no pool, which mounts what its hypervisor attaches — a cache by

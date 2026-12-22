@@ -213,12 +213,6 @@ figures:
   - id: squashfs_upstream
     source: docs/measurements/0004-squashfs-writer-against-mksquashfs.md
     between: ["against `mksquashfs`'s ", ". Both figures"]
-  - id: journal_file
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["objects) costs about ", " whole**"]
-  - id: journalctl_file
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["journalctl: ", " per file, 50 runs"]
   - id: compositor_p99
     source: docs/measurements/0106-the-compositor-s-frame-time-headless.md
     row: "| The machine's GPU (radeonsi) |"
@@ -355,9 +349,6 @@ claims:
   - id: yaml
     rows: [M3.103]
     decisions: [0126-atomos-yaml]
-  - id: journal
-    rows: [M4.46]
-    decisions: [0095-journal-verification-in-rust]
   - id: compositor
     rows: [M12.9, M22.6]
     decisions: [0116-the-compositor-s-input-through-logind-and-libinput]

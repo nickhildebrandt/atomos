@@ -1064,8 +1064,8 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
         .collect()
 }
 
-/// The room the journal's, the runtime vault's, the journal's sealing key's
-/// and the services' kept state's datasets keep on the state pool `pool`
+/// The room the journal's, the runtime vault's and the services' kept
+/// state's datasets keep on the state pool `pool`
 /// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
 /// the early key's unit made them -- by a unit of its own -- `room` the datasets
