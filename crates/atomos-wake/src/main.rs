@@ -19,7 +19,7 @@ fn main() -> std::process::ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return std::process::ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let listener = std::io::stdin().as_fd().try_clone_to_owned();
     let mut broker = match listener.and_then(Broker::of_the_machine) {
         Ok(broker) => broker,

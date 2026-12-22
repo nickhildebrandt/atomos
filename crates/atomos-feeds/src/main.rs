@@ -9,6 +9,11 @@
 #![warn(missing_docs)]
 
 fn main() -> std::process::ExitCode {
+    // It ends when its work is done, often right after its last line:
+    // journald learns a datagram's unit from its sender's /proc, which an
+    // ended process no longer has, and a stream's as it is opened (decision
+    // 0256).
+    let _ = atomos_journal::keep_the_stream();
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&words) {
@@ -18,6 +23,6 @@ fn main() -> std::process::ExitCode {
     std::process::ExitCode::from(atomos_feeds::program::run(
         std::env::args_os(),
         &atomos_feeds::program::Context::of_the_machine(),
-        &mut std::io::stderr().lock(),
+        &mut atomos_journal::Process,
     ))
 }

@@ -791,6 +791,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-journal",
  "atomos-modulekit",
  "atomos-node",
  "atomos-template",

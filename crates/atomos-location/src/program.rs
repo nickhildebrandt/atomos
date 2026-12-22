@@ -200,7 +200,7 @@ pub fn run(
     listener: Option<UnixListener>,
     places: &Places,
     idle: Duration,
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let Some(listener) = listener else {
         say(
@@ -278,9 +278,17 @@ pub type Look = Arc<dyn Fn(&[u8]) -> Result<Answer, crate::asking::Error> + Send
 type Answered = (Ask, Result<Answer, crate::asking::Error>);
 
 /// A line for the journal, as every program of atomos says it.
-pub fn say(journal: &mut dyn std::io::Write, priority: Priority, text: impl std::fmt::Display) {
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
     // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-location: {text}");
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-location: {text}"),
+    ));
 }
 
 /// The offset kept at `path`, moved on to `hour` (hours since 1970), and
@@ -294,7 +302,7 @@ pub fn say(journal: &mut dyn std::io::Write, priority: Priority, text: impl std:
 pub fn kept_offset(
     path: &std::path::Path,
     hour: u64,
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Offset, std::io::Error> {
     let entropy = entropy()?;
     let offset = match std::fs::read_to_string(path) {
@@ -435,7 +443,7 @@ pub fn serve(
     listener: &UnixListener,
     service: Service,
     running: &Running,
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     match served(listener, service, running, journal) {
         Ok(()) => 0,
@@ -451,7 +459,7 @@ fn served(
     listener: &UnixListener,
     mut service: Service,
     running: &Running,
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<(), Stopped> {
     let (reader, writer) = std::io::pipe().map_err(Stopped::Pipe)?;
     let waker = Arc::new(writer);
@@ -573,7 +581,7 @@ fn act(
     held: &mut BTreeMap<u64, Held>,
     running: &Running,
     (answers, waker): (&Sender<Answered>, &Arc<PipeWriter>),
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) {
     match out {
         Out::Fix {
@@ -632,7 +640,7 @@ fn took(
     wakes: &PipeReader,
     answered: &Receiver<Answered>,
     service: &mut Service,
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) {
     let mut drained = [0; 64];
     let _ = (&*wakes).read(&mut drained);
@@ -675,7 +683,7 @@ fn accepted(
     listener: &UnixListener,
     (held, next): (&mut BTreeMap<u64, Held>, &mut u64),
     (running, accepting): (&Running, &mut Accepting),
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) {
     let callers: Vec<atomos_peer::UserUnit<'_>> = running
         .callers
@@ -791,7 +799,7 @@ fn read(
     id: u64,
     connection: &mut Held,
     (service, unmeasured): (&mut Service, &mut u64),
-    journal: &mut dyn std::io::Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> bool {
     match connection.connection.fill() {
         Ok(Filled::Read | Filled::Waiting) => {}

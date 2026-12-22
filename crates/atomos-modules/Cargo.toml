@@ -93,6 +93,10 @@ atomos-image = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
+# The catalogue of atomos's journal messages, which the journal module
+# writes where journalctl -x reads it (decision 0256): one catalogue, of the
+# crate every program says its entries through.
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
@@ -137,7 +141,6 @@ atomos-engine = { workspace = true }
 # own reader reads what the module writes: the two held together, as the
 # dyndns module's are.
 atomos-init = { workspace = true }
-atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
