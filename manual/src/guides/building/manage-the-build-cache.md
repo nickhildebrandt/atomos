@@ -88,7 +88,7 @@ or archive elsewhere does not: its root is where the build wrote it. Tell
 the cache where it is now, before the next build collects it:
 
 ```text
-atomos cache keep archive/gw.manifest.json
+$ atomos cache keep archive/gw.manifest.json
 ```
 
 Or copy it first and keep the copy, then delete the original. The same
@@ -106,14 +106,14 @@ new directory keeps every record, and so every closure, until it deletes
 them. To collect now, without waiting for a build:
 
 ```text
-atomos cache collect
+$ atomos cache collect
 ```
 
 `--cache-size` collects down to a size, for this once. To empty the cache of
 everything no running build holds:
 
 ```text
-atomos cache clean
+$ atomos cache clean
 ```
 
 The next build then fetches and builds everything again.

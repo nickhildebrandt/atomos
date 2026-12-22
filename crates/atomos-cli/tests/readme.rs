@@ -6,12 +6,13 @@
 //! `atomos_cli::command_line::command`, and the README read as the manual's pages are,
 //! by the one reader of their blocks (`common::manual`).
 //!
-//! - **A command of a block** -- a line of a fenced block, its
-//!   continuations joined, each command of it apart (`&&`, `||`, `;`,
-//!   `|`), `sudo` and a prompt's `$ ` before it set aside -- whose program
-//!   is `atomos` or a path ending in `/atomos` is taken by the grammar
-//!   whole, as a reader would type it: `--help` and `--version` answer,
-//!   and nothing else may be refused.
+//! - **A command of a block** -- a line of a fenced block, read as a shell
+//!   reads it by the one reader of a page's commands
+//!   (`common::command_lines`): its continuations joined, each command of
+//!   it apart (`&&`, `||`, `;`, `|`), `sudo` and a prompt's `$ ` before it
+//!   set aside -- whose program is `atomos` or a path ending in `/atomos`
+//!   is taken by the grammar whole, as a reader would type it: `--help`
+//!   and `--version` answer, and nothing else may be refused.
 //! - **A command in the prose** -- an inline code span that begins with
 //!   `atomos` -- names a command: the grammar takes its words and every
 //!   option it shows, and it may leave out what the command requires, as
@@ -33,9 +34,9 @@ mod common;
 
 use std::path::Path;
 
-use clap::error::ErrorKind;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
+use common::command_lines::{Shown, refused, shown_in};
 use common::manual::{Block, blocks_of, options};
 
 /// The README, by the path ci/affected.py reads to run this test again
@@ -45,75 +46,9 @@ const README: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md");
 /// What the line above a block a new Debian 13 runs says, before its step.
 const STEP: &str = "debian-13:";
 
-/// One `atomos` command the README shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Shown {
-    /// Where: the README and the line.
-    at: String,
-    /// Its words, the program's first.
-    words: Vec<String>,
-    /// Whether it is a block's, typed whole, or the prose's, a name.
-    whole: bool,
-}
-
 /// The README's text.
 fn readme() -> String {
     std::fs::read_to_string(README).expect("the README is readable")
-}
-
-/// Whether a word is the atomos program: `atomos`, or a path to it.
-fn is_atomos(word: &str) -> bool {
-    word == "atomos" || word.ends_with("/atomos")
-}
-
-/// The words of one command of a block, from its program on, where it is
-/// atomos: `sudo` and a prompt before it set aside.
-fn atomos_words(command: &str) -> Option<Vec<String>> {
-    let mut words: Vec<&str> = command.split_whitespace().collect();
-    while words
-        .first()
-        .is_some_and(|word| matches!(*word, "$" | "sudo"))
-    {
-        words.remove(0);
-    }
-    let program = words.first()?;
-    is_atomos(program).then(|| {
-        std::iter::once("atomos")
-            .chain(words.iter().skip(1).copied())
-            .map(str::to_owned)
-            .collect()
-    })
-}
-
-/// The commands a block's text shows, each with the line it begins on,
-/// counted from the block's first: continuations joined, comments gone,
-/// each command of a line apart.
-fn block_commands(text: &str) -> Vec<(usize, String)> {
-    let mut found = Vec::new();
-    let mut current = String::new();
-    let mut first = None;
-    for (offset, line) in text.lines().enumerate() {
-        let line = if line.trim_start().starts_with('#') {
-            ""
-        } else {
-            line.split(" #").next().unwrap_or(line).trim_end()
-        };
-        first.get_or_insert(offset);
-        if let Some(continued) = line.strip_suffix('\\') {
-            current.push_str(continued.trim());
-            current.push(' ');
-            continue;
-        }
-        current.push_str(line.trim());
-        let begins = first.take().unwrap_or(offset);
-        for command in current.split(['&', '|', ';']) {
-            if !command.trim().is_empty() {
-                found.push((begins, command.trim().to_owned()));
-            }
-        }
-        current.clear();
-    }
-    found
 }
 
 /// The line of `text` that `at`, a byte of it, is on.
@@ -132,15 +67,7 @@ fn shown(text: &str) -> Vec<Shown> {
             .next()
             .and_then(|line| line.parse().ok())
             .expect("a block's place ends in its line");
-        for (offset, command) in block_commands(&block.text) {
-            if let Some(words) = atomos_words(&command) {
-                found.push(Shown {
-                    at: format!("README.md:{}", begins + 1 + offset),
-                    words,
-                    whole: true,
-                });
-            }
-        }
+        found.extend(shown_in(&block.text, "README.md", begins + 1, false));
     }
     let mut inside = false;
     for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
@@ -161,34 +88,6 @@ fn shown(text: &str) -> Vec<Shown> {
         }
     }
     found
-}
-
-/// Why the command line refuses a command shown, or nothing where it takes
-/// it.
-fn refused(command: &Shown) -> Option<String> {
-    let Err(error) = atomos_cli::command_line::command().try_get_matches_from(&command.words)
-    else {
-        return None;
-    };
-    let answered = matches!(
-        error.kind(),
-        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
-    );
-    let named = !command.whole
-        && matches!(
-            error.kind(),
-            ErrorKind::MissingRequiredArgument
-                | ErrorKind::MissingSubcommand
-                | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
-        );
-    (!answered && !named).then(|| {
-        format!(
-            "{}: `{}` is not a command atomos takes: {}",
-            command.at,
-            command.words.join(" "),
-            atomos_error::said(&error).trim_end()
-        )
-    })
 }
 
 /// The blocks a new Debian 13 runs, as this reader sees them, and what is
