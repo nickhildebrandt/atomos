@@ -49,6 +49,7 @@ use std::fs::File;
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
 
 use atomos_syscall::fs::FileType;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
@@ -175,6 +176,7 @@ pub struct Layout {
 pub struct BufferData {
     pool: std::sync::Arc<PoolData>,
     layout: Layout,
+    holds: AtomicUsize,
 }
 
 impl BufferData {
@@ -182,6 +184,11 @@ impl BufferData {
     #[must_use]
     pub fn layout(&self) -> Layout {
         self.layout
+    }
+
+    /// How many holds the buffer has ([`crate::compositor::Held`]).
+    pub(crate) const fn holds(&self) -> &AtomicUsize {
+        &self.holds
     }
 }
 
@@ -443,6 +450,7 @@ where
                                     stride,
                                     format,
                                 },
+                                holds: AtomicUsize::new(0),
                             },
                         );
                     }

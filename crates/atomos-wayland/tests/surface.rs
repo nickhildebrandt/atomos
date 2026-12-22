@@ -51,6 +51,14 @@ fn current(
     compositor::with_state(&surface, |state| state.clone()).expect("a surface of the crate's")
 }
 
+/// The buffer `assignment` attaches, where it attaches one.
+fn attached(assignment: Option<&BufferAssignment>) -> Option<WlBuffer> {
+    match assignment {
+        Some(BufferAssignment::New(held)) => Some(held.buffer().clone()),
+        Some(BufferAssignment::Removed) | None => None,
+    }
+}
+
 #[test]
 fn a_new_surface_is_announced_alive_and_without_a_role() {
     let mut world = World::new();
@@ -96,7 +104,7 @@ fn a_commit_applies_the_buffer_its_damage_scale_transform_and_regions() {
     assert_eq!(world.server.committed, [held]);
     let state = current(&world, &surface);
     let buffer: WlBuffer = world.on_server(&buffer);
-    assert_eq!(state.buffer, Some(BufferAssignment::New(buffer)));
+    assert_eq!(attached(state.buffer.as_ref()), Some(buffer));
     assert_eq!(
         state.damage,
         [
@@ -330,11 +338,22 @@ fn a_buffer_replaced_before_the_compositor_took_it_is_released() {
     surface.attach(Some(&second), 0, 0);
     surface.commit();
     assert_eq!(world.heard().len(), 0);
+    // A buffer attached and attached over before a commit was never the
+    // compositor's: it is not released, the one committed before is.
+    let never = world.buffer(4, 4);
+    surface.attach(Some(&never), 0, 0);
+    surface.attach(Some(&first), 0, 0);
+    surface.commit();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(id)] if *id == second.id()),
+        "{heard:?}"
+    );
     // Taken by the compositor, a buffer is the compositor's to release.
     let held: WlSurface = world.on_server(&surface);
     let taken = compositor::with_state(&held, |state| state.buffer.take()).flatten();
-    assert_eq!(taken, Some(BufferAssignment::New(world.on_server(&second))));
-    surface.attach(Some(&first), 0, 0);
+    assert_eq!(attached(taken.as_ref()), Some(world.on_server(&first)));
+    surface.attach(Some(&second), 0, 0);
     surface.commit();
     assert_eq!(world.heard().len(), 0);
 }
@@ -421,16 +440,157 @@ fn a_commit_superseded_answers_its_release_callbacks_and_keeps_a_buffer_still_at
         matches!(heard.as_slice(), [Event::Release(released)] if *released == other.id()),
         "{heard:?}"
     );
-    // And the compositor's own: a later commit of the buffer it holds
-    // answers the earlier commit's callbacks alone.
+    // And the compositor's own: what it took and lets go of while a later
+    // commit holds the buffer answers the earlier commit's callbacks alone.
     surface.attach(Some(&buffer), 0, 0);
     let held = surface.get_release(&world.queue(), ());
     surface.commit();
     world.pump();
-    taken(&world, &surface).superseded_by(Some(&world.on_server::<WlBuffer>(&buffer)));
+    let earlier = taken(&world, &surface);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.commit();
+    world.pump();
+    earlier.release();
     let heard = world.heard();
     assert!(
         matches!(heard.as_slice(), [Event::Done(answered, 0)] if *answered == held.id()),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_synchronised_subsurface_s_cache_lets_go_of_a_buffer_the_compositor_holds_without_releasing_it()
+{
+    // wlroots' lock: the cache merging two commits lets go of the earlier
+    // one's hold, and the buffer stays the compositor's while it holds it.
+    let mut world = World::new();
+    let parent = world.surface();
+    let child = world.surface();
+    let _subsurface = world.subsurface(&child, &parent);
+    let shown = world.buffer(4, 4);
+    let later = world.buffer(4, 4);
+    child.attach(Some(&shown), 0, 0);
+    child.commit();
+    parent.commit();
+    world.pump();
+    // The compositor took the child's buffer to draw.
+    let drawn = taken(&world, &child);
+    // Two commits wait in the cache: the shown buffer again, then another.
+    child.attach(Some(&shown), 0, 0);
+    child.commit();
+    child.attach(Some(&later), 0, 0);
+    child.commit();
+    world.pump();
+    let heard = world.heard();
+    assert!(heard.is_empty(), "nothing released while drawn: {heard:?}");
+    // The parent applies the cache; the compositor lets go of what it drew.
+    parent.commit();
+    world.pump();
+    let applied = taken(&world, &child);
+    drawn.release();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(released)] if *released == shown.id()),
+        "{heard:?}"
+    );
+    applied.release();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(released)] if *released == later.id()),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn one_buffer_on_two_surfaces_is_released_once_after_both_let_go() {
+    let mut world = World::new();
+    let one = world.surface();
+    let other = world.surface();
+    let buffer = world.buffer(4, 4);
+    for surface in [&one, &other] {
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+    }
+    world.pump();
+    let first = taken(&world, &one);
+    let second = taken(&world, &other);
+    first.release();
+    let heard = world.heard();
+    assert!(
+        heard.is_empty(),
+        "the other surface still holds it: {heard:?}"
+    );
+    second.release();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(released)] if *released == buffer.id()),
+        "{heard:?}"
+    );
+    // A surface destroyed with its buffer lets go of it too.
+    one.attach(Some(&buffer), 0, 0);
+    one.commit();
+    world.pump();
+    one.destroy();
+    world.pump();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(released)] if *released == buffer.id()),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_destroyed_surface_answers_the_release_callbacks_it_still_holds() {
+    let mut world = World::new();
+    let parent = world.surface();
+    // Current, the compositor having taken nothing: released, then answered.
+    let shown = world.surface();
+    let buffer = world.buffer(4, 4);
+    shown.attach(Some(&buffer), 0, 0);
+    let current = shown.get_release(&world.queue(), ());
+    shown.commit();
+    world.pump();
+    shown.destroy();
+    let heard = world.heard();
+    assert!(
+        matches!(
+            heard.as_slice(),
+            [Event::Release(released), Event::Done(answered, 0)]
+                if *released == buffer.id() && *answered == current.id()
+        ),
+        "{heard:?}"
+    );
+    // Waiting in a synchronised subsurface's cache: the same.
+    let child = world.surface();
+    let subsurface = world.subsurface(&child, &parent);
+    let cached_buffer = world.buffer(4, 4);
+    child.attach(Some(&cached_buffer), 0, 0);
+    let cached = child.get_release(&world.queue(), ());
+    child.commit();
+    world.pump();
+    subsurface.destroy();
+    child.destroy();
+    let heard = world.heard();
+    assert!(
+        matches!(
+            heard.as_slice(),
+            [Event::Release(released), Event::Done(answered, 0)]
+                if *released == cached_buffer.id() && *answered == cached.id()
+        ),
+        "{heard:?}"
+    );
+    // Pending, never committed: answered, the buffer never the compositor's.
+    let unshown = world.surface();
+    let unused = world.buffer(4, 4);
+    unshown.attach(Some(&unused), 0, 0);
+    let pending = unshown.get_release(&world.queue(), ());
+    unshown.destroy();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Done(answered, 0)] if *answered == pending.id()),
         "{heard:?}"
     );
     world.assert_served();
@@ -479,8 +639,8 @@ fn a_released_compositor_is_forgotten_and_what_it_made_lives_on() {
     surface.commit();
     world.pump();
     assert_eq!(
-        current(&world, &surface).buffer,
-        Some(BufferAssignment::New(world.on_server(&buffer)))
+        attached(current(&world, &surface).buffer.as_ref()),
+        Some(world.on_server(&buffer))
     );
     world.assert_served();
 }

@@ -2406,7 +2406,9 @@ check_dependency_direction() {
         "atomos-archive-manager-model: atomos-syscall atomos-archive atomos-matching atomos-syscall-process"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The compositor (decision 0112): Mesa behind the graphics exception
-        # crate, a leaf (decision 0113); its event loop, calloop adopted, on
+        # crate, on the kernel's interface alone, which asks a client's
+        # DMA-BUF what it is and how long before EGL imports it (decision
+        # 0113, amended 2026-12-22); its event loop, calloop adopted, on
         # the kernel's interface (decision 0149); the Wayland protocol,
         # Smithay's frontend adopted, whose listening socket is a source of
         # the loop and says a refused connection as the journal's accepting
@@ -2414,7 +2416,7 @@ check_dependency_direction() {
         # draws randomness (Q-204); and the program on them, GPL as it ports Mutter, which
         # nothing else depends on, speaking to logind over the system bus
         # through atomos-dbus (decision 0150).
-        "atomos-graphics:"
+        "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
         "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer"

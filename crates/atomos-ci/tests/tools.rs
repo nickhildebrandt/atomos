@@ -239,3 +239,25 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
         assert!(calls[3].contains(step), "{} runs no {step}", calls[3]);
     }
 }
+
+#[test]
+fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
+    // /dev/udmabuf, which Debian gives the kvm group alone: the tests that
+    // make DMA-BUFs of memory open it (atomos-syscall's `dmabuf`, the
+    // graphics, protocol and compositor tests), so a machine whose person
+    // lacks it is refused by the preflight, not failed by their panics --
+    // and the root's script gives it, as it gives vhost-net.
+    let row = listed()
+        .into_iter()
+        .find(|tool| tool.name == "/dev/udmabuf")
+        .expect("/dev/udmabuf is listed");
+    assert_eq!(row.kind, Kind::Device);
+    for stage in [Stage::Affected, Stage::Mechanism, Stage::Coverage] {
+        assert!(row.stages.contains(&stage), "{}", stage.word());
+    }
+    let script = std::fs::read_to_string(HOST_SETUP).expect("read");
+    assert!(
+        script
+            .contains("if named /dev/udmabuf; then\n    setfacl -m \"u:${who}:rw\" /dev/udmabuf\n")
+    );
+}

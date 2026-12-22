@@ -429,6 +429,35 @@ fn a_lock_surface_shows_only_a_buffer_of_the_size_it_acknowledged() {
 }
 
 #[test]
+fn a_lock_surface_of_a_dmabuf_is_measured_as_one_of_shared_memory_is() {
+    // A lock screen drawing on a GPU hands its frames over as DMA-BUFs:
+    // the size it is held to is the buffer's, of either kind, not "no
+    // buffer". Equivalence classes: a DMA-BUF of the acknowledged size is
+    // shown; one of another size is refused as a buffer of shared memory
+    // of that size is.
+    let mut locking = Locking::new();
+    let lock = locking.lock();
+    let (surface, lock_surface, serial, _) = locking.lock_surface(&lock);
+    lock_surface.ack_configure(serial);
+    let held = locking.world.server.lock_surfaces[0].clone();
+    let serial = held.send_configure(Size::new(32, 32)).expect("a configure");
+    locking.world.pump();
+    lock_surface.ack_configure(serial.into());
+    let buffer = locking.world.dmabuf_buffer(32, 32);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.commit();
+    locking.world.assert_served();
+    assert!(held.is_mapped());
+    let smaller = locking.world.dmabuf_buffer(16, 16);
+    surface.attach(Some(&smaller), 0, 0);
+    surface.commit();
+    let message = locking
+        .world
+        .assert_refused("ext_session_lock_surface_v1", DIMENSIONS_MISMATCH);
+    assert!(message.contains("16x16"), "{message}");
+}
+
+#[test]
 fn a_lock_surface_committed_before_its_first_acknowledgement_is_refused() {
     let mut locking = Locking::new();
     let lock = locking.lock();

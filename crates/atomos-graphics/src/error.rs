@@ -6,6 +6,7 @@
 use std::fmt;
 
 use crate::geometry::{Rect, Size};
+use crate::layout::Misplaced;
 use crate::upload::Misfit;
 
 /// What the renderer was doing when GL said it failed.
@@ -23,6 +24,8 @@ pub enum Operation {
     Draw,
     /// Reading pixels back.
     Read,
+    /// Binding a texture to a client's buffer imported.
+    Import,
 }
 
 impl fmt::Display for Operation {
@@ -35,6 +38,7 @@ impl fmt::Display for Operation {
             Self::Offscreen => "making an offscreen framebuffer",
             Self::Draw => "drawing a frame",
             Self::Read => "reading pixels back",
+            Self::Import => "binding a texture to a client's buffer",
         })
     }
 }
@@ -150,6 +154,43 @@ pub enum Error {
     /// A buffer locked for scanout could not be shared as a DMA-BUF.
     #[error("a buffer locked for scanout could not be shared as a DMA-BUF")]
     Share,
+    /// A client's DMA-BUFs could not be made an image of.
+    #[error("a client's buffer could not be imported (EGL error {code:#x})")]
+    Import {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// A client's buffer of no plane, or of more than a buffer has.
+    #[error("a buffer of {count} planes, where one to four are imported")]
+    Planes {
+        /// The planes it has.
+        count: usize,
+    },
+    /// A client's buffer of a format and modifier the display does not
+    /// import.
+    #[error(
+        "the format {fourcc:#010x} with the modifier {modifier:#x} is not one the display imports"
+    )]
+    Unimported {
+        /// Its DRM format.
+        fourcc: u32,
+        /// Its DRM format modifier.
+        modifier: u64,
+    },
+    /// A plane's descriptor is no DMA-BUF.
+    #[error("plane {plane}'s descriptor is no DMA-BUF")]
+    NotDmabuf {
+        /// The plane.
+        plane: usize,
+    },
+    /// A client's planes do not lie inside their DMA-BUFs.
+    #[error(transparent)]
+    Misplaced(#[from] Misplaced),
+    /// Pixels were to be uploaded into a texture that is a client's buffer
+    /// imported, which is sampled where it lies and holds no pixels of its
+    /// own.
+    #[error("the texture is a client's buffer imported, which holds no pixels to upload into")]
+    Imported,
     /// The dmabuf formats could not be asked.
     #[error("the dmabuf formats could not be asked (EGL error {code:#x})")]
     Dmabuf {
@@ -213,6 +254,7 @@ pub enum Error {
 mod tests {
     use super::{Error, Operation};
     use crate::geometry::{Rect, Size};
+    use crate::layout::Misplaced;
     use crate::upload::Misfit;
 
     #[test]
@@ -307,6 +349,38 @@ mod tests {
     }
 
     #[test]
+    fn each_refused_import_says_why() {
+        let said: Vec<String> = [
+            Error::Import { code: 0x3003 },
+            Error::Planes { count: 5 },
+            Error::Unimported {
+                fourcc: 0x3432_5241,
+                modifier: 0x0100_0000_0000_0002,
+            },
+            Error::NotDmabuf { plane: 1 },
+            Error::Misplaced(Misplaced::Planes {
+                given: 1,
+                planes: 2,
+            }),
+            Error::Imported,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "a client's buffer could not be imported (EGL error 0x3003)",
+                "a buffer of 5 planes, where one to four are imported",
+                "the format 0x34325241 with the modifier 0x100000000000002 is not one the display imports",
+                "plane 1's descriptor is no DMA-BUF",
+                "1 planes, where the format has 2",
+                "the texture is a client's buffer imported, which holds no pixels to upload into",
+            ]
+        );
+    }
+
+    #[test]
     fn each_operation_continues_a_sentence() {
         let said: Vec<String> = [
             Operation::Setup,
@@ -315,6 +389,7 @@ mod tests {
             Operation::Offscreen,
             Operation::Draw,
             Operation::Read,
+            Operation::Import,
         ]
         .iter()
         .map(ToString::to_string)
@@ -328,6 +403,7 @@ mod tests {
                 "making an offscreen framebuffer",
                 "drawing a frame",
                 "reading pixels back",
+                "binding a texture to a client's buffer",
             ]
         );
     }

@@ -11,9 +11,10 @@ use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fractional_scale::FractionalScaleState;
-use atomos_wayland::geometry::{Point, Size, Transform};
+use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::layer_shell::{LayerShellHandler, LayerShellState, LayerSurface};
+use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::seat::{
@@ -33,7 +34,7 @@ use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use wayland_server::{DisplayHandle, GlobalDispatch};
+use wayland_server::{Client, DisplayHandle, GlobalDispatch};
 
 /// The keymap of the tests' seat: a text no client of the tests compiles,
 /// handed over as it is.
@@ -57,6 +58,57 @@ where
         REPEAT,
         serials,
     )
+}
+
+/// `DRM_FORMAT_ARGB8888`, `DRM_FORMAT_XRGB8888` and `DRM_FORMAT_NV12`.
+pub(crate) const AR24: u32 = u32::from_le_bytes(*b"AR24");
+pub(crate) const XR24: u32 = u32::from_le_bytes(*b"XR24");
+pub(crate) const NV12: u32 = u32::from_le_bytes(*b"NV12");
+
+/// `I915_FORMAT_MOD_X_TILED`: a tiled layout, one modifier among many.
+pub(crate) const X_TILED: u64 = (1 << 56) | 1;
+
+/// `DRM_FORMAT_MOD_INVALID`: the layout its creator chose.
+pub(crate) const IMPLICIT: u64 = 0x00ff_ffff_ffff_ffff;
+
+/// What the tests' compositor imports: linear ARGB, XRGB and NV12, ARGB
+/// tiled, and XRGB in its creator's layout.
+pub(crate) const FORMATS: [Format; 5] = [
+    Format {
+        fourcc: AR24,
+        modifier: 0,
+    },
+    Format {
+        fourcc: AR24,
+        modifier: X_TILED,
+    },
+    Format {
+        fourcc: XR24,
+        modifier: 0,
+    },
+    Format {
+        fourcc: XR24,
+        modifier: IMPLICIT,
+    },
+    Format {
+        fourcc: NV12,
+        modifier: 0,
+    },
+];
+
+/// The DRM device the tests' compositor samples on: the first render node,
+/// major 226 and minor 128, as glibc's `makedev` numbers it.
+pub(crate) const DEVICE: u64 = (226 << 8) | 128;
+
+/// A DMA-BUF buffer the tests' compositor imported, as it was described.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Imported {
+    pub(crate) id: u64,
+    pub(crate) size: Size<Buffer>,
+    pub(crate) format: Format,
+    /// Each plane's offset and stride.
+    pub(crate) planes: Vec<(u32, u32)>,
+    pub(crate) y_inverted: bool,
 }
 
 /// A state type a test's display serves: its globals made on `handle`.
@@ -158,6 +210,16 @@ pub(crate) struct Server {
     pub(crate) security_context: SecurityContextState,
     /// Each security context committed, in order.
     pub(crate) contexts: Vec<SecurityContext>,
+    pub(crate) dmabuf: DmabufState,
+    /// Each DMA-BUF buffer imported, in order.
+    pub(crate) imported: Vec<Imported>,
+    /// Each DMA-BUF buffer's id whose buffer was destroyed, in order.
+    pub(crate) dmabufs_destroyed: Vec<u64>,
+    /// Why the next imports are refused; none imports each.
+    pub(crate) refusing: Option<&'static str>,
+    /// Whether DMA-BUFs are imported at all: where not, none is, and no
+    /// refusal is said.
+    pub(crate) importing: bool,
 }
 
 impl Served for Server {
@@ -225,6 +287,15 @@ impl Served for Server {
             abandonments: 0,
             security_context: SecurityContextState::new::<Self>(handle),
             contexts: Vec::new(),
+            dmabuf: DmabufState::new::<Self>(
+                handle,
+                FormatTable::new(FORMATS).expect("the tests' format table"),
+                Some(DEVICE),
+            ),
+            imported: Vec::new(),
+            dmabufs_destroyed: Vec::new(),
+            refusing: None,
+            importing: true,
         }
     }
 }
@@ -291,6 +362,40 @@ impl SeatHandler for Server {
 impl DataDeviceHandler for Server {
     fn selection_requested(&mut self, source: Option<WlDataSource>) {
         self.selections.push(source);
+    }
+}
+
+/// Why the tests' compositor refused a buffer: what the test said.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct Refusal(&'static str);
+
+impl DmabufHandler for Server {
+    type Unimported = Refusal;
+
+    fn import_dmabuf(&mut self, _client: &Client, dmabuf: &Dmabuf) -> Option<Result<(), Refusal>> {
+        if !self.importing {
+            return None;
+        }
+        if let Some(why) = self.refusing {
+            return Some(Err(Refusal(why)));
+        }
+        self.imported.push(Imported {
+            id: dmabuf.id(),
+            size: dmabuf.size(),
+            format: dmabuf.format(),
+            planes: dmabuf
+                .planes()
+                .iter()
+                .map(|plane| (plane.offset(), plane.stride()))
+                .collect(),
+            y_inverted: dmabuf.is_y_inverted(),
+        });
+        Some(Ok(()))
+    }
+
+    fn dmabuf_destroyed(&mut self, dmabuf: &Dmabuf) {
+        self.dmabufs_destroyed.push(dmabuf.id());
     }
 }
 
@@ -439,6 +544,7 @@ impl ActivationHandler for Server {
         self.activations.push((data, surface));
     }
 }
+atomos_wayland::delegate_linux_dmabuf!(Server);
 
 /// What the display knows of the test's client: why it was disconnected,
 /// once it was, and whether it is served as the input method -- what a

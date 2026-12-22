@@ -348,6 +348,15 @@ impl<S: Screen> Session<S> {
         Ok(session)
     }
 
+    /// Serves `zwp_linux_dmabuf_v1` with every format and modifier the
+    /// screen's renderer imports ([`Desktop::serve_dmabuf`]): what a
+    /// compositor serving clients does before its first client comes.
+    /// Returns the line that says what is served.
+    pub fn serve_dmabuf(&mut self) -> (Priority, String) {
+        let importer = self.screen.renderer().importer();
+        self.desktop.serve_dmabuf(&self.display.handle(), importer)
+    }
+
     /// Reads the devices the seat found when it was taken, which wait in
     /// its reader's queue; where logind does not have the session in front,
     /// the session starts away from it: nothing is drawn, and the devices

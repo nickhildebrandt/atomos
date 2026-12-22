@@ -6,9 +6,10 @@
 //! Every function here makes one call into libEGL, libGLESv2 or libgbm,
 //! with its arguments converted and its result turned into a value or the
 //! crate's [`Error`] for that call, and nothing else: the decisions are in
-//! the safe modules beside it, which test them without this one. Two
+//! the safe modules beside it, which test them without this one. Three
 //! functions make two calls, because a precondition is the pair's:
-//! [`display`] (GR-1) and [`swap_and_lock`] (GR-10); and the two uploads
+//! [`display`] (GR-1), [`swap_and_lock`] (GR-10) and [`with_dmabuf_image`]
+//! (GR-15, an image made and destroyed around its one use); and the two uploads
 //! set the unpack state they are read by through [`unpack`] first (GR-4). No function here is
 //! `unsafe` to call: what each foreign call needs is held by the types it
 //! takes -- a handle only this module makes, a slice whose length it checks
@@ -97,6 +98,15 @@
 //!   plain integers and a pointer, each a value whatever its bytes. The
 //!   handle is GBM's: valid while the buffer lives, and never closed by
 //!   this crate or the caller it is handed to.
+//! - **GR-15** An EGL image of a client's DMA-BUF is made from an attribute
+//!   list ([`ImageAttributes`]) that only the `dmabuf` module makes: every
+//!   descriptor it names is borrowed by the list for as long as it lives, so
+//!   each is open through the call, and EGL takes its own reference to the
+//!   buffer, never the descriptor. The image is destroyed once, on the
+//!   display it was made on, right after its one texture is bound to it: a
+//!   texture is the image's sibling, and keeps the buffer's storage as long
+//!   as it lives (`EGL_KHR_image_base`), so nothing of the image outlives
+//!   the function that made it.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -147,6 +157,25 @@ pub(crate) const EGL_NATIVE_VISUAL_ID: i32 = 0x302E;
 pub(crate) const EGL_CONTEXT_MAJOR_VERSION: i32 = 0x3098;
 /// `EGL_OPENGL_ES_API`.
 const EGL_OPENGL_ES_API: u32 = 0x30A0;
+/// `EGL_LINUX_DMA_BUF_EXT`, the target an image of DMA-BUFs is made for.
+const EGL_LINUX_DMA_BUF_EXT: u32 = 0x3270;
+/// `EGL_WIDTH`.
+pub(crate) const EGL_WIDTH: i32 = 0x3057;
+/// `EGL_HEIGHT`.
+pub(crate) const EGL_HEIGHT: i32 = 0x3056;
+/// `EGL_LINUX_DRM_FOURCC_EXT`.
+pub(crate) const EGL_LINUX_DRM_FOURCC_EXT: i32 = 0x3271;
+/// Each plane's descriptor, offset, pitch and modifier's low and high
+/// halves: `EGL_DMA_BUF_PLANE<n>_FD_EXT`, `_OFFSET_EXT` and `_PITCH_EXT`
+/// (`EGL_EXT_image_dma_buf_import`, the fourth plane's from
+/// `EGL_EXT_image_dma_buf_import_modifiers`), `_MODIFIER_LO_EXT` and
+/// `_MODIFIER_HI_EXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
+pub(crate) const DMABUF_PLANE_ATTRIBUTES: [[i32; 5]; 4] = [
+    [0x3272, 0x3273, 0x3274, 0x3443, 0x3444],
+    [0x3275, 0x3276, 0x3277, 0x3445, 0x3446],
+    [0x3278, 0x3279, 0x327A, 0x3447, 0x3448],
+    [0x3440, 0x3441, 0x3442, 0x3449, 0x344A],
+];
 
 /// `GL_NO_ERROR`.
 pub(crate) const GL_NO_ERROR: u32 = 0;
@@ -192,7 +221,11 @@ pub(crate) const GL_VERTEX_SHADER: u32 = 0x8B31;
 /// `GL_FRAGMENT_SHADER`.
 pub(crate) const GL_FRAGMENT_SHADER: u32 = 0x8B30;
 
-const GL_TEXTURE_2D: u32 = 0x0DE1;
+/// `GL_TEXTURE_2D`: a texture sampled by `sampler2D`.
+pub(crate) const GL_TEXTURE_2D: u32 = 0x0DE1;
+/// `GL_TEXTURE_EXTERNAL_OES` (`GL_OES_EGL_image_external`): a texture of an
+/// image only the driver knows how to sample, by `samplerExternalOES`.
+pub(crate) const GL_TEXTURE_EXTERNAL_OES: u32 = 0x8D65;
 const GL_TEXTURE0: u32 = 0x84C0;
 const GL_RGBA: u32 = 0x1908;
 const GL_RGBA8: u32 = 0x8058;
@@ -265,6 +298,14 @@ unsafe extern "C" {
     ) -> EglPointer;
     fn eglDestroySurface(display: EglPointer, surface: EglPointer) -> EglBoolean;
     fn eglSwapBuffers(display: EglPointer, surface: EglPointer) -> EglBoolean;
+    fn eglCreateImage(
+        display: EglPointer,
+        context: EglPointer,
+        target: u32,
+        buffer: EglPointer,
+        attributes: *const EglAttribute,
+    ) -> EglPointer;
+    fn eglDestroyImage(display: EglPointer, image: EglPointer) -> EglBoolean;
 }
 
 #[link(name = "GLESv2")]
@@ -379,6 +420,10 @@ type Modifiers = unsafe extern "C" fn(
     *mut EglInt,
 ) -> EglBoolean;
 
+/// `glEGLImageTargetTexture2DOES` (`GL_OES_EGL_image`).
+// SAFETY: GR-11, as gl2ext.h declares `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC`.
+type ImageTarget = unsafe extern "C" fn(u32, EglPointer);
+
 // ---------------------------------------------------------------------------
 // The handles, which only this module makes.
 // ---------------------------------------------------------------------------
@@ -453,6 +498,36 @@ pub(crate) struct SurfaceHandle(EglPointer);
 pub(crate) struct DmabufQueries {
     formats: Formats,
     modifiers: Modifiers,
+}
+
+/// `GL_OES_EGL_image`'s one entry point, found by its name (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ImageTargets {
+    target: ImageTarget,
+}
+
+/// The attribute list of an EGL image of DMA-BUFs (GR-15): its numbers, as
+/// the `dmabuf` module decides them, made of a description that borrows
+/// every descriptor they name for as long as the list lives.
+#[derive(Debug)]
+pub(crate) struct ImageAttributes<'a> {
+    numbers: Vec<EglAttribute>,
+    described: std::marker::PhantomData<&'a crate::dmabuf::Dmabuf<'a>>,
+}
+
+impl<'a> ImageAttributes<'a> {
+    /// The list of `dmabuf`.
+    pub(crate) fn of(dmabuf: &'a crate::dmabuf::Dmabuf<'a>) -> Self {
+        Self {
+            numbers: crate::dmabuf::attributes(dmabuf),
+            described: std::marker::PhantomData,
+        }
+    }
+
+    /// The numbers, as EGL is handed them.
+    pub(crate) fn numbers(&self) -> &[EglAttribute] {
+        &self.numbers
+    }
 }
 
 /// What a native display is: its EGL platform and its pointer, null for the
@@ -814,6 +889,73 @@ impl DmabufQueries {
     }
 }
 
+/// `eglCreateImage` of DMA-BUFs (`EGL_LINUX_DMA_BUF_EXT`) on `display`, as
+/// `attributes` describe them, and `eglDestroyImage` of it once `bind`, the
+/// one use of it, is done (GR-15): what EGL said of a refusal is its code.
+pub(crate) fn with_dmabuf_image<T>(
+    display: &DisplayHandle,
+    attributes: &ImageAttributes<'_>,
+    bind: impl FnOnce(&ImageHandle) -> T,
+) -> Result<T, Error> {
+    let failed = |code| Error::Import { code };
+    let numbers = attributes.numbers();
+    // Pairs of a name and its value, and EGL_NONE after the last pair.
+    if numbers.len().is_multiple_of(2) || numbers.last() != Some(&(EGL_NONE as EglAttribute)) {
+        return Err(failed(EGL_BAD_ATTRIBUTE));
+    }
+    // SAFETY: GR-1; GR-2, the list ends with EGL_NONE after its last pair;
+    // GR-15, every descriptor it names is borrowed by it and open through
+    // the call; an image of DMA-BUFs is made with no context and no client
+    // buffer.
+    let image = unsafe {
+        eglCreateImage(
+            display.0,
+            ptr::null_mut(),
+            EGL_LINUX_DMA_BUF_EXT,
+            ptr::null_mut(),
+            numbers.as_ptr(),
+        )
+    };
+    let image = ImageHandle(made(image, failed)?);
+    let bound = bind(&image);
+    // SAFETY: GR-1, GR-15: the image was made on this display just above,
+    // and is destroyed once, here; the texture bound to it keeps the
+    // buffer's storage.
+    unsafe { eglDestroyImage(display.0, image.0) };
+    Ok(bound)
+}
+
+/// An EGL image, alive only inside [`with_dmabuf_image`] (GR-15).
+#[derive(Debug)]
+pub(crate) struct ImageHandle(EglPointer);
+
+/// `GL_OES_EGL_image`'s entry point, where the context names the extension
+/// and EGL has it (GR-7).
+pub(crate) fn image_targets(extensions: &str) -> Option<ImageTargets> {
+    if !extensions
+        .split_ascii_whitespace()
+        .any(|name| name == "GL_OES_EGL_image")
+    {
+        return None;
+    }
+    let target = proc_address("glEGLImageTargetTexture2DOES")?;
+    // SAFETY: GR-7, a non-null address given for exactly this name, on a
+    // context that advertises the extension; the type is its
+    // specification's signature.
+    let target = unsafe { std::mem::transmute::<*mut c_void, ImageTarget>(target) };
+    Some(ImageTargets { target })
+}
+
+impl ImageTargets {
+    /// `glEGLImageTargetTexture2DOES`: the texture bound at `target` made
+    /// the sibling of `image` (GR-3, GR-15).
+    pub(crate) fn texture(self, target: u32, image: &ImageHandle) {
+        // SAFETY: GR-3; GR-7; GR-15, the image is alive inside
+        // `with_dmabuf_image`, which alone hands one out.
+        unsafe { (self.target)(target, image.0) };
+    }
+}
+
 /// `eglCreatePlatformWindowSurface` on a GBM surface (GR-10).
 pub(crate) fn create_window_surface(
     display: &DisplayHandle,
@@ -915,11 +1057,12 @@ pub(crate) fn delete_texture(name: u32) {
     unsafe { glDeleteTextures(1, &raw const name) };
 }
 
-/// `glActiveTexture(GL_TEXTURE0)` and `glBindTexture(GL_TEXTURE_2D)`; the
-/// unit is set once, by the renderer.
-pub(crate) fn bind_texture(name: u32) {
-    // SAFETY: GR-3.
-    unsafe { glBindTexture(GL_TEXTURE_2D, name) };
+/// `glBindTexture` at `target`, [`GL_TEXTURE_2D`] or
+/// [`GL_TEXTURE_EXTERNAL_OES`]; the unit is set once, by the renderer.
+pub(crate) fn bind_texture(target: u32, name: u32) {
+    // SAFETY: GR-3; a target the context lacks is a GL error, not a memory
+    // access.
+    unsafe { glBindTexture(target, name) };
 }
 
 /// `glActiveTexture(GL_TEXTURE0)`.
@@ -928,10 +1071,10 @@ pub(crate) fn first_texture_unit() {
     unsafe { glActiveTexture(GL_TEXTURE0) };
 }
 
-/// `glTexParameteri` on the bound texture.
-pub(crate) fn texture_parameter(name: u32, value: i32) {
+/// `glTexParameteri` on the texture bound at `target`.
+pub(crate) fn texture_parameter(target: u32, name: u32, value: i32) {
     // SAFETY: GR-3; a wrong name is a GL error, not a memory access.
-    unsafe { glTexParameteri(GL_TEXTURE_2D, name, value) };
+    unsafe { glTexParameteri(target, name, value) };
 }
 
 /// `glPixelStorei`.
@@ -1381,9 +1524,10 @@ mod tests {
     use super::{
         EGL_BAD_ATTRIBUTE, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
         EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
-        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, NativeDisplay, bytes_read, choose_configs,
-        config_attribute, config_count, covers, create_context, display, dmabuf_queries,
-        pixel_store, proc_address, query_string, terminated, texture_image, texture_sub_image,
+        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes, NativeDisplay, bytes_read,
+        choose_configs, config_attribute, config_count, covers, create_context, display,
+        dmabuf_queries, image_targets, pixel_store, proc_address, query_string, terminated,
+        texture_image, texture_sub_image, with_dmabuf_image,
     };
     use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
 
@@ -1508,6 +1652,41 @@ mod tests {
             queries.modifiers(&handle, 0, 1),
             Err(Error::Dmabuf { code: 0x300C })
         ));
+    }
+
+    #[test]
+    fn an_image_list_unterminated_or_refused_by_egl_makes_no_image_gr_2_gr_15() {
+        // GR-2: a list without EGL_NONE is refused before the call; GR-15:
+        // what EGL refuses -- an image of no size, of no format, of no plane
+        // (EGL_BAD_PARAMETER) -- comes back as its code, and nothing is
+        // bound to an image that was not made.
+        let handle = surfaceless();
+        let mut bound = false;
+        // A pair whose value is EGL_NONE's number ends no list.
+        for unterminated in [vec![0x3057, 1], vec![0x3057, EGL_NONE as isize]] {
+            let unterminated = ImageAttributes {
+                numbers: unterminated,
+                described: std::marker::PhantomData,
+            };
+            assert!(matches!(
+                with_dmabuf_image(&handle, &unterminated, |_| bound = true),
+                Err(Error::Import {
+                    code: EGL_BAD_ATTRIBUTE
+                })
+            ));
+        }
+        let empty = ImageAttributes {
+            numbers: vec![EGL_NONE as isize],
+            described: std::marker::PhantomData,
+        };
+        assert!(matches!(
+            with_dmabuf_image(&handle, &empty, |_| bound = true),
+            Err(Error::Import { code: 0x300C })
+        ));
+        assert!(!bound);
+        // GR-7: GL_OES_EGL_image's entry point only where it is named.
+        assert!(image_targets("GL_OES_EGL_image_external").is_none());
+        assert!(image_targets("GL_OES_EGL_image").is_some());
     }
 
     #[test]

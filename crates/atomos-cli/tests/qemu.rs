@@ -97,7 +97,7 @@ use acceptance::building::{
     signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws,
+    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, dmabuf_line, every_app_draws,
     hostile_clients_end_alone, its_hardware, served, two_apps_arranged,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
@@ -466,6 +466,17 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         SERVED_WITHIN,
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // linux-dmabuf served at version 5, naming the device the compositor
+    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
+    // Mesa's Wayland platform in each app finds none to draw on, starts
+    // again in software and draws into shared memory, and every app draws
+    // as before (`every_app_draws`).
+    let dmabuf = dmabuf_line(&said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
+            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
+        "{dmabuf}"
+    );
     it_handed_over(&said);
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);

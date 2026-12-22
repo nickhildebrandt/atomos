@@ -148,6 +148,28 @@ const BEFORE_THE_PICTURE: &[(&str, &[&str])] = &[("atomos-clocks", &["alt", "2"]
 /// What the compositor says once it serves, on the machine's screen.
 const SERVING: &str = "serving wayland-1 on DISPLAY-1, 1280x800";
 
+/// What the compositor says of DMA-BUF buffers before it serves.
+const DMABUF_SERVED: &str = "DMA-BUF buffers are";
+
+/// The compositor's line of DMA-BUF buffers, as the console shows it: what
+/// it serves clients' buffers of, and on which device.
+pub(crate) fn dmabuf_line(said: &str) -> String {
+    let line = said
+        .lines()
+        .find_map(|line| line.split_once(DMABUF_SERVED))
+        .map_or_else(
+            || {
+                panic!(
+                    "the compositor said nothing of DMA-BUF buffers\n{}",
+                    tail(said)
+                )
+            },
+            |(_, rest)| format!("{DMABUF_SERVED}{rest}"),
+        );
+    println!("the compositor said: {line}");
+    line
+}
+
 /// Waits until the compositor says it serves on the machine's screen, and
 /// answers when it said so, by the kernel's clock: the time from the
 /// kernel's start to the desktop's, as the journal stamps the line on the

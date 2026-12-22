@@ -17,13 +17,15 @@ pub(crate) mod server;
 pub(crate) mod typist;
 
 use std::fs::File;
-use std::os::fd::{AsFd, RawFd};
+use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use atomos_syscall::fs::MemfdFlags;
+use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::compositor;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::XdgPopup;
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::XdgSurface;
@@ -87,6 +89,23 @@ pub(crate) struct ClientPopup {
 }
 
 /// A memfd of `length` bytes, as a client makes a pool's file, unsealed.
+/// Bytes of a page, which udmabuf makes DMA-BUFs of.
+pub(crate) const PAGE: u64 = 4096;
+
+/// A DMA-BUF of one page of memory, made by `/dev/udmabuf` -- which the
+/// test machines give the person the tests run as -- as a client without a
+/// GPU of its own makes one.
+pub(crate) fn udmabuf_page() -> OwnedFd {
+    let pages = memory(PAGE);
+    atomos_syscall::fs::fcntl_add_seals(&pages, SealFlags::SHRINK).expect("sealed");
+    let device = File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/udmabuf")
+        .expect("/dev/udmabuf, which the test machines have");
+    atomos_syscall::dmabuf::udmabuf_create(&device, &pages, 0, PAGE).expect("a DMA-BUF")
+}
+
 pub(crate) fn memory(length: u64) -> File {
     let file = File::from(
         atomos_syscall::fs::memfd_create(
@@ -378,6 +397,29 @@ impl<S: Served> World<S> {
         bound
     }
 
+    /// The global `I` the registry offered last bound, at `version`: one
+    /// made after the client's start.
+    pub(crate) fn bind_last<I>(&mut self, version: u32) -> I
+    where
+        I: Proxy + 'static,
+        Heard: Dispatch<I, ()>,
+    {
+        self.pump();
+        let name = self
+            .heard
+            .globals
+            .iter()
+            .rev()
+            .find(|global| global.interface == I::interface().name)
+            .expect("the global offered")
+            .name;
+        let bound = self
+            .registry
+            .bind::<I, (), Heard>(name, version, &self.queue(), ());
+        self.pump();
+        bound
+    }
+
     /// The object the server holds for the client's `proxy`.
     pub(crate) fn on_server<I: Resource + 'static>(&self, proxy: &impl Proxy) -> I {
         self.client
@@ -491,6 +533,29 @@ impl<S: Served> World<S> {
             (),
         );
         pool.destroy();
+        self.pump();
+        buffer
+    }
+
+    /// A buffer of `width` by `height` linear ARGB pixels made of a DMA-BUF
+    /// of one page -- as a client drawing on a GPU hands its frames over --
+    /// at once (`create_immed`): up to 1024 pixels.
+    pub(crate) fn dmabuf_buffer(&mut self, width: i32, height: i32) -> WlBuffer {
+        let page = udmabuf_page();
+        let dmabuf: ZwpLinuxDmabufV1 = self.bind(3);
+        let params = dmabuf.create_params(&self.queue(), ());
+        let stride = u32::try_from(width * 4).expect("a stride");
+        params.add(page.as_fd(), 0, 0, stride, 0, 0);
+        let buffer = params.create_immed(
+            width,
+            height,
+            server::AR24,
+            zwp_linux_buffer_params_v1::Flags::empty(),
+            &self.queue(),
+            (),
+        );
+        params.destroy();
+        dmabuf.destroy();
         self.pump();
         buffer
     }
