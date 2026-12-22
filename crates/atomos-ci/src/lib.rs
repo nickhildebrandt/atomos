@@ -34,6 +34,11 @@
 //! crate of the product: a commit may hold code that does not build
 //! (decision 0059), and the commit-msg hook builds the driver to commit it.
 //!
+//! Beside the pipeline, the release's own steps of decision 0115: a
+//! release built anew by each of two builders, their lists of sums compared
+//! byte for byte, and the release key's signer, which signs only what both
+//! agree on ([`release`], `cargo xtask release`).
+//!
 //! Beside the pipeline, the program gives the desktop's fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
@@ -53,6 +58,7 @@ pub mod fold;
 pub mod frametrace;
 pub mod hardware;
 pub mod history;
+pub mod json;
 pub mod judge;
 pub mod ledger;
 pub mod listing;
@@ -61,6 +67,7 @@ pub mod model;
 pub mod plan;
 pub mod process;
 pub mod reaper;
+pub mod release;
 pub mod replay;
 pub mod repository;
 pub mod rules;

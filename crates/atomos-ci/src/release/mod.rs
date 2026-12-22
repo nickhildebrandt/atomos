@@ -1,0 +1,546 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask release`: a release is signed only where an independent
+//! rebuild agrees ([decision 0115](../../../../docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md),
+//! roadmap M2.14, M2.8, M2.10).
+//!
+//! - `release build [--environment reference|changed] <revision> <builds>`
+//!   -- a builder's half, its artefacts listed and attested ([`build`]):
+//!   the release VM packages the programs stage 3 tested, in stage 3's own
+//!   checkout, compiling nothing; the router's VM rebuilds the revision
+//!   from its commit alone, compiling everything anew, in surroundings
+//!   changed on purpose;
+//! - `release compare [--evidence <directory>] <first> <second>` -- two
+//!   builders' directories compared byte for byte, the first artefact that
+//!   differs named and `diffoscope`'s report on it kept ([`compare`],
+//!   [`evidence`]);
+//! - `release request [--keys <directory>] <revision> <first> <second>
+//!   <exchange>` -- the lane on the signing machine: compared, checked,
+//!   held to the publication's precondition ([`held`]), handed to the
+//!   signer, its answer verified ([`sign::request`]);
+//! - `release sign <exchange>` -- the signer, the one program the release
+//!   key is opened for ([`sign::sign`]).
+//!
+//! Exit: 0 built, agreed or signed; 1 refused or failed; 2 agreed and held
+//! (not signed, and why); 3 a usage error; 128 and the signal where a build
+//! was asked to end. No release is published here:
+//! the publication waits for the release set to be a root of the epoch
+//! generator (the coordinator, 2026-12-22), which [`held`] reads.
+
+pub mod build;
+pub mod checks;
+pub mod compare;
+pub mod evidence;
+pub mod held;
+pub mod provenance;
+pub mod sign;
+pub mod sums;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use atomos_output::Output;
+
+use crate::release::build::{Built, Environment};
+use crate::release::sign::{Answer, Asked, Outcome};
+
+/// The status of a release agreed and held.
+pub const HELD: u8 = 2;
+
+/// A command line of `release`, read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// `build`.
+    Build {
+        /// The surroundings.
+        environment: Environment,
+        /// The stage-3 run that tested what the release VM packages.
+        tested_by: Option<String>,
+        /// The revision.
+        revision: String,
+        /// Where the builds are kept.
+        builds: PathBuf,
+    },
+    /// `compare`.
+    Compare {
+        /// Where `diffoscope`'s report is kept.
+        evidence: Option<PathBuf>,
+        /// The first builder's directory.
+        first: PathBuf,
+        /// The second builder's directory.
+        second: PathBuf,
+    },
+    /// `request`.
+    Request {
+        /// The public halves' directory, the repository's `docs/` unless
+        /// named.
+        keys: Option<PathBuf>,
+        /// The revision.
+        revision: String,
+        /// The first builder's directory.
+        first: PathBuf,
+        /// The second builder's directory.
+        second: PathBuf,
+        /// The exchange directory.
+        exchange: PathBuf,
+    },
+    /// `sign`.
+    Sign {
+        /// The exchange directory.
+        exchange: PathBuf,
+    },
+}
+
+/// A usage error of `release`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misused {
+    /// No such command.
+    #[error("release takes build, compare, request or sign, not {0}")]
+    Command(String),
+    /// None at all.
+    #[error("release takes build, compare, request or sign")]
+    None,
+    /// Not the words the command takes.
+    #[error("usage: cargo xtask release {0}")]
+    Words(&'static str),
+    /// A surroundings' name that is none.
+    #[error(transparent)]
+    Environment(#[from] build::Unknown),
+    /// The release VM's build names no stage-3 run, or a rebuild names one.
+    #[error(
+        "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by <run>), and a rebuild names none"
+    )]
+    Tested,
+}
+
+/// What each command takes.
+const BUILD: &str =
+    "build [--environment reference|changed] [--tested-by <run>] <revision> <builds>";
+const COMPARE: &str = "compare [--evidence <directory>] <first> <second>";
+const REQUEST: &str = "request [--keys <directory>] <revision> <first> <second> <exchange>";
+const SIGN: &str = "sign <exchange>";
+
+/// `release`'s command line read.
+///
+/// # Errors
+///
+/// A usage error, named.
+pub fn read_command(words: &[String]) -> Result<Command, Misused> {
+    let Some((command, rest)) = words.split_first() else {
+        return Err(Misused::None);
+    };
+    if command == "build" {
+        return read_build(rest);
+    }
+    let (option, rest) = match (command.as_str(), rest) {
+        ("compare", [flag, value, rest @ ..]) if flag == "--evidence" => (Some(value), rest),
+        ("request", [flag, value, rest @ ..]) if flag == "--keys" => (Some(value), rest),
+        (_, rest) => (None, rest),
+    };
+    let positional = |usage| {
+        if rest.iter().any(|word| word.starts_with("--")) {
+            Err(Misused::Words(usage))
+        } else {
+            Ok(rest)
+        }
+    };
+    match command.as_str() {
+        "compare" => match positional(COMPARE)? {
+            [first, second] => Ok(Command::Compare {
+                evidence: option.map(PathBuf::from),
+                first: PathBuf::from(first),
+                second: PathBuf::from(second),
+            }),
+            _ => Err(Misused::Words(COMPARE)),
+        },
+        "request" => match positional(REQUEST)? {
+            [revision, first, second, exchange] => Ok(Command::Request {
+                keys: option.map(PathBuf::from),
+                revision: revision.clone(),
+                first: PathBuf::from(first),
+                second: PathBuf::from(second),
+                exchange: PathBuf::from(exchange),
+            }),
+            _ => Err(Misused::Words(REQUEST)),
+        },
+        "sign" => match positional(SIGN)? {
+            [exchange] => Ok(Command::Sign {
+                exchange: PathBuf::from(exchange),
+            }),
+            _ => Err(Misused::Words(SIGN)),
+        },
+        other => Err(Misused::Command(other.to_owned())),
+    }
+}
+
+/// `release build`'s words after `build`, read: `--environment` and
+/// `--tested-by`, each at most once and in either order, then the revision
+/// and the builds' directory.
+fn read_build(mut rest: &[String]) -> Result<Command, Misused> {
+    let (mut environment, mut tested_by) = (None, None);
+    while let [flag, value, more @ ..] = rest {
+        match flag.as_str() {
+            "--environment" if environment.is_none() => environment = Some(value.parse()?),
+            "--tested-by" if tested_by.is_none() => tested_by = Some(value.clone()),
+            _ => break,
+        }
+        rest = more;
+    }
+    let [revision, builds] = rest else {
+        return Err(Misused::Words(BUILD));
+    };
+    if revision.starts_with("--") || builds.starts_with("--") {
+        return Err(Misused::Words(BUILD));
+    }
+    let environment = environment.unwrap_or(Environment::Reference);
+    let fitting = match environment {
+        Environment::Reference => tested_by.as_deref().is_some_and(sums::valid_name),
+        Environment::Changed => tested_by.is_none(),
+    };
+    if !fitting {
+        return Err(Misused::Tested);
+    }
+    Ok(Command::Build {
+        environment,
+        tested_by,
+        revision: revision.clone(),
+        builds: PathBuf::from(builds),
+    })
+}
+
+/// `cargo xtask release`, its words after `release`: its status.
+pub fn main(words: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let command = match read_command(words) {
+        Ok(command) => command,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return ExitCode::from(crate::task::USAGE);
+        }
+    };
+    // As `cargo xtask tools` finds it: a directory that is gone is no
+    // repository, and Git says so.
+    let root = || {
+        crate::repository::root(&std::env::current_dir().unwrap_or_default())
+            .map_err(|error| atomos_error::said(&error))
+    };
+    match command {
+        Command::Build {
+            environment,
+            tested_by,
+            revision,
+            builds,
+        } => match root() {
+            Ok(root) => built(
+                &output,
+                &root,
+                (environment, tested_by.as_deref()),
+                &revision,
+                &builds,
+            ),
+            Err(why) => failed(&output, &why),
+        },
+        Command::Compare {
+            evidence,
+            first,
+            second,
+        } => match sign::compared(&first, &second, evidence.as_deref()) {
+            Ok((agreed, commit)) => {
+                output.note(&format!(
+                    "the two builders agree on {} artefact(s) of {commit}",
+                    agreed.entries().len()
+                ));
+                ExitCode::SUCCESS
+            }
+            Err((refusal, report)) => {
+                let report =
+                    report.map_or_else(String::new, |report| format!("; {}", report.said()));
+                failed(
+                    &output,
+                    &format!("{}{report}", atomos_error::said(&refusal)),
+                )
+            }
+        },
+        Command::Request {
+            keys,
+            revision,
+            first,
+            second,
+            exchange,
+        } => match root() {
+            Ok(root) => requested(
+                &output,
+                &root,
+                keys,
+                &revision,
+                (&first, &second),
+                &exchange,
+            ),
+            Err(why) => failed(&output, &why),
+        },
+        Command::Sign { exchange } => {
+            let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
+                return failed(
+                    &output,
+                    "no CREDENTIALS_DIRECTORY: the signer runs as its unit, which opens the release key from the TPM",
+                );
+            };
+            match sign::sign(&exchange, Path::new(&credentials)) {
+                Ok(Answer::Nothing) => {
+                    output.note("no request to sign");
+                    ExitCode::SUCCESS
+                }
+                Ok(Answer::Signed) => {
+                    output.note("signed");
+                    ExitCode::SUCCESS
+                }
+                Ok(Answer::Refused(refusal)) => failed(&output, &atomos_error::said(&refusal)),
+                Err(error) => failed(&output, &atomos_error::said(&error)),
+            }
+        }
+    }
+}
+
+/// `release build`, run: a signal to it ends the release's own build with
+/// its process group, and the status is `128 + n`, as a run's of the CI.
+fn built(
+    output: &Output,
+    root: &Path,
+    (environment, tested_by): (Environment, Option<&str>),
+    revision: &str,
+    builds: &Path,
+) -> ExitCode {
+    // Where the kernel will not take the handlers, a signal ends the
+    // program at once, and its unit's manager what it started.
+    let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+    let asked = build::Asked {
+        root,
+        environment,
+        tested_by,
+        revision,
+        builds,
+        within: build::WITHIN,
+        // No job of the driver's: a signal ends it (`Error::Interrupted`).
+        stop: None,
+    };
+    match build::build(&asked, output) {
+        Ok(Built::Now(directory)) => {
+            output.note(&format!("built: {}", directory.display()));
+            ExitCode::SUCCESS
+        }
+        Ok(Built::Before(directory)) => {
+            output.note(&format!("built before: {}", directory.display()));
+            ExitCode::SUCCESS
+        }
+        Err(build::Error::Interrupted(signal)) => {
+            output.error(&atomos_error::said(&build::Error::Interrupted(signal)));
+            ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
+        }
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
+}
+
+/// `release request`, run.
+fn requested(
+    output: &Output,
+    root: &Path,
+    keys: Option<PathBuf>,
+    revision: &str,
+    (first, second): (&Path, &Path),
+    exchange: &Path,
+) -> ExitCode {
+    let keys = keys.unwrap_or_else(|| root.join("docs"));
+    let asked = Asked {
+        root,
+        keys: &keys,
+        revision,
+        first,
+        second,
+        exchange,
+        within: sign::ANSWER_WITHIN,
+    };
+    match sign::request(&asked) {
+        Ok(Outcome::Signed(answer)) => {
+            output.note(&format!(
+                "signed where both builders agree: {}",
+                answer.display()
+            ));
+            ExitCode::SUCCESS
+        }
+        Ok(Outcome::Held(held)) => {
+            output.error(&format!(
+                "the builders agree, and nothing is signed: {}",
+                atomos_error::said(&held)
+            ));
+            ExitCode::from(HELD)
+        }
+        Ok(Outcome::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
+}
+
+/// `why` said, and failure.
+fn failed(output: &Output, why: &str) -> ExitCode {
+    output.error(why);
+    ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{Command, Misused, read_command};
+    use crate::release::build::Environment;
+
+    fn read(words: &[&str]) -> Result<Command, Misused> {
+        read_command(
+            &words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn each_command_reads_its_words_and_its_one_option() {
+        assert_eq!(
+            read(&["build", "--tested-by", "run-1", "main", "/b"]),
+            Ok(Command::Build {
+                environment: Environment::Reference,
+                tested_by: Some("run-1".to_owned()),
+                revision: "main".to_owned(),
+                builds: PathBuf::from("/b"),
+            })
+        );
+        assert_eq!(
+            read(&[
+                "build",
+                "--tested-by",
+                "run-1",
+                "--environment",
+                "reference",
+                "main",
+                "/b"
+            ]),
+            read(&["build", "--tested-by", "run-1", "main", "/b"])
+        );
+        assert_eq!(
+            read(&["build", "--environment", "changed", "main", "/b"]),
+            Ok(Command::Build {
+                environment: Environment::Changed,
+                tested_by: None,
+                revision: "main".to_owned(),
+                builds: PathBuf::from("/b"),
+            })
+        );
+        assert_eq!(
+            read(&["compare", "--evidence", "/e", "/1", "/2"]),
+            Ok(Command::Compare {
+                evidence: Some(PathBuf::from("/e")),
+                first: PathBuf::from("/1"),
+                second: PathBuf::from("/2"),
+            })
+        );
+        assert_eq!(
+            read(&["compare", "/1", "/2"]),
+            Ok(Command::Compare {
+                evidence: None,
+                first: PathBuf::from("/1"),
+                second: PathBuf::from("/2"),
+            })
+        );
+        assert_eq!(
+            read(&["request", "--keys", "/k", "main", "/1", "/2", "/x"]),
+            Ok(Command::Request {
+                keys: Some(PathBuf::from("/k")),
+                revision: "main".to_owned(),
+                first: PathBuf::from("/1"),
+                second: PathBuf::from("/2"),
+                exchange: PathBuf::from("/x"),
+            })
+        );
+        assert_eq!(
+            read(&["sign", "/x"]),
+            Ok(Command::Sign {
+                exchange: PathBuf::from("/x")
+            })
+        );
+    }
+
+    #[test]
+    fn a_misused_command_line_is_named_with_the_command_s_usage() {
+        // Partition: no command, an unknown one, too few, too many, an
+        // option out of place or of another command, an unknown value.
+        let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            said(&[]),
+            Err("release takes build, compare, request or sign".to_owned())
+        );
+        assert_eq!(
+            said(&["publish"]),
+            Err("release takes build, compare, request or sign, not publish".to_owned())
+        );
+        let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
+        assert_eq!(said(&["build", "main"]), usage(super::BUILD));
+        assert_eq!(said(&["compare", "/1"]), usage(super::COMPARE));
+        assert_eq!(
+            said(&["request", "main", "/1", "/2"]),
+            usage(super::REQUEST)
+        );
+        assert_eq!(said(&["sign"]), usage(super::SIGN));
+        assert_eq!(said(&["sign", "/x", "/y"]), usage(super::SIGN));
+        assert_eq!(
+            said(&["build", "main", "--environment", "changed", "/b"]),
+            usage(super::BUILD)
+        );
+        assert_eq!(
+            said(&["compare", "--keys", "/k", "/1"]),
+            usage(super::COMPARE)
+        );
+        assert_eq!(said(&["sign", "--evidence"]), usage(super::SIGN));
+        assert_eq!(
+            said(&["request", "--keys", "/k", "--keys", "/k", "a", "b", "c"]),
+            usage(super::REQUEST)
+        );
+        assert_eq!(
+            said(&["build", "--environment", "warm", "main", "/b"]),
+            Err("unknown environment: warm (expected reference or changed)".to_owned())
+        );
+        assert_eq!(
+            said(&[
+                "build",
+                "--environment",
+                "changed",
+                "--environment",
+                "changed",
+                "main",
+                "/b"
+            ]),
+            usage(super::BUILD)
+        );
+        assert_eq!(
+            said(&["build", "--tested-by", "r", "main", "--b"]),
+            usage(super::BUILD)
+        );
+        // Decision 0115 §1: the release VM's build names the stage-3 run
+        // that tested it, as a file is named; a rebuild names none.
+        let tested = Err(atomos_error::said(&super::Misused::Tested));
+        assert_eq!(said(&["build", "main", "/b"]), tested);
+        assert_eq!(
+            said(&["build", "--tested-by", "a run", "main", "/b"]),
+            tested
+        );
+        assert_eq!(
+            said(&[
+                "build",
+                "--environment",
+                "changed",
+                "--tested-by",
+                "r",
+                "main",
+                "/b"
+            ]),
+            tested
+        );
+    }
+}

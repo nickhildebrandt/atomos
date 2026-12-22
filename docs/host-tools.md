@@ -89,6 +89,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `swtpm` | Debian 13's | tests, effect, measurements, readme | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
 | `swtpm-tools` | Debian 13's | tests, effect, measurements, readme | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
 | `tpm2-tools` | Debian 13's | tests | the TPM's oracle for the signed PCR policy of an image (decision 0065) |
+| `openssl` | Debian 13's | tests | OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115) |
 | `systemd-boot-efi` | Debian 13's | tests | Debian's stub, which the signed PCR policy is held to (decision 0065) |
 | `socat` | Debian 13's | tests, effect, measurements | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
 | `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |
@@ -103,6 +104,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
+| `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builders made differently the release VM keeps when a release is refused, in a unit of its own and never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
 
 ## Programs cargo installs
 

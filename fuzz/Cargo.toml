@@ -31,9 +31,10 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # (`list_git_index`), the command lines of `ci` and `setup`
 # (`read_ci_command`), the machine's files it reads before a run
 # (`read_ci_host`), a fold's sides and its bless's list (decision 0252:
-# `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`), and the
+# `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`), the
 # hardware task's command line, a claim's record and a machine's identity
-# (`read_hardware_record`, decision 0263).
+# (`read_hardware_record`, decision 0263), and what the release's signer
+# and its lane read (`read_release_statements`, decision 0115).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -1241,6 +1242,10 @@ path = "targets/read_ci_command.rs"
 [[bin]]
 name = "read_ci_host"
 path = "targets/read_ci_host.rs"
+
+[[bin]]
+name = "read_release_statements"
+path = "targets/read_release_statements.rs"
 
 [[bin]]
 name = "check_conformance"
