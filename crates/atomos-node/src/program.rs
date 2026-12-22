@@ -854,7 +854,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_journal::Priority;
-    use atomos_testkit::sealed::{ARCHIVED, UNSEALED};
+    use atomos_testkit::journal_files::{ARCHIVED, UNSEALED};
 
     use super::{
         CURSOR, Context, Https, MOST, Pace, Receiver, Round, Shipper, Supervisor, Systemd, Woken,

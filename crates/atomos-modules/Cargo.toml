@@ -100,10 +100,9 @@ atomos-modulekit = { workspace = true }
 # fetcher.
 atomos-node = { workspace = true }
 atomos-template = { workspace = true }
-# The journal's sealing (Q-439): the keys its verification key is escrowed
-# to, written as the keyring's `escrow` reads them, the escrow's name and
-# the epoch's length -- one format between the module and the program, as
-# the threats module's is with its fetcher.
+# The project's SSH host certificates and revocation list (decision 0268):
+# the administrators' keys and the principals they hold, written as
+# atomos-vault's `ssh` module reads them.
 atomos-vault = { workspace = true }
 # The broker that wakes the machine for a person's alarm (decision 0138):
 # where its socket is, which the desktop's units name -- one place, as the

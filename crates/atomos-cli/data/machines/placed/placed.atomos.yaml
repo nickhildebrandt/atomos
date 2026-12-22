@@ -26,8 +26,6 @@ pools:
 acknowledge:
   - warning: data-without-backup
     because: the test's disk is thrown away with the test
-  - warning: unbuilt-journal-sealing
-    because: a test of a test's files, whose journal nobody verifies later
 
 # The operator's own tests (Q-186), asked once on the running machine in
 # the order written here.

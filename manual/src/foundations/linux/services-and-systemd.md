@@ -138,7 +138,10 @@ programs send it directly, as *structured* entries: each with the time, the
 unit, the process, the priority and any fields of the program's own. It
 keeps them in indexed binary files, in `/var/log/journal` when that
 directory exists and in `/run/log/journal` in memory otherwise, and
-`journalctl` reads them, filtered by unit, priority, boot or time.
+`journalctl` reads them, filtered by unit, priority, boot or time. On a
+disk, it keeps each user's entries in a file of their own
+(`SplitMode=uid`), which that user may read; the system's file, and with it
+the whole journal, is for the groups `systemd-journal` and `adm`.
 
 The journal can also *seal* its files: at the end of every interval, an
 *epoch*, it writes a tag
@@ -182,10 +185,11 @@ past is detectable with the verification key kept elsewhere. This is
   units that say a boot works being required by it, as
   [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
-- An atomos machine that keeps its journal on a pool seals it, with an
-  epoch of one minute, and the verification key lives with the
-  administrators, never on the machine, as
-  [Sealed journals](../../concepts/sealed-journals.md) explains.
+- An atomos machine that keeps its journal on a pool splits it by person,
+  so that each person reads the entries of their own programs, and does
+  not seal it yet: the journal is not tamper-evident until atomos seals it
+  itself, as [Journal integrity](../../concepts/journal-integrity.md)
+  explains.
 - A project never writes a unit: a service runs because a module that needs
   it describes it.
   [Run a Debian service](../../guides/services/run-a-debian-service.md) is

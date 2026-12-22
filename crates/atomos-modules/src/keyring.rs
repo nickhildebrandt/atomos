@@ -57,8 +57,8 @@ use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Checked, Device, Failing, Kind, Network, Output, Patience, Restart, Root, Service,
-    SystemCalls, User,
+    self, Device, Failing, Kind, Network, Output, Patience, Restart, Root, Service, SystemCalls,
+    User,
 };
 
 /// The name the configuration and the build log use.
@@ -377,12 +377,9 @@ fn serial_agent() -> Service {
     service.conditions = vec![
         (
             "ConditionKernelCommandLine".to_owned(),
-            Checked::Literal("!console=ttyS0".to_owned()),
+            "!console=ttyS0".to_owned(),
         ),
-        (
-            "ConditionPathExists".to_owned(),
-            Checked::Literal("/dev/ttyS0".to_owned()),
-        ),
+        ("ConditionPathExists".to_owned(), "/dev/ttyS0".to_owned()),
     ];
     service
 }
@@ -562,10 +559,7 @@ fn opening() -> Service {
         EARLY_UNIT.to_owned(),
         KEYRING_UNIT.to_owned(),
     ];
-    open.conditions = vec![(
-        "ConditionPathExists".to_owned(),
-        Checked::Literal(HANDED.to_owned()),
-    )];
+    open.conditions = vec![("ConditionPathExists".to_owned(), HANDED.to_owned())];
     open.start_before = vec![vec![
         "/bin/sh".to_owned(),
         "-c".to_owned(),
@@ -650,10 +644,7 @@ fn sealing() -> Service {
     ];
     // Its directory there before its sandbox is: `ReadWritePaths=` names it.
     seal.wants = vec![DIRECTORY_UNIT.to_owned()];
-    seal.conditions = vec![(
-        "ConditionPathExists".to_owned(),
-        Checked::Literal(TO_SEAL.to_owned()),
-    )];
+    seal.conditions = vec![("ConditionPathExists".to_owned(), TO_SEAL.to_owned())];
     seal
 }
 
@@ -678,17 +669,11 @@ fn marking() -> Service {
         "tpm2.target".to_owned(),
     ];
     mark.conditions = vec![
+        ("ConditionPathExists".to_owned(), HANDED.to_owned()),
+        ("ConditionPathExists".to_owned(), format!("|!{STAGED}")),
         (
             "ConditionPathExists".to_owned(),
-            Checked::Literal(HANDED.to_owned()),
-        ),
-        (
-            "ConditionPathExists".to_owned(),
-            Checked::Literal(format!("|!{STAGED}")),
-        ),
-        (
-            "ConditionPathExists".to_owned(),
-            Checked::Literal(format!("|{SEALED_IN_FULL}")),
+            format!("|{SEALED_IN_FULL}"),
         ),
     ];
     mark
@@ -707,7 +692,7 @@ fn directory_of_the_seal() -> Service {
     directory.writable = vec![ESP_DIRECTORY.to_owned()];
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),
-        Checked::Literal(format!("!{SEALED_DIRECTORY}")),
+        format!("!{SEALED_DIRECTORY}"),
     )];
     directory
 }

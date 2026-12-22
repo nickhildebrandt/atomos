@@ -212,10 +212,8 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # as its claims read them (`read_key_file`, `read_manual_page`): the test
 # daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
-# A journal file sealed again under the tests' key, so that a fuzzed byte
-# under a seal reaches the checks behind it (`judge_journal_file`); and the
-# kernel's socket diagnostics, as a test's server's port is proven by them
-# (`read_socket_diagnostics`).
+# The kernel's socket diagnostics, as a test's server's port is proven by
+# them (`read_socket_diagnostics`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`).
@@ -637,18 +635,6 @@ path = "targets/read_administrator_key.rs"
 [[bin]]
 name = "read_recovery_key"
 path = "targets/read_recovery_key.rs"
-
-[[bin]]
-name = "read_verification_key"
-path = "targets/read_verification_key.rs"
-
-[[bin]]
-name = "read_journal_file"
-path = "targets/read_journal_file.rs"
-
-[[bin]]
-name = "judge_journal_file"
-path = "targets/judge_journal_file.rs"
 
 [[bin]]
 name = "read_ssh_signature"

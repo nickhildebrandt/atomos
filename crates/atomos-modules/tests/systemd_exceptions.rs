@@ -39,35 +39,6 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
 }
 
 #[test]
-fn the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more() {
-    // Q-439, measured: journalctl --setup-keys reads the boot ID from
-    // /proc/sys, which ProcSubset=pid hides. That alone is lifted; every
-    // other directive of the baseline stays as it is, and the unit says why.
-    let unit = unit_of(&plain().excepted(Exception::JournalSealing));
-    let rendered = directives(&unit);
-    assert!(!rendered.contains_key("ProcSubset"), "{unit}");
-    assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallErrorNumber"),
-        "no call beyond the baseline's set: {unit}"
-    );
-    assert!(
-        unit.contains("has ProcSubset lifted, because journalctl --setup-keys reads the boot"),
-        "{unit}"
-    );
-    // Said where the build's audit reads it (decision 0099): the one way a
-    // unit sees the whole of /proc.
-    let mut rendered = rendered;
-    assert_eq!(
-        rendered.remove("X-AtomosWholeProc").as_deref(),
-        Some("a granted exception of CONTRIBUTING §15")
-    );
-    let mut baseline = directives(&unit_of(&plain()));
-    baseline.remove("ProcSubset");
-    assert!(!baseline.contains_key("X-AtomosWholeProc"));
-    assert_eq!(rendered, baseline);
-}
-
-#[test]
 fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
     // Decision 0086: bpf loads the program, makes its maps and attaches it,
     // and @system-service leaves it out; nothing else of the baseline moves.
