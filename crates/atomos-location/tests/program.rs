@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_error::said;
 use atomos_journal::accepting::FIRST_PAUSE;
@@ -619,6 +619,88 @@ fn a_unit_calls_what_it_may_and_is_denied_the_rest() {
     assert_eq!(served.ended().0, 0);
 }
 
+/// A journal as the loop under test wrote it, each write noted with when
+/// the loop began and ended it: the loop's own times, which a reader that
+/// comes late to the pipe does not move.
+#[derive(Default)]
+struct Stamps {
+    /// The text written so far.
+    text: String,
+    /// For each write, where its part of `text` ends, when it began and
+    /// when it ended.
+    writes: Vec<JournalWrite>,
+}
+
+/// One write of the journal: where its part of the text ends, and when the
+/// loop began and ended it.
+struct JournalWrite {
+    ends: usize,
+    began: Instant,
+    ended: Instant,
+}
+
+impl Stamps {
+    /// The write that completed the text up to `end`.
+    fn completing(&self, end: Option<usize>, what: &str) -> &JournalWrite {
+        end.and_then(|end| self.writes.iter().find(|write| write.ends >= end))
+            .unwrap_or_else(|| panic!("{what:?} was not written: {}", self.text))
+    }
+
+    /// When the loop began the write that completed the first `words`.
+    fn began(&self, words: &str) -> Instant {
+        let end = self.text.find(words).map(|at| at + words.len());
+        self.completing(end, words).began
+    }
+
+    /// When the loop ended the write that completed the line holding the
+    /// first `words`, its line feed included.
+    fn ended_line_of(&self, words: &str) -> Instant {
+        let end = self
+            .text
+            .find(words)
+            .and_then(|at| self.text[at..].find('\n').map(|feed| at + feed + 1));
+        self.completing(end, words).ended
+    }
+}
+
+/// A pipe a journal is written to, each write noted in [`Stamps`] on the
+/// writer's own thread.
+struct Stamped {
+    /// The pipe.
+    pipe: std::io::PipeWriter,
+    /// What was written, and when.
+    stamps: Arc<std::sync::Mutex<Stamps>>,
+}
+
+impl std::io::Write for Stamped {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let began = Instant::now();
+        let written = std::io::Write::write(&mut self.pipe, bytes)?;
+        let mut stamps = self
+            .stamps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        stamps
+            .text
+            .push_str(&String::from_utf8_lossy(&bytes[..written]));
+        let ends = stamps.text.len();
+        stamps.writes.push(JournalWrite {
+            ends,
+            began,
+            ended: Instant::now(),
+        });
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::Write::flush(&mut self.pipe)
+    }
+}
+
+/// A connection the loop cannot accept is waited out and said at each
+/// doubling. Its oracle for the pause is the test's own stamps around the
+/// loop's journal writes ([`Stamped`]), not a wait the program reports of
+/// itself, which a loop that never slept could report all the same.
 #[test]
 fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -647,8 +729,19 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     };
     let serving = listener.try_clone().expect("the socket twice");
     // The journal is a pipe, read as the loop says it: the socket listens
-    // once the first failure is said, not after a guessed while.
-    let (journal, mut written) = std::io::pipe().expect("a pipe");
+    // once the first failure is said, not after a guessed while. Each write
+    // is stamped as the loop begins and ends it, so the pause between two
+    // lines is the loop's: a reader that finds both in the pipe at once, as
+    // under coverage, reads them a moment apart however far apart they were
+    // said. The stamps are the test's, taken around the loop's writes, not
+    // a wait the program reports of itself: a loop that never slept could
+    // report one all the same, and cannot move a stamp.
+    let (journal, pipe) = std::io::pipe().expect("a pipe");
+    let stamps = Arc::new(std::sync::Mutex::new(Stamps::default()));
+    let mut written = Stamped {
+        pipe,
+        stamps: Arc::clone(&stamps),
+    };
     let thread = std::thread::spawn(move || {
         serve(
             &serving,
@@ -664,14 +757,21 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
             let read = std::io::BufRead::read_line(&mut journal, &mut said).expect("the journal");
             assert_ne!(read, 0, "the loop ended first: {said}");
         }
-        std::time::Instant::now()
     };
-    // The first failure and the second, said as they come: the loop waited
-    // the first pause between them rather than asking again at once. The
-    // third is not said, the fourth is.
-    let first = read_until("1 time(s) in a row");
-    let second = read_until("2 time(s) in a row");
-    let waited = second.duration_since(first);
+    // The first failure and the second: the loop waited the first pause
+    // between saying them rather than asking again at once. The third is
+    // not said, the fourth is.
+    read_until("2 time(s) in a row");
+    // From the end of the first line's last write to the beginning of the
+    // second's: a first write held up by a full pipe counts for nothing.
+    let waited = {
+        let stamps = stamps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        stamps
+            .began("2 time(s) in a row")
+            .duration_since(stamps.ended_line_of("1 time(s) in a row"))
+    };
     assert!(waited >= FIRST_PAUSE, "{waited:?}");
     read_until("4 time(s) in a row");
     assert!(!said.contains("3 time(s) in a row"), "{said}");

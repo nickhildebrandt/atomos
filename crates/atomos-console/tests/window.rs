@@ -472,6 +472,22 @@ fn statuses() {
     assert!(page.indicator_icon().is_some());
     until("the bell's end", || !window.has_css_class("bell"));
     assert!(page.indicator_icon().is_none());
+    // A bell while one rings rings no second time: two of the terminal's
+    // bells with no turn of the main loop between them, so that the first
+    // one's ring cannot have ended before the second comes.
+    let rang = std::rc::Rc::new(std::cell::Cell::new(0));
+    tab.connect_notify_local(
+        Some("ringing"),
+        glib::clone!(
+            #[strong]
+            rang,
+            move |tab, _| rang.set(rang.get() + u32::from(tab.ringing()))
+        ),
+    );
+    tab.terminal().emit_by_name::<()>("bell", &[]);
+    tab.terminal().emit_by_name::<()>("bell", &[]);
+    assert_eq!(rang.get(), 1, "one ring for two bells");
+    until("the ring's end", || !tab.ringing());
     closed();
 }
 
@@ -1187,11 +1203,15 @@ fn preferences() {
             move |_, _| rung.set(rung.get() + 1)
         ),
     );
-    // The terminal reads what the shell writes in order: once the word
-    // written after the bell shows, the terminal has read the bell.
-    typed(&tab, "printf '\\a'; echo rung-$((2+3))\n");
-    showing(&tab, "rung-5");
+    // The terminal's bell, emitted as VTE emits it on reading a BEL; the
+    // shell's own BEL reaches the tab in each_status_has_one_colour_and_one_icon.
+    // Not written by the shell here: in one stage-2 run (2026-12-22) the
+    // tab heard no bell for the BEL written here, the test passed all the
+    // same, and the bell's refusal went unmeasured.
+    tab.terminal().emit_by_name::<()>("bell", &[]);
+    settled();
     assert_eq!(rung.get(), 0, "the visual bell is off");
+    assert!(!tab.ringing());
     dialog.close();
     closed();
 }

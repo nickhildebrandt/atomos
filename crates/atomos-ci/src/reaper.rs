@@ -89,7 +89,10 @@ pub enum Error {
 /// status, the driver's.
 pub fn reaped(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
-    match reaping(arguments, &output) {
+    let driver = std::env::current_exe()
+        .map_err(Error::Program)
+        .map(|program| Program::new(program).arg("ci").args(arguments));
+    match driver.and_then(|driver| reaping(&driver, &output)) {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),
         Err(error) => {
             output.error(&atomos_error::said(&error));
@@ -98,15 +101,23 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The driver started with `arguments`, waited for, and what it left
-/// ended: how the driver ended.
-fn reaping(arguments: &[String], output: &Output) -> Result<Exit, Error> {
+/// `driver` started beneath this process, made the reaper of its
+/// descendants' orphans, and told its ID in [`REAPER`]; waited for, and
+/// what it left ended: how the driver ended.
+///
+/// This process is the reaper for good, and waits for any child of its
+/// own: a process that has children of its own to wait for -- a test's
+/// harness running other tests -- is no place to call it.
+///
+/// # Errors
+///
+/// [`Error`] where the signals, the reaper or the driver could not be set
+/// up, or the driver could not be waited for.
+pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
     note_signals(&HANDED_ON).map_err(Error::Noted)?;
     process::set_child_subreaper().map_err(Error::Subreaper)?;
-    let program = std::env::current_exe().map_err(Error::Program)?;
-    let mut driver = Program::new(program)
-        .arg("ci")
-        .args(arguments)
+    let mut driver = driver
+        .clone()
         .env(REAPER, std::process::id().to_string())
         .start_leading_a_group()
         .map_err(Error::Started)?;

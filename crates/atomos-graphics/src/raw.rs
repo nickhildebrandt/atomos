@@ -431,6 +431,12 @@ impl Spare {
         self.context == other.context
     }
 
+    /// Whether it is the context `context`.
+    #[cfg(test)]
+    pub(crate) fn holds(&self, context: &ContextHandle) -> bool {
+        self.context == context.0
+    }
+
     /// The context, taken by its next renderer.
     pub(crate) fn taken(self) -> ContextHandle {
         ContextHandle(self.context)

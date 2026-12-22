@@ -57,7 +57,17 @@ impl Context {
     /// A context of `display` made current: a kept one where one comes
     /// current again, each that does not left behind, else a new one.
     fn current_on(display: &Display) -> Result<Rc<Self>, Error> {
-        while let Some(handle) = kept(&display.inner.handle) {
+        Self::current_of(display, || kept(&display.inner.handle))
+    }
+
+    /// [`Self::current_on`] with the kept contexts `spares` yields, in turn:
+    /// which those are is the process's (GR-14), so that a test hands in
+    /// one it knows cannot come current, rather than reach it by chance.
+    fn current_of(
+        display: &Display,
+        mut spares: impl FnMut() -> Option<raw::ContextHandle>,
+    ) -> Result<Rc<Self>, Error> {
+        while let Some(handle) = spares() {
             let context = Self::of(display, handle);
             if context.current(None).is_ok() {
                 return Ok(Rc::new(context));
@@ -967,8 +977,11 @@ mod tests {
     #[test]
     fn a_kept_context_bound_to_another_thread_is_left_and_a_new_one_made_gr_14() {
         // GR-14: a spare current on another thread cannot be made current
-        // here (EGL_BAD_ACCESS). The renderer that takes it leaves it --
+        // here (EGL_BAD_ACCESS). The context that takes it leaves it --
         // never kept again, never destroyed -- and goes on with another.
+        // The spare is handed in, not put among the process's, which any
+        // renderer of a test alongside may take first; the other thread
+        // holds it current until the test has looked, with no clock.
         let (sent, received) = mpsc::channel();
         let (finished, done) = mpsc::channel::<()>();
         let holder = thread::spawn(move || {
@@ -986,28 +999,40 @@ mod tests {
                 raw::Spare::keep(&display, &handle),
             ))
             .expect("the test is waiting");
-            // Held current until the test is done with it.
-            done.recv_timeout(Timeout::Answer.duration()).ok();
+            // Held current until the test is done with it, or has ended.
+            done.recv().ok();
             raw::release(&display);
+            // Left, not destroyed: a destroyed context, released, is gone,
+            // and no longer comes current.
+            let left = raw::make_current(&display, None, &handle).is_ok();
+            raw::release(&display);
+            left
         });
         let (spare, token) = received
             .recv_timeout(Timeout::Answer.duration())
             .expect("the other thread's context");
-        spares().push(spare);
         let display = Display::surfaceless().expect("the surfaceless display");
-        let mut renderers = Vec::new();
-        // Each new renderer takes a spare, so the bad one is reached within
-        // as many renderers as there are spares, whichever test kept them;
-        // a test running alongside may take it first, as a renderer too.
-        let reached = (0..256).any(|_| {
-            renderers.push(Renderer::new(&display).expect("a renderer, all the same"));
-            !spares().iter().any(|spare| spare.is(&token))
-        });
-        assert!(reached, "the bad spare was never taken");
-        drop(renderers);
-        assert!(!spares().iter().any(|spare| spare.is(&token)));
+        // EGL's one surfaceless display of the process: the spare fails for
+        // the other thread's binding alone, not for another display.
+        assert!(token.is_on(&display.inner.handle));
+        let mut offered = Some(spare);
+        let context = Context::current_of(&display, || offered.take().map(raw::Spare::taken))
+            .expect("a new context, all the same");
+        assert!(offered.is_none(), "the spare was tried");
+        assert!(context.is_current());
+        assert!(
+            !token.holds(&context.handle),
+            "the spare bound to another thread was taken as current"
+        );
+        assert!(
+            !spares().iter().any(|spare| spare.is(&token)),
+            "the spare left was kept again"
+        );
         finished.send(()).expect("the other thread waits");
-        holder.join().expect("the other thread");
+        assert!(
+            holder.join().expect("the other thread"),
+            "the spare left was destroyed"
+        );
     }
 
     #[test]

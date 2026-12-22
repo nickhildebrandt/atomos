@@ -101,6 +101,10 @@ pub(crate) fn agent_tests() -> Vec<Test> {
             a_polkitd_restarted_is_registered_with_again,
         ),
         Test::new(
+            "a_polkitd_the_agent_is_not_registered_with_leaves_unsaid",
+            a_polkitd_the_agent_is_not_registered_with_leaves_unsaid,
+        ),
+        Test::new(
             "an_outcome_asked_after_the_end_is_had_at_once",
             an_outcome_asked_after_the_end_is_had_at_once,
         ),
@@ -768,6 +772,60 @@ fn a_polkitd_restarted_is_registered_with_again() {
         lost.borrow()
     );
     assert!(lost.borrow().iter().all(|said| !said.contains("13-")));
+}
+
+/// polkitd's departure, seen by an agent that watches polkitd's name but
+/// is registered with no polkitd:
+/// it has no request to end, and says nothing -- "its requests end" would
+/// be untrue. The oracle is the agent's journal and the registrations the
+/// next polkitd records.
+fn a_polkitd_the_agent_is_not_registered_with_leaves_unsaid() {
+    let rig = Rig::new(RIGHT);
+    // A second agent follows a polkitd that refuses it: the watch's first
+    // word is the name's owner, which the agent registers with, refused.
+    rig.polkitd.refusing.set(true);
+    let follower = atomos_polkit_agent::agent::Agent::new(
+        fakes::connection(),
+        atomos_polkit_agent::session::Session::of(&rig.world.places(), uid(), std::process::id())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        rig.settings(),
+    );
+    let lost: Rc<RefCell<Vec<String>>> = Rc::default();
+    let kept = lost.clone();
+    follower.follow(move |error| kept.borrow_mut().push(atomos_error::said(&error)));
+    until("the refusal is told", || lost.borrow().len() == 1);
+    rig.polkitd.refusing.set(false);
+    // The polkitd that refused leaves, and another takes its name. The
+    // watch is told each change of the name's owner in the order the bus
+    // made them, so once the follower is registered with the next, the
+    // departure before it was heard -- with no registration.
+    rig.polkitd.release();
+    let next = Polkitd::start();
+    until("the follower registers with the next polkitd", || {
+        rig.said
+            .lines()
+            .iter()
+            .filter(|line| line.contains("is registered"))
+            .count()
+            == 2
+    });
+    assert_eq!(next.registered.borrow().len(), 1);
+    assert!(
+        rig.said
+            .lines()
+            .iter()
+            .all(|line| !line.contains("polkitd left the system bus")),
+        "{:?}",
+        rig.said.lines()
+    );
+    assert_eq!(lost.borrow().len(), 1, "{:?}", lost.borrow());
+    let unregistering = follower.clone();
+    assert!(
+        crate::waited("the follower unregisters", async move {
+            unregistering.unregister().await
+        })
+        .is_ok()
+    );
 }
 
 fn the_parts_say_what_they_are_and_never_a_cookie() {
