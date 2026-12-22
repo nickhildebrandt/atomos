@@ -7,9 +7,18 @@
 //! Nobody writes it. A machine says what it is on a network; the provider's
 //! resolver is the one place a client asks, so it is told. A machine's name
 //! is its entry's, which the project names once.
+//!
+//! And what it answers there (Q-492): a network keeps its clients apart, so
+//! one reaches another only through the provider, which lets through what
+//! the machines of the project on it open to it -- read from their own
+//! openings ([`crate::openings`]), the one list, never written twice.
+
+use std::collections::BTreeMap;
 
 use super::{Entry, Instances};
 use crate::error::{Error, Location};
+use crate::openings::Of;
+use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 use crate::schema::{Config, at};
 
@@ -29,6 +38,27 @@ pub struct Neighbour {
     /// Where it is entered in the project file: what the names it is
     /// answered by are derived from.
     pub entered: Location,
+    /// What it answers on from the network, as its own firewall opens it
+    /// there: what the network's provider lets through from one client to
+    /// it where the network keeps its clients apart (Q-492). Sorted, each
+    /// once.
+    pub openings: Vec<Reached>,
+}
+
+/// One port a machine of the project answers on from a network another
+/// machine runs (Q-492): one of its openings there, as the provider sees it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Reached {
+    /// TCP or UDP.
+    pub protocol: Protocol,
+    /// The port.
+    pub port: u16,
+    /// The one address it is accepted from, where the opening is narrowed
+    /// to one -- the backup's hub, a pair's partner -- and none where any
+    /// client of the network may reach it.
+    pub source: Option<String>,
+    /// Why it is open, as the machine's own ruleset says it.
+    pub because: String,
 }
 
 /// What every machine of a project trusts of its own (round 15): the internal
@@ -419,10 +449,7 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
         .iter()
         .enumerate()
         .find(|(_, attachment)| attachment.name.value == network)?;
-    let address = match attachment.address.value.as_str() {
-        "dhcp" | "pppoe" => None,
-        written => Some(written.split('/').next().unwrap_or(written).to_owned()),
-    };
+    let address = own_address(attachment);
     Some((
         there,
         Neighbour {
@@ -430,6 +457,172 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
             address,
             hardware: attachment.hardware_address().map(str::to_owned),
             entered: at(&entry.name),
+            // Told once every machine's openings are derived
+            // ([`told_what_they_open`]).
+            openings: Vec::new(),
         },
     ))
+}
+
+/// A machine's own address on a network it is on, without its prefix
+/// length: none where it takes one by DHCP or from a session.
+fn own_address(attachment: &crate::schema::networks::Network) -> Option<String> {
+    match attachment.address.value.as_str() {
+        "dhcp" | "pppoe" => None,
+        written => Some(written.split('/').next().unwrap_or(written).to_owned()),
+    }
+}
+
+/// What `machine` answers on from `network`: its openings there, each with
+/// the one address it is narrowed to, where it is.
+fn reached(machine: &Config, network: &str) -> Vec<Reached> {
+    let mut out: Vec<Reached> = crate::openings::openings(machine)
+        .into_iter()
+        .filter(|opening| opening.from == network)
+        .map(|opening| Reached {
+            protocol: opening.protocol,
+            port: opening.port,
+            source: match opening.of {
+                Of::Backup(address) | Of::Failover(address) => Some(address),
+                _ => None,
+            },
+            because: opening.because,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Each machine that runs a network told what every other machine of the
+/// project on it opens to it (Q-492), once the project is assembled -- its
+/// backups' endpoints and links derived, which open ports of their own --
+/// and a machine refused that opens something to a network whose clients
+/// are kept apart with no address there to be reached at. A member of the
+/// provider's own pair answers the clients as the provider does, on the
+/// wire: nothing of its is let through from one client to another.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] as [`unreachable_apart`] says.
+pub(super) fn told_what_they_open(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
+    unreachable_apart(machines)?;
+    let pair_of = |entry: &Entry| {
+        entry
+            .pair
+            .as_ref()
+            .map(|membership| membership.pair.value.clone())
+    };
+    // What each machine opens on each network it is on, by its name, with
+    // the pair it is a member of.
+    let opens: BTreeMap<(String, String), (Option<String>, Vec<Reached>)> = machines
+        .iter()
+        .flat_map(|(entry, _, machine)| {
+            machine.networks.iter().map(|attachment| {
+                (
+                    (
+                        machine.host_name().to_owned(),
+                        attachment.name.value.clone(),
+                    ),
+                    (pair_of(entry), reached(machine, &attachment.name.value)),
+                )
+            })
+        })
+        .collect();
+    // Which networks a machine of the project runs and keeps the clients of
+    // apart, by the pair its provider is a member of.
+    let apart: Vec<(String, Option<String>)> = machines
+        .iter()
+        .flat_map(|(entry, _, machine)| {
+            machine
+                .networks
+                .iter()
+                .filter(|network| network.keeps_clients_apart())
+                .map(move |network| (network.name.value.clone(), pair_of(entry)))
+        })
+        .collect();
+    for (runs, _, provider) in machines.iter_mut() {
+        let pair = pair_of(runs);
+        for network in &mut provider.networks {
+            let on = network.name.value.clone();
+            network.kept_apart_by_its_provider = network.role.value != Role::Provider
+                && apart
+                    .iter()
+                    .any(|(kept, by)| *kept == on && (pair.is_none() || *by != pair));
+            for neighbour in &mut network.neighbours {
+                neighbour.openings = opens
+                    .get(&(neighbour.name.clone(), on.clone()))
+                    .filter(|(theirs, _)| pair.is_none() || *theirs != pair)
+                    .map_or_else(Vec::new, |(_, opened)| opened.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a machine that opens something to a network whose clients are
+/// kept apart (Q-492), where it has no address of its own there: a class's
+/// devices, and a machine that takes its address by DHCP. Its peers reach
+/// it only through the network's provider, which lets a client through to
+/// an address -- and one it cannot name at build time it cannot let
+/// through, so the opening would answer nobody.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the machine's line for the network, in its file.
+fn unreachable_apart(machines: &[(&Entry, String, Config)]) -> Result<(), Error> {
+    for (entry, path, machine) in machines {
+        for attachment in &machine.networks {
+            let on = attachment.name.value.as_str();
+            let apart = machines.iter().any(|(_, _, provider)| {
+                provider
+                    .networks
+                    .iter()
+                    .any(|provided| provided.name.value == on && provided.keeps_clients_apart())
+            });
+            if attachment.role.value == Role::Provider || !apart {
+                continue;
+            }
+            let class = entry.instances.value == Instances::Many;
+            let Some(first) = reached(machine, on).into_iter().next() else {
+                continue;
+            };
+            if !class && own_address(attachment).is_some() {
+                continue;
+            }
+            let protocol = first.protocol.word();
+            return Err(crate::error::Invalid {
+                path: path.clone(),
+                location: at(&attachment.name),
+                field: "networks.network".to_owned(),
+                problem: format!(
+                    "{} opens {protocol}/{} to {on:?} ({}), whose clients its provider keeps \
+                     apart, and has no address of its own there to be reached at",
+                    if class {
+                        "a class's device"
+                    } else {
+                        "this machine"
+                    },
+                    first.port,
+                    first.because
+                ),
+                expected: "an address of its own on the network, or nothing opened to it"
+                    .to_owned(),
+                found: if class {
+                    "a class, whose devices take their addresses by DHCP".to_owned()
+                } else {
+                    format!("address: {}", attachment.address.value)
+                },
+                remedy: format!(
+                    "a client of {on:?} reaches another only through its provider, which lets \
+                     through what a machine opens at that machine's address (Q-492): give it an \
+                     address there -- a single machine's is derived from its name -- or reach it \
+                     from another network by a route, or write `isolation: none` on {on:?}, \
+                     acknowledged"
+                ),
+            }
+            .at());
+        }
+    }
+    Ok(())
 }

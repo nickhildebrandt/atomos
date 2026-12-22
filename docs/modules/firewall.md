@@ -255,6 +255,83 @@ count first packets while calling itself a limit on requests.
 What a provider network opens is not optional: a served network whose clients
 cannot reach the server is a network that was configured and does not work.
 
+## Clients kept apart
+
+Every network a machine provides keeps its clients apart (Q-492, the owner's
+decision of 2026-12-16): no device needs to talk to another directly, so one
+reaches another only through the provider, where this ruleset, the counters
+and the inspection see it -- wherever what one client sends another passes
+the provider. A WireGuard network's peers, and those beside a wire, are its
+clients like any other, and every packet of theirs passes it. The forward
+chain holds, for each such network, after the ceilings:
+
+```
+# private's clients are kept apart.
+# nas at 192.168.10.20: service files, which this file asked for.
+iifname "private" oifname "private" ip daddr 192.168.10.20 tcp dport 445 accept
+# Anything else from one client to another: dropped, its sender counted.
+iifname "private" oifname "private" update @network.private.peer_attempts { ip saddr counter } drop
+```
+
+- **What is let through is derived, never written.** The one expression of
+  reachability is an opening's `reachable_from` -- a service, SSH, the
+  receiver of pushed versions, a backup's endpoint -- read across the project:
+  for every machine of the project on the network with an opening there, the
+  provider lets the network's clients through to that machine's address on
+  that port, and an opening narrowed to one sender (a backup's endpoint, which
+  answers its hub alone) to that sender alone; a member of the provider's own
+  router pair answers the clients as the provider does, and nothing is let
+  through to it (`atomos_config::openings::hairpins`,
+  the one list the ruleset and its claims are written from). A machine that
+  opens something to such a network with no address of its own there -- a
+  class's devices, a machine on DHCP -- is refused: the provider could not
+  name it, and the opening would answer nobody.
+- **The rest is dropped and counted.** Each client that sends a peer what
+  nothing lets through is kept in `network.<network>.peer_attempts`, with a
+  counter, for ten minutes after its last attempt: a lateral-movement signal
+  of the grade of a counted drop, for the monitoring to read.
+- **On a wire, isolation is the switch's until atomos knows the wiring**
+  (the coordinator's decision of 2026-12-22). A frame from one client to
+  another passes the provider only where the switch keeps its ports apart --
+  protected ports, an isolated private VLAN, the provider's port the
+  promiscuous one. On any other switch the clients reach each other directly,
+  past this machine. The provider does not answer on a wire for its clients'
+  addresses (`proxy_arp_pvlan`, RFC 3069's VLAN aggregation) until run-time
+  detection knows the switch keeps the ports apart (roadmap M5.74), or atomos
+  manages the switch itself (M5.71): behind a switch that does not, a peer
+  answers for itself at once and the provider's proxy answer comes later, and
+  a client that takes the later one -- Windows and macOS do, where Linux keeps
+  the first -- sends to the peer through this machine while the peer answers
+  it directly; this machine's connection tracking, seeing one direction only,
+  drops the client's next packets as invalid, and the connection hangs, while
+  a Linux client skips the provider and is kept apart from nobody. Until then
+  each machine that provides wired networks kept apart says so once, naming
+  them, an operational finding
+  ([`clients-isolated-on-a-wire`](../warnings/clients-isolated-on-a-wire.md)):
+  isolation on them depends on a switch that keeps its ports apart, and atomos
+  enforces it once the wiring is detected. Behind such a switch a client
+  meanwhile reaches no peer at all, what a machine opens there included, as
+  nobody answers it for the peer's address.
+- **Over the air, the access point's isolation and the provider's answer.**
+  A wireless network keeps its clients apart by the access point's client
+  isolation, every frame passing the access point, and the provider
+  answering for every address there (`proxy_arp_pvlan`). No machine of
+  atomos's provides one: an atomos router never hosts Wi-Fi (Q-348), and
+  atomos's access point comes after 1.0 (Q-573); a foreign access point
+  bridged onto a wire is that wire to the provider.
+- **No redirect betrays the path.** The kernel sends no ICMP redirect:
+  `send_redirects` is 0 on every interface, which
+  [hardening](hardening.md) writes and claims on every interface
+  (`hardening:redirects/send/everywhere`), its breaker turning one back on.
+- **`isolation: none`** puts back the accept of the network's clients
+  together -- `iifname "<network>" oifname "<network>" accept`, and the
+  tunnel's beside it -- and is a weakening held until it is acknowledged
+  ([`clients-not-isolated`](../warnings/clients-not-isolated.md)).
+
+Direct paths between clients narrowed to single services, routes from a
+network to itself and port ranges (Q-492's second half, roadmap M5.67) are
+not built yet; neither is isolation on atomos's own switches (M5.71).
+
 ## Hardening
 
 The baseline, and why each line is in it:
@@ -561,6 +638,7 @@ configuration:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
+| `firewall:hairpin/<network>/<machine>/<protocol>/<port>[/from/<sender>]` | L2 | Where the network's clients are kept apart: `nft list ruleset` holds the rule that lets a client through to the machine of the project at its address there, on the port it opens to the network -- `oifname "<network>" [ip saddr <sender> ]ip daddr <address> <protocol> dport <port> accept` (Q-492); an opening narrowed to one sender, as a backup's endpoint is to each machine its hub pulls, claimed once per sender. Said of the machine's entry in the project file; broken by the ruleset taken away |
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it, sent by a host on the source network |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
 
@@ -664,9 +742,10 @@ divides it, a set's addresses in ascending order.
   clients start here.** The rate counts what the routes from the network
   carry; on a network no route leaves it would hold nothing, and is
   refused. The ceilings hold what its clients start through this machine --
-  through a route from it, to each other where it does not keep them apart
-  (Q-199), or across a link between sites (Q-274); where none does, they are
-  refused. Both are the network's provider's: written on a network nobody of
+  through a route from it, to each other -- all of them where it says
+  `isolation: none`, and where it keeps them apart to what a machine of the
+  project there opens (Q-492) -- or across a link between sites (Q-274);
+  where none does, they are refused, once the project is assembled. Both are the network's provider's: written on a network nobody of
   the project provides, they are refused at their line (§11b).
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.

@@ -66,7 +66,6 @@ networks:
   - name: guests
     range: 192.168.30.0/24
     vlan: 30
-    isolation: clients
   - name: vpn
     range: 10.99.0.0/24
     wireguard:

@@ -1,0 +1,32 @@
+# Two machines on one network whose clients the router keeps apart (Q-492):
+# the router, and a file server at an address of its own that opens SSH to
+# the network. Each tested with the other booted beside it: the prober, a
+# client of the network that takes the latest answer for a neighbour, as
+# Windows and macOS do, reaches the file server on what it opens -- past
+# the router, which answers on the wire for no address but its own until
+# atomos knows the switch keeps its ports apart (the coordinator's decision
+# of 2026-12-22, roadmap M5.74).
+
+name: apart
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: lan
+    range: 192.168.46.0/24
+    vlan: 46
+    dhcp: 192.168.46.100-192.168.46.200
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: router
+    instances: one
+  - name: files
+    instances: one

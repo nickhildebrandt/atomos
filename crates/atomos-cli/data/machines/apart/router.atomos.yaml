@@ -1,0 +1,27 @@
+# The machine that runs `lan` and keeps its clients apart, the standard: its
+# address the range's first host, its DHCP and its resolver.
+
+target: vm
+
+networks:
+  - network: lan
+    role: provider
+    socket: "52:54:00:00:46:01"
+    tagged: false
+
+# No `dns` block: the router has no way out, and so answers its own names
+# and the project's, and refuses every other at once (Q-268).
+
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor
+
+# What its services keep is in memory, with no pool (decision 0094).
+acknowledge:
+  - warning: state-in-memory
+    because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone

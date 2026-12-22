@@ -495,8 +495,8 @@ and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-thro
   `updates.reachable_from`, the networks the receiver of pushed versions
   answers on, is a choice written where it applies (D7), its
   recommendation derived (D2, rung 3) -- the networks the project runs
-  that the machine is on, but one the internet reaches into or whose
-  clients are kept apart (decision 0098, amended by 0100) -- and written
+  that the machine is on, but one the internet reaches into (decision
+  0098, amended by 0100 and by Q-492) -- and written
   empty, none: versions by stick alone, a weakening acknowledged.
 - **The internet reaches what is named for it** (Q-336), service by service,
   and the build lists it; where that has no business on the internet, the
