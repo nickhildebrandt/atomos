@@ -572,6 +572,56 @@ fn what_only_resembles_a_log_daemon_is_not_refused() {
     assert!(audit::fit_to_ship(&image).is_ok());
 }
 
+/// Technique: one case per state dpkg keeps a package's files in; oracle:
+/// dpkg(1), by which a package half-configured or with triggers pending has
+/// its files on the disk as one installed has. The reader before decision
+/// 0273 took only a status ending in `installed`, and passed these over.
+#[test]
+fn a_log_daemon_whose_files_are_on_the_disk_is_refused_in_every_state() {
+    for state in [
+        "half-installed",
+        "unpacked",
+        "half-configured",
+        "triggers-awaited",
+        "triggers-pending",
+        "installed",
+    ] {
+        let image =
+            installed(&[&RSYSLOG.replace("install ok installed", &format!("install ok {state}"))]);
+        assert!(
+            matches!(
+                audit::fit_to_ship(&image),
+                Err(audit::Carries::OwnLog { .. })
+            ),
+            "{state}"
+        );
+    }
+}
+
+/// Technique: invalid inputs at the reader's boundary, one per rule broken;
+/// oracle: Debian Policy 5.1, which a line of no field and no continuation
+/// breaks, and 7.1 and 7.5, which a relationship of no package and a
+/// virtual package provided at no exact version break.
+#[test]
+fn a_package_database_that_does_not_read_is_refused() {
+    for paragraph in [
+        "Package: rsyslog\nnot a field",
+        "Package: rsyslog\nStatus: install ok installed\nDepends: (= 1)",
+        "Package: rsyslog\nStatus: install ok installed\nProvides: system-log-daemon (>= 1)",
+    ] {
+        let image = installed(&[paragraph]);
+        let Err(refused) = audit::fit_to_ship(&image) else {
+            panic!("a database that does not read: {paragraph:?}");
+        };
+        let said = atomos_error::said(&refused);
+        assert!(matches!(refused, audit::Carries::Database { .. }), "{said}");
+        assert!(
+            refused.to_string().contains("/var/lib/dpkg/status"),
+            "{said}"
+        );
+    }
+}
+
 #[test]
 fn an_image_without_a_package_database_holds_no_log_daemon() {
     assert!(audit::fit_to_ship(&holding("etc/hostname", "gw01\n")).is_ok());

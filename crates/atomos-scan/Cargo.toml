@@ -24,7 +24,12 @@ atomos-config = { workspace = true }
 # Every feed is held to its SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # The order Debian puts its versions in (dpkg's own algorithm, held to
-# `dpkg --compare-versions`), and a moment as a record writes it.
+# `dpkg --compare-versions`), the one reader of Debian's formats (decision
+# 0273).
+atomos-debian = { workspace = true }
+# A moment as a record writes it, and the place of the cache the scan
+# keeps its feeds in (`store::SCAN`), which the engine's store names among
+# every place it collects.
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

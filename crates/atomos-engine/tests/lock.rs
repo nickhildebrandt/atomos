@@ -903,6 +903,24 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
         "{}",
         atomos_error::said(&more)
     );
+    // A dpkg database that does not read: refused, never read as an image
+    // that holds nothing.
+    let mut unreadable = Rootfs::new();
+    unreadable
+        .write("/var/lib/dpkg/status", b"Package: vim\n", 0o644)
+        .expect("written");
+    let refused = lock::held(
+        Some(&locking),
+        (&unreadable, &[]),
+        (&catalogue(), None),
+        (&Asked::Nothing, &BTreeMap::new()),
+    )
+    .expect_err("a database that does not read");
+    assert!(
+        refused.0.contains("has no Status"),
+        "{}",
+        atomos_error::said(&refused)
+    );
     let less = held(&[("libssl3t64", "3.5.1-1")]).expect_err("less");
     assert!(
         less.0

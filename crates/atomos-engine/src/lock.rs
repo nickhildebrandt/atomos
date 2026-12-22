@@ -1041,6 +1041,7 @@ pub fn held(
         return Ok(None);
     };
     let holds: Vec<Pinned> = crate::manifest::installed(tree, catalogue, built)
+        .map_err(|error| Unlocked(atomos_error::said(&error)))?
         .into_iter()
         .chain(rescue.map(|shell| shell.package.clone()))
         .filter_map(|package| {

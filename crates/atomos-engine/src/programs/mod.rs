@@ -335,6 +335,9 @@ pub enum Error {
     /// The environment could not be laid.
     #[error("the build environment: {0}")]
     Environment(atomos_modulekit::module::Error),
+    /// The environment's dpkg database does not read.
+    #[error("the environment's dpkg database")]
+    Database(#[source] atomos_debian::status::Error),
     /// Rust's toolchain could not be had, or did not hold.
     #[error("Rust's toolchain {version}: {why}")]
     Toolchain {
@@ -491,7 +494,8 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         (&heard.asked, &BTreeMap::new()),
     )
     .map_err(Error::Unlocked)?;
-    let installed = crate::manifest::installed(&environment, &catalogue, &[]);
+    let installed =
+        crate::manifest::installed(&environment, &catalogue, &[]).map_err(Error::Database)?;
     let toolchain = stage(progress, 4, || {
         let fetched = toolchain::fetched(
             inputs.toolchain,

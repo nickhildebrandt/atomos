@@ -45,7 +45,7 @@ Status: install ok installed
 Architecture: amd64
 Source: linux-signed-amd64 (6.12.57+deb13u1)
 Version: 6.12.57-1
-Built-Using: linux (= 6.12.57-1), dkms, broken (>= 1), (= 2)
+Built-Using: linux (= 6.12.57-1), dkms, broken (>= 1)
 
 Package: containerd
 Status: install ok installed
@@ -69,7 +69,8 @@ fn image_with(status: &str) -> Rootfs {
 
 #[test]
 fn what_dpkg_says_is_installed_is_what_the_record_lists() {
-    let packages = manifest::installed(&image_with(STATUS), &Catalogue::default(), &[]);
+    let packages = manifest::installed(&image_with(STATUS), &Catalogue::default(), &[])
+        .expect("a database that reads");
     assert_eq!(
         packages,
         [
@@ -164,7 +165,8 @@ fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_fr
         noted("atomos-openzfs", "2.4.5"),
         noted("absent", "1"),
     ];
-    let packages = manifest::installed(&image, &Catalogue::default(), &built);
+    let packages =
+        manifest::installed(&image, &Catalogue::default(), &built).expect("a database that reads");
     assert_eq!(
         packages.first(),
         Some(&Package {
@@ -197,11 +199,79 @@ fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_fr
     assert_eq!(read, packages[1]);
 }
 
+/// Technique: each state dpkg(1) names as an equivalence class; oracle:
+/// dpkg(1), by which a package half-configured or with its triggers pending
+/// has its files in the image. The reader before decision 0273 recorded
+/// only a status ending in `installed`, and an image carried what its
+/// record did not list.
+#[test]
+fn every_package_whose_files_the_image_carries_is_recorded() {
+    for (state, recorded) in [
+        ("installed", true),
+        ("triggers-pending", true),
+        ("triggers-awaited", true),
+        ("half-configured", true),
+        ("unpacked", true),
+        ("half-installed", true),
+        ("config-files", false),
+        ("not-installed", false),
+    ] {
+        let status =
+            format!("Package: tool\nStatus: install ok {state}\nArchitecture: amd64\nVersion: 1\n");
+        let packages = manifest::installed(&image_with(&status), &Catalogue::default(), &[])
+            .expect("a database that reads");
+        assert_eq!(!packages.is_empty(), recorded, "{state}");
+        assert_eq!(
+            manifest::versions(&image_with(&status)).map(|versions| versions.len()),
+            Ok(usize::from(recorded)),
+            "{state}"
+        );
+    }
+    assert!(manifest::installed(&image_with("nothing\n"), &Catalogue::default(), &[]).is_err());
+}
+
+/// Technique: invalid inputs at the reader's boundary; oracle: Debian
+/// Policy 5.6.1, which writes `Source` as a source package's name and, in
+/// parentheses, its version. The reader before decision 0273 split the
+/// field at its parenthesis, and wrote a name Policy forbids into the
+/// record.
+#[test]
+fn a_source_that_names_no_source_package_is_refused() {
+    for field in ["Busybox", "busybox (1:1.37.0-6"] {
+        let status = format!(
+            "Package: tool\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\
+             Source: {field}\n"
+        );
+        let refused = manifest::installed(&image_with(&status), &Catalogue::default(), &[])
+            .expect_err("a source that does not read");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("tool: its Source does not read"), "{said}");
+    }
+}
+
+/// Technique: an invalid input at the reader's boundary; oracle: Debian
+/// Policy 7.8, which writes `Built-Using` as relationships are written. The
+/// reader before decision 0273 passed over a part it could not read, and
+/// the record named less than the package was built with.
+#[test]
+fn a_built_using_that_is_no_list_of_relationships_is_refused() {
+    for field in ["Built-Using", "Static-Built-Using"] {
+        let status = format!(
+            "Package: tool\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\
+             {field}: linux (= 1), (= 2)\n"
+        );
+        let refused = manifest::installed(&image_with(&status), &Catalogue::default(), &[])
+            .expect_err("a field that does not read");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains(field), "{said}");
+    }
+}
+
 #[test]
 fn an_image_without_dpkg_has_no_packages_to_record() {
     assert_eq!(
         manifest::installed(&Rootfs::new(), &Catalogue::default(), &[]),
-        Vec::<Package>::new()
+        Ok(Vec::<Package>::new())
     );
 }
 

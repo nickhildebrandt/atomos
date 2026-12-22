@@ -1,0 +1,14 @@
+Package: base-files
+Essential: yes
+Version: 13.8
+Architecture: amd64
+Filename: pool/main/b/base-files/base-files_13.8_amd64.deb
+Size: 73360
+SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+Package: tzdata
+Version: 2025b-4
+Architecture: all
+Filename: pool/main/t/tzdata/tzdata_2025b-4_all.deb
+Size: 263832
+SHA256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08

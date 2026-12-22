@@ -24,10 +24,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Warning};
+use atomos_debian::status;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
-use crate::audit::Package;
 use crate::plan::Plan;
 
 /// Where deb-systemd-helper keeps what it enabled, as the image keys it:
@@ -46,29 +46,34 @@ const SHIPPED: &str = "var/lib/dpkg/info/";
 /// Where a package's units are, as its list names them.
 const UNITS: [&str; 2] = ["/usr/lib/systemd/system/", "/lib/systemd/system/"];
 
-/// Where dpkg keeps what is installed.
-const STATUS: &str = "/var/lib/dpkg/status";
-
 /// The notices of a finished tree: one for each unit a script of a plain
 /// package's enabled and the image leaves disabled, but those a module of
 /// `plan` decides, and those of a plain package a module's step installs by
 /// name as well -- the module asked for it, and runs what it runs as its own
 /// unit (a `services` entry's).
-#[must_use]
-pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs) -> Vec<Warning> {
+///
+/// # Errors
+///
+/// [`status::Error`], for a dpkg database that does not read.
+pub fn notices(
+    config: &Config,
+    plan: &Plan,
+    registry: &Registry,
+    image: &Rootfs,
+) -> Result<Vec<Warning>, status::Error> {
     let disabled = left_disabled(image);
     if disabled.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let listed: Vec<&str> = config
         .packages
         .iter()
         .map(|package| package.value.as_str())
         .collect();
-    let brought = brought_by(image, &listed);
+    let brought = brought_by(image, &listed)?;
     let shipping = shipped_by(image);
     let building: BTreeSet<&str> = plan.steps.iter().map(|planned| planned.module).collect();
-    disabled
+    Ok(disabled
         .into_iter()
         .filter_map(|unit| {
             let package = shipping.get(&template_of(&unit))?;
@@ -97,7 +102,7 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
                 said(root, &unit, package, named),
             ))
         })
-        .collect()
+        .collect())
 }
 
 /// What one notice says.
@@ -181,41 +186,49 @@ fn shipped_by(image: &Rootfs) -> BTreeMap<String, String> {
     shipping
 }
 
-/// Every installed package `roots` bring -- each root itself, and what it
-/// depends on, transitively, by `Depends` and `Pre-Depends`, a virtual name
-/// for every package that provides it -- with the first root, in the order
-/// given, that brings it.
-fn brought_by<'a>(image: &Rootfs, roots: &[&'a str]) -> BTreeMap<String, &'a str> {
-    let status = String::from_utf8_lossy(image.read(STATUS).unwrap_or_default()).into_owned();
-    let installed: Vec<Package<'_>> = Package::all(&status)
+/// Every package on the disk `roots` bring -- each root itself, and what
+/// it depends on, transitively, by `Depends` and `Pre-Depends`, a virtual
+/// name for every package that provides it -- with the first root, in the
+/// order given, that brings it.
+fn brought_by<'a>(
+    image: &Rootfs,
+    roots: &[&'a str],
+) -> Result<BTreeMap<String, &'a str>, status::Error> {
+    let text = String::from_utf8_lossy(image.read(status::PATH).unwrap_or_default()).into_owned();
+    // Each package dpkg keeps the files of: its name, and the names what it
+    // needs names; and a name, real or virtual, with the packages under it.
+    let mut carried: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut known_as: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for package in status::read(&text)?
         .into_iter()
-        .filter(Package::installed)
-        .collect();
-    // A name, real or virtual, and the packages installed under it.
-    let mut known_as: BTreeMap<&str, Vec<&Package<'_>>> = BTreeMap::new();
-    for package in &installed {
-        known_as.entry(package.name()).or_default().push(package);
-        for virtual_name in package.names_in("Provides") {
-            known_as.entry(virtual_name).or_default().push(package);
+        .filter(|package| package.status.state.files_on_disk())
+    {
+        for name in package.names()? {
+            known_as.entry(name).or_default().push(carried.len());
         }
+        let needs = package
+            .needs()?
+            .into_iter()
+            .flat_map(|relation| relation.alternatives)
+            .map(|alternative| alternative.name)
+            .collect();
+        carried.push((package.name, needs));
     }
     let mut brought: BTreeMap<String, &'a str> = BTreeMap::new();
     for root in roots.iter().copied() {
-        let mut left: Vec<&Package<'_>> = known_as.get(root).cloned().unwrap_or_default();
-        while let Some(package) = left.pop() {
-            if brought.contains_key(package.name()) {
+        let mut left: Vec<usize> = known_as.get(root).cloned().unwrap_or_default();
+        while let Some(at) = left.pop() {
+            let (name, needs) = &carried[at];
+            if brought.contains_key(*name) {
                 continue;
             }
-            brought.insert(package.name().to_owned(), root);
-            for depended in ["Pre-Depends", "Depends"]
-                .iter()
-                .flat_map(|field| package.names_in(field))
-            {
-                left.extend(known_as.get(depended).into_iter().flatten());
+            brought.insert((*name).to_owned(), root);
+            for needed in needs {
+                left.extend(known_as.get(needed).into_iter().flatten());
             }
         }
     }
-    brought
+    Ok(brought)
 }
 
 #[cfg(test)]
@@ -253,7 +266,11 @@ mod tests {
     fn installed(packages: &[(&str, &str, &str)]) -> Rootfs {
         let mut image = Rootfs::new();
         image
-            .write(super::STATUS, status(packages).as_bytes(), 0o644)
+            .write(
+                atomos_debian::status::PATH,
+                status(packages).as_bytes(),
+                0o644,
+            )
             .expect("written");
         image
     }
@@ -380,7 +397,7 @@ mod tests {
             ("libiperf0", "adduser", ""),
             ("unrelated", "", ""),
         ]);
-        let brought = brought_by(&image, &["iperf3", "postgresql-17", "absent"]);
+        let brought = brought_by(&image, &["iperf3", "postgresql-17", "absent"]).expect("it reads");
         assert_eq!(
             brought.into_iter().collect::<Vec<_>>(),
             [
@@ -393,7 +410,10 @@ mod tests {
                 ("systemd-cron".to_owned(), "postgresql-17"),
             ]
         );
-        assert_eq!(brought_by(&Rootfs::new(), &["iperf3"]).len(), 0);
+        assert_eq!(
+            brought_by(&Rootfs::new(), &["iperf3"]).map(|brought| brought.len()),
+            Ok(0)
+        );
     }
 
     #[test]
@@ -506,6 +526,7 @@ mod tests {
         let plain = ("packages", &["iperf3", "network-manager"][..]);
         let said = |plan: &Plan, image: &Rootfs| -> Vec<String> {
             notices(&config, plan, &registry, image)
+                .expect("a database that reads")
                 .into_iter()
                 .map(|notice| {
                     assert_eq!(notice.id(), "package-unit-disabled");
@@ -545,13 +566,30 @@ mod tests {
         assert_eq!(said(&plan(&[plain]), &image).len(), 1);
         // Nothing left disabled at all: nothing, whatever the plan.
         assert_eq!(
-            notices(&config, &plan(&[plain]), &registry, &Rootfs::new()).len(),
+            notices(&config, &plan(&[plain]), &registry, &Rootfs::new())
+                .expect("nothing to read")
+                .len(),
             0
         );
         // No plain package at all: nothing.
         let bare =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("the case reads");
-        assert_eq!(notices(&bare, &plan(&[]), &registry, &image).len(), 0);
+        assert_eq!(
+            notices(&bare, &plan(&[]), &registry, &image)
+                .expect("the database reads")
+                .len(),
+            0
+        );
+        // A database that does not read, where a unit is left disabled:
+        // refused, never read as nothing installed.
+        image
+            .write(
+                atomos_debian::status::PATH,
+                b"Package: iperf3\nnothing\n",
+                0o644,
+            )
+            .expect("written");
+        assert!(notices(&config, &plan(&[plain]), &registry, &image).is_err());
     }
 
     proptest! {
@@ -577,7 +615,7 @@ mod tests {
                 .collect();
             let image = installed(&listed);
             let roots: Vec<&str> = roots.iter().map(|root| names[*root].as_str()).collect();
-            let brought = brought_by(&image, &roots);
+            let brought = brought_by(&image, &roots).expect("it reads");
             // What each root reaches alone, walked the plain way.
             let reached = |root: &str| {
                 let mut seen = std::collections::BTreeSet::new();

@@ -1,0 +1,12 @@
+Origin: Debian
+Label: Debian
+Suite: stable
+Codename: trixie
+Date: Sat, 08 Nov 2025 09:15:27 UTC
+Valid-Until: Sat, 15 Nov 2025 09:15:27 UTC
+Architectures: all amd64 arm64
+Components: main contrib non-free-firmware non-free
+Description: Debian 13.2 Released 08 November 2025
+SHA256:
+ 2d6f2d1a1c8b4f8e7c6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e   1484322 main/binary-amd64/Packages.xz
+ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855         0 main/binary-all/Packages

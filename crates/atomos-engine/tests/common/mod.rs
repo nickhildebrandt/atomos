@@ -116,12 +116,14 @@ pub(crate) fn patience(most: Duration) -> atomos_engine::snapshot::Patience {
     atomos_engine::snapshot::Patience::new(Duration::from_millis(1), most)
 }
 
-/// Debian's archive keyring, as the archive publishes it: kept in the crate's
-/// `data/`, since another crate's tests verify Debian's archive against it too
-/// (§5d rule 7).
+/// Debian's archive keyring, as the archive publishes it: the one copy, in
+/// atomos-modules' `data/`, which the apt module compiles in (§5d rule 7).
 pub(crate) fn debian_keyring() -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/debian-archive-keyring.pgp"))
-        .expect("Debian's keyring")
+    std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../atomos-modules/data/debian-archive-keyring.pgp"),
+    )
+    .expect("Debian's keyring")
 }
 
 /// One of the fixtures of a topic, `tests/fixtures/<topic>/<name>`.

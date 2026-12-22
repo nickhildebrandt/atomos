@@ -18,14 +18,13 @@
 use std::io::Write;
 
 use atomos_cryptography::digest::Sha256;
+use atomos_debian::relation::{Operator, Relation};
+use atomos_debian::status;
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::{Deserialize, Serialize};
 
 use crate::upstream::{Asked, ReleaseFile};
-
-/// Where `dpkg` keeps what is installed.
-const DPKG_STATUS: &str = "/var/lib/dpkg/status";
 
 /// The record of one build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -535,13 +534,16 @@ pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowl
 /// is a list of names, and what is installed is those and everything they
 /// depend on, at the versions the archive had that day. An image with no
 /// `dpkg` database has no packages to record.
-#[must_use]
+///
+/// # Errors
+///
+/// [`status::Error`], for a database that does not read.
 pub fn installed(
     image: &Rootfs,
     catalogue: &crate::index::Catalogue,
     built: &[Built],
-) -> Vec<Package> {
-    let mut packages: Vec<Package> = statuses(image)
+) -> Result<Vec<Package>, status::Error> {
+    let mut packages: Vec<Package> = statuses(image)?
         .into_iter()
         .map(|installed| {
             let Installed {
@@ -580,18 +582,21 @@ pub fn installed(
         })
         .collect();
     packages.sort();
-    packages
+    Ok(packages)
 }
 
-/// Every package `dpkg` says is installed in `image`, and its version: what
-/// it finished installing, not what was removed and left its configuration
-/// behind. Nothing for an image with no `dpkg` database.
-#[must_use]
-pub fn versions(image: &Rootfs) -> Versions {
-    statuses(image)
+/// Every package `dpkg` keeps the files of in `image`, and its version:
+/// not what was removed and left its configuration behind. Nothing for an
+/// image with no `dpkg` database.
+///
+/// # Errors
+///
+/// [`status::Error`], for a database that does not read.
+pub fn versions(image: &Rootfs) -> Result<Versions, status::Error> {
+    Ok(statuses(image)?
         .into_iter()
         .map(|installed| ((installed.name, installed.architecture), installed.version))
-        .collect()
+        .collect())
 }
 
 /// One package as dpkg's database says it is installed.
@@ -604,68 +609,65 @@ struct Installed {
     static_built_using: Vec<Source>,
 }
 
-/// Every package dpkg's database in `image` says is installed, by its
-/// paragraph: `Status` ending in `installed`, and a name, an architecture and
-/// a version. dpkg wrote the file itself, so a paragraph short of one is one
-/// it is still writing, and passed over.
-fn statuses(image: &Rootfs) -> Vec<Installed> {
-    let Some(status) = image.read(DPKG_STATUS) else {
-        return Vec::new();
+/// Every package dpkg's database in `image` keeps the files of -- in any
+/// state but `not-installed` and `config-files` ([`status::State`]) -- with
+/// a name, an architecture and a version, which dpkg writes for each.
+fn statuses(image: &Rootfs) -> Result<Vec<Installed>, status::Error> {
+    let Some(status) = image.read(status::PATH) else {
+        return Ok(Vec::new());
     };
     let status = String::from_utf8_lossy(status);
-    crate::audit::Package::all(&status)
-        .into_iter()
-        .filter(crate::audit::Package::installed)
-        .filter_map(|package| {
-            let given = |name: &str| {
-                Some(package.field(name))
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_owned)
-            };
-            let (name, version) = (given("Package")?, given("Version")?);
-            Some(Installed {
-                source: source(given("Source").as_deref(), &name, &version),
-                built_using: built_using(package.field("Built-Using")),
-                static_built_using: built_using(package.field("Static-Built-Using")),
-                architecture: given("Architecture")?,
-                name,
-                version,
-            })
-        })
-        .collect()
+    let mut installed = Vec::new();
+    for package in status::read(&status)? {
+        let (Some(version), Some(architecture)) = (package.version(), package.architecture())
+        else {
+            continue;
+        };
+        if !package.status.state.files_on_disk() {
+            continue;
+        }
+        installed.push(Installed {
+            source: source(package.source()?, package.name, version),
+            built_using: built_using(&package.relations("Built-Using")?),
+            static_built_using: built_using(&package.relations("Static-Built-Using")?),
+            architecture: architecture.to_owned(),
+            name: package.name.to_owned(),
+            version: version.to_owned(),
+        });
+    }
+    Ok(installed)
 }
 
-/// The source package a `Source` field names -- `openssl`, or `gcc-14
+/// The source package of a binary package `name` at `version`, as its
+/// `Source` field, read by atomos-debian, names it -- `openssl`, or `gcc-14
 /// (14.2.0-19)` where its version is not the package's -- and where there
 /// is none, the package itself (Debian Policy 5.6.1).
-pub(crate) fn source(field: Option<&str>, name: &str, version: &str) -> Source {
-    let (named, versioned) = match field {
-        Some(field) => match field.split_once('(') {
-            Some((named, rest)) => (named.trim(), rest.trim().trim_end_matches(')').trim()),
-            None => (field.trim(), version),
-        },
-        None => (name, version),
-    };
+pub(crate) fn source(
+    named: Option<atomos_debian::source::Source<'_>>,
+    name: &str,
+    version: &str,
+) -> Source {
+    let (name, version) = atomos_debian::source::Source::or_own(named, name, version);
     Source {
-        name: named.to_owned(),
-        version: versioned.to_owned(),
+        name: name.to_owned(),
+        version: version.to_owned(),
     }
 }
 
 /// The source packages a `Built-Using` or `Static-Built-Using` field names,
 /// each at the one version it was built with: `linux (= 6.12.57-1), gcc-14
-/// (= 14.2.0-19)` (Debian Policy 7.8). A part with no `(= version)` names no version, and nothing
-/// it could be matched at: it is passed over.
-pub(crate) fn built_using(field: &str) -> Vec<Source> {
-    field
-        .split(',')
-        .filter_map(|part| {
-            let (name, rest) = part.split_once('(')?;
-            let version = rest.trim().strip_prefix('=')?.strip_suffix(')')?.trim();
-            let name = name.trim();
-            (!name.is_empty() && !version.is_empty()).then(|| Source {
-                name: name.to_owned(),
-                version: version.to_owned(),
+/// (= 14.2.0-19)` (Debian Policy 7.8), the relationships as atomos-debian
+/// reads them (decision 0273). An alternative with no `(= version)` names
+/// no version, and nothing it could be matched at: it is passed over.
+pub(crate) fn built_using(relations: &[Relation]) -> Vec<Source> {
+    relations
+        .iter()
+        .flat_map(|relation| &relation.alternatives)
+        .filter_map(|alternative| {
+            let constraint = alternative.constraint.as_ref()?;
+            (constraint.operator == Operator::Equal).then(|| Source {
+                name: alternative.name.clone(),
+                version: constraint.version.clone(),
             })
         })
         .collect()

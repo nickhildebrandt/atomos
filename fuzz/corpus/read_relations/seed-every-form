@@ -1,0 +1,1 @@
+libc6 (>= 2.34), libssl3t64 (>> 3.0~) | libssl1.1, python3:any, foo:amd64 (<< 1:2.0-1~bpo1), bar (= 1.0+dfsg-2)

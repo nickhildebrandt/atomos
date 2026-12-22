@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A Debian package, as the archive serves it: an `ar` archive whose
-//! `data.tar` member holds what it installs -- compressed by xz, as Debian's
-//! archive builds every package, or by gzip, or not at all, the other forms
-//! dpkg reads that are read here. A form that is not (zstd, bzip2, lzma) is
-//! refused by name.
+//! members `deb(5)` lays out -- read by atomos-debian (decision 0273) --
+//! and whose `data.tar` holds what it installs, compressed by xz, as
+//! Debian's archive builds every package, or by gzip, or not at all, the
+//! other forms dpkg reads that are read here. A form that is not (zstd,
+//! bzip2, lzma) is refused by name.
 //!
 //! Read for what it says of each file -- its kind, its mode, its owner and
 //! group by name and by id -- which is what dpkg gives the file when it
@@ -16,6 +17,7 @@
 use std::io::Read;
 
 use atomos_archive::tar::{self, Kind, Reader};
+use atomos_debian::deb::{self as layout, Compression};
 
 /// Why a package does not read.
 #[derive(Debug, thiserror::Error)]
@@ -29,9 +31,13 @@ pub enum Error {
     /// A member's header gives a size past the end of the archive.
     #[error("a member past the end of the package")]
     PastTheEnd,
-    /// No member is named `data.tar`, compressed or not.
-    #[error("there is no data.tar in it")]
-    NoData,
+    /// Its members are not those `deb(5)` lays out, in their order.
+    #[error("its members are not a Debian package's")]
+    Layout {
+        /// How they are not.
+        #[source]
+        why: layout::Error,
+    },
     /// Its `data.tar` is compressed in a form that is not read here.
     #[error(
         "its {name} is compressed in a form atomos does not read: Debian's archive builds \
@@ -80,23 +86,23 @@ fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, Error> {
 /// # Errors
 ///
 /// Why there is none to read: not a package, a member that does not read,
-/// no `data.tar` member, or one compressed in a form that is not read here.
+/// members not laid out as a package's, or a `data.tar` compressed in a
+/// form that is not read here.
 pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
-    let (name, data) = members(deb)?
-        .into_iter()
-        .find(|(name, _)| name.starts_with(b"data.tar"))
-        .ok_or(Error::NoData)?;
-    let data: Box<dyn Read + '_> = match &name[b"data.tar".len()..] {
-        b".xz" => Box::new(liblzma::read::XzDecoder::new(data)),
-        b".gz" => Box::new(flate2::read::GzDecoder::new(data)),
-        b"" => Box::new(data),
-        _ => {
+    let data = layout::read(&members(deb)?)
+        .map_err(|why| Error::Layout { why })?
+        .data;
+    let contents: Box<dyn Read + '_> = match data.compression {
+        Compression::Xz => Box::new(liblzma::read::XzDecoder::new(data.contents)),
+        Compression::Gzip => Box::new(flate2::read::GzDecoder::new(data.contents)),
+        Compression::None => Box::new(data.contents),
+        Compression::Zstd | Compression::Bzip2 | Compression::Lzma => {
             return Err(Error::Compression {
-                name: String::from_utf8_lossy(name).into_owned(),
+                name: format!("data.tar{}", data.compression.word()),
             });
         }
     };
-    Ok(Reader::new(data))
+    Ok(Reader::new(contents))
 }
 
 /// What a package says of one file it installs.
@@ -154,8 +160,9 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_archive::tar::Kind;
+    use atomos_debian::deb::Error as Layout;
 
-    use super::{Shipped, members, read};
+    use super::{Error, Shipped, members, read};
 
     /// An `ar` member's header, as `dpkg-deb` writes one.
     pub(crate) fn ar_header(name: &str, size: usize) -> String {
@@ -206,6 +213,9 @@ pub(crate) mod tests {
         let mut deb = b"!<arch>\n".to_vec();
         deb.extend_from_slice(ar_header("debian-binary", 4).as_bytes());
         deb.extend_from_slice(b"2.0\n");
+        // An empty control.tar: nothing here reads the control file.
+        deb.extend_from_slice(ar_header("control.tar", 1024).as_bytes());
+        deb.extend_from_slice(&[0u8; 1024]);
         deb.extend_from_slice(ar_header(name, data.len()).as_bytes());
         deb.extend_from_slice(data);
         if data.len() % 2 == 1 {
@@ -293,7 +303,12 @@ pub(crate) mod tests {
     #[test]
     fn what_a_package_installs_is_each_file_with_its_mode_and_owners() {
         assert_eq!(read(&package(INSTALLED)).ok(), Some(installed()));
-        assert!(read(b"!<arch>\n").is_err_and(|error| error.to_string().contains("no data.tar")));
+        assert!(read(b"!<arch>\n").is_err_and(|error| matches!(
+            error,
+            Error::Layout {
+                why: Layout::Missing("debian-binary")
+            }
+        )));
         assert!(
             read(&deb("data.tar.xz", b"xxxx"))
                 .is_err_and(|error| error.to_string().contains("do not read"))
@@ -345,6 +360,40 @@ pub(crate) mod tests {
         assert_eq!(seed("gzip").ok(), Some(xz.clone()));
         assert_eq!(seed("none").ok(), Some(xz));
         assert!(seed("zstd").is_err_and(|error| error.to_string().contains("data.tar.zst")));
+    }
+
+    /// Technique: one case per rule of `deb(5)` the reader before decision
+    /// 0273 passed over -- it took the first member named `data.tar` of
+    /// any archive; oracle: `deb(5)`, which dpkg-deb follows.
+    #[test]
+    fn a_data_member_out_of_the_layout_deb5_says_is_refused() {
+        // What the members hold is never reached: the layout is refused
+        // before a byte of data.tar is read.
+        let xz = b"data";
+        let alone = |name: &str, contents: &[u8]| {
+            let mut archive = b"!<arch>\n".to_vec();
+            archive.extend_from_slice(ar_header(name, contents.len()).as_bytes());
+            archive.extend_from_slice(contents);
+            archive
+        };
+        assert!(read(&alone("data.tar.xz", xz)).is_err_and(|error| matches!(
+            error,
+            Error::Layout {
+                why: Layout::NoFormat
+            }
+        )));
+        let mut no_control = alone("debian-binary", b"2.0\n");
+        no_control.extend_from_slice(ar_header("data.tar.xz", xz.len()).as_bytes());
+        no_control.extend_from_slice(xz);
+        assert!(read(&no_control).is_err_and(|error| matches!(
+            error,
+            Error::Layout {
+                why: Layout::Member {
+                    expected: "control.tar",
+                    ..
+                }
+            }
+        )));
     }
 
     #[test]

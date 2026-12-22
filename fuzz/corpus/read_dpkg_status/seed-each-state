@@ -1,0 +1,45 @@
+Package: base-files
+Status: install ok installed
+Priority: required
+Essential: yes
+Architecture: amd64
+Version: 13.8
+Source: base-files
+Provides: base
+Pre-Depends: awk
+Depends: libc6 (>= 2.34) | libc6.1
+
+Package: old
+Status: deinstall ok config-files
+Architecture: amd64
+Version: 1.0-1
+
+Package: held
+Status: hold ok unpacked
+Architecture: all
+Version: 2:3.1
+Conflicts: old (<< 1.0)
+
+Package: broken
+Status: install reinstreq half-installed
+Architecture: amd64
+Version: 0.1
+
+Package: waiting
+Status: install ok triggers-awaited
+Architecture: amd64
+Version: 1
+
+Package: pending
+Status: install ok triggers-pending
+Architecture: amd64
+Version: 1
+
+Package: configuring
+Status: install ok half-configured
+Architecture: amd64
+Version: 1
+
+Package: gone
+Status: purge ok not-installed
+Architecture: amd64
