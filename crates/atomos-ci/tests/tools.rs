@@ -155,16 +155,22 @@ const SETUP_ACCOUNT: &str = "atomos-host-setup-test";
 /// The variable that names the file the stand-ins note their calls in.
 const NOTED: &str = "ATOMOS_HOST_SETUP_CALLS";
 
+/// The user ID the stand-in of `id` gives the person.
+const PERSON_ID: u32 = 4242;
+
 /// What the stand-in of `command` does, after noting its call: `id -u`
-/// answers 0; `runuser -l <who> -c '<cd> && <steps>'` resolves its `cd`
+/// answers 0, root's, and `id -u <who>` the person's, [`PERSON_ID`];
+/// `runuser -l <who> -c '... && cd <dir> && <steps>'` resolves its `cd`
 /// alone, as bash reads the quoting the script wrote, and notes where it
 /// would run, never the steps themselves.
 fn stand_in(command: &str) -> String {
     let after = match command {
-        "id" => "echo 0\n".to_owned(),
+        "id" => format!("if [ $# -eq 1 ]; then echo 0; else echo {PERSON_ID}; fi\n"),
         "runuser" => format!(
-            "directory=$(eval \"${{4%%&&*}}\" && pwd) || exit 1\n\
-             printf 'in %s:%s\\n' \"$directory\" \"${{4#*&&}}\" >> \"${NOTED}\"\n"
+            "before=${{4%%cd *}}\n\
+             change=${{4#\"$before\"}}\n\
+             directory=$(eval \"${{change%%&&*}}\" && pwd) || exit 1\n\
+             printf 'in %s:%s\\n' \"$directory\" \"${{change#*&&}}\" >> \"${NOTED}\"\n"
         ),
         _ => String::new(),
     };
@@ -215,28 +221,37 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     assert!(said.ends_with("host-setup: done\n"), "{said}");
     let calls = std::fs::read_to_string(&noted).expect("the calls noted");
     let calls: Vec<&str> = calls.lines().collect();
-    assert_eq!(calls.len(), 4, "{calls:#?}");
+    // Root asked for, the package installed, the person's own user ID asked,
+    // and the snapshot's commands run as the person with the runtime
+    // directory of that ID -- the person's user manager, which installs the
+    // timer, is reached through it -- in the checkout.
+    assert_eq!(calls.len(), 5, "{calls:#?}");
     assert_eq!(calls[0], "id -u");
     assert_eq!(
         calls[1],
         "apt-get install -y --no-install-recommends pipewire"
     );
+    assert_eq!(calls[2], format!("id -u {SETUP_ACCOUNT}"));
+    // The command as bash runs it: the script's line breaks inside it are
+    // continuations, its indentation spaces between words.
+    let command = calls[3].split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        calls[2].starts_with(&format!("runuser -l {SETUP_ACCOUNT} -c cd ")),
-        "{}",
-        calls[2]
+        command.starts_with(&format!(
+            "runuser -l {SETUP_ACCOUNT} -c export XDG_RUNTIME_DIR=/run/user/{PERSON_ID} && cd "
+        )),
+        "{command}"
     );
     let resolved = format!("in {}:", checkout.display());
     assert!(
-        calls[3].starts_with(&resolved),
+        calls[4].starts_with(&resolved),
         "{} is not {resolved}...",
-        calls[3]
+        calls[4]
     );
     for step in [
         "ci/advisory-snapshot.py refresh",
         "ci/advisory-snapshot.py install",
     ] {
-        assert!(calls[3].contains(step), "{} runs no {step}", calls[3]);
+        assert!(calls[4].contains(step), "{} runs no {step}", calls[4]);
     }
 }
 
