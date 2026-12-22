@@ -32,7 +32,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::Replacement;
 use atomos_output::{Output, Summary};
 use atomos_secret::SecretBox;
@@ -75,7 +75,7 @@ const RENEWAL: Undoing = Undoing {
 /// # Errors
 ///
 /// A file that cannot be read, or does not open with the passphrase.
-fn opened_beside(path: &Path, passphrase: &SecretBox<str>) -> Result<Option<PrivateKey>> {
+fn opened_beside(path: &Path, passphrase: &SecretBox<str>) -> Result<Option<PrivateKey>, Error> {
     let written = match std::fs::read_to_string(path) {
         Ok(written) => written,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -122,7 +122,7 @@ struct Held {
 impl Held {
     /// Each opened with the passphrase -- asked, or kept from before in the
     /// command.
-    fn opened(asking: &Asking) -> Result<Self> {
+    fn opened(asking: &Asking) -> Result<Self, Error> {
         let file = vault::key_file()?;
         let current = vault::administrator_key(asking)?;
         let passphrase = asking.key_passphrase()?;
@@ -136,7 +136,7 @@ impl Held {
     }
 
     /// Which of them `entry`'s key is, if any.
-    fn listing(&self, entry: &PublicKey) -> Result<Option<Listed>> {
+    fn listing(&self, entry: &PublicKey) -> Result<Option<Listed>, Error> {
         if *entry == self.current.public()? {
             return Ok(Some(Listed::Current));
         }
@@ -155,7 +155,7 @@ impl Held {
 
     /// Whether the key being put in place is in place already: a run cut
     /// short after the last rename, before it took `<key>.renewing` away.
-    fn in_place(&self) -> Result<bool> {
+    fn in_place(&self) -> Result<bool, Error> {
         match &self.renewing {
             Some(renewing) => Ok(renewing.public()? == self.current.public()?),
             None => Ok(false),
@@ -182,7 +182,7 @@ pub(crate) fn renew(
     forget_previous: bool,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     vault::asked_for_opening(project, asking)?;
     let held = Held::opened(asking)?;
     let read = read(project)?;
@@ -280,7 +280,7 @@ fn whose(
     project: &Path,
     listed: &[atomos_config::schema::administrators::Administrator],
     held: &Held,
-) -> Result<(Administrator, Listed)> {
+) -> Result<(Administrator, Listed), Error> {
     let display = project.display().to_string();
     for entry in listed.iter().filter(|entry| entry.admitted.is_some()) {
         let record = atomos_config::schema::administrators::read(&display, entry)?;
@@ -303,7 +303,7 @@ fn whose(
 ///
 /// The project listing the key before, or a key being put in place; a file
 /// that cannot be taken away.
-fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> Result<()> {
+fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> Result<(), Error> {
     let previous = previous_file(&held.file);
     let unfinished = format!(
         "{} lists a key of yours other than the one you hold: `atomos admin renew` there first, \
@@ -357,7 +357,7 @@ impl Renewed {
     /// # Errors
     ///
     /// A vault that cannot be read.
-    fn replacements(&self, project: &Path, path: &Path) -> Result<Vec<Replacement>> {
+    fn replacements(&self, project: &Path, path: &Path) -> Result<Vec<Replacement>, Error> {
         let mut changes = vec![Replacement {
             path: project.to_owned(),
             before: Some(self.original.clone()),
@@ -387,7 +387,7 @@ fn renewed(
     read: &atomos_config::project::Project,
     record: &Administrator,
     (old, new): (&PrivateKey, &PrivateKey),
-) -> Result<Renewed> {
+) -> Result<Renewed, Error> {
     let listed = &read.administrators;
     let display = project.display().to_string();
     let today = today();
@@ -458,7 +458,7 @@ fn rekeyed(
     (listed, anchor): (&[Recipient], &project::Anchor),
     (old, next): (&PublicKey, &PublicKey),
     new: &PrivateKey,
-) -> Result<String> {
+) -> Result<String, Error> {
     let recipients: Vec<PublicKey> = listed
         .iter()
         .map(|each| {
@@ -480,7 +480,7 @@ fn rekeyed(
 
 /// Refused where `again` does not hold every entry `before` holds, as it
 /// holds it, and no other: a vault encrypted anew that lost or changed one.
-pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<()> {
+pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(), Error> {
     let same_names = again.names().eq(before.names());
     anyhow::ensure!(
         same_names,
@@ -512,7 +512,7 @@ fn finished_vault(
     project: &Path,
     read: &atomos_config::project::Project,
     (old, new): (&PrivateKey, &PrivateKey),
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     if vault::opened_with(project, new).is_ok() {
         return Ok(None);
     }
@@ -549,7 +549,7 @@ fn finished_vault(
 /// # Errors
 ///
 /// A file that cannot be read.
-fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Replacement>> {
+fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Replacement>, Error> {
     let reading = format!("reading {}", held.file.display());
     let old = std::fs::read_to_string(&held.file).context(reading)?;
     Ok(vec![
@@ -576,7 +576,7 @@ fn said(
     title: &str,
     file: &Path,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let mut summary = Summary::new(title);
     summary.row(["Name", &next.name]);
     summary.row(["Key", &file.display().to_string()]);

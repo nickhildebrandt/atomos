@@ -171,7 +171,7 @@ impl Driver {
     ///
     /// Where the display, its sockets or its seat's keymap cannot be made:
     /// resources the kernel refuses, which no input changes.
-    pub fn new(access: Access, globals: &[&str]) -> std::io::Result<Self> {
+    pub fn new(access: Access, globals: &[&str]) -> Result<Self, std::io::Error> {
         let display = Display::<Harness>::new().map_err(std::io::Error::other)?;
         let harness = Harness::new(&display.handle())?;
         let (theirs, ours) = UnixStream::pair()?;

@@ -13,7 +13,7 @@ pub trait Source {
     /// # Errors
     ///
     /// Where that cannot be asked.
-    fn length(&self) -> io::Result<u64>;
+    fn length(&self) -> Result<u64, io::Error>;
 
     /// Bytes at `offset` into `buffer`: how many were read, nought at the
     /// end.
@@ -21,25 +21,25 @@ pub trait Source {
     /// # Errors
     ///
     /// Where they cannot be read.
-    fn read_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<usize>;
+    fn read_at(&self, buffer: &mut [u8], offset: u64) -> Result<usize, io::Error>;
 }
 
 impl Source for std::fs::File {
-    fn length(&self) -> io::Result<u64> {
+    fn length(&self) -> Result<u64, io::Error> {
         Ok(self.metadata()?.len())
     }
 
-    fn read_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    fn read_at(&self, buffer: &mut [u8], offset: u64) -> Result<usize, io::Error> {
         FileExt::read_at(self, buffer, offset)
     }
 }
 
 impl Source for &[u8] {
-    fn length(&self) -> io::Result<u64> {
+    fn length(&self) -> Result<u64, io::Error> {
         Ok(self.len() as u64)
     }
 
-    fn read_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    fn read_at(&self, buffer: &mut [u8], offset: u64) -> Result<usize, io::Error> {
         let start = usize::try_from(offset)
             .unwrap_or(usize::MAX)
             .min(self.len());

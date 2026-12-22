@@ -140,7 +140,7 @@ impl Ledger {
     ///
     /// What the system says where the mark cannot be made or written: the
     /// caller makes its partial file [`unrecorded`] then.
-    pub fn marked(&self, folder: &Path) -> io::Result<String> {
+    pub fn marked(&self, folder: &Path) -> Result<String, io::Error> {
         let folder = std::path::absolute(folder)?;
         let mut mark = self.mark.lock().unwrap_or_else(PoisonError::into_inner);
         let mark = match &mut *mark {
@@ -175,7 +175,7 @@ impl Ledger {
     /// What the system says where it cannot be made; `NotFound` where a
     /// sweep took it before its lock -- the holder's partial files are
     /// made [`unrecorded`] then.
-    fn made(&self) -> io::Result<Mark> {
+    fn made(&self) -> Result<Mark, io::Error> {
         fs::create_dir_all(&self.folder)?;
         let token = format!("{}.{:016x}", std::process::id(), random());
         // Living before its file exists, so that no sweep of this process
@@ -195,7 +195,7 @@ impl Ledger {
     }
 
     /// The new mark of `token`, made and locked.
-    fn held(&self, token: &str) -> io::Result<(PathBuf, Locked)> {
+    fn held(&self, token: &str) -> Result<(PathBuf, Locked), io::Error> {
         let path = self.folder.join(token);
         let file = OpenOptions::new()
             .read(true)
@@ -215,7 +215,7 @@ impl Ledger {
     ///
     /// What the system says where the ledger cannot be read; a mark or a
     /// partial file that cannot be removed is left for the next start.
-    pub fn swept(&self) -> io::Result<Vec<PathBuf>> {
+    pub fn swept(&self) -> Result<Vec<PathBuf>, io::Error> {
         let entries = match fs::read_dir(&self.folder) {
             Ok(entries) => entries,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -269,7 +269,7 @@ fn random() -> u64 {
 /// `file`, open at `path`, locked where no living holder has it and it is
 /// still `path`'s: nothing where a holder has it, or where a sweep removed
 /// it before it was locked here.
-fn locked(file: File, path: &Path) -> io::Result<Option<Locked>> {
+fn locked(file: File, path: &Path) -> Result<Option<Locked>, io::Error> {
     let held = match Locked::try_exclusive(file) {
         Ok(held) => held,
         Err(Untaken::Held(_)) => return Ok(None),
@@ -287,7 +287,7 @@ fn locked(file: File, path: &Path) -> io::Result<Option<Locked>> {
 /// # Errors
 ///
 /// What the system says where the mark cannot be read.
-fn sweep_mark(held: &Locked, token: &str, removed: &mut Vec<PathBuf>) -> io::Result<()> {
+fn sweep_mark(held: &Locked, token: &str, removed: &mut Vec<PathBuf>) -> Result<(), io::Error> {
     let mut listed = Vec::new();
     let mut file = held.file();
     file.read_to_end(&mut listed)?;

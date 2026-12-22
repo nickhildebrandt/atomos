@@ -66,14 +66,14 @@ enum Stored<W: Write> {
 }
 
 impl<W: Write> Stored<W> {
-    fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+    fn write_all(&mut self, bytes: &[u8]) -> Result<(), std::io::Error> {
         match self {
             Self::As(writing) => writing.write_all(bytes),
             Self::Packing(packing) => packing.write_all(bytes),
         }
     }
 
-    fn finish(self) -> std::io::Result<W> {
+    fn finish(self) -> Result<W, std::io::Error> {
         match self {
             Self::As(writing) => Ok(writing),
             Self::Packing(packing) => packing.finish(),

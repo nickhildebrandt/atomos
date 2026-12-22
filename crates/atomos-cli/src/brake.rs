@@ -25,7 +25,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_brake::clock::Reading;
 use atomos_brake::decision::{Act, Consent, Decided, Judgement, Stage, judged};
 use atomos_brake::ledger::Ledger;
@@ -43,7 +43,7 @@ use crate::reading;
 /// # Errors
 ///
 /// As [`shown`].
-pub(crate) fn command(what: &Brakes) -> Result<()> {
+pub(crate) fn command(what: &Brakes) -> Result<(), Error> {
     let Brakes::Show { config } = what;
     let project = reading::found(config.as_deref())?;
     atomos_output::answer(&shown(&project, &now())?);
@@ -96,7 +96,7 @@ pub(crate) fn now() -> Reading {
 /// # Errors
 ///
 /// One that cannot be read, or does not read as a ledger.
-pub(crate) fn record(project: &Path, machine: &str) -> Result<Ledger> {
+pub(crate) fn record(project: &Path, machine: &str) -> Result<Ledger, Error> {
     let at = record_at(project, machine);
     match std::fs::read(&at) {
         Ok(bytes) => Ledger::read(&bytes).with_context(|| {
@@ -117,7 +117,7 @@ pub(crate) fn record(project: &Path, machine: &str) -> Result<Ledger> {
 /// # Errors
 ///
 /// What the file system said.
-pub(crate) fn keep(project: &Path, machine: &str, ledger: &Ledger) -> Result<()> {
+pub(crate) fn keep(project: &Path, machine: &str, ledger: &Ledger) -> Result<(), Error> {
     let at = record_at(project, machine);
     let directory = records(project);
     std::fs::create_dir_all(&directory)
@@ -136,7 +136,10 @@ pub(crate) fn keep(project: &Path, machine: &str, ledger: &Ledger) -> Result<()>
 /// # Errors
 ///
 /// One that cannot be read, or does not read as a manifest.
-pub(crate) fn manifest_in(directory: &Path, file: &str) -> Result<Option<(Vec<u8>, Signed)>> {
+pub(crate) fn manifest_in(
+    directory: &Path,
+    file: &str,
+) -> Result<Option<(Vec<u8>, Signed)>, Error> {
     let at = directory.join(file);
     match std::fs::read(&at) {
         Ok(bytes) => {
@@ -219,7 +222,7 @@ impl Forecast {
         ledger: &mut Ledger,
         at: Reading,
         decided: &Decided,
-    ) -> Result<()> {
+    ) -> Result<(), Error> {
         atomos_brake::decision::record(ledger, (self.statement, &self.judgements), decided, at)
             .context("recording the publication in the project's record of the brake")
     }
@@ -295,7 +298,7 @@ pub(crate) fn counted(
     (project, machine): (&Path, &str),
     (before, manifest, bytes): (Option<&Declared>, &Manifest, &[u8]),
     (signer, planned): (&str, bool),
-) -> Result<Counted> {
+) -> Result<Counted, Error> {
     let mut ledger = record(project, machine)?;
     let now = now();
     let forecast = forecast(&ledger, (before, manifest, bytes), signer, &now);
@@ -350,7 +353,7 @@ pub(crate) fn counted(
 /// # Errors
 ///
 /// A file that does not read.
-pub(crate) fn project_limits(project: &Path) -> Result<Limits> {
+pub(crate) fn project_limits(project: &Path) -> Result<Limits, Error> {
     let read = crate::admin::read(project)?;
     Ok(atomos_config::schema::brake::limits(
         &project.display().to_string(),
@@ -409,7 +412,7 @@ pub(crate) fn alerts_first(output: &Output) {
 /// # Errors
 ///
 /// A project file that does not read.
-pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String> {
+pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
     use std::fmt::Write as _;
     let limits = project_limits(project)?;
     let mut text = format!(

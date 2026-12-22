@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_cache::collection::Policy;
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
@@ -56,7 +56,7 @@ pub(crate) const INCOMPLETE: u8 = 3;
 ///
 /// A bill of materials that cannot be read or scanned, or a feed that
 /// cannot be fetched, is not kept or does not read.
-pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode> {
+pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode, Error> {
     let taking = taking(arguments.feeds.as_deref())?;
     let root = crate::cache_root(arguments.cache.as_ref())?;
     let cap = crate::cache::operator_cap(arguments.cache_size)?;
@@ -153,7 +153,7 @@ fn reproduced(path: &Path, pinned: &[Kept]) -> Warning {
 
 /// How the feeds are taken: exactly those the report `feeds` names, or
 /// fetched.
-fn taking(feeds: Option<&Path>) -> Result<Taking> {
+fn taking(feeds: Option<&Path>) -> Result<Taking, Error> {
     let Some(path) = feeds else {
         return Ok(Taking::Live);
     };
@@ -171,7 +171,7 @@ fn scanned(
     keeper: &Keeper,
     taking: &Taking,
     output: &Output,
-) -> Result<(Report, Vec<Taken>)> {
+) -> Result<(Report, Vec<Taken>), Error> {
     let route = output.route("Scan");
     let scanned = route.step(
         if bills.len() == 1 {
@@ -179,7 +179,7 @@ fn scanned(
         } else {
             format!("Read {} bills of materials", bills.len())
         },
-        || -> Result<Vec<Scanned>> {
+        || -> Result<Vec<Scanned>, Error> {
             bills
                 .iter()
                 .map(|path| {
@@ -202,7 +202,7 @@ fn scanned(
             )
         },
     )?;
-    let found = route.step("Match the packages", || -> Result<_> {
+    let found = route.step("Match the packages", || -> Result<_, Error> {
         Ok(scanning::matched(&scanned, &feeds))
     })?;
     let (wanted, years) = scanning::wanted(&found);

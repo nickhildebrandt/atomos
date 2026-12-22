@@ -100,7 +100,7 @@ impl Broker {
     /// What the kernel answered asked what `listener` is --
     /// `ENOTSOCK` for no socket -- or [`std::io::ErrorKind::InvalidInput`]
     /// for a socket of another family than the Unix one.
-    pub fn of_the_machine(listener: OwnedFd) -> std::io::Result<Self> {
+    pub fn of_the_machine(listener: OwnedFd) -> Result<Self, std::io::Error> {
         let family = atomos_syscall::net::sockopt::socket_domain(&listener)?;
         if family != AddressFamily::UNIX {
             return Err(std::io::Error::new(
@@ -152,7 +152,7 @@ impl Broker {
     /// shut down -- after which nothing can connect, and systemd starts the
     /// broker again. A failure of one connection or one timer is said, and
     /// ends that alone.
-    pub fn serve_once(&mut self, journal: &mut dyn Write) -> std::io::Result<()> {
+    pub fn serve_once(&mut self, journal: &mut dyn Write) -> Result<(), std::io::Error> {
         for ready in self.wait()? {
             match ready {
                 Ready::Listener => self.accept(journal),
@@ -164,7 +164,7 @@ impl Broker {
     }
 
     /// Waits until the listener, a connection or a timer is ready.
-    fn wait(&self) -> std::io::Result<Vec<Ready>> {
+    fn wait(&self) -> Result<Vec<Ready>, std::io::Error> {
         let mut watched = vec![PollFd::new(&self.listener, PollFlags::IN)];
         let connections: Vec<Connection> = self.connections.keys().copied().collect();
         watched.extend(

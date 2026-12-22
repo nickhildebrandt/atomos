@@ -477,7 +477,7 @@ fn found(path: &Path) -> Result<Found, Error> {
 /// never through a symbolic link, never waiting on a pipe or a device --
 /// and read by [`read_within`], to at most [`LARGEST`] bytes, however large
 /// it says it is. None where nothing is there.
-fn opened(path: &Path) -> std::io::Result<Option<File>> {
+fn opened(path: &Path) -> Result<Option<File>, std::io::Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
     use atomos_syscall::fs::OFlags;
@@ -512,7 +512,7 @@ fn read_within(
     file: impl std::io::Read,
     limit: u64,
     mut part: impl FnMut(&[u8]),
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut read = file.take(limit + 1);
     let mut buffer = vec![0; 64 << 10];
     let mut total: u64 = 0;
@@ -531,7 +531,7 @@ fn read_within(
 
 /// What `file` holds, where it is no larger than [`LARGEST`] bytes: none
 /// where it is.
-fn contents(file: &File) -> std::io::Result<Option<Vec<u8>>> {
+fn contents(file: &File) -> Result<Option<Vec<u8>>, std::io::Error> {
     if file.metadata()?.len() > LARGEST {
         return Ok(None);
     }
@@ -542,7 +542,7 @@ fn contents(file: &File) -> std::io::Result<Option<Vec<u8>>> {
 
 /// The digest of what the file at `path` holds, opened as [`opened`] opens
 /// it and read a part at a time; none where nothing is there.
-fn digest_of(path: &Path) -> std::io::Result<Option<Digest>> {
+fn digest_of(path: &Path) -> Result<Option<Digest>, std::io::Error> {
     let Some(file) = opened(path)? else {
         return Ok(None);
     };

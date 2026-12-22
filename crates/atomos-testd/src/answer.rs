@@ -1305,7 +1305,7 @@ fn logs_under(root: &Path, excused: &[&str]) -> Result<Vec<String>, String> {
 /// read whole for a line that opens a key, because in a bundle the key comes
 /// after the certificates; a binary is asked about its beginning alone,
 /// because a library that reads keys carries the same words as a constant.
-fn holds_a_private_key(path: &Path) -> std::io::Result<bool> {
+fn holds_a_private_key(path: &Path) -> Result<bool, std::io::Error> {
     use std::io::Read as _;
     let mut file = std::fs::File::open(path)?;
     let mut beginning = vec![0u8; ENOUGH];

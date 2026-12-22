@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Error, bail};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
@@ -51,7 +51,7 @@ impl Prober {
     /// # Errors
     ///
     /// What writing the disk said.
-    pub(super) fn disk(&self, at: &Path) -> Result<PathBuf> {
+    pub(super) fn disk(&self, at: &Path) -> Result<PathBuf, Error> {
         around(
             at,
             "prober",
@@ -71,7 +71,7 @@ pub(super) fn prober(
     asked: &Asked<'_>,
     testd: &[u8],
     output: &Output,
-) -> Result<Prober> {
+) -> Result<Prober, Error> {
     let at = root.join("prober");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
     // Held until the prober's test image is made from its UKI.
@@ -112,7 +112,7 @@ pub(super) fn prober(
 /// `fitted` signed by a key of the run's own, on firmware that enrolls that
 /// key's certificate beside the db certificate of its own `keys` -- as any
 /// machine whose keys are named is tested (`super::enrolling`).
-fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Result<Prober> {
+fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Result<Prober, Error> {
     let enrolled = super::enrolling::enrolled(Some(keys), "the prober")?;
     Ok(Prober {
         system,
@@ -148,7 +148,7 @@ fn prober_where<'a>(
 /// share its build. The downloads are the test's cache's, linked in by where
 /// they really are: blobs checked against their digests and packages against
 /// the signed index, whoever fetched them. Taken under the prober's lock.
-fn own_cache(root: &Path, at: &Path) -> Result<PathBuf> {
+fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
     let cache = at.join("cache");
     std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
     for shared in ["blobs", "packages"] {
@@ -193,7 +193,7 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf> {
 /// A directory of keys somebody else could write to, a set that is not
 /// whole -- named, with the directory to remove, as nothing else holds
 /// these keys -- or one that cannot be made.
-fn own_keys(config: &Path) -> Result<PathBuf> {
+fn own_keys(config: &Path) -> Result<PathBuf, Error> {
     use crate::material::{PCR_POLICY_KEY, SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY};
 
     let keys = crate::material::beside(config);
@@ -222,7 +222,7 @@ fn own_keys(config: &Path) -> Result<PathBuf> {
 /// it once all three are written: a rename puts the whole set in place or
 /// none of it. What a test stopped making before is taken away first --
 /// under the prober's lock, nobody else is making it.
-fn made_whole(keys: &Path) -> Result<()> {
+fn made_whole(keys: &Path) -> Result<(), Error> {
     let mut making = keys.as_os_str().to_owned();
     making.push(".partial");
     let making = PathBuf::from(making);
@@ -241,7 +241,7 @@ fn made_whole(keys: &Path) -> Result<()> {
 /// same files, and each would put the other's half-written disk in place.
 /// `waiting` is called once when another test has it, which this one waits
 /// for -- as long as its build takes, and not silently.
-fn taken(path: &Path, waiting: impl FnOnce()) -> Result<atomos_syscall::fs::Locked> {
+fn taken(path: &Path, waiting: impl FnOnce()) -> Result<atomos_syscall::fs::Locked, Error> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -263,7 +263,7 @@ fn taken(path: &Path, waiting: impl FnOnce()) -> Result<atomos_syscall::fs::Lock
 
 /// `text` written to `file` whole or not at all: a report cut short by a full
 /// disk would be read as one whose claims were fewer.
-pub(super) fn whole(file: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn whole(file: &Path, text: &str) -> Result<(), std::io::Error> {
     let mut partial = file.as_os_str().to_owned();
     partial.push(".partial");
     std::fs::write(&partial, text).and_then(|()| std::fs::rename(&partial, file))
@@ -287,7 +287,7 @@ static HELD: std::sync::Mutex<Vec<atomos_syscall::fs::Locked>> = std::sync::Mute
 /// held locked for as long as this process lives: kept when the run fails,
 /// until the same subject next passes or two weeks have passed
 /// ([`expired`]).
-pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
+pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
     use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::DirBuilderExt as _;
     // One a run, and a command that makes several -- a project's, a build
@@ -331,7 +331,7 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
 /// # Errors
 ///
 /// Where the run's own files cannot be removed.
-pub(super) fn passed(run: &Path) -> Result<()> {
+pub(super) fn passed(run: &Path) -> Result<(), Error> {
     let subject = std::fs::read(run.join(SUBJECT)).ok();
     atomos_removal::taken_away(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))?;
@@ -406,7 +406,7 @@ pub(super) fn around(
     uki: &[u8],
     (listed, system): (&[u8], atomos_image::disk::System<'_>),
     data: &[atomos_image::disk::Data],
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     use atomos_image::disk;
     let path = disk_of(run, machine);
     let mut file =
@@ -440,7 +440,7 @@ pub(super) fn around(
 /// # Errors
 ///
 /// An image that is no disk with a partition table this reads.
-pub(super) fn laid_in(image: &Path) -> Result<atomos_image::sector::Size> {
+pub(super) fn laid_in(image: &Path) -> Result<atomos_image::sector::Size, Error> {
     atomos_image::read::sector(image)
         .with_context(|| format!("reading the sectors {} is laid out in", image.display()))
 }
@@ -461,7 +461,7 @@ pub(super) fn over(
     machine: &str,
     image: &Path,
     (uki, members): (&[u8], &[u8]),
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     let path = disk_of(run, machine);
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
@@ -498,7 +498,7 @@ pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
     testd: Daemon<'_>,
-) -> Result<Vec<u8>> {
+) -> Result<Vec<u8>, Error> {
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
@@ -537,7 +537,7 @@ pub(super) fn fitted_for_a_test(
 /// at `root` -- its blobs and Debian's packages, which its own cache links
 /// -- reached from there by the root of its record, `record`: kept for as
 /// long as the record is, as only this cache's collection takes them.
-fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Result<()> {
+fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Result<(), Error> {
     let shared: BTreeSet<Reference> = cached
         .iter()
         .filter(|reference| {
@@ -558,7 +558,7 @@ fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Resu
 /// now -- the last of them to go under a cap; and reached from the image
 /// file `image` it is made from either way, for as long as that file is
 /// what it was.
-fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u8>>> {
+fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
     crate::cache::registered(
         root,
         &Anchor::File(image.to_owned()),

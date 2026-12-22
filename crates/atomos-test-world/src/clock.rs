@@ -96,7 +96,7 @@ pub fn serve(
     mut reader: impl BufRead,
     mut writer: impl Write,
     mut now: impl FnMut() -> Result<u128, String>,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut line = String::new();
     while reader.read_line(&mut line)? > 0 {
         let (number, time) = match asked(&line) {

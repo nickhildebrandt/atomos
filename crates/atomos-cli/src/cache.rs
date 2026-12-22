@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Error, bail};
 use atomos_cache::collection::{Amount, Bound, Collected, Policy, RootStanding, Survey};
 use atomos_cache::roots::{Anchor, Identity, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
@@ -28,7 +28,7 @@ const VARIABLE: &str = "ATOMOS_CACHE_SIZE";
 ///
 /// Where the cache is cannot be worked out or is not one a build may use,
 /// the cap given is no size, or a file to keep is none this cache knows.
-pub(crate) fn command(what: &Kept, output: &Output) -> Result<()> {
+pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
     match what {
         Kept::Show { cache } => {
             let root = suited(cache.as_ref())?;
@@ -58,7 +58,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<()> {
 }
 
 /// The cache `--cache` names, or the user's, where a build may use it.
-fn suited(cache: Option<&PathBuf>) -> Result<PathBuf> {
+fn suited(cache: Option<&PathBuf>) -> Result<PathBuf, Error> {
     let root = crate::cache_root(cache)?;
     std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
     atomos_cache::suited(&root)?;
@@ -68,7 +68,7 @@ fn suited(cache: Option<&PathBuf>) -> Result<PathBuf> {
 /// `file` registered as a root of the cache at `root`: a record moved,
 /// copied or archived, by the root of a record of the same bytes; or a
 /// scan's report, by the feeds it names.
-fn kept(root: &Path, file: &Path) -> Result<Summary> {
+fn kept(root: &Path, file: &Path) -> Result<Summary, Error> {
     let roots = Roots::of(root);
     let display = file.display().to_string();
     let reaches = if let Some(reaches) = roots.kept(file)? {
@@ -281,12 +281,12 @@ fn entries(count: u64) -> String {
 /// # Errors
 ///
 /// A variable that is not a size, naming it.
-pub(crate) fn operator_cap(said: Option<u64>) -> Result<Option<u64>> {
+pub(crate) fn operator_cap(said: Option<u64>) -> Result<Option<u64>, Error> {
     cap_from(said, std::env::var_os(VARIABLE))
 }
 
 /// [`operator_cap`], from what the flag and the variable say.
-fn cap_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<Option<u64>> {
+fn cap_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<Option<u64>, Error> {
     match (said, variable) {
         (Some(bytes), _) => Ok(Some(bytes)),
         (None, Some(variable)) => {
@@ -310,7 +310,7 @@ pub(crate) fn registered(
     anchor: &Anchor,
     used: &BTreeSet<Reference>,
     how: Registration,
-) -> Result<()> {
+) -> Result<(), Error> {
     registered_as(
         root,
         &Root {
@@ -324,7 +324,7 @@ pub(crate) fn registered(
 }
 
 /// `root_of` registered as a root of the cache at `root`, `how` says how.
-fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<()> {
+fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<(), Error> {
     Roots::of(root).register(root_of, how).with_context(|| {
         format!(
             "keeping what {} uses in the cache at {}",
@@ -383,7 +383,12 @@ impl Caching {
     /// # Errors
     ///
     /// Where the cache cannot be opened, or is not one a build may use.
-    pub(crate) fn opened(root: &Path, fresh: bool, record: &Path, caps: Caps) -> Result<Self> {
+    pub(crate) fn opened(
+        root: &Path,
+        fresh: bool,
+        record: &Path,
+        caps: Caps,
+    ) -> Result<Self, Error> {
         let store =
             Cache::anchored(root, &Anchor::File(record.to_owned())).context("opening the cache")?;
         let began = (caps.machine.is_some() || caps.project_size.is_some())
@@ -410,7 +415,7 @@ impl Caching {
     /// # Errors
     ///
     /// Where the root cannot be written, naming the cache.
-    pub(crate) fn registered(&self, record: &Path, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn registered(&self, record: &Path, bytes: &[u8]) -> Result<(), Error> {
         registered_as(
             &self.root,
             &Root {

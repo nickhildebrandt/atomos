@@ -30,7 +30,7 @@ pub(crate) fn mount(
     target: &Path,
     filesystem: &str,
     options: &str,
-) -> io::Result<()> {
+) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount(
         source,
         target,
@@ -65,7 +65,7 @@ pub(crate) fn mount_pseudo(
     target: &Path,
     filesystem: &str,
     pseudo: Pseudo,
-) -> io::Result<()> {
+) -> Result<(), io::Error> {
     let (flags, data) = match pseudo {
         Pseudo::Inert => (
             MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
@@ -94,7 +94,7 @@ pub(crate) fn mount_inert(
     target: &Path,
     filesystem: &str,
     options: &str,
-) -> io::Result<()> {
+) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount(
         source,
         target,
@@ -109,7 +109,11 @@ pub(crate) fn mount_inert(
 /// # Errors
 ///
 /// Whatever the kernel said.
-pub(crate) fn mount_readonly(source: &str, target: &Path, filesystem: &str) -> io::Result<()> {
+pub(crate) fn mount_readonly(
+    source: &str,
+    target: &Path,
+    filesystem: &str,
+) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount(
         source,
         target,
@@ -124,7 +128,7 @@ pub(crate) fn mount_readonly(source: &str, target: &Path, filesystem: &str) -> i
 /// # Errors
 ///
 /// Whatever the kernel said: busy, or not mounted.
-pub(crate) fn unmount(target: &Path) -> io::Result<()> {
+pub(crate) fn unmount(target: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::unmount(
         target,
         UnmountFlags::empty(),
@@ -140,7 +144,7 @@ pub(crate) fn unmount(target: &Path) -> io::Result<()> {
 /// # Errors
 ///
 /// Whatever the kernel said.
-pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_mount(from: &Path, to: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount_move(from, to)?)
 }
 
@@ -156,7 +160,7 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 ///
 /// Whatever the kernel said, with the file named.
-pub(crate) fn load_module(path: &Path) -> io::Result<()> {
+pub(crate) fn load_module(path: &Path) -> Result<(), io::Error> {
     let file = std::fs::File::open(path)?;
     let compressed = matches!(
         path.extension().and_then(OsStr::to_str),
@@ -184,7 +188,7 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
 /// # Errors
 ///
 /// Whatever the kernel said: no such hash, or a socket it would not make.
-pub(crate) fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
+pub(crate) fn sha256(bytes: &[u8]) -> Result<[u8; 32], io::Error> {
     use std::io::{Read as _, Write as _};
     let mut socket = std::fs::File::from(hasher("sha256")?);
     // One write, told nothing more follows, is hashed whole and finished.
@@ -199,7 +203,7 @@ pub(crate) fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
 
 /// A socket of the kernel's crypto API, `AF_ALG`, bound to the hash `name`,
 /// and the one it accepts to take data on.
-fn hasher(name: &str) -> io::Result<std::os::fd::OwnedFd> {
+fn hasher(name: &str) -> Result<std::os::fd::OwnedFd, io::Error> {
     let socket = atomos_syscall::net::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
     atomos_syscall::net::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;
     Ok(atomos_syscall::net::accept(&socket)?)
@@ -212,7 +216,7 @@ fn hasher(name: &str) -> io::Result<std::os::fd::OwnedFd> {
 ///
 /// Whatever the kernel said, or that the control device is not there -- the
 /// device-mapper not loaded.
-pub(crate) fn device_mapper(command: Command, request: &mut [u8]) -> io::Result<()> {
+pub(crate) fn device_mapper(command: Command, request: &mut [u8]) -> Result<(), io::Error> {
     let control = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -238,7 +242,7 @@ pub(crate) fn device_mapper(command: Command, request: &mut [u8]) -> io::Result<
 /// # Errors
 ///
 /// Whatever the kernel said.
-pub(crate) fn enter_root(path: &Path) -> io::Result<()> {
+pub(crate) fn enter_root(path: &Path) -> Result<(), io::Error> {
     atomos_syscall::process::chdir(path)?;
     atomos_syscall::mount::mount_move(".", "/")?;
     atomos_syscall::process::chroot(".")?;
@@ -268,7 +272,7 @@ pub(crate) fn exec(path: &Path, name: &str) -> io::Error {
 /// # Errors
 ///
 /// Whatever opening the console or the kernel said.
-pub(crate) fn console_as_standard_streams() -> io::Result<()> {
+pub(crate) fn console_as_standard_streams() -> Result<(), io::Error> {
     as_standard_streams(Path::new("/dev/console"))
 }
 
@@ -276,7 +280,7 @@ pub(crate) fn console_as_standard_streams() -> io::Result<()> {
 /// error: opened, copied onto all three, and kept open where it opened as
 /// one of them -- a process started with none of them open gets 0, 1 or 2
 /// for the first file it opens -- so that closing it never closes a stream.
-fn as_standard_streams(path: &Path) -> io::Result<()> {
+fn as_standard_streams(path: &Path) -> Result<(), io::Error> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)

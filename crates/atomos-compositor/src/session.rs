@@ -472,7 +472,7 @@ impl<S: Screen> Session<S> {
     /// # Errors
     ///
     /// When the stream cannot be duplicated or made non-blocking.
-    pub fn insert_client(&mut self, stream: UnixStream) -> io::Result<()> {
+    pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), io::Error> {
         self.insert(stream, ClientAccess::public())
     }
 
@@ -486,13 +486,17 @@ impl<S: Screen> Session<S> {
     /// # Errors
     ///
     /// When the stream cannot be duplicated or made non-blocking.
-    pub fn insert_shell_client(&mut self, stream: UnixStream, role: ShellRole) -> io::Result<()> {
+    pub fn insert_shell_client(
+        &mut self,
+        stream: UnixStream,
+        role: ShellRole,
+    ) -> Result<(), io::Error> {
         self.insert(stream, ClientAccess::shell(role))
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
     /// (`atomos_wayland::clients`).
-    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> io::Result<()> {
+    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), io::Error> {
         self.clients
             .insert(&mut self.display.handle(), stream, Arc::new(access))?;
         Ok(())

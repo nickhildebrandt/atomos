@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 use atomos_config::schema::Config;
 use atomos_engine::material::{Material, named_for_a_peer};
 
@@ -65,7 +65,7 @@ pub(crate) fn write(
     (config, material): (&Config, &Material),
     handed: &[Handed],
     servers: &BTreeMap<String, String>,
-) -> Result<Vec<PathBuf>> {
+) -> Result<Vec<PathBuf>, Error> {
     let mut written = Vec::new();
     for device in handed {
         let name = named_for_a_peer(&device.network, &device.peer);

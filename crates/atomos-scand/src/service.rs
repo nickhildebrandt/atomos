@@ -272,7 +272,7 @@ pub trait Answering {
     /// # Errors
     ///
     /// Where the app is gone, or took nothing for too long.
-    fn send(&mut self, reply: &Reply, descriptors: Vec<OwnedFd>) -> std::io::Result<()>;
+    fn send(&mut self, reply: &Reply, descriptors: Vec<OwnedFd>) -> Result<(), std::io::Error>;
 
     /// The connection, to wait on for the app's going.
     fn watched(&self) -> BorrowedFd<'_>;
@@ -280,7 +280,7 @@ pub trait Answering {
 
 /// `waited` polled for `within` at most, a signal waited out: how many
 /// are ready.
-fn polled(waited: &mut [PollFd<'_>], within: Duration) -> std::io::Result<usize> {
+fn polled(waited: &mut [PollFd<'_>], within: Duration) -> Result<usize, std::io::Error> {
     crate::serving::polled(waited, within).map_err(std::io::Error::from)
 }
 
@@ -331,7 +331,7 @@ impl<A: Answering> Pages<'_, A> {
     /// writing end never waits: the app holds the pipe, and can shrink it
     /// (`F_SETPIPE_SZ`) between the wait and the write, which then fails
     /// rather than hold the scan.
-    fn begun(&mut self) -> std::io::Result<()> {
+    fn begun(&mut self) -> Result<(), std::io::Error> {
         let (reader, writer) = std::io::pipe()?;
         atomos_syscall::fs::fcntl_setfl(&writer, atomos_syscall::fs::OFlags::NONBLOCK)?;
         let reply = continuing(Reply::new(object(
@@ -346,7 +346,7 @@ impl<A: Answering> Pages<'_, A> {
     }
 
     /// `piece` into the page's pipe, once the app takes it.
-    fn put(&mut self, piece: &[u8]) -> std::io::Result<()> {
+    fn put(&mut self, piece: &[u8]) -> Result<(), std::io::Error> {
         let Some(writer) = self.open.as_mut() else {
             return Err(std::io::Error::other("no page is open"));
         };

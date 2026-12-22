@@ -11,7 +11,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::Error;
 
 use super::Plan;
 use crate::direct::{self, Alignment};
@@ -22,7 +22,10 @@ use crate::direct::{self, Alignment};
 /// ([`direct::device_past_the_cache`]), with how that is aligned; nothing
 /// where the kernel has no device for it, and the ESP is written through
 /// the whole disk, past its cache too.
-pub(super) fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Alignment)>> {
+pub(super) fn esp_device(
+    numbers: Option<&str>,
+    nodes: &Path,
+) -> Result<Option<(File, Alignment)>, Error> {
     use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
     let Some(node) = numbers.map(|numbers| nodes.join(numbers)) else {
         return Ok(None);
@@ -61,7 +64,11 @@ fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
 /// kernel says of it under `devices` by its `numbers`; a file has neither.
 /// Its sectors were held to the image's as it was opened
 /// ([`crate::install::opened`]).
-pub(super) fn whole_disk(at: &Path, (major, minor): (u32, u32), devices: &Path) -> Result<()> {
+pub(super) fn whole_disk(
+    at: &Path,
+    (major, minor): (u32, u32),
+    devices: &Path,
+) -> Result<(), Error> {
     if devices
         .join(format!("{major}:{minor}"))
         .join("partition")
@@ -88,7 +95,7 @@ pub(super) fn unmounted(
     ((major, minor), plan): ((u32, u32), &Plan),
     devices: &Path,
     mounts: &[atomos_mounts::Mount],
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let disk = devices.join(format!("{major}:{minor}"));
     // In bytes: the kernel says where a partition starts, and how large it
     // is, in units of 512 bytes whatever the disk's own sectors are, and

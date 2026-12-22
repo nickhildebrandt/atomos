@@ -461,7 +461,7 @@ type Shared<'a> = (&'a Mutex<BTreeMap<String, Document>>, &'a Mutex<Vec<Heard>>)
 /// waited out by `pause`, as every server of atomos's waits it out, and
 /// heard with status 0, its path what the journal would say of it.
 fn serving(
-    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
     server: &Server,
     (documents, heard): Shared<'_>,
     pause: impl FnMut(std::time::Duration),

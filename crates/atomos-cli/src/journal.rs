@@ -42,7 +42,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_cli::arguments::Journals;
 use atomos_output::{Ended, Outcome, Output, Summary};
 use atomos_vault::sealing::{self, Entries, Proof, Unverified, Verdict, VerificationKey, Verifier};
@@ -87,7 +87,7 @@ pub(crate) const FAILED: u8 = 4;
 ///
 /// As [`verified`], and a configuration that is not one machine of a
 /// project.
-pub(crate) fn command(what: &Journals, yes: bool, output: &Output) -> Result<ExitCode> {
+pub(crate) fn command(what: &Journals, yes: bool, output: &Output) -> Result<ExitCode, Error> {
     let Journals::Verify(arguments) = what;
     let machine = Machine::of(arguments.config.as_deref())?;
     verified(
@@ -114,7 +114,7 @@ impl Machine {
     /// # Errors
     ///
     /// A configuration that is not one machine of a project.
-    pub(crate) fn of(config: Option<&Path>) -> Result<Self> {
+    pub(crate) fn of(config: Option<&Path>) -> Result<Self, Error> {
         let places = reading::places(config)?;
         let [place] = places.as_slice() else {
             anyhow::bail!(
@@ -157,7 +157,7 @@ impl Copy {
     ///
     /// No escrow there, escrows of several machines, no file of a journal,
     /// or a directory that cannot be read.
-    pub(crate) fn found(from: &Path) -> Result<Self> {
+    pub(crate) fn found(from: &Path) -> Result<Self, Error> {
         let holds_escrow =
             |directory: &Path| directory.join(sealing::ESCROW).symlink_metadata().is_ok();
         let directory = if holds_escrow(from) {
@@ -209,7 +209,7 @@ impl Copy {
 }
 
 /// Every entry of `directory`, in the order of their names.
-fn listed(directory: &Path) -> Result<Vec<PathBuf>> {
+fn listed(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     let mut entries = std::fs::read_dir(directory)
         .and_then(|entries| {
             entries
@@ -233,7 +233,11 @@ type Judgement = std::result::Result<Verdict, String>;
 ///
 /// A copy that is none, an escrow that is not the one recorded or does not
 /// open, or a key whose epochs OpenSSL could not derive.
-pub(crate) fn verified(asked: &Asked<'_>, asking: &Asking, output: &Output) -> Result<ExitCode> {
+pub(crate) fn verified(
+    asked: &Asked<'_>,
+    asking: &Asking,
+    output: &Output,
+) -> Result<ExitCode, Error> {
     let Machine { name } = asked.machine;
     let copy = Copy::found(asked.from)?;
     let route = output.route(format!("Verify the journal of {name}"));
@@ -270,7 +274,7 @@ pub(crate) fn verified(asked: &Asked<'_>, asking: &Asking, output: &Output) -> R
 
 /// The verification key in the escrow at `escrow`, held to `recorded` and
 /// opened with the administrator's key `asking` holds or asks for.
-fn opened(escrow: &Path, recorded: &str, asking: &Asking) -> Result<VerificationKey> {
+fn opened(escrow: &Path, recorded: &str, asking: &Asking) -> Result<VerificationKey, Error> {
     let written = read_regular(escrow, MOST_OF_AN_ESCROW)
         .and_then(|bytes| {
             String::from_utf8(bytes).map_err(|_| "it is not text, as an escrow is".to_owned())

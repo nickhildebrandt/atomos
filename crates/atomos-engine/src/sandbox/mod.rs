@@ -480,7 +480,10 @@ fn decoded(bytes: &[u8]) -> Result<atomos_secret::SecretBox<Vec<Vec<String>>>, E
 /// Start `command` -- the next part of the inside -- with `commands` on
 /// its standard input, and wait for it. A part that ends before it has
 /// read them all says how it ended, which says more than the pipe it left.
-fn handed_on(command: &mut Command, commands: &[u8]) -> std::io::Result<std::process::ExitStatus> {
+fn handed_on(
+    command: &mut Command,
+    commands: &[u8],
+) -> Result<std::process::ExitStatus, std::io::Error> {
     let (reader, mut writer) = std::io::pipe()?;
     let mut child = command.stdin(reader).spawn()?;
     // Closed once written, which is the end of what the part reads.
@@ -1095,7 +1098,7 @@ fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
 /// Opened without waiting for a writer, so that the inside's opening it
 /// finds a reader and goes on: a read before anybody wrote finds nothing at
 /// once, and `poll(2)` says nothing until somebody has.
-fn named_pipe(path: &Path) -> std::io::Result<std::fs::File> {
+fn named_pipe(path: &Path) -> Result<std::fs::File, std::io::Error> {
     let _ = std::fs::remove_file(path);
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -1459,7 +1462,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
 /// Take away a run's upper layer and overlayfs's own directory, leaving the
 /// tree.
-fn discard(root: &Path) -> std::io::Result<()> {
+fn discard(root: &Path) -> Result<(), std::io::Error> {
     for layer in [UPPER, OVERLAY] {
         match std::fs::remove_dir_all(root.join(layer)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),

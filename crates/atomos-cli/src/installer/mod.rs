@@ -37,7 +37,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_cli::arguments::Medium;
 use atomos_config::schema::Target;
 use atomos_image::installer::{Carried, Menu};
@@ -56,7 +56,11 @@ mod virtual_disk;
 /// # Errors
 ///
 /// As [`write()`].
-pub(crate) fn command(what: &Medium, yes: (bool, Option<&str>), output: &Output) -> Result<()> {
+pub(crate) fn command(
+    what: &Medium,
+    yes: (bool, Option<&str>),
+    output: &Output,
+) -> Result<(), Error> {
     match what {
         Medium::Write {
             destination,
@@ -104,7 +108,7 @@ fn write(
     (cache, files): (Option<&PathBuf>, Option<sector::Size>),
     yes: (bool, Option<&str>),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let (project, machines) = match delivered(config)? {
         Delivered::Medium(project, machines) => (project, machines),
         Delivered::Virtual(machine) => {
@@ -158,7 +162,7 @@ fn laid_out_and_written(
     (onto, destination): (Onto, &Path),
     (cache, yes): (Option<&PathBuf>, (bool, Option<&str>)),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     one_db_certificate(read)?;
     let carried: Vec<Carried<'_>> = read
         .iter()
@@ -230,7 +234,7 @@ fn asked(
     when: Asked,
     yes: (bool, Option<&str>),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     match (device, yes, when) {
         (Some(_), (false, _), Asked::BeforeReading) if !atomos_tui::attended() => Err(
             atomos_tui::Error::Unattended(format!("writing over {}", destination.display())).into(),
@@ -263,7 +267,7 @@ struct Installed {
 /// # Errors
 ///
 /// A file named for another format, said before anything is opened.
-fn raw_or_none(destination: &Path) -> Result<()> {
+fn raw_or_none(destination: &Path) -> Result<(), Error> {
     use atomos_image::format::Format;
     match Format::of(destination) {
         Some(format) if format != Format::Raw => anyhow::bail!(
@@ -289,7 +293,7 @@ enum Delivered {
 /// one machine of its project -- its disk; otherwise the project's medium,
 /// every machine of it installed from a medium, in its order, each with its
 /// configuration as assembled.
-fn delivered(config: Option<&Path>) -> Result<Delivered> {
+fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
     let named = reading::places(config)?;
     let Some(Place::Machine { project, .. }) = named.first() else {
         anyhow::bail!(
@@ -341,7 +345,7 @@ fn read_of(
     (images, keys): (&Path, Option<&PathBuf>),
     (onto, destination): (&Onto, &Path),
     output: &Output,
-) -> Result<Read> {
+) -> Result<Read, Error> {
     let image = images.join(format!("{name}.efi"));
     let built = finished::Build::of(place, &image, keys, output)?;
     not_the_build(onto, destination, &image)?;
@@ -363,7 +367,7 @@ fn read_of(
 /// Refused where the machines' UKIs are held to different db certificates:
 /// the medium starts one boot loader, which every machine's firmware has to
 /// trust (Q-405).
-fn one_db_certificate(read: &[Read]) -> Result<()> {
+fn one_db_certificate(read: &[Read]) -> Result<(), Error> {
     let Some(first) = read.first() else {
         return Ok(());
     };
@@ -390,7 +394,7 @@ fn one_db_certificate(read: &[Read]) -> Result<()> {
 /// `built` -- its UKI, its system, its verity partition, its boot loader,
 /// its record, the manifest that proves its version or its list of members
 /// -- which writing over it would destroy as it is read.
-fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<()> {
+fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<(), Error> {
     use std::os::unix::fs::MetadataExt as _;
     let Some(there) = onto.identity()? else {
         return Ok(());
@@ -420,7 +424,7 @@ fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<()> {
 /// The medium at `at` read back (§7) through `written`, what it was written
 /// through: systemd-boot of the first machine where the firmware looks, and
 /// every machine's UKI and menu entry where it starts them.
-fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Result<()> {
+fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Result<(), Error> {
     let length = std::io::Seek::seek(&mut &*written, std::io::SeekFrom::End(0))
         .and_then(|length| {
             std::io::Seek::rewind(&mut &*written)?;
@@ -511,7 +515,7 @@ fn written(
 
 /// Sixteen bytes of randomness, for an identifier: the policy's (decision
 /// 0074). A medium's disk and ESP are drawn, as two media are two disks.
-fn drawn() -> Result<[u8; 16]> {
+fn drawn() -> Result<[u8; 16], Error> {
     Ok(atomos_cryptography::random::public_array::<16>()?)
 }
 
@@ -576,7 +580,7 @@ mod tests {
         destination: &Path,
         files: Option<sector::Size>,
         keys: Option<PathBuf>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), anyhow::Error> {
         command(
             &Medium::Write {
                 destination: destination.to_owned(),
@@ -603,7 +607,7 @@ mod tests {
     }
 
     /// `result`'s error, said with its causes.
-    fn refused(result: anyhow::Result<()>) -> String {
+    fn refused(result: Result<(), anyhow::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 
@@ -618,7 +622,7 @@ mod tests {
         let keys = at.join("keys");
         // The office read -- every build verified and opened -- then
         // `replaced`, then the medium laid out and written.
-        let replaced_then_written = |replaced: &dyn Fn()| -> anyhow::Result<()> {
+        let replaced_then_written = |replaced: &dyn Fn()| -> Result<(), anyhow::Error> {
             let super::Delivered::Medium(project, machines) =
                 super::delivered(Some(&at.join("atomos.project.yaml")))?
             else {
@@ -630,7 +634,7 @@ mod tests {
                 .map(|machine| {
                     super::read_of(machine, (at, Some(&keys)), (&onto, &medium), &output)
                 })
-                .collect::<anyhow::Result<Vec<_>>>()?;
+                .collect::<Result<Vec<_>, anyhow::Error>>()?;
             replaced();
             super::laid_out_and_written(
                 &project,

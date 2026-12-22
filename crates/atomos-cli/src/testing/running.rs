@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_cli::arguments::{LeftOut, Report};
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
@@ -41,7 +41,7 @@ fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) 
 /// sites claims the link carries, which only the other end booted beside it
 /// answers (Q-274) -- tested `alone`, with no machine of its project beside
 /// it, it cannot be.
-fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<()> {
+fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Error> {
     if let Some(link) = carried
         .claims
         .lines()
@@ -66,7 +66,7 @@ pub(super) fn tested(
     run: &Path,
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
@@ -194,7 +194,7 @@ fn answered_here(
     carried: &Carried,
     run: &Path,
     captured: bool,
-) -> Result<BTreeMap<String, Answer>> {
+) -> Result<BTreeMap<String, Answer>, Error> {
     if !captured {
         return Ok(BTreeMap::new());
     }
@@ -223,7 +223,7 @@ type Chosen = (BTreeMap<String, String>, String);
 
 /// What `asked` leaves out of what `carried` claims, and what it leaves
 /// unbroken (measurement 0073), each as [`left_out`] answers.
-fn chosen(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<(Chosen, Chosen)> {
+fn chosen(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<(Chosen, Chosen), Error> {
     let unbroken = leaving::unbroken_claims(asked.unbroken, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
     let ids = lines_of(unbroken.keys());
@@ -238,7 +238,7 @@ fn left_out(
     left_out: &[LeftOut],
     carried: &Carried,
     display: &str,
-) -> Result<(BTreeMap<String, String>, String)> {
+) -> Result<(BTreeMap<String, String>, String), Error> {
     let mut left = leaving::left_claims(left_out, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
     left.extend(stand_in::unasked(&carried.mounts, &carried.claims));
@@ -258,7 +258,7 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 /// The breaking run (Q-239): the image booted once more, each claim that held
 /// broken, asked, mended and asked again; a failure where one held while
 /// broken or did not hold again.
-fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()> {
+fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
@@ -290,7 +290,12 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
 
 /// What was done to the machine, said; and a failure where it did not come
 /// back whole from all of it.
-fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path) -> Result<()> {
+fn came_back(
+    output: &Output,
+    display: &str,
+    disturbed: &[Disturbed],
+    run: &Path,
+) -> Result<(), Error> {
     if disturbed.is_empty() {
         return Ok(());
     }

@@ -428,7 +428,7 @@ impl Deadlined {
     }
 
     /// What is left of the deadline, as `ureq` names a timeout.
-    fn left(&self) -> std::io::Result<NextTimeout> {
+    fn left(&self) -> Result<NextTimeout, std::io::Error> {
         tcp::left(self.deadline, self.reason).map_err(ureq::Error::into_io)
     }
 }

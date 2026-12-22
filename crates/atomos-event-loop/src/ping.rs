@@ -88,7 +88,7 @@ impl EventSource for PingSource {
     type Event = ();
     type Ret = ();
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> io::Result<PostAction>
+    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where
         C: FnMut(()),
     {

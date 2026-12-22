@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_output::Output;
 
 use crate::reading;
@@ -32,7 +32,7 @@ use crate::reading;
 /// # Errors
 ///
 /// Root without a finished build, naming the two steps.
-pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<()> {
+pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<(), Error> {
     if root && given.is_none() {
         anyhow::bail!(
             "atomos install builds nothing when it runs as root: building and writing are two \
@@ -57,7 +57,7 @@ pub(crate) fn verified(
     uki: &Path,
     keys: Option<&PathBuf>,
     output: &Output,
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     Build::of(place, uki, keys, output).map(|_| uki.to_path_buf())
 }
 
@@ -95,7 +95,7 @@ impl Held {
     /// # Errors
     ///
     /// A file not there or not to be read, a link, or what is no file.
-    pub(crate) fn opened(path: &Path) -> Result<Self> {
+    pub(crate) fn opened(path: &Path) -> Result<Self, Error> {
         use std::os::unix::fs::OpenOptionsExt as _;
         let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
         let file = std::fs::OpenOptions::new()
@@ -136,7 +136,7 @@ impl Held {
     /// # Errors
     ///
     /// What reading it said; a file that changed since it was opened.
-    pub(crate) fn read(&self) -> Result<Vec<u8>> {
+    pub(crate) fn read(&self) -> Result<Vec<u8>, Error> {
         let mut bytes = Vec::new();
         std::io::Seek::rewind(&mut &self.file)
             .and_then(|()| std::io::Read::read_to_end(&mut &self.file, &mut bytes))
@@ -151,7 +151,7 @@ impl Held {
     /// # Errors
     ///
     /// Another SHA-256.
-    pub(crate) fn unchanged(&self, sha256: &str) -> Result<()> {
+    pub(crate) fn unchanged(&self, sha256: &str) -> Result<(), Error> {
         if sha256 != self.sha256 {
             anyhow::bail!(
                 "{} changed after it was held to its record: its SHA-256 is {sha256} now, and \
@@ -199,7 +199,7 @@ impl Build {
         uki: &Path,
         keys: Option<&PathBuf>,
         output: &Output,
-    ) -> Result<Self> {
+    ) -> Result<Self, Error> {
         let machine = match place {
             reading::Place::Machine { name, .. } => name.clone(),
             reading::Place::File(file) => file
@@ -238,7 +238,11 @@ impl Build {
 /// machine `machine`, and every file installed from it -- the file named,
 /// its boot loader, its system and its verity partition, each opened once
 /// ([`Held`]) -- the one the record names.
-fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Result<[Held; 4]> {
+fn held_to(
+    record: &str,
+    (uki, record_at): (&Path, &Path),
+    machine: &str,
+) -> Result<[Held; 4], Error> {
     let record = atomos_engine::manifest::Finished::read(record)
         .with_context(|| format!("{}", record_at.display()))?;
     if record.configuration != machine {
@@ -252,7 +256,7 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
     // The file named is the record's `uki`; the system, its verity
     // partition and the boot loader are its `root`, `root-verity` and
     // `loader`.
-    let held = |file: PathBuf, names: Vec<&str>| -> Result<Held> {
+    let held = |file: PathBuf, names: Vec<&str>| -> Result<Held, Error> {
         let opened = Held::opened(&file)?;
         if !names.contains(&opened.sha256.as_str()) {
             anyhow::bail!(
@@ -304,7 +308,7 @@ fn signed_by(
     (file, loader): (&Held, &Held),
     certificate: &Path,
     output: &Output,
-) -> Result<Signed> {
+) -> Result<Signed, Error> {
     let (uki, loader_bytes) = (file.read()?, loader.read()?);
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(

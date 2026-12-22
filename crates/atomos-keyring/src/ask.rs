@@ -54,7 +54,7 @@ impl Drop for Asking {
 /// The answer comes to a socket in `private`, a directory only root may
 /// enter: the agents run as root, and nothing else can send this process a
 /// passphrase to try.
-pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> io::Result<Answer> {
+pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> Result<Answer, io::Error> {
     let name = format!("atomos-vault.{}", std::process::id());
     let asking = Asking {
         question: questions.join(format!("ask.{name}")),

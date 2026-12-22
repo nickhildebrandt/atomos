@@ -178,13 +178,13 @@ fn wants_setup() -> bool {
 }
 
 /// The kernel command line, as [`boot::text`] reads it.
-fn command_line() -> std::io::Result<String> {
+fn command_line() -> Result<String, std::io::Error> {
     std::fs::read("/proc/cmdline").map(|bytes| boot::text(&bytes))
 }
 
 /// The image's own command line, which the initramfs carries at
 /// [`boot::COMMAND_LINE`], as [`boot::text`] reads it.
-fn image_command_line() -> std::io::Result<String> {
+fn image_command_line() -> Result<String, std::io::Error> {
     std::fs::read(boot::COMMAND_LINE).map(|bytes| boot::text(&bytes))
 }
 
@@ -602,7 +602,7 @@ fn told_it_is_on_trial() {
 }
 
 /// [`told_it_is_on_trial`] under `root`: the units given the drop-in.
-fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
+fn laid_over(root: &Path) -> Result<Vec<String>, std::io::Error> {
     use atomos_init::slot::{
         ON_TRIAL, ON_TRIAL_NAMED, RESCUE_UNITS, RESCUED_ON_TRIAL, RUNTIME_UNITS, UNITS,
         stops_the_machine,
@@ -862,7 +862,7 @@ fn lay_over_a_test() -> Result<(), Failure> {
 /// Everything below `from` written at the same place below `to`: directories
 /// made, files copied with their modes, links made again. How many there
 /// were.
-fn lay(from: &Path, to: &Path) -> std::io::Result<usize> {
+fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let mut laid = 0;
     for entry in std::fs::read_dir(from)? {

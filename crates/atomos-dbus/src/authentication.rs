@@ -268,7 +268,7 @@ impl fmt::Display for Command {
 }
 
 /// `DATA`, and its data in hexadecimal where there is any.
-fn data_line(formatter: &mut fmt::Formatter<'_>, data: &[u8]) -> fmt::Result {
+fn data_line(formatter: &mut fmt::Formatter<'_>, data: &[u8]) -> Result<(), fmt::Error> {
     formatter.write_str("DATA")?;
     if !data.is_empty() {
         write!(formatter, " {}", hex::encode(data))?;
@@ -277,7 +277,7 @@ fn data_line(formatter: &mut fmt::Formatter<'_>, data: &[u8]) -> fmt::Result {
 }
 
 /// `ERROR`, and its text where there is any.
-fn text_line(formatter: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
+fn text_line(formatter: &mut fmt::Formatter<'_>, text: &str) -> Result<(), fmt::Error> {
     formatter.write_str("ERROR")?;
     if !text.is_empty() {
         write!(formatter, " {text}")?;

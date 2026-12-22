@@ -104,7 +104,7 @@ fn streamed<'a>(
 
 /// The Zstandard decoder `made`.
 fn zstd_decoder<'a, R: BufRead + 'a>(
-    made: io::Result<zstd::stream::read::Decoder<'static, R>>,
+    made: Result<zstd::stream::read::Decoder<'static, R>, io::Error>,
 ) -> Box<dyn Read + 'a> {
     match made {
         Ok(decoder) => Box::new(decoder),
@@ -142,7 +142,11 @@ impl<W: Write> Encoder<W> {
     /// # Errors
     ///
     /// What the encoder's library says where it cannot start.
-    pub(crate) fn new(compression: Compression, level: Level, writer: W) -> io::Result<Self> {
+    pub(crate) fn new(
+        compression: Compression,
+        level: Level,
+        writer: W,
+    ) -> Result<Self, io::Error> {
         match compression {
             Compression::None => Ok(Self::Plain(writer)),
             Compression::Gzip => Ok(Self::Gzip(flate2::write::GzEncoder::new(
@@ -167,7 +171,7 @@ impl<W: Write> Encoder<W> {
     /// # Errors
     ///
     /// What the encoder says where the stream's end cannot be written.
-    pub(crate) fn finish(self) -> io::Result<W> {
+    pub(crate) fn finish(self) -> Result<W, io::Error> {
         match self {
             Self::Plain(writer) => Ok(writer),
             Self::Gzip(encoder) => encoder.finish(),
@@ -201,7 +205,7 @@ impl<W: Write> Write for Encoder<W> {
 }
 
 /// The raw LZMA stream's encoder at `preset`.
-fn lzma_encoder(preset: u32) -> io::Result<liblzma::stream::Stream> {
+fn lzma_encoder(preset: u32) -> Result<liblzma::stream::Stream, io::Error> {
     liblzma::stream::LzmaOptions::new_preset(preset)
         .and_then(|options| liblzma::stream::Stream::new_lzma_encoder(&options))
         .map_err(io::Error::from)

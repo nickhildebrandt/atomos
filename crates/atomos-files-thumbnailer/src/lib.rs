@@ -89,7 +89,7 @@ pub struct Given {
 /// # Errors
 ///
 /// What the kernel answered where one could not be copied.
-pub fn given() -> io::Result<Given> {
+pub fn given() -> Result<Given, io::Error> {
     let image = io::stdin().as_fd().try_clone_to_owned()?;
     let channel = io::stdout().as_fd().try_clone_to_owned()?;
     Ok(Given {
@@ -112,7 +112,7 @@ pub fn confine() {
 /// its descriptors could not be taken -- there is nothing to answer on.
 /// `given` is borrowed and never dropped: closing a descriptor is a call
 /// off the helper's list.
-pub fn work(given: &mut io::Result<Given>) {
+pub fn work(given: &mut Result<Given, io::Error>) {
     if let Ok(Given { image, channel }) = given {
         serve(image, channel);
     }

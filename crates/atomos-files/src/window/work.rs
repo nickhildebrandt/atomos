@@ -761,13 +761,16 @@ enum Undone {
 /// What work on GIO's pool came to, as `gio::spawn_blocking` answers it:
 /// the work's own end, or `nothing` and a failure where it panicked
 /// (R12.2).
-fn joined<T>(answer: std::thread::Result<Finished<T>>, nothing: T) -> Finished<T> {
+fn joined<T>(
+    answer: Result<Finished<T>, Box<dyn std::any::Any + Send>>,
+    nothing: T,
+) -> Finished<T> {
     answer.unwrap_or_else(|_| Finished::short(nothing, translated(messages::WORK_FAILED)))
 }
 
 /// Why starring failed, in the person's words; nothing where it was done.
 fn starring_failure(
-    answer: std::thread::Result<Result<(), atomos_files_model::starred::Error>>,
+    answer: Result<Result<(), atomos_files_model::starred::Error>, Box<dyn std::any::Any + Send>>,
 ) -> Option<String> {
     match answer {
         Ok(Ok(())) => None,

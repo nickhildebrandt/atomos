@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_cache::collection::Collected;
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
@@ -29,7 +29,7 @@ use crate::{Inputs, Wanted, Where, material, peers, placing};
 fn pools_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<Vec<u8>>, Error> {
     config
         .is_persistent()
         .then(|| crate::shipped_program(named, crate::POOLS))
@@ -42,7 +42,7 @@ fn pools_program(
 fn update_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<Vec<u8>>, Error> {
     config
         .published
         .is_some()
@@ -56,7 +56,7 @@ fn update_program(
 fn threats_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<Vec<u8>>, Error> {
     atomos_config::threats::fetched(config)
         .is_some()
         .then(|| crate::shipped_program(named, crate::THREATS))
@@ -69,7 +69,7 @@ fn threats_program(
 fn ingress_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>> {
+) -> Result<Option<Vec<u8>>, Error> {
     (!atomos_config::ingress::attachments(config).is_empty())
         .then(|| crate::shipped_program(named, crate::INGRESS))
         .transpose()
@@ -80,7 +80,7 @@ fn ingress_program(
 fn manual_tree(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<atomos_engine::manual::Manual>> {
+) -> Result<Option<atomos_engine::manual::Manual>, Error> {
     config
         .desktop
         .is_some()
@@ -93,7 +93,7 @@ fn manual_tree(
 fn desktop_tree(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
-) -> Result<Option<atomos_engine::desktop::Desktop>> {
+) -> Result<Option<atomos_engine::desktop::Desktop>, Error> {
     config
         .desktop
         .is_some()
@@ -109,7 +109,7 @@ fn desktop_tree(
 fn built_from(
     asked: &Where<'_>,
     (booted, pools, vaulted): (&Booted, bool, Option<&Carried>),
-) -> Result<atomos_engine::sbom::crates::Lists> {
+) -> Result<atomos_engine::sbom::crates::Lists, Error> {
     let carried =
         |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
     let taken = [
@@ -244,7 +244,7 @@ impl Carried {
         own: Option<crate::vault::MachineVault>,
         place: &Place,
         programs: Programs,
-    ) -> Result<Self> {
+    ) -> Result<Self, Error> {
         Ok(Self {
             programs,
             vault: match &own {
@@ -263,7 +263,7 @@ impl Carried {
     fn programs(
         config: &atomos_config::schema::Config,
         asked: &Where<'_>,
-    ) -> Result<Option<Programs>> {
+    ) -> Result<Option<Programs>, Error> {
         if !config
             .vault
             .as_ref()
@@ -303,7 +303,7 @@ fn bound_where_asked(
     display: &str,
     read: &mut Read,
     settings: Option<&PathBuf>,
-) -> Result<()> {
+) -> Result<(), Error> {
     if settings.is_none() && read.config.networks.is_empty() {
         return Ok(());
     }
@@ -317,7 +317,7 @@ fn bound_where_asked(
 /// The configuration bound to the machine it is built for (Q-052, Q-119):
 /// by the sockets it names itself, by a settings file, or both -- and, for a
 /// stateless image, every network or none of the build.
-fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
+fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), Error> {
     let naming = Some(crate::machine::naming(&read.config));
     let file = file
         .map(|path| reading::settings_read(path, naming).map(|settings| (path, settings)))
@@ -353,10 +353,13 @@ fn own_vault(
     config: &atomos_config::schema::Config,
     kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
-) -> Result<(
-    Option<atomos_config::schema::vault::Unlock>,
-    Option<crate::vault::MachineVault>,
-)> {
+) -> Result<
+    (
+        Option<atomos_config::schema::vault::Unlock>,
+        Option<crate::vault::MachineVault>,
+    ),
+    Error,
+> {
     let opens = config
         .vault
         .as_ref()
@@ -418,7 +421,7 @@ fn own_vault(
 /// What a build for a test needs, here rather than after minutes of
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
-fn testable(wanted: Wanted<'_>) -> Result<()> {
+fn testable(wanted: Wanted<'_>) -> Result<(), Error> {
     if let Wanted::ATest(named) = wanted {
         crate::shipped_program(named, crate::TESTD)?;
     }
@@ -429,7 +432,7 @@ fn testable(wanted: Wanted<'_>) -> Result<()> {
 /// build signs with it, and none is built without it (Q-405, decision 0063)
 /// -- and the machine's own PCR policy key (decision 0065), made only where
 /// `new` asks and there is none.
-fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Signing> {
+fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Signing, Error> {
     let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
@@ -450,7 +453,7 @@ fn key_material(
     kept_in: &Path,
     wants: &[atomos_engine::material::Want],
     config: &mut atomos_config::schema::Config,
-) -> Result<(atomos_engine::material::Material, Vec<peers::Handed>)> {
+) -> Result<(atomos_engine::material::Material, Vec<peers::Handed>), Error> {
     if wants.is_empty() {
         return Ok((atomos_engine::material::Material::default(), Vec::new()));
     }
@@ -479,7 +482,7 @@ fn ready(
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (route, output, asking): (&Route, &Output, &crate::vault::Asking),
-) -> Result<Ready> {
+) -> Result<Ready, Error> {
     let Inputs { fresh, record, .. } = inputs;
     let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
@@ -627,7 +630,7 @@ fn as_recorded(
     recorded: Option<(atomos_engine::recorded::Recorded, &PathBuf)>,
     (display, read): (&str, &Read),
     route: &Route,
-) -> Result<atomos_engine::build::Prepared> {
+) -> Result<atomos_engine::build::Prepared, Error> {
     let Some((recorded, path)) = recorded else {
         return Ok(prepared);
     };
@@ -648,17 +651,20 @@ fn as_recorded(
 fn taken_before(
     place: &Place,
     Inputs { record, lock, .. }: Inputs<'_>,
-) -> Result<(
-    Option<atomos_engine::recorded::Recorded>,
-    Option<crate::lock::Taking>,
-)> {
+) -> Result<
+    (
+        Option<atomos_engine::recorded::Recorded>,
+        Option<crate::lock::Taking>,
+    ),
+    Error,
+> {
     let recorded = record.map(|path| recorded_from(path)).transpose()?;
     Ok((recorded, crate::lock::taken(place, lock, record.is_some())?))
 }
 
 /// The record of an earlier build, read, for a build that takes its inputs
 /// (Q-328).
-fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded> {
+fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded, Error> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading the record {}", path.display()))?;
     atomos_engine::recorded::Recorded::read(&text, atomos_version::COMMIT)
@@ -704,7 +710,7 @@ fn keep_material(
     ),
     handed: &[peers::Handed],
     servers: &std::collections::BTreeMap<String, String>,
-) -> Result<Vec<PathBuf>> {
+) -> Result<Vec<PathBuf>, Error> {
     material::keep(kept_in, material)
         .and_then(|mut written| {
             written.extend(peers::write(kept_in, (config, material), handed, servers)?);
@@ -725,7 +731,7 @@ const VERSION_ASKED: &str = "ATOMOS_BUILD_VERSION";
 /// # Errors
 ///
 /// Where it is set to anything else, which no build is made with.
-fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>> {
+fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>, Error> {
     let Some(variable) = variable else {
         return Ok(None);
     };
@@ -828,7 +834,7 @@ pub(crate) fn build(
     wanted: Wanted<'_>,
     (output, asking): (&Output, &crate::vault::Asking),
     afterwards: Afterwards,
-) -> Result<Made> {
+) -> Result<Made, Error> {
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,
@@ -1017,7 +1023,7 @@ fn placed_with_record(
         &atomos_engine::manifest::Manifest,
         &atomos_engine::build::System,
     ),
-) -> Result<Option<atomos_engine::recorded::Recorded>> {
+) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
@@ -1187,7 +1193,7 @@ impl Progress for Leg<'_> {
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is
 /// stored, and it fetches every package again too.
-fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
+fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox, Error> {
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
     Ok(if fresh {

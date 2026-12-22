@@ -43,7 +43,7 @@ pub trait EventSource {
     ///
     /// What reading the source failed with, or its callback; the loop's
     /// dispatch returns it.
-    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, io::Error>
     where
         F: FnMut(Self::Event) -> Self::Ret;
 

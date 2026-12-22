@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_pools::Machine;
 
@@ -67,7 +67,7 @@ struct Target {
 /// # Errors
 ///
 /// As [`install`], or a configuration that names more than one machine.
-pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Result<()> {
+pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Result<(), Error> {
     let atomos_cli::arguments::Command::Install {
         config,
         settings,
@@ -169,7 +169,7 @@ pub(crate) fn image(
     asked: &Where<'_>,
     yes: bool,
     output: &Output,
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     let made = build::build(
         place,
         asked,
@@ -198,7 +198,7 @@ pub(crate) fn install(
     (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
     given: Option<&Path>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!(
             "{} is no machine of a project: an installation is of a project's machine",
@@ -462,7 +462,7 @@ fn hardware_held(
     built: &Path,
     (destination, (root, processor)): (&Destination, Hardware<'_>),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let requirements = crate::doctor::required(built)
         .context("before anything is written, and nothing has been written")?;
     if let Destination::Another(why) = destination {
@@ -616,7 +616,7 @@ fn listed(
     config: &atomos_config::schema::Config,
     (targets, machine, devices): (&[Target], &Machine, &Path),
     hostname: &str,
-) -> Result<String> {
+) -> Result<String, Error> {
     let layouts = laid_out(config, (&[], &[]), None, targets, hostname)?;
     let mut out = String::new();
     for (layout, target) in layouts.iter().zip(targets) {
@@ -693,7 +693,7 @@ pub(crate) fn proof_beside<'a>(
     built: &Path,
     uki: &[u8],
     (version, proof): (&str, Option<&'a [u8]>),
-) -> Result<Option<&'a [u8]>> {
+) -> Result<Option<&'a [u8]>, Error> {
     let Some(published) = &config.published else {
         return Ok(None);
     };
@@ -734,7 +734,7 @@ fn laid_out<'a>(
     system: Option<atomos_image::disk::System<'a>>,
     targets: &[Target],
     hostname: &str,
-) -> Result<Vec<atomos_image::disk::Layout<'a>>> {
+) -> Result<Vec<atomos_image::disk::Layout<'a>>, Error> {
     // The machine creates each pool on exactly the disks its configuration
     // says it has, and waits for every one (Q-370).
     for pool in &config.pools {
@@ -776,7 +776,7 @@ fn laid_out<'a>(
 
 /// Every disk read back (§7): the UKI its ESP holds, where the firmware
 /// looks, the one built.
-fn read_back(targets: &[Target], uki: &[u8], hostname: &str, output: &Output) -> Result<()> {
+fn read_back(targets: &[Target], uki: &[u8], hostname: &str, output: &Output) -> Result<(), Error> {
     let route = output.route(format!("Install {hostname}"));
     let checking = route.add("Read every disk back");
     route.plan();
@@ -860,7 +860,7 @@ fn installed(
 /// # Errors
 ///
 /// No cache to put it under, or the directory cannot be made its own.
-pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
+pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let under = match cache {
         Some(cache) => cache.clone(),
@@ -874,7 +874,7 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
 }
 
 /// The disks `--disk` names, by their serials.
-fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>> {
+fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
     let mut out = BTreeMap::new();
     for one in named {
         let (serial, path) = one
@@ -895,7 +895,7 @@ fn disks_of(
     settings: &atomos_settings::Settings,
     named: &BTreeMap<String, PathBuf>,
     files: Option<atomos_image::sector::Size>,
-) -> Result<Vec<Target>> {
+) -> Result<Vec<Target>, Error> {
     if settings.pools.is_empty() {
         anyhow::bail!(
             "the settings put no pool on a disk: an installation is its disks, each a pool's"
@@ -928,7 +928,7 @@ fn disks_of(
 
 /// The disk whose serial is `serial`, among those attached: the one entry of
 /// `/dev/disk/by-id` that ends in it and is a whole disk.
-fn found(serial: &str) -> Result<PathBuf> {
+fn found(serial: &str) -> Result<PathBuf, Error> {
     let entries = std::fs::read_dir(BY_ID).with_context(|| {
         format!(
             "{BY_ID} cannot be read, so no disk is found by its serial: \
@@ -995,7 +995,7 @@ pub(super) fn opened(
     path: &Path,
     write: bool,
     files: Option<atomos_image::sector::Size>,
-) -> Result<Opened> {
+) -> Result<Opened, Error> {
     use std::io::Seek as _;
     use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _};
     let file = match std::fs::OpenOptions::new()
@@ -1052,7 +1052,7 @@ pub(super) fn opened(
 
 /// The machine's name typed out, after every disk to be written over is said
 /// by name (Q-139).
-fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<()> {
+fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<(), Error> {
     let disks = targets
         .iter()
         .map(|target| {
@@ -1074,7 +1074,7 @@ fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<()> 
 }
 
 /// `question` asked, and confirmed by typing the machine's name, `hostname`.
-fn typed(question: &str, hostname: &str, output: &Output) -> Result<()> {
+fn typed(question: &str, hostname: &str, output: &Output) -> Result<(), Error> {
     let confirmed = output.suspended(|| atomos_tui::confirm(question, hostname))?;
     if !confirmed {
         anyhow::bail!("not confirmed, and nothing has been written");
@@ -1091,7 +1091,7 @@ pub(crate) fn raw_at(
     at: &Path,
     laid: &crate::device::Laid<'_>,
     fresh: bool,
-) -> Result<std::fs::File> {
+) -> Result<std::fs::File, Error> {
     // An image of atomos's own is made anew, refusing whatever is at its
     // name -- a link someone else put there among them -- and readable by its
     // owner alone; a file `--disk` named is the operator's, written over.
@@ -1129,7 +1129,7 @@ fn written(
     layout: &atomos_image::disk::Layout<'_>,
     beside: &Path,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let laid = crate::device::Laid::disk(layout)?;
     if !target.device {
         return raw_at(&target.path, &laid, false).map(drop);
@@ -1141,7 +1141,7 @@ fn written(
 
 /// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
 /// version 4 UUID's, in lowercase hexadecimal, and a line break.
-fn fresh_machine_id() -> Result<String> {
+fn fresh_machine_id() -> Result<String, Error> {
     let mut bytes = drawn().context("the machine's ID")?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -1152,7 +1152,7 @@ fn fresh_machine_id() -> Result<String> {
 
 /// Sixteen bytes of randomness, for the machine's ID: the policy's (decision
 /// 0074).
-fn drawn() -> Result<[u8; 16]> {
+fn drawn() -> Result<[u8; 16], Error> {
     Ok(atomos_cryptography::random::public_array::<16>()?)
 }
 

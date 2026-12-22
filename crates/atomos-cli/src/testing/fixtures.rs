@@ -14,7 +14,7 @@
 //! without its project has no source to read: each such file is said not
 //! handed, and the daemon fails its test, saying why.
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Error, bail};
 use atomos_config::expectations::wire::Fixture;
 use atomos_config::inputs::TestSource;
 use atomos_modulekit::sources::{self, Source};
@@ -107,7 +107,7 @@ impl Laid {
 pub(crate) fn laid(
     world: &str,
     sources: Option<&[TestSource]>,
-) -> Result<(Vec<Laid>, Vec<String>)> {
+) -> Result<(Vec<Laid>, Vec<String>), Error> {
     let read = atomos_config::expectations::wire::world_read(world)
         .context("reading the files the image's tests place")?;
     let Some(sources) = sources else {
@@ -128,7 +128,7 @@ pub(crate) fn laid(
         .fixtures
         .iter()
         .map(|fixture| one(fixture, sources))
-        .collect::<Result<_>>()?;
+        .collect::<Result<_, Error>>()?;
     Ok((laid, Vec::new()))
 }
 
@@ -143,7 +143,7 @@ pub(crate) fn noted(
     world: &str,
     sources: Option<&[TestSource]>,
     (display, output): (&str, &atomos_output::Output),
-) -> Result<Vec<Laid>> {
+) -> Result<Vec<Laid>, Error> {
     let (laid, unhanded) = laid(world, sources)?;
     for said in laid.iter().map(Laid::said).chain(unhanded) {
         output.note(&format!("{display}: {said}"));
@@ -157,12 +157,12 @@ pub(crate) fn noted(
 /// # Errors
 ///
 /// As [`laid`].
-pub(crate) fn beside(world: &str, sources: &[TestSource]) -> Result<Vec<Laid>> {
+pub(crate) fn beside(world: &str, sources: &[TestSource]) -> Result<Vec<Laid>, Error> {
     laid(world, Some(sources)).map(|(laid, _)| laid)
 }
 
 /// `fixture`, read where the one of `sources` for its test and place says.
-fn one(fixture: &Fixture, sources: &[TestSource]) -> Result<Laid> {
+fn one(fixture: &Fixture, sources: &[TestSource]) -> Result<Laid, Error> {
     let Some(at) = sources
         .iter()
         .find(|source| source.claim == fixture.claim && source.to == fixture.to)

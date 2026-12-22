@@ -223,7 +223,7 @@ impl Row {
 /// # Errors
 ///
 /// Where the file cannot be written.
-pub fn append(path: &Path, row: &Row) -> std::io::Result<()> {
+pub fn append(path: &Path, row: &Row) -> Result<(), std::io::Error> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
     }

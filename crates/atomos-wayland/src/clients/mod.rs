@@ -313,7 +313,7 @@ impl Clients {
     /// # Errors
     ///
     /// When the thread cannot be started.
-    pub fn new() -> io::Result<Self> {
+    pub fn new() -> Result<Self, io::Error> {
         Self::on(Machine::of_this_process())
     }
 
@@ -323,7 +323,7 @@ impl Clients {
     /// # Errors
     ///
     /// When the thread cannot be started.
-    pub fn on(machine: Machine) -> io::Result<Self> {
+    pub fn on(machine: Machine) -> Result<Self, io::Error> {
         let machine = Arc::new(machine);
         Ok(Self {
             served: Vec::new(),
@@ -355,7 +355,7 @@ impl Clients {
         display: &mut DisplayHandle,
         stream: UnixStream,
         data: Arc<dyn ClientData>,
-    ) -> io::Result<Client> {
+    ) -> Result<Client, io::Error> {
         let socket = Arc::new(stream.try_clone()?);
         let client = display.insert_client(stream, data)?;
         let pid = client.get_credentials(display).ok().map(|said| said.pid);

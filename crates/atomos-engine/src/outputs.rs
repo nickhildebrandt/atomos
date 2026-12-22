@@ -20,7 +20,7 @@ pub trait Outputs {
     /// # Errors
     ///
     /// Why there is none.
-    fn open(&mut self) -> std::io::Result<Box<dyn std::io::Write + Send>>;
+    fn open(&mut self) -> Result<Box<dyn std::io::Write + Send>, std::io::Error>;
 }
 
 /// Why an output could not be written.

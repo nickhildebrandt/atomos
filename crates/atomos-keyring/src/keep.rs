@@ -72,7 +72,7 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
 /// [`serve`]: each of `connections` answered by `answer`, and one that could
 /// not be accepted waited out by `pause` and said.
 fn serve_from<S>(
-    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     answer: impl FnMut(S),
     pause: impl FnMut(Duration),
 ) {
@@ -257,7 +257,7 @@ pub fn hand_over(
     socket: &Path,
     entry: &str,
     secret: &[u8],
-) -> std::io::Result<Result<(), Refused>> {
+) -> Result<Result<(), Refused>, std::io::Error> {
     handed_over(
         Uninterrupted::new(UnixStream::connect(socket)?, PATIENCE),
         entry,
@@ -274,7 +274,7 @@ fn handed_over(
     mut stream: Uninterrupted<UnixStream>,
     entry: &str,
     secret: &[u8],
-) -> std::io::Result<Result<(), Refused>> {
+) -> Result<Result<(), Refused>, std::io::Error> {
     stream.write_all(entry.as_bytes())?;
     stream.write_all(b"\n")?;
     stream.write_all(secret)?;

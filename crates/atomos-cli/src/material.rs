@@ -25,7 +25,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
 
@@ -52,7 +52,7 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// If a file is there and cannot be read or is not to be trusted, or if the
 /// public half of a key is there without its private half. Not being there is
 /// not an error.
-pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
+pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     let mut found = Given::new();
     let owner = atomos_syscall::process::geteuid();
     // Followed: `--keys` may name a link to the directory the operator keeps.
@@ -108,7 +108,7 @@ pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 /// # Errors
 ///
 /// If either is not there, or the key cannot be trusted or read.
-pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String)> {
+pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Error> {
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
@@ -147,7 +147,7 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String)> {
 /// whole here, as the half that is there may be the one a machine trusts;
 /// a directory or a file that cannot be made or written, or a key OpenSSL
 /// could not make.
-pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool> {
+pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, Error> {
     given(directory, &[])?;
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
@@ -194,7 +194,9 @@ pub(crate) const PCR_POLICY_KEY: &str = "pcr-policy.key";
 ///
 /// If it is not there, if the directory or the file cannot be trusted or
 /// read, or if the file is no such key.
-pub(crate) fn pcr_policy_key(directory: &Path) -> Result<atomos_engine::pcr_policy::PolicyKey> {
+pub(crate) fn pcr_policy_key(
+    directory: &Path,
+) -> Result<atomos_engine::pcr_policy::PolicyKey, Error> {
     given(directory, &[])?;
     let path = directory.join(PCR_POLICY_KEY);
     let Some(contents) = private(&path)? else {
@@ -220,7 +222,7 @@ pub(crate) fn pcr_policy_key(directory: &Path) -> Result<atomos_engine::pcr_poli
 ///
 /// If the directory is there and cannot be trusted, or the key cannot be
 /// made or kept.
-pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool> {
+pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool, Error> {
     given(directory, &[])?;
     if unlinked(&directory.join(PCR_POLICY_KEY))?.is_some() {
         return Ok(false);
@@ -242,7 +244,7 @@ pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool> {
 /// # Errors
 ///
 /// If a key is there, or none could be made or kept.
-pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<()> {
+pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<(), Error> {
     if !pcr_policy_key_made(directory)? {
         bail!(
             "{} is there, and --new-pcr-policy-key makes a key only where none is: a machine's \
@@ -260,7 +262,7 @@ pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<()> {
 /// # Errors
 ///
 /// If it is there and cannot be trusted or read.
-fn private(path: &Path) -> Result<Option<SecretString>> {
+fn private(path: &Path) -> Result<Option<SecretString>, Error> {
     let Some(mut file) = unlinked(path)? else {
         return Ok(None);
     };
@@ -288,7 +290,7 @@ fn read_whole(
     file: &mut std::fs::File,
     metadata: &std::fs::Metadata,
     path: &Path,
-) -> Result<SecretString> {
+) -> Result<SecretString, Error> {
     let reading = || format!("reading the key at {}", path.display());
     let length = usize::try_from(metadata.len()).unwrap_or(usize::MAX);
     let read = atomos_secret::whole(file, length).with_context(reading)?;
@@ -303,7 +305,7 @@ fn read_whole(
 /// Opened rather than looked at first, so that what is checked is the file that
 /// is read: a link put in its place between the two would otherwise be read
 /// through.
-fn unlinked(path: &Path) -> Result<Option<std::fs::File>> {
+fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
     use atomos_syscall::fs::{Mode, OFlags};
 
     match atomos_syscall::fs::open(
@@ -332,7 +334,7 @@ fn trusted(
     owner: atomos_syscall::process::Uid,
     forbidden: u32,
     may: &str,
-) -> Result<()> {
+) -> Result<(), Error> {
     use std::os::unix::fs::MetadataExt as _;
 
     if metadata.uid() != owner.as_raw() {
@@ -369,7 +371,7 @@ fn trusted(
 /// this build made that key: then something else put a file there since it
 /// looked, and the image, which trusts the key this build made, must not be put
 /// in place with nobody holding it.
-pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>> {
+pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>, Error> {
     if material.is_empty() {
         return Ok(Vec::new());
     }
@@ -420,7 +422,7 @@ pub(crate) fn servers_of_peers(
     directory: &Path,
     configuration: &Path,
     handed: &[crate::peers::Handed],
-) -> Result<std::collections::BTreeMap<String, String>> {
+) -> Result<std::collections::BTreeMap<String, String>, Error> {
     let mut out = std::collections::BTreeMap::new();
     for network in handed.iter().map(|device| &device.network) {
         let file = format!("wireguard-{network}.pub");
@@ -455,7 +457,7 @@ pub(crate) fn servers_of_peers(
 /// # Errors
 ///
 /// If the directory cannot be made or written to.
-pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
+pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<(), Error> {
     if wanted.is_empty() {
         return Ok(());
     }
@@ -473,7 +475,12 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
 /// # Errors
 ///
 /// If the directory or the file cannot be made.
-pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<bool> {
+pub(crate) fn keep_file(
+    directory: &Path,
+    file: &str,
+    contents: &str,
+    mode: u32,
+) -> Result<bool, Error> {
     make(directory)?;
     write(directory, file, contents.as_bytes(), mode)
 }
@@ -488,7 +495,12 @@ pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32)
 /// # Errors
 ///
 /// If the directory or the file cannot be made, or the rename fails.
-pub(crate) fn replace_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<()> {
+pub(crate) fn replace_file(
+    directory: &Path,
+    file: &str,
+    contents: &str,
+    mode: u32,
+) -> Result<(), Error> {
     make(directory)?;
     let path = directory.join(file);
     let writing = || format!("putting {} in place", path.display());
@@ -498,7 +510,7 @@ pub(crate) fn replace_file(directory: &Path, file: &str, contents: &str, mode: u
 }
 
 /// The directory, at 0700, made if it is not there.
-pub(crate) fn make(directory: &Path) -> Result<()> {
+pub(crate) fn make(directory: &Path) -> Result<(), Error> {
     use std::os::unix::fs::DirBuilderExt as _;
 
     if directory.is_dir() {
@@ -523,7 +535,7 @@ pub(crate) fn make(directory: &Path) -> Result<()> {
 /// the key is put in place right after, and a crash between the two must
 /// not keep the image and lose the key's name. Answers whether it was
 /// written.
-fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool> {
+fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool, Error> {
     let path = directory.join(file);
     let partial = written_beside(directory, file, contents, mode)?;
     match std::fs::hard_link(&partial.path, &path) {
@@ -553,7 +565,12 @@ impl Drop for Partial {
 /// `contents` at `mode` in a file of its own in `directory`, on the disk,
 /// for `file`: a hidden name this process has not used, made new, never one
 /// that is there -- and shorter than any name it is put in place as.
-fn written_beside(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<Partial> {
+fn written_beside(
+    directory: &Path,
+    file: &str,
+    contents: &[u8],
+    mode: u32,
+) -> Result<Partial, Error> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -584,7 +601,7 @@ fn written_beside(directory: &Path, file: &str, contents: &[u8], mode: u32) -> R
 /// # Errors
 ///
 /// It cannot be opened or synced.
-pub(crate) fn synced(directory: &Path) -> Result<()> {
+pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
     std::fs::File::open(directory)
         .and_then(|opened| opened.sync_all())
         .with_context(|| format!("syncing {}", directory.display()))
@@ -607,7 +624,7 @@ pub(crate) fn locked(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
-) -> Result<atomos_syscall::fs::Locked> {
+) -> Result<atomos_syscall::fs::Locked, Error> {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)

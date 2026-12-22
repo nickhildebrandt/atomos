@@ -211,7 +211,7 @@ struct Slot {
 ///
 /// What the file system or the kernel answered where the run could not
 /// write its directory, start a job or wait for one.
-pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>> {
+pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io::Error> {
     std::fs::create_dir_all(setting.directory)?;
     std::fs::write(setting.directory.join("plan.txt"), plan.said())?;
     let mut events = File::create(setting.directory.join("events.jsonl"))?;
@@ -315,7 +315,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
 
 /// Each running program held to its deadline, and each running job asked to
 /// end where the run is `ending`.
-fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
+fn supervised(slots: &mut [Slot], ending: bool) -> Result<(), std::io::Error> {
     for slot in slots {
         match &mut slot.running {
             Some(Supervised {
@@ -340,7 +340,7 @@ fn supervised(slots: &mut [Slot], ending: bool) -> std::io::Result<()> {
 }
 
 /// A job started.
-fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Running> {
+fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Running, std::io::Error> {
     let log = File::create(&slot.log)?;
     let started = |program: Program| {
         setting
@@ -392,7 +392,7 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Runni
 /// How the job of `slot`, doing `work`, ended, where it has since the
 /// last look: a program that ended, or the driver's own work that ended or
 /// ran past its deadline.
-fn ended(work: &Work, slot: &mut Slot) -> std::io::Result<Option<Done>> {
+fn ended(work: &Work, slot: &mut Slot) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,
         Some(Supervised {
@@ -461,7 +461,7 @@ fn ended(work: &Work, slot: &mut Slot) -> std::io::Result<Option<Done>> {
 
 /// The outcome of the driver's own work, as its thread ended: a panic is
 /// the job's failure, never the run's end.
-fn joined(ended: std::thread::Result<Outcome>) -> Outcome {
+fn joined(ended: Result<Outcome, Box<dyn std::any::Any + Send>>) -> Outcome {
     ended.unwrap_or_else(|_| Outcome::Failed("the driver's own work panicked".to_owned()))
 }
 
@@ -517,7 +517,7 @@ fn relay(
     mut head: usize,
     output: &Output,
     last: bool,
-) -> std::io::Result<usize> {
+) -> Result<usize, std::io::Error> {
     while let Some(slot) = slots.get_mut(head) {
         if slot.running.is_none() && slot.done.is_none() {
             if last {
@@ -565,7 +565,7 @@ fn relay(
 /// # Errors
 ///
 /// What the file system answered, but a directory that is gone already.
-pub fn pruned(runs: &Path, keep: usize) -> std::io::Result<Vec<PathBuf>> {
+pub fn pruned(runs: &Path, keep: usize) -> Result<Vec<PathBuf>, std::io::Error> {
     let entries = match std::fs::read_dir(runs) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -631,7 +631,7 @@ fn event(
     what: &str,
     done: Option<&Done>,
     deadline: Option<&Deadline>,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let at = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0.0, |since| since.as_secs_f64());

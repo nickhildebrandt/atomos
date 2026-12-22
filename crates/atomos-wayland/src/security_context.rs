@@ -440,7 +440,7 @@ impl EventSource for ContextListenerSource {
     type Event = ContextAccepted;
     type Ret = ();
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
     where
         F: FnMut(Self::Event) -> Self::Ret,
     {

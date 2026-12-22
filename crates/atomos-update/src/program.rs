@@ -1195,7 +1195,7 @@ fn said_count(count: u64, output: &mut dyn Write) -> u8 {
 
 /// The process's standard input as the connection it is: a socket systemd
 /// accepted.
-fn connection() -> std::io::Result<std::os::unix::net::UnixStream> {
+fn connection() -> Result<std::os::unix::net::UnixStream, std::io::Error> {
     use std::os::fd::AsFd as _;
     Ok(std::io::stdin().as_fd().try_clone_to_owned()?.into())
 }

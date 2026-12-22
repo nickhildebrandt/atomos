@@ -177,7 +177,7 @@ impl Deadline {
         budget: Duration,
         judged: Duration,
         machine: Arc<Machine>,
-    ) -> std::io::Result<Self> {
+    ) -> Result<Self, std::io::Error> {
         let bound = Bound { budget, judged };
         let shared = Arc::new(Shared {
             slot: Mutex::default(),

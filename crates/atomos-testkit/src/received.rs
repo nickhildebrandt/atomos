@@ -209,7 +209,7 @@ fn server(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Server {
 /// accepted, what it heard kept in `heard`; one that could not be accepted
 /// waited for by `pause`. A test's receiver says nothing of it.
 fn serving(
-    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
     (server, heard): (&Mutex<Arc<Server>>, &Mutex<Heard>),
     pause: impl FnMut(Duration),
 ) {

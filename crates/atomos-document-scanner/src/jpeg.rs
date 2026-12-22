@@ -17,7 +17,7 @@ use gtk::gdk_pixbuf;
 pub struct Pixbuf;
 
 impl JpegEncoder for Pixbuf {
-    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> io::Result<Vec<u8>> {
+    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Vec<u8>, io::Error> {
         let width = i32::try_from(pixels.width).map_err(io::Error::other)?;
         let height = i32::try_from(pixels.height).map_err(io::Error::other)?;
         let stride = width

@@ -130,7 +130,7 @@ impl Identity {
     /// # Errors
     ///
     /// What the system said, where it is no file or cannot be read.
-    pub fn of(path: &Path) -> std::io::Result<Self> {
+    pub fn of(path: &Path) -> Result<Self, std::io::Error> {
         let seen = Seen::of(path).ok_or_else(|| {
             std::io::Error::other("a root is anchored at a file, and this is none")
         })?;
@@ -184,7 +184,7 @@ pub enum Holding {
 }
 
 /// The SHA-256 of the file at `path`, read a mebibyte at a time.
-fn digest_of(path: &Path) -> std::io::Result<[u8; DIGEST]> {
+fn digest_of(path: &Path) -> Result<[u8; DIGEST], std::io::Error> {
     let mut file = std::fs::File::open(path)?;
     let mut hash = atomos_cryptography::digest::Sha256::new();
     let mut buffer = vec![0u8; 1 << 20];

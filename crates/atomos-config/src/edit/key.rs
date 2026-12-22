@@ -281,7 +281,7 @@ impl Keyring {
 /// `key` written whole to `partial`, a name of its own, synced, and renamed
 /// to `file` where nothing is there -- where another command made one
 /// first, theirs is the key, and `partial` is taken away.
-fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> {
+fn placed(key: &JournalKey, partial: &Path, file: &Path) -> Result<(), std::io::Error> {
     let written = (|| {
         let mut made = std::fs::OpenOptions::new()
             .write(true)

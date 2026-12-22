@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::{self, Replacement};
 use atomos_output::{Output, Summary};
 
@@ -34,7 +34,7 @@ pub(crate) fn init(
     (proprietary, people): (Option<bool>, Option<u32>),
     yes: bool,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let directory = directory.unwrap_or(Path::new("."));
     let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
@@ -164,7 +164,7 @@ Does the project take what is proprietary?";
 /// The project's consent: as `given` with `--proprietary`, or asked --
 /// never under `--yes`, where nobody is, and where nothing answers for the
 /// person.
-fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool> {
+fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Error> {
     if let Some(given) = given {
         return Ok(given);
     }
@@ -189,7 +189,7 @@ fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool> {
 /// The project's name, and its machine's, from the directory's: its letters,
 /// digits and hyphens, in lower case -- a name by the rules', which a host
 /// name takes.
-fn named(directory: &Path) -> Result<String> {
+fn named(directory: &Path) -> Result<String, Error> {
     let name: String = directory
         .file_name()
         .and_then(|name| name.to_str())
@@ -212,7 +212,7 @@ fn named(directory: &Path) -> Result<String> {
 
 /// The first administrator's name: `given`, or the login's, `login`, in
 /// lower case and of a name's characters -- a name by the rules'.
-fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<String> {
+fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<String, Error> {
     let name = match given {
         Some(given) => given.to_owned(),
         None => login
@@ -231,7 +231,7 @@ fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<Str
 }
 
 /// The keys directory, made for the operator alone.
-fn keys_directory(keys: &Path) -> Result<()> {
+fn keys_directory(keys: &Path) -> Result<(), Error> {
     use std::os::unix::fs::DirBuilderExt as _;
 
     if keys.is_dir() {
@@ -253,7 +253,7 @@ fn keys_directory(keys: &Path) -> Result<()> {
 ///
 /// A directory or a file that cannot be made or written, or a key OpenSSL
 /// could not make.
-fn secure_boot_keys(keys: &Path, project: &str) -> Result<String> {
+fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
     keys_directory(keys)?;
     Ok(if crate::material::secure_boot_made(keys, project)? {
         format!("db key and certificate made in {}", keys.display())
@@ -271,7 +271,7 @@ fn secure_boot_keys(keys: &Path, project: &str) -> Result<String> {
 ///
 /// A directory that cannot be trusted, or a key that cannot be made or
 /// kept.
-fn policy_key(keys: &Path) -> Result<String> {
+fn policy_key(keys: &Path) -> Result<String, Error> {
     Ok(if crate::material::pcr_policy_key_made(keys)? {
         format!(
             "{} made in {}",
@@ -305,7 +305,7 @@ fn file_name(path: &Path) -> String {
 
 /// `lines` in the `.gitignore` of `directory`, each once: those it did not
 /// say yet added at its end, and said.
-fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
+fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
     let file: PathBuf = directory.join(".gitignore");
     let before = match std::fs::read_to_string(&file) {
         Ok(said) => Some(said),

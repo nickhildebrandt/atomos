@@ -183,7 +183,7 @@ pub fn write(disk: &Disk<'_>, name: &str, id: u32, out: &mut impl Write) -> Resu
 }
 
 /// These grains of the disk, each compressed on its own, on every core.
-fn compressed(disk: &Disk<'_>, grains: &[u64]) -> std::io::Result<Vec<Vec<u8>>> {
+fn compressed(disk: &Disk<'_>, grains: &[u64]) -> Result<Vec<Vec<u8>>, std::io::Error> {
     let workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = grains.len().div_ceil(workers).max(1);
     std::thread::scope(|scope| {
@@ -232,7 +232,7 @@ fn sector_of(position: u64, bytes: u64) -> Result<u32, Error> {
 }
 
 /// Zeroes until the file is this long.
-fn pad(out: &mut Counted<'_, impl Write>, until: u64) -> std::io::Result<()> {
+fn pad(out: &mut Counted<'_, impl Write>, until: u64) -> Result<(), std::io::Error> {
     let missing = usize::try_from(until.saturating_sub(out.written)).unwrap_or(0);
     out.write_all(&vec![0u8; missing])
 }

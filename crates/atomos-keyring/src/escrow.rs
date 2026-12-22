@@ -185,7 +185,7 @@ pub fn escrow(
 /// root's alone first -- ZFS makes a dataset's root `0755` -- then the key
 /// written there whole, root's alone, onto the disk, and a link to it put
 /// in its place, which takes the file in `journal` away in one step.
-fn moved(journal: &Path, sealing: &Path) -> std::io::Result<()> {
+fn moved(journal: &Path, sealing: &Path) -> Result<(), std::io::Error> {
     let (from, to) = (journal.join(SEALING_KEY), sealing.join(SEALING_KEY));
     std::fs::set_permissions(sealing, std::fs::Permissions::from_mode(DIRECTORY_MODE))?;
     let bytes = atomos_secret::Bytes::from(std::fs::read(&from)?);
@@ -199,7 +199,12 @@ fn moved(journal: &Path, sealing: &Path) -> std::io::Result<()> {
 /// `bytes` at `path`, in `directory`, made `mode`, whole or not at all: a
 /// file beside it first, onto the disk, then in its place, and the
 /// directory onto the disk.
-fn written_whole(directory: &Path, path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+fn written_whole(
+    directory: &Path,
+    path: &Path,
+    bytes: &[u8],
+    mode: u32,
+) -> Result<(), std::io::Error> {
     let beside = path.with_extension(BESIDE);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -224,7 +229,7 @@ fn written_whole(directory: &Path, path: &Path, bytes: &[u8], mode: u32) -> std:
 ///
 /// What the system said of the first that could not be taken away; the
 /// rest are still tried.
-pub fn withdraw(journal: &Path, sealing: &Path) -> std::io::Result<()> {
+pub fn withdraw(journal: &Path, sealing: &Path) -> Result<(), std::io::Error> {
     let escrow = journal.join(ESCROW);
     let made = [
         journal.join(SEALING_KEY),
