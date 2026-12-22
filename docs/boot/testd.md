@@ -81,6 +81,8 @@ unescaped is part of the field it is in.
 | --- | --- |
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
+| `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
+| `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `symlink-ends-with` | path, suffix |
 | `file-mode` | path, bits in octal |
 | `file-owner` | path, user name |
@@ -546,15 +548,71 @@ itself.
 
 One line per claim on standard output — the answer, the claim, where in the
 configuration it came from in brackets, and after a tab what there is to say
-about it — and a summary:
+about it, then the values the answer has, how long asking took among them on
+every line the daemon writes — and a summary:
 
 ```
-TESTD ok system:hostname/live [hostname:4]
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
-TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the installer
+TESTD ok system:hostname/live [hostname:4]		took=1
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004
+TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
+TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the installer	took=2
+TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
+
+The answer's line, word by word (`atomos_test_world::answer`, the one
+definition the daemon writes it by and `atomos test` reads it by):
+
+- `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
+  the verdict: `ok`, `failed`, `elsewhere` or `unbuilt`;
+- the claim's id, which holds no space, and its origin in brackets, as the
+  claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
+  where the column is known -- always for the operator's own tests -- or
+  `<field path>:-`;
+- where anything follows, a tab and the reason, which may be empty, then
+  each value the answer has, a tab before each, as `key=value`, at most once
+  each and in this order:
+  - `from=` -- the network the prober asked the claim from;
+  - `took=` -- how long asking it took, in whole milliseconds, the last time
+    it was asked;
+  - `expected=` -- the value the claim expects, where its kind has one;
+  - `found=` -- the value the machine was found to hold, where its kind has
+    one.
+
+The reason and every value are escaped as a field of the claims file is (a
+backslash, a tab, a newline and a carriage return as `\\`, `\t`, `\n` and
+`\r`), so that what a machine holds -- a file's contents, a page's body --
+never breaks the line or reads as a field of its own. A line with a key of
+no other name, a key twice or out of its order, or a `took` that is not a
+whole number of digits is no answer; a reader that meets one says the claim
+was not answered, never that it held.
+
+**A line another writer broke into.** A serial console prints what the
+kernel and systemd say where it comes, in the middle of a daemon's line as
+well: `[  116.571905] loop0: detected capacity change ...` right after an
+answer's origin, its values on a later line (the project's acceptance test,
+2026-12-22). Such a line begins with `[`. Where it follows the origin, or
+stands in a field that is no field of the answer's, the answer is what came
+before it -- its verdict, its claim and what values it had said -- and the
+rest is the other writer's. The daemon writes each answer as one line; the
+console is what splits it.
+
+The kinds that carry values, and which:
+
+| Kind | `expected` | `found` |
+| --- | --- | --- |
+| `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
+| `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
+| `space-available` | `at least` or `less than`, and the bytes | the bytes free to an unprivileged writer there |
+| `http` (the prober's) | the status, and the text the page is to hold where the test names one; `not` before both for a test turned round | the status, and the body's first 60 characters |
+| `resolves` (the prober's) | the address the test names, `an address`, or for a test turned round `no address` or `not` the address | every address the answer holds, comma-separated, or its status and `no address` |
+| `latency` (the prober's) | `within` the bound, or `over` it for a test turned round | the middle of the five connections timed |
+
+A value is said where the claim did not hold, and `latency`'s found time
+where it did too. Every other kind says its reason alone -- `file-contains`
+among them, on purpose: a file's contents may hold what the machine keeps
+secret, and its answer says that no line matched the needle without
+printing what the file holds.
 
 A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is

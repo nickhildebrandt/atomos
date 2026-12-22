@@ -187,6 +187,22 @@ pub(super) fn resolved(
                 .unwrap_or("nothing came back")
         ));
     };
+    judged(
+        (name, &resolver.to_string(), network),
+        (address, dnssec, should),
+        &answer,
+    )
+}
+
+/// The answer to whether `name` is answered at `resolver` from `network`
+/// with an address -- `address` among them, and authenticated where
+/// `dnssec` -- as it `should` or should not, the resolver having answered
+/// `answer`: what was asked for and what came beside why.
+fn judged(
+    (name, resolver, network): (&str, &str, &str),
+    (address, dnssec, should): (Option<&str>, bool, bool),
+    answer: &Dug,
+) -> Answer {
     let wanted: Option<Ipv4Addr> = address.and_then(|address| address.parse().ok());
     let found = answer.status == "NOERROR"
         && !answer.addresses.is_empty()
@@ -203,13 +219,21 @@ pub(super) fn resolved(
              authenticated"
         )),
         (true, true) | (false, false) => Answer::Ok,
-        (true, false) => Answer::Failed(format!(
-            "{name} is answered with {given} at {resolver} from {network}{}",
-            wanted.map_or_else(String::new, |wanted| format!(", not {wanted}"))
-        )),
-        (false, true) => Answer::Failed(format!(
-            "{name} is answered with {given} at {resolver} from {network}"
-        )),
+        (true, false) => Answer::compared(
+            false,
+            format!(
+                "{name} is answered with {given} at {resolver} from {network}{}",
+                wanted.map_or_else(String::new, |wanted| format!(", not {wanted}"))
+            ),
+            wanted.map_or_else(|| "an address".to_owned(), |wanted| wanted.to_string()),
+            given,
+        ),
+        (false, true) => Answer::compared(
+            false,
+            format!("{name} is answered with {given} at {resolver} from {network}"),
+            wanted.map_or_else(|| "no address".to_owned(), |wanted| format!("not {wanted}")),
+            given,
+        ),
     }
 }
 
@@ -217,7 +241,81 @@ pub(super) fn resolved(
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::dug;
+    use super::{Dug, dug, judged};
+    use crate::answer::Answer;
+
+    #[test]
+    fn a_name_is_judged_by_its_addresses_either_way_with_both_values() {
+        // Technique: partition -- each way a name may be meant and answered,
+        // and an answer not authenticated where DNSSEC is claimed. Oracle:
+        // docs/boot/testd.md's `resolves` row: held as asked, and the
+        // address asked for and the ones that came said otherwise.
+        let at = ("shop.example", "10.0.0.53", "lan");
+        let dug = |status: &str, authenticated, addresses: &[[u8; 4]]| Dug {
+            status: status.to_owned(),
+            authenticated,
+            addresses: addresses.iter().copied().map(Ipv4Addr::from).collect(),
+        };
+        let one = dug("NOERROR", true, &[[192, 0, 2, 1]]);
+        assert_eq!(
+            judged(at, (Some("192.0.2.1"), true, true), &one),
+            Answer::Ok
+        );
+        assert_eq!(
+            judged(at, (None, false, false), &dug("NXDOMAIN", false, &[])),
+            Answer::Ok
+        );
+        assert_eq!(
+            judged(
+                at,
+                (None, true, true),
+                &dug("NOERROR", false, &[[192, 0, 2, 1]])
+            ),
+            Answer::Failed(
+                "shop.example is answered with 192.0.2.1 at 10.0.0.53 from lan, and not as \
+                 authenticated"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            judged(at, (Some("192.0.2.9"), false, true), &one),
+            Answer::compared(
+                false,
+                "shop.example is answered with 192.0.2.1 at 10.0.0.53 from lan, not 192.0.2.9"
+                    .to_owned(),
+                "192.0.2.9".to_owned(),
+                "192.0.2.1".to_owned()
+            )
+        );
+        assert_eq!(
+            judged(at, (None, false, true), &dug("SERVFAIL", false, &[])),
+            Answer::compared(
+                false,
+                "shop.example is answered with SERVFAIL and no address at 10.0.0.53 from lan"
+                    .to_owned(),
+                "an address".to_owned(),
+                "SERVFAIL and no address".to_owned()
+            )
+        );
+        assert_eq!(
+            judged(at, (Some("192.0.2.1"), false, false), &one),
+            Answer::compared(
+                false,
+                "shop.example is answered with 192.0.2.1 at 10.0.0.53 from lan".to_owned(),
+                "not 192.0.2.1".to_owned(),
+                "192.0.2.1".to_owned()
+            )
+        );
+        assert_eq!(
+            judged(at, (None, false, false), &one),
+            Answer::compared(
+                false,
+                "shop.example is answered with 192.0.2.1 at 10.0.0.53 from lan".to_owned(),
+                "no address".to_owned(),
+                "192.0.2.1".to_owned()
+            )
+        );
+    }
 
     #[test]
     fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {

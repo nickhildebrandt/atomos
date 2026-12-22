@@ -2453,6 +2453,12 @@ check_dependency_direction() {
         # development dependency -- atomos-engine's tests hold every bill a
         # build writes to it -- and depending on nothing of this project.
         "atomos-cyclonedx:"
+        # The reports of atomos test held to their formats' own
+        # specifications (decision 0277 §6): on no line's right-hand side,
+        # so that it is only ever a development dependency -- atomos-cli's
+        # tests hold every report to it -- and depending on the error said
+        # whole and the YAML reader of a TAP block alone.
+        "atomos-report-oracles: atomos-error atomos-yaml"
         # The Text Editor: the model on nothing of this project, the program
         # GPL as it ports GNOME Text Editor, on the desktop kit, and on the
         # kernel's interface, which opens an .editorconfig file without waiting.

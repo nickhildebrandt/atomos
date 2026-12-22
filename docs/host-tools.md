@@ -57,7 +57,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
 | `libglib2.0-bin` | Debian 13's | tests | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |
 | `dconf-gsettings-backend` | Debian 13's | tests | gsettings over GLib's dconf back end, the oracle of every setting the portal reads from a person's dconf database (decision 0227) |
-| `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, and what strips the Clocks' icons in their oracle (decision 0156) |
+| `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
 | `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157) |
 | `gnome-calculator` | Debian 13's | tests | GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106) |
 | `gstreamer1.0-plugins-base` | Debian 13's | tests | Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111) |

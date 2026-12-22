@@ -8,7 +8,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::GROUPS;
 
 use super::Prober;
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, shorten};
 
 /// How curl is asked for a page: its host at the address `resolve` says,
 /// given `limit` seconds, trusting `roots` where it is over TLS and offering
@@ -106,23 +106,45 @@ impl Prober {
         let Some((body, code)) = page_said(&ran.printed) else {
             return Answer::Failed(format!("{asked}: curl said no status"));
         };
-        let holds = contains.is_none_or(|text| body.contains(text));
-        let held = |text: Option<&str>| {
-            text.map_or_else(String::new, |text| format!(", holding {text:?}"))
-        };
-        match (should, code == status && holds) {
-            (true, true) | (false, false) => Answer::Ok,
-            (true, false) if code == status => Answer::Failed(format!(
-                "{asked} is answered with {code}, and not{}",
-                held(contains)
-            )),
-            (true, false) => {
-                Answer::Failed(format!("{asked} is answered with {code}, not {status}"))
-            }
-            (false, true) => {
-                Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
-            }
-        }
+        judged(&asked, (status, contains, should), (code, body))
+    }
+}
+
+/// The answer to whether the page `asked` -- where, from where -- is
+/// answered with `status` and holds `contains`, as it `should` or should
+/// not, its server having answered `code` and `body`: what was asked for and
+/// what came beside why -- the status and the text, and the status and the
+/// start of the body.
+fn judged(
+    asked: &str,
+    (status, contains, should): (u16, Option<&str>, bool),
+    (code, body): (u16, &str),
+) -> Answer {
+    let holds = contains.is_none_or(|text| body.contains(text));
+    let held =
+        |text: Option<&str>| text.map_or_else(String::new, |text| format!(", holding {text:?}"));
+    let wanted = format!("{status}{}", held(contains));
+    let found = format!("{code}, {:?}", shorten(body));
+    match (should, code == status && holds) {
+        (true, true) | (false, false) => Answer::Ok,
+        (true, false) if code == status => Answer::compared(
+            false,
+            format!("{asked} is answered with {code}, and not{}", held(contains)),
+            wanted,
+            found,
+        ),
+        (true, false) => Answer::compared(
+            false,
+            format!("{asked} is answered with {code}, not {status}"),
+            wanted,
+            found,
+        ),
+        (false, true) => Answer::compared(
+            false,
+            format!("{asked} is answered with {code}{}", held(contains)),
+            format!("not {wanted}"),
+            found,
+        ),
     }
 }
 
@@ -132,7 +154,48 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{curl_asking, page_said};
+    use crate::answer::Answer;
     use crate::probe::tls::s_client_asking;
+
+    #[test]
+    fn a_page_is_judged_by_its_status_and_text_either_way_with_both_values() {
+        // Technique: partition -- each way a page may be meant and answered.
+        // Oracle: docs/boot/testd.md's `http` row: held as asked, and both
+        // the status and text asked for and what came said otherwise.
+        let asked = "https://shop.example/ at 10.0.0.1 from lan";
+        let at = |contains, should, (code, body)| {
+            super::judged(asked, (200, contains, should), (code, body))
+        };
+        assert_eq!(at(Some("Shop"), true, (200, "<h1>Shop</h1>")), Answer::Ok);
+        assert_eq!(at(None, false, (403, "no")), Answer::Ok);
+        assert_eq!(
+            at(Some("Shop"), true, (200, "<h1>Closed</h1>")),
+            Answer::compared(
+                false,
+                format!("{asked} is answered with 200, and not, holding \"Shop\""),
+                "200, holding \"Shop\"".to_owned(),
+                "200, \"<h1>Closed</h1>\"".to_owned()
+            )
+        );
+        assert_eq!(
+            at(None, true, (404, "gone")),
+            Answer::compared(
+                false,
+                format!("{asked} is answered with 404, not 200"),
+                "200".to_owned(),
+                "404, \"gone\"".to_owned()
+            )
+        );
+        assert_eq!(
+            at(None, false, (200, "open")),
+            Answer::compared(
+                false,
+                format!("{asked} is answered with 200"),
+                "not 200".to_owned(),
+                "200, \"open\"".to_owned()
+            )
+        );
+    }
 
     #[test]
     fn what_curl_printed_is_the_page_and_its_status_after_it() {

@@ -11,11 +11,11 @@
 //! too.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
 use atomos_config::filtering::FLOOD_SHARE;
+use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
 /// What tells a daemon a line and waits, as long as it is patient, for the
 /// first line it says after that the third recognises -- that line, or why
@@ -83,16 +83,21 @@ pub(crate) fn counted(
         };
         let before = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
         let asked = prober(&format!("ask {id}"), FLOODING, &|line: &str| {
-            super::report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == *id)
+            super::report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == *id)
         })?;
         let after = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
-        if super::report::answered(&asked, "TESTD probed ")
+        if super::report::answered(&asked, Speaker::Prober)
             .is_some_and(|claim| claim.answer != super::report::Answer::Held)
         {
             out.push_str(asked.trim_end_matches('\r'));
             out.push('\n');
         } else if let Some(why) = overfilled(before, after) {
-            let _ = writeln!(out, "TESTD probed failed {id} [{origin}]\t{why}");
+            let answer = Answer {
+                reason: why,
+                ..Answer::new(Speaker::Prober, Verdict::Failed, id, origin)
+            };
+            out.push_str(&answer.written());
+            out.push('\n');
         }
     }
     Ok(out)

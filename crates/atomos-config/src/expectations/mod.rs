@@ -168,10 +168,17 @@ impl Origin {
     /// file: its line and its column.
     #[must_use]
     pub fn placed<T>(field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
+        Self::located(field, value.defined)
+    }
+
+    /// An expectation derived from what is written at `location`: its line
+    /// and its column.
+    #[must_use]
+    pub fn located(field: &str, location: atomos_yaml::Location) -> Self {
         Self {
             field: field.to_owned(),
-            line: Some(value.defined.line()),
-            column: Some(value.defined.column()),
+            line: Some(location.line()),
+            column: Some(location.column()),
             in_project: false,
         }
     }
@@ -200,6 +207,28 @@ pub enum Check {
         path: String,
         /// The exact expected contents, trimmed of surrounding whitespace.
         content: String,
+    },
+    /// The memory the kernel estimates it can give without swapping
+    /// (`MemAvailable`) is at least, or -- not `at_least` -- less than,
+    /// this many bytes: an operator's `memory` test, compared and answered
+    /// with the bytes found.
+    MemoryAvailable {
+        /// The bytes.
+        bytes: u64,
+        /// Whether it holds at the bytes or more, else below them.
+        at_least: bool,
+    },
+    /// The space free to an unprivileged writer on the file system `path`
+    /// is on is at least, or -- not `at_least` -- less than, this many
+    /// bytes: an operator's `disk` test, compared and answered with the
+    /// bytes found.
+    SpaceAvailable {
+        /// A path on the file system, inside the image.
+        path: String,
+        /// The bytes.
+        bytes: u64,
+        /// Whether it holds at the bytes or more, else below them.
+        at_least: bool,
     },
     /// The file exists and contains this substring.
     FileContains {
@@ -1433,7 +1462,8 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
 /// A word as `sh` reads it back: in single quotes, each single quote in it
 /// closed, escaped and opened again -- an address, a path or a network's name
 /// may hold one.
-fn quoted(word: &str) -> String {
+#[must_use]
+pub fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 

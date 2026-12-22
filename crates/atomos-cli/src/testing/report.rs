@@ -14,7 +14,8 @@
 //! forwards it. A claim answered twice is answered by its last line.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
+
+use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,15 +37,25 @@ pub(crate) struct Claim {
     /// The declaration it came from: a field and a line, or `-` for none.
     pub(crate) origin: String,
     pub(crate) answer: Answer,
+    /// The kind of check the claims file says it is -- of the claim inside
+    /// one about what is not built -- where the claims file was read.
+    pub(crate) kind: Option<String>,
+    /// The daemon's line it was answered by -- the values it carries, who
+    /// said it and how long asking took -- where a daemon answered it.
+    pub(crate) said: Option<Box<Line>>,
 }
 
-/// What one daemon said of one claim.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Said {
-    Ok,
-    Failed(String),
-    Elsewhere(String),
-    Unbuilt(String),
+impl Claim {
+    /// The claim `id` from `origin`, answered so, by no line read.
+    pub(crate) fn new(id: &str, origin: &str, answer: Answer) -> Self {
+        Self {
+            id: id.to_owned(),
+            origin: origin.to_owned(),
+            answer,
+            kind: None,
+            said: None,
+        }
+    }
 }
 
 /// Every claim in `claims` -- the image's claims file -- with its answer from
@@ -63,40 +74,57 @@ pub(crate) fn answers(
         &std::collections::BTreeMap<String, Answer>,
     ),
 ) -> Vec<Claim> {
-    let from_the_image = heard(image, "TESTD ");
-    let from_the_prober = heard(prober, "TESTD probed ");
+    let from_the_image = heard(image, Speaker::Machine);
+    let from_the_prober = heard(prober, Speaker::Prober);
     claims
         .lines()
         .filter_map(|line| {
-            let mut fields = line.split('\t');
-            let id = fields.next()?.to_owned();
-            let origin = fields.nth(1)?.to_owned();
-            let artefact = fields.next() == Some("artefact");
-            // The prober's answer where it asked, and otherwise the image's.
-            let said = match from_the_prober.get(&id) {
-                Some(asked @ (Said::Ok | Said::Failed(_))) => Some(asked),
-                _ => from_the_image.get(&id),
+            let fields: Vec<&str> = line.split('\t').collect();
+            let (id, origin) = (*fields.first()?, *fields.get(2)?);
+            let kind = match fields.get(3..) {
+                Some(["unbuilt", _, inner, ..]) => Some((*inner).to_owned()),
+                Some([kind, ..]) => Some((*kind).to_owned()),
+                _ => None,
             };
-            if let Some(why) = left.get(&id) {
-                let answer = Answer::Unasked(why.clone());
-                return Some(Claim { id, origin, answer });
+            let artefact = kind.as_deref() == Some("artefact");
+            let claim = |answer, said: Option<&Line>| Claim {
+                kind: kind.clone(),
+                said: said.cloned().map(Box::new),
+                ..Claim::new(id, origin, answer)
+            };
+            if let Some(why) = left.get(id) {
+                return Some(claim(Answer::Unasked(why.clone()), None));
             }
-            if let Some(answer) = here.get(&id) {
-                let answer = answer.clone();
-                return Some(Claim { id, origin, answer });
+            if let Some(answer) = here.get(id) {
+                return Some(claim(answer.clone(), None));
             }
-            let answer = match (said, artefact) {
-                (Some(Said::Elsewhere(_)) | None, true) | (Some(Said::Ok), _) => Answer::Held,
-                (Some(Said::Failed(why)), _) => Answer::Failed(why.clone()),
-                (Some(Said::Unbuilt(why)), _) => Answer::Unbuilt(why.clone()),
-                (Some(Said::Elsewhere(why)), false) => {
-                    Answer::Unasked(format!("{why}, and the prober did not ask it"))
+            // The prober's answer where it asked, and otherwise the image's.
+            let said = match from_the_prober.get(id) {
+                Some(asked) if matches!(asked.verdict, Verdict::Ok | Verdict::Failed) => {
+                    Some(asked)
+                }
+                _ => from_the_image.get(id),
+            };
+            let answer = match (said.map(|said| said.verdict), artefact) {
+                (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
+                (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
+                (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
+                (Some(Verdict::Elsewhere), false) => {
+                    Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
                 }
                 (None, false) => Answer::Unasked("neither daemon answered it".to_owned()),
             };
-            Some(Claim { id, origin, answer })
+            // The line an answer of the machines' came from, and none for
+            // what nobody asked.
+            let said = said.filter(|said| said.verdict != Verdict::Elsewhere);
+            Some(claim(answer, said))
         })
         .collect()
+}
+
+/// Why a line says what it says: its reason.
+fn reason(said: Option<&Line>) -> String {
+    said.map_or_else(String::new, |said| said.reason.clone())
 }
 
 /// Whether a daemon has said its last line -- the image's summary, or the
@@ -127,20 +155,26 @@ pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
     })
 }
 
-/// What a daemon said of each claim, by its id: every line that begins with
-/// `prefix` -- the image's `TESTD `, the prober's `TESTD probed ` -- and then
-/// what it found and the claim, `<id> [<origin>]`, and after a tab why.
-fn heard(said: &str, prefix: &str) -> BTreeMap<String, Said> {
+/// What `speaker` said of each claim, by its id, each by its last line:
+/// every answer line of its (`docs/boot/testd.md`, "What it says").
+fn heard(said: &str, speaker: Speaker) -> BTreeMap<String, Line> {
     said.lines()
-        .filter_map(|line| one(line, prefix))
-        .map(|(id, _, said)| (id, said))
+        .filter_map(|line| one(line, speaker))
+        .map(|line| (line.id.clone(), line))
         .collect()
 }
 
-/// A line about one claim that begins with `prefix`, anywhere on it: the
-/// word after the prefix, the claim's id, its origin and why.
-fn parts<'a>(line: &'a str, prefix: &str) -> Option<(&'a str, &'a str, &'a str, String)> {
-    let rest = &line[line.find(prefix)? + prefix.len()..];
+/// The answer one line of `speaker`'s says, where it is one.
+fn one(line: &str, speaker: Speaker) -> Option<Line> {
+    Line::read(line).filter(|said| said.speaker == speaker)
+}
+
+/// A line of the breaking run's about one claim, anywhere on a line of a
+/// console: the word after `TESTD broken `, the claim's id, its origin and
+/// why.
+fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
+    const BROKEN: &str = "TESTD broken ";
+    let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
     let (word, rest) = rest.split_once(' ')?;
     let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
     let (id, origin) = claim.split_once(" [")?;
@@ -150,20 +184,6 @@ fn parts<'a>(line: &'a str, prefix: &str) -> Option<(&'a str, &'a str, &'a str, 
         origin.trim_end().trim_end_matches(']'),
         why.trim_end().to_owned(),
     ))
-}
-
-/// The claim one line answers, where it is a daemon's answer: its id, its
-/// origin and what was found.
-fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
-    let (found, id, origin, why) = parts(line, prefix)?;
-    let said = match found {
-        "ok" => Said::Ok,
-        "failed" => Said::Failed(why),
-        "elsewhere" => Said::Elsewhere(why),
-        "unbuilt" => Said::Unbuilt(why),
-        _ => return None,
-    };
-    Some((id.to_owned(), origin.to_owned(), said))
 }
 
 /// How a claim came out of being broken (Q-230): broken, asked, mended and
@@ -192,7 +212,7 @@ pub(crate) struct BrokenClaim {
 /// How one line of the breaking run says a claim came out, where it is
 /// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why) = parts(line, "TESTD broken ")?;
+    let (word, id, origin, why) = parts(line)?;
     let broken = match word {
         "failed" => Broken::Failed,
         "held" => Broken::Held(why),
@@ -224,19 +244,21 @@ pub(crate) fn tests_in(claims: &str) -> bool {
 /// said is asked elsewhere, once, in the order it said them.
 pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     let mut left: Vec<String> = Vec::new();
-    for (id, _, said) in said.lines().filter_map(|line| one(line, "TESTD ")) {
-        if id.starts_with(OPERATORS) && matches!(said, Said::Elsewhere(_)) && !left.contains(&id) {
-            left.push(id);
+    for line in said.lines().filter_map(|line| one(line, Speaker::Machine)) {
+        if line.id.starts_with(OPERATORS)
+            && line.verdict == Verdict::Elsewhere
+            && !left.contains(&line.id)
+        {
+            left.push(line.id);
         }
     }
     left
 }
 
-/// The claims a daemon said held, where its lines begin with `prefix`: each
-/// once, by its id, with its origin.
-pub(crate) fn held(said: &str, prefix: &str) -> BTreeMap<String, String> {
+/// The claims `speaker` said held: each once, by its id, with its origin.
+pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
-        .filter_map(|line| answered(line, prefix))
+        .filter_map(|line| answered(line, speaker))
         .filter(|claim| claim.answer == Answer::Held)
         .map(|claim| (claim.id, claim.origin))
         .collect()
@@ -278,112 +300,32 @@ pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
     by_id.into_values().collect()
 }
 
-/// The answer one line of a daemon's gives a claim, as it arrives: none for
+/// The answer one line of `speaker`'s gives a claim, as it arrives: none for
 /// a line that is no answer, or says the claim is asked elsewhere -- the
 /// prober answers that one.
-pub(crate) fn answered(line: &str, prefix: &str) -> Option<Claim> {
-    let (id, origin, said) = one(line, prefix)?;
-    let answer = match said {
-        Said::Ok => Answer::Held,
-        Said::Failed(why) => Answer::Failed(why),
-        Said::Unbuilt(why) => Answer::Unbuilt(why),
-        Said::Elsewhere(_) => return None,
+pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
+    let said = one(line, speaker)?;
+    let answer = match said.verdict {
+        Verdict::Ok => Answer::Held,
+        Verdict::Failed => Answer::Failed(said.reason.clone()),
+        Verdict::Unbuilt => Answer::Unbuilt(said.reason.clone()),
+        Verdict::Elsewhere => return None,
     };
-    Some(Claim { id, origin, answer })
-}
-
-/// The claims and their answers as a JUnit report, which a CI reads (round
-/// 14's proposals for the user's side): one test case per claim, by its id,
-/// in a class of its kind -- the part of its id before the colon. One that
-/// does not hold is a failure with why and where it was declared; one not
-/// asked or about what is not built is skipped, saying which.
-///
-/// A case's name is the claim's id alone, which stays the same from one run to
-/// the next while the line it was declared on moves: a CI keeps a test's
-/// history by its name.
-pub(crate) fn junit(image: &str, claims: &[Claim], took: std::time::Duration) -> String {
-    let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
-    let failures = count(|answer| matches!(answer, Answer::Failed(_)));
-    let skipped = count(|answer| matches!(answer, Answer::Unasked(_) | Answer::Unbuilt(_)));
-    let attributes = format!(
-        "tests=\"{}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"{:.3}\"",
-        claims.len(),
-        took.as_secs_f64()
-    );
-    let mut out = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"atomos test\" \
-         {attributes}>\n  <testsuite name=\"{}\" {attributes}>\n",
-        escaped(image)
-    );
-    for claim in claims {
-        let kind = claim
-            .id
-            .split_once(':')
-            .map_or(claim.id.as_str(), |(kind, _)| kind);
-        let case = format!(
-            "    <testcase classname=\"{}\" name=\"{}\"",
-            escaped(kind),
-            escaped(&claim.id)
-        );
-        let declared = format!("declared at {}", claim.origin);
-        let inside = match &claim.answer {
-            Answer::Held => None,
-            Answer::Failed(why) => Some(format!(
-                "<failure message=\"{}\">{}</failure>",
-                escaped(why),
-                escaped(&declared)
-            )),
-            Answer::Unasked(why) => Some(format!(
-                "<skipped message=\"{}\"/>",
-                escaped(&format!("not asked: {why}"))
-            )),
-            Answer::Unbuilt(why) => Some(format!(
-                "<skipped message=\"{}\"/>",
-                escaped(&format!("not built: {why}"))
-            )),
-        };
-        // Into a string, which cannot fail to be written to.
-        let _ = match inside {
-            None => writeln!(out, "{case}/>"),
-            Some(inside) => writeln!(out, "{case}>\n      {inside}\n    </testcase>"),
-        };
-    }
-    out.push_str("  </testsuite>\n</testsuites>\n");
-    out
-}
-
-/// Text as XML holds it in an attribute or between tags: the five that mean
-/// something escaped, and what XML 1.0 cannot hold at all -- a control
-/// character but the tab and the line breaks -- as the replacement character.
-fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            '\t' | '\n' | '\r' => {
-                let _ = write!(out, "&#{};", u32::from(character));
-            }
-            // What XML 1.0 has no character for.
-            control if control.is_control() || matches!(control, '\u{fffe}' | '\u{ffff}') => {
-                out.push('\u{fffd}');
-            }
-            other => out.push(other),
-        }
-    }
-    out
+    Some(Claim {
+        said: Some(Box::new(said.clone())),
+        ..Claim::new(&said.id, &said.origin, answer)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_test_world::answer::Speaker;
+
     use super::{
-        Answer, Broken, BrokenClaim, Claim, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, junit, left_to_the_prober, summed_up, tests_in,
+        Answer, Broken, BrokenClaim, answered, answers, broken, broken_line, could_not, done,
+        every_broken, held, left_to_the_prober, summed_up, tests_in,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
@@ -507,6 +449,65 @@ mod tests {
     }
 
     #[test]
+    fn each_answer_keeps_its_kind_and_the_values_its_line_carried() {
+        // Technique: partition -- a value-carrying answer of each speaker,
+        // one about what is not built, and one nobody answered. Oracle: the
+        // specification's answer line (docs/boot/testd.md, "What it says"):
+        // the values after the reason, the kind the claims file's.
+        let claims = "tests:forwarding\t3\ttests.sysctl:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
+            tests:page\t4\ttests.http:20:5\thttp\tlan\tlan\thttp://gw/\t200\t10\n\
+            vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
+            tests:quiet\t3\ttests.command:30:5\tcommand-succeeds\ttrue\n";
+        let image = "TESTD failed tests:forwarding [tests.sysctl:14:7]\tit holds \"1\"\ttook=3\texpected=0\tfound=1\n\
+            TESTD elsewhere tests:page [tests.http:20:5]\tasked from a network\n\
+            TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits\n";
+        let prober = "TESTD probed failed tests:page [tests.http:20:5]\tanswered with 404\tfrom=lan\ttook=41\texpected=200\tfound=404, \"\"\n";
+        let answered = answers(
+            claims,
+            (image, prober),
+            (&BTreeMap::new(), &BTreeMap::new()),
+        );
+        let of = |id: &str| {
+            answered
+                .iter()
+                .find(|claim| claim.id == id)
+                .unwrap_or_else(|| panic!("{id}"))
+        };
+        let forwarding = of("tests:forwarding");
+        assert_eq!(forwarding.kind.as_deref(), Some("file-equals"));
+        let said = forwarding.said.as_deref().expect("its line");
+        assert_eq!(
+            (
+                said.speaker,
+                said.took,
+                said.expected.as_deref(),
+                said.found.as_deref()
+            ),
+            (Speaker::Machine, Some(3), Some("0"), Some("1"))
+        );
+        let page = of("tests:page");
+        let said = page.said.as_deref().expect("the prober's line");
+        assert_eq!(
+            (said.speaker, said.from.as_deref(), page.answer.clone()),
+            (
+                Speaker::Prober,
+                Some("lan"),
+                Answer::Failed("answered with 404".to_owned())
+            )
+        );
+        assert_eq!(
+            of("vault:sealed").kind.as_deref(),
+            Some("unit-active"),
+            "the claim inside"
+        );
+        let quiet = of("tests:quiet");
+        assert_eq!(
+            (quiet.said.as_ref(), quiet.kind.as_deref()),
+            (None, Some("command-succeeds"))
+        );
+    }
+
+    #[test]
     fn a_claim_answered_twice_is_answered_by_its_last_line() {
         let said = "TESTD failed system:hostname/live [hostname:4]\tnot yet\n\
                     TESTD ok system:hostname/live [hostname:4]\n";
@@ -558,16 +559,23 @@ mod tests {
 
     #[test]
     fn each_line_is_an_answer_as_it_arrives_but_one_asked_elsewhere() {
-        let said = |line: &str| answered(line, "TESTD ");
+        let said = |line: &str| answered(line, Speaker::Machine);
+        let claim = said(
+            "[ 12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched",
+        )
+        .expect("an answer");
         assert_eq!(
-            said(
-                "[ 12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched"
-            ),
-            Some(Claim {
-                id: "dns:reaches/9.9.9.9".to_owned(),
-                origin: "dns.upstream:12".to_owned(),
-                answer: Answer::Failed("nothing matched".to_owned()),
-            })
+            (claim.id.as_str(), claim.origin.as_str(), &claim.answer),
+            (
+                "dns:reaches/9.9.9.9",
+                "dns.upstream:12",
+                &Answer::Failed("nothing matched".to_owned())
+            )
+        );
+        assert_eq!(
+            claim.said.map(|line| line.speaker),
+            Some(Speaker::Machine),
+            "the line it came from, kept"
         );
         assert_eq!(
             said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.answer),
@@ -583,152 +591,10 @@ mod tests {
         assert_eq!(
             answered(
                 "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
-                "TESTD probed "
+                Speaker::Prober
             )
             .map(|claim| claim.answer),
             Some(Answer::Held)
-        );
-    }
-
-    /// The claims of [`CLAIMS`] as the image and the prober answered them.
-    fn answered_claims() -> Vec<Claim> {
-        answers(
-            CLAIMS,
-            (IMAGE, PROBER),
-            (&BTreeMap::new(), &BTreeMap::new()),
-        )
-    }
-
-    #[test]
-    fn a_junit_report_has_a_case_per_claim_and_says_what_did_not_hold() {
-        let report = junit(
-            "gw <1>.qcow2",
-            &answered_claims(),
-            std::time::Duration::from_millis(61_250),
-        );
-        assert!(report.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"));
-        assert!(
-            report.contains(
-                "<testsuite name=\"gw &lt;1&gt;.qcow2\" tests=\"7\" failures=\"2\" errors=\"0\" \
-                 skipped=\"2\" time=\"61.250\">"
-            ),
-            "{report}"
-        );
-        assert!(report.contains(
-            "<testcase classname=\"dns\" name=\"dns:reaches/9.9.9.9\">\n      <failure \
-             message=\"nothing matched\">declared at dns.upstream:12</failure>"
-        ));
-        assert!(report.contains("<testcase classname=\"system\" name=\"system:hostname/live\"/>"));
-        assert!(report.contains("<skipped message=\"not built: the TPM&apos;s seal waits"));
-        assert!(report.contains("<testcase classname=\"output\" name=\"output:built/uki\"/>"));
-    }
-
-    #[test]
-    fn what_xml_cannot_hold_is_replaced_and_what_it_can_is_escaped() {
-        let claims = [Claim {
-            id: "a:b".to_owned(),
-            origin: "x:1".to_owned(),
-            answer: Answer::Failed("<&\"'>\t\u{1}\u{ffff}".to_owned()),
-        }];
-        let report = junit("gw", &claims, std::time::Duration::ZERO);
-        assert!(
-            report.contains("message=\"&lt;&amp;&quot;&apos;&gt;&#9;\u{fffd}\u{fffd}\""),
-            "{report}"
-        );
-    }
-
-    #[test]
-    #[ignore = "an oracle: needs xmllint, and the mechanism stage runs it"]
-    fn xmllint_reads_the_junit_report_as_it_was_meant() {
-        // What a CI's reader finds in it: libxml2, the reference parser,
-        // holds it to be well-formed XML, and its XPath asks for the counts,
-        // every case's outcome and a message given back as it was written.
-        let mut claims = answered_claims();
-        claims.push(Claim {
-            id: "odd:text".to_owned(),
-            origin: "x:1".to_owned(),
-            answer: Answer::Failed("<&\"'>\t\u{1}\u{ffff} caf\u{e9}".to_owned()),
-        });
-        let report = junit("gw.qcow2", &claims, std::time::Duration::from_secs(3));
-        let file = tempfile::Builder::new()
-            .prefix("atomos-junit-")
-            .suffix(".xml")
-            .tempfile()
-            .expect("a file of the test's own");
-        std::fs::write(file.path(), &report).expect("written");
-        let well_formed = |path: &std::path::Path| {
-            std::process::Command::new("xmllint")
-                .arg("--noout")
-                .arg(path)
-                .output()
-                .expect("xmllint runs")
-        };
-        let read = well_formed(file.path());
-        assert!(
-            read.status.success() && read.stderr.is_empty(),
-            "{}\n{report}",
-            String::from_utf8_lossy(&read.stderr)
-        );
-        // The breaker: the same report with one ampersand left unescaped is
-        // refused, so a reader that took anything would not pass for this one.
-        assert!(report.contains("&amp;"), "{report}");
-        let broken = tempfile::Builder::new()
-            .prefix("atomos-junit-broken-")
-            .suffix(".xml")
-            .tempfile()
-            .expect("a file of the test's own");
-        std::fs::write(broken.path(), report.replacen("&amp;", "&", 1)).expect("written");
-        let refused = well_formed(broken.path());
-        assert!(
-            !refused.status.success() && !refused.stderr.is_empty(),
-            "{refused:?}"
-        );
-        let asked = |expression: &str| {
-            let out = std::process::Command::new("xmllint")
-                .arg("--xpath")
-                .arg(expression)
-                .arg(file.path())
-                .output()
-                .expect("xmllint runs");
-            assert!(
-                out.status.success(),
-                "{expression}: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-            String::from_utf8(out.stdout)
-                .expect("UTF-8, as the report declares")
-                .trim_end_matches('\n')
-                .to_owned()
-        };
-        let suite = "/testsuites/testsuite";
-        assert_eq!(
-            asked(&format!(
-                "concat({suite}/@tests, ' ', {suite}/@failures, ' ', {suite}/@skipped)"
-            )),
-            "8 3 2"
-        );
-        assert_eq!(asked(&format!("count({suite}/testcase)")), "8");
-        assert_eq!(asked(&format!("count({suite}/testcase[failure])")), "3");
-        assert_eq!(asked(&format!("count({suite}/testcase[skipped])")), "2");
-        let outcome = |classname: &str, name: &str, kind: &str| {
-            asked(&format!(
-                "count({suite}/testcase[@classname='{classname}' and @name='{name}']/{kind})"
-            ))
-        };
-        assert_eq!(outcome("dns", "dns:reaches/9.9.9.9", "failure"), "1");
-        assert_eq!(outcome("vault", "vault:sealed", "skipped"), "1");
-        assert_eq!(
-            asked(&format!(
-                "count({suite}/testcase[@classname='system' and \
-                 @name='system:hostname/live'][not(*)])"
-            )),
-            "1"
-        );
-        assert_eq!(
-            asked(&format!(
-                "string({suite}/testcase[last()]/failure/@message)"
-            )),
-            "<&\"'>\t\u{fffd}\u{fffd} caf\u{e9}"
         );
     }
 
@@ -797,7 +663,7 @@ mod tests {
                     TESTD probed failed ssh:closed/uplink [ssh:-]\twhy\n\
                     [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
         assert_eq!(
-            held(said, "TESTD probed ").into_iter().collect::<Vec<_>>(),
+            held(said, Speaker::Prober).into_iter().collect::<Vec<_>>(),
             [(
                 "ssh:reachable/private".to_owned(),
                 "ssh.reachable_from:20".to_owned()

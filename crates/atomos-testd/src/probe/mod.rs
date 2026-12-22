@@ -601,9 +601,27 @@ impl Prober {
     /// first ([`Prober::unsettled_on`]), and the claim asked as
     /// [`Prober::answered`] asks it. What other networks answered stands:
     /// each claim asked again of them forgets theirs in turn.
-    fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
+    fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Duration)> {
         self.unsettled_on(claim.fields.first().map_or("", String::as_str));
+        self.answered_timed(claim, afresh)
+    }
+
+    /// [`Prober::answered`], and how long asking it took.
+    fn answered_timed(&self, claim: &Claim, afresh: bool) -> Option<(Answer, Duration)> {
+        let started = std::time::Instant::now();
         self.answered(claim, afresh)
+            .map(|answer| (answer, started.elapsed()))
+    }
+
+    /// The network `claim` is asked from: its first field, as every claim of
+    /// the prober's but `kept` names it -- where the prober stands on a
+    /// network of that name.
+    fn asked_from<'c>(&self, claim: &'c Claim) -> Option<&'c str> {
+        claim
+            .fields
+            .first()
+            .map(String::as_str)
+            .filter(|network| claim.kind != "kept" && self.side(network).is_some())
     }
 
     /// The answer to one claim, if it is one of the prober's -- asked
@@ -825,9 +843,9 @@ fn answered_beside_each_other(
     prober: &Prober,
     claims: &[&Claim],
     afresh: bool,
-) -> Vec<Option<Answer>> {
+) -> Vec<Option<(Answer, Duration)>> {
     let planned = Lanes::of(claims);
-    let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
+    let mut answers: Vec<Option<(Answer, Duration)>> = vec![None; claims.len()];
     asked_in_lanes(prober, claims, afresh, &planned.askers, &mut answers);
     std::thread::scope(|scope| {
         for network in &planned.flooded {
@@ -836,7 +854,7 @@ fn answered_beside_each_other(
         asked_in_lanes(prober, claims, afresh, &planned.names, &mut answers);
     });
     for index in planned.rest {
-        answers[index] = prober.answered(claims[index], afresh);
+        answers[index] = prober.answered_timed(claims[index], afresh);
     }
     answers
 }
@@ -888,7 +906,7 @@ fn asked_in_lanes(
     claims: &[&Claim],
     afresh: bool,
     lanes: &[Vec<usize>],
-    answers: &mut [Option<Answer>],
+    answers: &mut [Option<(Answer, Duration)>],
 ) {
     std::thread::scope(|scope| {
         let asking: Vec<_> = lanes
@@ -897,7 +915,7 @@ fn asked_in_lanes(
                 scope.spawn(move || {
                     indices
                         .iter()
-                        .map(|&index| (index, prober.answered(claims[index], afresh)))
+                        .map(|&index| (index, prober.answered_timed(claims[index], afresh)))
                         .collect::<Vec<_>>()
                 })
             })
@@ -947,11 +965,20 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
+    let timed = answered_beside_each_other(prober, &asked, afresh);
+    // How long each claim's last asking took, which its line says.
+    let took: std::cell::RefCell<BTreeMap<&str, Duration>> = std::cell::RefCell::new(
+        asked
+            .iter()
+            .zip(&timed)
+            .filter_map(|(claim, timed)| Some((claim.id.as_str(), timed.as_ref()?.1)))
+            .collect(),
+    );
     let mut answers: Vec<(&Claim, Answer)> = asked
         .iter()
         .copied()
-        .zip(answered_beside_each_other(prober, &asked, afresh))
-        .filter_map(|(claim, answer)| answer.map(|answer| (claim, answer)))
+        .zip(timed)
+        .filter_map(|(claim, timed)| timed.map(|(answer, _)| (claim, answer)))
         .collect();
     // Each line said as soon as the claim's answer is final, so that whoever
     // watches sees every claim as it is answered.
@@ -960,33 +987,41 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
         settling::PROBER_PAUSE,
         clock,
         |answer| {
-            if matches!(answer, Answer::Failed(_)) {
+            if answer.fails() {
                 settling::Standing::Awaited
             } else {
                 settling::Standing::Settled
             }
         },
         // Asked again of a machine that may have settled since.
-        |claim| prober.answered_again(claim, afresh),
+        |claim| {
+            let (answer, again) = prober.answered_again(claim, afresh)?;
+            took.borrow_mut().insert(claim.id.as_str(), again);
+            Some(answer)
+        },
         |claim, answer| {
-            let detail = answer.detail();
-            let separator = if detail.is_empty() { "" } else { "\t" };
-            println!(
-                "TESTD probed {} {} [{}]{separator}{detail}",
-                answer.word(),
-                claim.id,
-                claim.origin
-            );
+            let took = took.borrow().get(claim.id.as_str()).copied();
+            said_probed(prober, claim, answer, took.unwrap_or_default());
         },
     );
 
-    let failed = answers
-        .iter()
-        .filter(|(_, answer)| matches!(answer, Answer::Failed(_)))
-        .count();
+    let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
     println!(
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
+    );
+}
+
+/// The prober's answer to `claim`, asking it having taken `took`, said on
+/// its line with the network it was asked from.
+fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
+    println!(
+        "{}",
+        answer.line(
+            atomos_test_world::answer::Speaker::Prober,
+            claim,
+            (prober.asked_from(claim), took)
+        )
     );
 }
 
@@ -1083,16 +1118,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         match crate::claim::by_id(&claims, &id)
             .and_then(|claim| Some((claim, prober.answered_again(claim, true)?)))
         {
-            Some((claim, answer)) => {
-                let detail = answer.detail();
-                let separator = if detail.is_empty() { "" } else { "\t" };
-                println!(
-                    "TESTD probed {} {} [{}]{separator}{detail}",
-                    answer.word(),
-                    claim.id,
-                    claim.origin
-                );
-            }
+            Some((claim, (answer, took))) => said_probed(&prober, claim, &answer, took),
             None => println!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
         }
     });
@@ -1375,10 +1401,11 @@ mod tests {
                 .iter()
                 .map(|claim| prober.answered(claim, afresh))
                 .collect();
-            assert_eq!(
-                super::answered_beside_each_other(&prober, &asked, afresh),
-                one_by_one
-            );
+            let beside: Vec<_> = super::answered_beside_each_other(&prober, &asked, afresh)
+                .into_iter()
+                .map(|timed| timed.map(|(answer, _)| answer))
+                .collect();
+            assert_eq!(beside, one_by_one);
         }
     }
 
