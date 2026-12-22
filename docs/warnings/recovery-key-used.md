@@ -36,10 +36,12 @@ use it answers and is signed by the administrator who gives it.
 
 An administrator who knows the use was right, and was admitted
 independently of it -- not the one it admitted, nor by way of them, nor of
-another use nobody confirmed -- confirms it:
+another use nobody confirmed -- confirms it, naming whom the use admitted
+and why the recovery key was used; for `bert`, admitted after ada's laptop
+was wiped:
 
 ```
-atomos admin recovery-key --acknowledge <name> --because "<why the recovery key was used>"
+$ atomos admin recovery-key --acknowledge bert --because "ada's laptop was wiped, and nobody else administered it"
 ```
 
 which writes the confirmation under that use -- `acknowledged`, with their

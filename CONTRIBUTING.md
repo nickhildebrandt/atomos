@@ -2175,10 +2175,12 @@ recorded with files not its own (decision 0125 §6, changed 2026-12-22).
 
 ### A crate
 
-4. **A program is `src/main.rs`.** A `src/lib.rs` beside it exists only for
-   what a fuzz target, an integration test or the workspace's own tasks
-   (`atomos-manual-build`) must link, and its `//!` says which. There is no
-   `src/bin/`.
+4. **A program is `src/main.rs`.** There is no `src/bin/`. A `src/lib.rs`
+   beside it holds what a fuzz target, an integration test or the
+   workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
+   says which; for a command-line tool that is its whole run, which its
+   tests link: its `main` parses with clap and hands over to `program::run`
+   (`atomos`, decision 0285; every program, M3.85).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds.
@@ -3172,9 +3174,11 @@ W11](docs/planning/round-14.md#w11--the-command-line).
 
 ## §6b The command line speaks one way
 
-Four rules, set by the owner as fixed parts of this contract (2026-10-10). They
-hold for **every** atomos tool and command — building an image, writing one to
-a disk, checking a settings file, installing a machine — not for one of them.
+Four rules, set by the owner as fixed parts of this contract (2026-10-10),
+and the written standard of the `atomos` command line that completes them
+(2026-12-13, 2026-12-16). They hold for **every** atomos tool and command —
+building an image, writing one to a disk, checking a settings file,
+installing a machine — not for one of them.
 
 ### One way of showing progress, everywhere
 
@@ -3252,6 +3256,32 @@ confirmation of its own accord: it refuses.
 
 **Enforcement:** a test runs every command with `--yes` and no terminal, and
 fails one that waits for input.
+
+### One written standard for the command line
+
+**The `atomos` command line follows [its standard](docs/cli/standard.md)**
+(the owner, Q-422 and Q-501): one grammar, `atomos <verb>` or `atomos <noun>
+<verb>`, under closed lists of top-level verbs, nouns and verbs; a
+positional only for the verb's object; the project as `-p/--project`; the
+common flags of one meaning and spelling, `--verbose`, `--yes[=<NAME>]`
+and `--json` global; standard output for the answer alone; one exit-code
+table; confirmation by what is lost, the typed name for what cannot be
+undone; `--dry-run` on every command that changes state; help, manual
+pages and completion from the grammar; no alias. Each rule there has its
+identifier, `CLI-<n>`, and its check; a rule without one binds review
+through the standard's checklist. A new command or flag is a change to
+that standard's tables where it adds a word, argued there.
+
+**Enforcement:** the tree test, `atomos_cli::command_line::standard`, walks
+the grammar against every mechanical rule (decision 0285), each check
+proved on grammars that break and keep it, and fails a departure that
+`ci/cli-standard-gaps.tsv` does not list and a row of it no departure
+needs -- the list only shrinks. `docs/cli/surface.txt`, the whole surface
+written from the grammar, is a golden file, so a change to the command
+line is a reviewed diff. Every `$ atomos ...` line of the help, the
+README, `docs/` (its dated records aside) and the manual is parsed by the
+grammar
+(`tests/documented.rs`, `tests/readme.rs`).
 
 ## §7 Tests
 

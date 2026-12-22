@@ -4,9 +4,13 @@
 //! the whole tree as clap describes it ([`command`]), the commands people
 //! run ([`documented`]) and the names of their pages ([`page_name`]) --
 //! what the manual pages, the manual's command reference, the completion
-//! scripts are written from (decision 0071, M3.40).
+//! scripts and the surface file are written from (decision 0071, M3.40) --
+//! and the command-line standard it is held to, [`standard`].
 
 pub mod arguments;
+pub mod standard;
+pub mod surface;
+mod tree;
 
 use clap::Command;
 
