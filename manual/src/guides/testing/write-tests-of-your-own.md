@@ -82,5 +82,5 @@ test that fails says that the unit's journal printed no line holding
 - [Expectations and claims](../../concepts/expectations-and-claims.md) --
   what a claim is, and how atomos derives the rest
 - [Test an image](test-an-image.md)
-- [Sealed journals](../../concepts/sealed-journals.md) -- how a machine
+- [Journal integrity](../../concepts/journal-integrity.md) -- how a machine
   keeps its journal

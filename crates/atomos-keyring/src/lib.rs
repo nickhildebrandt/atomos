@@ -6,10 +6,9 @@
 //! it gives the units systemd starts (decision 0033) and the table that says
 //! which; the internal CA's intermediate it issues, and the watch over when it
 //! and its root end (Q-201); before any of it, the early key that opens
-//! the datasets the vault itself needs first (Q-399); and the journal's
-//! verification key, escrowed to the administrators at the machine's first
-//! start (Q-439); and the vault's passphrase as the TPM keeps it, opened
-//! before the keyring starts and left to be sealed again (decision 0258).
+//! the datasets the vault itself needs first (Q-399); and the vault's
+//! passphrase as the TPM keeps it, opened before the keyring starts and left
+//! to be sealed again (decision 0258).
 //!
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
@@ -43,7 +42,6 @@ pub const LINKED: [&str; 4] = [
 
 pub mod credentials;
 pub mod early;
-pub mod escrow;
 pub mod give;
 pub mod issue;
 pub mod keep;

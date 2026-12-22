@@ -2138,7 +2138,7 @@ mod tests {
         const BLOCK: &str = "/home/someone/atomos/crates/atomos-testkit";
         const FILE: &str = "crates/atomos-cli/tests/qemu.rs";
         const JOURNAL: &str =
-            "a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification";
+            "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald";
         let gate = named_for(GATE, FILE, "qemu", JOURNAL);
         assert!(shaped(&gate), "{gate}");
         assert!(!shaped("0a1b2c"), "no identity");
@@ -2151,8 +2151,8 @@ mod tests {
         let block = named_for(BLOCK, FILE, "qemu", JOURNAL);
         assert_ne!(gate[..6], block[..6], "two checkouts, two prefixes");
         assert_eq!(gate[6..], block[6..], "and one test, one identity");
-        // The case of 2026-12-22: the journal's sealing test and the host
-        // key's, in a module of the same program, once both "built-sealed".
+        // The case of 2026-12-22: the journal's pool test and the host key's,
+        // in a module of the same program, once both "built-sealed".
         let key = named_for(
             GATE,
             "crates/atomos-cli/tests/qemu/sealed.rs",

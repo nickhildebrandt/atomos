@@ -16,8 +16,8 @@
 //! [`oracle`]. And whether the client's end of a TCP connection is
 //! [`held`] open, as the kernel and the client's descriptors say. And the
 //! log of a test's process, [`heard`]. And what a page's [`transcript`]
-//! shows, held to what the program printed. And a sealed journal file
-//! changed where only its seal notices, [`sealed`]. And systemd
+//! shows, held to what the program printed. And journald's own files, with
+//! journalctl asked as their reader's oracle: [`journal_files`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
 //! [`run`]s to its end, typed its input, what it says kept, within a
 //! timeout of its own time that ends its whole process group.
@@ -56,6 +56,7 @@ pub mod executable;
 pub mod heard;
 pub mod held;
 pub mod hosted;
+pub mod journal_files;
 pub mod linked;
 pub mod listening;
 pub mod measured;
@@ -70,7 +71,6 @@ pub mod qemu;
 pub mod received;
 pub mod run;
 pub mod screen;
-pub mod sealed;
 pub mod served;
 pub mod shallow;
 pub mod sockets;

@@ -23,8 +23,6 @@ pools:
 acknowledge:
   - warning: data-without-backup
     because: a runner keeps nothing its next build does not make again
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
