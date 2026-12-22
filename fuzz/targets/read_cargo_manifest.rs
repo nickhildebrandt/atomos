@@ -8,8 +8,8 @@
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
 //! - what is read, written again in the one shape the reading is sure of,
-//!   reads as the same manifest: no crate linked, no place and no package
-//!   is lost or made up between the two;
+//!   reads as the same manifest: no crate linked, no place, no package and
+//!   no member is lost or made up between the two;
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is.
 
@@ -33,7 +33,11 @@ fn quoted(text: &str) -> String {
 
 /// A manifest written again in the one shape the reading knows.
 fn written(read: &Manifest) -> String {
-    let mut text = String::from("[dependencies]\n");
+    let mut text = String::from("[workspace]\nmembers = [\n");
+    for member in &read.members {
+        text.push_str(&format!("    {},\n", quoted(&member.to_string_lossy())));
+    }
+    text.push_str("]\n\n[dependencies]\n");
     for name in &read.linked {
         text.push_str(&format!("{} = {{ workspace = true }}\n", quoted(name)));
     }

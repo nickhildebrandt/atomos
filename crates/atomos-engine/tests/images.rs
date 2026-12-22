@@ -17,7 +17,10 @@ use atomos_oci::digest::Digest;
 
 /// A digest, as a registry writes one.
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{}", hex::encode(atomos_engine::keys::digest(bytes)))
+    format!(
+        "sha256:{}",
+        hex::encode(atomos_cryptography::digest::sha256(bytes))
+    )
 }
 
 /// A layer holding these files, compressed as a registry serves one.

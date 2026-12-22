@@ -646,7 +646,7 @@ fn bonded(machine: &str, network: &str, bond: &Bond, socket: &str) -> File {
              port-type=bond\n\
              \n\
              {found}",
-            uuid(&format!("atomos:{machine}:port:{socket}")),
+            uuid(&[machine, "port", socket]),
             bond = bond.name,
         ),
     }
@@ -697,7 +697,7 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
              \n\
              [ipv6]\n\
              method=disabled\n",
-            uuid(&format!("atomos:{machine}:device:{device}")),
+            uuid(&[machine, "device", device]),
             if section.is_empty() {
                 String::new()
             } else {
@@ -1002,7 +1002,7 @@ pub(crate) const KEEPALIVE: u16 = 25;
 
 /// The uuid of a network's profile.
 fn network_uuid(machine: &str, network: &str) -> String {
-    uuid(&format!("atomos:{machine}:network:{network}"))
+    uuid(&[machine, "network", network])
 }
 
 /// An SSID as NetworkManager's keyfile writer puts it: printable ASCII as text
@@ -1032,10 +1032,11 @@ fn ssid_value(ssid: &str) -> String {
 }
 
 /// A uuid that is the same for the same thing of the same machine, and
-/// another for any other: derived from what it is, version 8 as RFC 9562 has it
-/// for one.
-fn uuid(what: &str) -> String {
-    let digest = atomos_cryptography::digest::sha256(what.as_bytes());
+/// another for any other: derived from what it is -- the framed digest of
+/// its parts (§13) -- version 8 as RFC 9562 has it for one.
+fn uuid(what: &[&str]) -> String {
+    let fields: Vec<&[u8]> = what.iter().map(|part| part.as_bytes()).collect();
+    let digest = atomos_cryptography::digest::framed("atomos profile identifier", &fields);
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;
@@ -1049,4 +1050,21 @@ fn uuid(what: &str) -> String {
         &hex[16..20],
         &hex[20..]
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uuid;
+
+    #[test]
+    fn a_profile_s_uuid_is_framed_so_no_two_lists_of_parts_meet() {
+        // Technique: boundary case (a machine's name that ends in what a
+        // part begins with); oracle: §13's framing, each part a field.
+        assert_ne!(uuid(&["gw:network", "lan"]), uuid(&["gw", "network:lan"]));
+        // Still RFC 9562's version 8 and its variant, written as one.
+        let made = uuid(&["gw", "network", "lan"]);
+        assert_eq!(made.len(), 36);
+        assert_eq!(&made[14..15], "8");
+        assert!(matches!(&made[19..20], "8" | "9" | "a" | "b"), "{made}");
+    }
 }

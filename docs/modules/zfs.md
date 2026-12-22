@@ -52,10 +52,12 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    is laid, with the compiler, the autotools, the
    libraries' development files and the headers -- by name, version and
    checksum, as the build's verified indexes name them.
-3. **The key** of the result: SHA-256 over this module's epoch, the OpenZFS
+3. **The key** of the result: one framed SHA-256 (domain `atomos openzfs`,
+   each field length-prefixed) over this module's epoch, the OpenZFS
    version and the tarball's SHA-256, the kernel's release, and each of
-   those packages as `name version architecture sha256`, each field
-   length-prefixed. Not the archive's whole state: a security update to a
+   those packages as `name version architecture sha256`; the facility
+   keeps the result under that key framed once more with its own epoch,
+   the code that builds a recipe's result. Not the archive's whole state: a security update to a
    package the environment does not hold rebuilds nothing; one to the
    compiler or the headers rebuilds exactly this. Not the db key either: the
    result is signed after it is taken.

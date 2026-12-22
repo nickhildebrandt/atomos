@@ -1,0 +1,681 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An epoch derived over a workspace of its own: what reaches it moves it,
+//! and nothing else does (§13, decision 0159).
+//!
+//! The workspace: crate `a`, whose results the epochs are of; `b`, which
+//! `a`'s resolver names; `c`, beneath `b` under a name of the workspace's
+//! own; `d`, which `a` links and only a module the entry does not reach
+//! names; `serde`, from a registry; `program`, a member nothing links. The
+//! entry is `a`'s `run`, which reaches `resolve`, which reaches `version` --
+//! the shape of the engine's step runner, its resolver and Debian's version
+//! order. What cargo resolves is [`ROWS`], written down with the hash of the
+//! lock and the manifests as the driver's generator writes it.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use atomos_epoch::resolved;
+use atomos_epoch::source::{Crate, ROOT};
+use atomos_epoch::workspace::Workspace;
+use atomos_epoch::{Derived, Epochs, Error};
+
+/// The workspace, file by file.
+const FILES: [(&str, &str); 18] = [
+    (
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/a\", \"crates/b\", \"crates/c\", \"crates/d\", \
+         \"crates/program\"]\n\n[workspace.dependencies]\na = { path = \"crates/a\" }\n\
+         b = { path = \"crates/b\" }\nc-renamed = { path = \"crates/c\", package = \"c\" }\n\
+         d = { path = \"crates/d\" }\nserde = \"1\"\n",
+    ),
+    (
+        "Cargo.lock",
+        "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"0.1.0\"\n\
+         dependencies = [\n \"b\",\n \"d\",\n \"serde\",\n \"tempfile\",\n]\n\n\
+         [[package]]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\n \"c\",\n]\n\n\
+         [[package]]\nname = \"c\"\nversion = \"0.1.0\"\n\n\
+         [[package]]\nname = \"d\"\nversion = \"0.1.0\"\n\n\
+         [[package]]\nname = \"program\"\nversion = \"0.1.0\"\ndependencies = [\n \"a\",\n]\n\n\
+         [[package]]\nname = \"serde\"\nversion = \"1.0.0\"\n\
+         source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+         checksum = \"aaaa\"\n\n\
+         [[package]]\nname = \"tempfile\"\nversion = \"3.0.0\"\n\
+         source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+         checksum = \"bbbb\"\n",
+    ),
+    (
+        "rust-toolchain.toml",
+        "[toolchain]\nchannel = \"1.100.1\"\n",
+    ),
+    (
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\n\n[dependencies]\nb = { workspace = true }\n\
+         d = { workspace = true }\nserde = { workspace = true }\n\n[dev-dependencies]\n\
+         tempfile = \"3\"\n",
+    ),
+    (
+        "crates/a/src/lib.rs",
+        "pub mod other;\npub mod resolve;\npub mod run;\nmod version;\n\
+         mod epoch {\n    include!(concat!(env!(\"OUT_DIR\"), \"/epoch.rs\"));\n}\n",
+    ),
+    (
+        "crates/a/src/run.rs",
+        "use crate::resolve;\npub fn run() { resolve::go(); serde::x(); }\n",
+    ),
+    (
+        "crates/a/src/resolve.rs",
+        "use crate::version::compare;\npub fn go() { compare(); b::thing(); }\n\
+         #[cfg(test)]\nmod tests {\n    use crate::other;\n}\n",
+    ),
+    ("crates/a/src/version.rs", "pub fn compare() {}\n"),
+    (
+        "crates/a/src/other.rs",
+        "pub fn other() { d::f(); crate::epoch::E; }\n",
+    ),
+    ("crates/a/data/table", "a table it compiles in\n"),
+    (
+        "crates/b/Cargo.toml",
+        "[package]\nname = \"b\"\n\n[dependencies]\nc-renamed = { workspace = true }\n",
+    ),
+    (
+        "crates/b/src/lib.rs",
+        "pub fn thing() { c_renamed::y(); }\n\
+         const NOTES: &str = include_str!(\"../../../docs/notes.md\");\n",
+    ),
+    ("crates/c/Cargo.toml", "[package]\nname = \"c\"\n"),
+    ("crates/c/src/lib.rs", "pub fn y() {}\n"),
+    ("crates/d/Cargo.toml", "[package]\nname = \"d\"\n"),
+    ("crates/d/src/lib.rs", "pub fn f() {}\n"),
+    (
+        "crates/program/Cargo.toml",
+        "[package]\nname = \"program\"\n",
+    ),
+    ("docs/notes.md", "what b compiles in from elsewhere\n"),
+];
+
+/// What cargo resolves in the workspace, as the driver's generator writes
+/// it: the workspace builds `a` and the crates it links, and `unrelated`,
+/// which nothing of `a` links; `program` builds `a`; `elsewhere` builds
+/// `serde` and not `a`.
+const ROWS: &str = "workspace\ta 0.1.0\t-\nworkspace\tb 0.1.0\t-\nworkspace\tc 0.1.0\t-\n\
+                    workspace\td 0.1.0\t-\nworkspace\tserde 1.0.0\tstd\n\
+                    workspace\tunrelated 1.0.0\tx\nprogram\ta 0.1.0\t-\n\
+                    program\tserde 1.0.0\tstd\nelsewhere\tserde 1.0.0\talloc\n";
+
+/// The resolved features of the workspace at `root` written down as
+/// `rows`, with the hash of its lock and manifests as they are now: what
+/// `cargo xtask features regenerate` writes.
+fn resolve(root: &Path, rows: &str) {
+    let workspace = Workspace::read(root).expect("read");
+    let inputs = resolved::inputs(root, workspace.members()).expect("hashed");
+    let path = root.join(resolved::PATH);
+    std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+    std::fs::write(
+        path,
+        format!("# the fixture's\ninputs\t{inputs:016x}\n{rows}"),
+    )
+    .expect("written");
+}
+
+/// The workspace in a directory of the test's own.
+fn workspace() -> tempfile::TempDir {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-epoch-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    for (path, text) in FILES {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    resolve(directory.path(), ROWS);
+    directory
+}
+
+/// The epoch of `a`'s `run`, as `a`'s build script would work it out.
+fn run_epoch(root: &Path) -> Result<Derived, Error> {
+    Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)?.of(&["run"])
+}
+
+/// Names as a set, for a comparison that reads.
+fn set(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+#[test]
+fn an_epoch_takes_in_what_its_entry_reaches_and_the_crates_beneath() {
+    // Technique: example-based on a model workspace; oracle: §13's rule --
+    // the modules the entry reaches transitively, the crates their code
+    // names and every crate those link, as the lock and manifests say.
+    let directory = workspace();
+    let derived = run_epoch(directory.path()).expect("worked out");
+    // `version` through `resolve`: the module the resolver uses is in.
+    assert_eq!(derived.modules, set(&["resolve", "run", "version"]));
+    assert_eq!(derived.named, set(&["b", "serde"]));
+    assert_eq!(derived.ours, set(&["b", "c"]));
+    assert_eq!(
+        derived.pinned,
+        ["serde 1.0.0 registry+https://github.com/rust-lang/crates.io-index aaaa"]
+    );
+    // `other` names `d` and the root's inline module, and is reached by
+    // nothing but the resolver's test module, which no result runs.
+    let other = Epochs::read(
+        directory.path(),
+        (&directory.path().join("crates/a"), "a"),
+        "0.1.0",
+        None,
+    )
+    .expect("read")
+    .of(&["other"])
+    .expect("worked out");
+    assert_eq!(other.modules, set(&["epoch", "other"]));
+    assert_eq!(other.ours, set(&["d"]));
+}
+
+#[test]
+fn a_change_to_what_an_entry_reaches_is_a_new_epoch_and_any_other_change_is_not() {
+    // Technique: mutation (one edit per reached and unreached place); the
+    // breaker the brief asks for: a module the resolver uses left out of
+    // the epoch keeps it under an edit of that module, and this fails.
+    let directory = workspace();
+    let root = directory.path();
+    let before = run_epoch(root).expect("worked out").epoch;
+    // Each edit written down as the gate holds every commit to: the
+    // resolved features written anew from the lock and the manifests.
+    let moved = |path: &str, text: &str| {
+        let path = root.join(path);
+        let was = std::fs::read(&path).expect("there");
+        std::fs::write(&path, text).expect("changed");
+        resolve(root, ROWS);
+        let after = run_epoch(root).expect("worked out").epoch;
+        std::fs::write(&path, was).expect("put back");
+        resolve(root, ROWS);
+        after != before
+    };
+    for reached in [
+        "crates/a/src/version.rs",
+        "crates/a/src/resolve.rs",
+        "crates/a/src/run.rs",
+        "crates/a/Cargo.toml",
+        "crates/a/data/table",
+        "crates/b/src/lib.rs",
+        "crates/c/src/lib.rs",
+        "docs/notes.md",
+        "Cargo.toml",
+        "rust-toolchain.toml",
+    ] {
+        let comment = if Path::new(reached)
+            .extension()
+            .is_some_and(|kind| kind == "toml")
+        {
+            "#"
+        } else {
+            "//"
+        };
+        let text = format!(
+            "{}\n{comment} changed\n",
+            std::fs::read_to_string(root.join(reached)).expect("there")
+        );
+        assert!(
+            moved(reached, &text),
+            "{reached} changed and the epoch did not"
+        );
+    }
+    for unreached in ["crates/a/src/other.rs", "crates/d/src/lib.rs"] {
+        assert!(!moved(unreached, "pub fn changed() {}\n"), "{unreached}");
+    }
+    // A registry's crate at another checksum, and another package version.
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("there");
+    assert!(moved("Cargo.lock", &lock.replace("aaaa", "cccc")));
+    assert!(!moved("Cargo.lock", &lock.replace("bbbb", "cccc")));
+    let other_version = Epochs::read(root, (&root.join("crates/a"), "a"), "0.2.0", None)
+        .and_then(|mut epochs| epochs.of(&["run"]))
+        .expect("worked out");
+    assert_ne!(other_version.epoch, before);
+}
+
+#[test]
+fn a_method_written_through_a_glob_import_is_in_the_epoch_of_who_reaches_its_type() {
+    // Technique: mutation; oracle: the reverse edge of an `impl` (an
+    // `impl` may live in any module of the crate, and is run by whoever
+    // reaches the type) -- here for a type the file brings in by a glob,
+    // which the reading cannot place by name.
+    let directory = workspace();
+    let root = directory.path();
+    std::fs::write(
+        root.join("crates/a/src/version.rs"),
+        "pub struct Compared;\npub fn compare() {}\n",
+    )
+    .expect("a type");
+    let widened = |body: &str| {
+        std::fs::write(
+            root.join("crates/a/src/other.rs"),
+            format!(
+                "use crate::version::*;\nimpl Compared {{ pub fn widened(&self) {{ {body} }} }}\n"
+            ),
+        )
+        .expect("written");
+        run_epoch(root).expect("worked out")
+    };
+    let before = widened("");
+    assert!(before.modules.contains("other"), "{:?}", before.modules);
+    assert_ne!(widened("compare();").epoch, before.epoch);
+    // Through a glob of the crate's root, the type may be any module's:
+    // every module reaches the file back.
+    std::fs::write(
+        root.join("crates/a/src/other.rs"),
+        "use super::*;\nimpl Compared { pub fn widened(&self) {} }\n",
+    )
+    .expect("written");
+    let rooted = run_epoch(root).expect("worked out");
+    assert!(rooted.modules.contains("other"), "{:?}", rooted.modules);
+}
+
+#[test]
+fn the_features_cargo_resolves_in_what_an_entry_links_are_in_its_epoch() {
+    // Technique: mutation of the resolved features, the review's scenario
+    // (finding 2): another member's manifest turns a feature of a
+    // registry's crate on, as atomos-feeds would `serde_json`'s
+    // `preserve_order`; oracle: cargo's unification -- a crate an entry
+    // links compiled with other features is other code, in every root that
+    // builds the entry, and only there.
+    let directory = workspace();
+    let root = directory.path();
+    let before = run_epoch(root).expect("worked out");
+    assert_eq!(before.roots, ["workspace", "program"]);
+    let program = root.join("crates/program/Cargo.toml");
+    std::fs::write(
+        &program,
+        "[package]\nname = \"program\"\n\n[dependencies]\n\
+         serde = { workspace = true, features = [\"preserve_order\"] }\n",
+    )
+    .expect("written");
+    // Written anew, the rows say what cargo now resolves.
+    resolve(
+        root,
+        &ROWS.replace("serde 1.0.0\tstd", "serde 1.0.0\tpreserve_order,std"),
+    );
+    assert_ne!(run_epoch(root).expect("worked out").epoch, before.epoch);
+    // The same edit, where cargo resolves it into a root that does not
+    // build `a`: written anew, the epoch it had -- the manifest moves no
+    // epoch itself, what cargo resolves from it does.
+    resolve(
+        root,
+        &ROWS.replace(
+            "elsewhere\tserde 1.0.0\talloc",
+            "elsewhere\tserde 1.0.0\talloc,std",
+        ),
+    );
+    assert_eq!(run_epoch(root).expect("worked out").epoch, before.epoch);
+    // A crate nothing of `a` links, its features changed: the same.
+    resolve(
+        root,
+        &ROWS.replace("unrelated 1.0.0\tx", "unrelated 1.0.0\ty"),
+    );
+    assert_eq!(run_epoch(root).expect("worked out").epoch, before.epoch);
+    // The crate's own features, and those of a crate of the workspace
+    // beneath: each another epoch.
+    for row in ["workspace\ta 0.1.0\t", "workspace\tc 0.1.0\t"] {
+        resolve(
+            root,
+            &ROWS.replace(&format!("{row}-"), &format!("{row}extra")),
+        );
+        assert_ne!(
+            run_epoch(root).expect("worked out").epoch,
+            before.epoch,
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn resolved_features_written_from_other_manifests_take_them_in_and_say_so() {
+    // Technique: state transition -- written, a manifest edited and not
+    // written anew, edited again, written anew; oracle: the decision on
+    // finding 2 -- a stale file adds the lock's and the manifests' hash to
+    // every epoch, and the build says which command writes it anew.
+    let directory = workspace();
+    let root = directory.path();
+    let read = || Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None).expect("read");
+    let mut epochs = read();
+    let fresh = epochs.of(&["run"]).expect("worked out").epoch;
+    let said = epochs.instructions();
+    assert!(!said.contains("cargo:warning"), "{said}");
+    for watched in epochs.watched() {
+        let line = format!("cargo:rerun-if-changed={}\n", watched.display());
+        assert!(said.contains(&line), "{line}");
+    }
+
+    let program = root.join("crates/program/Cargo.toml");
+    let mut epochs_after = Vec::new();
+    for edit in ["# one\n", "# two\n"] {
+        let mut text = std::fs::read_to_string(&program).expect("there");
+        text.push_str(edit);
+        std::fs::write(&program, text).expect("edited");
+        let mut epochs = read();
+        epochs_after.push(epochs.of(&["run"]).expect("worked out").epoch);
+        assert!(
+            epochs.instructions().ends_with(
+                "cargo:warning=crates/atomos-epoch/data/resolved-features.tsv was written from \
+                 another Cargo.lock or member manifest; the cache epochs take in every manifest \
+                 until `cargo xtask features regenerate` writes it anew (\u{a7}13)\n"
+            ),
+            "{}",
+            epochs.instructions()
+        );
+    }
+    assert!(!epochs_after.contains(&fresh), "{epochs_after:?}");
+    assert_ne!(epochs_after[0], epochs_after[1]);
+
+    // Written anew: nothing it resolves changed, and the epoch is the one
+    // it had.
+    resolve(root, ROWS);
+    let mut epochs = read();
+    assert_eq!(epochs.of(&["run"]).expect("worked out").epoch, fresh);
+    assert!(!epochs.instructions().contains("cargo:warning"));
+}
+
+#[test]
+fn bytes_moved_from_one_file_into_the_next_are_a_new_epoch() {
+    // Technique: example-based; oracle: the framing -- each file's path and
+    // bytes are fields, so that a boundary moved is another input.
+    let directory = workspace();
+    let root = directory.path();
+    let before = run_epoch(root).expect("worked out").epoch;
+    std::fs::write(
+        root.join("crates/a/src/run.rs"),
+        "use crate::resolve;\npub fn run() { resolve::go(); serde::x(); }",
+    )
+    .expect("cut");
+    std::fs::write(
+        root.join("crates/a/src/version.rs"),
+        "\npub fn compare() {}\n",
+    )
+    .expect("grown");
+    assert_ne!(run_epoch(root).expect("worked out").epoch, before);
+}
+
+#[test]
+fn what_an_epoch_is_made_of_is_watched_for_the_next_build() {
+    // Technique: example-based; oracle: what cargo must rerun the build
+    // script on -- each crate's directories, the manifests, the lock, the
+    // toolchain and a file included from outside them.
+    let directory = workspace();
+    let root = directory.path();
+    let mut epochs =
+        Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None).expect("read");
+    assert_eq!(epochs.this().place(), root.join("crates/a"));
+    let run = epochs.of(&["run"]).expect("worked out");
+    // Asked again, of the crates already read and the files already
+    // hashed: the same number.
+    assert_eq!(epochs.of(&["run"]).expect("worked out again"), run);
+    let watched = epochs.watched();
+    for place in [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        resolved::PATH,
+        "crates/a/Cargo.toml",
+        "crates/program/Cargo.toml",
+        "crates/a/src",
+        "crates/a/data",
+        "crates/b/src",
+        "crates/c/src",
+        "docs/notes.md",
+    ] {
+        assert!(watched.contains(&root.join(place)), "{place}: {watched:?}");
+    }
+    assert!(!watched.contains(&root.join("crates/d/src")), "{watched:?}");
+    assert!(
+        !watched.contains(&root.join("crates/b/src/lib.rs")),
+        "{watched:?}"
+    );
+}
+
+#[test]
+fn resolved_features_that_cannot_be_read_are_refused_and_named() {
+    // Technique: error guessing, one refusal per cause; oracle: the
+    // message names the file, and the line where it has one.
+    let directory = workspace();
+    let root = directory.path();
+    let said = |error: &Error| atomos_error::said(error);
+    let path = root.join(resolved::PATH);
+    std::fs::write(&path, "workspace\ta 0.1.0\t-\n").expect("written");
+    let refused = run_epoch(root).expect_err("no inputs line");
+    assert!(
+        said(&refused).ends_with(
+            "resolved-features.tsv: line 2, \"\", is a file without its inputs line, which the \
+             reading of what a crate links does not know"
+        ),
+        "{}",
+        said(&refused)
+    );
+    std::fs::remove_file(&path).expect("removed");
+    let refused = run_epoch(root).expect_err("no resolved features");
+    assert!(
+        said(&refused).ends_with(
+            "resolved-features.tsv cannot be read: No such file or directory (os error 2)"
+        ),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
+    // Technique: error guessing, one refusal per cause; oracle: each
+    // `Error`'s message names the place.
+    let directory = workspace();
+    let root = directory.path();
+    let said = |error: &Error| atomos_error::said(error);
+
+    let refused = Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)
+        .and_then(|mut epochs| epochs.of(&["nothing"]))
+        .expect_err("no such module");
+    assert!(
+        said(&refused).starts_with("nothing is no module of the crate at "),
+        "{}",
+        said(&refused)
+    );
+
+    let refused = Epochs::read(root, (&root.join("crates/a"), "program"), "0.1.0", None)
+        .expect_err("not linked by anything");
+    assert!(
+        said(&refused).contains("the lock builds program from a path"),
+        "{}",
+        said(&refused)
+    );
+
+    // A crate a module names that the workspace gives no place: no source
+    // to read for it.
+    let manifest = std::fs::read_to_string(root.join("crates/a/Cargo.toml")).expect("there");
+    std::fs::write(
+        root.join("crates/a/Cargo.toml"),
+        manifest.replace("d = { workspace = true }", "program = { workspace = true }"),
+    )
+    .expect("written");
+    std::fs::write(
+        root.join("crates/a/src/other.rs"),
+        "pub fn f() { program::g(); }",
+    )
+    .expect("written");
+    let refused = Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)
+        .and_then(|mut epochs| epochs.of(&["other"]))
+        .expect_err("named, and not the workspace's");
+    assert!(
+        said(&refused).contains("the lock builds program from a path"),
+        "{}",
+        said(&refused)
+    );
+    std::fs::write(root.join("crates/a/Cargo.toml"), manifest).expect("put back");
+
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "const A: &str = include_str!(env!(\"X\"));",
+    )
+    .expect("written");
+    let refused = run_epoch(root).expect_err("an include no epoch follows");
+    assert!(
+        said(&refused).contains("lib.rs includes env ! ( \"X\" )"),
+        "{}",
+        said(&refused)
+    );
+
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "const A: &str = include_str!(\"gone\");",
+    )
+    .expect("written");
+    let refused = run_epoch(root).expect_err("an include of nothing");
+    assert!(
+        said(&refused).contains("crates/b/src/gone cannot be read"),
+        "{}",
+        said(&refused)
+    );
+
+    let manifest = std::fs::read_to_string(root.join("crates/b/Cargo.toml")).expect("there");
+    std::fs::write(root.join("crates/b/Cargo.toml"), "[replace]\n").expect("written");
+    let refused = Workspace::read(root).expect_err("a manifest the reading refuses");
+    assert!(
+        said(&refused).contains("crates/b/Cargo.toml: line 1"),
+        "{}",
+        said(&refused)
+    );
+    std::fs::write(root.join("crates/b/Cargo.toml"), manifest).expect("put back");
+
+    std::fs::remove_dir_all(root.join("crates/c/src")).expect("removed");
+    let refused = Crate::read(&root.join("crates/c"), &[], None).expect_err("no source");
+    assert!(
+        said(&refused).contains("crates/c/src cannot be read"),
+        "{}",
+        said(&refused)
+    );
+
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("there");
+    std::fs::write(
+        root.join("Cargo.lock"),
+        lock.replace(" \"c\",\n", " \"e\",\n"),
+    )
+    .expect("written");
+    let refused = Workspace::read(root).expect_err("a dependency not pinned");
+    assert_eq!(
+        said(&refused),
+        "the lock has b depend on e, which it does not pin exactly once"
+    );
+
+    std::fs::write(root.join("Cargo.lock"), "[workspace]\n").expect("written");
+    let refused = Workspace::read(root).expect_err("no lock");
+    assert!(said(&refused).ends_with("Cargo.lock: line 1, \"[workspace]\", is a table the lock has no use for, which the reading of what a crate links does not know"), "{}", said(&refused));
+
+    std::fs::remove_file(root.join("Cargo.toml")).expect("removed");
+    let refused = Workspace::read(root).expect_err("no manifest");
+    assert!(
+        said(&refused).contains("Cargo.toml cannot be read"),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
+    // Technique: example-based; oracle: the Reference's module tree --
+    // `x.rs` and `x/` are the module `x`, `lib.rs` the root, an inline
+    // module of the root a module of its own.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-epoch-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let place = directory.path();
+    for (path, text) in [
+        (
+            "src/lib.rs",
+            "mod a;\nmod b;\nmod gen { use super::a; }\npub use b::T;\n",
+        ),
+        ("src/a.rs", "use crate::Thing;\n"),
+        ("src/b/mod.rs", "mod c;\npub struct T;\n"),
+        (
+            "src/b/c.rs",
+            "use super::super::a;\nconst X: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/data/x\"));\n",
+        ),
+        ("src/b/notes.txt", "no Rust"),
+        ("data/x", "x"),
+        ("build.rs", "fn main() {}"),
+    ] {
+        let path = place.join(path);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    let read = Crate::read(place, &[], None).expect("read");
+    let modules: Vec<&String> = read.modules().keys().collect();
+    assert_eq!(modules, ["a", "b", ROOT, "gen"]);
+    // A path to an item of the root reaches the root, which reaches `b`.
+    assert_eq!(read.modules()["a"].reaches, set(&[ROOT]));
+    assert_eq!(read.modules()[ROOT].reaches, set(&["b"]));
+    assert_eq!(read.modules()["gen"].reaches, set(&["a"]));
+    let files: Vec<PathBuf> = read.modules()["b"].files.iter().cloned().collect();
+    assert_eq!(
+        files,
+        [
+            place.join("data/x"),
+            place.join("src/b/c.rs"),
+            place.join("src/b/mod.rs")
+        ]
+    );
+    assert_eq!(
+        read.shared(),
+        [place.join("build.rs"), place.join("data/x")]
+    );
+    assert_eq!(
+        read.closure(&["gen"]).expect("closed").modules,
+        set(&["a", "b", ROOT, "gen"])
+    );
+    assert!(read.names().is_empty());
+    assert_eq!(read.files().len(), 6);
+
+    // A crate of a program, `main.rs` its root, whose module implements
+    // something for an item of a root it has not: nothing to reach back.
+    std::fs::remove_file(place.join("src/lib.rs")).expect("removed");
+    std::fs::write(
+        place.join("src/a.rs"),
+        "impl crate::Thing for X {}\nimpl crate::Other {}\n",
+    )
+    .expect("written");
+    let read = Crate::read(place, &[], None).expect("read");
+    assert!(!read.modules().contains_key(ROOT));
+    assert!(read.modules()["a"].reaches.is_empty());
+    std::fs::write(place.join("src/main.rs"), "mod a;\nmod g;").expect("written");
+    std::fs::write(place.join("src/g.rs"), "use crate::*;").expect("written");
+    let read = Crate::read(place, &[], None).expect("read");
+    assert_eq!(read.modules()[ROOT].reaches, set(&["a"]));
+    // A glob through the top level reaches every module.
+    assert_eq!(read.modules()["g"].reaches, set(&["a", "b", ROOT, "g"]));
+    assert_eq!(
+        atomos_epoch::source::normal(Path::new("./a/./b/../c/../../../d")),
+        Path::new("../d")
+    );
+}
+
+#[test]
+fn the_checked_in_resolved_features_were_written_from_this_workspace() {
+    // Technique: consistency check against the repository; oracle: the
+    // driver's generator (`cargo xtask features`), which hashes the lock
+    // and the manifests with its own copy of FNV-1a -- the file the gate
+    // holds byte for byte to what cargo resolves records the hash this
+    // crate works out, or the two copies have drifted and every build
+    // would take the file for stale.
+    let root = atomos_epoch::workspace_directory();
+    let workspace = Workspace::read(root).expect("the repository's workspace");
+    let text = std::fs::read_to_string(root.join(resolved::PATH)).expect("checked in");
+    let read = resolved::read(&text).expect("read");
+    assert_eq!(
+        read.inputs,
+        resolved::inputs(root, workspace.members()).expect("hashed"),
+        "{} was written from another lock or manifest: `{}` writes it anew",
+        resolved::PATH,
+        resolved::REGENERATE
+    );
+    let roots: Vec<&str> = read.roots.iter().map(|(root, _)| root.as_str()).collect();
+    assert_eq!(roots[..2], ["workspace", "workspace-tests"]);
+    assert!(roots.contains(&"atomos-cli"), "{roots:?}");
+}

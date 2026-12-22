@@ -9,6 +9,43 @@ and the first places that read it the implementer's, within it ·
 0146](../measurements/0146-the-dependency-model-s-engine.md) · roadmap
 M3.107, M3.110
 
+**Amended 2026-12-22** (architecture review round 2, finding F2; roadmap
+M15.76, the implementer's): the closure moved out of the modules' build
+script into `atomos-epoch`, and every epoch of the workspace is derived by
+it -- the modules', the engine's (a kept step, a block, an index table, a
+rescue shell, a recipe's result, a test image) and the scan's reduced
+form, whose hand-raised form number is gone. One reading for all: a kind
+of result names the modules of its crate whose code makes it; the epoch is
+the modules they reach, transitively -- by `crate::` and `super::` paths,
+read by a lexer so that a string or a comment decides nothing, and by an
+`impl` one module writes for another's type or trait, which reaches back -- the
+crates those modules' code names, and every crate beneath them by the lock
+and the manifests. Of each crate of the workspace, every file it compiles:
+its `src/`, `data/`, manifest and build script, and what its source
+includes from elsewhere in the repository; a file's path and bytes are
+each a framed field. The workspace's own manifest and the toolchain it
+pins are in every epoch. So are the features cargo resolves, which it
+unifies across what one build links, so that a member no module reaches
+can change what one links (the review of M15.76, finding 2): a build
+script may run no program (§3), so the CI's driver, which runs cargo
+already, reads `cargo tree` of each build root -- the workspace, the
+workspace with its tests' dependencies, and each program whose build works
+out an epoch -- and `cargo xtask features regenerate` writes each root's
+feature set of every crate to `crates/atomos-epoch/data/resolved-features.tsv`
+with the hash of the lock and every member's manifest it read. An epoch
+takes the rows of each root that builds its crate, for the crate and every
+crate beneath. The `deps` stage regenerates the file and fails a commit
+whose file differs; a file written from another lock or manifest, a local
+edit not yet regenerated, adds the hash of the lock and the manifests to
+every epoch and a build warning naming the command -- sound always, exact on
+every commit the gate admits. The generator and the check are Rust, the
+driver's (decision 0200); the file is the repository's existing pattern for
+generated output, checked in and held to its generator.
+A module's foundation is the crates its own reach names, no longer every
+crate the modules' crate links. The two paragraphs below on what the
+foundation does not see and on the exception left in
+`ci/data-places.tsv` are closed by it; they say so.
+
 ## Context
 
 atomos reads many graphs, and each was a walk written for its place. On
@@ -141,22 +178,67 @@ modes changed the order from run to run, which a plan signed by its digest
   scheduling with the critical-path bound (M3.109). The other places --
   the engine's step order, the network plan and manager, the resolver and
   the installed package graph -- move onto it in M3.111.
-- A change to any crate the modules link, to a table it compiles in, or
-  to the version of a registry's crate they link, is a new epoch for every
-  module's cached results; a version bumped of a crate only other crates
-  link is not.
-- **What the foundation does not see**: a file a crate compiles in from
-  outside its `src/` and `data/` -- `include_str!` of a path elsewhere in
-  the repository, as atomos-config's desktop schema reads the manual's
-  `SUMMARY.md` -- is in no epoch. No module's result depends on one today.
-  rustc's dep-info names every file a unit compiled; the repository model
-  that reads it (research DM-c) closes the gap.
-- **The exception left in `ci/data-places.tsv`**: the modules' build script
-  had an entry there for the other crates' sources it hashed, ending, as
-  the engine's build script's still does, "when the build scripts' epoch
+- A change to a crate a module's code reaches -- the crates it names and
+  every crate beneath them -- to a table such a crate compiles in, or to
+  the version of a registry's crate beneath, is a new epoch for that
+  module's cached results (amended 2026-12-22: the foundation is each
+  module's own, no longer every crate the modules link); a version bumped
+  of a crate it does not reach is not.
+- **What the foundation does not see** (closed 2026-12-22): a file a crate
+  compiles in from outside its `src/` and `data/` -- `include_str!` of a
+  path elsewhere in the repository, as atomos-config's desktop schema reads
+  the manual's `SUMMARY.md` -- was in no epoch. The epoch now follows
+  every `include_str!`, `include_bytes!` and `include!` of a crate's
+  production source to its file, and stops the build over one of a form
+  it cannot follow and over a `#[path]` module, which no production source
+  has. A file the crate's build script writes (`OUT_DIR`) is made of the
+  build script and the crate's own files, which are in; the crates a build
+  script links as build dependencies are not, and no build script of the
+  workspace makes a result's code from one today. rustc's dep-info is not
+  needed for it.
+- **The exception left in `ci/data-places.tsv`** (closed 2026-12-22): the
+  modules' and the engine's build scripts each had an entry there for the
+  other crates' sources they hashed, ending "when the build scripts' epoch
   code is the build-dependency crate of 5d rule 8 (finding S23) and asks
-  that crate's own source rather than a path into it". The script now
-  works its places out and names none, so the literal check has nothing to
-  hold, and the entry is a comment; its end condition stands, and is this
-  one: the reading goes when the epoch asks each crate's own source (S23),
-  or when DM-c's one reading of the crate graph hands the places over.
+  that crate's own source rather than a path into it". The first half is
+  met: the code is `atomos-epoch`, a build dependency. The second is met as
+  far as a build script can: no build script names a place; each crate's
+  directory is read from the workspace's manifest and the lock, and the
+  files under it are what is hashed. Cargo hands a build script no other
+  crate's source, so a path from the workspace's root stays; both entries
+  are gone.
+
+## Left
+
+Both are named by the coordinator (2026-12-22, 14:50).
+
+- **The release build's own unification.** Owned by 18-imageprograms.
+  `ci/release-package.sh` and the effect stage build every program a
+  release carries -- the Debian package's, the tools', the desktop's -- in
+  one cargo invocation, and cargo unifies features across that selection.
+  So the released `atomos` is compiled with a feature set that none of
+  the resolved features' roots records. A release program that links no
+  epoch can turn a feature on in a crate beneath an epoch which the
+  workspace's root already has on, and then no row changes while the
+  shipped program's code does (archreview-r9). The release set becomes a
+  root of the generator, read from the one table of the programs an image
+  and a release carry, which 18-imageprograms makes. Today that set is
+  spread over three lists, two of them in bash, and a reader of those
+  lists now would be a second home for the set that the table then
+  deletes. The root comes with a test of the case above: a release
+  program turns a feature on beneath an epoch that the workspace already
+  has, and the released program's epoch changes. Neither an interim
+  reader nor a separate build of each program is part of this record: a
+  separate build would compile the shared crates under other feature sets
+  than the effect stage tested, and would be a second way of building the
+  release.
+- **The digest guard.** Its own brief, 05-digestconstruction, which comes
+  after this one. The guard that every digest key goes through the one
+  framing is a scan today, a pattern over the source with `ci/digests.tsv`
+  as its list of exceptions, in `ci/legacy.sh`. That is against decision
+  0200 (new checks in Rust only) and against the rule that no check proves
+  an absence (archreview-r8). It becomes construction: one named
+  constructor per class of digest in `atomos-cryptography` (content, a
+  named standard, a name another program shares), clippy's
+  `disallowed-types` and `disallowed-methods` refusing the raw hash
+  outside it, and `ci/digests.tsv` and the legacy block deleted.

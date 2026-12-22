@@ -77,8 +77,10 @@ atomos-engine = { path = "../crates/atomos-engine" }
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
 # `read_forecasts_state`).
 atomos-forecasts = { path = "../crates/atomos-forecasts" }
-# A Cargo manifest and a lock, as the modules' cache epochs read what they
-# link (`read_cargo_manifest`, `read_cargo_lock`, decision 0159).
+# A Cargo manifest and a lock, as the cache epochs read what they link
+# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), a source
+# file, as they read what it reaches (`read_rust_reach`), and what cargo
+# resolves, as they read the features (`read_resolved_features`).
 atomos-epoch = { path = "../crates/atomos-epoch" }
 atomos-files-model = { path = "../crates/atomos-files-model" }
 # An image Files must not trust, decoded by the thumbnailer's Rust decoders
@@ -1153,6 +1155,14 @@ path = "targets/read_cargo_manifest.rs"
 [[bin]]
 name = "read_cargo_lock"
 path = "targets/read_cargo_lock.rs"
+
+[[bin]]
+name = "read_resolved_features"
+path = "targets/read_resolved_features.rs"
+
+[[bin]]
+name = "read_rust_reach"
+path = "targets/read_rust_reach.rs"
 
 [[bin]]
 name = "read_location_call"

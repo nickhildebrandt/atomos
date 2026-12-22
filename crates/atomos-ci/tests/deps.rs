@@ -975,6 +975,7 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
         deps::Job::Deny { fuzz: true },
         deps::Job::Audit,
         deps::Job::Machete,
+        deps::Job::Features,
     ] {
         let path = elsewhere.path().join("job.log");
         let outcome = deps::run(

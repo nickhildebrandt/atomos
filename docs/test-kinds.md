@@ -72,7 +72,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-engine | yes | yes | yes | yes |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
-| atomos-epoch | yes | no -- five functions and the readings of a manifest and of the lock, held by their unit tests and by the two build scripts that use them | yes | yes |
+| atomos-epoch | yes | yes | yes | yes |
 | atomos-gettext | yes | yes | yes | yes |
 | atomos-cyclonedx | yes | yes | yes | yes |
 | atomos-dbus | yes | yes | yes | yes |
@@ -114,7 +114,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-replication | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
-| atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
+| atomos-settings | yes | yes | yes | yes |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | no -- a process's ID, a signal, an error number and a terminal's settings, each a constant or a call held by its unit tests against the running kernel; nothing it reads a person or a file hands it | no -- it reads nothing: what it hands the kernel are numbers it is given |
 | atomos-template | yes | yes | yes | yes |

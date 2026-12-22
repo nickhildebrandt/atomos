@@ -338,8 +338,10 @@ fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
 /// -- and `role`, as RFC 9562 has it: version 8, its variant.
 fn derived(disk: &Disk<'_>, role: &str) -> [u8; 16] {
     let found = if disk.by_uuid { "uuid" } else { "label" };
-    let digest =
-        atomos_engine::keys::digest(format!("atomos test:{found}:{}:{role}", disk.name).as_bytes());
+    let digest = atomos_cryptography::digest::framed(
+        "atomos test disk identifier",
+        &[found.as_bytes(), disk.name.as_bytes(), role.as_bytes()],
+    );
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;
@@ -379,7 +381,24 @@ fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
 mod tests {
     use atomos_config::expectations::wire::{Members, StandIn};
 
-    use super::{Disk, MEMBER_SIZE, SIZE, disks, made, members, unasked, uuid};
+    use super::{Disk, MEMBER_SIZE, SIZE, derived, disks, made, members, unasked, uuid};
+
+    #[test]
+    fn a_stand_in_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
+        // Technique: boundary case; oracle: §13's framing, each part a field.
+        let disk = |name| Disk {
+            by_uuid: false,
+            name,
+            subvolumes: Vec::new(),
+        };
+        assert_ne!(
+            derived(&disk("data:fs"), "uuid"),
+            derived(&disk("data"), "fs:uuid")
+        );
+        // Still RFC 9562's version 8 and its variant.
+        let made = derived(&disk("data"), "uuid");
+        assert_eq!((made[6] >> 4, made[8] >> 6), (8, 0b10));
+    }
 
     fn stand_in(by_uuid: bool, name: &str, subvolume: Option<&str>, path: &str) -> StandIn {
         StandIn {

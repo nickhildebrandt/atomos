@@ -584,36 +584,27 @@ fn following(attachments: &[Attachment]) -> String {
 /// What the sources hash to: the step says it, so that a change to the
 /// program is a change to the step.
 fn sources_hash() -> [u8; 32] {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut sources = atomos_cryptography::digest::Framed::new("atomos xdp sources");
     for (name, bytes) in SOURCES {
-        for field in [name.as_bytes(), bytes] {
-            hasher.update(&(field.len() as u64).to_le_bytes());
-            hasher.update(field);
-        }
+        sources.field(name.as_bytes()).field(bytes);
     }
-    hasher.finish()
+    sources.finish()
 }
 
 /// What a result is kept under: this module's code, the sources, the
 /// compiler's arguments, and every package of the environment -- and
 /// nothing else, so that what does not change the object does not miss.
 fn key(epoch: u64, packages: &[Package], pinned: &str) -> [u8; 32] {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut field = |bytes: &[u8]| {
-        hasher.update(&(bytes.len() as u64).to_le_bytes());
-        hasher.update(bytes);
-    };
-    field(b"atomos xdp");
-    field(&epoch.to_le_bytes());
-    field(&sources_hash());
+    let mut key = atomos_cryptography::digest::Framed::new("atomos xdp");
+    key.field(&epoch.to_le_bytes()).field(&sources_hash());
     for argument in COMPILER_ARGUMENTS {
-        field(argument.as_bytes());
+        key.field(argument.as_bytes());
     }
     for package in packages {
-        field(package.line().as_bytes());
+        key.field(package.line().as_bytes());
     }
-    field(pinned.as_bytes());
-    hasher.finish()
+    key.field(pinned.as_bytes());
+    key.finish()
 }
 
 /// The object compiled in an environment of its own -- a root with `named`
