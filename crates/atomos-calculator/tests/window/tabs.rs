@@ -98,6 +98,12 @@ pub(crate) fn moved() {
     assert_eq!(created.view(), View::Programming);
     assert_eq!(on(&created).equation().display(), "12");
     assert_eq!(window.view(), View::Basic);
+    // It opens at no width of its own, its natural one, at its content's
+    // height there.
+    settled();
+    let (_, natural, _, _) = created.measure(gtk::Orientation::Vertical, created.width());
+    assert!(created.width() > 0);
+    assert_eq!(created.height(), natural, "the new window fits its content");
     created.destroy();
     window.destroy();
     settled();

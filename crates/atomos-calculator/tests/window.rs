@@ -274,6 +274,10 @@ fn small_tests() -> Vec<Test> {
             "a_window_not_sized_by_the_person_is_as_tall_as_its_content",
             small::fitted_to_its_content,
         ),
+        Test::new(
+            "a_window_opens_at_the_height_it_settles_at",
+            small::opens_at_its_settled_height,
+        ),
     ]
 }
 
