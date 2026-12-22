@@ -17,9 +17,11 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_dyndns::tsig::{self, ALGORITHM, FUDGE, Key, Unbelieved};
+use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
+use atomos_dns::name::{self, Name};
+use atomos_dns::tsig::hmac_sha256;
+use atomos_dyndns::tsig::{self, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
-use atomos_dyndns::wire::{self, CLASS_ANY, CLASS_IN, Record, TYPE_A, TYPE_SOA, TYPE_TSIG};
 use atomos_testkit::timeout::Timeout;
 
 const KEY_NAME: &str = "office-update.example.net";
@@ -96,30 +98,20 @@ struct Signature {
 }
 
 fn signature(message: &[u8]) -> Signature {
-    let [_, _, additional] = wire::records(message).expect("a message");
-    let record = additional.last().expect("an additional record");
-    assert_eq!(
-        (record.kind, record.class),
-        (TYPE_TSIG, CLASS_ANY),
-        "signed"
-    );
-    let (algorithm, after) = wire::read_name(message, record.data.start).expect("its algorithm");
-    assert_eq!(algorithm, ALGORITHM);
-    let time = message[after..after + 6]
-        .iter()
-        .fold(0u64, |value, byte| value << 8 | u64::from(*byte));
-    let size = usize::from(u16::from_be_bytes([message[after + 8], message[after + 9]]));
-    let mac = message[after + 10..after + 10 + size].to_vec();
-    let rest = after + 10 + size;
-    let mut unsigned = message[..record.start].to_vec();
-    let count = u16::from_be_bytes([unsigned[10], unsigned[11]]) - 1;
-    unsigned[10..12].copy_from_slice(&count.to_be_bytes());
-    unsigned[0..2].copy_from_slice(&message[rest..rest + 2]);
+    let signed = atomos_dns::tsig::read(message)
+        .expect("a message")
+        .expect("signed");
+    assert_eq!(signed.signature.algorithm, hmac_sha256());
     Signature {
-        time,
-        mac,
-        unsigned,
+        time: signed.signature.signed,
+        mac: signed.signature.mac,
+        unsigned: signed.unsigned,
     }
+}
+
+/// `text` on the wire, which it is.
+fn wire(text: &str) -> Vec<u8> {
+    text.parse::<Name>().expect("a name").wire().to_vec()
 }
 
 /// What a server answers `request` with, `rcode` and `error` in it, signed as
@@ -129,13 +121,13 @@ fn signature(message: &[u8]) -> Signature {
 fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
     let asked = signature(request);
     // The zone section, as the request has it; no records.
-    let (_, after_zone) = wire::read_name(&asked.unsigned, wire::HEADER).expect("a zone");
+    let (_, after_zone) = name::read(&asked.unsigned, HEADER, HEADER).expect("a zone");
     let mut answer = asked.unsigned[..after_zone + 4].to_vec();
     answer[2] = 0x80 | (asked.unsigned[2] & 0x78);
     answer[3] = rcode;
     answer[4..12].copy_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
-    let key_name = wire::name(KEY_NAME).expect("a name");
-    let algorithm = wire::name(ALGORITHM).expect("a name");
+    let key_name = wire(KEY_NAME);
+    let algorithm = hmac_sha256().wire().to_vec();
     let time48 = &time.to_be_bytes()[2..];
     let mac = if error == 16 || error == 17 {
         Vec::new()
@@ -177,23 +169,10 @@ fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
     answer
 }
 
-/// The update section's records, each its owner, type, class, TTL and data:
-/// what an update says, however its names are written.
-fn updates(message: &[u8]) -> Vec<(String, u16, u16, u32, Vec<u8>)> {
-    let [_, updates, _] = wire::records(message).expect("a message");
-    updates
-        .iter()
-        .map(|record: &Record| {
-            let ttl = &message[record.data.start - 6..record.data.start - 2];
-            (
-                record.name.clone(),
-                record.kind,
-                record.class,
-                u32::from_be_bytes(ttl.try_into().expect("four bytes")),
-                message[record.data.clone()].to_vec(),
-            )
-        })
-        .collect()
+/// The update section's records: what an update says, however its names
+/// are written.
+fn updates(message: &[u8]) -> Vec<Record> {
+    message::read(message).expect("a message").authorities
 }
 
 /// `nsupdate` sending the update this crate sends, by TCP, to `server`;
@@ -252,8 +231,11 @@ fn nsupdate_signs_an_update_with_the_mac_this_signs_it_with() {
     let ours = update::message(id, ZONE, DOMAIN, ADDRESS).expect("a message");
     assert_eq!(updates(&ours), updates(&theirs.unsigned));
     assert_eq!(
-        wire::read_name(&ours, wire::HEADER).expect("a zone"),
-        wire::read_name(&theirs.unsigned, wire::HEADER).expect("a zone")
+        message::read(&ours).expect("a message").questions,
+        message::read(&theirs.unsigned)
+            .expect("a message")
+            .questions,
+        "the zone"
     );
     assert_eq!(ours[2..12], theirs.unsigned[2..12], "the flags and counts");
 }
@@ -325,13 +307,10 @@ fn sent(
     let request = listening.join().expect("served");
     assert_eq!(request[0..2], [0x42, 0x42], "the id it was given");
     assert_eq!(
-        updates(&request).last().map(|(_, kind, class, ttl, data)| (
-            *kind,
-            *class,
-            *ttl,
-            data.clone()
-        )),
-        Some((TYPE_A, CLASS_IN, update::TTL, ADDRESS.octets().to_vec()))
+        updates(&request)
+            .last()
+            .map(|record| (record.class, record.ttl, record.data.clone())),
+        Some((CLASS_IN, update::TTL, Data::Address4(ADDRESS)))
     );
     result
 }
@@ -343,7 +322,14 @@ fn a_signed_answer_that_says_done_is_done() {
 
 #[test]
 fn a_signed_refusal_says_why() {
-    for (rcode, why) in [(5, "REFUSED"), (9, "NOTAUTH"), (10, "NOTZONE")] {
+    // YXDOMAIN (RFC 2136 section 2.2) answers a prerequisite, which this
+    // client never sends: a code it does not know, and a refusal still.
+    for (rcode, why) in [
+        (5, "REFUSED"),
+        (9, "NOTAUTH"),
+        (10, "NOTZONE"),
+        (6, "an error this client does not know"),
+    ] {
         match sent(rcode, 0, |time| time) {
             Err(Error::Refused(said)) => assert!(said.starts_with(why), "{said}"),
             other => panic!("rcode {rcode}: {other:?}"),
@@ -412,14 +398,8 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     assert_eq!(request_mac.len(), 32, "HMAC-SHA256's");
 
     let (server, listening) = serve_dns(|request| {
-        let mut answered = answer(request, 0, 0, signature(request).time);
-        let record = wire::records(&answered).expect("an answer")[2]
-            .last()
-            .expect("its signature")
-            .start;
-        answered.truncate(record);
-        answered[11] = 0;
-        answered
+        // The answer as it was before it was signed, its signature gone.
+        signature(&answer(request, 0, 0, signature(request).time)).unsigned
     });
     let result = update::send(&server, &key(), (ZONE, DOMAIN), ADDRESS, (2, now()));
     listening.join().expect("served");
@@ -433,8 +413,8 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
 fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     // A name within the zone: the SOA comes in the authority section.
     let (server, listening) = serve_dns(|query| {
-        let (asked, after) = wire::read_name(query, wire::HEADER).expect("a question");
-        assert_eq!(asked, DOMAIN);
+        let (asked, after) = name::read(query, HEADER, HEADER).expect("a question");
+        assert_eq!(asked.to_string(), DOMAIN);
         assert_eq!(
             query[after..after + 4],
             [&TYPE_SOA.to_be_bytes()[..], &CLASS_IN.to_be_bytes()].concat()
@@ -443,12 +423,12 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
         answered[2] = 0x84;
         answered[3] = 0x03;
         answered[8..10].copy_from_slice(&1u16.to_be_bytes());
-        answered.extend_from_slice(&wire::name(ZONE).expect("a name"));
+        answered.extend_from_slice(&wire(ZONE));
         answered.extend_from_slice(&TYPE_SOA.to_be_bytes());
         answered.extend_from_slice(&CLASS_IN.to_be_bytes());
         answered.extend_from_slice(&3600u32.to_be_bytes());
-        let mut soa = wire::name("ns1.example.com").expect("a name");
-        soa.extend_from_slice(&wire::name("hostmaster.example.com").expect("a name"));
+        let mut soa = wire("ns1.example.com");
+        soa.extend_from_slice(&wire("hostmaster.example.com"));
         for value in [1u32, 3600, 600, 86400, 60] {
             soa.extend_from_slice(&value.to_be_bytes());
         }
@@ -467,7 +447,7 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     });
     assert!(matches!(
         update::zone_of(&server, DOMAIN, 8),
-        Err(Error::Malformed(_))
+        Err(Error::Stranger)
     ));
     listening.join().expect("served");
 }

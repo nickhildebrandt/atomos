@@ -16,9 +16,12 @@ fn named(text: &str) -> DomainName {
 fn a_name_is_read_from_text_in_lower_case_its_final_dot_or_none() {
     let name = named("Lan.Example.COM.");
     assert_eq!(name.to_string(), "lan.example.com");
-    assert_eq!(name.labels(), ["lan", "example", "com"]);
+    assert_eq!(name.labels().collect::<Vec<_>>(), ["lan", "example", "com"]);
     assert_eq!(name, named("lan.example.com"));
-    assert_eq!(named("xn--bcher-kva.example").labels()[0], "xn--bcher-kva");
+    assert_eq!(
+        named("xn--bcher-kva.example").labels().next(),
+        Some("xn--bcher-kva")
+    );
     assert_eq!(named("1-2.3").to_string(), "1-2.3");
 }
 
@@ -52,7 +55,7 @@ fn what_is_no_name_is_refused_and_said() {
     // 253 bytes is a name.
     let longest = format!("{}.{}", vec!["a".repeat(63); 3].join("."), "a".repeat(61));
     assert_eq!(longest.len(), 253);
-    assert_eq!(named(&longest).labels().len(), 4);
+    assert_eq!(named(&longest).labels().count(), 4);
     assert_eq!(
         DomainName::of_labels(Vec::<&str>::new()),
         Err(Error::Empty),

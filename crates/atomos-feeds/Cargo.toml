@@ -12,6 +12,9 @@ description = "The lists a machine that serves or forwards for a network fetches
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074).
 atomos-cryptography = { workspace = true }
+# DNS's wire format, read and written once (decision 0271): the question a
+# resolver is asked and its answer.
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # The feeds fetched over HTTPS, as atomos-update fetches its files: OpenSSL
 # with the machine's own trust store (Q-237).

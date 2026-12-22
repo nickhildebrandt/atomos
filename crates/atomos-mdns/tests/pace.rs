@@ -9,9 +9,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
+use atomos_dns::message::{Data, Question};
 use atomos_error::said;
 use atomos_mdns::browse::{Browse, QUERIES_A_SECOND, WINDOW};
-use atomos_mdns::message::{Data, Question};
 
 use common::{Heard, Responder, instance, record, reply, sent, uscan};
 

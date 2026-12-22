@@ -18,13 +18,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+use atomos_dns::name::Name;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
 use atomos_document_scanner_model::page;
 use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::scanner::{self, Condition, Input, Mode, Refusal, Request};
 use atomos_mdns::browse::{Instance, Unasked};
-use atomos_mdns::message::Name;
 use atomos_scand::keys;
 use atomos_scand::service::Discovery;
 use atomos_scand::serving;
@@ -71,12 +71,12 @@ fn instance(scanner: &Scanner) -> Instance {
         .and_then(|(_, rest)| rest.split('/').next())
         .and_then(|port| port.parse().ok())
         .expect("a port");
-    let service = Name::new("_uscans._tcp.local").expect("a service");
+    let service: Name = "_uscans._tcp.local".parse().expect("a service");
     Instance {
-        name: Name::with_instance("Canon LiDE 400", &service).expect("a name"),
+        name: Name::below(b"Canon LiDE 400", &service).expect("a name"),
         instance: "Canon LiDE 400".to_owned(),
         service,
-        host: Name::new("scanner.local").expect("a host"),
+        host: "scanner.local".parse().expect("a host"),
         port,
         addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
         text: atomos_mdns::text::read(&[

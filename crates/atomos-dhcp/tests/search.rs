@@ -5,6 +5,7 @@
 
 use atomos_dhcp::name::{self, DomainName};
 use atomos_dhcp::search::{self, Error, MOST};
+use atomos_dns::Fault;
 use proptest::prelude::*;
 
 /// The names `texts` say, each of which is one.
@@ -61,46 +62,56 @@ fn every_way_bytes_are_no_list_is_refused_and_said() {
     let refused = |bytes: &[u8], expected: Error, said: &str| {
         let error = search::read(bytes).expect_err("no list");
         assert_eq!(error, expected, "{bytes:?}");
-        assert_eq!(error.to_string(), said);
+        assert_eq!(atomos_error::said(&error), said);
     };
+    let malformed = |at: usize, fault: Fault| Error::Malformed(atomos_dns::Error::new(at, fault));
     refused(&[], Error::Empty, "no name");
     refused(
         &[3, b'l', b'a'],
-        Error::Truncated(0),
-        "a name that runs past the option's end at byte 0",
+        malformed(0, Fault::LabelPastEnd),
+        "a name that is no DNS name: a label that runs past the end at byte 0",
     );
     refused(
         &[3, b'l', b'a', b'n'],
-        Error::Truncated(4),
-        "a name that runs past the option's end at byte 4",
+        malformed(4, Fault::NamePastEnd),
+        "a name that is no DNS name: a name that runs past the end at byte 4",
     );
     refused(
         &[3, b'l', b'a', b'n', 0xc0],
-        Error::Truncated(4),
-        "a name that runs past the option's end at byte 4",
+        malformed(4, Fault::PointerCutShort),
+        "a name that is no DNS name: a compression pointer cut short at byte 4",
     );
     // A pointer to itself, one forward, and one to its own name's start:
     // each could loop.
-    let forward = "a pointer at byte 0 that does not point before what it stands in";
-    refused(&[0xc0, 0x00], Error::Forward(0), forward);
-    refused(&[0xc0, 0x05, 0], Error::Forward(0), forward);
+    let forward = "a name that is no DNS name: a compression pointer that does not point back \
+                   at byte 0";
+    refused(
+        &[0xc0, 0x00],
+        malformed(0, Fault::PointerNotBackward),
+        forward,
+    );
+    refused(
+        &[0xc0, 0x05, 0],
+        malformed(0, Fault::PointerNotBackward),
+        forward,
+    );
     refused(
         &[1, b'a', 0xc0, 0x00],
-        Error::Forward(2),
-        "a pointer at byte 2 that does not point before what it stands in",
+        malformed(2, Fault::PointerNotBackward),
+        "a name that is no DNS name: a compression pointer that does not point back at byte 2",
     );
     // A pointer back past the name's start, but into it rather than before
     // it: refused.
     refused(
         &[1, b'a', 0, 1, b'b', 0xc0, 0x04],
-        Error::Forward(5),
-        "a pointer at byte 5 that does not point before what it stands in",
+        malformed(5, Fault::PointerNotBackward),
+        "a name that is no DNS name: a compression pointer that does not point back at byte 5",
     );
     for reserved in [0x40, 0x80] {
         refused(
             &[reserved, 0],
-            Error::Reserved(0),
-            "a label at byte 0 of a kind DNS reserves",
+            malformed(0, Fault::ReservedLabelType),
+            "a name that is no DNS name: a label of a type DNS reserves at byte 0",
         );
     }
     let error = search::read(&[3, b'l', b'_', b'n', 0]).expect_err("no name a machine takes");
@@ -113,7 +124,7 @@ fn every_way_bytes_are_no_list_is_refused_and_said() {
     refused(
         &[0],
         Error::Name(name::Error::Empty),
-        "a name that is none a machine takes",
+        "a name that is none a machine takes: a name of no label",
     );
     let many: Vec<u8> = [1, b'a', 0].repeat(MOST + 1);
     refused(&many, Error::Many, "more than 32 names");
@@ -133,14 +144,16 @@ fn a_name_longer_than_dns_allows_is_refused_at_the_label_that_made_it_so() {
         bytes.extend([letter; 63]);
         bytes
     };
+    let long_at = |at| {
+        Err(Error::Malformed(atomos_dns::Error::new(
+            at,
+            Fault::NameTooLong,
+        )))
+    };
     let mut long: Vec<u8> = (b'a'..=b'd').flat_map(label).collect();
     long.extend(label(b'e'));
     long.push(0);
-    assert_eq!(search::read(&long), Err(Error::Long(192)));
-    assert_eq!(
-        Error::Long(192).to_string(),
-        "a name longer than 255 bytes at byte 192"
-    );
+    assert_eq!(search::read(&long), long_at(192));
     // Three and one of 61 are 255 bytes: the longest name taken.
     let mut longest: Vec<u8> = (b'a'..=b'c').flat_map(label).collect();
     longest.push(61);
@@ -154,7 +167,7 @@ fn a_name_longer_than_dns_allows_is_refused_at_the_label_that_made_it_so() {
     pointed.push(0);
     pointed.extend(label(b'z'));
     pointed.extend([0xc0, 0x00]);
-    assert_eq!(search::read(&pointed), Err(Error::Long(128)));
+    assert_eq!(search::read(&pointed), long_at(128));
 }
 
 proptest! {

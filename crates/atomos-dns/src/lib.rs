@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! DNS's wire format, read and written once (decision 0271; RFC 1035
+//! section 4).
+//!
+//! - [`name`]: a domain name -- its labels, the bounds RFC 1035 sets them,
+//!   its text and its order -- and the one reader of a name compressed by
+//!   pointers.
+//! - [`message`]: a message's header, its questions and its records, read
+//!   from any bytes and written uncompressed.
+//! - [`tsig`]: a transaction signature's framing (RFC 8945): the record
+//!   split off a message, what its MAC is computed over, and a message
+//!   signed with one -- the MAC itself is the caller's.
+//!
+//! Every byte a reader here is handed may come from anyone on a network: a
+//! resolver's answer, a zone's primary server, a printer on the link, a
+//! DHCP server's search list. So a reader is total -- it ends in a value or
+//! an [`Error`] that says where the bytes broke which rule, never in a
+//! panic or a loop -- and nothing it reads is believed of a length it says.
+//! A compression pointer points strictly back, before where the name, or
+//! the part the last pointer reached, began (RFC 9267 section 2); a name
+//! follows at most [`name::MOST_POINTERS`] of them and is at most 255
+//! bytes on the wire, a label at most 63.
+//!
+//! The crate does no input or output and holds no state: mDNS's browse,
+//! dyndns's update, the threat feeds' questions, DHCP's option 119, the
+//! test daemon's resolvers and provider and the engine's test world each
+//! do their own and hand it bytes.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod message;
+pub mod name;
+pub mod tsig;
+
+/// Why bytes or text are no DNS message or name, or a value is none a
+/// message carries: the rule broken, and the byte it was found at -- of the
+/// message or text read, or of the message being written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{fault} at byte {at}")]
+pub struct Error {
+    /// Where.
+    pub at: usize,
+    /// What.
+    pub fault: Fault,
+}
+
+impl Error {
+    /// `fault`, found at `at`.
+    #[must_use]
+    pub const fn new(at: usize, fault: Fault) -> Self {
+        Self { at, fault }
+    }
+}
+
+/// A rule of DNS's wire format or text broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Fault {
+    /// Fewer bytes than the twelve of a header.
+    #[error("a message shorter than its header")]
+    HeaderCutShort,
+    /// More bytes than any transport carries in one message: UDP's and
+    /// TCP's two bytes of length both end at 65,535 (RFC 1035 section
+    /// 4.2).
+    #[error("a message longer than 65,535 bytes")]
+    MessageTooLong,
+    /// A name whose next length byte lies past the end.
+    #[error("a name that runs past the end")]
+    NamePastEnd,
+    /// A label whose bytes run past the end.
+    #[error("a label that runs past the end")]
+    LabelPastEnd,
+    /// A compression pointer of one byte (RFC 1035 section 4.1.4).
+    #[error("a compression pointer cut short")]
+    PointerCutShort,
+    /// A compression pointer before the first byte a name may begin at: a
+    /// message's header.
+    #[error("a compression pointer before where names begin")]
+    PointerBeforeNames,
+    /// A compression pointer that does not point before where the name, or
+    /// the part of it the last pointer reached, began: one that could loop
+    /// (RFC 9267 section 2).
+    #[error("a compression pointer that does not point back")]
+    PointerNotBackward,
+    /// More compression pointers than a name of 255 bytes may have labels.
+    #[error("a name that follows more compression pointers than it may have labels")]
+    TooManyPointers,
+    /// A length byte of the two kinds DNS reserves, `01` and `10` in its top
+    /// bits (RFC 6891 section 5).
+    #[error("a label of a type DNS reserves")]
+    ReservedLabelType,
+    /// A name longer than 255 bytes on the wire (RFC 1035 section 2.3.4).
+    #[error("a name longer than 255 bytes")]
+    NameTooLong,
+    /// An empty label anywhere but as the root's.
+    #[error("an empty label")]
+    EmptyLabel,
+    /// A label longer than 63 bytes (RFC 1035 section 2.3.4).
+    #[error("a label longer than 63 bytes")]
+    LabelTooLong,
+    /// A backslash in a name's text followed by neither a character nor
+    /// three digits.
+    #[error("a backslash that escapes nothing")]
+    EscapeOfNothing,
+    /// A backslash followed by fewer than three digits.
+    #[error("an escape of fewer than three digits")]
+    EscapeCutShort,
+    /// A backslash and three digits above 255.
+    #[error("an escape above 255")]
+    EscapeAboveByte,
+    /// A question's or a record's fixed fields past the end.
+    #[error("a field that runs past the end")]
+    FieldPastEnd,
+    /// A record's data said longer than the message holds.
+    #[error("a record's data that runs past the end")]
+    DataPastEnd,
+    /// A record's data of a length its type cannot have: an A of other than
+    /// four bytes, an AAAA of other than sixteen.
+    #[error("a record's data of a length its type does not have")]
+    DataLength,
+    /// A record's data that its fields do not fill exactly: a name or a
+    /// field that ends before its data does, or runs on past it.
+    #[error("a record's data that its fields do not fill")]
+    DataNotFilled,
+    /// A TXT record's string said longer than the record's data.
+    #[error("a text string that runs past its record's data")]
+    TextPastData,
+    /// Bytes after the last record a header counts.
+    #[error("bytes after the last record")]
+    TrailingBytes,
+    /// A transaction signature anywhere but as the last additional record
+    /// (RFC 8945 section 5.1).
+    #[error("a transaction signature that is not the message's last record")]
+    SignatureNotLast,
+    /// A transaction signature of a class other than ANY, or a time to live
+    /// other than none (RFC 8945 section 4.2).
+    #[error("a transaction signature of a class other than ANY or kept for a time")]
+    SignatureClass,
+    /// A name compressed in the data of a type that allows none: a
+    /// transaction signature's algorithm (RFC 8945 section 4.2, RFC 3597
+    /// section 4).
+    #[error("a compressed name where its record's type allows none")]
+    NameCompressed,
+    /// A section of more entries than a header's count can say.
+    #[error("a section of more than 65,535 entries")]
+    SectionTooLong,
+    /// A text string longer than its length byte can say.
+    #[error("a text string longer than 255 bytes")]
+    TextStringTooLong,
+    /// A record's data, or a field of it, longer than its length can say.
+    #[error("a record's data longer than 65,535 bytes")]
+    DataTooLong,
+    /// A transaction signature's time beyond its 48 bits (RFC 8945 section
+    /// 4.2).
+    #[error("a signing time beyond 48 bits")]
+    TimeBeyond48Bits,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Fault};
+
+    #[test]
+    fn an_error_says_its_rule_and_where() {
+        assert_eq!(
+            Error::new(19, Fault::PointerNotBackward).to_string(),
+            "a compression pointer that does not point back at byte 19"
+        );
+    }
+}

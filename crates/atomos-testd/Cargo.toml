@@ -22,6 +22,9 @@ atomos-cryptography = { workspace = true }
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
 atomos-dhcp = { workspace = true }
+# DNS's wire format and a transaction signature's framing, read and written
+# once (decision 0271): the world's resolvers and the provider's zone server.
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).

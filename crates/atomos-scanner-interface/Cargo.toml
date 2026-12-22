@@ -20,6 +20,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The names of the instance a browse finds: its service, itself and its
+# host (decision 0271).
+atomos-dns = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, the advice's messages compared as it.

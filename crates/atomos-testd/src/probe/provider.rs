@@ -7,6 +7,8 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_dns::name::Name;
+
 use super::world::{certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has};
 use super::{KEEPING, Prober, RUN, run};
 use crate::answer::{Answer, start};
@@ -110,7 +112,7 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
         .map_err(|error| atomos_error::said(&error))
         .and_then(|text| crate::provider::Terms::read(&text));
     match terms {
-        Ok(terms) if terms.domain == domain.trim_end_matches('.').to_ascii_lowercase() => {}
+        Ok(terms) if domain.parse::<Name>().ok().as_ref() == Some(&terms.domain) => {}
         Ok(terms) => {
             return Answer::Failed(format!(
                 "the provider keeps {}, and the claim is of {domain}",

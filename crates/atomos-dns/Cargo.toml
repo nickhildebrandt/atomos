@@ -1,0 +1,20 @@
+[package]
+name = "atomos-dns"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Messages and names written and read back, and any bytes read without a
+# panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -112,7 +112,7 @@ impl Discovery for Network {
     fn found(&self) -> Result<Vec<Instance>, atomos_mdns::browse::Unasked> {
         let services = [found::SECURE, found::PLAIN]
             .into_iter()
-            .filter_map(|service| atomos_mdns::message::Name::new(service).ok())
+            .filter_map(|service| service.parse::<atomos_dns::name::Name>().ok())
             .collect();
         atomos_mdns::browse::Browse::new(services, self.window)
             .to(self.destination)

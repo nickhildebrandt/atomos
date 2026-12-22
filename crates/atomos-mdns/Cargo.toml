@@ -11,6 +11,8 @@ description = "DNS-SD over multicast DNS, asked once (decision 0224): a question
 [dependencies]
 # A query's identifier, drawn from the one generator of public randomness.
 atomos-cryptography = { workspace = true }
+# DNS's wire format, read and written once (decision 0271).
+atomos-dns = { workspace = true }
 # The network cards a query goes out of, each named to its socket
 # (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`), the hop limit of IPv6, and the
 # wait for an answer on both sockets at once (poll(2)).

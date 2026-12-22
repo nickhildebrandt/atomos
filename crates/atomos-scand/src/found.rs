@@ -29,9 +29,10 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
+use std::str::FromStr as _;
 
+use atomos_dns::name::Name;
 use atomos_mdns::browse::Instance;
-use atomos_mdns::message::Name;
 
 /// The DNS-SD service of eSCL over TLS.
 pub const SECURE: &str = "_uscans._tcp.local";
@@ -130,9 +131,9 @@ pub fn scanners(
 
 /// The scanner `instance` describes, where it is one the service can use.
 fn scanner(instance: &Instance, admits: &dyn Fn(IpAddr) -> bool) -> Option<Scanner> {
-    let secure = if instance.service == Name::new(SECURE).ok()? {
+    let secure = if instance.service == Name::from_str(SECURE).ok()? {
         true
-    } else if instance.service == Name::new(PLAIN).ok()? {
+    } else if instance.service == Name::from_str(PLAIN).ok()? {
         false
     } else {
         return None;
@@ -220,9 +221,10 @@ fn printable(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+    use std::str::FromStr as _;
 
+    use atomos_dns::name::Name;
     use atomos_mdns::browse::Instance;
-    use atomos_mdns::message::Name;
     use proptest::prelude::{any, proptest};
 
     use super::{PLAIN, SECURE, Scanner, is_id, is_local, scanners};
@@ -230,12 +232,12 @@ mod tests {
     /// An instance of `service` named `instance`, at `addresses`, with the
     /// TXT strings `text`.
     fn instance(service: &str, instance: &str, addresses: &[IpAddr], text: &[&str]) -> Instance {
-        let service = Name::new(service).expect("a service");
+        let service = Name::from_str(service).expect("a service");
         Instance {
-            name: Name::with_instance(instance, &service).expect("a name"),
+            name: Name::below(instance.as_bytes(), &service).expect("a name"),
             instance: instance.to_owned(),
             service,
-            host: Name::new("scanner.local").expect("a host"),
+            host: Name::from_str("scanner.local").expect("a host"),
             port: 443,
             addresses: addresses.to_vec(),
             text: atomos_mdns::text::read(
@@ -459,8 +461,8 @@ mod tests {
         ) {
             let text = [format!("UUID={uuid}"), format!("ty={model}")];
             let text: Vec<&str> = text.iter().map(String::as_str).collect();
-            let service = Name::new(SECURE).expect("the service");
-            if let Ok(name) = Name::with_instance(&name, &service) {
+            let service = Name::from_str(SECURE).expect("the service");
+            if let Ok(name) = Name::below(name.as_bytes(), &service) {
                 let mut found = instance(SECURE, "x", &[LAN], &text);
                 found.name = name;
                 for scanner in scanners(&[found], &is_local).values() {

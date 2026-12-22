@@ -16,9 +16,9 @@ use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::process::Command;
 use std::time::Instant;
 
+use atomos_dns::message::{Message, TYPE_PTR};
 use atomos_error::said;
 use atomos_mdns::browse::{Browse, MULTICAST, MULTICAST_V6, Unasked, WINDOW};
-use atomos_mdns::message::{Message, TYPE_PTR};
 use atomos_syscall::net::netdevice;
 use atomos_testkit::timeout::Timeout;
 

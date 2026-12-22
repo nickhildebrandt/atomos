@@ -12,7 +12,6 @@ pub mod dyndns2;
 pub mod settings;
 pub mod tsig;
 pub mod update;
-pub mod wire;
 
 /// The credential the keyring gives its unit, in the directory systemd
 /// names in `$CREDENTIALS_DIRECTORY`: the password, or the key.

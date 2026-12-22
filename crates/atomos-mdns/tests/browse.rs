@@ -16,11 +16,11 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use atomos_dns::message::{Data, Flag, Message, TYPE_PTR, TYPE_SRV, TYPE_TXT};
 use atomos_error::said;
 use atomos_mdns::browse::{
     ANSWERS_KEPT, Browse, Found, INSTANCES_KEPT, QUIET, Unasked, WINDOW, missing,
 };
-use atomos_mdns::message::{Data, Message, TYPE_PTR, TYPE_SRV, TYPE_TXT};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall_process::Errno;
 use atomos_testkit::held;
@@ -28,7 +28,9 @@ use atomos_testkit::listening::Transport;
 use atomos_testkit::sockets;
 use atomos_testkit::timeout::Timeout;
 
-use common::{Responder, complete, instance, name, question, record, reply, sent, uscan};
+use common::{
+    Responder, complete, instance, name, question, record, reply, responding, sent, uscan,
+};
 
 /// A browse for [`uscan`] of `responder` within `window`, run: what it
 /// found, and how long it took -- never longer than the window, and the
@@ -132,9 +134,9 @@ fn a_browse_asks_again_for_what_the_first_answer_leaves_out_and_ends_once_all_is
         [question(&canon, TYPE_TXT), question(&canon, TYPE_SRV)]
     );
     assert!(
-        queries
-            .iter()
-            .all(|query| query.id != 0 && !query.response && query.answers.is_empty()),
+        queries.iter().all(|query| query.id != 0
+            && !query.flags.has(Flag::Response)
+            && query.answers.is_empty()),
         "legacy unicast queries, each with an identifier: {queries:?}"
     );
     assert_ne!(queries[0].id, queries[1].id);
@@ -463,7 +465,7 @@ fn the_answers_a_browse_keeps_are_gathered_as_they_come() {
     let messages: Vec<Message> = answers
         .iter()
         .map(|records| Message {
-            response: true,
+            flags: responding(),
             answers: records.clone(),
             ..Message::default()
         })
