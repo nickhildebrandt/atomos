@@ -760,8 +760,17 @@ impl Broken {
 
 /// Break `claim`, ask it, mend it and ask it again -- each of the breaking
 /// and the mending begun with the starts of every unit forgotten, as
-/// `manager` asks systemd's manager to.
-fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manager: &str) -> Broken {
+/// `manager` asks systemd's manager to, and each time asked as `ask` asks:
+/// on the machine, with the files its test places placed just before and
+/// removed after each ask (roadmap M3.151), so that an ask that uses its
+/// file up leaves the next its own.
+fn broken(
+    claim: &Claim,
+    declared: Option<&Declared>,
+    patience: Patience,
+    manager: &str,
+    ask: &dyn Fn(&Claim) -> Answer,
+) -> Broken {
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
         Some(Declared::Commands { breaks, mends }) => {
@@ -785,13 +794,13 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manage
             }
         }
     };
-    let held = asked_until(claim, patience.breaking, |answer| !answer.holds());
+    let held = asked_until((claim, ask), patience.breaking, |answer| !answer.holds());
     // Mended even where systemd did not forget first, which makes the
     // breaker wrong all the same: a thing left broken would break the claims
     // after it.
     let forgotten = systemd::forget_starts(manager);
     let mended = undo.apply().and(forgotten);
-    let again = asked_until(claim, patience.mending, Answer::holds);
+    let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (held.holds(), mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
         (_, Ok(()), Answer::Failed(why) | Answer::Unbuilt(why)) => {
@@ -807,12 +816,16 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manage
     }
 }
 
-/// Ask `claim` until `enough` is true of the answer, or `patience` is over:
-/// the last answer.
-fn asked_until(claim: &Claim, patience: Duration, enough: impl Fn(&Answer) -> bool) -> Answer {
+/// Ask `claim` as `ask` asks until `enough` is true of the answer, or
+/// `patience` is over: the last answer.
+fn asked_until(
+    (claim, ask): (&Claim, &dyn Fn(&Claim) -> Answer),
+    patience: Duration,
+    enough: impl Fn(&Answer) -> bool,
+) -> Answer {
     let started = Instant::now();
     loop {
-        let answer = answer::about(claim);
+        let answer = ask(claim);
         if enough(&answer) || started.elapsed() >= patience {
             return answer;
         }
@@ -822,8 +835,10 @@ fn asked_until(claim: &Claim, patience: Duration, enough: impl Fn(&Answer) -> bo
 
 /// The breaking run over `claims`, each beside whether it held -- but the
 /// ones `unbroken` names, an id a line, answered and not broken here: a line
-/// each, and a summary, `manager` asking systemd's manager. True when
-/// no claim held while broken and every breaker mended what it broke.
+/// each, and a summary, `manager` asking systemd's manager -- each
+/// operator's test asked with the files it places placed just before each
+/// ask and removed after it (roadmap M3.151). True when no claim held while
+/// broken and every breaker mended what it broke.
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
@@ -839,7 +854,13 @@ pub(crate) fn run_over(
         let came = if unbroken.contains(claim.id.as_str()) {
             Broken::None("answered, and not broken in this run: --unbroken".to_owned())
         } else {
-            broken(claim, declared.get(&claim.id), PATIENCE, manager)
+            broken(
+                claim,
+                declared.get(&claim.id),
+                PATIENCE,
+                manager,
+                &crate::fixtures::ask,
+            )
         };
         match &came {
             Broken::Failed => failed += 1,
@@ -875,7 +896,7 @@ mod tests {
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
         declared, keymap_broken, run_over,
     };
-    use crate::answer;
+    use crate::answer::{self, Answer};
     use crate::claim::Claim;
     use crate::systemd::tests::stand_in::Manager;
 
@@ -899,7 +920,7 @@ mod tests {
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, &manager.command)
+        broken(claim, declared, QUICK, &manager.command, &answer::about)
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -993,6 +1014,61 @@ mod tests {
             panic!("broken, and mended by a command");
         };
         assert_eq!(mends, format!("loadkeys -q -u '{}'", cache.display()));
+    }
+
+    #[test]
+    fn a_test_that_uses_its_file_up_finds_it_again_at_each_ask_of_its_breaking() {
+        // Roadmap M3.151, decision 0277 §4 -- requirement: a test's files
+        // are placed just before each ask and removed after it, the
+        // breaking run's asks too, so the ask once mended finds its file as
+        // the one while broken did. Technique: state-transition testing of
+        // the break, ask, mend, ask cycle with an ask that uses its file
+        // up, as an import moves what it imports into its store; placed
+        // once around the cycle, the ask once mended finds nothing and the
+        // breaker is called wrong. Oracles: the cycle's verdict -- failed
+        // while broken, holding again once mended -- and nothing of the
+        // file left at its place afterwards.
+        use crate::fixtures::tests::{Machine, fixture};
+
+        let machine = Machine::with(&[("/srv/import/readings.csv", b"4,2\n", 0o640)]);
+        std::fs::create_dir(machine.at("/srv")).expect("the pool's mount point");
+        let placing = machine.placing(vec![fixture(
+            "tests:imported",
+            "/srv/import/readings.csv",
+            "readings",
+        )]);
+        let temporary = scratch("used-up");
+        let marked = temporary.path().join("broke");
+        let script = Declared::Commands {
+            breaks: format!("touch '{}'", marked.display()),
+            mends: format!("rm '{}'", marked.display()),
+        };
+        let imported = machine.at("/srv/import/readings.csv");
+        let asks = std::cell::Cell::new(0);
+        let importing = |claim: &Claim| {
+            placing.about(claim, |_| {
+                asks.set(asks.get() + 1);
+                match std::fs::remove_file(&imported) {
+                    Ok(()) if marked.exists() => Answer::Failed("broken".to_owned()),
+                    Ok(()) => Answer::Ok,
+                    Err(error) => {
+                        Answer::Failed(format!("nothing to import: {}", atomos_error::said(&error)))
+                    }
+                }
+            })
+        };
+        let held = Claim {
+            id: "tests:imported".to_owned(),
+            ..claim("command-succeeds", &["true"])
+        };
+        let manager = Manager::forgetting();
+        assert_eq!(
+            broken(&held, Some(&script), QUICK, &manager.command, &importing),
+            Broken::Failed
+        );
+        assert_eq!(asks.get(), 2, "asked while broken and once mended");
+        assert!(!imported.exists());
+        assert!(!machine.at("/srv/import").exists());
     }
 
     #[test]
@@ -1503,16 +1579,22 @@ mod tests {
 
         // The breaking run's: neither a script nor a kind's breaking begun.
         let manager = Manager::start(0);
-        let came = broken(&held, Some(&script), QUICK, &manager.command);
+        let came = broken(
+            &held,
+            Some(&script),
+            QUICK,
+            &manager.command,
+            &answer::about,
+        );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, &manager.command);
+        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, &manager.command);
+        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())

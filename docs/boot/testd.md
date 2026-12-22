@@ -293,6 +293,10 @@ the prober stands for where no machine of the project is booted as it (Q-454,
 for a machine that ships its journal, `telemetry`, the receiver's address as
 the project names it, which a test of its own stands at
 ([the world's receiver of the journal](#the-worlds-receiver-of-the-journal));
+for each file an operator's test places, `fixture`, the test's claim, the
+path it is placed at, its mode in four octal digits or `-` where the test
+writes none, and its owner -- never its source or what the file holds,
+which `atomos test` lays and the daemon on the machine places ([a test's files](#a-tests-files));
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
@@ -322,6 +326,60 @@ passes over the kinds it does not stand for by their kind alone. At 4ddb22d9
 the two had said it apart: the build wrote a pool with the least bytes its
 members hold, the prober took a pool's name and its disks alone, refused the
 world, and stood on no wire.
+
+### A test's files
+
+A test the operator writes may place files on the machine for it to read
+(roadmap M3.151, decision 0277 §4, [the language](../schema/README.md#a-tests-files)).
+The world's `fixture` lines name each, and the daemon on the machine -- the
+one reader of the world there -- reads those lines alone and passes over
+every other kind:
+
+```
+fixture	tests:readings-are-imported	/srv/import/readings.csv	0640	readings
+fixture	tests:readings-are-imported	/srv/import/readings.sha256	-	root
+```
+
+Neither where a file comes from nor what it holds is the image's (Q-146):
+`atomos test` takes each source from the configuration it has just read and
+lays it in the test's layer below the daemon's own
+directory, `/usr/lib/atomos/fixtures`, at the path it is placed at and with
+the mode it is placed with -- `/usr/lib/atomos/fixtures/srv/import/readings.csv`,
+`0640`. Each time the daemon asks a test of its own -- the first round, a
+round after a disturbance, a claim asked by its id, and each ask of the
+breaking run, while broken and once mended -- it
+
+1. copies each of the test's files into place. It walks from the root to
+   the file's directory a name at a time, each directory opened by its
+   descriptor and never through a link (`openat2` with
+   `RESOLVE_NO_SYMLINKS`): a link anywhere on the way is a place taken, and
+   nothing renamed meanwhile moves the file elsewhere. The directories
+   missing are made, root's, `0755`. The file is written unnamed in its
+   directory (`O_TMPFILE`), its contents and mode as the layer has them, its
+   owner the account named -- by `/etc/passwd` -- and its group root's, the
+   mode set after the owner, which would take a set-user-ID bit away; and
+   only then is it linked at its name (`linkat`), which fails where anything
+   is there by then -- a file, a directory, a link: what watches the place
+   sees the file whole, or not at all;
+2. asks the test as any other is asked;
+3. removes each file -- the one it placed, by its device and inode; gone
+   already where the test moved it -- and each directory it made, where it
+   is empty again, each removal made to last by synchronising its directory:
+   OpenZFS writes a file linked from `O_TMPFILE` to disk as it is linked, and
+   a machine reset just after the test -- a disturbance -- would otherwise
+   find the file again and fail the test as the place taken.
+
+A file that cannot be placed fails the test unasked, what was placed before
+it taken away again: `the fixture's place is taken: /srv/import/readings.csv
+is there already, and a test never overwrites what the machine has`; or,
+laid nowhere, `/srv/import/readings.csv was not handed to the test` -- an image
+tested without its project. One that cannot be removed fails the test too,
+after what it answered -- as does a place that holds another file than the
+one placed, which the test's command put there and which is left as it is:
+nothing the machine had, or made meanwhile, is deleted. A world that does not
+read fails every operator's test, saying why; no other claim reads it. Each
+placing and each removal is said on the daemon's standard error, at `info`:
+`tests:readings-are-imported: placed /srv/import/readings.csv`.
 
 ### A network dialed by PPPoE
 

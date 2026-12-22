@@ -246,7 +246,14 @@ fn the_schema_s_defaults() -> Defaults {
 fn of_either_file(out: &mut Defaults) {
     use atomos_config::schema;
     let test: schema::operator_tests::Test = block("name: t\nresolves: example.com\n");
+    let placed: schema::operator_tests::TestFile = block("from: a\nto: /srv/b\n");
     for file in ["machine", "project"] {
+        default_of(
+            out,
+            file,
+            "tests.files.owner",
+            placed.owner_or_default().to_owned(),
+        );
         default_of(
             out,
             file,

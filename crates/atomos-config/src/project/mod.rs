@@ -1619,7 +1619,8 @@ fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
 }
 
 /// A machine's tests, `own`, and the project's of it, each as its own -- its
-/// `on` said.
+/// `on` said, and that it is written in the project file, whose directory
+/// its files' sources are relative to.
 fn with_the_project_s(
     own: Vec<crate::schema::operator_tests::Test>,
     project: &Project,
@@ -1629,6 +1630,7 @@ fn with_the_project_s(
         .chain(
             of_the_project(project, entry).map(|test| crate::schema::operator_tests::Test {
                 on: None,
+                in_the_project: true,
                 ..test.clone()
             }),
         )

@@ -17,6 +17,14 @@
 //! -- says the network the prober asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
+//!
+//! A test asked on the machine may carry `files` (roadmap M3.151, decision
+//! 0277 §4): entries of the `files` block's shape, `from`, `to`, `mode` and
+//! `owner` alone, each read by the reader that block reads it with. They are
+//! never in what ships: `atomos test` lays them in the test's own layer, and
+//! the test daemon copies each into place just before the test is asked --
+//! not at boot, where a pool's dataset mounted over the place would hide it
+//! -- and removes it after.
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -207,7 +215,118 @@ pub struct Test {
     /// (round 15): never in a machine's own file, whose tests are its own.
     #[serde(default)]
     pub on: Option<Spanned<String>>,
+
+    /// The files it places on the machine just before it is asked, and
+    /// removes after it (roadmap M3.151): none unless written.
+    #[serde(default)]
+    pub files: Vec<TestFile>,
+
+    /// Whether it is written in the project file rather than in the
+    /// machine's own: which file its `files`' sources are relative to. Never
+    /// written; set as the project hands the test to its machine.
+    #[serde(skip)]
+    pub in_the_project: bool,
 }
+
+/// A file a test places on the machine just before it is asked, and removes
+/// after it (roadmap M3.151, decision 0277 §4): an entry of the `files`
+/// block's shape -- each of its four fields the same value, read by the same
+/// reader -- and nothing else of that block's: a test places one file, of
+/// its owner and root's group, and never one atomos writes.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestFile {
+    /// Source path on the build machine, relative to the file that names
+    /// it: the machine's, or the project's for a test the project writes.
+    pub from: Spanned<String>,
+
+    /// Absolute path on the machine it is placed at.
+    pub to: Spanned<String>,
+
+    /// Permission bits, octal and quoted: `"0644"`, as a copy's. Absent
+    /// means Git's -- `0644`, or `0755` where the source's owner may
+    /// execute it -- and is required for an absolute `from`.
+    #[serde(default, deserialize_with = "super::files::quoted")]
+    pub mode: Option<Spanned<String>>,
+
+    /// Owning user, by name, as a copy's. Absent means `root`.
+    #[serde(default)]
+    pub owner: Option<Spanned<String>>,
+}
+
+impl TestFile {
+    /// The owner it is placed with, declared or defaulted.
+    #[must_use]
+    pub fn owner_or_default(&self) -> &str {
+        self.owner.as_ref().map_or("root", |owner| &owner.value)
+    }
+
+    /// The declared mode as permission bits, or `None` where it declares
+    /// none -- which the check holds to one that reads.
+    #[must_use]
+    pub fn declared_mode(&self) -> Option<u32> {
+        self.mode
+            .as_ref()
+            .and_then(|mode| super::files::parse_mode(&mode.value))
+    }
+}
+
+/// The keys a test's file takes, in the order the reader offers them.
+pub const FILE_KEYS: [&str; 4] = ["from", "to", "mode", "owner"];
+
+/// Why a key of the `files` block is no key of a test's file, where `field`
+/// is one written in a block that takes [`FILE_KEYS`] alone: what the
+/// reader's refusal of a key it does not know says besides (decision 0277
+/// §4).
+#[must_use]
+pub fn not_a_test_s(field: &str, expected: &[&str]) -> Option<&'static str> {
+    if expected != FILE_KEYS {
+        return None;
+    }
+    Some(match field {
+        "recursive" | "dot_files" => {
+            "a test places one file at a time, each an entry of its `files` with its own `to` \
+             (decision 0277 §4): write an entry for each file the test needs"
+        }
+        "group" => {
+            "a test's file is its owner's, in root's group, as a copy is where it names no \
+             group (decision 0277 §4): say who may read it with `mode` and `owner`"
+        }
+        "replaces_atomos" => {
+            "a test's file never replaces what atomos writes: a place atomos writes is refused \
+             for it (decision 0277 §4)"
+        }
+        _ => return None,
+    })
+}
+
+/// Where no test places a file, each with what it is and why: the root
+/// itself, which is no file; the system the image verifies block by block
+/// (dm-verity) and that only it writes -- `/usr`, the links into it a merged
+/// root keeps, the kernel's `/boot`, and the ESP at `/efi`, which Secure Boot
+/// holds -- where a file a test placed would be a machine that does not
+/// exist; and the kernel's own file systems, which hold what it presents.
+const UNPLACEABLE: [(&[&str], &str, &str); 3] = [
+    (
+        &["/"],
+        "a place that names no file",
+        "the root is the directory every other is below, and a test places a file",
+    ),
+    (
+        &[
+            "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/boot", "/efi",
+        ],
+        "a file placed inside the system the image verifies",
+        "the system is the image's own, verified block by block, and written by its build \
+         alone: a file a test placed there would be a machine that does not exist",
+    ),
+    (
+        &["/proc", "/sys", "/dev"],
+        "a file placed where the kernel presents itself",
+        "/proc, /sys and /dev hold what the kernel shows of itself and of the devices, never a \
+         file a program keeps",
+    ),
+];
 
 /// What a test is, by the kind its entry writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,6 +477,11 @@ impl Test {
         spans.extend(self.status.as_ref().map(at));
         spans.extend(self.holds.as_ref().map(at));
         spans.extend(self.timeout.as_ref().map(at));
+        for file in &self.files {
+            spans.extend([at(&file.from), at(&file.to)]);
+            spans.extend(file.mode.as_ref().map(at));
+            spans.extend(file.owner.as_ref().map(at));
+        }
         spans
     }
 
@@ -631,6 +755,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         ));
     }
     beside(path, test)?;
+    placed(path, test)?;
     if let Some(on) = &test.on {
         return Err(invalid(
             path,
@@ -958,6 +1083,142 @@ fn elsewhere(path: &str, test: &Test, to: &Spanned<String>, field: &str) -> Resu
         format!("{:?}", to.value),
         "name the network it is to reach; a port of the machine's is asked with `port`",
     ))
+}
+
+/// A test's files, each by the readers of the `files` block, each placed
+/// once and outside the system, beside a kind the machine asks of itself --
+/// and none of them what the test's own kind asks of.
+fn placed(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(first) = test.files.first() else {
+        return Ok(());
+    };
+    if let Some(machine) = &test.by {
+        return Err(invalid(
+            path,
+            at(&first.to),
+            "tests.files",
+            "files placed for a test another machine asks",
+            "files beside a test the machine it is of asks of itself",
+            format!("files beside by: {}", machine.value),
+            "a file is placed on the machine whose daemon asks the test; this one is asked by \
+             another machine, at a moment this one does not know: wait for a test's steps \
+             (roadmap M3.152), which order the two",
+        ));
+    }
+    if let Some((key, _)) = test.kind().and_then(Kind::from_outside) {
+        return Err(invalid(
+            path,
+            at(&first.to),
+            "tests.files",
+            "files placed for a test asked from outside",
+            "files beside a kind the machine asks of itself: command, file, directory, mount, \
+             unit, process, sysctl, kernel, user, group, package, link, listening, memory or \
+             disk",
+            format!("files beside {key}"),
+            "the machine's daemon places a file just before it asks the test, and the prober \
+             asks this one at a moment the machine does not know: ask what the file is for with \
+             a kind the machine asks, or wait for a test's steps (roadmap M3.152), which order \
+             the two",
+        ));
+    }
+    let mut seen: Vec<&Spanned<String>> = Vec::new();
+    for file in &test.files {
+        super::files::validate_source(path, &file.from, "tests.files.from")?;
+        super::files::validate_destination(path, &file.to, "tests.files.to")?;
+        if let Some((within_it, problem, why)) =
+            UNPLACEABLE.iter().find_map(|(places, problem, why)| {
+                let within_it = places.iter().find(|place| within(&file.to.value, place))?;
+                Some((within_it, problem, why))
+            })
+        {
+            return Err(invalid(
+                path,
+                at(&file.to),
+                "tests.files.to",
+                problem,
+                "a place the machine writes: below /srv, /var/lib, /etc or a home",
+                format!("{:?}, within {within_it}", file.to.value),
+                &format!(
+                    "{why}. Place it where what the machine reads is kept -- an application's \
+                     data below /srv or /var/lib, its configuration below /etc"
+                ),
+            ));
+        }
+        if let Some(earlier) = seen
+            .iter()
+            .find(|earlier| overlap(&earlier.value, &file.to.value))
+        {
+            return Err(invalid(
+                path,
+                at(&file.to),
+                "tests.files.to",
+                "a place a test places two files at, or one below another",
+                "a `to` of its own for each file, none below another",
+                format!(
+                    "{:?}, and {:?} at line {}",
+                    file.to.value,
+                    earlier.value,
+                    earlier.defined.line()
+                ),
+                "the second would find its place taken by the first, or below a file: give each \
+                 file a place of its own",
+            ));
+        }
+        seen.push(&file.to);
+        super::files::validate_stated_mode(
+            path,
+            (&file.from, file.mode.as_ref()),
+            "tests.files.mode",
+        )?;
+        if let Some(owner) = &file.owner {
+            super::files::validate_account(path, owner, "tests.files.owner")?;
+        }
+    }
+    proven_by_its_kind(path, test)
+}
+
+/// A test whose kind asks of a path one of its own files is placed at, or a
+/// directory above one: what the placing makes true, which proves nothing of
+/// the machine -- a file a test placed is never what proves it holds; its
+/// oracle is its kind.
+fn proven_by_its_kind(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(Kind::File(asked, _) | Kind::Directory(asked) | Kind::Link(asked, _)) = test.kind()
+    else {
+        return Ok(());
+    };
+    let Some(file) = test
+        .files
+        .iter()
+        .find(|file| within(&file.to.value, &asked.value))
+    else {
+        return Ok(());
+    };
+    Err(invalid(
+        path,
+        at(asked),
+        field_of(test),
+        "a test that asks of what it places itself",
+        "a kind that asks of what the machine does with the file, not of the file placed",
+        format!("{:?}, where it places {:?}", asked.value, file.to.value),
+        "a file a test placed is there because the test placed it, whatever the machine does: \
+         ask what the machine makes of it -- a `command` that reads it, a `file` the machine \
+         writes from it",
+    ))
+}
+
+/// Whether one of two places is the other, or below it: two files no machine
+/// can hold at once.
+#[must_use]
+pub fn overlap(one: &str, other: &str) -> bool {
+    within(one, other) || within(other, one)
+}
+
+/// Whether `path` is `directory` or below it.
+fn within(path: &str, directory: &str) -> bool {
+    path == directory
+        || path
+            .strip_prefix(directory)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// What a kind takes beside it, and nothing another kind does.

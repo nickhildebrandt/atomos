@@ -194,8 +194,8 @@ impl<'de> Deserialize<'de> for Quoted {
     }
 }
 
-/// A file's `mode`, read as [`Quoted`] text.
-fn quoted<'de, D: serde::Deserializer<'de>>(
+/// A file's `mode`, read as [`Quoted`] text: a copy's and a test's file's.
+pub(super) fn quoted<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Spanned<String>>, D::Error> {
     Option::<Spanned<Quoted>>::deserialize(deserializer)
@@ -223,25 +223,8 @@ pub fn parse_mode(value: &str) -> Option<u32> {
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
     for file in files {
-        validate_source(path, &file.from)?;
-        super::validate_absolute_path(path, &file.to, "files.to")?;
-        if let Some(place) = where_the_hardening_lives(&file.to.value) {
-            return Err(out_of_the_hardening(
-                path,
-                at(&file.to),
-                "files.to",
-                format!("{:?}", file.to.value),
-                place,
-            ));
-        }
-        if a_key_file_in_a_home(&file.to.value) {
-            return Err(grants_nothing(
-                path,
-                at(&file.to),
-                "files.to",
-                format!("{:?}", file.to.value),
-            ));
-        }
+        validate_source(path, &file.from, "files.from")?;
+        validate_destination(path, &file.to, "files.to")?;
         validate_recursion(path, file)?;
         if let Some(replaces) = file
             .replaces_atomos
@@ -262,13 +245,7 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
             }
             .at());
         }
-        match &file.mode {
-            Some(mode) => validate_mode(path, mode)?,
-            None if file.from.value.starts_with('/') => {
-                return Err(unstated_mode_of_an_absolute_source(path, &file.from));
-            }
-            None => {}
-        }
+        validate_stated_mode(path, (&file.from, file.mode.as_ref()), "files.mode")?;
         for (field, value) in [("files.owner", &file.owner), ("files.group", &file.group)] {
             if let Some(value) = value {
                 validate_account(path, value, field)?;
@@ -276,6 +253,61 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Where a copy goes -- a copy's `to`, and a test's file's (roadmap M3.151),
+/// each its block's `field`: an absolute path, out of the hardening, and no
+/// file of SSH keys in a home.
+///
+/// # Errors
+///
+/// The [`Error::Invalid`] of the first rule it breaks.
+pub(super) fn validate_destination(
+    path: &str,
+    to: &Spanned<String>,
+    field: &str,
+) -> Result<(), Error> {
+    super::validate_absolute_path(path, to, field)?;
+    if let Some(place) = where_the_hardening_lives(&to.value) {
+        return Err(out_of_the_hardening(
+            path,
+            at(to),
+            field,
+            format!("{:?}", to.value),
+            place,
+        ));
+    }
+    if a_key_file_in_a_home(&to.value) {
+        return Err(grants_nothing(
+            path,
+            at(to),
+            field,
+            format!("{:?}", to.value),
+        ));
+    }
+    Ok(())
+}
+
+/// A copy's mode where it writes one, and none missing where its source is
+/// absolute -- a copy's and a test's file's alike, `field` the block's
+/// `mode`.
+///
+/// # Errors
+///
+/// The [`Error::Invalid`] of a mode that is none, or missing beside an
+/// absolute source.
+pub(super) fn validate_stated_mode(
+    path: &str,
+    (from, mode): (&Spanned<String>, Option<&Spanned<String>>),
+    field: &str,
+) -> Result<(), Error> {
+    match mode {
+        Some(mode) => validate_mode(path, mode, field),
+        None if from.value.starts_with('/') => {
+            Err(unstated_mode_of_an_absolute_source(path, from, field))
+        }
+        None => Ok(()),
+    }
 }
 
 /// A place the hardening lives: a directory a program reads every file of, in
@@ -542,7 +574,11 @@ pub(crate) fn grants_nothing(
 /// The source is read on the build machine. It may be relative — and usually
 /// is, because a configuration and the files it ships travel together — but it
 /// may not climb out of the directory the configuration lives in.
-fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), Error> {
+pub(super) fn validate_source(
+    path: &str,
+    from: &Spanned<String>,
+    field: &str,
+) -> Result<(), Error> {
     let value = &from.value;
     let ok = !value.is_empty() && !value.split('/').any(|part| part == "..");
     if ok {
@@ -551,7 +587,7 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(from),
-        field: "files.from".to_owned(),
+        field: field.to_owned(),
         problem: if value.is_empty() {
             "no source path".to_owned()
         } else {
@@ -574,11 +610,11 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), Error> {
 /// there -- `0600` for a token -- and Git's rule would widen it to `0644`
 /// without a word. Said in the configuration, it is visible and reviewable;
 /// taken from the build machine, it would differ by who built the image.
-fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>) -> Error {
+fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>, field: &str) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(from),
-        field: "files.mode".to_owned(),
+        field: field.to_owned(),
         problem: "an absolute source without a declared mode".to_owned(),
         expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
         found: format!("from: {:?} and no `mode`", from.value),
@@ -625,7 +661,7 @@ fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), Error> {
     }
 }
 
-fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
+fn validate_mode(path: &str, mode: &Spanned<String>, field: &str) -> Result<(), Error> {
     let value = &mode.value;
     if parse_mode(value).is_some() {
         return Ok(());
@@ -641,7 +677,7 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(mode),
-        field: "files.mode".to_owned(),
+        field: field.to_owned(),
         problem: if relative {
             "a relative mode".to_owned()
         } else {
@@ -663,7 +699,11 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
 /// A login or group name, and never a numeric id (C-4, Q-337): an id is
 /// whatever the image says it is, and the configuration cannot know. A
 /// *name* can be cross-checked, and is -- in [`crate::coherence`].
-fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error> {
+pub(super) fn validate_account(
+    path: &str,
+    value: &Spanned<String>,
+    field: &str,
+) -> Result<(), Error> {
     let text = &value.value;
 
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) {

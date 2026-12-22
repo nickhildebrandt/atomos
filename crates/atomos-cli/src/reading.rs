@@ -111,6 +111,15 @@ impl Place {
         }
     }
 
+    /// Its project's file, where it is a machine of one: what the tests the
+    /// project writes of it name their files' sources relative to.
+    pub(crate) fn project(&self) -> Option<&Path> {
+        match self {
+            Self::File(_) => None,
+            Self::Machine { project, .. } => Some(project),
+        }
+    }
+
     /// Where the material a build makes is kept: beside the configuration,
     /// or beside the project in a directory of the machine's own -- two
     /// machines of one project are two identities.
@@ -548,7 +557,7 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
         Ok::<_, anyhow::Error>((sound(&display, config, &lines)?, referred))
     })?;
     route.run(reading.inputs, || {
-        inputs::check(&config, path).map_err(|error| lines.of(error))
+        inputs::check(&config, path, place.project()).map_err(|error| lines.of(error))
     })?;
     let (secrets, unused) = route.run(reading.secrets, || {
         let secrets = secrets(&display, &config, place.home()).map_err(|error| lines.of(error))?;
@@ -1448,7 +1457,14 @@ mod tests {
             Path::new("office/atomos.project.keys")
         );
         assert_eq!(machine.home(), Path::new("office/atomos.project.yaml"));
+        // Its project's file, which its project's tests' files are read
+        // beside (roadmap M3.151); a file of its own has none.
+        assert_eq!(
+            machine.project(),
+            Some(Path::new("office/atomos.project.yaml"))
+        );
         let single = Place::File(PathBuf::from("gw.atomos.yaml"));
+        assert_eq!(single.project(), None);
         assert_eq!(single.keys(), single.shared_keys());
         // The root where `--keys` holds one, else beside the project.
         let temporary = tempfile::Builder::new()

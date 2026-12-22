@@ -2147,6 +2147,80 @@ machine serve without serving it, and an audit of a TLS server this file does no
 serve. A directory something is mounted on cannot be moved aside, and
 its test then says it could not be broken: test it with `mount`.
 
+### A test's files
+
+A test often needs data in place before it is asked: a file a program
+imports, a configuration a command reads. A test asked on the machine says
+so with `files` ([roadmap M3.151](../planning/roadmap.md), decision 0277
+§4): entries of the [`files`](#copied-files-are-the-narrow-escape-hatch) block's shape, of its four fields
+`from`, `to`, `mode` and `owner` alone -- each the same value, read by the
+same rules, as a copy's:
+
+```yaml
+# gw01.atomos.yaml
+users:
+  - name: readings
+    service: true
+tests:
+  - name: readings-are-imported
+    command: [/usr/bin/sha256sum, --check, /srv/import/readings.sha256]
+    files:
+      - from: readings.csv            # beside this file
+        to: /srv/import/readings.csv
+        mode: "0640"                  # Git's where none is written
+        owner: readings               # root where none is written
+      - from: readings.sha256
+        to: /srv/import/readings.sha256
+```
+
+**Never in what ships.** The build never reads a test's file: the image
+names which test places what, where, with which mode and for whom -- its
+world's `fixture` line ([the test daemon](../boot/testd.md#a-tests-files)) --
+and nothing of where the file comes from or what it holds (Q-146): where a
+source lies on the build machine changes no byte of the image. `atomos test`
+takes each source from the configuration it has just read, relative to the
+file that names the test -- the machine's, or the project's for a test the
+project file writes -- and lays it in the test's own layer, below the
+daemon's directory ([the UKI](../output/uki.md#a-test-image-is-made-from-the-image-that-ships)).
+An image tested without its project has none to lay: each such test fails,
+saying its file was not handed.
+
+**Placed just before the test is asked, and removed after it.** Not at
+boot: a pool's dataset mounted at `/srv` after the root was laid would hide
+a file put there before. The test daemon copies each file into place, with
+its mode and owner and in root's group, the directories missing above it
+made `0755`, asks the test, and takes everything away again -- whatever
+the answer, a failure or a timed-out command alike -- and the directories
+it made where they are empty again. Each time the test is asked: after
+each disturbance, and each time the breaking run asks it -- broken, and
+once mended -- so an ask that uses its file up leaves the next its own.
+
+**A place that is taken fails the test.** Where something is at `to`
+already -- a file, a directory, a link, which is never followed, there or on
+the way to it -- the test fails, unasked, with "the fixture's place is
+taken": nothing of the machine's is overwritten. Afterwards the daemon
+removes the file it placed, by its device and inode, and nothing else: what
+the test's command put at the place in its stead is the machine's, left as
+it is, and the test fails saying so.
+
+What `validate` refuses, each at its line:
+
+| Refused | Why |
+| --- | --- |
+| `group`, `recursive`, `dot_files`, `replaces_atomos` in a test's file | A test places one file at a time, of its owner and root's group, and never one atomos writes |
+| `files` beside a kind asked from outside (`port`, `http`, ...) or by another machine (`by`) | The machine's daemon places a file just before it asks the test, and the prober or the other machine asks at a moment it does not know; a test's steps (roadmap M3.152) will order the two |
+| `to` inside the system the image verifies -- `/usr`, the links into it, `/boot`, `/efi` | It is the image's own, verified block by block and written by its build alone: a file placed there is a machine that does not exist. Place it below `/srv`, `/var/lib` or `/etc` |
+| `to` the root itself, or in the kernel's file systems -- `/proc`, `/sys`, `/dev` | The root is no file; those hold what the kernel shows of itself and of the devices, never a file a program keeps |
+| A source that is no regular file -- a directory, a link, a pipe | A test places one file at a time, as it is |
+| One test placing a path twice or one below another, two tests doing so | Each test starts from the machine as it settled, and what one places no other sees; a file below another could never be placed |
+| `to` a file atomos writes: one it generates (`/etc/hostname`), one a block's claim describes, one `files` copies in or below a tree it copies | Every file has one writer; say what is wanted there with the block that writes it |
+| `to` where the hardening lives, or a file of SSH keys in a home | As for a copy |
+| A `file`, `directory` or `link` test of the path it places, or of a directory above it | The placing alone would make it hold: a file a test placed is never what proves it holds. Ask what the machine makes of it -- a `command` that reads it, a `file` the machine writes from it |
+| An owner the image does not have | The daemon would find nobody to give the file to |
+
+The test's breaker stays its kind's, and what proves it holds is its kind
+too, never the file it placed.
+
 On storage, the assertions people reach for are usually thresholds and
 outcomes rather than configuration: that a pool has at least so much free
 space, that a scrub completes without correcting anything, that a particular
