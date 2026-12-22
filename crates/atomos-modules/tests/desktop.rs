@@ -212,6 +212,9 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
+        // The DMA-BUF planes of 256 clients at their quota of 256, and
+        // systemd's own 1024 besides.
+        "LimitNOFILE=66560\n",
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_DESKTOP=atomos\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",

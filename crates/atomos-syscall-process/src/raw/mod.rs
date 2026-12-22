@@ -189,8 +189,12 @@ mod tests {
             // amendment of 2026-12-21);
             "eventfd",
             // the descriptor a compositor hands the settings daemon by its
-            // number, marked close-on-exec once taken (decision 0215).
+            // number, marked close-on-exec once taken (decision 0215);
             "fcntl_setfd",
+            // `UDMABUF_CREATE`, a DMA-BUF of a memfd's pages, as a client
+            // without a GPU of its own makes one (roadmap M22.5, decision
+            // 0113's amendment of 2026-12-22).
+            "udmabuf_create",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }

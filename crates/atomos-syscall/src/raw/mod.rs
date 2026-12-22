@@ -36,7 +36,8 @@
 //!   type the call is declared with -- `libc`'s, for a call glibc wraps, the
 //!   kernel's layout for one made through `syscall(2)` or for an `ioctl`
 //!   whose structure glibc does not declare (DRM's, declared in `raw::drm`
-//!   field for field and held to the kernel's header by `drm`'s tests) --
+//!   field for field and held to the kernel's header by `drm`'s tests;
+//!   udmabuf's, in `raw::dmabuf`, held by `dmabuf`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -121,6 +122,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
+pub(crate) mod dmabuf;
 pub(crate) mod drm;
 pub(crate) mod event;
 pub(crate) mod fs;

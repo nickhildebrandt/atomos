@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The renderer's two programs, in GLSL ES 1.00: a rectangle of an output
-//! drawn from a texture, and one filled with a colour. Both place their
-//! rectangle in the output's pixels, from the top left, and turn it over
-//! for a target whose rows GL stores top first (`flip` is -1 there).
+//! The renderer's three programs, in GLSL ES 1.00: a rectangle of an output
+//! drawn from a texture -- of pixels uploaded or a client's buffer imported,
+//! or of an image only the driver can sample (`samplerExternalOES`) -- and
+//! one filled with a colour. Each places its rectangle in the output's
+//! pixels, from the top left, and turns it over for a target whose rows GL
+//! stores top first (`flip` is -1 there).
 
-/// The vertex shader both programs share: `corner` is a corner of the unit
+/// The vertex shader every program shares: `corner` is a corner of the unit
 /// square; the rectangle and the texture's part are uniforms.
 pub(crate) const VERTEX: &str = "\
 #version 100
@@ -39,6 +41,23 @@ void main() {
     texel = mix(texel, texel.bgra, blue_first);
     texel.a = mix(texel.a, 1.0, opaque);
     gl_FragColor = texel * alpha;
+}
+";
+
+/// The fragment shader that samples an external image
+/// (`GL_OES_EGL_image_external`): a client's buffer in a layout only the
+/// driver knows -- YUV, or a format the GPU samples only so -- which the
+/// driver turns into premultiplied RGBA as it samples it; the whole
+/// multiplied by the drawing's alpha.
+pub(crate) const EXTERNAL: &str = "\
+#version 100
+#extension GL_OES_EGL_image_external : require
+precision mediump float;
+uniform samplerExternalOES image;
+uniform float alpha;
+varying vec2 coordinate;
+void main() {
+    gl_FragColor = texture2D(image, coordinate) * alpha;
 }
 ";
 

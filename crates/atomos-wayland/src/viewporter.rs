@@ -33,9 +33,8 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
-use crate::compositor::{BufferAssignment, SurfaceState, is_alive, with_inner};
+use crate::compositor::{BufferAssignment, SurfaceState, buffer_size, is_alive, with_inner};
 use crate::geometry::{Buffer, Logical, Size, Transform, surface_size as buffer_surface_size};
-use crate::shm::BufferData;
 
 /// The version of `wp_viewporter` served: 1, the only one.
 pub const VIEWPORTER_VERSION: u32 = 1;
@@ -169,8 +168,8 @@ pub fn check(
 pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     let refused = with_inner(surface, |inner| {
         match &inner.pending.buffer {
-            Some(BufferAssignment::New(buffer)) => {
-                inner.attached_size = buffer.data::<BufferData>().map(|data| data.layout().size);
+            Some(BufferAssignment::New(held)) => {
+                inner.attached_size = buffer_size(held.buffer());
             }
             Some(BufferAssignment::Removed) => inner.attached_size = None,
             None => {}

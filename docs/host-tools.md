@@ -94,7 +94,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `publicsuffix` | Debian 13's | tests | the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137) |
 | `mandoc` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
 | `groff` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
-| `acl` | Debian 13's | effect, measurements | setfacl, which gives the person vhost-net in ci/host-setup.sh |
+| `acl` | Debian 13's | tests, effect, measurements | setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme | the hypervisor every acceptance test starts its machines on (section 15.9) |
 | `graphviz` | Debian 13's | docbuild, package | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
@@ -125,6 +125,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | --- | --- | --- | --- |
 | `/dev/kvm` | -- | effect, measurements, readme | every acceptance test's machines run under KVM (section 15.9) |
 | `/dev/vhost-net` | -- | effect, measurements | the virtual 10 GbE links between test machines are fast only with vhost-net |
+| `/dev/udmabuf` | -- | tests | the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113) |
 
 ## Settings
 

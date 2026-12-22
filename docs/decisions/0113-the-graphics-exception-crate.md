@@ -4,7 +4,8 @@
 of 2026-12-18 for the desktop's compositor, DESK-2) · **Paragraphs:** §3,
 §5, §7, §15 · **Amended:** by [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the scanout
-buffer's dmabuf and modifier gone, and `libdrm-dev`
+buffer's dmabuf and modifier gone, and `libdrm-dev`; on 2026-12-22, clients'
+DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported))
 
 ## Context
 
@@ -142,6 +143,50 @@ specifications. No code is taken from Smithay.
   exists -- and needs no `gbm` dependency of its own. Its dmabuf and
   modifier went with decision 0157, whose framebuffer is made of the
   handle.
+
+## Amended 2026-12-22: clients' DMA-BUFs imported
+
+Block dmabuf, roadmap M22.5 (the coordinator's decision of 2026-12-22,
+review item 7 (a)). The compositor serves `zwp_linux_dmabuf_v1`, and this
+crate imports the buffers -- the DMA-BUFs a client's GPU drew into -- as
+textures it samples where they lie (`EGL_EXT_image_dma_buf_import` and
+`EGL_EXT_image_dma_buf_import_modifiers`, `GL_OES_EGL_image`, and
+`GL_OES_EGL_image_external` for a format only `samplerExternalOES`
+samples). Within this exception, not a new one:
+
+- **Item 2, a third pair of foreign calls.** `with_dmabuf_image` makes two
+  foreign calls around its caller's one use of the image: `eglCreateImage`
+  of the DMA-BUFs, then, once the callback bound a texture to it,
+  `eglDestroyImage`. The pair's precondition is the image's lifetime --
+  no image outlives that call, so none is ever left behind or used after
+  it went -- as `display`'s and `swap_and_lock`'s are theirs. It is the
+  third function of `raw.rs` that makes two calls; item 2 now reads
+  "three".
+- **Item 3, a fifteenth precondition.** GR-15: an image of DMA-BUFs is made
+  only of the attribute list the `dmabuf` module builds -- every plane's
+  descriptor, offset and pitch, the modifier where one is named, `EGL_NONE`
+  after the last pair -- and is destroyed right after its one texture is
+  bound. Item 3's "fourteen" reads "fifteen"; its test is named for it.
+- **The crate depends on `atomos-syscall`**, and is a leaf no more:
+  Mesa's software rasteriser imports *any* descriptor as a DMA-BUF and
+  reads it as far as the planes say (porting record F-17, measured with an
+  eventfd), so the importer asks each descriptor what it is first -- an
+  anonymous inode (`statx` with `AT_STATX_DONT_SYNC`, which never waits on
+  a FUSE or NFS server), then its length (`lseek` to its end) -- and holds
+  a buffer read in rows (linear, or of the implicit modifier) to the plane
+  layout `drm_fourcc.h` defines for its format (`check_dmabuf_layout`,
+  fuzzed as item 6's check is). CONTRIBUTING §5 and `ci/legacy.sh`'s table
+  of the crates' edges name the edge.
+- **The extensions degrade, they do not fail.** A context without
+  `GL_OES_EGL_image` or `GL_OES_EGL_image_external` makes a renderer all
+  the same; only its importer is refused, and clients draw into shared
+  memory, as they do where EGL lacks the import extensions.
+- **Item 4 holds.** Every test binary of the crate, the import tests among
+  them, runs under memcheck on llvmpipe with 0 errors.
+- **The alternative** was the same check through std's `File::metadata`
+  and `Seek`, without `AT_STATX_DONT_SYNC`: a `stat` of a descriptor on a
+  network file system waits on its server, a client's descriptor holding
+  up the compositor's one thread.
 
 ## Alternatives
 

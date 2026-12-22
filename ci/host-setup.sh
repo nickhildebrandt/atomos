@@ -3,10 +3,10 @@
 #
 # What needs root of what a machine needs to develop and test atomos, from
 # the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale, the
-# person's subordinate IDs, vhost-net and perf. `cargo xtask setup` runs it
-# where the machine lacks any of them, naming the rows it lacks -- of the
-# stages `--for` names, or of every stage -- and installs the list's cargo
-# programs itself, as the person; run by hand, once, as root, it sets up
+# person's subordinate IDs, vhost-net, udmabuf and perf. `cargo xtask setup`
+# runs it where the machine lacks any of them, naming the rows it lacks --
+# of the stages `--for` names, or of every stage -- and installs the list's
+# cargo programs itself, as the person; run by hand, once, as root, it sets up
 # every row:
 #
 #     sudo bash ci/host-setup.sh [<name> ...]
@@ -112,6 +112,14 @@ RULE
     udevadm control --reload
     # At once, for this session; the rule keeps it after a reboot.
     setfacl -m "u:${who}:rw" /dev/vhost-net
+fi
+
+# The DMA-BUFs the graphics tests make of memory, as a client without a GPU
+# does, come from /dev/udmabuf, which Debian gives the kvm group, and
+# systemd's own 70-uaccess.rules the user at the seat from the next login.
+# Given to the person at once, as vhost-net is.
+if named /dev/udmabuf; then
+    setfacl -m "u:${who}:rw" /dev/udmabuf
 fi
 
 # perf may profile one's own processes, the kernel's own default; Debian's

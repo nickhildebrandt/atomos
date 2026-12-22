@@ -212,6 +212,8 @@ fn serve<S: session::Screen + 'static>(
     let size = screen.size();
     let refresh = screen.refresh_millihertz();
     let mut session = Session::new(screen, name, keyboard, seat)?;
+    let (priority, line) = session.serve_dmabuf();
+    say(priority, &line);
     let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
     let socket_name = socket.name().to_owned();
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the

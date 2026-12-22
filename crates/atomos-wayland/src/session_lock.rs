@@ -49,13 +49,14 @@ use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::access::{Privilege, permits};
-use crate::compositor::{BufferAssignment, Role, give_role, implementation_error, with_inner};
+use crate::compositor::{
+    BufferAssignment, Role, buffer_size, give_role, implementation_error, with_inner,
+};
 use crate::geometry::{Buffer, Logical, Size, surface_size};
 use crate::locking::locked;
 use crate::output::Output;
 use crate::quota;
 use crate::serial::{Serial, SerialCounter};
-use crate::shm::BufferData;
 use crate::viewporter;
 
 /// The version of `ext_session_lock_manager_v1` served.
@@ -412,9 +413,7 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     };
     // The buffer the commit leaves the surface showing, in its own pixels.
     let buffer = match &pending.buffer {
-        Some(BufferAssignment::New(buffer)) => {
-            buffer.data::<BufferData>().map(|data| data.layout().size)
-        }
+        Some(BufferAssignment::New(held)) => buffer_size(held.buffer()),
         None if applied => inner.shown,
         Some(BufferAssignment::Removed) | None => None,
     };

@@ -150,6 +150,10 @@ bitflags! {
         /// `AT_EMPTY_PATH`: an empty name is the directory's descriptor
         /// itself, which may be any file's.
         const EMPTY_PATH = libc::AT_EMPTY_PATH as u32;
+        /// `AT_STATX_DONT_SYNC`: [`statx`](super::statx) answers from what
+        /// the kernel holds of the file, never asking a network or FUSE
+        /// file system's server, which could make the call wait.
+        const STATX_DONT_SYNC = libc::AT_STATX_DONT_SYNC as u32;
     }
 }
 
@@ -284,6 +288,10 @@ pub enum SeekFrom {
     Data(u64),
     /// `SEEK_HOLE`: to the first hole at or after this offset.
     Hole(u64),
+    /// `SEEK_END`: to this many bytes past the end, which nought makes the
+    /// file's length; the one place a DMA-BUF's descriptor moves to (a
+    /// buffer's size, as `dma_buf_llseek` answers it).
+    End(i64),
 }
 
 #[cfg(test)]

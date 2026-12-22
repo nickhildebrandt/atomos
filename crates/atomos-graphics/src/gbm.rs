@@ -49,12 +49,21 @@ fn is_render_number(device: u64) -> bool {
     major == DRM_MAJOR && minor >= RENDER_MINOR
 }
 
-/// Whether `node` is a DRM render node; a node that cannot be asked counts
-/// as one, so the software rasteriser is never paired with it.
-fn is_render_node(node: &OwnedFd) -> bool {
+/// `node`'s device number (`st_rdev`), where it can be asked: what a
+/// display's clients are told its device is (`zwp_linux_dmabuf_v1`'s main
+/// device).
+fn device_number(node: &OwnedFd) -> Option<u64> {
     node.try_clone()
         .and_then(|node| File::from(node).metadata())
-        .map_or(true, |metadata| is_render_number(metadata.rdev()))
+        .ok()
+        .map(|metadata| metadata.rdev())
+}
+
+/// Whether the node of device number `number` is a DRM render node; a node
+/// that could not be asked counts as one, so the software rasteriser is
+/// never paired with it.
+fn is_render_node(number: Option<u64>) -> bool {
+    number.is_none_or(is_render_number)
 }
 
 /// Whether Mesa reads a variable's value as true, as its
@@ -84,7 +93,8 @@ pub(crate) fn is_software(name: &str) -> bool {
 pub(crate) struct Device {
     display: raw::DisplayHandle,
     gbm: gbm::Device<OwnedFd>,
-    render_node: bool,
+    /// The node's device number, where it could be asked.
+    pub(crate) number: Option<u64>,
 }
 
 impl Drop for Device {
@@ -130,7 +140,7 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     ) {
         return Err(Error::SoftwareForEglOnly);
     }
-    let render_node = is_render_node(&node);
+    let number = device_number(&node);
     let device = gbm::Device::new(node).map_err(Error::Device)?;
     let native = raw::NativeDisplay {
         platform: raw::EGL_PLATFORM_GBM_KHR,
@@ -140,7 +150,7 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     let device = Device {
         display: handle.clone(),
         gbm: device,
-        render_node,
+        number,
     };
     let extensions = display::checked(&handle, version)?;
     let attributes = [
@@ -234,7 +244,7 @@ impl GbmTarget {
                 name: "EGL_KHR_platform_gbm",
             });
         };
-        if device.render_node && is_software(renderer.name()) {
+        if is_render_node(device.number) && is_software(renderer.name()) {
             return Err(Error::SoftwareOnRenderNode);
         }
         let gbm = device
@@ -265,7 +275,7 @@ impl GbmTarget {
             .display()
             .device
             .as_ref()
-            .is_some_and(|device| device.render_node)
+            .is_some_and(|device| is_render_node(device.number))
     }
 
     /// The surface's size.
@@ -381,7 +391,10 @@ mod tests {
     use std::fs::File;
     use std::os::fd::OwnedFd;
 
-    use super::{is_render_node, is_render_number, is_software, is_software_for_egl_only, is_true};
+    use super::{
+        device_number, is_render_node, is_render_number, is_software, is_software_for_egl_only,
+        is_true,
+    };
 
     #[test]
     fn only_a_drm_minor_from_128_up_is_a_render_node() {
@@ -395,8 +408,12 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_drm_node_is_no_render_node() {
+        // /dev/null is makedev(1, 3), as devices.txt numbers it.
         let null = OwnedFd::from(File::open("/dev/null").expect("/dev/null"));
-        assert!(!is_render_node(&null));
+        assert_eq!(device_number(&null), Some((1 << 8) | 3));
+        assert!(!is_render_node(device_number(&null)));
+        // A node that could not be asked is taken as a render node.
+        assert!(is_render_node(None));
     }
 
     #[test]

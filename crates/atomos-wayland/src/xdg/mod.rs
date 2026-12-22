@@ -306,9 +306,15 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     let Some(role) = role_state(surface) else {
         return true;
     };
-    let (assignment, min_size, max_size) = with_inner(surface, |inner| {
+    // Whether the commit attaches a buffer (`Some(true)`), takes it away
+    // (`Some(false)`), or leaves it.
+    let (attaching, min_size, max_size) = with_inner(surface, |inner| {
         (
-            inner.pending.buffer.clone(),
+            inner
+                .pending
+                .buffer
+                .as_ref()
+                .map(|assignment| matches!(assignment, BufferAssignment::New(_))),
             inner.pending.min_size,
             inner.pending.max_size,
         )
@@ -332,7 +338,7 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
         return false;
     }
     if let Kind::Popup(PopupState { parent: None, .. }) = &inner.kind
-        && matches!(assignment, Some(BufferAssignment::New(_)))
+        && attaching == Some(true)
     {
         inner.xdg_surface.post_error(
             xdg_surface::Error::NotConstructed,
@@ -340,19 +346,19 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
         );
         return false;
     }
-    match assignment {
-        Some(BufferAssignment::New(_)) if !inner.configured => {
+    match attaching {
+        Some(true) if !inner.configured => {
             inner.xdg_surface.post_error(
                 xdg_surface::Error::UnconfiguredBuffer,
                 "a buffer was committed before the first configure was acknowledged",
             );
             false
         }
-        Some(BufferAssignment::New(_)) => {
+        Some(true) => {
             inner.mapped = true;
             true
         }
-        Some(BufferAssignment::Removed) => {
+        Some(false) => {
             inner.mapped = false;
             inner.configured = false;
             inner.configure_sent = false;

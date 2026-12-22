@@ -20,7 +20,7 @@ use wayland_server::{
 };
 
 use crate::compositor::{
-    BufferAssignment, CompositorHandler, CompositorState, Damage, Inner, Layer, RegionData,
+    BufferAssignment, CompositorHandler, CompositorState, Damage, Held, Inner, Layer, RegionData,
     add_damage, commit, data_of, exhausted, with_inner,
 };
 use crate::geometry::{Point, Rectangle, Size};
@@ -149,8 +149,9 @@ where
                 if x != 0 || y != 0 {
                     inner.pending.buffer_delta = Some(Point::new(x, y));
                 }
-                inner.pending.buffer =
-                    Some(buffer.map_or(BufferAssignment::Removed, BufferAssignment::New));
+                inner.pending.buffer = Some(buffer.map_or(BufferAssignment::Removed, |buffer| {
+                    BufferAssignment::New(Held::attached(buffer))
+                }));
             }
             wl_surface::Request::Damage {
                 x,
@@ -236,6 +237,15 @@ where
         crate::presentation::surface_destroyed(surface);
         let (parent, children) = {
             let mut inner = locked(&data.inner);
+            // Its buffers are let go of -- pending, waiting in the cache,
+            // current -- though a handle of the surface may outlive it:
+            // each is released where nothing else holds it, and each
+            // release callback still waiting is answered.
+            inner.pending.finish();
+            if let Some(mut cached) = inner.cached.take() {
+                cached.state.finish();
+            }
+            inner.current.finish();
             let mut layers = std::mem::take(&mut inner.pending_stack);
             layers.append(&mut inner.current_stack);
             let children: Vec<WlSurface> = layers

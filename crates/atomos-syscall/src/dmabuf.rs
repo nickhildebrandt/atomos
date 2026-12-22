@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! DMA-BUFs made of memory: `/dev/udmabuf` (`linux/udmabuf.h`) makes a
+//! DMA-BUF of a memfd's pages, which a GPU's driver imports as it imports
+//! one of its own -- what a client without a GPU of its own shares its
+//! buffers with (libcamera's software ISP, Mesa's software rasteriser), and
+//! what atomos's tests of the compositor's DMA-BUF import make their
+//! buffers with.
+
+use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
+
+use atomos_syscall_process::Errno;
+
+use crate::fs::{AtFlags, FileType, SeekFrom, StatxFlags};
+use crate::raw;
+
+/// The bytes `fd` holds, where it is an anonymous inode -- which a DMA-BUF
+/// is, and no file system's file can be -- as `lseek(2)` to its end
+/// answers; none for any other descriptor. A DMA-BUF answers with its size;
+/// another anonymous inode with nought (an eventfd, measured) or none.
+///
+/// Asked in the one order that cannot wait on another process: first
+/// `statx(2)` with `AT_STATX_DONT_SYNC`, which answers from the kernel's own
+/// copy of the inode and never asks a FUSE or network file system's server,
+/// and only for an inode of no type `lseek(2)`, which every anonymous
+/// inode answers at once. A compositor asks this of every descriptor a
+/// client hands it as a DMA-BUF, on the one loop that serves every client.
+#[must_use]
+pub fn length(fd: impl AsFd) -> Option<u64> {
+    let fd = fd.as_fd();
+    let status = crate::fs::statx(
+        fd,
+        "",
+        AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC,
+        StatxFlags::TYPE,
+    )
+    .ok()?;
+    let anonymous = FileType::from_raw_mode(u32::from(status.stx_mode)) == FileType::Unknown;
+    anonymous.then(|| crate::fs::seek(fd, SeekFrom::End(0)).ok())?
+}
+
+/// `ioctl(UDMABUF_CREATE)`: a DMA-BUF of `size` bytes of `memfd`'s pages
+/// from `offset`, made by `device` (`/dev/udmabuf`), its descriptor
+/// close-on-exec. The kernel takes only a memfd sealed against shrinking
+/// (`F_SEAL_SHRINK`) and not against writing, and a range of whole pages
+/// inside it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a range that is not whole
+/// pages inside the memfd, or a memfd not sealed against shrinking;
+/// [`Errno::NOTTY`] for a device that is no udmabuf.
+pub fn udmabuf_create(
+    device: impl AsFd,
+    memfd: impl AsFd,
+    offset: u64,
+    size: u64,
+) -> Result<OwnedFd, Errno> {
+    let memfd = u32::try_from(memfd.as_fd().as_raw_fd()).map_err(|_| Errno::BADF)?;
+    raw::dmabuf::udmabuf_create(
+        device.as_fd(),
+        &raw::dmabuf::UdmabufCreate {
+            memfd,
+            flags: raw::dmabuf::UDMABUF_FLAGS_CLOEXEC,
+            offset,
+            size,
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::os::unix::fs::FileExt as _;
+
+    use atomos_syscall_process::Errno;
+
+    use crate::fs::{self, AtFlags, FileType, MemfdFlags, SealFlags, SeekFrom, StatxFlags};
+    use crate::raw::dmabuf::{UDMABUF_CREATE, UdmabufCreate};
+
+    /// A memfd of `size` bytes, sealed against shrinking: what udmabuf
+    /// takes.
+    fn pages(size: u64) -> File {
+        let memfd = File::from(
+            fs::memfd_create("udmabuf", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
+                .expect("a memfd"),
+        );
+        memfd.set_len(size).expect("its size");
+        fs::fcntl_add_seals(&memfd, SealFlags::SHRINK).expect("sealed");
+        memfd
+    }
+
+    /// `/dev/udmabuf`, which the build machines give the group `kvm` the
+    /// tests run in (udev's default rule).
+    fn device() -> File {
+        File::options()
+            .read(true)
+            .write(true)
+            .open("/dev/udmabuf")
+            .expect("/dev/udmabuf, which the test machines have")
+    }
+
+    #[test]
+    fn the_request_and_its_structure_are_the_kernel_s() {
+        // linux/udmabuf.h: four fields of 4, 4, 8 and 8 bytes, and
+        // _IOW('u', 0x42, ...) of that size.
+        assert_eq!(size_of::<UdmabufCreate>(), 24);
+        assert_eq!(std::mem::offset_of!(UdmabufCreate, offset), 8);
+        assert_eq!(UDMABUF_CREATE, 0x4018_7542);
+    }
+
+    #[test]
+    fn a_dmabuf_of_a_memfd_s_pages_is_their_size_and_an_anonymous_inode() {
+        let memfd = pages(8192);
+        memfd.write_all_at(b"pixels", 4096).expect("written");
+        let buffer = super::udmabuf_create(device(), &memfd, 0, 8192).expect("a DMA-BUF");
+        // dma_buf_llseek answers SEEK_END with the buffer's size alone.
+        assert_eq!(fs::seek(&buffer, SeekFrom::End(0)), Ok(8192));
+        assert_eq!(fs::seek(&buffer, SeekFrom::End(1)), Err(Errno::INVAL));
+        // No file system's file: its inode has no type.
+        let status = fs::statx(
+            &buffer,
+            "",
+            AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC,
+            StatxFlags::TYPE,
+        )
+        .expect("asked");
+        assert_eq!(
+            FileType::from_raw_mode(u32::from(status.stx_mode)),
+            FileType::Unknown
+        );
+        assert_eq!(super::length(&buffer), Some(8192));
+    }
+
+    #[test]
+    fn a_file_has_no_dmabuf_s_length_and_another_anonymous_inode_has_nought() {
+        // A memfd is a regular file of tmpfs, however long.
+        let memfd = pages(8192);
+        assert_eq!(super::length(&memfd), None);
+        assert_eq!(
+            super::length(File::open("/dev/null").expect("/dev/null")),
+            None
+        );
+        // An eventfd is an anonymous inode, as a DMA-BUF is, and holds no
+        // byte.
+        let event =
+            crate::event::eventfd(0, crate::event::EventfdFlags::CLOEXEC).expect("an eventfd");
+        assert_eq!(super::length(&event), Some(0));
+    }
+
+    #[test]
+    fn a_range_of_no_whole_pages_or_an_unsealed_memfd_is_refused() {
+        let memfd = pages(8192);
+        assert_eq!(
+            super::udmabuf_create(device(), &memfd, 0, 100).map(drop),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::udmabuf_create(device(), &memfd, 4096, 8192).map(drop),
+            Err(Errno::INVAL)
+        );
+        let unsealed = File::from(
+            fs::memfd_create("unsealed", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
+                .expect("a memfd"),
+        );
+        unsealed.set_len(4096).expect("its size");
+        assert!(super::udmabuf_create(device(), &unsealed, 0, 4096).is_err());
+        // A device that is no udmabuf does not know the request.
+        let null = File::open("/dev/null").expect("/dev/null");
+        assert_eq!(
+            super::udmabuf_create(&null, &memfd, 0, 4096).map(drop),
+            Err(Errno::NOTTY)
+        );
+    }
+}

@@ -275,6 +275,39 @@ mod tests {
     }
 
     #[test]
+    fn statx_without_syncing_answers_as_stat_does_and_an_anonymous_inode_has_no_type() {
+        // AT_STATX_DONT_SYNC answers from the kernel's own copy; for a
+        // local file that is the file's status, as stat(2) says it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"bytes").expect("written");
+        let file = super::super::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
+            .expect("opened");
+        let unsynced = super::statx(
+            &file,
+            "",
+            AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC,
+            StatxFlags::TYPE,
+        )
+        .expect("asked");
+        let mode = super::stat(&path).expect("asked").st_mode;
+        assert_eq!(u32::from(unsynced.stx_mode), mode);
+        // An anonymous inode -- an eventfd here, a DMA-BUF in a compositor --
+        // is of no type at all: no file system's file is.
+        let event = std::fs::File::from(
+            crate::event::eventfd(0, crate::event::EventfdFlags::CLOEXEC).expect("made"),
+        );
+        let anonymous = super::statx(
+            &event,
+            "",
+            AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC,
+            StatxFlags::TYPE,
+        )
+        .expect("asked");
+        assert_eq!(u32::from(anonymous.stx_mode) & libc::S_IFMT, 0);
+    }
+
+    #[test]
     fn statx_answers_as_stat_by_name_and_by_descriptor() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("file");

@@ -15,6 +15,13 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::{self, 
 use atomos_wayland_protocols::input_method::client::zwp_input_popup_surface_v2::{
     self, ZwpInputPopupSurfaceV2,
 };
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
+    self, ZwpLinuxBufferParamsV1,
+};
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1::{
+    self, ZwpLinuxDmabufFeedbackV1,
+};
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
 use atomos_wayland_protocols::presentation_time::client::wp_presentation::{self, WpPresentation};
 use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedback::{
     self, WpPresentationFeedback,
@@ -120,6 +127,12 @@ pub(crate) enum Event {
     PreferredScale(ObjectId, u32),
     /// `xdg_activation_token_v1.done`, with its token.
     ActivationToken(ObjectId, String),
+    /// Any of `zwp_linux_dmabuf_v1`'s: a format or a modifier.
+    Dmabuf(zwp_linux_dmabuf_v1::Event),
+    /// Any of `zwp_linux_buffer_params_v1`'s: created or failed.
+    Params(ObjectId, zwp_linux_buffer_params_v1::Event),
+    /// Any of `zwp_linux_dmabuf_feedback_v1`'s.
+    DmabufFeedback(ObjectId, zwp_linux_dmabuf_feedback_v1::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -446,5 +459,50 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(Event::LayerSurface(surface.id(), event));
+    }
+}
+
+impl Dispatch<ZwpLinuxDmabufV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _dmabuf: &ZwpLinuxDmabufV1,
+        event: zwp_linux_dmabuf_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Dmabuf(event));
+    }
+}
+
+impl Dispatch<ZwpLinuxBufferParamsV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        params: &ZwpLinuxBufferParamsV1,
+        event: zwp_linux_buffer_params_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Params(params.id(), event));
+    }
+
+    wayland_client::event_created_child!(Heard, ZwpLinuxBufferParamsV1, [
+        zwp_linux_buffer_params_v1::EVENT_CREATED_OPCODE => (WlBuffer, ()),
+    ]);
+}
+
+impl Dispatch<ZwpLinuxDmabufFeedbackV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        feedback: &ZwpLinuxDmabufFeedbackV1,
+        event: zwp_linux_dmabuf_feedback_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state
+            .events
+            .push(Event::DmabufFeedback(feedback.id(), event));
     }
 }

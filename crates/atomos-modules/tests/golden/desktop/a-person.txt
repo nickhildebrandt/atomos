@@ -40,6 +40,7 @@ Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 RuntimeDirectory=atomos-desktop
+LimitNOFILE=66560
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_NETLINK AF_UNIX

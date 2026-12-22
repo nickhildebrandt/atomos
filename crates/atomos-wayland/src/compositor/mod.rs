@@ -38,6 +38,15 @@
 //! - **No lock is unwrapped** (the `locking` module), and no data a resource of
 //!   this crate carries is assumed: a resource made by anyone else is refused
 //!   as the protocol's `bad_surface` would be.
+//! - **A buffer is released once nothing holds it** ([`Held`]): every
+//!   commit holds its buffer, and every copy of a committed state that
+//!   carries it -- a synchronised subsurface's cache, the current state,
+//!   what the compositor took to draw -- holds it, on any surface;
+//!   `wl_buffer.release` is sent when the last hold goes (wlroots'
+//!   `wlr_buffer_lock`). A buffer attached and attached over before a
+//!   commit was never the compositor's, and is not released. Smithay
+//!   released a buffer per commit, so a subsurface's cache, or a buffer on
+//!   two surfaces, let go of a buffer still on the screen.
 
 mod region;
 mod subsurface;
@@ -45,6 +54,7 @@ mod surface;
 
 use std::ffi::CString;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
 use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
@@ -57,8 +67,10 @@ use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
 
 use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
+use crate::linux_dmabuf::Dmabuf;
 use crate::locking::locked;
 use crate::quota;
+use crate::shm::BufferData;
 use crate::viewporter::Viewport;
 use crate::xdg::RoleState;
 
@@ -105,50 +117,143 @@ pub struct RoleTaken(pub Role);
 pub enum BufferAssignment {
     /// The surface shows no buffer: it is unmapped.
     Removed,
-    /// The surface shows this buffer.
-    New(WlBuffer),
+    /// The surface shows this buffer, held.
+    New(Held),
 }
 
-/// The buffer one commit attached, and the callbacks `wl_surface.get_release`
-/// asked of that commit: what the compositor holds until it is done with the
-/// buffer for that commit.
+impl BufferAssignment {
+    /// As a commit takes it: its buffer held from now on.
+    fn committed(self) -> Self {
+        match self {
+            Self::New(attached) => Self::New(Held::new(attached.buffer().clone())),
+            Self::Removed => Self::Removed,
+        }
+    }
+}
+
+/// One hold on a buffer: while any lives, the buffer is the compositor's,
+/// and when the last goes it is the client's again (`wl_buffer.release`).
+/// A commit holds its buffer, a copy of a committed state holds it once
+/// more, and each copy lets go as it is dropped -- so a buffer committed
+/// again, cached for a synchronised subsurface, or shown on two surfaces is
+/// released once, after the last of them. A buffer attached and not yet
+/// committed is not held: one attached again before its commit was never
+/// the compositor's, and is not released (wlroots locks at the commit
+/// too). The count is the buffer's own, in what its `wl_buffer` carries
+/// ([`BufferData`], [`Dmabuf`]); a buffer of neither has none, and each of
+/// its holds is its last.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Held {
+    buffer: WlBuffer,
+    /// Whether it counts: a commit's, not a pending attach's.
+    counted: bool,
+}
+
+impl Held {
+    /// `buffer` as an attach names it, held by no commit yet.
+    #[must_use]
+    pub(crate) const fn attached(buffer: WlBuffer) -> Self {
+        Self {
+            buffer,
+            counted: false,
+        }
+    }
+
+    /// A commit's hold on `buffer`.
+    #[must_use]
+    pub(crate) fn new(buffer: WlBuffer) -> Self {
+        if let Some(holds) = holds_of(&buffer) {
+            holds.fetch_add(1, Ordering::AcqRel);
+        }
+        Self {
+            buffer,
+            counted: true,
+        }
+    }
+
+    /// The buffer held.
+    #[must_use]
+    pub fn buffer(&self) -> &WlBuffer {
+        &self.buffer
+    }
+}
+
+impl Clone for Held {
+    fn clone(&self) -> Self {
+        if self.counted {
+            Self::new(self.buffer.clone())
+        } else {
+            Self::attached(self.buffer.clone())
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if self.counted && let_go(&self.buffer) {
+            self.buffer.release();
+        }
+    }
+}
+
+/// The count of holds on `buffer`, where its `wl_buffer` is one of this
+/// crate's.
+fn holds_of(buffer: &WlBuffer) -> Option<&AtomicUsize> {
+    buffer
+        .data::<BufferData>()
+        .map(BufferData::holds)
+        .or_else(|| buffer.data::<Dmabuf>().map(Dmabuf::holds))
+}
+
+/// One hold on `buffer` let go: whether it was the last.
+fn let_go(buffer: &WlBuffer) -> bool {
+    holds_of(buffer).is_none_or(|holds| holds.fetch_sub(1, Ordering::AcqRel) == 1)
+}
+
+/// `buffer`'s size in its own pixels, where it is one of this crate's
+/// kinds: a shared-memory buffer's, as its pool holds it, or a DMA-BUF
+/// buffer's, as its client made it. Every rule that measures a surface by
+/// its buffer reads it -- a viewport's bounds, a lock surface's size, the
+/// compositor's texture -- so that both kinds are measured alike.
+#[must_use]
+pub fn buffer_size(buffer: &WlBuffer) -> Option<Size<Buffer>> {
+    buffer
+        .data::<BufferData>()
+        .map(|data| data.layout().size)
+        .or_else(|| buffer.data::<Dmabuf>().map(Dmabuf::size))
+}
+
+/// The buffer one commit attached, held, and the callbacks
+/// `wl_surface.get_release` asked of that commit: what the compositor keeps
+/// until it is done with the buffer for that commit.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Attached {
-    buffer: WlBuffer,
+    held: Held,
     releases: Vec<WlCallback>,
 }
 
 impl Attached {
-    /// `buffer`, as a commit attached it with `releases`.
+    /// `held`, as a commit attached it with `releases`.
     #[must_use]
-    pub fn new(buffer: WlBuffer, releases: Vec<WlCallback>) -> Self {
-        Self { buffer, releases }
+    pub fn new(held: Held, releases: Vec<WlCallback>) -> Self {
+        Self { held, releases }
     }
 
     /// The buffer.
     #[must_use]
     pub fn buffer(&self) -> &WlBuffer {
-        &self.buffer
+        self.held.buffer()
     }
 
-    /// Done with: the buffer is the client's again (`wl_buffer.release`),
-    /// and each of the commit's release callbacks is answered.
+    /// Done with for its commit: each of the commit's release callbacks is
+    /// answered, and the hold let go -- the buffer is the client's again
+    /// (`wl_buffer.release`) where nothing else holds it.
     pub fn release(self) {
-        self.buffer.release();
-        answer(self.releases);
-    }
-
-    /// Superseded by a later commit's buffer, `later`: done with for this
-    /// commit. Where the later commit attached this buffer again, it stays
-    /// in use and only this commit's callbacks are answered -- a client
-    /// reuses the buffer once no commit holds it (`wl_surface.get_release`);
-    /// otherwise it is released.
-    pub fn superseded_by(self, later: Option<&WlBuffer>) {
-        if later == Some(&self.buffer) {
-            answer(self.releases);
-        } else {
-            self.release();
-        }
+        let Self { held, releases } = self;
+        // The buffer first, as wl_surface.get_release orders it: a client
+        // told the commit is done finds its buffer free already.
+        drop(held);
+        answer(releases);
     }
 }
 
@@ -194,7 +299,10 @@ pub struct SurfaceState {
     pub frame_callbacks: Vec<WlCallback>,
     /// Callbacks to answer once the compositor is done with the buffer this
     /// state attaches (`wl_surface.get_release`): never without a buffer
-    /// attached, as the commit of one is refused.
+    /// attached, as the commit of one is refused. A compositor that takes
+    /// the buffer takes these with it, into one [`Attached`]: left behind,
+    /// they belong to no buffer and are dropped unanswered when a later
+    /// commit attaches another.
     pub release_callbacks: Vec<WlCallback>,
     /// The part of the surface that is the window, without its shadows
     /// (`xdg_surface.set_window_geometry`).
@@ -239,7 +347,7 @@ impl SurfaceState {
     /// client changes them.
     fn take_commit(&mut self) -> Self {
         Self {
-            buffer: self.buffer.take(),
+            buffer: self.buffer.take().map(BufferAssignment::committed),
             buffer_delta: self.buffer_delta.take(),
             buffer_scale: self.buffer_scale,
             buffer_transform: self.buffer_transform,
@@ -256,18 +364,24 @@ impl SurfaceState {
         }
     }
 
+    /// Done with for good, as its surface is destroyed: its buffer let go,
+    /// released where a commit held it and nothing else does, and then its
+    /// release callbacks answered.
+    pub(crate) fn finish(&mut self) {
+        let releases = std::mem::take(&mut self.release_callbacks);
+        self.buffer = None;
+        answer(releases);
+    }
+
     /// This commit applied over `into`, an earlier one or the current state.
     fn merge_into(self, into: &mut Self) {
         if let Some(assignment) = self.buffer {
             // A buffer the compositor never took is done with for its
-            // commit: the client's again, or this commit's once more.
+            // commit: its hold let go, and the buffer the client's again
+            // where nothing else -- this commit among them -- holds it.
             let waiting = std::mem::take(&mut into.release_callbacks);
-            if let Some(BufferAssignment::New(replaced)) = into.buffer.replace(assignment.clone()) {
-                let later = match &assignment {
-                    BufferAssignment::New(buffer) => Some(buffer),
-                    BufferAssignment::Removed => None,
-                };
-                Attached::new(replaced, waiting).superseded_by(later);
+            if let Some(BufferAssignment::New(replaced)) = into.buffer.replace(assignment) {
+                Attached::new(replaced, waiting).release();
             }
             into.release_callbacks = self.release_callbacks;
         }
@@ -819,11 +933,12 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
+    use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use wayland_server::backend::ObjectId;
     use wayland_server::{Display, Resource};
 
-    use super::{Damage, SurfaceState, add_damage, commit, exhausted};
+    use super::{Damage, Held, SurfaceState, add_damage, commit, exhausted, let_go};
     use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
     use crate::quota;
 
@@ -858,6 +973,23 @@ mod tests {
                 .is_err()
         );
         exhausted(&client, &handle, "too much again");
+    }
+
+    #[test]
+    fn a_buffer_of_none_of_this_crate_s_kinds_has_each_hold_as_its_last() {
+        // No count to keep: each hold let go releases it, as Smithay did.
+        let display = Display::<()>::new().expect("a display");
+        let inert =
+            WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        let held = Held::new(inert.clone());
+        let again = held.clone();
+        assert_eq!(again, held);
+        assert!(let_go(&inert));
+        assert!(let_go(held.buffer()));
+        // An attach is no hold, nor a copy of it.
+        let attached = Held::attached(inert.clone());
+        assert_eq!(attached.clone(), attached);
+        assert_ne!(attached, held);
     }
 
     #[test]

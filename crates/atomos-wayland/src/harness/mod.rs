@@ -260,10 +260,16 @@ impl CompositorHandler for Harness {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        // A buffer applied is the compositor's to read and release.
-        let buffer = crate::compositor::with_state(surface, |state| state.buffer.take()).flatten();
-        if let Some(crate::compositor::BufferAssignment::New(buffer)) = buffer {
-            buffer.release();
+        // A buffer applied is the compositor's to read and let go of, with
+        // its commit's release callbacks.
+        let taken = crate::compositor::with_state(surface, |state| {
+            (
+                state.buffer.take(),
+                std::mem::take(&mut state.release_callbacks),
+            )
+        });
+        if let Some((Some(crate::compositor::BufferAssignment::New(held)), releases)) = taken {
+            crate::compositor::Attached::new(held, releases).release();
         }
     }
 }

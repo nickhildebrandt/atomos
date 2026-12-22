@@ -159,9 +159,10 @@ pub(crate) fn checked(operation: Operation) -> Result<(), Error> {
     }
 }
 
-/// A program and the locations of its uniforms.
-#[derive(Debug)]
-struct Program {
+/// A program and the locations of its uniforms: numbers GL gave, copied
+/// into what draws with it; the renderer that made it deletes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Program {
     name: u32,
     output_size: i32,
     destination: i32,
@@ -176,7 +177,8 @@ struct Program {
 }
 
 /// A GLES 2 renderer, its context current on the thread that made it. It
-/// is `!Send`: a GL context is current on one thread.
+/// is `!Send`: a GL context is current on one thread. Clients' DMA-BUFs are
+/// imported by its [`Importer`](crate::Importer).
 ///
 /// ```compile_fail
 /// fn sent<T: Send>() {}
@@ -187,7 +189,14 @@ pub struct Renderer {
     pub(crate) context: Rc<Context>,
     name: String,
     textured: Program,
+    /// The program of `samplerExternalOES`, where the context has
+    /// `GL_OES_EGL_image_external`: what a client's YUV buffer is drawn
+    /// with.
+    pub(crate) external: Option<Program>,
     solid: Program,
+    /// `GL_OES_EGL_image`'s entry point, which binds a texture to an image
+    /// of a client's DMA-BUFs (GR-7), where the context has it.
+    pub(crate) targets: Option<raw::ImageTargets>,
     vertices: u32,
     maximum_texture: u32,
     maximum_renderbuffer: u32,
@@ -200,8 +209,10 @@ impl Renderer {
     /// # Errors
     ///
     /// When OpenGL ES cannot be bound, the context cannot be made or made
-    /// current, it lacks `GL_EXT_unpack_subimage` or `GL_OES_rgb8_rgba8`,
-    /// or a program does not compile or link.
+    /// current, it lacks `GL_EXT_unpack_subimage` or `GL_OES_rgb8_rgba8` --
+    /// every Mesa driver has each -- or a program does not compile or link.
+    /// A context without `GL_OES_EGL_image` or `GL_OES_EGL_image_external`
+    /// draws all the same, and imports no DMA-BUF ([`Renderer::importer`]).
     pub fn new(display: &Display) -> Result<Self, Error> {
         raw::bind_gles()?;
         let context = Context::current_on(display)?;
@@ -209,15 +220,22 @@ impl Renderer {
         let extensions = raw::gl_string(raw::GL_EXTENSIONS).unwrap_or_default();
         required(&extensions, "GL_EXT_unpack_subimage")?;
         required(&extensions, "GL_OES_rgb8_rgba8")?;
-        let (textured, solid) = programs(shader::TEXTURED, shader::SOLID)?;
+        let targets = raw::image_targets(&extensions);
+        let sampled_external = required(&extensions, "GL_OES_EGL_image_external").is_ok();
+        let ([textured, solid], external) = programs(
+            [shader::TEXTURED, shader::SOLID],
+            sampled_external.then_some(shader::EXTERNAL),
+        )?;
         let vertices = raw::create_buffer();
         raw::bind_array_buffer(vertices);
         raw::array_buffer_data(&UNIT_SQUARE);
         raw::vertex_pairs(CORNER);
         raw::enable_vertex_array(CORNER);
         raw::first_texture_unit();
-        raw::use_program(textured.name);
-        raw::uniform_integer(textured.image, 0);
+        for program in external.iter().chain([&textured]) {
+            raw::use_program(program.name);
+            raw::uniform_integer(program.image, 0);
+        }
         raw::enable(raw::GL_SCISSOR_TEST);
         raw::enable(raw::GL_BLEND);
         raw::blend_premultiplied();
@@ -227,7 +245,9 @@ impl Renderer {
             maximum_renderbuffer: positive(raw::gl_integer(raw::GL_MAX_RENDERBUFFER_SIZE)),
             context,
             textured,
+            external,
             solid,
+            targets,
             vertices,
         };
         checked(Operation::Setup)?;
@@ -273,17 +293,7 @@ impl Renderer {
         check_upload(format, size, stride, pixels.len())?;
         Self::fits(size, self.maximum_texture)?;
         self.context.current(None)?;
-        let texture = Texture {
-            context: Rc::clone(&self.context),
-            name: raw::create_texture(),
-            format,
-            size,
-        };
-        raw::bind_texture(texture.name);
-        raw::texture_parameter(raw::GL_TEXTURE_MIN_FILTER, raw::GL_LINEAR);
-        raw::texture_parameter(raw::GL_TEXTURE_MAG_FILTER, raw::GL_LINEAR);
-        raw::texture_parameter(raw::GL_TEXTURE_WRAP_S, raw::GL_CLAMP_TO_EDGE);
-        raw::texture_parameter(raw::GL_TEXTURE_WRAP_T, raw::GL_CLAMP_TO_EDGE);
+        let texture = Texture::bound(&self.context, Sampling::Upload(format), size);
         let row_length = row_length(format, stride);
         let uploaded = raw::texture_image(size.width, size.height, row_length, pixels);
         refused_by_raw(uploaded, Operation::Upload)?;
@@ -323,15 +333,18 @@ impl Renderer {
             width: x + region.width,
             height: region.height,
         };
-        check_upload(texture.format, band, stride, pixels.len())?;
+        let Sampling::Upload(format) = texture.sampling else {
+            return Err(Error::Imported);
+        };
+        check_upload(format, band, stride, pixels.len())?;
         made_here(&self.context, &texture.context, "texture")?;
         self.context.current(None)?;
         let start = usize::try_from(x)
             .unwrap_or(usize::MAX)
-            .saturating_mul(texture.format.bytes_per_pixel());
+            .saturating_mul(format.bytes_per_pixel());
         let rest = pixels.get(start..).unwrap_or_default();
-        raw::bind_texture(texture.name);
-        let row_length = row_length(texture.format, stride);
+        raw::bind_texture(raw::GL_TEXTURE_2D, texture.name);
+        let row_length = row_length(format, stride);
         let y = region.y.unsigned_abs();
         let uploaded = raw::texture_sub_image(x, y, region.width, region.height, row_length, rest);
         refused_by_raw(uploaded, Operation::Update)?;
@@ -451,8 +464,9 @@ impl Renderer {
 impl Drop for Renderer {
     fn drop(&mut self) {
         in_context(&self.context.current(None), || {
-            raw::delete_program(self.textured.name);
-            raw::delete_program(self.solid.name);
+            for program in self.external.iter().chain([&self.textured, &self.solid]) {
+                raw::delete_program(program.name);
+            }
             raw::delete_buffer(self.vertices);
         });
     }
@@ -558,13 +572,21 @@ fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
     Err(Error::GlExtension { name })
 }
 
-/// The textured and the solid program, of the two fragment shaders: both,
-/// or neither -- the first deleted again where the second fails, since a
-/// kept context outlives the renderer that failed (GR-14).
-fn programs(textured: &str, solid: &str) -> Result<(Program, Program), Error> {
+/// The textured and the solid program, and the external one where it is
+/// asked for, of their fragment shaders: all, or none -- those made deleted
+/// again where a later one fails, since a kept context outlives the
+/// renderer that failed (GR-14).
+fn programs(
+    [textured, solid]: [&str; 2],
+    external: Option<&str>,
+) -> Result<([Program; 2], Option<Program>), Error> {
     let textured = program(textured)?;
     let solid = program(solid).inspect_err(|_| raw::delete_program(textured.name))?;
-    Ok((textured, solid))
+    let external = external.map(program).transpose().inspect_err(|_| {
+        raw::delete_program(textured.name);
+        raw::delete_program(solid.name);
+    })?;
+    Ok(([textured, solid], external))
 }
 
 /// A program of the shared vertex shader and `fragment`, with its uniforms'
@@ -620,26 +642,79 @@ pub(crate) fn linked(vertex: u32, fragment: u32) -> Result<u32, Error> {
 }
 
 /// Client pixels on the GPU: an RGBA texture of the client's bytes, as they
-/// were, sampled as their format says.
+/// were, sampled as their format says, or a client's DMA-BUF imported
+/// ([`Importer::import`](crate::Importer::import)), sampled where it lies.
 #[derive(Debug)]
 pub struct Texture {
-    context: Rc<Context>,
-    name: u32,
-    format: Format,
-    size: Size,
+    pub(crate) context: Rc<Context>,
+    pub(crate) name: u32,
+    pub(crate) sampling: Sampling,
+    pub(crate) size: Size,
+}
+
+/// How a texture's texels are sampled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sampling {
+    /// Pixels of this format uploaded, as GL reads them: red first.
+    Upload(Format),
+    /// A client's buffer imported: the driver samples it as its format
+    /// says. `external` where only `samplerExternalOES` can -- the program
+    /// that samples it, which only an importer has -- and `y_inverted`
+    /// where its first row is the bottom one.
+    Image {
+        /// Sampled at `GL_TEXTURE_EXTERNAL_OES`, by this program.
+        external: Option<Program>,
+        /// Its rows bottom first.
+        y_inverted: bool,
+    },
+}
+
+impl Sampling {
+    /// The target a texture of this sampling is bound at.
+    pub(crate) const fn target(self) -> u32 {
+        match self {
+            Self::Image {
+                external: Some(_), ..
+            } => raw::GL_TEXTURE_EXTERNAL_OES,
+            Self::Upload(_) | Self::Image { .. } => raw::GL_TEXTURE_2D,
+        }
+    }
 }
 
 impl Texture {
+    /// A texture of `size`, sampled as `sampling` says, made in `context`
+    /// -- which the caller made current -- bound at its target, and
+    /// filtered linearly with its edges clamped.
+    pub(crate) fn bound(context: &Rc<Context>, sampling: Sampling, size: Size) -> Self {
+        let texture = Self {
+            context: Rc::clone(context),
+            name: raw::create_texture(),
+            sampling,
+            size,
+        };
+        let target = sampling.target();
+        raw::bind_texture(target, texture.name);
+        raw::texture_parameter(target, raw::GL_TEXTURE_MIN_FILTER, raw::GL_LINEAR);
+        raw::texture_parameter(target, raw::GL_TEXTURE_MAG_FILTER, raw::GL_LINEAR);
+        raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_S, raw::GL_CLAMP_TO_EDGE);
+        raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_T, raw::GL_CLAMP_TO_EDGE);
+        texture
+    }
+
     /// The texture's size.
     #[must_use]
     pub fn size(&self) -> Size {
         self.size
     }
 
-    /// The format its pixels are sampled as.
+    /// The format its pixels were uploaded in; none for a client's buffer
+    /// imported, whose format is the driver's to sample.
     #[must_use]
-    pub fn format(&self) -> Format {
-        self.format
+    pub fn format(&self) -> Option<Format> {
+        match self.sampling {
+            Sampling::Upload(format) => Some(format),
+            Sampling::Image { .. } => None,
+        }
     }
 }
 
@@ -766,23 +841,33 @@ impl<'r> Frame<'r> {
         if !self.ready(Some(&texture.context), "texture") {
             return;
         }
-        let program = &self.renderer.textured;
+        let renderer = &*self.renderer;
+        // What the driver samples needs no swizzle: an imported buffer's
+        // channels are its format's, and an unused alpha reads as one.
+        let (program, blue_first, opaque, y_inverted) = match texture.sampling {
+            Sampling::Upload(format) => (
+                &renderer.textured,
+                format.is_blue_first(),
+                format.is_opaque(),
+                false,
+            ),
+            Sampling::Image {
+                ref external,
+                y_inverted,
+            } => (
+                external.as_ref().unwrap_or(&renderer.textured),
+                false,
+                false,
+                y_inverted,
+            ),
+        };
         raw::use_program(program.name);
         self.place(program, destination);
-        let (width, height) = (real(texture.size.width), real(texture.size.height));
-        raw::uniform_quadruple(
-            program.source,
-            [
-                coordinate(source.x) / width,
-                coordinate(source.y) / height,
-                real(source.width) / width,
-                real(source.height) / height,
-            ],
-        );
+        raw::uniform_quadruple(program.source, sampled(source, texture.size, y_inverted));
         raw::uniform_float(program.alpha, alpha);
-        raw::uniform_float(program.blue_first, switch(texture.format.is_blue_first()));
-        raw::uniform_float(program.opaque, switch(texture.format.is_opaque()));
-        raw::bind_texture(texture.name);
+        raw::uniform_float(program.blue_first, switch(blue_first));
+        raw::uniform_float(program.opaque, switch(opaque));
+        raw::bind_texture(texture.sampling.target(), texture.name);
         self.quads(damage);
     }
 
@@ -843,6 +928,23 @@ impl<'r> Frame<'r> {
     fn scissor(&self, rect: Rect) {
         let [x, y, width, height] = rect.in_gl(self.size.height, self.flipped);
         raw::scissor(x, y, width, height);
+    }
+}
+
+/// The vertex shader's `source`: `source`'s part of a texture of `size` in
+/// texture coordinates -- its left, its top, its width, its height -- read
+/// from the bottom up where the texture's rows are (`y_inverted`), so that
+/// its first row shown is still the part's top.
+fn sampled(source: Rect, size: Size, y_inverted: bool) -> [f32; 4] {
+    let (width, height) = (real(size.width), real(size.height));
+    let left = coordinate(source.x) / width;
+    let across = real(source.width) / width;
+    let top = coordinate(source.y) / height;
+    let down = real(source.height) / height;
+    if y_inverted {
+        [left, 1.0 - top, across, -down]
+    } else {
+        [left, top, across, down]
     }
 }
 
@@ -1047,11 +1149,23 @@ mod tests {
                 .collect::<Vec<u32>>()
         };
         let before = live();
-        let failed = programs(
-            shader::TEXTURED,
-            "#version 100\nvoid main() { nonsense; }\n",
-        );
-        assert!(matches!(failed, Err(Error::Shader { .. })));
+        let nonsense = "#version 100\nvoid main() { nonsense; }\n";
+        // The second program fails, and the first goes; the third fails,
+        // and the first two go.
+        for (fragments, external) in [
+            ([shader::TEXTURED, nonsense], Some(shader::EXTERNAL)),
+            ([shader::TEXTURED, shader::SOLID], Some(nonsense)),
+        ] {
+            let failed = programs(fragments, external);
+            assert!(matches!(failed, Err(Error::Shader { .. })));
+            assert_eq!(live(), before);
+        }
+        // Without the external one, two are made.
+        let ([textured, solid], external) =
+            programs([shader::TEXTURED, shader::SOLID], None).expect("made");
+        assert_eq!(external, None);
+        raw::delete_program(textured.name);
+        raw::delete_program(solid.name);
         assert_eq!(live(), before);
     }
 
@@ -1060,7 +1174,7 @@ mod tests {
         let renderer = renderer();
         renderer.context.current(None).expect("current");
         // A texture parameter GL has no such name for.
-        raw::texture_parameter(0xFFFF, 0);
+        raw::texture_parameter(raw::GL_TEXTURE_2D, 0xFFFF, 0);
         assert!(matches!(
             checked(Operation::Upload),
             Err(Error::Gl {

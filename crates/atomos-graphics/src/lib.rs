@@ -6,6 +6,10 @@
 //! framebuffer or a GBM surface whose buffers are scanned out, and their
 //! pixels read back.
 //!
+//! A client's buffer reaches a texture in one of two ways: its pixels in
+//! shared memory uploaded ([`Renderer::upload`]), or its DMA-BUFs imported
+//! where they lie ([`Importer::import`]), which copies nothing.
+//!
 //! It is one of the two crates CONTRIBUTING §3 lets say `unsafe` (decision
 //! 0113): every call into libEGL, libGLESv2 and libgbm is in its `raw`
 //! module, one call to a function, each under the preconditions that module
@@ -38,19 +42,23 @@
 #![warn(missing_docs)]
 
 mod display;
+mod dmabuf;
 mod error;
 mod format;
 mod gbm;
 mod geometry;
+mod layout;
 mod raw;
 mod renderer;
 mod shader;
 mod upload;
 
 pub use display::Display;
+pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};
 pub use error::{Error, Operation};
 pub use format::Format;
 pub use gbm::{GbmTarget, ScanoutBuffer};
 pub use geometry::{Colour, Rect, Size};
+pub use layout::{LINEAR_MODIFIER, Misplaced, PlacedPlane, check_dmabuf_layout};
 pub use renderer::{DmabufFormat, Frame, IMPLICIT_MODIFIER, Offscreen, Renderer, Texture};
 pub use upload::{Misfit, check_upload};

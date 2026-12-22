@@ -32,6 +32,7 @@ crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations o
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for fractional-scale's interfaces
 crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for input-method-v2's interfaces
 crates/atomos-wayland/src/layer_shell/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for layer-shell's interfaces
+crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for linux-dmabuf's interfaces and the wl_buffers made of them
 crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_output
 crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for presentation-time's interfaces
 crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the seat's interfaces

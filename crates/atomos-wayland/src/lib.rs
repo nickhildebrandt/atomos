@@ -11,7 +11,8 @@
 //! A client speaks to the compositor through objects -- surfaces, buffers,
 //! windows -- and each module here holds one protocol's objects and their
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
-//! [`shm`] buffers in shared memory, [`output`] the screens, [`xdg`]
+//! [`shm`] buffers in shared memory, [`linux_dmabuf`] buffers a client
+//! draws on its GPU, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
 //! [`data_device`] the bookkeeping of copy and paste, [`text_input`] a
 //! client's text field and [`input_method`] the input method that writes
@@ -61,6 +62,7 @@ pub mod geometry;
 pub mod harness;
 pub mod input_method;
 pub mod layer_shell;
+pub mod linux_dmabuf;
 mod locking;
 pub mod output;
 pub mod presentation;

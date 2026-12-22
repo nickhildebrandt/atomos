@@ -15,6 +15,9 @@ pub mod xdg_shell;
 /// The protocol `ext_idle_notify_v1`.
 pub mod ext_idle_notify;
 
+/// The protocol `linux_dmabuf_v1`.
+pub mod linux_dmabuf;
+
 /// The protocol `atomos_shell_v1`.
 pub mod atomos_shell;
 
