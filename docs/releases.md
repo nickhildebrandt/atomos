@@ -4,8 +4,14 @@ A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
 build VM reserved for the release lane, on a day on which every stage of the
 release tier passed there (no stage failed, and no known defect was met; a
 stage's own skips do not hold it). It is signed on the test laptop, whose
-TPM holds the release key and never lets it leave: the laptop checks
-`SHA256SUMS` and `CHECKS.txt` against the provenance and signs them. The
+TPM holds the release key and never lets it leave: the laptop signs a
+release's `SHA256SUMS` and `CHECKS.txt` only where an independent rebuild on
+the router's VM made the same bytes, and both builders' provenance names the
+commit
+([decision 0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
+[how](ci.md#a-release-signed-only-where-an-independent-rebuild-agrees)).
+No release is signed until the release set is a root of the epoch
+generator (decision 0159's gap, the coordinator's of 2026-12-22). The
 owner moved the releases there on 2026-12-18 (~19:10,
 [Q-586](QUESTIONS.md#settled), amending Q-516); until then the laptop made
 them itself. [Q-332](QUESTIONS.md#settled) had them served by the laptop's
@@ -19,15 +25,30 @@ release page stands since the move is not decided yet.
 | --- | --- |
 | `atomos_<debian-version>_amd64.deb` | The Debian package ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), for Debian 13 (trixie), amd64: the command line in `/usr/lib/atomos`, `/usr/bin/atomos` a link to it, and beside it the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`, `atomos-update`, `atomos-feeds`, `atomos-ingress`); its manual pages and completion scripts; the atomos Manual's HTML with its offline search, in `/usr/share/atomos/manual` and opened from `/usr/share/doc/atomos/html`, which `atomos` lays into every image with a desktop session, where each app's Help opens it; the atomos Desktop in `/usr/lib/atomos/desktop`, a tree rooted as an image is -- the compositor, the kit's apps, their desktop entries, message catalogues, icons and compiled settings schemas -- which `atomos` lays into every image with a desktop session, every file of it mode 644 so that the package depends on none of the desktop's libraries, which are the image's; the list of the crates each of those programs is built from in `/usr/lib/atomos/crates`, which `atomos` names beneath each program in every image's bill of materials; and `/usr/share/doc/atomos/copyright`, Debian's machine-readable copyright file: atomos's licence, the holders and licence texts of every crate the programs and the desktop's are built from, as each crate ships them, and of what mdBook builds into the manual's pages, its own front end, the scripts it bundles and Font Awesome's icons. `<debian-version>` is the release's version with its first hyphen a tilde, so that a nightly sorts before its release, and the revision 1: `0.1.0~nightly.20261213-1` |
 | `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
-| `atomos-<version>.provenance.json` | How it was built: an in-toto statement with SLSA's provenance, v1 -- the commit, the lock list's hash, the toolchain |
 | `INSTALL.txt` | The checks and the installation below, for that release, each command ready to type |
-| `CHECKS.txt` | What was checked before it was published: every stage of the release run it comes from, and each check the release step made of it |
-| `SHA256SUMS` | The SHA-256 of each of the five above |
-| `SHA256SUMS.ed25519.sig` | `SHA256SUMS` signed with the release key's Ed25519 half |
-| `SHA256SUMS.mldsa87.sig` | `SHA256SUMS` signed with the release key's ML-DSA-87 half |
+| `SHA256SUMS` | The SHA-256 of every artefact both builders made to the same bytes, as both wrote it |
+| `CHECKS.txt` | What the signature attests, written by the signer from the two builders' statements and `SHA256SUMS` alone, the same bytes from the same inputs: the commit and the version, both builders -- the release VM, which packaged the programs a named stage-3 run tested, and the rebuild -- each builder's statement by its file's name and SHA-256, and the artefacts both made |
+| `provenance.<host>.json` | Each builder's statement of how it built, two of them: an in-toto statement with SLSA's provenance, v1 -- the commit, the version, the lock list's hash, the toolchain, the surroundings, the builder and, for the release VM, the stage-3 run. Unsigned: `CHECKS.txt` names each by its SHA-256 |
+| `SHA256SUMS.ed25519.sig`, `CHECKS.txt.ed25519.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's Ed25519 half |
+| `SHA256SUMS.mldsa87.sig`, `CHECKS.txt.mldsa87.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's ML-DSA-87 half |
 
 The version is the workspace's, a nightly pre-release of it named for the
-day: `0.1.0-nightly.20261213`.
+day its commit was made, in UTC: `0.1.0-nightly.20261213`. The commit's
+day, not the day of the build, so that two builders of the same commit on
+either side of midnight make the same release.
+
+The list the release key signs is the one both builders wrote to the same
+bytes: an artefact one builder alone made, or made otherwise, is in no
+signed list (decision 0115, §3). What differs between two builders by
+design -- when and where each built, the run that tested it -- is said in
+each builder's own statement, which the signer checks rather than
+compares. The signer writes `CHECKS.txt` from the two statements and the
+agreed list, and signs it with `SHA256SUMS`; the statements themselves are
+published beside them unsigned, each named in `CHECKS.txt` by its SHA-256,
+so the signature covers them too. Where anything in the statements
+disagrees or is missing, nothing is written and nothing signed
+([decision 0115, Built](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md#built);
+the coordinator's ruling of 2026-12-22).
 
 A release is for Debian 13 (trixie) on amd64: until 1.0, the one system
 atomos supports (F42, decision 0069). The command line is the very program
@@ -83,20 +104,23 @@ release's files and the two `.pem` files:
 
    They must print the two fingerprints above, in that order.
 
-2. Check both signatures of the list of sums:
+2. Check both signatures of the list of sums and of `CHECKS.txt`:
 
    ```sh
-   openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
-       -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
-   openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
-       -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
+   for file in SHA256SUMS CHECKS.txt; do
+       openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
+           -in "$file" -sigfile "$file.ed25519.sig"
+       openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
+           -in "$file" -sigfile "$file.mldsa87.sig"
+   done
    ```
 
-   Each must say `Signature Verified Successfully`. If either does not, or
-   either signature is missing, it is not a release: do not use it.
+   Each must say `Signature Verified Successfully`. If any does not, or any
+   signature is missing, it is not a release: do not use it.
 
 3. Check every file against the list: `sha256sum -c SHA256SUMS`, every line
-   `OK`.
+   `OK`; and each `provenance.<host>.json` against the SHA-256 that
+   `CHECKS.txt` names for it (`sha256sum provenance.*.json`).
 
 Each release's `INSTALL.txt` shows these commands and the installation,
 every one marked with `$ `; the release step runs exactly those lines on a
@@ -104,9 +128,10 @@ new Debian 13 machine before it publishes anything (below).
 
 ## What is checked before a release is published
 
-The release run's own stages are not run again: `CHECKS.txt` names each of
-them and its result -- among them `deps`, which holds the crates to their
-advisories and licences, and `secrets`. What the release step checks is
+The release run's own stages are not run again: `CHECKS.txt` names the
+stage-3 run that tested the programs, whose stages -- among them `deps`,
+which holds the crates to their advisories and licences, and `secrets` --
+all passed. What the release step checks is
 the release itself, and it publishes nothing unless all of this holds:
 
 - **The programs are the ones tested.** The image programs and the

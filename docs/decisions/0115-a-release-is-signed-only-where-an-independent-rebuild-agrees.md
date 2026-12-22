@@ -80,3 +80,47 @@ bytes.**
   compared, and holds nothing else of the release.
 - The test laptop is freed for hardware tests once the release lane runs
   on `atomos-build4` (M2.14); until then it makes the releases as before.
+
+## Built
+
+*2026-12-22 (roadmap M2.14, M2.8, M2.10):* the comparison, the signer and
+the builders' job are in the repository, as `cargo xtask release`
+([the CI](../ci.md#a-release-signed-only-where-an-independent-rebuild-agrees));
+not yet deployed, and no release signed while the release set is no root
+of the epoch generator. Settled in building it:
+
+- **A nightly is named for its commit's day** (UTC), never for the day it
+  was built: two builders on either side of midnight make the same
+  release.
+- **What the key covers beyond the agreed list** (the coordinator's ruling
+  of 2026-12-22, within the owner's decision of 2026-12-18 that the key
+  signs `SHA256SUMS` and `CHECKS.txt`). The signed `SHA256SUMS` is the
+  list both builders wrote, so it covers only what both made; each
+  builder's statement is written per builder, differs by design, and is
+  checked by the signer -- the commit, the version, the lock list, two
+  builders each a host's name, exactly the agreed artefacts, and one
+  package of the programs a named stage-3 run tested, in the reference
+  surroundings, and one rebuild in the changed surroundings naming no
+  run -- not compared. The signer writes `CHECKS.txt` itself,
+  deterministically, from the two verified statements and the agreed
+  list and nothing else: the commit and version, both builders, the
+  stage-3 run that tested exactly these bytes, each statement by its
+  file's name (`provenance.<host>.json`) and SHA-256, and the agreed
+  artefacts with their sums. It signs `CHECKS.txt` with `SHA256SUMS`,
+  each with both halves; the statements are published beside them
+  unsigned, covered through the sums `CHECKS.txt` names. Where anything
+  in the statements disagrees or is missing, nothing is written and
+  nothing signed; the lane writes `CHECKS.txt` again from the same inputs
+  and takes no answer that differs. The statements are the lanes' own
+  words: the seam guards against a lane's mistake, not against a lane's
+  operator.
+- **diffoscope runs on the release VM** (§3; the coordinator's ruling of
+  2026-12-22). On a refusal, the release VM's own unit fetches the one
+  named artefact of the rebuild and keeps `diffoscope`'s report beside its
+  build, bounded in time, size and memory; the refused build stays out of
+  its rotation until the report is there. Never on the laptop, never where
+  the key is.
+- **What the rebuild varies** (Q-328, roadmap M2.8): the mask its checkout
+  is made under, half the cores, the home, the user's name and the paths.
+  Zone and locale are not varied: `ci/release-package.sh` fixes them, and
+  the mask of what it writes, itself.

@@ -30,6 +30,9 @@
 //! - `cargo xtask bless <package> <test> [<filter>...]` and `bless --verify
 //!   <list>` -- golden files written by a test's own run, and listed
 //!   ([`crate::bless`]);
+//! - `cargo xtask release build|compare|request|sign ...` -- a release
+//!   built by each of two builders, compared, and signed only where they
+//!   agree ([`crate::release`], decision 0115);
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
@@ -107,6 +110,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "bless" => crate::bless::task(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
+        "release" => crate::release::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -148,6 +152,9 @@ fn usage() -> String {
          \x20 bless <package> <test> [<filter>...], bless --verify <list>\n\
          \x20                    golden files written by a test's own run, each listed with its\n\
          \x20                    object; and a list's files checked against it where they arrived\n\
+         \x20 release build|compare|request|sign ...\n\
+         \x20                    a release built by each of two builders, compared byte for byte,\n\
+         \x20                    and signed only where they agree (decision 0115)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\

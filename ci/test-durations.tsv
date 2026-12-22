@@ -473,3 +473,5 @@ crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	th
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(25)	GDBus's default call timeout, which a launcher's Open waits by (decision 0239): the measured start of an app by the bus must answer within it
+crates/atomos-ci/tests/release.rs	Duration::from_millis(300)	the lane's patience with a signer that is not there, which the test asks it to give up and say so
+crates/atomos-ci/tests/release.rs	Duration::from_secs(1)	a release build's deadline, which the test's build sleeps past to be ended

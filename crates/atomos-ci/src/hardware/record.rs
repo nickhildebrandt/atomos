@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::json::Unparsed;
+
 /// What a claim concluded, in the harness's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -160,9 +162,9 @@ pub enum Error {
     Malformed {
         /// The line.
         line: String,
-        /// Why.
+        /// Why, and where, without what it held.
         #[source]
-        source: serde_json::Error,
+        source: Unparsed,
     },
 }
 
@@ -180,7 +182,7 @@ pub fn read(said: &str) -> Result<Record, Error> {
         .ok_or(Error::Silent)?;
     serde_json::from_str(line).map_err(|source| Error::Malformed {
         line: line.to_owned(),
-        source,
+        source: Unparsed::of(&source),
     })
 }
 
