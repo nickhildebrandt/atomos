@@ -282,8 +282,37 @@ screen within a bound from power-on (`SERVED_WITHIN`), that the session
 started every app, and that each app, started alone in the person's service
 manager, draws its window: the screen, once still, held to the app's
 reference picture (`tests/golden/desktop/<app>.ppm.gz`, blessed with
-`ATOMOS_BLESS=1`). It reads every claim back, holds that no unit failed and
-no generator failed, and breaks each claim on a second boot. The module's
+`ATOMOS_BLESS=1`). It holds the desktop's memory to its budgets
+(`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, rulebook
+R22.7 and R22.9; [measurement
+0186](../measurements/0186-the-desktop-apps-memory.md)): with the session
+idle and every app stopped, the memory the machine holds (`MemTotal` less
+`MemAvailable`, what `free` calls used, less the free pages on the
+processors' own lists, which `MemAvailable` counts as used and the kernel
+fills as it likes: 64 to 103 MiB between runs) and the proportional set
+size of the person's processes, said by the kernel's own account -- among
+it what the zones' watermarks and the processors' free lists keep free,
+dm-verity's hash blocks, what no counter names; and each app, idle once it
+has drawn alone, by the proportional set size of its unit's processes, said
+with its largest mappings and its threads. All of it is read as root by the
+desktop machine's one memory reader, `readout` of
+`crates/atomos-cli/tests/acceptance/desktop_memory.rs`, and judged in
+`crates/atomos-cli/tests/acceptance/memory_budgets.rs`. A row of the table changes only
+with its measurement and a reason. And whether each draws on a GPU where
+the machine has one (rulebook R20.1): with a render node of a GPU's driver
+in `/sys/class/drm` (vgem's aside), the compositor and every app must have
+had work run on its engines, as their DRM descriptors count it in
+`/proc/<pid>/fdinfo` -- a descriptor of the GPU alone is not enough, as the
+laptop's compositor held the card and drew in software. The test's own
+machine has no render node (QEMU's VGA, bochs-drm), so there it says what
+each draws with in software: the check judges only a test booted on a GPU,
+and no test does yet. Its breakers: ballast past the margin -- a bash
+string in a service of the person's own -- puts the machine and the
+person's processes past their budgets, and moved into the first app's
+control group puts the app past its own; and the first app's process,
+judged as if the machine had a GPU, draws as it may not. It reads every claim back,
+holds that no unit failed and no generator failed, and breaks each claim on
+a second boot. The module's
 own tests (`crates/atomos-modules/tests/desktop.rs`) hold what it plans:
 nothing without the block; the session's unit under the whole baseline with
 no device directory bound; the person's units and environment; the packages,

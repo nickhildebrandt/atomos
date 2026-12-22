@@ -18,8 +18,10 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::building::{built_with_its_desktop, enrolled_firmware, signing_keys, started_from};
+use super::desktop_memory::readout;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
+use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -186,8 +188,12 @@ pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String 
 /// Every app of the kit, started alone in the session by `ada`'s service
 /// manager, draws its window: the screen, once still, is held to the app's
 /// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+/// that each is alone on the screen. The session's and each app's memory
+/// held to their budgets, read as root with `root`'s key.
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let budgets = memory_budgets::budgets();
+    let ask = |script: &str, what: &str| as_ada(port, key, script, what);
+    let read = |when: &str| readout(port, root, when);
     let until = Instant::now() + Timeout::Boot.duration();
     while !logged_in(port, key, "true").0 {
         assert!(
@@ -201,26 +207,7 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         .iter()
         .map(|app| format!("app-{}.service", app.identifier))
         .collect();
-    // The session started every one: each is running, once it has come
-    // up -- a unit still starting says `activating`, and six apps starting
-    // beside the compositor on a busy machine take their time.
-    let up_by = Instant::now() + Timeout::Start.duration();
-    loop {
-        let running = as_ada(
-            port,
-            key,
-            &format!("systemctl --user is-active {}", units.join(" ")),
-            "the session's apps are not all running",
-        );
-        if running.lines().filter(|line| *line == "active").count() == units.len() {
-            break;
-        }
-        assert!(
-            Instant::now() < up_by,
-            "the session's apps did not all come up:\n{running}"
-        );
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    all_running(port, key, &units);
     as_ada(
         port,
         key,
@@ -233,8 +220,13 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         "the screen is not the compositor's background alone: mostly {:?}",
         empty.commonest()
     );
+    memory_budgets::the_session_s_memory(&budgets, &ask, &read);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
-    for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
+    for (index, (app, unit)) in atomos_config::schema::desktop::APPS
+        .iter()
+        .zip(&units)
+        .enumerate()
+    {
         as_ada(
             port,
             key,
@@ -283,6 +275,8 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             app.program,
             reference.display()
         );
+        // The breakers once, on the first app.
+        memory_budgets::an_app_s_memory(&budgets, (app, unit), index == 0, &ask, &read);
         as_ada(
             port,
             key,
@@ -290,6 +284,29 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             &format!("{} could not be stopped", app.program),
         );
         let _ = settled(machine, "the app gone");
+    }
+}
+
+/// The session started every one of `units`: each is running, once it has
+/// come up -- a unit still starting says `activating`, and six apps starting
+/// beside the compositor on a busy machine take their time.
+fn all_running(port: u16, key: &Path, units: &[String]) {
+    let up_by = Instant::now() + Timeout::Start.duration();
+    loop {
+        let running = as_ada(
+            port,
+            key,
+            &format!("systemctl --user is-active {}", units.join(" ")),
+            "the session's apps are not all running",
+        );
+        if running.lines().filter(|line| *line == "active").count() == units.len() {
+            return;
+        }
+        assert!(
+            Instant::now() < up_by,
+            "the session's apps did not all come up:\n{running}"
+        );
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 
