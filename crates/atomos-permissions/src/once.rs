@@ -3,8 +3,8 @@
 //! "Only this time": a grant that lasts while one instance of the subject
 //! runs, and is never written (decision 0274). Android's one-time
 //! permission lasts while the app is in use; an atomos app's instance is
-//! the unit its launcher starts (`app-atomos-<id>@<n>.service`, decision
-//! 0227), and a grant for it ends when that unit does -- the permission
+//! its unit as `atomos_peer::unit` reads it (decision 0227), and a grant
+//! for it ends when that unit does -- the permission
 //! service, which watches the units, says so ([`Once::end`]).
 //!
 //! The instance is a number the service gives each running instance, never

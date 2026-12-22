@@ -948,6 +948,7 @@ dependencies = [
 name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
+ "atomos-peer",
  "hex",
  "thiserror",
 ]

@@ -513,7 +513,7 @@ mod tests {
     fn a_transient_unit_is_granted_only_this_time() {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
-        let run = key("unit:run-u7.service", Resource::Microphone);
+        let run = key("transient:backup.service", Resource::Microphone);
         assert!(
             replied(
                 &mut person,

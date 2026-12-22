@@ -4,10 +4,10 @@
 //! from what the kernel and the image say of the asking process, never from
 //! the process's own word (decision 0274, point 3).
 //!
-//! - An **app** by its sandbox: the unit the launcher starts it in,
-//!   `app-atomos-<id>@<n>.service` below the apps' slice (decision 0227,
-//!   `atomos_peer::unit`). Its id is a D-Bus name, as the freedesktop
-//!   specifications make an application's id.
+//! - An **app** by its sandbox: the unit it runs in below the apps' slice,
+//!   as `atomos_peer::unit` reads an app's unit (decision 0227) -- the one
+//!   reader of that name, which this crate never spells. Its id is a D-Bus
+//!   name, as the freedesktop specifications make an application's id.
 //! - A **service** of the image by its system unit: installed under
 //!   `/usr`, not transient (rulebook R22.35, whole). Only the project grants
 //!   it anything.
@@ -15,9 +15,12 @@
 //!   of the image's user units, or one the person started (`systemd-run
 //!   --user`, the manager reading units from the image alone, R22.51). Its
 //!   group is the person's to join, so it is granted by the person's consent
-//!   alone (R22.35 as decision 0274 annotates it); and a name systemd makes
-//!   up for a transient unit, `run-...`, is never remembered
-//!   ([`Subject::remembered`]): another run takes it next.
+//!   alone (R22.35 as decision 0274 annotates it).
+//! - A **transient** unit of the person's: one the manager made at a call
+//!   (`systemd-run --user`, `StartTransientUnit`), as its `Transient`
+//!   property says -- never as its name looks. Any later call may make one
+//!   of the same name doing anything else, so it is never remembered
+//!   ([`Subject::remembered`]), held "only this time" alone.
 //! - A **program** the person runs outside a unit of their own -- from a
 //!   terminal -- by the path of its executable as the kernel names it,
 //!   whatever bytes it holds. Consent alone, as a unit.
@@ -28,16 +31,19 @@
 //!
 //! A subject is written `<kind>:<name>`: `app:org.gnome.Maps`,
 //! `service:atomos-forecasts.service`, `unit:backup.service`,
-//! `program:/usr/bin/ffmpeg`. A path is written in systemd's escaped form
-//! ([`escaped`]): every byte that is not printable ASCII, the space and
-//! the backslash as `\xNN`. A localised directory's name in UTF-8 is
-//! written `T\xc3\xa9l\xc3\xa9chargements`, so any path the kernel names is
-//! a subject. A name that is not one of its kind is no subject: a subject
-//! is made only through [`Subject::new`], [`Subject::executable`] or read,
-//! never otherwise, so that none written breaks the line it is written in.
+//! `transient:run-u7.service`, `program:/usr/bin/ffmpeg`. A path is written
+//! in systemd's escaped form ([`escaped`]): every byte that is not
+//! printable ASCII, the space and the backslash as `\xNN`. A localised
+//! directory's name in UTF-8 is written `T\xc3\xa9l\xc3\xa9chargements`, so
+//! any path the kernel names is a subject. A name that is not one of its
+//! kind is no subject: a subject is made only through [`Subject::new`],
+//! [`Subject::unit`], [`Subject::executable`] or read, never otherwise, so
+//! that none written breaks the line it is written in.
 
 use std::fmt;
 use std::str::FromStr;
+
+use atomos_peer::unit::{self, Placement};
 
 /// Bytes of an app's id or a unit's name at most, as of every D-Bus name
 /// and systemd unit name.
@@ -50,14 +56,6 @@ pub const PATH: usize = 1024;
 /// more with (`proc_pid_exe(5)`).
 const DELETED: &[u8] = b" (deleted)";
 
-/// What a unit of an app's, and of a terminal's shell, begins with
-/// (decision 0227): such a unit is never a unit of the person's own.
-const APP_UNIT: &str = "app-atomos-";
-
-/// What systemd begins the name it makes up for a transient unit with
-/// (`systemd-run`'s `run-u<N>`, `run-r<hex>`, `run-p<pid>-i<N>`).
-const TRANSIENT: &str = "run-";
-
 /// The kind of a subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -67,6 +65,9 @@ pub enum Kind {
     Service,
     /// A unit of the person's own service manager, by its name.
     Unit,
+    /// A unit the person's own service manager made at a call, by its
+    /// name: never remembered.
+    Transient,
     /// A program the person runs outside a unit of their own, by its
     /// executable's path.
     Program,
@@ -85,8 +86,11 @@ pub struct Subject {
 /// A subject that cannot be.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// No `<kind>:` before the name, or a kind of none of the four.
-    #[error("{0:?} names no subject: app:, service:, unit: or program: and a name")]
+    /// No `<kind>:` before the name, or a kind of none of them.
+    #[error(
+        "{0:?} names no subject: app:, service:, unit:, transient:, program: or unlinked: and a \
+         name"
+    )]
     Kind(String),
     /// An app's id that is no D-Bus name.
     #[error(
@@ -100,9 +104,9 @@ pub enum Error {
          255 bytes at most"
     )]
     Unit(String),
-    /// A unit of the person's named as the launcher names an app's or a
-    /// terminal's shell's (decision 0227): an app is told by its sandbox
-    /// and a terminal's program by its path, never as a unit.
+    /// A unit of the person's that `atomos_peer::unit` reads as an app's
+    /// or a terminal's shell's (decision 0227): an app is told by its
+    /// sandbox and a terminal's program by its path, never as a unit.
     #[error("{0:?} is named as an app's or a terminal's unit, never as a unit of the person's")]
     AppUnit(String),
     /// A program's path that is not absolute and plain, or not written in
@@ -124,10 +128,11 @@ pub enum Error {
 
 impl Kind {
     /// Every kind, in the order subjects sort.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::App,
         Self::Service,
         Self::Unit,
+        Self::Transient,
         Self::Program,
         Self::Unlinked,
     ];
@@ -139,6 +144,7 @@ impl Kind {
             Self::App => "app",
             Self::Service => "service",
             Self::Unit => "unit",
+            Self::Transient => "transient",
             Self::Program => "program",
             Self::Unlinked => "unlinked",
         }
@@ -157,8 +163,8 @@ impl Subject {
     pub fn new(kind: Kind, name: &str) -> Result<Self, Error> {
         let refusal: Option<fn(String) -> Error> = match kind {
             Kind::App if !is_app(name) => Some(Error::App),
-            Kind::Unit if name.starts_with(APP_UNIT) => Some(Error::AppUnit),
-            Kind::Service | Kind::Unit if !is_service(name) => Some(Error::Unit),
+            Kind::Unit | Kind::Transient if is_an_app_s(name) => Some(Error::AppUnit),
+            Kind::Service | Kind::Unit | Kind::Transient if !is_service(name) => Some(Error::Unit),
             Kind::Program if !is_program(name) => Some(Error::Program),
             Kind::Unlinked if !is_unlinked(name) => Some(Error::Unlinked),
             _ => None,
@@ -170,6 +176,22 @@ impl Subject {
                 name: name.to_owned(),
             }),
         }
+    }
+
+    /// The unit of the person's own service manager named `name`, made at
+    /// a call where its `Transient` property says so (`org.freedesktop.
+    /// systemd1.Unit`, systemd.unit(5)): a transient unit, else a unit.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unit`] or [`Error::AppUnit`] as [`Subject::new`] says.
+    pub fn unit(name: &str, transient: bool) -> Result<Self, Error> {
+        let kind = if transient {
+            Kind::Transient
+        } else {
+            Kind::Unit
+        };
+        Self::new(kind, name)
     }
 
     /// The program whose executable the kernel names `path`
@@ -203,12 +225,16 @@ impl Subject {
     }
 
     /// Whether only the person's consent grants it anything: a unit of the
-    /// person's, a program the person runs, linked or not. None is told by
+    /// person's, transient or not, a program the person runs, linked or
+    /// not. None is told by
     /// anything the person's own processes cannot change, so nothing the
     /// project grants by identity reaches it.
     #[must_use]
     pub fn consent_only(&self) -> bool {
-        matches!(self.kind, Kind::Unit | Kind::Program | Kind::Unlinked)
+        matches!(
+            self.kind,
+            Kind::Unit | Kind::Transient | Kind::Program | Kind::Unlinked
+        )
     }
 
     /// Whether the person may be asked for it: a service of the image has
@@ -219,16 +245,12 @@ impl Subject {
     }
 
     /// Whether an answer for it may be kept beyond its instance: not for a
-    /// unit whose name systemd made up (`run-...`), which the next
-    /// transient unit takes, nor for an unlinked program, which nothing
-    /// names again -- either is asked "only this time" alone.
+    /// transient unit, whose name the next call may give another, nor for
+    /// an unlinked program, which nothing names again -- either is asked
+    /// "only this time" alone.
     #[must_use]
     pub fn remembered(&self) -> bool {
-        match self.kind {
-            Kind::Unit => !self.name.starts_with(TRANSIENT),
-            Kind::Unlinked => false,
-            Kind::App | Kind::Service | Kind::Program => true,
-        }
+        !matches!(self.kind, Kind::Transient | Kind::Unlinked)
     }
 }
 
@@ -290,6 +312,18 @@ fn is_service(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b":_.@-\\".contains(&byte))
+}
+
+/// Whether `name` is a unit `atomos_peer::unit` reads as an app's or a
+/// terminal's shell's: refused as an app's own unit wherever it is not in
+/// the apps' slice ([`Placement::app`]), or a terminal's
+/// ([`unit::is_terminal`]). The reader's own grammar, never a second.
+fn is_an_app_s(name: &str) -> bool {
+    let outside = Placement {
+        slices: Vec::new(),
+        unit: name.to_owned(),
+    };
+    unit::is_terminal(name) || outside.app().is_err()
 }
 
 /// `path` in systemd's escaped form (systemd.unit(5), "string escaping"):
@@ -364,6 +398,8 @@ fn is_unlinked(name: &str) -> bool {
 mod tests {
     use std::str::FromStr as _;
 
+    use atomos_peer::unit::{self, Placement};
+
     use super::{Error, Kind, Subject, escaped, is_app};
 
     #[test]
@@ -372,6 +408,7 @@ mod tests {
             ("app:org.gnome.Maps", Kind::App),
             ("service:atomos-forecasts.service", Kind::Service),
             ("unit:backup@daily.service", Kind::Unit),
+            ("transient:run-u7.service", Kind::Transient),
             ("program:/usr/bin/ffmpeg", Kind::Program),
         ] {
             let subject = Subject::from_str(text).unwrap();
@@ -450,16 +487,56 @@ mod tests {
         assert!(Subject::from_str(&format!("unit:u{longest}")).is_err());
     }
 
+    /// Requirement: an app is told by its sandbox, never as a unit of the
+    /// person's (decision 0274, point 3). Technique: equivalence classes of
+    /// app unit names -- the launcher's instance form, D-Bus activation's
+    /// `app-<id>.service` (decision 0239), a terminal's shell. Oracle:
+    /// `atomos_peer::unit`, the one reader of an app's unit: every name it
+    /// reads as an app's own unit in the apps' slice, or as a terminal's,
+    /// is refused as a unit and as a transient unit -- and at least one
+    /// of the forms is read so, whichever the reader holds.
     #[test]
-    fn an_app_s_or_a_terminal_s_unit_is_never_a_unit_of_the_person_s() {
-        for unit in [
+    fn a_unit_atomos_peer_reads_as_an_app_s_is_never_a_unit_of_the_person_s() {
+        let names = [
             "app-atomos-org.gnome.Maps@1.service",
+            "app-org.gnome.Maps.service",
+            "app-org.gnome.Maps@1.service",
             "app-atomos-console-shell-0123456789abcdef0123456789abcdef.service",
+        ];
+        let mut apps = 0;
+        for name in names {
+            let placed = Placement {
+                slices: vec![unit::APP_SLICE.to_owned()],
+                unit: name.to_owned(),
+            };
+            let app = matches!(placed.app(), Ok(Some(_)));
+            apps += usize::from(app);
+            if app || unit::is_terminal(name) {
+                for kind in [Kind::Unit, Kind::Transient] {
+                    assert_eq!(
+                        Subject::new(kind, name),
+                        Err(Error::AppUnit(name.to_owned())),
+                        "{kind}:{name}"
+                    );
+                }
+            }
+        }
+        assert!(apps >= 1, "the reader reads no app's unit among {names:?}");
+    }
+
+    /// Requirement: a unit of the person's own is a subject by its name.
+    /// Technique: names outside every app unit form, one of them
+    /// beginning as systemd's made-up names do. Oracle: systemd.unit(5)'s
+    /// unit names.
+    #[test]
+    fn a_unit_named_as_no_app_s_is_a_unit_of_the_person_s() {
+        for name in [
+            "backup@daily.service",
+            "run-u7.service",
+            "application.service",
         ] {
-            assert_eq!(
-                Subject::new(Kind::Unit, unit),
-                Err(Error::AppUnit(unit.to_owned()))
-            );
+            assert!(Subject::new(Kind::Unit, name).is_ok(), "{name}");
+            assert!(Subject::new(Kind::Transient, name).is_ok(), "{name}");
         }
     }
 
@@ -565,6 +642,7 @@ mod tests {
             "app:org.gnome.Maps",
             "service:a.service",
             "unit:a.service",
+            "transient:a.service",
             "program:/a",
             "unlinked:/a\\x20(deleted)",
         ]
@@ -576,25 +654,36 @@ mod tests {
     #[test]
     fn only_the_person_s_units_and_programs_are_granted_by_consent_alone() {
         let consent: Vec<bool> = one_of_each().iter().map(Subject::consent_only).collect();
-        assert_eq!(consent, [false, false, true, true, true]);
+        assert_eq!(consent, [false, false, true, true, true, true]);
     }
 
     #[test]
     fn a_service_alone_is_never_asked_for() {
         let asked: Vec<bool> = one_of_each().iter().map(Subject::asks_the_person).collect();
-        assert_eq!(asked, [true, false, true, true, true]);
+        assert_eq!(asked, [true, false, true, true, true, true]);
         let kinds: Vec<Kind> = one_of_each().iter().map(Subject::kind).collect();
         assert_eq!(kinds, Kind::ALL);
     }
 
+    /// Requirement: a transient unit is never remembered, told by the
+    /// manager's `Transient` property and never by its name (archreview
+    /// r11, R11-2). Technique: the property's two values, crossed with a
+    /// name systemd makes up and a name a person gives. Oracle:
+    /// systemd.unit(5)'s `Transient`, which no name implies.
     #[test]
-    fn a_name_systemd_made_up_is_never_remembered() {
+    fn a_transient_unit_is_never_remembered_whatever_its_name() {
+        for name in ["run-u42.service", "backup.service"] {
+            let transient = Subject::unit(name, true).unwrap();
+            assert_eq!(transient.kind(), Kind::Transient);
+            assert!(!transient.remembered());
+            let installed = Subject::unit(name, false).unwrap();
+            assert_eq!(installed.kind(), Kind::Unit);
+            assert!(installed.remembered());
+        }
         let remembered = |text: &str| Subject::from_str(text).unwrap().remembered();
-        assert!(!remembered("unit:run-u42.service"));
-        assert!(!remembered("unit:run-r0123abcd.service"));
-        assert!(remembered("unit:backup.service"));
         assert!(remembered("service:run-thing.service"));
         assert!(remembered("program:/usr/bin/run-parts"));
+        assert!(!remembered("transient:run-r0123abcd.service"));
     }
 
     #[test]

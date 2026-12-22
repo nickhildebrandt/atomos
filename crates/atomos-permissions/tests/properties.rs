@@ -20,10 +20,11 @@ fn any_subject() -> impl Strategy<Value = Subject> {
     let named = prop_oneof![
         "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_-]{0,8}".prop_map(|name| (Kind::App, name)),
         "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| (Kind::Service, name)),
-        "(run-)?[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| (Kind::Unit, name)),
     ]
     .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"));
-    prop_oneof![named, any_executable()]
+    let unit = ("(run-)?[a-z][a-z0-9-]{0,8}\\.service", proptest::bool::ANY)
+        .prop_map(|(name, transient)| Subject::unit(&name, transient).expect("a unit"));
+    prop_oneof![named, unit, any_executable()]
 }
 
 /// A program at any path the kernel may name, linked or not: its parts of

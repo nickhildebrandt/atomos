@@ -1489,6 +1489,7 @@ name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-peer",
  "hex",
  "proptest",
  "thiserror",
