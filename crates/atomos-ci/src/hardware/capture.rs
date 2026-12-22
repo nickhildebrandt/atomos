@@ -202,7 +202,7 @@ pub fn repository(directory: &Path) -> Option<PathBuf> {
 /// # Errors
 ///
 /// Where the working directory, or the part that is there, cannot be read.
-fn resolved(directory: &Path) -> std::io::Result<PathBuf> {
+fn resolved(directory: &Path) -> Result<PathBuf, std::io::Error> {
     let absolute = std::path::absolute(directory)?;
     let there = absolute
         .ancestors()

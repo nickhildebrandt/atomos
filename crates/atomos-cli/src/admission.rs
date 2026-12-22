@@ -46,7 +46,7 @@
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_syscall::fs::{FileType, Mode, OFlags};
 
@@ -74,7 +74,7 @@ pub(crate) trait Policy {
         at: &Path,
         found: &OwnedFd,
         numbers: (u32, u32),
-    ) -> Result<Admitted<Self::Device>>;
+    ) -> Result<Admitted<Self::Device>, Error>;
 }
 
 /// `atomos install` and `atomos installer write`: a whole disk written
@@ -85,7 +85,12 @@ pub(crate) struct WholeDiskExclusive;
 impl Policy for WholeDiskExclusive {
     type Device = Device;
 
-    fn device(&self, at: &Path, found: &OwnedFd, numbers: (u32, u32)) -> Result<Admitted<Device>> {
+    fn device(
+        &self,
+        at: &Path,
+        found: &OwnedFd,
+        numbers: (u32, u32),
+    ) -> Result<Admitted<Device>, Error> {
         Device::admitted(at, found, numbers)
     }
 }
@@ -103,7 +108,7 @@ impl Policy for SharedDiskBeside {
         at: &Path,
         found: &OwnedFd,
         numbers: (u32, u32),
-    ) -> Result<Admitted<std::fs::File>> {
+    ) -> Result<Admitted<std::fs::File>, Error> {
         crate::device::shared(at, found, numbers)
     }
 }
@@ -131,7 +136,7 @@ impl Policy for EspExclusive<'_> {
         at: &Path,
         found: &OwnedFd,
         numbers: (u32, u32),
-    ) -> Result<Admitted<std::fs::File>> {
+    ) -> Result<Admitted<std::fs::File>, Error> {
         crate::device::esp_alone(self, at, found, numbers)
     }
 }
@@ -200,7 +205,7 @@ impl Found {
     /// # Errors
     ///
     /// A name that cannot be looked at.
-    pub(crate) fn opened(at: &Path, flags: OFlags) -> Result<Option<Self>> {
+    pub(crate) fn opened(at: &Path, flags: OFlags) -> Result<Option<Self>, Error> {
         match atomos_syscall::fs::open(at, OFlags::PATH | OFlags::CLOEXEC | flags, Mode::empty())
             .and_then(|opened| atomos_syscall::fs::fstat(&opened).map(|stat| (opened, stat)))
         {
@@ -221,7 +226,7 @@ impl Found {
     ///
     /// Nothing there -- under `/dev`, a disk the kernel has not made -- or
     /// a name that cannot be looked at.
-    pub(crate) fn at(at: &Path) -> Result<Self> {
+    pub(crate) fn at(at: &Path) -> Result<Self, Error> {
         match Self::opened(at, OFlags::empty())? {
             Some(found) => Ok(found),
             None if under_devices(at, u64::MAX) => Err(not_made(at)),
@@ -258,7 +263,7 @@ impl Found {
         self,
         policy: &P,
         files: Option<sector::Size>,
-    ) -> Result<Admitted<P::Device>> {
+    ) -> Result<Admitted<P::Device>, Error> {
         let at = self.at.clone();
         let admitted = self.of(policy, files)?;
         if !admitted.is_device() && admitted.bytes == 0 {
@@ -288,7 +293,7 @@ impl Found {
         self,
         policy: &P,
         files: Option<sector::Size>,
-    ) -> Result<Admitted<P::Device>> {
+    ) -> Result<Admitted<P::Device>, Error> {
         let (at, stat) = (&self.at, &self.stat);
         match FileType::from_raw_mode(stat.st_mode) {
             FileType::BlockDevice => match files {
@@ -355,7 +360,7 @@ pub(crate) fn admitted<P: Policy>(
     at: &Path,
     policy: &P,
     files: Option<sector::Size>,
-) -> Result<Admitted<P::Device>> {
+) -> Result<Admitted<P::Device>, Error> {
     Found::at(at)?.admitted(policy, files)
 }
 
@@ -397,7 +402,7 @@ fn under(at: &Path, filesystem: u64, (devices, root): (Option<u64>, Option<u64>)
 pub(crate) fn reopened(
     found: &OwnedFd,
     flags: OFlags,
-) -> std::result::Result<std::fs::File, atomos_syscall_process::Errno> {
+) -> Result<std::fs::File, atomos_syscall_process::Errno> {
     atomos_syscall::fs::open(
         format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(found)),
         flags | OFlags::CLOEXEC,

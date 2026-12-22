@@ -8,7 +8,7 @@
 
 use std::io::Read;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_update::manifest::Part;
 use atomos_update::push::{Files, Verdict};
 
@@ -21,7 +21,7 @@ pub(crate) trait Link {
     /// # Errors
     ///
     /// The machine could not be reached, or said nothing.
-    fn report(&self) -> Result<Vec<u8>>;
+    fn report(&self) -> Result<Vec<u8>, Error>;
 
     /// `files` handed to the machine's writer of its free slot, as it asks
     /// for each, until it says what it did.
@@ -30,7 +30,7 @@ pub(crate) trait Link {
     ///
     /// The machine could not be reached, or the connection ended before the
     /// writer said what it did.
-    fn push(&self, files: &dyn Files) -> Result<Verdict>;
+    fn push(&self, files: &dyn Files) -> Result<Verdict, Error>;
 }
 
 /// A version kept in a [`Store`], under the manifest signed for this push,
@@ -53,7 +53,7 @@ impl Files for Kept<'_> {
         &self.signed
     }
 
-    fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>> {
+    fn part(&self, part: Part) -> Result<Box<dyn Read>, std::io::Error> {
         let file = std::fs::File::open(self.store.part(self.version, part))?;
         Ok(Box::new(file))
     }
@@ -72,7 +72,7 @@ impl Files for Kept<'_> {
 /// # Errors
 ///
 /// The machine could not be reached, or what it said is no report.
-pub(crate) fn reported(link: &dyn Link) -> Result<atomos_update::report::Report> {
+pub(crate) fn reported(link: &dyn Link) -> Result<atomos_update::report::Report, Error> {
     let said = link.report()?;
     atomos_update::report::read(&said).context("reading the machine's report")
 }

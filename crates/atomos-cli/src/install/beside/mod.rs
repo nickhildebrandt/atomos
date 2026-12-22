@@ -73,7 +73,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::disk::{self, Beside, Owner, Present};
 use atomos_image::gpt::{self, Found, Held, Kind};
 use atomos_image::load_option::{HardDrive, LoadOption, Node};
@@ -195,7 +195,7 @@ pub(super) fn prepared(
     asked: &Where<'_>,
     (at, files): (&Path, Option<atomos_image::sector::Size>),
     (yes, machine_here): (bool, &Machine),
-) -> Result<Prepared> {
+) -> Result<Prepared, Error> {
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!(
             "{} is no machine of a project: an installation is of a project's machine",
@@ -298,7 +298,7 @@ fn esp_medium<'a>(
 
 /// A run that would stop to ask, with nobody there to answer, refused
 /// before the build (§6b): a device is written over only when confirmed.
-fn told(device: bool, yes: bool, machine: &str, at: &Path) -> Result<()> {
+fn told(device: bool, yes: bool, machine: &str, at: &Path) -> Result<(), Error> {
     if device && !yes && !atomos_tui::attended() {
         return Err(atomos_tui::Error::Unattended(format!(
             "installing {machine} beside the systems on {}",
@@ -324,7 +324,7 @@ pub(super) fn finished(
     built: &Path,
     (yes, spools): (bool, &Path),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let Prepared {
         machine,
         at,
@@ -409,7 +409,7 @@ pub(super) fn finished(
 /// A file in `directory` for what writes write over, its own and nobody
 /// else's: made without a name (`O_TMPFILE`), readable by its owner alone,
 /// so that it goes with the run however the run ends.
-fn spooled(directory: &Path) -> Result<File> {
+fn spooled(directory: &Path) -> Result<File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     std::fs::OpenOptions::new()
         .read(true)
@@ -492,7 +492,7 @@ fn committed(
 /// replaces, until each is put in place and what it replaced given back.
 /// Counted in clusters by doing it all in memory, every directory entry
 /// and every cluster a directory grows by among them.
-fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
+fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), Error> {
     let (medium, at) = esp;
     let bytes = plan.bytes(plan.esp.1);
     let volume = Shared::open(medium, at, bytes)?;
@@ -540,7 +540,7 @@ fn written(
     files: &Files<'_>,
     spools: (File, File),
     firmware: Option<(&Efivars<'_>, &LoadOption, gpt::Guid)>,
-) -> Result<Option<u16>> {
+) -> Result<Option<u16>, Error> {
     let journals = (
         Journal::over(disk, spools.0),
         Journal::over(esp.0, spools.1),
@@ -616,7 +616,7 @@ fn written(
 /// # Errors
 ///
 /// What the disk said, as making sure it reached the disk.
-fn settled(journals: &(Journal<'_>, Journal<'_>)) -> Result<()> {
+fn settled(journals: &(Journal<'_>, Journal<'_>)) -> Result<(), Error> {
     journals
         .0
         .settled()
@@ -637,7 +637,7 @@ struct Ours {
 
 impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
-    fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self> {
+    fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self, Error> {
         let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
         let id = within(volume.file(super::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST))?;
         let loader = within(volume.file(LOADER_ON_THE_ESP, LARGEST_OF_OURS))?;
@@ -650,7 +650,7 @@ impl Ours {
 }
 
 /// Slot A read back from `disk`: the system and its verity partition.
-fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> Result<()> {
+fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> Result<(), Error> {
     for (bytes, slot) in [(system.image, 0), (system.verity, 1)] {
         let mut read = vec![0u8; bytes.len()];
         disk.load(&mut read, plan.bytes(plan.beside.slots[slot].0))?;
@@ -663,7 +663,7 @@ fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> 
 
 /// The table read back from `disk`: every entry it held before as it was,
 /// and the four added.
-fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
+fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<(), Error> {
     let mut front = vec![0u8; gpt::front_bytes(plan.sector)];
     disk.load(&mut front, 0)?;
     let now = gpt::read(&front, plan.sector)?.held();
@@ -675,7 +675,7 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
 }
 
 /// The UKI and the boot loader of `files` read back from the ESP at `esp`.
-fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
+fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), Error> {
     let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
     if !read_back(&volume, files.uki.0, files.uki.1)? {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
@@ -716,7 +716,7 @@ fn within(
 /// A configuration with a pool is installed on disks of its own: the pool's
 /// members are whole partitions the machine creates it on (Q-370), and a
 /// disk shared with another system has none to give.
-fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<()> {
+fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Error> {
     if let Some(pool) = config.pools.first() {
         anyhow::bail!(
             "the configuration declares the pool {}, whose members are disks of its own, and {} \
@@ -748,7 +748,11 @@ impl Plan {
     /// The plan for the disk `disk` of `bytes`, of `sector`-byte sectors:
     /// its table read in them and held to its backup, the ESP to share, the
     /// free stretch the slots go into.
-    fn of(disk: &dyn Medium, bytes: u64, sector: atomos_image::sector::Size) -> Result<Self> {
+    fn of(
+        disk: &dyn Medium,
+        bytes: u64,
+        sector: atomos_image::sector::Size,
+    ) -> Result<Self, Error> {
         let sectors = bytes / sector.bytes();
         let back_sectors = gpt::Written::reserved_at_the_end(sector);
         let mut front = vec![0u8; gpt::front_bytes(sector)];

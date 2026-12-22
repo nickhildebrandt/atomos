@@ -565,7 +565,7 @@ fn held<'r, R: Read + Seek + 'r>(
 
 /// Whether `file` is a VMDK descriptor, by how it begins
 /// ([`crate::vmdk::FIRST_LINE`]); read from its start, and left there.
-fn descriptor<R: Read + Seek>(file: &mut R) -> std::io::Result<bool> {
+fn descriptor<R: Read + Seek>(file: &mut R) -> Result<bool, std::io::Error> {
     let first = crate::vmdk::FIRST_LINE.as_bytes();
     let mut start = Vec::with_capacity(first.len());
     file.by_ref()

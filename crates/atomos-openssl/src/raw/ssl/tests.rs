@@ -841,7 +841,7 @@ mod stream {
     }
 
     /// What `act` answers for a buffer of `length` bytes.
-    fn perform(act: Act, length: usize) -> io::Result<usize> {
+    fn perform(act: Act, length: usize) -> Result<usize, io::Error> {
         match act {
             Act::Whole => Ok(length),
             Act::Nothing => Ok(0),

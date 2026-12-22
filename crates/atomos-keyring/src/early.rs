@@ -106,7 +106,7 @@ const LONGEST_PASSPHRASE: usize = 64 * 1024;
 /// accept.
 pub fn opened<F>(sealed: &str, mut next: F) -> Result<(EarlyKey, SecretBox<str>), Unopened>
 where
-    F: FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    F: FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 {
     loop {
         let passphrase = next()
@@ -138,7 +138,7 @@ pub fn first<F>(
     cost: atomos_cryptography::password::Cost,
 ) -> Result<(EarlyKey, SecretBox<str>, String), Unopened>
 where
-    F: FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    F: FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 {
     loop {
         let passphrase = next()
@@ -233,7 +233,11 @@ impl Giving {
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
-pub fn serve(listener: &UnixListener, giving: Giving, until: Instant) -> std::io::Result<()> {
+pub fn serve(
+    listener: &UnixListener,
+    giving: Giving,
+    until: Instant,
+) -> Result<(), std::io::Error> {
     serve_from(
         |left| {
             // The wait for the next connection ends at the deadline: the
@@ -254,11 +258,11 @@ pub fn serve(listener: &UnixListener, giving: Giving, until: Instant) -> std::io
 /// [`serve`], each connection from `accept`, given how long is left, and a
 /// failure to accept waited out by `pause`.
 fn serve_from(
-    mut accept: impl FnMut(Duration) -> std::io::Result<UnixStream>,
+    mut accept: impl FnMut(Duration) -> Result<UnixStream, std::io::Error>,
     mut giving: Giving,
     until: Instant,
     mut pause: impl FnMut(Duration),
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut backoff = atomos_journal::accepting::Backoff::default();
     while !giving.is_done() {
         let Some(left) = until

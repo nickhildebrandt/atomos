@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Error, bail};
 use atomos_cache::collection::{Amount, Bound, Collected, Policy, RootStanding, Survey};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root, Roots};
@@ -30,7 +30,7 @@ const VARIABLE: &str = "ATOMOS_CACHE_SIZE";
 ///
 /// Where the cache is cannot be worked out or is not one a build may use,
 /// the cap given is no size, or a file to keep is none this cache knows.
-pub(crate) fn command(what: &Kept, output: &Output) -> Result<()> {
+pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
     match what {
         Kept::Show { cache } => {
             let root = suited(cache.as_ref())?;
@@ -60,7 +60,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<()> {
 }
 
 /// The cache `--cache` names, or the user's, where a build may use it.
-fn suited(cache: Option<&PathBuf>) -> Result<PathBuf> {
+fn suited(cache: Option<&PathBuf>) -> Result<PathBuf, Error> {
     let root = crate::program::cache_root(cache)?;
     std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
     atomos_cache::suited(&root)?;
@@ -70,7 +70,7 @@ fn suited(cache: Option<&PathBuf>) -> Result<PathBuf> {
 /// `file` registered as a root of the cache at `root`: a record moved,
 /// copied or archived, by the root of a record of the same bytes; or a
 /// scan's report, by the feeds it names.
-fn kept(root: &Path, file: &Path) -> Result<Summary> {
+fn kept(root: &Path, file: &Path) -> Result<Summary, Error> {
     let roots = Roots::of(root);
     let display = file.display().to_string();
     let reaches = if let Some(reaches) = roots.kept(file)? {
@@ -283,12 +283,12 @@ fn entries(count: u64) -> String {
 /// # Errors
 ///
 /// A variable that is not a size, naming it.
-pub(crate) fn operator_cap(said: Option<u64>) -> Result<Option<u64>> {
+pub(crate) fn operator_cap(said: Option<u64>) -> Result<Option<u64>, Error> {
     cap_from(said, std::env::var_os(VARIABLE))
 }
 
 /// [`operator_cap`], from what the flag and the variable say.
-fn cap_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<Option<u64>> {
+fn cap_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<Option<u64>, Error> {
     match (said, variable) {
         (Some(bytes), _) => Ok(Some(bytes)),
         (None, Some(variable)) => {
@@ -312,7 +312,7 @@ pub(crate) fn registered(
     anchor: &Anchor,
     used: &BTreeSet<Reference>,
     how: Registration,
-) -> Result<()> {
+) -> Result<(), Error> {
     registered_as(
         root,
         &Root {
@@ -326,7 +326,7 @@ pub(crate) fn registered(
 }
 
 /// `root_of` registered as a root of the cache at `root`, `how` says how.
-fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<()> {
+fn registered_as(root: &Path, root_of: &Root, how: Registration) -> Result<(), Error> {
     Roots::of(root).register(root_of, how).with_context(|| {
         format!(
             "keeping what {} uses in the cache at {}",
@@ -357,7 +357,7 @@ impl Caps {
     /// # Errors
     ///
     /// Where the operator's cap is no size, or the project cannot be read.
-    pub(crate) fn of(places: &[crate::reading::Place], said: Option<u64>) -> Result<Self> {
+    pub(crate) fn of(places: &[crate::reading::Place], said: Option<u64>) -> Result<Self, Error> {
         let read = places
             .first()
             .map(crate::reading::project_cache)
@@ -430,7 +430,7 @@ impl Commanding {
     /// # Errors
     ///
     /// Where the cache cannot be worked out.
-    pub(crate) fn taken(cache: Option<&PathBuf>, caps: Caps) -> Result<Self> {
+    pub(crate) fn taken(cache: Option<&PathBuf>, caps: Caps) -> Result<Self, Error> {
         Ok(Self {
             root: crate::program::cache_root(cache)?,
             caps,
@@ -452,8 +452,8 @@ impl Commanding {
         cache: Option<&PathBuf>,
         (places, said): (&[crate::reading::Place], Option<u64>),
         output: Option<&Output>,
-        builds: impl FnOnce(&Self) -> Result<T>,
-    ) -> Result<T> {
+        builds: impl FnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let command = Self::taken(cache, Caps::of(places, said)?)?;
         let built = builds(&command);
         if let (Some(collection), Some(output)) = (command.ended(), output) {
@@ -471,7 +471,7 @@ impl Commanding {
     /// project's lease, and where a cap is set makes room -- what nothing
     /// reaches, and past a cap what has gone longest unused, never what a
     /// build of the command holds, nor what any root of its project reaches.
-    fn opening(&self) -> Result<()> {
+    fn opening(&self) -> Result<(), Error> {
         let mut opened = self
             .opened
             .lock()
@@ -553,7 +553,7 @@ impl Caching {
     /// # Errors
     ///
     /// Where the cache cannot be opened, or is not one a build may use.
-    pub(crate) fn opened(command: &Commanding, fresh: bool, record: &Path) -> Result<Self> {
+    pub(crate) fn opened(command: &Commanding, fresh: bool, record: &Path) -> Result<Self, Error> {
         let store = Cache::anchored(&command.root, &Anchor::File(record.to_owned()))
             .context("opening the cache")?;
         command.opening()?;
@@ -577,7 +577,7 @@ impl Caching {
     /// # Errors
     ///
     /// Where the root cannot be written, naming the cache.
-    pub(crate) fn registered(&self, record: &Path, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn registered(&self, record: &Path, bytes: &[u8]) -> Result<(), Error> {
         registered_as(
             &self.root,
             &Root {

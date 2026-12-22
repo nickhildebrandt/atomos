@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Error, bail};
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use serde::Serialize;
 
@@ -753,7 +753,7 @@ impl Recording {
     ///
     /// Two reports of one file, each of which would write over the other;
     /// a file of an event stream that cannot be made, or written.
-    pub(crate) fn new(reports: &[Report], now: SystemTime) -> Result<Self> {
+    pub(crate) fn new(reports: &[Report], now: SystemTime) -> Result<Self, Error> {
         let mut files = BTreeSet::new();
         if let Some(twice) = reports
             .iter()
@@ -770,7 +770,7 @@ impl Recording {
             .iter()
             .filter(|report| report.format == ReportFormat::Events)
             .map(|report| stream::Stream::begun(&report.file, &run, now))
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, Error>>()?;
         Ok(Self {
             reports: reports.to_vec(),
             record: RefCell::new(Record::begun(&run, started)),
@@ -782,7 +782,10 @@ impl Recording {
     }
 
     /// `said` by every event stream.
-    fn streamed(&self, said: impl Fn(&mut stream::Stream) -> Result<()>) -> Result<()> {
+    fn streamed(
+        &self,
+        said: impl Fn(&mut stream::Stream) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         self.streams.borrow_mut().iter_mut().try_for_each(said)
     }
 
@@ -816,7 +819,7 @@ impl Recording {
     /// `entry`, the record's last word on its claim, said by the event
     /// streams: an attempt of its own where the last said otherwise or none
     /// was said, and its execution's end -- once.
-    fn concluded(&self, entry: &Entry, now: SystemTime) -> Result<()> {
+    fn concluded(&self, entry: &Entry, now: SystemTime) -> Result<(), Error> {
         let id = entry.test_id();
         if !self.ended.borrow_mut().insert(id.clone()) {
             return Ok(());
@@ -835,7 +838,7 @@ impl Recording {
 
     /// Why the event stream could not be written while a machine was
     /// watched, where it could not.
-    fn unwritten(&self) -> Result<()> {
+    fn unwritten(&self) -> Result<(), Error> {
         match self.unwritten.borrow_mut().take() {
             Some(error) => Err(error),
             None => Ok(()),
@@ -848,7 +851,7 @@ impl Recording {
     /// # Errors
     ///
     /// A report that cannot be written.
-    pub(crate) fn add(&self, entries: Vec<Entry>) -> Result<()> {
+    pub(crate) fn add(&self, entries: Vec<Entry>) -> Result<(), Error> {
         self.unwritten()?;
         let now = SystemTime::now();
         for entry in &entries {
@@ -865,7 +868,7 @@ impl Recording {
     /// What was heard of `machine`'s claims -- of every machine's, where
     /// none is named -- and not taken into the record since, taken in as
     /// it was last heard: what a test stopped midway answered.
-    fn settled(&self, machine: Option<&str>, now: SystemTime) -> Result<()> {
+    fn settled(&self, machine: Option<&str>, now: SystemTime) -> Result<(), Error> {
         let heard: Vec<Entry> = self
             .pending
             .borrow()
@@ -886,7 +889,7 @@ impl Recording {
     /// # Errors
     ///
     /// A report that cannot be written.
-    pub(crate) fn fault(&self, machine: &str, message: &str) -> Result<()> {
+    pub(crate) fn fault(&self, machine: &str, message: &str) -> Result<(), Error> {
         self.unwritten()?;
         let fault = Fault {
             machine: machine.to_owned(),
@@ -928,7 +931,7 @@ impl Recording {
     /// # Errors
     ///
     /// A report that cannot be written.
-    pub(crate) fn finished(&self) -> Result<()> {
+    pub(crate) fn finished(&self) -> Result<(), Error> {
         self.unwritten()?;
         let now = SystemTime::now();
         self.settled(None, now)?;
@@ -941,7 +944,7 @@ impl Recording {
     }
 
     /// Every report but the event stream, written whole from the record.
-    fn written(&self) -> Result<()> {
+    fn written(&self) -> Result<(), Error> {
         let record = self.record.borrow();
         for report in &self.reports {
             let text = match report.format {
@@ -1004,7 +1007,7 @@ impl<'a> Recorder<'a> {
     /// # Errors
     ///
     /// A report that cannot be written.
-    pub(crate) fn add(&self, entries: Vec<Entry>) -> Result<()> {
+    pub(crate) fn add(&self, entries: Vec<Entry>) -> Result<(), Error> {
         self.recording
             .map_or(Ok(()), |recording| recording.add(entries))
     }
@@ -1015,7 +1018,7 @@ impl<'a> Recorder<'a> {
     /// # Errors
     ///
     /// A report that cannot be written.
-    pub(crate) fn first(&self, claims: &[Claim]) -> Result<Vec<Entry>> {
+    pub(crate) fn first(&self, claims: &[Claim]) -> Result<Vec<Entry>, Error> {
         let first = self.subject.first(claims);
         self.add(first.clone())?;
         Ok(first)
@@ -1032,7 +1035,7 @@ impl<'a> Recorder<'a> {
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
         claims: &str,
-    ) -> Result<()> {
+    ) -> Result<(), Error> {
         self.add(self.subject.broken(broken, unbroken, claims))
     }
 
@@ -1044,7 +1047,7 @@ impl<'a> Recorder<'a> {
     /// # Errors
     ///
     /// The test's own, and a report that cannot be written.
-    pub(crate) fn ended(&self, tested: Result<()>) -> Result<()> {
+    pub(crate) fn ended(&self, tested: Result<(), Error>) -> Result<(), Error> {
         match (self.recording, &tested) {
             (Some(recording), Err(error)) if !recording.failed(&self.subject.name) => {
                 recording.fault(&self.subject.name, &atomos_error::said(error.as_ref()))?;

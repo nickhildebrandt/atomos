@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
 use atomos_config::schema::vault::Unlock;
 use atomos_secret::SecretBox;
@@ -18,7 +18,7 @@ use crate::command_line::arguments::Borrowed;
 /// The keys the build made the accounts it lets in over SSH, from the keys
 /// directory `keys` (Q-159): an account and its private half a line, the key
 /// escaped as a claim's field is. None where it holds none.
-pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
+pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>, Error> {
     let Some(entries) = keys.and_then(|keys| std::fs::read_dir(keys).ok()) else {
         return Ok(None);
     };
@@ -50,7 +50,7 @@ fn provided(
     keeper: &atomos_config::expectations::wire::Keeper,
     shadow: Option<&Shadow>,
     display: &str,
-) -> Result<atomos_engine::world::Provided> {
+) -> Result<atomos_engine::world::Provided, Error> {
     let Some(shadow) = shadow else {
         bail!(
             "{display} keeps {} with a provider whose secret is in a vault the test does not \
@@ -75,7 +75,7 @@ fn provided(
 /// abuse.ch's key in it where the feed needs one, as the test's copy of the
 /// vault holds it -- answering the world's list in the feed's format. None
 /// where it fetches none.
-fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Option<String>> {
+fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Option<String>, Error> {
     if carried.feeds.is_empty() {
         return Ok(None);
     }
@@ -120,7 +120,7 @@ pub(super) fn stood_for(
     carried: &Carried,
     shadow: Option<&Shadow>,
     display: &str,
-) -> Result<Stood> {
+) -> Result<Stood, Error> {
     Ok(Stood {
         provided: carried
             .keeper
@@ -134,7 +134,10 @@ pub(super) fn stood_for(
 /// The passphrase of each WLAN the image joins, as the test's copy of its
 /// vault holds it: what the access point the test stands for lets in with,
 /// held to SAE's floor ([`SAE_PASSPHRASE`]).
-pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<SecretBox<str>>> {
+pub(super) fn aired(
+    carried: &Carried,
+    shadow: Option<&Shadow>,
+) -> Result<Vec<SecretBox<str>>, Error> {
     carried
         .radios
         .iter()
@@ -165,7 +168,7 @@ pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<Se
 /// `keys` -- what the operator gives the devices, and what the prober asks a
 /// site of the internal CA's by (Q-198). None where there is no directory
 /// or no root in it: what is asked by it is then not asked, and said so.
-pub(super) fn instance_root(keys: Option<&Path>) -> Result<Option<String>> {
+pub(super) fn instance_root(keys: Option<&Path>) -> Result<Option<String>, Error> {
     let Some(file) = keys.map(|keys| keys.join(crate::derived::CA_ROOT_FILE)) else {
         return Ok(None);
     };
@@ -201,7 +204,7 @@ pub(super) fn devices(
     (keys, shared): (Option<&PathBuf>, Option<&Path>),
     (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
     borrowed: &[Borrowed],
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     use std::fmt::Write as _;
 
     let mut lines = String::new();
@@ -292,7 +295,7 @@ fn lent(
     borrowed: &Borrowed,
     tunnels: &[atomos_config::expectations::wire::Tunnel],
     claims: &str,
-) -> Result<(String, String)> {
+) -> Result<(String, String), Error> {
     let Borrowed {
         network,
         name,
@@ -362,7 +365,7 @@ pub(super) fn copied(
     asked: &Asked<'_>,
     carried: &Carried,
     display: &str,
-) -> Result<Option<Shadow>> {
+) -> Result<Option<Shadow>, Error> {
     let shadow = match carried.vault {
         Some(way) if !carried.fitted => Some(shadow(asked, way, display)?),
         _ => None,
@@ -377,7 +380,7 @@ pub(super) fn copied(
     Ok(shadow)
 }
 
-fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
+fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error> {
     let Some(path) = asked.vault else {
         bail!(
             "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
@@ -397,7 +400,10 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
 }
 
 /// How the machine is handed the copy's passphrase ([`vault_handed`]).
-pub(super) fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qemu::Opened<'a>> {
+pub(super) fn opened<'a>(
+    shadow: &'a Shadow,
+    credential: &'a Path,
+) -> Result<qemu::Opened<'a>, Error> {
     vault_handed(shadow.way, &shadow.passphrase, credential)
 }
 
@@ -414,7 +420,7 @@ pub(super) fn vault_handed<'a>(
     way: Unlock,
     passphrase: &'a SecretBox<str>,
     credential: &'a Path,
-) -> Result<qemu::Opened<'a>> {
+) -> Result<qemu::Opened<'a>, Error> {
     let (name, staged) = match way {
         Unlock::Hypervisor => ("atomos.vault", false),
         Unlock::Tpm => (atomos_engine::deliver::SETUP_CREDENTIAL, true),
@@ -445,7 +451,7 @@ pub(super) fn handed(
     carried: &Carried,
     asking: &str,
     keys: Beside<'_>,
-) -> Result<Vec<(&'static str, PathBuf)>> {
+) -> Result<Vec<(&'static str, PathBuf)>, Error> {
     let (provider, fed) = keys.stood.map_or((None, None), |stood| {
         (stood.provided.as_ref(), stood.fed.as_deref())
     });
@@ -512,7 +518,7 @@ pub(super) fn handed(
 /// its neighbours' among it -- prove over TLS (RFC 7858), each once: what
 /// the world's certificate is for besides the servers it places, so that
 /// the prober answers on port 853 as the resolver the machine asks.
-fn proven(world: &str) -> Result<Vec<String>> {
+fn proven(world: &str) -> Result<Vec<String>, Error> {
     let read = atomos_config::expectations::wire::world_read(world)
         .context("reading the world the prober is handed")?;
     let mut out: Vec<String> = Vec::new();
@@ -533,7 +539,7 @@ fn proven(world: &str) -> Result<Vec<String>> {
 /// and a file of its own mode holds where a directory is copied or kept
 /// elsewhere. One handed before under the name is replaced, not reopened,
 /// so that it cannot keep a wider mode it was made with.
-fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf> {
+fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf, Error> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
     let file = run.join(name);
@@ -774,7 +780,7 @@ mod tests {
             file
         };
         let own = written("camera.conf", camera.private(), 0);
-        let lent = |file: &Path| -> anyhow::Result<Option<String>> {
+        let lent = |file: &Path| -> Result<Option<String>, anyhow::Error> {
             devices(
                 (None, None),
                 (&world.tunnels, &claims),

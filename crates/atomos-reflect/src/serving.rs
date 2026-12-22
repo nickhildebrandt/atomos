@@ -272,7 +272,7 @@ impl Reflecting {
         settings: Settings,
         table: Table,
         journal: &mut dyn Write,
-    ) -> std::io::Result<Self> {
+    ) -> Result<Self, std::io::Error> {
         let probe = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
         let mut cards = HashMap::new();
         let mut absent = Vec::new();
@@ -699,7 +699,7 @@ fn opened(
     bound: SocketAddrV4,
     group: Option<Ipv4Addr>,
     settings: &Settings,
-) -> std::io::Result<UdpSocket> {
+) -> Result<UdpSocket, std::io::Error> {
     let hop_limit = settings.protocol.hop_limit();
     let made = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
     sockopt::set_socket_reuseaddr(&made, true)?;

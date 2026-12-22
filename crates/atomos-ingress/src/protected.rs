@@ -63,7 +63,7 @@ pub fn written(port: u32) -> String {
 /// # Errors
 ///
 /// Where the directory is not there or not written.
-pub fn state(directory: &Path, interface: &str, port: u32) -> std::io::Result<()> {
+pub fn state(directory: &Path, interface: &str, port: u32) -> Result<(), std::io::Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let at = directory.join(interface);
     let beside = at.join(format!(".{FILE}"));
@@ -81,7 +81,7 @@ const STATED: u32 = 0o644;
 /// # Errors
 ///
 /// Where it stays.
-pub fn withdraw(directory: &Path, interface: &str) -> std::io::Result<()> {
+pub fn withdraw(directory: &Path, interface: &str) -> Result<(), std::io::Error> {
     match std::fs::remove_file(directory.join(interface).join(FILE)) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

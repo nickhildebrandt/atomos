@@ -752,7 +752,7 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 /// # Errors
 ///
 /// What reading it said.
-pub fn digest_of(read: &mut dyn std::io::Read) -> std::io::Result<String> {
+pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
     let mut sink = std::io::sink();
     let mut hashing = Hashing::new(&mut sink);
     std::io::copy(read, &mut hashing)?;

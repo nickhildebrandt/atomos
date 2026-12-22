@@ -57,7 +57,7 @@ fn streamed<'a>(
 
 /// The Zstandard decoder `made`.
 fn zstd_decoder<'a, R: BufRead + 'a>(
-    made: io::Result<zstd::stream::read::Decoder<'static, R>>,
+    made: Result<zstd::stream::read::Decoder<'static, R>, io::Error>,
 ) -> Box<dyn Read + 'a> {
     match made {
         Ok(decoder) => Box::new(decoder),

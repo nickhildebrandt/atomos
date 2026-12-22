@@ -21,7 +21,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use serde_json::{Map, Value, json};
 
 use super::{Entry, Fault, Record, ctrf, milliseconds};
@@ -38,7 +38,7 @@ pub(super) struct Stream {
 impl Stream {
     /// The stream at `path` of the run `run`, begun `now`: the file made
     /// anew and its opening record written.
-    pub(super) fn begun(path: &Path, run: &str, now: SystemTime) -> Result<Self> {
+    pub(super) fn begun(path: &Path, run: &str, now: SystemTime) -> Result<Self, Error> {
         let file = std::fs::File::create(path)
             .with_context(|| format!("making the event stream {}", path.display()))?;
         let mut stream = Self {
@@ -67,7 +67,12 @@ impl Stream {
 
     /// An answer of `entry`'s claim, its attempt numbered `attempt`:
     /// finished, as `entry` says it came out.
-    pub(super) fn attempt(&mut self, entry: &Entry, attempt: u32, now: SystemTime) -> Result<()> {
+    pub(super) fn attempt(
+        &mut self,
+        entry: &Entry,
+        attempt: u32,
+        now: SystemTime,
+    ) -> Result<(), Error> {
         let (execution, attempted) = self.ids(entry, attempt);
         let test = ctrf::test(entry);
         let field = |key: &str| test.get(key).cloned();
@@ -96,7 +101,12 @@ impl Stream {
 
     /// `entry`'s execution ended, its last attempt `attempt`'s: the evidence
     /// kept of it, and its end.
-    pub(super) fn ended(&mut self, entry: &Entry, attempt: u32, now: SystemTime) -> Result<()> {
+    pub(super) fn ended(
+        &mut self,
+        entry: &Entry,
+        attempt: u32,
+        now: SystemTime,
+    ) -> Result<(), Error> {
         let (execution, attempted) = self.ids(entry, attempt);
         let test = ctrf::test(entry);
         let field = |key: &str| test.get(key).cloned();
@@ -138,7 +148,7 @@ impl Stream {
     }
 
     /// What stopped a machine's test, as an error of the run's.
-    pub(super) fn fault(&mut self, fault: &Fault, now: SystemTime) -> Result<()> {
+    pub(super) fn fault(&mut self, fault: &Fault, now: SystemTime) -> Result<(), Error> {
         self.said(&json!({
             "event": "run.error",
             "timestamp": timestamp(now),
@@ -151,7 +161,7 @@ impl Stream {
     }
 
     /// The run ended: the closing record, the last.
-    pub(super) fn closed(&mut self, record: &Record, now: SystemTime) -> Result<()> {
+    pub(super) fn closed(&mut self, record: &Record, now: SystemTime) -> Result<(), Error> {
         self.said(&json!({
             "event": "stream.finished",
             "timestamp": timestamp(now),
@@ -162,7 +172,7 @@ impl Stream {
     }
 
     /// One record, on a line of its own, flushed at once.
-    fn said(&mut self, event: &Value) -> Result<()> {
+    fn said(&mut self, event: &Value) -> Result<(), Error> {
         let mut line = event.to_string();
         line.push('\n');
         self.file

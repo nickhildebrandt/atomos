@@ -81,7 +81,7 @@ impl Manifest {
     /// [`io::Error`] for bytes that are not a manifest. Nothing but this
     /// program writes one, so that means the two halves of one build
     /// disagreeing about their own format.
-    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+    pub fn decode(bytes: &[u8]) -> Result<Self, io::Error> {
         let mut entries = Vec::new();
         let mut at = 0usize;
 
@@ -189,7 +189,7 @@ pub(crate) fn on_every_core<T: Sync, R: Send>(
 /// # Errors
 ///
 /// [`io::Error`], from the first path that could not be written, naming it.
-pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
+pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     fs::create_dir_all(root)?;
     // The one directory that is not one of the image's paths, so nothing else
     // gives it a mode: an image's root is 0755, whatever the builder's umask
@@ -258,7 +258,7 @@ pub(super) enum Leaf<'a> {
 }
 
 /// Files and links, on every core, into directories that are there.
-pub(super) fn write_leaves(root: &Path, leaves: &[(&String, Leaf<'_>)]) -> io::Result<()> {
+pub(super) fn write_leaves(root: &Path, leaves: &[(&String, Leaf<'_>)]) -> Result<(), io::Error> {
     on_every_core(leaves, |(path, leaf)| {
         let target = root.join(path);
         match leaf {
@@ -283,7 +283,7 @@ pub(super) fn write_leaves(root: &Path, leaves: &[(&String, Leaf<'_>)]) -> io::R
 /// [`io::Error`], naming the path -- every path in the manifest was written by
 /// [`materialise`] moments earlier, so a failure here is the sandbox not
 /// being what it was supposed to be.
-pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
+pub fn take_ownership(root: &Path, manifest: &Manifest) -> Result<(), io::Error> {
     // Each path on its own, every core at once: one path's owner, mode and
     // attributes are still set in that order, by one thread.
     on_every_core(&manifest.entries, |belongs| belong(root, belongs))
@@ -292,7 +292,7 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
 }
 
 /// One path given to whom the manifest says.
-pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
+pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     let target = root.join(&belongs.path);
     // Never follows a link: the link's own ownership is what a root
     // filesystem records, and following one would give away the ownership
@@ -354,7 +354,7 @@ const OPAQUE: &str = "user.overlay.opaque";
 ///
 /// [`io::Error`] from the first path that could not be read, naming it -- or
 /// that is something an image cannot carry.
-pub fn read_upper(upper: &Path, lower: &Path) -> io::Result<Changes> {
+pub fn read_upper(upper: &Path, lower: &Path) -> Result<Changes, io::Error> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
     // that sorts first, and the hard link never names something that comes
@@ -440,7 +440,7 @@ fn whiteout(metadata: &fs::Metadata) -> bool {
 
 /// Whether a directory in the upper layer replaced the one below rather than
 /// being laid over it.
-fn opaque(path: &Path) -> io::Result<bool> {
+fn opaque(path: &Path) -> Result<bool, io::Error> {
     match atomos_syscall::fs::lgetxattr(path, OPAQUE) {
         Ok(value) => Ok(value == b"y"),
         Err(atomos_syscall_process::Errno::NODATA) => Ok(false),
@@ -456,7 +456,12 @@ fn opaque(path: &Path) -> io::Result<bool> {
 /// stand in the tree, where a link to `/run` is the build machine's `/run`.
 /// A link below an opaque directory hides nothing -- the overlay did not merge
 /// through it either.
-fn hidden(upper: &Path, lower: &Path, relative: &str, gone: &mut Vec<String>) -> io::Result<()> {
+fn hidden(
+    upper: &Path,
+    lower: &Path,
+    relative: &str,
+    gone: &mut Vec<String>,
+) -> Result<(), io::Error> {
     // Nothing below to hide: a directory the lower layer did not have, or had
     // as something else.
     match lower.symlink_metadata() {
@@ -501,7 +506,7 @@ pub(super) fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
 /// Not made into text by replacing what is not: two names that differ only in
 /// such bytes would become one name, and one of the two files would be gone
 /// without a word (§6a).
-fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String> {
+fn text(raw: std::ffi::OsString, within: &str, what: &str) -> Result<String, io::Error> {
     raw.into_string().map_err(|raw| {
         io::Error::other(format!(
             "/{within} holds {what} \"{}\" that is not UTF-8, which an image cannot name; \
@@ -514,7 +519,7 @@ fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String>
 /// One thing on disk, as the image would hold it -- except a file with more
 /// than one name, whose contents wait for [`collect`] to say whether this name
 /// is the file or a link to it, and which comes with its inode.
-fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u64)>)> {
+fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>), io::Error> {
     use std::os::unix::fs::MetadataExt as _;
 
     let metadata = path.symlink_metadata()?;
@@ -614,7 +619,7 @@ pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u
 ///
 /// Each list and value is read whole by atomos-syscall, which asks how long
 /// it is before it reads it (decision 0125).
-fn attributes(path: &Path, relative: &str) -> io::Result<BTreeMap<String, Vec<u8>>> {
+fn attributes(path: &Path, relative: &str) -> Result<BTreeMap<String, Vec<u8>>, io::Error> {
     let mut out = BTreeMap::new();
     let listed: Vec<String> = atomos_syscall::fs::listxattr(path)?
         .into_iter()

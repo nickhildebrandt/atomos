@@ -309,7 +309,7 @@ pub trait Keeper {
     ///
     /// Where it could not be kept: a restart then takes up the model kept
     /// before, or none.
-    fn keep(&mut self, kept: &[u8]) -> std::io::Result<()>;
+    fn keep(&mut self, kept: &[u8]) -> Result<(), std::io::Error>;
 
     /// The model kept under `name` was taken up at the start.
     fn took(&mut self, name: &str);
@@ -320,11 +320,11 @@ pub trait Keeper {
     /// # Errors
     ///
     /// Where none can be drawn: the service does not start.
-    fn lineage(&mut self) -> std::io::Result<String>;
+    fn lineage(&mut self) -> Result<String, std::io::Error>;
 }
 
 impl Keeper for Store {
-    fn keep(&mut self, kept: &[u8]) -> std::io::Result<()> {
+    fn keep(&mut self, kept: &[u8]) -> Result<(), std::io::Error> {
         self.store(kept)
     }
 
@@ -332,7 +332,7 @@ impl Keeper for Store {
         Self::took(self, name);
     }
 
-    fn lineage(&mut self) -> std::io::Result<String> {
+    fn lineage(&mut self) -> Result<String, std::io::Error> {
         snapshot::lineage()
     }
 }

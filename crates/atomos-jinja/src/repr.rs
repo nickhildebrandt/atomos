@@ -10,7 +10,7 @@ use std::fmt;
 /// and a tab or a line break escaped; and every character Python does not
 /// call printable as its code. Text a template marked safe is markupsafe's
 /// `Markup`, which writes its name around that.
-pub(crate) fn text(text: &str, safe: bool, out: &mut impl fmt::Write) -> fmt::Result {
+pub(crate) fn text(text: &str, safe: bool, out: &mut impl fmt::Write) -> Result<(), fmt::Error> {
     if safe {
         out.write_str("Markup(")?;
     }
@@ -66,7 +66,7 @@ pub(crate) fn ascii(repr: &str) -> String {
 
 /// A character as Python writes its code: `\x` and two hexadecimal digits
 /// for one up to `ff`, `\u` and four up to `ffff`, `\U` and eight past.
-fn code(c: char, out: &mut impl fmt::Write) -> fmt::Result {
+fn code(c: char, out: &mut impl fmt::Write) -> Result<(), fmt::Error> {
     let n = u32::from(c);
     if n < 0x100 {
         write!(out, "\\x{n:02x}")

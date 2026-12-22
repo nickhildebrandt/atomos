@@ -181,7 +181,7 @@ pub fn gathered(machine: &Machine) -> Gathered {
 /// kernel's resource manager on a machine, a test's TPM in a test.
 pub fn gathered_through<D: Read + Write>(
     machine: &Machine,
-    open: impl FnOnce(&Path) -> std::io::Result<D>,
+    open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
 ) -> Gathered {
     let mut gathered = Gathered::default();
     firmware(machine, &mut gathered);
@@ -486,7 +486,7 @@ fn designator(value: &str) -> Value {
 fn keys<D: Read + Write>(
     machine: &Machine,
     gathered: &mut Gathered,
-    open: impl FnOnce(&Path) -> std::io::Result<D>,
+    open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
 ) {
     let version_two = gathered
         .names(machine, Kind::EndorsementKey, "/sys/class/tpm")

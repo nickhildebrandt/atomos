@@ -1195,7 +1195,7 @@ fn emptied(path: &Path) {
 /// `path` removed as what it is: a directory with everything in it, and
 /// anything else -- a file such as the SSH `key`, or a link, which is never
 /// followed -- as the one name it is.
-fn removed(path: &Path) -> std::io::Result<()> {
+fn removed(path: &Path) -> Result<(), std::io::Error> {
     if std::fs::symlink_metadata(path)?.is_dir() {
         std::fs::remove_dir_all(path)
     } else {

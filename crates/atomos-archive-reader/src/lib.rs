@@ -81,7 +81,7 @@ pub struct Given {
 /// # Errors
 ///
 /// What the kernel answered where one could not be copied or read.
-pub fn given() -> io::Result<Given> {
+pub fn given() -> Result<Given, io::Error> {
     let archive = File::from(io::stdin().as_fd().try_clone_to_owned()?);
     let length = archive.metadata()?.len();
     let channel = io::stdout().as_fd().try_clone_to_owned()?;
@@ -106,7 +106,7 @@ pub fn confine() {
 /// its descriptors could not be taken -- there is nothing to answer on.
 /// `given` is borrowed and never dropped: closing a descriptor is a call
 /// off the reader's list.
-pub fn work(given: &io::Result<Given>) {
+pub fn work(given: &Result<Given, io::Error>) {
     if let Ok(Given {
         archive,
         length,

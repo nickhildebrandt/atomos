@@ -77,7 +77,7 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
 /// [`atomos_journal::accepting`] has it -- never asked again at once, which
 /// spins at a whole core while the process is out of descriptors.
 fn taken<S>(
-    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
     pause: impl FnMut(Duration),
 ) {

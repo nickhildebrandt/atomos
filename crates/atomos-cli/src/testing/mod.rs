@@ -39,7 +39,7 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
@@ -166,7 +166,7 @@ impl<'a> Declared<'a> {
 /// # Errors
 ///
 /// An event stream's file that cannot be made.
-pub(crate) fn recording(reports: &[Report]) -> Result<Option<record::Recording>> {
+pub(crate) fn recording(reports: &[Report]) -> Result<Option<record::Recording>, Error> {
     if reports.is_empty() {
         return Ok(None);
     }
@@ -186,8 +186,8 @@ pub(crate) fn recording(reports: &[Report]) -> Result<Option<record::Recording>>
 /// The test's own, and a report that cannot be written.
 pub(crate) fn recorded(
     recording: Option<&record::Recording>,
-    (tested, places): (Result<()>, &[crate::reading::Place]),
-) -> Result<()> {
+    (tested, places): (Result<(), Error>, &[crate::reading::Place]),
+) -> Result<(), Error> {
     let faulted = match (recording, &tested) {
         (Some(recording), Err(error)) if recording.untouched() => {
             let why = atomos_error::said(error.as_ref());
@@ -353,7 +353,7 @@ impl Carried {
         run: &Path,
         machine: &str,
         (image, uki): (&Path, &[u8]),
-    ) -> Result<(PathBuf, atomos_image::sector::Size)> {
+    ) -> Result<(PathBuf, atomos_image::sector::Size), Error> {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
         members.extend(
@@ -385,7 +385,7 @@ impl Carried {
     /// beside it are given them alike: the list on the disk it starts from
     /// ([`Self::disk`]) names each member, and its pools wait for them at
     /// boot (PF-1).
-    fn stood_in(&self, run: &Path, machine: &str, display: &str) -> Result<Vec<PathBuf>> {
+    fn stood_in(&self, run: &Path, machine: &str, display: &str) -> Result<Vec<PathBuf>, Error> {
         stand_in::made(run, machine, &self.mounts, &self.members)
             .with_context(|| format!("{display}: the disks of its mounts and pools"))
     }
@@ -451,7 +451,7 @@ pub(crate) fn test(
     place: &crate::reading::Place,
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let missing = qemu::missing();
     if !missing.is_empty() {
         bail!(
@@ -519,7 +519,7 @@ fn built_for_a_test(
     place: &crate::reading::Place,
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
-) -> Result<Built> {
+) -> Result<Built, Error> {
     let path = place.home();
     // Refused rather than ignored: the vault a configuration's image carries
     // is the one beside it, which its build reads.
@@ -571,7 +571,7 @@ impl Built {
         (neighbours, named): (&[Neighbour], Option<&str>),
         asked: &Asked<'_>,
         output: &Output,
-    ) -> Result<()> {
+    ) -> Result<(), Error> {
         let (vault, opened) = match &self.made.vault {
             Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
             None => (self.vault.as_path(), None),
@@ -619,7 +619,11 @@ impl Built {
     /// Only where a machine of the project runs every network the device is
     /// on: the prober hands the one address it has to whoever asks, and two
     /// devices on a network of its would be handed the same.
-    fn sampled(&self, mut neighbours: Vec<Neighbour>, output: &Output) -> Result<Vec<Neighbour>> {
+    fn sampled(
+        &self,
+        mut neighbours: Vec<Neighbour>,
+        output: &Output,
+    ) -> Result<Vec<Neighbour>, Error> {
         let Some(class) = &self.made.class else {
             return Ok(neighbours);
         };
@@ -650,7 +654,7 @@ impl Built {
     }
 
     /// It, as another machine of its project boots it beside one under test.
-    fn beside(&self, name: &str) -> Result<Neighbour> {
+    fn beside(&self, name: &str) -> Result<Neighbour, Error> {
         let uki = &self.made.uki;
         let carried = carried(uki)?;
         let file = self.place.file().display().to_string();
@@ -678,7 +682,7 @@ fn built_then_tested(
     place: &crate::reading::Place,
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let places = std::slice::from_ref(place);
     let held = (places, asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
@@ -704,7 +708,7 @@ pub(crate) fn project(
     under_test: Option<&str>,
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let missing = qemu::missing();
     if !missing.is_empty() {
         bail!(
@@ -726,7 +730,7 @@ fn built_and_tested(
     under_test: Option<&str>,
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let mut built = Vec::with_capacity(places.len());
     for place in places {
         let crate::reading::Place::Machine { name, .. } = place else {
@@ -747,7 +751,7 @@ fn built_and_tested(
             .enumerate()
             .filter(|(other, _)| *other != index)
             .map(|(_, (name, other))| other.beside(name))
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, Error>>()?;
         let neighbours = machine.sampled(neighbours, output)?;
         let run = workspace(command.root(), machine.place.file())?;
         if let Err(error) = machine.tested(&run, (&neighbours[..], Some(*name)), asked, output) {
@@ -778,7 +782,7 @@ pub(crate) fn after_a_build(
     beside: (&Path, &Path),
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     // With the content of the requests its tests send, read from the
     // configuration's files as `atomos test` reads them (roadmap M3.150) --
     // before anything is started, so that a file that is not there is said
@@ -893,8 +897,8 @@ impl Boot<'_> {
     fn pulled_meanwhile<T>(
         &self,
         mut running: Vec<qemu::Running>,
-        during: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
+        during: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let names = self.neighbours.iter().map(|beside| beside.name.as_str());
         let hub = pulling::hub(self.carried.hub.as_ref(), names, &mut running);
         pulling::pulled(hub, (qemu::Running::tell, qemu::Running::watch), during)
@@ -960,7 +964,7 @@ struct Told {
 /// # Errors
 ///
 /// A list the machine could not read.
-fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>> {
+fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>, Error> {
     let Some(bytes) = &image.members else {
         return Ok(Vec::new());
     };
@@ -981,10 +985,10 @@ fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>> {
 
 /// What `path` carries: its format, its UKI, and the UKI's claims, networks,
 /// world and command line, with the wires its networks need.
-fn carried(path: &Path) -> Result<Carried> {
+fn carried(path: &Path) -> Result<Carried, Error> {
     let display = path.display();
     let mut image = read::image(path)?;
-    let section = |section: Section| -> Result<String> {
+    let section = |section: Section| -> Result<String, Error> {
         let bytes = uki::carried(&image.uki, section)
             .with_context(|| format!("{display}: reading its {} section", section.word()))?;
         String::from_utf8(bytes.to_vec())
@@ -1054,7 +1058,7 @@ fn carried(path: &Path) -> Result<Carried> {
                     .transpose()?;
                 Ok((name, address))
             })
-            .collect::<Result<_>>()?,
+            .collect::<Result<_, Error>>()?,
         radios,
         feeds: stood_in.feeds,
         hub: stood_in.hub,

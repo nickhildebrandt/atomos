@@ -344,7 +344,7 @@ fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
 /// time between apt holding it to its hash and dpkg unpacking it.
 fn hand(
     handed: &Path,
-    fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+    fill: impl FnOnce(&mut std::fs::File) -> Result<(), std::io::Error>,
 ) -> Result<(), Error> {
     let io = |source| Error::Io {
         path: handed.to_owned(),
@@ -370,7 +370,7 @@ fn hand(
 /// filesystem keeps blocks shared until one side writes (ZFS, Btrfs, XFS),
 /// which costs nothing and leaves the source as it is when the copy is
 /// written to; read through and written out where it cannot.
-fn clone(source: &mut std::fs::File, target: &mut std::fs::File) -> std::io::Result<()> {
+fn clone(source: &mut std::fs::File, target: &mut std::fs::File) -> Result<(), std::io::Error> {
     if atomos_syscall::fs::ioctl_ficlone(&*target, &*source).is_err() {
         std::io::Seek::rewind(source)?;
         std::io::copy(source, target)?;

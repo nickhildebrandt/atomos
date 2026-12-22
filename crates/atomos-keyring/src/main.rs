@@ -302,7 +302,7 @@ fn opened_by(
     way: Option<&str>,
     written: &str,
     ways: &Ways<'_>,
-    next: impl FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     status: &dyn Fn(&str),
 ) -> Result<Vault, Failure> {
     Ok(match way {
@@ -345,7 +345,7 @@ fn opened_by(
 /// said -- nothing else opens a vault the TPM opens (Q-484).
 fn from_the_tpm(
     path: &Path,
-    read: fn(&Path) -> std::io::Result<Option<SecretBox<str>>>,
+    read: fn(&Path) -> Result<Option<SecretBox<str>>, std::io::Error>,
 ) -> Option<SecretBox<str>> {
     read(path).unwrap_or_else(|error| {
         say!(
@@ -360,7 +360,7 @@ fn from_the_tpm(
 
 /// Asks the password agents watching `questions` for the passphrase, its
 /// answer coming to a socket in `private`: none where asking was given up.
-fn asked(questions: &Path, private: &Path) -> std::io::Result<Option<SecretBox<str>>> {
+fn asked(questions: &Path, private: &Path) -> Result<Option<SecretBox<str>>, std::io::Error> {
     Ok(match ask::ask(questions, private, ASKED)? {
         ask::Answer::Given(passphrase) => Some(passphrase),
         ask::Answer::Withdrawn => None,
@@ -401,7 +401,7 @@ fn by_the_tpm(
 fn by_passphrase(
     written: &str,
     handed: Option<SecretBox<str>>,
-    mut next: impl FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    mut next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     status: &dyn Fn(&str),
 ) -> Result<Vault, Failure> {
     if let Some(passphrase) = handed {
@@ -478,7 +478,7 @@ fn early_unlocked(
 fn early_giving(
     (way, sealed, carried): (&str, &Path, &Path),
     (credentials, opened): (Option<&Path>, &Path),
-    next: impl FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 ) -> Result<early::Giving, Failure> {
     let read = std::fs::read_to_string(sealed)
         .map_err(|error| Failure::Sealed(sealed.display().to_string(), error))?;

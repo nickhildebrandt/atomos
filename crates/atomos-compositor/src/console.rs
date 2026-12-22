@@ -55,7 +55,7 @@ impl VirtualTerminal {
     ///
     /// When standard input cannot be duplicated, or what it is cannot be
     /// read.
-    pub fn standard_input() -> io::Result<Option<Self>> {
+    pub fn standard_input() -> Result<Option<Self>, io::Error> {
         let input = io::stdin().as_fd().try_clone_to_owned()?;
         let status = fstat(&input)?;
         Ok(is_virtual_terminal(&status).then_some(Self(input)))

@@ -649,7 +649,7 @@ impl Equation {
     /// Takes a solve's outcome in: its answer to the listeners, its next job
     /// run. A solve whose thread panicked empties the display, is said in
     /// the journal, and leaves a status.
-    fn solved(&self, outcome: std::thread::Result<Outcome>) {
+    fn solved(&self, outcome: Result<Outcome, Box<dyn std::any::Any + Send>>) {
         let imp = self.imp();
         let (answer, next) = imp.editor().borrow_mut().joined(joined(outcome));
         self.mirror();

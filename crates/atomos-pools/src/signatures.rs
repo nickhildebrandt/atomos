@@ -259,7 +259,7 @@ fn holds(
     device: &mut (impl Read + Seek),
     bytes: u64,
     signature: &Signature,
-) -> std::io::Result<bool> {
+) -> Result<bool, std::io::Error> {
     for (place, magic) in signature.parts {
         let length = u64::try_from(magic.len()).unwrap_or(u64::MAX);
         let Some(at) = place(bytes).filter(|at| at.saturating_add(length) <= bytes) else {
@@ -281,7 +281,10 @@ fn holds(
 /// # Errors
 ///
 /// What the device says where it cannot be read as far as `bytes`.
-pub fn on(device: &mut (impl Read + Seek), bytes: u64) -> std::io::Result<Option<&'static str>> {
+pub fn on(
+    device: &mut (impl Read + Seek),
+    bytes: u64,
+) -> Result<Option<&'static str>, std::io::Error> {
     for signature in SIGNATURES {
         if holds(device, bytes, signature)? {
             return Ok(Some(signature.format));

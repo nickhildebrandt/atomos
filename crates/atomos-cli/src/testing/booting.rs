@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
@@ -143,7 +143,7 @@ impl Boot<'_> {
         at: &Path,
         providers: &[(usize, atomos_provider_simulator::Concentrator)],
         conditions: &Arc<Conditions>,
-    ) -> Result<Besides> {
+    ) -> Result<Besides, Error> {
         use std::fmt::Write as _;
         let carried = self.carried;
         if self.neighbours.is_empty() {
@@ -308,7 +308,7 @@ impl Boot<'_> {
     /// The image made from the one that ships for a test: with the copy of
     /// its vault, the access points of the WLANs it joins, and whether it
     /// breaks what it claims.
-    fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>> {
+    fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
         let carried = self.carried;
         let passphrases = aired(carried, shadow)?;
         let aired: Vec<atomos_engine::deliver::Aired<'_>> = carried
@@ -355,8 +355,8 @@ impl Boot<'_> {
             Option<&qemu::Machine<'_>>,
             &[(&str, &atomos_provider_simulator::Concentrator)],
             &Conditions,
-        ) -> Result<T>,
-    ) -> Result<T> {
+        ) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let carried = self.carried;
         // An image that ships is tested as the image made from it for a test:
         // its root, its kernel, everything it carries, with the daemon laid
@@ -485,7 +485,7 @@ impl Boot<'_> {
 /// # Errors
 ///
 /// Where it cannot be made.
-fn beside(at: &Path) -> Result<PathBuf> {
+fn beside(at: &Path) -> Result<PathBuf, Error> {
     use std::os::unix::fs::DirBuilderExt as _;
     let beside = at.join("beside");
     std::fs::DirBuilder::new()
@@ -501,7 +501,12 @@ impl Boot<'_> {
     /// built, its vault opened by its own passphrase, where it opens one --
     /// in `run`, the run's directory its wires and switches are in, its files
     /// in `at`, a directory of their own below it ([`beside`]).
-    fn neighbours_started(&self, run: &Path, at: &Path, besides: &Besides) -> Result<Vec<Running>> {
+    fn neighbours_started(
+        &self,
+        run: &Path,
+        at: &Path,
+        besides: &Besides,
+    ) -> Result<Vec<Running>, Error> {
         let mut running = Vec::with_capacity(self.neighbours.len());
         for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
             let carried = &neighbour.carried;
@@ -565,7 +570,7 @@ fn providers(
     carried: &Carried,
     shadow: Option<&Shadow>,
     run: &Path,
-) -> Result<Vec<(usize, atomos_provider_simulator::Concentrator)>> {
+) -> Result<Vec<(usize, atomos_provider_simulator::Concentrator)>, Error> {
     carried
         .providers
         .iter()
@@ -638,7 +643,7 @@ fn plugged(
     ),
     at: &Path,
     conditions: &Arc<Conditions>,
-) -> Result<(Vec<switch::Switch>, Vec<Ends>)> {
+) -> Result<(Vec<switch::Switch>, Vec<Ends>), Error> {
     let mut own = Vec::new();
     let mut plugged = Vec::with_capacity(carried.wires.len());
     for index in 0..carried.wires.len() {
@@ -680,7 +685,10 @@ fn plugged(
 
 /// The prober's cards: one on each of the image's wires, plugged as
 /// `plugged` says, and those beyond them.
-fn probers_cards(carried: &Carried, Wiring { plugged, beyond }: &Wiring<'_>) -> Result<Vec<Card>> {
+fn probers_cards(
+    carried: &Carried,
+    Wiring { plugged, beyond }: &Wiring<'_>,
+) -> Result<Vec<Card>, Error> {
     carried
         .wires
         .iter()
@@ -703,7 +711,7 @@ fn probers_cards(carried: &Carried, Wiring { plugged, beyond }: &Wiring<'_>) -> 
 /// # Errors
 ///
 /// It is none: a plan of another rule than the description's.
-fn address(written: &str) -> Result<HardwareAddress> {
+fn address(written: &str) -> Result<HardwareAddress, Error> {
     Ok(written.parse()?)
 }
 
@@ -723,7 +731,7 @@ fn machines<'a>(
     ),
     prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
     (wiring, memory, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool),
-) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
+) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>), Error> {
     let image = qemu::Machine {
         name: "image",
         disk,
@@ -750,7 +758,7 @@ fn machines<'a>(
                     }),
                 })
             })
-            .collect::<Result<_>>()?,
+            .collect::<Result<_, Error>>()?,
         handed: Vec::new(),
         vault,
         credentials,
@@ -804,7 +812,7 @@ fn failed(said: &str, speaker: Speaker) -> bool {
 }
 
 /// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running> {
+fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
     let mut running = prober.start(run, run)?;
     last_said(
         &mut running,
@@ -824,7 +832,7 @@ fn floods_counted(
     (image, prober): (&mut Running, &mut Running),
     floods: &[String],
     prober_said: &str,
-) -> Result<String> {
+) -> Result<String, Error> {
     let held = report::held(prober_said, Speaker::Prober);
     let image = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
         image.told(line, patience, answered)
@@ -849,7 +857,7 @@ pub(super) fn asked_by_both(
         &Conditions,
     ),
     listening: Option<Listening<'_>>,
-) -> Result<(String, String, Vec<Disturbed>)> {
+) -> Result<(String, String, Vec<Disturbed>), Error> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
     let starting = route.add(format!("Start {display}"));
@@ -968,7 +976,7 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
 ///
 /// The image's line to its daemon cannot be written, or it does not answer
 /// within an answer's patience.
-pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String> {
+pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
     if !carried
         .claims

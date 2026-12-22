@@ -82,7 +82,7 @@ pub fn implementations(hash: &str) -> [String; 2] {
 pub fn load_implementations(
     hash: &str,
     aliases: &[(String, String)],
-    mut load: impl FnMut(&str) -> std::io::Result<()>,
+    mut load: impl FnMut(&str) -> Result<(), std::io::Error>,
 ) -> (Priority, String) {
     let absent = Some(atomos_syscall_process::Errno::NODEV.raw_os_error());
     let mut named = std::collections::BTreeSet::new();

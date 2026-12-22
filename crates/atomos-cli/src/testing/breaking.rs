@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
 
@@ -33,7 +33,7 @@ pub(super) fn broken_by(
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
     listening: Option<Listening<'_>>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let route = output.route(format!("Break what {display} claims"));
     let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
     let starting = route.add(format!("Start {display} again"));
@@ -135,7 +135,7 @@ pub(super) fn broken_by(
 /// # Errors
 ///
 /// The answer says the claim failed.
-fn none_refused(denied: &str, display: &str) -> Result<()> {
+fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
     if denied.contains("TESTD failed ") {
         anyhow::bail!(
             "AppArmor refused something on {display} while its claims were broken and mended: {}",
@@ -157,7 +157,7 @@ fn each_from_a_network(
     ),
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut lines = String::new();
     for (id, origin) in asked {
         let came = unless_unbroken(unbroken, id, || {
@@ -175,7 +175,7 @@ fn each_from_a_network(
 
 /// The prober started from `run` for the breaking boot, and standing on
 /// every wire once it says so.
-fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running> {
+fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running, Error> {
     let mut running = prober.start(run, run)?;
     last_said(
         &mut running,
@@ -231,7 +231,7 @@ fn broken_from_a_network(
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
     (id, horizon): (&str, bool),
-) -> Result<Broken> {
+) -> Result<Broken, Error> {
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
@@ -265,8 +265,8 @@ fn broken_from_a_network(
 fn unless_unbroken(
     unbroken: &BTreeMap<String, String>,
     id: &str,
-    broken: impl FnOnce() -> Result<Broken>,
-) -> Result<Broken> {
+    broken: impl FnOnce() -> Result<Broken, Error>,
+) -> Result<Broken, Error> {
     match unbroken.get(id) {
         Some(selector) => Ok(Broken::None(format!(
             "answered, and not broken in this run: --unbroken {selector}"
@@ -286,7 +286,7 @@ fn asked_until(
     id: &str,
     patience: Duration,
     holding: bool,
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let started = std::time::Instant::now();
     loop {
         let line = asked_once_more(prober, "ask", id)?;
@@ -305,7 +305,7 @@ fn asked_until(
 /// The prober told `word` of the claim `id` -- `ask`, or `beyond` -- and
 /// what it said of it. One of the operator's tests is given as long as one
 /// may take: a scan of every port, an audit.
-fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<String> {
+fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<String, Error> {
     let once = if report::operators(id) { A_TEST } else { ONCE };
     prober.told(&format!("{word} {id}"), once, |line| {
         report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)

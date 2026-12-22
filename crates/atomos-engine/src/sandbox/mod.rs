@@ -507,7 +507,7 @@ struct Streams {
     clippy::disallowed_methods,
     reason = "the sandbox's one start of a program, each laid out whole by a Start in a confinement the sandbox lays itself (§3); no test's"
 )]
-fn started(start: Start<'_>) -> std::io::Result<std::process::Child> {
+fn started(start: Start<'_>) -> Result<std::process::Child, std::io::Error> {
     let mut command = Command::new(start.program);
     command
         .arg0(start.name)
@@ -1312,7 +1312,7 @@ fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
 /// Opened without waiting for a writer, so that the inside's opening it
 /// finds a reader and goes on: a read before anybody wrote finds nothing at
 /// once, and `poll(2)` says nothing until somebody has.
-fn named_pipe(path: &Path) -> std::io::Result<std::fs::File> {
+fn named_pipe(path: &Path) -> Result<std::fs::File, std::io::Error> {
     let _ = std::fs::remove_file(path);
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
@@ -1733,7 +1733,7 @@ fn ends_with_its_parent() -> Result<(), Error> {
 
 /// Take away a run's upper layer and overlayfs's own directory, leaving the
 /// tree.
-fn discard(root: &Path) -> std::io::Result<()> {
+fn discard(root: &Path) -> Result<(), std::io::Error> {
     for layer in [UPPER, OVERLAY] {
         match std::fs::remove_dir_all(root.join(layer)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),

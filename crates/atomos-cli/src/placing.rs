@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::schema::Config;
 
 /// What the name of the manifest that proves a build's version ends with,
@@ -92,7 +92,7 @@ impl Named {
 
     /// Refuse, before anything is built, a name that names no file -- `dist/`,
     /// `.` -- and a name where a directory is: what goes there is a file.
-    pub(crate) fn can_go(&self, config: &Config) -> Result<()> {
+    pub(crate) fn can_go(&self, config: &Config) -> Result<(), Error> {
         // The endings would make `dist/.efi`, `..efi`: files nobody sees,
         // under a name nobody chose.
         let text = self.stem.to_string_lossy();
@@ -167,7 +167,7 @@ pub(crate) struct Placing {
 
 impl Placing {
     /// A new file that will go to `target`.
-    pub(crate) fn begin(&mut self, target: &Path) -> Result<std::fs::File> {
+    pub(crate) fn begin(&mut self, target: &Path) -> Result<std::fs::File, Error> {
         let partial = partial(target);
         let file = made_new(&partial)?;
         self.pending.push((partial, target.to_path_buf()));
@@ -175,7 +175,7 @@ impl Placing {
     }
 
     /// A file that will go to `target`, written whole now.
-    pub(crate) fn write(&mut self, target: &Path, contents: &[u8]) -> Result<()> {
+    pub(crate) fn write(&mut self, target: &Path, contents: &[u8]) -> Result<(), Error> {
         use std::io::Write as _;
         let mut file = self.begin(target)?;
         file.write_all(contents)
@@ -193,7 +193,7 @@ impl Placing {
     /// disk before it has its name, so that a crash after a rename cannot leave
     /// a file of the right name and no content where the last working one was.
     /// Then what is to be absent is taken away.
-    pub(crate) fn place(mut self) -> Result<()> {
+    pub(crate) fn place(mut self) -> Result<(), Error> {
         let pending = std::mem::take(&mut self.pending);
         for (index, (partial, target)) in pending.iter().enumerate() {
             let placed = std::fs::File::open(partial)
@@ -241,7 +241,7 @@ pub(crate) struct Opening<'a> {
 }
 
 impl atomos_engine::outputs::Outputs for Opening<'_> {
-    fn open(&mut self) -> std::io::Result<Box<dyn std::io::Write + Send>> {
+    fn open(&mut self) -> Result<Box<dyn std::io::Write + Send>, std::io::Error> {
         let file = self
             .placing
             .begin(&self.named.uki())
@@ -262,7 +262,7 @@ fn partial(path: &Path) -> PathBuf {
 /// Whatever has that name is the leftover of a build that did not finish --
 /// or a link put there to have this written through it, which is why the name
 /// is cleared and then made new rather than opened.
-fn made_new(path: &Path) -> Result<std::fs::File> {
+fn made_new(path: &Path) -> Result<std::fs::File, Error> {
     match std::fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

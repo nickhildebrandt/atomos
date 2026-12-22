@@ -97,9 +97,9 @@ impl<F: AsFd> EventSource for Generic<F> {
     type Event = ();
     type Ret = io::Result<PostAction>;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> io::Result<PostAction>
+    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where
-        C: FnMut(()) -> io::Result<PostAction>,
+        C: FnMut(()) -> Result<PostAction, io::Error>,
     {
         let ours = self
             .registration

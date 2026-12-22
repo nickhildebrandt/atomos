@@ -75,7 +75,7 @@ pub(crate) fn encoder<W: Write>(
     compression: Compression,
     level: Level,
     writer: W,
-) -> io::Result<Encoder<W>> {
+) -> Result<Encoder<W>, io::Error> {
     let encoding = match compression {
         Compression::None => Encoding::Plain,
         Compression::Gzip => Encoding::Gzip(level.deflate()),

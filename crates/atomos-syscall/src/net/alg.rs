@@ -16,7 +16,7 @@ use super::{AddressFamily, SocketAddrAlg, SocketType};
 /// # Errors
 ///
 /// Whatever the kernel said: no such hash, or a socket it would not make.
-pub fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
+pub fn sha256(bytes: &[u8]) -> Result<[u8; 32], io::Error> {
     let mut socket = std::fs::File::from(hasher("sha256")?);
     // One write, told nothing more follows, is hashed whole and finished.
     // Were the kernel to take part of it, the rest would start a hash of
@@ -30,7 +30,7 @@ pub fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
 
 /// A socket of the kernel's crypto API bound to the hash `name`, and the
 /// one it accepts to take data on.
-fn hasher(name: &str) -> io::Result<OwnedFd> {
+fn hasher(name: &str) -> Result<OwnedFd, io::Error> {
     let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
     super::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;
     Ok(super::accept(&socket)?)

@@ -353,7 +353,7 @@ fn gathered_said(identifiers: &[privacy::Identifier]) -> String {
 
 /// `bytes` written to `path`, mode 0600, whole before it has its name:
 /// written beside it and renamed.
-fn written(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+fn written(path: &std::path::Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let partial = path.with_extension("tar.partial");
     // A part left by a run that stopped is never written into: its mode
     // could be another's.
