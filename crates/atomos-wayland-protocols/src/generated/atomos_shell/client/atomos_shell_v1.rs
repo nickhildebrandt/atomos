@@ -171,10 +171,12 @@ pub enum Request {
     /// bring an application's window to the front
     ///
     /// ```text
-    /// Raises and focuses the most recently used window of the
-    /// application whose identifier is app_id, and leaves the overview;
-    /// where the application has no window, nothing happens. This is
-    /// gnome-shell's activation of a running application from the dash.
+    /// Switches to the workspace of the most recently used window of the
+    /// application whose identifier is app_id, raises and focuses it, and
+    /// leaves the overview; where the application has no window shown,
+    /// nothing happens. An empty app_id names no application, not the
+    /// windows that set no identifier. This is gnome-shell's activation of
+    /// a running application from the dash.
     /// ```
     ActivateApplication {
         /// the application's identifier
@@ -755,10 +757,12 @@ impl AtomosShellV1 {
     /// bring an application's window to the front
     ///
     /// ```text
-    /// Raises and focuses the most recently used window of the
-    /// application whose identifier is app_id, and leaves the overview;
-    /// where the application has no window, nothing happens. This is
-    /// gnome-shell's activation of a running application from the dash.
+    /// Switches to the workspace of the most recently used window of the
+    /// application whose identifier is app_id, raises and focuses it, and
+    /// leaves the overview; where the application has no window shown,
+    /// nothing happens. An empty app_id names no application, not the
+    /// windows that set no identifier. This is gnome-shell's activation of
+    /// a running application from the dash.
     /// ```
     pub fn activate_application(&self, app_id: String) {
         let Some(backend) = self.backend.upgrade() else {
