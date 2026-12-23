@@ -1,0 +1,14 @@
+Window GtkWindow
+  Generic AtomosShellQuickSettingsMenu [named]
+    Generic GtkBox
+      Generic GtkBox
+        Button GtkButton [named]
+          Img GtkImage
+        Generic GtkBox
+      Group GtkRevealer
+      Generic GtkBox
+        ToggleButton GtkToggleButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "Do Not Disturb" [named]
+        Generic GtkBox

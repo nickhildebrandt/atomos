@@ -4,7 +4,9 @@
      at the left the Activities button with the workspace indicator, in the
      middle the clock, which opens the date menu, at the right the system
      area: the providers' live items (decision 0262), and the quick
-     settings once they come. -->
+     settings' button with its indicators -- Do Not Disturb while it is
+     on, and the battery, or the power icon where there is none -- in
+     gnome-shell's order (QuickSettings._setupIndicators). -->
 <interface domain="atomos-shell">
   <template class="AtomosShellPanel" parent="GtkWindow">
     <property name="decorated">false</property>
@@ -91,6 +93,81 @@
                 <style>
                   <class name="live-items"/>
                 </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="quick_settings">
+                <property name="always-show-arrow">false</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="System menu in the top bar">System</property>
+                </accessibility>
+                <style>
+                  <class name="panel-button"/>
+                  <class name="quick-settings-button"/>
+                </style>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="spacing">9</property>
+                    <style>
+                      <class name="panel-status-indicators-box"/>
+                    </style>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">notifications-disabled-symbolic</property>
+                        <binding name="visible">
+                          <lookup name="do-not-disturb" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings" type="AtomosShellState">
+                              <lookup name="state">AtomosShellPanel</lookup>
+                            </lookup>
+                          </lookup>
+                        </binding>
+                        <style>
+                          <class name="system-status-icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">4</property>
+                        <child>
+                          <object class="GtkImage">
+                            <binding name="icon-name">
+                              <lookup name="power-icon" type="AtomosShellQuickSettings">
+                                <lookup name="quick-settings" type="AtomosShellState">
+                                  <lookup name="state">AtomosShellPanel</lookup>
+                                </lookup>
+                              </lookup>
+                            </binding>
+                            <style>
+                              <class name="system-status-icon"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <binding name="label">
+                              <lookup name="percentage" type="AtomosShellQuickSettings">
+                                <lookup name="quick-settings" type="AtomosShellState">
+                                  <lookup name="state">AtomosShellPanel</lookup>
+                                </lookup>
+                              </lookup>
+                            </binding>
+                            <binding name="visible">
+                              <lookup name="percentage-shown" type="AtomosShellQuickSettings">
+                                <lookup name="quick-settings" type="AtomosShellState">
+                                  <lookup name="state">AtomosShellPanel</lookup>
+                                </lookup>
+                              </lookup>
+                            </binding>
+                            <style>
+                              <class name="numeric"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
               </object>
             </child>
           </object>

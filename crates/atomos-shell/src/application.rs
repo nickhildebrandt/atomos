@@ -29,6 +29,7 @@ use crate::messages::DOMAIN;
 use crate::overview::Overview;
 use crate::panel::Panel;
 use crate::providers;
+use crate::quick_settings;
 use crate::role::Role;
 use crate::state::{Installed, State};
 use crate::switcher::Switcher;
@@ -42,6 +43,10 @@ pub const STYLESHEET: &str = include_str!("../data/style.css");
 
 /// The desktop's interface settings, which the clock's format is read from.
 const INTERFACE: &str = "org.gnome.desktop.interface";
+
+/// The desktop's interface settings' key of whether the system area shows
+/// the battery's charge beside its icon (`status/system.js`).
+const BATTERY_PERCENTAGE: &str = "show-battery-percentage";
 
 /// The desktop's calendar settings: whether weeks are numbered.
 const CALENDAR: &str = "org.gnome.desktop.calendar";
@@ -183,6 +188,7 @@ pub fn start(
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
             panel(application, &state, interface, clock);
             reach_providers(&state, Role::Panel);
+            reach_quick_settings(&state);
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
@@ -221,6 +227,16 @@ pub fn panel(
 ) {
     match clock {
         Ok(clock) => {
+            if let Some(interface) = &interface {
+                interface
+                    .bind(
+                        BATTERY_PERCENTAGE,
+                        &state.quick_settings(),
+                        "show-percentage",
+                    )
+                    .get_only()
+                    .build();
+            }
             follow_format(&clock, interface);
             let calendar = calendar_of(&clock, settings::open(CALENDAR).ok().as_ref());
             Panel::new(application, state, &clock, &calendar).present();
@@ -362,6 +378,53 @@ pub fn providers_on(state: &State, role: Role, bus: Result<gio::DBusConnection, 
         Err(error) => journal::failed(
             Priority::Warning,
             "the session bus could not be reached for the providers",
+            &error,
+        ),
+    }
+}
+
+/// The quick settings' owners, reached on the buses once they are
+/// ([`quick_settings_on`]).
+fn reach_quick_settings(state: &State) {
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        state,
+        async move {
+            let session = gio::bus_get_future(gio::BusType::Session).await;
+            let system = gio::bus_get_future(gio::BusType::System).await;
+            quick_settings_on(&state, session, system);
+        }
+    ));
+}
+
+/// The quick settings follow their owners on `session` -- the settings
+/// daemon, the notification daemon, the session manager -- and logind on
+/// `system`; the top bar asks for the shell's name on `session`, which the
+/// notification daemon answers alone. A bus that could not be reached is
+/// said to the journal: without the system bus there is no Lock and no
+/// Suspend, without the session bus nothing of the menu's owners is shown.
+pub fn quick_settings_on(
+    state: &State,
+    session: Result<gio::DBusConnection, glib::Error>,
+    system: Result<gio::DBusConnection, glib::Error>,
+) {
+    let system = system
+        .inspect_err(|error| {
+            journal::failed(
+                Priority::Warning,
+                "the system bus could not be reached for the quick settings",
+                error,
+            );
+        })
+        .ok();
+    match session {
+        Ok(session) => {
+            quick_settings::own_shell_name(&session);
+            state.quick_settings().follow(&session, system.as_ref());
+        }
+        Err(error) => journal::failed(
+            Priority::Warning,
+            "the session bus could not be reached for the quick settings",
             &error,
         ),
     }

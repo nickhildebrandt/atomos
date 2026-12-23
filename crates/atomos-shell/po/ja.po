@@ -51,6 +51,35 @@ msgstr "アクティビティ"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "システム"
+
+msgid "Power Off Menu"
+msgstr "電源オフメニュー"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "電源オフ"
+
+msgid "Suspend"
+msgstr "サスペンド"
+
+msgid "Restart…"
+msgstr "再起動…"
+
+msgid "Power Off…"
+msgstr "電源オフ…"
+
+msgid "Log Out…"
+msgstr "ログアウト…"
+
+msgid "Brightness"
+msgstr "明るさ"
+
+msgid "Do Not Disturb"
+msgstr "通知ポップアップを表示しない"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "“%s”の起動に失敗しました"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""

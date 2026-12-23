@@ -21,6 +21,9 @@
 //! - [`provided`] what apps provide the shell -- the kinds a desktop
 //!   entry declares, live items and date-menu entries, the search's results
 //!   (decision 0262);
+//! - [`quick_settings`] the quick settings menu the system area opens: its
+//!   items and grid, the brightness and battery the settings daemon
+//!   publishes, the power menu's actions and a toggle another process owns;
 //! - [`text`] every message the engine names, gnome-shell's and
 //!   gnome-desktop's own.
 //!
@@ -36,6 +39,7 @@ pub mod desktop;
 pub mod dock;
 pub mod launcher;
 pub mod provided;
+pub mod quick_settings;
 pub mod text;
 pub mod workspaces;
 

@@ -24,3 +24,10 @@ Window AtomosShellPanel [named]
                 Group GtkGizmo
                   Generic GtkBox
                     Label GtkLabel "Wake up" [named]
+      Button GtkMenuButton [named]
+        ToggleButton GtkToggleButton [named]
+          Generic GtkBox
+            Group GtkGizmo
+              Generic GtkBox
+                Generic GtkBox
+                  Img GtkImage

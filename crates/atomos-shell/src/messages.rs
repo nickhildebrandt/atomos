@@ -18,13 +18,23 @@ pub const WORKSPACE: Message = Message::new("Workspace %d");
 /// message, translated in its catalogue.
 pub const LAUNCH_FAILED: Message = Message::new("Failed to launch “%s”");
 
+/// The battery's charge in percent, as the quick settings' battery and the
+/// system area show it: new in the port, where gnome-shell formats it by
+/// the locale's own number format (`Intl.NumberFormat`, `PowerToggle`).
+pub const BATTERY_PERCENTAGE: Message = Message::new("%d%%");
+
+/// The system area's menu button's accessible name, gnome-shell's
+/// (`QuickSettings` in `js/ui/panel.js`): told to the toggle a
+/// `GtkMenuButton` holds, which its own label does not reach.
+pub const SYSTEM: Message = Message::in_context("System menu in the top bar", "System");
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 2] = [WORKSPACE, LAUNCH_FAILED];
+pub const ALL: [Message; 4] = [WORKSPACE, LAUNCH_FAILED, BATTERY_PERCENTAGE, SYSTEM];
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for.
-const NOTES: [(Message, &str); 2] = [
+const NOTES: [(Message, &str); 3] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",
@@ -32,6 +42,10 @@ const NOTES: [(Message, &str); 2] = [
     (
         LAUNCH_FAILED,
         "Translators: Said in the overview when an app could not be started; %s is the app's name.",
+    ),
+    (
+        BATTERY_PERCENTAGE,
+        "Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example \"%d\u{a0}%%\".",
     ),
 ];
 
@@ -62,11 +76,11 @@ mod tests {
         // Technique: every message of the program's, each of which has
         // one; oracle: its note names it, and a message not of the
         // program's has none.
-        for message in ALL {
-            let at = message
-                .identifier
-                .find('%')
-                .expect("each has a placeholder");
+        for message in ALL
+            .into_iter()
+            .filter(|message| message.identifier.contains('%'))
+        {
+            let at = message.identifier.find('%').expect("filtered for one");
             let placeholder = &message.identifier[at..at + 2];
             assert!(
                 note(&message).is_some_and(|note| note.contains(placeholder)),
