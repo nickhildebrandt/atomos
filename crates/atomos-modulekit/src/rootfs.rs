@@ -459,6 +459,28 @@ impl Rootfs {
         &self.entries
     }
 
+    /// Everything below `directory`, in path order -- a read of the
+    /// directory and of each entry there, and of nothing else: what a step
+    /// that lists one directory declares it reads, rather than the whole
+    /// image ([`Self::entries`]).
+    #[must_use]
+    pub fn under(&self, directory: &str) -> Vec<(&str, &Entry)> {
+        let key = directory.trim_matches('/');
+        let prefix = format!("{key}/");
+        let found: Vec<(&str, &Entry)> = self
+            .entries
+            .range(prefix.clone()..)
+            .take_while(|(path, _)| path.starts_with(&prefix))
+            .map(|(path, entry)| (path.as_str(), entry))
+            .collect();
+        let mut looking = self.looking();
+        looking.paths.insert(key.to_owned());
+        looking
+            .paths
+            .extend(found.iter().map(|(path, _)| (*path).to_owned()));
+        found
+    }
+
     /// What was read through this tree since the last time this was asked,
     /// and then forgotten. The caller is the engine, once per step.
     pub fn take_looked_at(&mut self) -> Looked {
