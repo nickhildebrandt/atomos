@@ -20,6 +20,10 @@
 # - Nobody names where a machine backs up: the intranet's pool holds the
 #   site's backups, so it pulls every server with a pool (Q-454).
 # - A test of one machine is asked by another, named here.
+# - The studio's wiki runs on the servers: its pages in a database of its
+#   own, its attachments in a bucket, each an entry written once and named
+#   by the workload -- what follows, from roles to addresses, `atomos
+#   validate` prints with the line it follows from (roadmap M5.87).
 
 name: studio
 description: An architecture studio of twelve in Hamburg
@@ -75,6 +79,12 @@ networks:
           address: 10.20.0.12
           key: generate
 
+# What this file's lines raise, acknowledged here.
+acknowledge:
+  - warning: unbuilt-workloads
+    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
+    because: the wiki's lines are checked now and run once the cluster is built (M5.87)
+
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
@@ -116,3 +126,27 @@ threats:
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
+
+# The wiki's pages: a database cluster with an instance on each server, so
+# that one serves while the other is maintained.
+database_clusters:
+  - name: wiki-db
+    machines: [files, intranet]  # an instance on each, in no order
+    memory: 1GiB  # one instance's: its settings follow
+    databases:
+      - name: wiki
+
+# Its attachments, on atomos's own object storage.
+buckets:
+  - name: wiki-attachments
+
+# The wiki itself, from its maker's image pinned by digest: two copies,
+# spread over the servers.
+workloads:
+  - name: wiki
+    image: registry.example.org/wiki@sha256:3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
+    replicas: 2  # one serves while the other restarts
+    memory: 512MiB  # one copy's
+    database: wiki
+    migrations: { command: [/app/bin/migrate] }
+    buckets: [wiki-attachments]

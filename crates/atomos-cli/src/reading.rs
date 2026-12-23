@@ -182,6 +182,23 @@ pub(crate) struct Located {
     /// it, and none where they are a part: what none of the machines raises
     /// can be said of all of them alone.
     pub(crate) acknowledged: Acknowledged,
+    /// The project's file read, where the places are every machine of it:
+    /// what its workloads and their entries derive is said of the project,
+    /// not of a machine, once its machines' files are read ([`platform`]).
+    pub(crate) project: Option<ProjectRead>,
+}
+
+/// A project's file, read with its variables filled: what [`platform`]
+/// reads its machines' files beside, and only it.
+pub(crate) struct ProjectRead {
+    /// The file.
+    file: PathBuf,
+    /// The file, as the command names it.
+    display: String,
+    /// What it says.
+    read: atomos_config::project::Project,
+    /// Its variables, filled.
+    variables: atomos_engine::variables::Resolved,
 }
 
 /// The project's acknowledgements, and the file they are written in.
@@ -194,12 +211,41 @@ pub(crate) struct Acknowledged {
 }
 
 impl Located {
+    /// Every machine of the project `file`, shown as `display`, read as
+    /// `read` with its `variables` filled: with its acknowledgements and the
+    /// project.
+    fn every(
+        places: Vec<Place>,
+        reminders: Vec<Warning>,
+        file: PathBuf,
+        display: String,
+        read: atomos_config::project::Project,
+        variables: atomos_engine::variables::Resolved,
+    ) -> Self {
+        let project = ProjectRead {
+            file,
+            display,
+            read,
+            variables,
+        };
+        Self {
+            places,
+            reminders,
+            acknowledged: Acknowledged {
+                file: project.display.clone(),
+                acknowledge: project.read.acknowledge.clone(),
+            },
+            project: Some(project),
+        }
+    }
+
     /// A file that is no project's machine: an image, or atomos's own.
     fn alone(place: Place) -> Self {
         Self {
             places: vec![place],
             reminders: Vec::new(),
             acknowledged: Acknowledged::default(),
+            project: None,
         }
     }
 }
@@ -263,7 +309,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
     };
     let display = project.display().to_string();
     let source = hand_written(&project)?;
-    let (read, _) = project_read(&project, &display, &source)?;
+    let (read, variables) = project_read(&project, &display, &source)?;
     let reminders = reminded(&display, &read)?;
     let directory = crate::program::directory_of(&project);
     let machines: Vec<Place> = read
@@ -308,18 +354,14 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
              are {}",
             listed(atomos_config::project::Entry::file)
         ),
-        Only::Every => Ok(Located {
-            places: machines,
-            reminders,
-            acknowledged: Acknowledged {
-                file: display,
-                acknowledge: read.acknowledge,
-            },
-        }),
+        Only::Every => Ok(Located::every(
+            machines, reminders, project, display, read, variables,
+        )),
         Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
             places: machines,
             reminders,
             acknowledged: Acknowledged::default(),
+            project: None,
         }),
     }
 }
@@ -551,35 +593,51 @@ pub(crate) fn resolution(project: &Path) -> Result<Resolution, Error> {
     let display = project.display().to_string();
     let source = hand_written(project)?;
     let (read, variables) = project_read(project, &display, &source)?;
-    let directory = crate::program::directory_of(project);
-    let mut machines = Vec::with_capacity(read.machines.len());
-    for entry in &read.machines {
-        let file = directory.join(entry.file());
-        let display = file.display().to_string();
-        let source = hand_written(&file)?;
-        let declared = atomos_config::schema::variables::declared(&display, &source)?;
-        // A file's variables are read and run beside that file, as a lone
-        // file's are: a machine's file may lie below the project's.
-        let variables = atomos_engine::variables::resolve(
-            &display,
-            &declared,
-            crate::program::directory_of(&file),
-        )?;
-        machines.push(Written {
-            display,
-            source,
-            variables,
-        });
-    }
-    Ok(Resolution {
-        display,
-        project: read,
-        variables,
-        machines,
-    })
+    Resolution::of(project, display, read, variables)
 }
 
 impl Resolution {
+    /// The project whose file is `file`, shown as `display`, read as `read`
+    /// with its `variables` filled, and every machine's file of it, each
+    /// file's own variables resolved.
+    ///
+    /// # Errors
+    ///
+    /// A machine's file does not read, or a variable of it cannot be filled.
+    fn of(
+        file: &Path,
+        display: String,
+        read: atomos_config::project::Project,
+        variables: atomos_engine::variables::Resolved,
+    ) -> Result<Self, Error> {
+        let directory = crate::program::directory_of(file);
+        let mut machines = Vec::with_capacity(read.machines.len());
+        for entry in &read.machines {
+            let file = directory.join(entry.file());
+            let display = file.display().to_string();
+            let source = hand_written(&file)?;
+            let declared = atomos_config::schema::variables::declared(&display, &source)?;
+            // A file's variables are read and run beside that file, as a lone
+            // file's are: a machine's file may lie below the project's.
+            let variables = atomos_engine::variables::resolve(
+                &display,
+                &declared,
+                crate::program::directory_of(&file),
+            )?;
+            machines.push(Written {
+                display,
+                source,
+                variables,
+            });
+        }
+        Ok(Self {
+            display,
+            project: read,
+            variables,
+            machines,
+        })
+    }
+
     /// Every machine, assembled: each machine's file read with its own
     /// variables and its project's put in, and every one put together with
     /// what of the project it is on -- every one, though one is asked for:
@@ -589,22 +647,11 @@ impl Resolution {
     ///
     /// A machine's file is refused, or the project's machines together are.
     pub(crate) fn assembled(&self) -> Result<Vec<Machine>, Error> {
-        let mut read = Vec::with_capacity(self.machines.len());
-        let mut used = Vec::with_capacity(self.machines.len());
-        for (entry, written) in self.project.machines.iter().zip(&self.machines) {
-            let scope = atomos_config::substitution::Scope {
-                own: Some(&written.variables.values),
-                project: Some(atomos_config::substitution::Inherited {
-                    file: &self.display,
-                    declared: &self.project.variables,
-                    values: &self.variables.values,
-                }),
-            };
-            let machine =
-                atomos_config::project::machine_with(&written.display, &written.source, &scope)?;
-            used.push(machine.used.clone());
-            read.push((entry, written.display.clone(), machine));
-        }
+        let read = self.machine_files()?;
+        let used: Vec<_> = read
+            .iter()
+            .map(|(_, _, machine)| machine.used.clone())
+            .collect();
         let assembled = atomos_config::project::assemble_every(&self.project, &self.display, read)?;
         // A machine's inputs are the project's variables its configuration
         // holds -- those the project's file uses, and those its own file
@@ -628,6 +675,40 @@ impl Resolution {
                     .collect(),
             })
             .collect())
+    }
+
+    /// Every machine's file of the project, each read with its own variables
+    /// and its project's put in: each machine's entry, its file as it is
+    /// said, and the file read.
+    ///
+    /// # Errors
+    ///
+    /// A machine's file is refused.
+    fn machine_files(
+        &self,
+    ) -> Result<
+        Vec<(
+            &atomos_config::project::Entry,
+            String,
+            atomos_config::project::MachineFile,
+        )>,
+        Error,
+    > {
+        let mut read = Vec::with_capacity(self.machines.len());
+        for (entry, written) in self.project.machines.iter().zip(&self.machines) {
+            let scope = atomos_config::substitution::Scope {
+                own: Some(&written.variables.values),
+                project: Some(atomos_config::substitution::Inherited {
+                    file: &self.display,
+                    declared: &self.project.variables,
+                    values: &self.variables.values,
+                }),
+            };
+            let machine =
+                atomos_config::project::machine_with(&written.display, &written.source, &scope)?;
+            read.push((entry, written.display.clone(), machine));
+        }
+        Ok(read)
     }
 
     /// The machine called `name`, assembled as [`Resolution::assembled`]
@@ -654,6 +735,40 @@ impl Resolution {
         atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
         Ok((machine, referred))
     }
+}
+
+/// What the project's workloads and their entries derive, and what their
+/// lines raise (roadmap M5.87), its machines' files read: which of them
+/// provides a network, and so holds no workload's data, is the file's to
+/// say.
+///
+/// # Errors
+///
+/// A machine's file that does not read; a workload's placement on a
+/// machine that provides a network.
+pub(crate) fn platform(
+    project: ProjectRead,
+) -> Result<atomos_config::workload::shown::Shown, Error> {
+    let project = Resolution::of(
+        &project.file,
+        project.display,
+        project.read,
+        project.variables,
+    )?;
+    let files = project.machine_files()?;
+    let read: Vec<(
+        &atomos_config::project::Entry,
+        &str,
+        &atomos_config::project::MachineFile,
+    )> = files
+        .iter()
+        .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+        .collect();
+    Ok(atomos_config::workload::shown::of(
+        &project.project,
+        &project.display,
+        &read,
+    )?)
 }
 
 /// The entries of the project's vault `vault` that no machine of the project

@@ -129,6 +129,127 @@ fn the_studio_validates_each_machine_told_of_the_others() {
     }
 }
 
+/// Technique: golden comparison of the lines that matter, end to end.
+/// Oracle: decision 0100 and roadmap M5.87 -- the studio's wiki and its
+/// entries are said once, after the machines, each line with the line of
+/// the project file it follows from, and what they raise is said with the
+/// project's acknowledgement.
+fn the_studio_s_workloads_are_said_once_with_their_lines() {
+    let out = atomos()
+        .args(["validate", "../../examples/studio"])
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stdout}{stderr}");
+    assert_eq!(
+        stdout
+            .matches("Workloads and the entries that keep their data")
+            .count(),
+        1,
+        "{stdout}"
+    );
+    for line in [
+        "\u{2502} workload wiki             runs                   2 copies (line 145)",
+        "\u{2502} workload wiki             placement              spread by the scheduler",
+        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 131)",
+        "\u{2502} bucket wiki-attachments   placement              across the object storage's \
+         servers",
+    ] {
+        assert!(stdout.contains(line), "{line}:\n{stdout}");
+    }
+    let said = format!("{stdout}{stderr}");
+    assert!(
+        said.contains("warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now"),
+        "{said}"
+    );
+}
+
+/// The studio copied into a directory of `name`'s, its project file
+/// changed by `change`: the project's directory.
+fn studio_changed(
+    name: &str,
+    change: impl Fn(&str) -> String,
+) -> (tempfile::TempDir, std::path::PathBuf) {
+    let at = directory(name);
+    let project = copied(
+        std::path::Path::new("../../examples/studio"),
+        &at.path().join("studio"),
+        None,
+    );
+    let file = project.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&file).expect("the project");
+    let changed = change(&text);
+    assert_ne!(changed, text, "the change changes the project");
+    std::fs::write(&file, changed).expect("written");
+    (at, project)
+}
+
+/// Technique: equivalence partitioning, end to end. Oracle: decision 0154
+/// -- a finding of the project's own lines its file does not acknowledge
+/// holds `validate`, said at the project file's line with the lines to
+/// write, as a machine's is.
+fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
+    let (_at, project) = studio_changed("unacknowledged-workloads", |text| {
+        text.replace(
+            "acknowledge:\n  - warning: unbuilt-workloads\n    digest: \
+             982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d\n    because: the \
+             wiki's lines are checked now and run once the cluster is built (M5.87)\n",
+            "",
+        )
+    });
+    let out = atomos()
+        .args(["validate"])
+        .args([&project])
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("warning[unbuilt-workloads] holds the build until it is acknowledged"),
+        "{said}"
+    );
+    assert!(said.contains("the project's file, line"), "{said}");
+}
+
+/// Technique: equivalence partitioning of an image reference, end to end.
+/// Oracle: research `platform-services.md` §4.3 -- `image` is a reference
+/// pinned by its digest: one named by a tag, and one no registry could
+/// name, are refused at the line, through atomos-oci's reader.
+fn a_workload_s_image_is_pinned_by_its_digest() {
+    for (case, image, said) in [
+        (
+            "tagged",
+            "registry.example.org/wiki:1.4",
+            "an image named by a tag",
+        ),
+        (
+            "unnamed",
+            "registry.example.org/wiki@sha256:abc",
+            "no image reference",
+        ),
+    ] {
+        let (_at, project) = studio_changed(case, |text| {
+            let (before, after) = text.split_once("    image: ").expect("the wiki's image");
+            let (_, rest) = after.split_once('\n').expect("a line");
+            format!("{before}    image: {image}\n{rest}")
+        });
+        let out = atomos()
+            .args(["validate"])
+            .args([&project])
+            .output()
+            .expect("run");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{case}: {stderr}");
+        assert!(stderr.contains("workloads.image"), "{case}: {stderr}");
+        assert!(stderr.contains(said), "{case}: {stderr}");
+    }
+}
+
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // Q-454: the pool that `holds: backups` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
@@ -1370,6 +1491,18 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_studio_validates_each_machine_told_of_the_others",
         body: the_studio_validates_each_machine_told_of_the_others,
+    },
+    Test {
+        name: "the_studio_s_workloads_are_said_once_with_their_lines",
+        body: the_studio_s_workloads_are_said_once_with_their_lines,
+    },
+    Test {
+        name: "a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged",
+        body: a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged,
+    },
+    Test {
+        name: "a_workload_s_image_is_pinned_by_its_digest",
+        body: a_workload_s_image_is_pinned_by_its_digest,
     },
     Test {
         name: "a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it",
