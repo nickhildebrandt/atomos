@@ -170,11 +170,13 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // that the kernel lays a helper's Landlock and seccomp layers,
             // that nothing periodic tries to administer the machine, which kernel modules may load, what the
             // kernel's command line says, that every unit is held under its
-            // exposure ceiling or a debt row, and what AppArmor confines
-            // and refused. Nothing in a sysctl file could say any of
-            // them; the machine is asked, the module claims have a test of
-            // their own below, the command line's the delivery step's, and
-            // the services' script one beside the derivation.
+            // exposure ceiling or a debt row, what AppArmor confines and
+            // refused, and that the resolver runs under atomos's own unit.
+            // Nothing in a sysctl file could say any of them; the machine is
+            // asked, the module claims have a test of their own below, the
+            // command line's the delivery step's, the services' script one
+            // beside the derivation, and the resolver's unit its render test
+            // and its decision table.
             // That every unit of root's written for the machine runs in a PID
             // namespace of its own is what the image's audit asks of the
             // units the image holds.
@@ -188,6 +190,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest == "exposure/every_unit_held"
                 || rest.starts_with("apparmor/")
                 || rest == "no_snakeoil"
+                || rest.starts_with("own_unit/")
                 || rest.starts_with("confinement/")
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")

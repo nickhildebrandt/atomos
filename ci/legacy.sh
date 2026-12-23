@@ -9173,7 +9173,8 @@ oracle_groups() {
         # refuses one whose Where= says otherwise (Q-061).
         "atomos-modules:systemd-escape systemd-analyze:systemd_verifies"
         # And systemd's own measure of what a daemon of Debian's may do once
-        # atomos's drop-in is laid over it, held under its ceiling (Q-091).
+        # atomos's drop-in is laid over it, or a unit of atomos's own takes its
+        # place, held under its ceiling (Q-091).
         "atomos-modules:systemd-analyze:systemd_analyze_scores"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
@@ -9220,6 +9221,11 @@ oracle_groups() {
         # where TLS 1.3, the certificate or the groups are not what the
         # build says (M5.4).
         "atomos-modules:pinned /usr/sbin/unbound openssl dig /usr/sbin/ip unshare:unbound_asks_over_tls"
+        # And its control socket reached by the members of its group, and by
+        # nobody else, with Unbound run as its unit runs it -- its own account
+        # from the first instruction -- and reloaded as its unit reloads it
+        # (measurement 0225).
+        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control bwrap setpriv unshare newuidmap newgidmap /usr/sbin/ip:a_member_of_the_resolver_s_group"
         # And a machine's own name asked of it as its claim asks, on the
         # machine, past its hosts file, broken and mended (round 15).
         "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
@@ -10224,12 +10230,15 @@ registry_tests() {
     # plain package whose dependency's script makes a key, built whole, with
     # the key taken out and the unit that makes the machine's own written;
     # and a plain package whose script enables a service, built whole, with
-    # the service left disabled and the build saying so (Q-398).
+    # the service left disabled and the build saying so (Q-398); and a
+    # router built whole, whose resolver's one unit is atomos's own and whose
+    # image carries nothing of Debian's units, their helper or the System V
+    # script (Q-091).
     local suite
     # One whole build from a configuration to an image is no suite of these
     # since its root is laid from the test archive (Q-400): atomos-engine's
     # build test runs offline, with the other tests.
-    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units"; do
+    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units" "atomos-modules resolver_unit"; do
         network_test_suite ${suite}
     done
 }
