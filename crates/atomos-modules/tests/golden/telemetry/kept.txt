@@ -7,6 +7,7 @@ give	atomos-node-journal.service	telemetry-client	telemetry_gw
 # Written by atomos: where atomos-node ships the journal to, and where it reads it (telemetry).
 # Changes here are replaced on the next build; change the configuration instead.
 to https://telemetry.office.example.com:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
 journal /var/log/journal
 == /etc/group  file, 0644, 0:0
 root:x:0:
@@ -65,6 +66,7 @@ SupplementaryGroups=systemd-journal
 LoadCredential=telemetry-client:/run/atomos-keyring/give
 StateDirectory=atomos-node
 ReadOnlyPaths=/var/log/journal
+MemoryMax=336M
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

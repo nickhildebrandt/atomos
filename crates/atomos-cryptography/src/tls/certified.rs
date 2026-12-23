@@ -4,7 +4,7 @@
 //! an authority issued -- the client's own certificate first, then each
 //! intermediate above it -- and the private key the first certifies, read
 //! from PEM. A [`super::Client`] made with one
-//! ([`super::Client::machine_presenting`]) shows it to every server that
+//! ([`super::Client::trusting_only_presenting`]) shows it to every server that
 //! asks for a certificate (RFC 8446 section 4.4.2), and a server that asks
 //! for one -- a [`super::Server`] a test stands up with
 //! [`super::Server::presenting_and_asking`] -- admits the client by it.

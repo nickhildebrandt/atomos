@@ -9,6 +9,18 @@
 //!   to: https://telemetry.office.example.com:4318
 //! ```
 //!
+//! A receiver outside the project's domain names the authority that
+//! certifies it, whose certificate the project writes:
+//!
+//! ```yaml
+//! telemetry:
+//!   to: https://logs.example.net:4318
+//!   authority: |
+//!     -----BEGIN CERTIFICATE-----
+//!     ...
+//!     -----END CERTIFICATE-----
+//! ```
+//!
 //! A fact of the project's, written once in its file: where its receiver
 //! is. Without the block nothing leaves a machine, and each keeps its own
 //! journal as `journal.keep` says. With it, every machine keeps its journal
@@ -23,9 +35,15 @@
 //! where the vault lacks it, and again in its last thirty days
 //! (`atomos_node::settings::RENEWED_WITHIN`), and the keyring gives it to
 //! the shipper's unit
-//! alone. The receiver is checked against the machine's trust store, which
-//! holds the project's root wherever the project has one (the `trust`
-//! module), and Debian's authorities. What a person's own session says
+//! alone. The receiver is taken by one authority alone, and by no other
+//! the machine's store holds (decision 0122, item 7): a receiver under the
+//! project's domain by the project's root -- the one the `trust` module
+//! puts on every machine of the project -- as the project's own service,
+//! certified by the project's CA; one outside it by the authority the
+//! project names for it, `authority`, for its host alone. A receiver named
+//! by an address is refused: no certificate the shipper takes names one
+//! (the CA excludes every address, Q-365). What a person's
+//! own session says
 //! leaves the machine only where it is a warning or worse
 //! (`atomos_node::selection`).
 //!
@@ -54,14 +72,77 @@ pub const UNIT: &str = "atomos-node-journal.service";
 /// a start neither ships a kept journal again nor skips a fresh one.
 pub const STATE: &str = "atomos-node";
 
+/// Where the build puts the authority a receiver outside the project's
+/// domain is certified by, as the project names it (`authority`), in PEM:
+/// the one the shipper takes that receiver by, which its settings name.
+pub const AUTHORITY: &str = "/etc/atomos/telemetry-authority.pem";
+
 /// The block itself.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
-    /// The receiver's address: `https://`, its host, its port where it is
-    /// not 443, and a path where it is under one -- the base of OTLP/HTTP's
-    /// paths, `/v1/logs` after it.
+    /// The receiver's address: `https://`, its host -- a name, never an
+    /// address -- its port where it is not 443, and a path where it is
+    /// under one: the base of OTLP/HTTP's paths, `/v1/logs` after it.
     pub to: Spanned<String>,
+    /// The certificate of the authority that certifies a receiver outside
+    /// the project's domain, PEM: the one the shipper takes it by. None
+    /// where the receiver is under the domain, which the project's CA
+    /// certifies.
+    #[serde(default)]
+    pub authority: Option<Spanned<String>>,
+}
+
+/// The host of a receiver's address `to`: between `https://` and its port
+/// or path -- an IPv6 literal in its brackets whole.
+#[must_use]
+pub fn host_of(to: &str) -> &str {
+    let host = to
+        .strip_prefix("https://")
+        .unwrap_or(to)
+        .split(['/', '?'])
+        .next()
+        .unwrap_or_default();
+    if host.starts_with('[') {
+        return host.split_inclusive(']').next().unwrap_or(host);
+    }
+    host.rsplit_once(':').map_or(host, |(host, _)| host)
+}
+
+/// Whether `host` is an address, however it is written: an IPv6 literal
+/// in brackets, or an IPv4 address in any form a resolver reads as one --
+/// a host whose last label is a number, decimal or `0x` hexadecimal, as
+/// the URL standard and `inet_aton` read `10.2`, `167772674` and `0xa.0.2.2`
+/// (WHATWG URL, "ends in a number").
+fn an_address(host: &str) -> bool {
+    let last = host
+        .trim_end_matches('.')
+        .rsplit('.')
+        .next()
+        .unwrap_or_default();
+    let number = !last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit());
+    let hexadecimal = last
+        .strip_prefix("0x")
+        .or_else(|| last.strip_prefix("0X"))
+        .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    host.starts_with('[') || number || hexadecimal
+}
+
+impl Telemetry {
+    /// The receiver's host, as `to` names it ([`host_of`]).
+    #[must_use]
+    pub fn host(&self) -> &str {
+        host_of(&self.to.value)
+    }
+
+    /// Whether the receiver is under `domain`, which the project's CA
+    /// certifies: the domain's own name or one below it.
+    #[must_use]
+    pub fn under(&self, domain: &str) -> bool {
+        let host = self.host().to_ascii_lowercase();
+        let domain = domain.to_ascii_lowercase();
+        host == domain || host.ends_with(&format!(".{domain}"))
+    }
 }
 
 /// The vault's entry that holds the certificate `machine` shows the
@@ -84,10 +165,26 @@ pub fn public_file(machine: &str) -> String {
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at `to`, where it is no `https://` address of a
+/// [`Error::Invalid`] at `to`, where it names the receiver by an address,
+/// however written ([`an_address`]), or is no `https://` address of a
 /// receiver.
 pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Error> {
     let to = &block.value.to;
+    if an_address(block.value.host()) {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(to),
+            field: "telemetry.to".to_owned(),
+            problem: "a receiver named by an address".to_owned(),
+            expected: "the receiver's name: https://telemetry.office.example.com:4318".to_owned(),
+            found: format!("{:?}", to.value),
+            remedy: "name the receiver: no certificate the shipper takes names an address -- \
+                     the project's CA certifies names under the domain alone, and another \
+                     authority is taken for the receiver's name"
+                .to_owned(),
+        }
+        .at());
+    }
     if super::https_url(&to.value, false) {
         return Ok(());
     }
@@ -106,4 +203,100 @@ pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Err
             .to_owned(),
     }
     .at())
+}
+
+/// Check the receiver against the project's `domain`: one under the domain
+/// is the project's CA's, and names no authority of its own; one outside it
+/// names the authority it is certified by, a root the shipper can take it
+/// by alone (`atomos_vault::authority::a_root_alone`). An address is
+/// refused before, by [`validate`].
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `to` for a receiver outside the domain that names
+/// no authority; at `authority` for one beside a receiver under the
+/// domain, or one that is no such root.
+pub(crate) fn validate_receiver(
+    path: &str,
+    block: &Spanned<Telemetry>,
+    domain: &str,
+) -> Result<(), Error> {
+    let telemetry = &block.value;
+    let to = &telemetry.to;
+    let invalid = |location: crate::error::Location,
+                   field: &str,
+                   (problem, found): (String, String),
+                   (expected, remedy): (&str, &str)| {
+        crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: field.to_owned(),
+            problem,
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at()
+    };
+    let host = telemetry.host();
+    match (telemetry.under(domain), &telemetry.authority) {
+        (true, None) => Ok(()),
+        (true, Some(authority)) => Err(invalid(
+            at(authority),
+            "telemetry.authority",
+            (
+                format!("an authority for {host}, which the project's CA certifies"),
+                "a certificate".to_owned(),
+            ),
+            (
+                "none: the receiver is under the project's domain",
+                "take it out: a receiver under the project's domain is taken by the project's \
+             root alone, and by no other authority",
+            ),
+        )),
+        (false, None) => Err(invalid(
+            at(to),
+            "telemetry.to",
+            (
+                format!(
+                    "a receiver outside the project's domain {domain}, with no authority named"
+                ),
+                format!("{:?}", to.value),
+            ),
+            (
+                &format!(
+                    "a receiver under {domain}, or `authority:` beside it, the certificate of the \
+                 authority that certifies {host}"
+                ),
+                "name the authority that certifies the receiver, its certificate in PEM, which the \
+             shipper then takes it by for its host alone -- or move the receiver under the \
+             project's domain, where the project's CA certifies it",
+            ),
+        )),
+        (false, Some(authority)) => {
+            let pem = &authority.value;
+            atomos_vault::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
+                |error| {
+                    invalid(
+                        at(authority),
+                        "telemetry.authority",
+                        (
+                            format!(
+                                "not a root the shipper can take the receiver by alone: {}",
+                                atomos_error::said(&error)
+                            ),
+                            format!("{} PEM block(s)", pem.matches("-----BEGIN ").count()),
+                        ),
+                        (
+                            "the root certificate, PEM, that signed itself and has not ended: \
+                             -----BEGIN CERTIFICATE----- ... -----END CERTIFICATE-----",
+                            "write the certificate of the root authority above the receiver's, \
+                             and nothing else: no key, no intermediate -- the shipper trusts \
+                             it alone, and finds no root above an intermediate",
+                        ),
+                    )
+                },
+            )
+        }
+    }
 }

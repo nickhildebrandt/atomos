@@ -435,9 +435,16 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.clone()))
         .collect();
-    let telemetry = machines
-        .iter()
-        .find_map(|(_, _, machine)| machine.telemetry.as_ref().map(at));
+    // The receiver is checked against the root where the project's CA
+    // certifies it -- under the domain -- and against its own authority
+    // elsewhere (decision 0122, item 7).
+    let telemetry = machines.iter().find_map(|(_, _, machine)| {
+        machine
+            .telemetry
+            .as_ref()
+            .filter(|telemetry| telemetry.value.authority.is_none())
+            .map(at)
+    });
     let Some(entered) = issuing.first().map(|(entered, _)| *entered).or(telemetry) else {
         return;
     };

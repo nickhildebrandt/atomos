@@ -148,8 +148,34 @@ the journal is the buffer.**
    whose clock is served from the internal CA does (the `trust` module) --
    over the same OpenSSL client every atomos program speaks HTTPS with, its
    hybrid key exchange included (decision 0066).
+   *Amended 2026-12-23* (archreview-r18 R18-21, strand F's F-3; how the
+   receiver is checked is the builder's under this record's status line,
+   the mutual TLS itself the owner's): the receiver is taken by the
+   project's root alone, not by the machine's store. It is the project's
+   own service under the project's CA (§12f), and the shipper sends it
+   every machine's whole journal: a certificate any of Debian's
+   authorities issued for the receiver's name, by mistake or by force,
+   would otherwise be shown all of it. The shipper's settings name the
+   file the `trust` module puts the root in, and its client trusts the
+   certificates of that file and nothing else
+   (`atomos_https::agent_trusting_only_presenting`); a receiver another
+   authority certified is refused in the handshake. Debian's
+   `ca-certificates` is no longer installed for the shipper. Ruled by the
+   coordinator the same day, on the review's two questions: **no
+   address** -- the project's CA excludes every IPv4 and IPv6 address in
+   the root's and every intermediate's name constraints and issues for
+   names under the domain alone (Q-365), so that a certificate one stolen
+   intermediate signs for an address verifies nowhere, and `atomos
+   validate` refuses a receiver named by an address; and **a receiver
+   outside the domain** stays possible, with its authority named
+   (`telemetry.authority`, the certificate in PEM): the shipper then
+   trusts exactly that one, for exactly that host, and validation refuses
+   such a receiver without it, and an authority beside a receiver under
+   the domain.
 8. **Configured once, for the project.** `telemetry.to` in the project's
-   file names the receiver (`https://` only, a domain required); every
+   file names the receiver (`https://` only, a domain required -- and,
+   since 2026-12-23, the receiver's name, never an address, with
+   `telemetry.authority` beside a receiver outside the domain); every
    machine of the project whose vault opens at boot ships to it. A class's
    machines, and a machine whose vault waits for an installer that is not
    built, ship nothing, and the warning `unbuilt-telemetry` says so: their
@@ -193,7 +219,13 @@ the journal is the buffer.**
   own protobuf runtime, over opentelemetry-proto's schema at v1.12.0
   pinned by SHA-256 (an oracle: every request decoded field by field,
   encoded again to the same bytes, read without a schema to the same
-  numbers); a round's cost against a person's flood of large fields; the rounds against a receiver of the test's that asks every
+  numbers); a round's cost against a person's flood of large fields; one
+  entry's fields read to one bound -- the small fields read first and the
+  large ones after them, each item charged at least its object's header --
+  at the bound and a byte past it, and a property that the bytes read of a
+  file never pass it; the unit's `MemoryMax=` derived from that bound and
+  measured over the largest rounds (amended 2026-12-23, archreview-r18
+  R18-21); the rounds against a receiver of the test's that asks every
   client for a certificate, goes away and comes back -- every entry
   arrives once, and a shipper without the project's certificate, with
   another project's or with a server's is refused; the CA's client

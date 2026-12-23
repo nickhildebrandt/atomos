@@ -40,6 +40,7 @@ use atomos_journal::Priority;
 
 use crate::journal::Journal;
 use crate::journal::cursor::Cursor;
+use crate::journal::file::{ENTRY_LARGEST, LARGEST};
 use crate::records::{self, Machine};
 use crate::selection;
 use crate::settings::{self, RENEWED_WITHIN, Settings};
@@ -60,6 +61,32 @@ pub const LARGEST_REQUEST: usize = 8 << 20;
 /// that is long behind, or one a person filled with what nobody ships, is
 /// read a round at a time, the cursor moved after each.
 pub const BUDGET: u64 = 2 * LARGEST_REQUEST as u64;
+
+/// The most memory the shipper may hold, as its unit's `MemoryMax=` says it
+/// (the `telemetry` module): what one round holds at its largest, and the
+/// program's own. A round holds the fields of the entries it read -- fewer
+/// than [`BUDGET`] bytes charged before its last entry, and at most
+/// [`ENTRY_LARGEST`] of that one, which the reader bounds whatever the
+/// files say -- twice: as the entries, and as the request's records made of
+/// them. Each field was charged at least the 64 bytes of its data object's
+/// header and its payload; holding it, as entry and as record, takes its
+/// bytes twice and a name and a value each time, some 230 bytes on a 64-bit
+/// machine: less than four times the least a field is charged. So four
+/// times the fields' bound, `4 * (BUDGET + ENTRY_LARGEST)`, holds a round of
+/// the smallest fields, and [`LARGEST`] more holds the entry object read
+/// and the program's own -- its libraries and OpenSSL. Measured
+/// (2026-12-23, on atomos-build): one round over the largest entries of
+/// large, small -- in a compact file and in a wide one -- and unpacked
+/// fields, each in a process of its own, holds 181, 249, 270 and 196 MiB
+/// at its peak, the test's own making of the files included, its receiver
+/// a scripted one in the process, not a TLS connection. Not bounded here:
+/// the entry array each open file keeps, of at most [`LARGEST`] each, and
+/// as many as there are files -- some kilobytes each of the files journald
+/// writes, and bounded per file only where the reader is (roadmap M7.59).
+pub const MEMORY: u64 = 4 * (BUDGET + ENTRY_LARGEST) + LARGEST;
+
+// A whole number of mebibytes, as the unit's `MemoryMax=` writes it.
+const _: () = assert!(MEMORY.is_multiple_of(1 << 20));
 
 /// How long a round that found something new waits for more before it
 /// reads: a burst of lines goes as one request.
@@ -696,13 +723,33 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
     })
 }
 
+/// What the program starts from.
+#[derive(Debug)]
+pub struct Started {
+    /// Its settings.
+    pub settings: Settings,
+    /// The certificate it shows the receiver, the chain above it and its
+    /// key.
+    pub certified: tls::Certified,
+    /// The one authority the receiver is taken by, in PEM, as the file its
+    /// settings name holds it: the project's root for a receiver under the
+    /// project's domain, the authority the project names for one outside
+    /// it.
+    pub root: Vec<u8>,
+    /// The machine.
+    pub machine: Machine,
+    /// Where its cursor is kept.
+    pub kept: PathBuf,
+}
+
 /// What the program starts from, as `context` names it: its settings, the
-/// certificate it shows, the machine, and where its cursor is kept.
+/// certificate it shows, the project's root its settings name, the machine,
+/// and where its cursor is kept.
 ///
 /// # Errors
 ///
 /// [`Error`], naming what is missing or not as it must be.
-pub fn started(context: &Context) -> Result<(Settings, tls::Certified, Machine, PathBuf), Error> {
+pub fn started(context: &Context) -> Result<Started, Error> {
     let text = read(&context.settings)?;
     let settings =
         Settings::read(&String::from_utf8_lossy(&text)).map_err(|source| Error::Unsettled {
@@ -738,12 +785,14 @@ pub fn started(context: &Context) -> Result<(Settings, tls::Certified, Machine, 
     let name =
         String::from_utf8_lossy(&atomos_syscall::system::nodename().map_err(Error::Unnamed)?)
             .into_owned();
-    Ok((
+    let root = read(Path::new(&settings.root))?;
+    Ok(Started {
         settings,
         certified,
-        Machine { name, id },
-        state.join(CURSOR),
-    ))
+        root,
+        machine: Machine { name, id },
+        kept: state.join(CURSOR),
+    })
 }
 
 /// The journal's directory watched, or nothing where it cannot be -- said,
@@ -766,25 +815,38 @@ pub fn watched(directory: &Path, out: &mut dyn Write) -> Option<Watch> {
         .ok()
 }
 
-/// The shipper `context` names, sending with the agent `agent` makes of
-/// the certificate it shows; or why not, said.
+/// The shipper `context` names, sending with an agent that shows the
+/// receiver the machine's certificate and takes the receiver by the one
+/// authority its settings name alone -- the project's root, where the
+/// receiver is the project's own service, certified by its CA (§12f); the
+/// authority the project names, where it is outside the domain -- and not
+/// by any other the machine's store holds: a certificate another authority
+/// issued for its name, by mistake or by force, would otherwise be shown
+/// every machine's journal (decision 0122, item 7); or why not, said.
 ///
 /// # Errors
 ///
-/// Where it could not start: [`Error`] -- [`Error::Unagented`] where `agent`
-/// made none -- said to `out` as well.
-pub fn shipper(
-    context: &Context,
-    out: &mut dyn Write,
-    agent: impl FnOnce(&tls::Certified) -> Result<ureq::Agent, tls::Error>,
-) -> Result<(Shipper<Https>, PathBuf), Error> {
+/// Where it could not start: [`Error`] -- [`Error::Unagented`] where no
+/// agent could be made of the root and the certificate -- said to `out` as
+/// well.
+pub fn shipper(context: &Context, out: &mut dyn Write) -> Result<(Shipper<Https>, PathBuf), Error> {
     let refused = |out: &mut dyn Write, error: Error| {
         say(out, Priority::Error, said(&error));
         error
     };
-    let (settings, certified, machine, kept) =
-        started(context).map_err(|error| refused(out, error))?;
-    let agent = agent(&certified).map_err(|error| refused(out, Error::Unagented(error)))?;
+    let Started {
+        settings,
+        certified,
+        root,
+        machine,
+        kept,
+    } = started(context).map_err(|error| refused(out, error))?;
+    let agent = atomos_https::agent_trusting_only_presenting(
+        shipping::configuration(),
+        &String::from_utf8_lossy(&root),
+        &certified,
+    )
+    .map_err(|error| refused(out, Error::Unagented(error)))?;
     let directory = Path::new(&settings.journal).join(&machine.id);
     say(
         out,
@@ -827,9 +889,7 @@ pub fn ship_journal(
     out: &mut dyn Write,
     rounds: Option<u64>,
 ) -> std::process::ExitCode {
-    let Ok((mut shipper, directory)) = shipper(context, out, |certified| {
-        atomos_https::agent_presenting(shipping::configuration(), certified)
-    }) else {
+    let Ok((mut shipper, directory)) = shipper(context, out) else {
         return std::process::ExitCode::FAILURE;
     };
     let mut watch = watched(&directory, out);
@@ -854,12 +914,17 @@ mod tests {
     use std::time::Duration;
 
     use atomos_journal::Priority;
-    use atomos_testkit::journal_files::{ARCHIVED, UNSEALED};
+    use atomos_journal::file::OBJECT_HEADER;
+    use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
+    use atomos_testkit::received::Received;
+    use atomos_vault::authority::{Issued, Root};
 
     use super::{
-        CURSOR, Context, Https, MOST, Pace, Receiver, Round, Shipper, Supervisor, Systemd, Woken,
-        idle, serve, ship_journal, shipper, started, waited, watched,
+        BUDGET, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver,
+        Round, Shipper, Started, Supervisor, Systemd, Woken, idle, serve, ship_journal, shipper,
+        started, waited, watched,
     };
+    use crate::journal::file::{SMALL, ZSTD};
     use crate::otlp;
     use crate::records::Machine;
     use crate::shipping::Outcome;
@@ -1527,27 +1592,61 @@ mod tests {
         );
     }
 
-    /// A machine's certificate from a project's internal CA, chain and key
-    /// in one PEM, as the keyring gives it.
-    fn credential() -> Vec<u8> {
-        let now = std::time::SystemTime::now();
-        let root = atomos_vault::authority::Root::made("lab", "localhost", now).expect("a root");
-        let client = root
-            .clients(now)
-            .and_then(|clients| clients.client("desk.localhost", now))
-            .expect("a client");
-        format!("{}{}", client.certificate(), client.key().expose_secret()).into_bytes()
+    /// A project's internal CA, named `instance`: its root, in PEM, the
+    /// certificate it issues a machine -- chain and key -- and the one it
+    /// issues its receiver, for `localhost`.
+    struct Project {
+        root: String,
+        machine: Issued,
+        receiver: Issued,
     }
 
-    /// A context whose every file is as the unit gives it, in `at`.
-    fn context(at: &Path) -> Context {
+    impl Project {
+        fn made(instance: &str) -> Self {
+            let now = std::time::SystemTime::now();
+            let root = Root::made(instance, "localhost", now).expect("a root");
+            Self {
+                root: root.certificate().expect("its certificate"),
+                machine: root
+                    .clients(now)
+                    .and_then(|clients| clients.client("desk.localhost", now))
+                    .expect("a client"),
+                receiver: root
+                    .servers(now)
+                    .and_then(|servers| servers.server(&["localhost"], now))
+                    .expect("a receiver"),
+            }
+        }
+
+        /// The machine's certificate, chain and key in one PEM, as the
+        /// keyring gives it.
+        fn credential(&self) -> String {
+            format!(
+                "{}{}",
+                self.machine.certificate(),
+                self.machine.key().expose_secret()
+            )
+        }
+    }
+
+    /// A context whose every file is as the unit gives it, in `at`, for
+    /// `project`, shipping to `to`.
+    fn context_of(at: &Path, project: &Project, to: &str) -> Context {
         std::fs::write(
             at.join("telemetry"),
-            "to https://localhost:1\njournal /var/log/journal\n",
+            format!(
+                "to {to}\nroot {}\njournal /var/log/journal\n",
+                at.join("root.pem").display()
+            ),
         )
         .expect("written");
+        std::fs::write(at.join("root.pem"), &project.root).expect("written");
         std::fs::create_dir_all(at.join("credentials")).expect("made");
-        std::fs::write(at.join("credentials/telemetry-client"), credential()).expect("written");
+        std::fs::write(
+            at.join("credentials/telemetry-client"),
+            project.credential(),
+        )
+        .expect("written");
         std::fs::write(at.join("machine-id"), "0123456789abcdef0123456789abcdef\n")
             .expect("written");
         Context {
@@ -1556,6 +1655,11 @@ mod tests {
             state: Some(at.join("state")),
             machine_id: at.join("machine-id"),
         }
+    }
+
+    /// A context whose every file is as the unit gives it, in `at`.
+    fn context(at: &Path) -> Context {
+        context_of(at, &Project::made("lab"), "https://localhost:1")
     }
 
     fn refused(context: &Context) -> String {
@@ -1609,16 +1713,23 @@ mod tests {
     fn a_shipper_starts_from_what_its_unit_gives_it() {
         let temporary = tempfile::tempdir().expect("a directory");
         let context = context(temporary.path());
-        let (settings, _, machine, kept) = started(&context).expect("started");
+        let Started {
+            settings,
+            root,
+            machine,
+            kept,
+            ..
+        } = started(&context).expect("started");
         assert_eq!(settings.to, "https://localhost:1");
+        assert_eq!(
+            root,
+            std::fs::read(temporary.path().join("root.pem")).expect("the root")
+        );
         assert_eq!(machine.id, "0123456789abcdef0123456789abcdef");
         assert_ne!(machine.name, "");
         assert_eq!(kept, temporary.path().join("state/cursor"));
         let mut out = Vec::new();
-        let (shipper, directory) = shipper(&context, &mut out, |certified| {
-            atomos_https::agent_presenting(crate::shipping::configuration(), certified)
-        })
-        .expect("a shipper");
+        let (shipper, directory) = shipper(&context, &mut out).expect("a shipper");
         assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
         assert_eq!(
             directory,
@@ -1653,15 +1764,25 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory");
         let at = temporary.path();
         let whole = context(at);
+        // A root's file that holds no certificate: no client to take the
+        // receiver by.
+        std::fs::write(at.join("root.pem"), "no certificate").expect("written");
         let mut out = Vec::new();
-        let why = shipper(&whole, &mut out, |_| {
-            Err(atomos_cryptography::tls::Error::Uncertified)
-        })
-        .map(drop)
-        .map_err(|error| atomos_error::said(&error))
-        .expect_err("refused");
+        let why = shipper(&whole, &mut out)
+            .map(drop)
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
         assert!(why.starts_with("no client to ship with: "), "{why}");
         assert!(String::from_utf8_lossy(&out).ends_with(&format!("<3>atomos-node: {why}\n")));
+        std::fs::remove_file(at.join("root.pem")).expect("removed");
+        assert!(
+            refused(&whole).starts_with(&format!(
+                "{} cannot be read: ",
+                at.join("root.pem").display()
+            )),
+            "{}",
+            refused(&whole)
+        );
 
         let without = |change: &dyn Fn(&mut Context)| {
             let mut context = whole.clone();
@@ -1685,7 +1806,7 @@ mod tests {
         );
         std::fs::write(
             at.join("settings"),
-            "to http://a\njournal /var/log/journal\n",
+            "to http://a\nroot /r\njournal /var/log/journal\n",
         )
         .expect("written");
         assert_eq!(
@@ -1722,6 +1843,198 @@ mod tests {
             std::process::ExitCode::FAILURE
         );
         assert!(String::from_utf8_lossy(&out).starts_with("<3>atomos-node: "));
+    }
+
+    #[test]
+    fn a_shipper_takes_its_receiver_by_the_project_s_root_alone() {
+        // Decision 0122, item 7, as amended on 2026-12-23: partition by the
+        // authority that certified the receiver, the oracle the root the
+        // settings name. A receiver the project's CA certified takes the
+        // request; one another authority certified for the very same name
+        // -- a CA the machine's store may hold, which issued it by mistake
+        // or by force -- is refused in the handshake by the shipper, and
+        // nothing reaches it.
+        let project = Project::made("lab");
+        let elsewhere = Project::made("elsewhere");
+        let body = crate::records::request(
+            &Machine {
+                name: "desk".to_owned(),
+                id: "0123456789abcdef0123456789abcdef".to_owned(),
+            },
+            &[],
+        )
+        .written();
+        for (receiver, taken) in [(&project.receiver, true), (&elsewhere.receiver, false)] {
+            let temporary = tempfile::tempdir().expect("a directory");
+            let received = Received::start(
+                receiver.certificate().as_bytes(),
+                receiver.key().expose_secret().as_bytes(),
+                project.root.as_bytes(),
+            );
+            let to = format!("https://localhost:{}", received.address().port());
+            let context = context_of(temporary.path(), &project, &to);
+            let (mut shipper, _) = shipper(&context, &mut Vec::new()).expect("a shipper");
+            let outcome = shipper.receiver.sent(&body, 0);
+            if taken {
+                assert_eq!(outcome, Outcome::Taken { refused: None });
+                assert_eq!(received.bodies(), [(200, body.clone())]);
+            } else {
+                let Outcome::Later { after: None, why } = outcome else {
+                    panic!("taken by a receiver another authority certified: {outcome:?}");
+                };
+                assert!(why.contains("certificate verify failed"), "{why}");
+                assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+            }
+        }
+    }
+
+    /// Set in the process a measured round runs alone in, to the kind of
+    /// fields it is measured over.
+    const MEASURED: &str = "ATOMOS_NODE_MEASURED_ROUND";
+
+    /// The kinds of fields a round is measured over: as large as a field
+    /// is read, as small as one is -- in a compact file, and in a wide one,
+    /// whose data objects' headers are smaller -- and unpacked to as large.
+    const MEASURED_KINDS: [&str; 4] = ["large", "small", "small-wide", "unpacked"];
+
+    /// What is left below [`BUDGET`] by the oldest entry of a measured round,
+    /// for its object and its fields' headers.
+    const BELOW_BUDGET: u64 = 1 << 20;
+
+    /// A payload `F=` and as many bytes after it as make it `size`.
+    fn sized(size: u64) -> Vec<u8> {
+        let mut payload = b"F=".to_vec();
+        payload.resize(usize::try_from(size).expect("a size"), b'f');
+        payload
+    }
+
+    /// The items of an entry whose fields, of `kind`, take every byte of
+    /// `fields` as the reader charges them, each item `share` of it
+    /// besides, none unread: appended to `bytes`, the archived file -- or
+    /// the wide one, for the small fields.
+    fn charged_to(bytes: &mut Vec<u8>, kind: &str, (fields, share): (u64, u64)) -> Vec<u64> {
+        use crate::journal::tests::forging::{appended, data};
+        // The data objects of the archived file, which is compact: their
+        // payload after 72 bytes.
+        let (each, object) = match kind {
+            // Fields of LARGEST, each one's header read before the selection.
+            "large" => (
+                LARGEST + OBJECT_HEADER,
+                data(bytes, 0, &sized(LARGEST - 72)),
+            ),
+            "small" | "small-wide" => {
+                let tiny = data(bytes, 0, b"F=1");
+                (tiny.len() as u64, tiny)
+            }
+            // Fields unpacked to LARGEST, each one's object and what it
+            // unpacks to read to SMALL before the selection, and whole after
+            // it.
+            _ => {
+                let packed = zstd::bulk::compress(&sized(LARGEST), 0).expect("compressed");
+                let packed = data(bytes, ZSTD, &packed);
+                (SMALL + packed.len() as u64 + LARGEST, packed)
+            }
+        };
+        // Each item taking `share` of `fields` besides: its place in the
+        // entry's object, where that counts.
+        let whole = fields / (each + share);
+        let at = appended(bytes, &object);
+        let mut items = vec![at; usize::try_from(whole).expect("a count")];
+        let last = fields - whole * (each + share);
+        if last >= 72 + OBJECT_HEADER + 2 + share {
+            // The rest a plain field, its header read before the selection.
+            let rest = data(bytes, 0, &sized(last - share - OBJECT_HEADER - 72));
+            items.push(appended(bytes, &rest));
+        }
+        items
+    }
+
+    /// A journal of two files whose first entries make a round at its
+    /// largest, of fields of `kind`: the oldest entry's fields just within
+    /// [`BUDGET`], the next one's every byte of [`ENTRY_LARGEST`], none unread,
+    /// so that it is shipped and the round holds both.
+    fn largest_round(kind: &str) -> (tempfile::TempDir, tempfile::TempDir) {
+        let journal = tempfile::tempdir().expect("a directory");
+        let wide = kind == "small-wide";
+        // The oldest entry's object counts toward BUDGET with its fields:
+        // each item four bytes of it in a compact file, sixteen in a wide
+        // one. ENTRY_LARGEST bounds the next one's fields alone.
+        let item = if wide { 16 } else { 4 };
+        for (file, fields) in [
+            (0u8, (BUDGET - BELOW_BUDGET, item)),
+            (1, (ENTRY_LARGEST, 0)),
+        ] {
+            let mut bytes = if wide { WIDE } else { ARCHIVED }.to_vec();
+            // Identities in the order the entries are to be read in: both
+            // first entries were received at the same moment.
+            bytes[24] = file;
+            let items = charged_to(&mut bytes, kind, fields);
+            crate::journal::tests::forging::naming(&mut bytes, &items);
+            std::fs::write(journal.path().join(format!("system@{file}.journal")), bytes)
+                .expect("written");
+        }
+        (journal, tempfile::tempdir().expect("a directory"))
+    }
+
+    /// The most this process held at once, in bytes: its resident memory's
+    /// peak, as the kernel counts it (`VmHWM`, proc(5)).
+    fn peak() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+        let kibibytes = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|value| value.trim().strip_suffix("kB"))
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .expect("its peak");
+        kibibytes << 10
+    }
+
+    #[test]
+    fn a_round_at_its_largest_holds_less_than_the_unit_s_ceiling() {
+        // Budget (class B), the oracle the unit's ceiling, MEMORY: one
+        // round over the largest entries the reader takes -- the oldest
+        // just within BUDGET, the next every byte of ENTRY_LARGEST -- of
+        // fields as large as one is read, as small as one is, and unpacked,
+        // each in a process of its own, whose peak is the round's and the
+        // program's.
+        let name = "program::tests::a_round_at_its_largest_holds_less_than_the_unit_s_ceiling";
+        let Some(kind) = std::env::var_os(MEASURED) else {
+            for kind in MEASURED_KINDS {
+                let ran = atomos_testkit::run::Run::new(std::env::current_exe().expect("a test"))
+                    .args(["--exact", name, "--test-threads=1", "--nocapture"])
+                    .env(MEASURED, kind)
+                    .timeout(atomos_testkit::timeout::Timeout::Start)
+                    .output()
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let said = String::from_utf8_lossy(&ran.stderr);
+                assert!(
+                    ran.status.success()
+                        && String::from_utf8_lossy(&ran.stdout).contains("1 passed"),
+                    "{kind}: {said}{}",
+                    String::from_utf8_lossy(&ran.stdout)
+                );
+                eprintln!("{}", said.trim_end());
+            }
+            return;
+        };
+        let kind = kind.to_string_lossy();
+        let (journal, state) = largest_round(&kind);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        let before = peak();
+        let (came, _) = round(&mut shipper);
+        let held = peak();
+        // Both entries read and shipped, and their request too large to
+        // send whole: halved, for the next round.
+        assert_eq!(came, Round::Again);
+        assert_eq!(shipper.most, 1);
+        eprintln!(
+            "a round at its largest, {kind} fields: {} MiB at its peak, {} MiB before it; the \
+             ceiling {} MiB",
+            held >> 20,
+            before >> 20,
+            MEMORY >> 20
+        );
+        assert!(held < MEMORY, "{kind}: {held} bytes at the peak");
     }
 
     #[test]

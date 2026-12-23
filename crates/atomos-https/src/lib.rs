@@ -54,7 +54,7 @@
 //! asked for.
 //!
 //! A service that admits its clients by a certificate -- mutual TLS -- is
-//! asked by an agent presenting one ([`agent_presenting`]): a
+//! asked by an agent presenting one ([`agent_trusting_only_presenting`]): a
 //! [`tls::Certified`] certificate and key an authority of the operator's
 //! issued, shown to every server that asks for it.
 
@@ -228,28 +228,12 @@ pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Age
     ))
 }
 
-/// [`agent`], presenting `certified` to every server that asks for a
-/// certificate: the agent of a service that admits its clients by a
-/// certificate an authority of the operator's issued. The machine's store
-/// is read as the agent is made.
-///
-/// # Errors
-///
-/// [`tls::Error`] where the machine has no trust store, or OpenSSL would
-/// not make the client.
-pub fn agent_presenting(
-    config: Configuration,
-    certified: &tls::Certified,
-) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
-        config,
-        tls::Client::machine_presenting(certified)?,
-    ))
-}
-
 /// [`agent_trusting_only`], presenting `certified` to every server that
-/// asks for a certificate: for a world a test stands up itself, whose
-/// servers admit a client by a certificate its authority issued.
+/// asks for a certificate: for a server whose own authority is the only one
+/// that may certify it, and which admits a client by a certificate that
+/// authority issued -- the project's telemetry receiver, taken by the
+/// project's root alone (decision 0122, item 7), and a world a test stands
+/// up itself.
 ///
 /// # Errors
 ///
@@ -2099,10 +2083,13 @@ mod tests {
             .expect("the agent admitted");
         assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
         assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
-        // The machine's agent presenting it trusts no root of a test's: the
-        // server is refused before anything is presented.
+        // An agent presenting it that trusts another root than the
+        // server's: the server is refused before anything is presented.
+        let elsewhere = directory("presenting-elsewhere");
+        certificates(elsewhere.path(), "localhost");
+        let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
-        let refused = super::agent_presenting(config(), &certified)
+        let refused = super::agent_trusting_only_presenting(config(), &other, &certified)
             .expect("an agent")
             .post(&format!("https://localhost:{port}/v1/logs"))
             .send("a record")

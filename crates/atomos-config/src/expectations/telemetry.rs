@@ -10,10 +10,14 @@
 //! the journal arrives is the receiver's to say: a booted test's receiver
 //! stands for it. That the unit runs, and under its ceiling, is the
 //! hardening's claim (`hardening:confined/atomos-node-journal.service`).
+//! The authority a receiver outside the project's domain is taken by is
+//! asked of the file the build puts it in, `telemetry:authority`; one under
+//! the domain is taken by the project's root, which the `trust` claims ask
+//! of the machine (decision 0122, item 7).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
 use crate::schema::Config;
-use crate::schema::telemetry::UNIT;
+use crate::schema::telemetry::{AUTHORITY, UNIT};
 
 /// The credential the keyring gives the unit, as the program names it.
 const CREDENTIAL: &str = "telemetry-client";
@@ -43,7 +47,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let line = telemetry.value.to.defined.line();
-    vec![
+    let mut out = vec![
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Said,
@@ -73,7 +77,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 ],
             },
         },
-    ]
+    ];
+    // Outside the domain, the one authority the project names, as it
+    // names it.
+    if let Some(authority) = &telemetry.value.authority {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "telemetry:authority".to_owned(),
+            level: Level::Two,
+            origin: Origin::declared("telemetry.authority", authority.defined.line()),
+            check: Check::FileEquals {
+                path: AUTHORITY.to_owned(),
+                content: authority.value.trim().to_owned(),
+            },
+        });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -100,5 +119,45 @@ mod tests {
         assert_eq!(needle, " to https://telemetry.office.example.com as ");
         // The TPM's vault opens at boot as well (decision 0258).
         assert_eq!(derive(&shipping("tpm")).len(), 2);
+    }
+
+    #[test]
+    fn a_receiver_outside_the_domain_is_asked_for_the_authority_the_project_names() {
+        // Decision 0122, item 7: the file the build puts it in holds it as
+        // the project wrote it; under the domain no such claim, as the
+        // project's root is the trust module's to ask.
+        let authority = atomos_vault::authority::Root::made(
+            "logs",
+            "example.net",
+            std::time::SystemTime::now(),
+        )
+        .and_then(|root| root.certificate())
+        .expect("an authority");
+        let indented = authority.trim_end().replace('\n', "\n    ");
+        let config = crate::recommended::on(
+            &format!(
+                "domain: office.example.com\ntelemetry:\n  to: https://logs.example.net\n  \
+                 authority: |\n    {indented}\n"
+            ),
+            "vault:\n  unlock: passphrase\n",
+        )
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        let claims = derive(&config);
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "telemetry:authority")
+            .expect("asked");
+        assert_eq!(
+            claim.check,
+            Check::FileEquals {
+                path: "/etc/atomos/telemetry-authority.pem".to_owned(),
+                content: authority.trim().to_owned(),
+            }
+        );
+        assert!(
+            derive(&shipping("passphrase"))
+                .iter()
+                .all(|claim| claim.id != "telemetry:authority")
+        );
     }
 }

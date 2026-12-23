@@ -6,11 +6,13 @@
 //! was received, each entry and each of its data objects held to the
 //! format's checks, selected by its small fields alike whether it is kept
 //! or shipped, fields
-//! unpacked where compressed, an entry's fields read to their bound. The
-//! file is whatever whoever was root on the machine wrote.
+//! unpacked where compressed, an entry's fields read to their bound -- what
+//! reading it costs never past its object and `ENTRY_LARGEST`, however
+//! many items it names. The file is whatever whoever was root on the
+//! machine wrote.
 
 use atomos_journal::file::Header;
-use atomos_node::journal::file::File;
+use atomos_node::journal::file::{ENTRY_LARGEST, File, LARGEST};
 
 /// The most entries of one input read: a file may count any number.
 const ENTRIES: u64 = 256;
@@ -39,13 +41,33 @@ fn exercise(data: &[u8]) {
                         );
                         let _ = (entry.field("MESSAGE"), entry.unread.len());
                         // Selected by its small fields: kept, it holds no
-                        // field but those, and costs less than read whole;
-                        // shipped, it is the entry read whole.
+                        // field but those of the entry read whole, in their
+                        // order, and costs less; shipped, it is the entry
+                        // read whole again.
                         let kept = file.selected(index, &|_| false).expect("read once");
                         assert!(!kept.shipped);
-                        assert!(kept.entry.fields.len() <= entry.fields.len());
+                        let mut among = entry.fields.iter();
+                        assert!(
+                            kept.entry
+                                .fields
+                                .iter()
+                                .all(|field| among.any(|whole| whole == field)),
+                            "a field kept that the entry read whole has not"
+                        );
                         let shipped = file.selected(index, &|_| true).expect("read once");
                         assert!(shipped.shipped && kept.cost <= shipped.cost);
+                        // Its object, at most LARGEST, and its fields to
+                        // their bound: whatever the file says.
+                        assert!(
+                            shipped.cost <= LARGEST + ENTRY_LARGEST,
+                            "an entry read past its bound: {}",
+                            shipped.cost
+                        );
+                        assert!(
+                            shipped.entry.size() as u64 <= ENTRY_LARGEST,
+                            "an entry holding past its bound: {}",
+                            shipped.entry.size()
+                        );
                         assert_eq!(shipped.entry, entry, "selected and whole differ");
                     }
                     Err(error) => {

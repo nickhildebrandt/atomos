@@ -433,8 +433,9 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
 #[test]
 fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
     // Roadmap M7.5: a test stands the receiver the machine ships its journal
-    // to, certified by the world's authority, which the shipper is told; a
-    // machine that ships nothing is told nothing.
+    // to, certified by the world's authority, which the shipper is told, by
+    // the receiver's name on the host, which the shipper's unit alone
+    // resolves; a machine that ships nothing is told nothing.
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
@@ -448,19 +449,23 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
-    let shipping = layer("telemetry\thttps://10.0.2.2:4318\n");
+    let shipping = layer("telemetry\thttps://telemetry.office.example.com:4318/otlp\n");
     for said in [
         "etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf",
-        "the receiver the journal is shipped to",
+        "a receiver the shipper refuses",
         "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "BindReadOnlyPaths=/usr/lib/atomos/test-world/hosts:/etc/hosts\n",
         "usr/lib/atomos/test-world/authority.pem",
+        "usr/lib/atomos/test-world/hosts",
+        "127.0.0.1\tlocalhost\n10.0.2.2\ttelemetry.office.example.com\n",
     ] {
         assert!(shipping.contains(said), "{said}");
     }
     assert!(!shipping.contains("atomos-testd.service.d"), "no page");
     let unshipped = layer("clock\tptbtime1.ptb.de\n");
     assert!(
-        !unshipped.contains("atomos-node-journal.service.d"),
+        !unshipped.contains("atomos-node-journal.service.d")
+            && !unshipped.contains("test-world/hosts"),
         "{unshipped}"
     );
 }

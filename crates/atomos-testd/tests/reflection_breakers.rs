@@ -188,14 +188,16 @@ fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_
     // reader of its table, and its pair's `allows` -- the claim's seen
     // port let through by the table as built and not by the breaker's,
     // which still reads; `one_way`'s pair the other way there after it,
-    // and not before.
-    let configurations = [
+    // and not before. On the heap: three whole configurations are more
+    // than a test's stack is to hold (clippy's `large_stack_arrays`).
+    let configurations = vec![
         router(
             "    - from: office\n      to: printers\n      ports: [tcp/631, tcp/632, udp/5353]\n",
         ),
         router("    - from: office\n      to: printers\n"),
         within_office(),
-    ];
+    ]
+    .into_boxed_slice();
     for (config, claimed) in configurations.iter().zip([4, 4, 1]) {
         let table = table_of(config);
         table::read(table.json().as_bytes()).expect("the table as built reads");

@@ -631,7 +631,8 @@ impl Project {
         }
         if let Some(telemetry) = &self.telemetry {
             crate::schema::telemetry::validate(path, telemetry)?;
-            self.telemetry_has_a_domain(path, telemetry)?;
+            let domain = self.telemetry_has_a_domain(path, telemetry)?;
+            crate::schema::telemetry::validate_receiver(path, telemetry, domain)?;
         }
         self.with_places(|places| {
             crate::schema::administrators::validate(
@@ -665,17 +666,17 @@ impl Project {
         self.check_tests(path)
     }
 
-    /// `telemetry` in a project with a domain: each machine proves who it
-    /// is to the receiver with the internal CA's certificate for its name
-    /// under the domain, and the CA vouches for names under the domain and
-    /// no others (Q-134).
+    /// `telemetry` in a project with a domain, which it answers: each
+    /// machine proves who it is to the receiver with the internal CA's
+    /// certificate for its name under the domain, and the CA vouches for
+    /// names under the domain and no others (Q-134).
     fn telemetry_has_a_domain(
         &self,
         path: &str,
         telemetry: &Spanned<crate::schema::telemetry::Telemetry>,
-    ) -> Result<(), Error> {
-        if self.domain.is_some() {
-            return Ok(());
+    ) -> Result<&str, Error> {
+        if let Some(domain) = &self.domain {
+            return Ok(&domain.value);
         }
         Err(crate::error::Invalid {
             path: path.to_owned(),
