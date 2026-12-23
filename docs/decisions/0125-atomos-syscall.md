@@ -17,10 +17,11 @@ the `drm` module, and by its amendment of 2026-12-21, atomic alone, with a
 socket's filter and its sender's credentials;
 [0139](0139-the-desktop-s-helpers-confine-themselves.md);
 [0149](0149-the-event-loop-adopted-from-calloop.md);
-[0205](0205-the-central-search-s-names-index.md); and §6 changed 2026-12-22
-by the coordinator (roadmap M0.123), the watch made a work item ·
-**Amends:** [0090](0090-socket2-for-a-socket-bound-to-its-device.md)
-(`socket2` stays until atomos-syscall binds a socket to its device, roadmap
+[0205](0205-the-central-search-s-names-index.md); §6 changed 2026-12-22
+by the coordinator (roadmap M0.123), the watch made a work item; and by
+roadmap M21.7 (2026-12-23), the Network Manager's calls · **Supersedes:**
+[0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
+the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
 
 ## Context
@@ -311,3 +312,24 @@ that makes a system call depends on it, PID 1 among them.
 - A call atomos needs later is added here, with its tests -- the socket
   options of roadmap M21.7 among them -- never by a crate's own `unsafe`
   and never by a second crate of system calls.
+- *Amended by roadmap M21.7 (2026-12-23)*: the Network Manager's calls,
+  which take NetworkManager, wpa_supplicant and pppd off root.
+  `net::sockopt` gains `SO_BINDTODEVICE` -- a name the kernel would cut
+  to fifteen bytes, and so read as another card's, refused before the call
+  -- the one call of it, which decision 0284's reflector, that had one of
+  its own, now uses too -- and `SO_BROADCAST`; `net::filter` a socket's classic BPF filter, made
+  only of the instructions its `Instruction` makes and refused by
+  `Filter::new` where the kernel would refuse it, attached only together
+  with `SO_LOCK_FILTER`; `net::packet_socket` a packet socket made
+  hearing nothing, its filter locked, then bound to one card, so that no
+  frame of another card is ever queued on it; `net::send`; `AF_PPPOX`
+  and PPPoE's `sockaddr_pppox`; and `ppp`, the kernel's PPP -- the
+  channel's index, `/dev/ppp` attached to it and made a unit, each a type
+  of its own, the channel connected to the unit, its MRU, each network
+  protocol's mode and its idle times. Their raw calls are in `raw::net`
+  and `raw::ppp` under SC-2, SC-4 and SC-7. `socket2` leaves the
+  workspace with it (decision 0090 superseded). There is one attach:
+  `net::sockopt::attach_socket_filter` and its `SocketFilter`, which 0157's
+  amendment brought, leave, and the compositor's udev socket is given its
+  filter through `net::filter`, locked; the raw call of `SO_ATTACH_FILTER`
+  stays the one it had (the standing review, R33-20).

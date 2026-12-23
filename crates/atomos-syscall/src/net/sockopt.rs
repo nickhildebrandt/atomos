@@ -140,6 +140,53 @@ pub fn set_socket_reuseaddr(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
     )
 }
 
+/// `setsockopt(SO_BROADCAST)`: whether a datagram socket may send to a
+/// broadcast address.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_broadcast(socket: impl AsFd, broadcast: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BROADCAST,
+        &flag(broadcast),
+    )
+}
+
+/// The longest name of a network card, its NUL not counted: `IFNAMSIZ`
+/// less one.
+const LONGEST_CARD_NAME: usize = 15;
+
+/// `setsockopt(SO_BINDTODEVICE)`: the socket bound to the network card
+/// named `card` -- an IP socket hears only what arrives by that card, and
+/// what it sends leaves by it, whatever the routes say -- or, for `None`,
+/// to no card. The kernel finds the card by its name when the option is set
+/// and keeps its index. A packet socket's receive does not heed it: a
+/// packet socket is bound to its card by [`packet_socket`](super::packet_socket).
+///
+/// A name the kernel would cut short to its fifteen bytes, and so read as
+/// another card's, is refused before the call, as is one with a NUL.
+///
+/// # Errors
+///
+/// [`Errno::NODEV`] for a name no card can have -- none, 16 bytes or more,
+/// or with a NUL -- and for one no card of the socket's network namespace
+/// has; [`Errno::PERM`] where the socket is bound to a card already and
+/// the caller lacks `CAP_NET_RAW` in that namespace.
+pub fn set_socket_bindtodevice(socket: impl AsFd, card: Option<&str>) -> Result<(), Errno> {
+    // No name at all is what the kernel reads as no card.
+    let name = match card {
+        None => &[][..],
+        Some(name) if name.is_empty() || name.len() > LONGEST_CARD_NAME || name.contains('\0') => {
+            return Err(Errno::NODEV);
+        }
+        Some(name) => name.as_bytes(),
+    };
+    raw::net::bind_to_device(socket.as_fd(), name)
+}
+
 /// `setsockopt(SO_RCVBUF)`: the most the socket's receive queue holds,
 /// asked: the kernel keeps twice it, room for its own bookkeeping, held to
 /// `net.core.rmem_max` for a process without `CAP_NET_ADMIN`.
@@ -177,52 +224,6 @@ pub fn set_socket_reuseport(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
         libc::SO_REUSEPORT,
         &flag(reuse),
     )
-}
-
-/// `setsockopt(SO_BINDTODEVICE)`: the one network card a socket hears and
-/// sends by, by its name -- what arrives by another is not delivered to it,
-/// and what it sends leaves by this one whatever the routes say (socket(7)).
-/// An empty name unbinds it. Since Linux 5.7 a socket not yet bound to a
-/// card is bound without a privilege; binding it again asks for
-/// `CAP_NET_RAW`.
-///
-/// # Errors
-///
-/// [`Errno::INVAL`] for a name of [`libc::IFNAMSIZ`] bytes or more, or with
-/// a NUL in it, which no card is called; what the kernel answered:
-/// `ENODEV` for no card of that name, `EPERM` for a socket bound to a card
-/// already, by a process without `CAP_NET_RAW`.
-pub fn set_socket_bind_device(socket: impl AsFd, name: &str) -> Result<(), Errno> {
-    if name.len() >= libc::IFNAMSIZ || name.as_bytes().contains(&0) {
-        return Err(Errno::INVAL);
-    }
-    let mut value: [libc::c_char; libc::IFNAMSIZ] = [0; libc::IFNAMSIZ];
-    for (slot, byte) in value.iter_mut().zip(name.bytes()) {
-        *slot = libc::c_char::from_ne_bytes([byte]);
-    }
-    raw::net::setsockopt(
-        socket.as_fd(),
-        libc::SOL_SOCKET,
-        libc::SO_BINDTODEVICE,
-        &value,
-    )
-}
-
-/// `getsockopt(SO_BINDTODEVICE)`: the name of the network card a socket is
-/// bound to, empty for none.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn socket_bind_device(socket: impl AsFd) -> Result<String, Errno> {
-    let value: [libc::c_char; libc::IFNAMSIZ] =
-        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE)?;
-    let bytes: Vec<u8> = value
-        .iter()
-        .map(|byte| byte.to_ne_bytes()[0])
-        .take_while(|byte| *byte != 0)
-        .collect();
-    String::from_utf8(bytes).map_err(|_| Errno::INVAL)
 }
 
 /// `setsockopt(IPV6_V6ONLY)`: whether an IPv6 socket takes IPv6 alone,
@@ -403,87 +404,6 @@ pub fn set_socket_passcred(socket: impl AsFd, pass: bool) -> Result<(), Errno> {
         libc::SO_PASSCRED,
         &flag(pass),
     )
-}
-
-/// One instruction of a classic BPF program, `struct sock_filter`
-/// (`linux/filter.h`): what a socket's filter runs on each message before
-/// the kernel queues it ([`attach_socket_filter`]). The instructions a
-/// program is made of are its constructors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SocketFilter {
-    code: u16,
-    jump_true: u8,
-    jump_false: u8,
-    value: u32,
-}
-
-/// `BPF_LD | BPF_W | BPF_ABS`.
-const LOAD_WORD: u16 = 0x20;
-
-/// `BPF_JMP | BPF_JEQ | BPF_K`.
-const JUMP_IF_EQUAL: u16 = 0x15;
-
-/// `BPF_RET | BPF_K`.
-const RETURN: u16 = 0x06;
-
-impl SocketFilter {
-    /// Loads the 32 bits at `offset` of the message, read in network
-    /// order, into the accumulator.
-    #[must_use]
-    pub const fn load_word(offset: u32) -> Self {
-        Self {
-            code: LOAD_WORD,
-            jump_true: 0,
-            jump_false: 0,
-            value: offset,
-        }
-    }
-
-    /// Goes on `if_equal` instructions further where the accumulator is
-    /// `value`, `otherwise` further where it is not.
-    #[must_use]
-    pub const fn jump_if_equal(value: u32, if_equal: u8, otherwise: u8) -> Self {
-        Self {
-            code: JUMP_IF_EQUAL,
-            jump_true: if_equal,
-            jump_false: otherwise,
-            value,
-        }
-    }
-
-    /// Ends the program, keeping `length` bytes of the message: nought
-    /// drops it, `u32::MAX` keeps it whole.
-    #[must_use]
-    pub const fn keep(length: u32) -> Self {
-        Self {
-            code: RETURN,
-            jump_true: 0,
-            jump_false: 0,
-            value: length,
-        }
-    }
-}
-
-/// `setsockopt(SO_ATTACH_FILTER)`: `program` run by the kernel on every
-/// message for the socket before it is queued -- one it drops never wakes
-/// the reader. The kernel checks the program and copies it.
-///
-/// # Errors
-///
-/// [`Errno::INVAL`] for a program of more instructions than its count's 16
-/// bits hold, before the call; what the kernel answered -- [`Errno::INVAL`]
-/// for a program it does not take.
-pub fn attach_socket_filter(socket: impl AsFd, program: &[SocketFilter]) -> Result<(), Errno> {
-    let instructions: Vec<libc::sock_filter> = program
-        .iter()
-        .map(|instruction| libc::sock_filter {
-            code: instruction.code,
-            jt: instruction.jump_true,
-            jf: instruction.jump_false,
-            k: instruction.value,
-        })
-        .collect();
-    raw::net::attach_filter(socket.as_fd(), &instructions)
 }
 
 /// `getsockopt(SO_PEERCRED)`: the process at the other end of a Unix
@@ -724,6 +644,121 @@ mod tests {
         assert_eq!(super::socket_domain(&socket), Ok(AddressFamily::INET6));
     }
 
+    /// The index of the card a socket is bound to, as the kernel keeps it
+    /// (`SO_BINDTOIFINDEX`); nought for none.
+    fn bound_index(socket: &std::os::fd::OwnedFd) -> libc::c_int {
+        crate::raw::net::getsockopt(
+            std::os::fd::AsFd::as_fd(socket),
+            libc::SOL_SOCKET,
+            libc::SO_BINDTOIFINDEX,
+        )
+        .expect("read back")
+    }
+
+    /// Verifies: REQ-SYSCALL-1. Technique: boundary, differential. Oracle: reference.
+    #[test]
+    fn a_socket_is_bound_to_a_card_by_its_whole_name_and_never_by_a_name_cut_short() {
+        // A card named with the fifteen bytes a name has at most, in a
+        // network of the test's own: bound by that name; by a name one
+        // byte longer, refused -- where the kernel, told the sixteen bytes
+        // itself, cuts them to fifteen and binds to that card.
+        let status = crate::raw::process::forked(|| {
+            assert!(
+                crate::thread::in_namespaces()
+                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+            );
+            let longest = "abcdefghijklmno";
+            assert!(crate::net::netlink::tests::wire::made(longest, "peer"));
+            let socket =
+                crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+            let index = crate::net::netdevice::name_to_index(&socket, longest).expect("a card");
+            let index = libc::c_int::try_from(index).expect("an int");
+            assert_eq!(
+                super::set_socket_bindtodevice(&socket, Some(longest)),
+                Ok(())
+            );
+            assert_eq!(bound_index(&socket), index);
+            assert_eq!(super::set_socket_bindtodevice(&socket, None), Ok(()));
+            assert_eq!(bound_index(&socket), 0);
+            let cut = format!("{longest}p");
+            assert_eq!(
+                super::set_socket_bindtodevice(&socket, Some(&cut)),
+                Err(Errno::NODEV)
+            );
+            assert_eq!(bound_index(&socket), 0, "nothing was asked of the kernel");
+            assert_eq!(
+                crate::raw::net::bind_to_device(std::os::fd::AsFd::as_fd(&socket), cut.as_bytes()),
+                Ok(())
+            );
+            assert_eq!(bound_index(&socket), index, "the kernel cut the name short");
+            true
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// Verifies: REQ-SYSCALL-1. Technique: partition. Oracle: observation.
+    #[test]
+    fn a_name_no_card_has_is_refused_and_a_second_binding_needs_cap_net_raw() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        for (name, why) in [
+            ("", "no name"),
+            ("l\0o", "a NUL"),
+            ("abcdefghijklmnop", "sixteen bytes"),
+            ("atomos-none", "no such card"),
+        ] {
+            assert_eq!(
+                super::set_socket_bindtodevice(&socket, Some(name)),
+                Err(Errno::NODEV),
+                "{why}"
+            );
+        }
+        // Without CAP_NET_RAW, a socket is bound once and never again --
+        // not to another card, not to none.
+        let status = crate::raw::process::forked(|| {
+            let socket =
+                crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+            crate::thread::without_capabilities()
+                && super::set_socket_bindtodevice(&socket, Some("lo")) == Ok(())
+                && bound_index(&socket) == 1
+                && super::set_socket_bindtodevice(&socket, Some("lo")) == Err(Errno::PERM)
+                && super::set_socket_bindtodevice(&socket, None) == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+        let pipe = std::io::pipe().expect("a pipe").0;
+        assert_eq!(
+            super::set_socket_bindtodevice(&pipe, Some("lo")),
+            Err(Errno::from_raw_os_error(libc::ENOTSOCK))
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-1. Technique: state-transition. Oracle: observation.
+    #[test]
+    fn a_socket_may_broadcast_once_it_is_set_to_and_not_after() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        let broadcasts = || -> libc::c_int {
+            crate::raw::net::getsockopt(
+                std::os::fd::AsFd::as_fd(&socket),
+                libc::SOL_SOCKET,
+                libc::SO_BROADCAST,
+            )
+            .expect("read back")
+        };
+        assert_eq!(broadcasts(), 0);
+        super::set_socket_broadcast(&socket, true).expect("set");
+        assert_eq!(broadcasts(), 1);
+        super::set_socket_broadcast(&socket, false).expect("set");
+        assert_eq!(broadcasts(), 0);
+        for (ours, theirs) in [
+            (libc::SO_BROADCAST, linux_raw_sys::net::SO_BROADCAST),
+            (libc::SO_BINDTODEVICE, linux_raw_sys::net::SO_BINDTODEVICE),
+            (libc::SO_BINDTOIFINDEX, linux_raw_sys::net::SO_BINDTOIFINDEX),
+        ] {
+            assert_eq!(ours.cast_unsigned(), theirs);
+        }
+    }
+
     #[test]
     fn a_unix_socket_s_peer_is_this_process() {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
@@ -823,9 +858,10 @@ mod tests {
         assert_eq!(super::socket_peergroups(&socket), Err(Errno::NODATA));
     }
 
+    /// Verifies: REQ-SYSCALL-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_filter_drops_what_it_does_not_keep_before_the_reader_wakes() {
-        use super::SocketFilter;
+        use crate::net::filter::{Filter, Instruction, Size};
         use crate::net::{RecvFlags, SocketAddrUnix};
         let directory = tempfile::tempdir().expect("a directory");
         let path = SocketAddrUnix::new(directory.path().join("socket")).expect("short");
@@ -835,13 +871,14 @@ mod tests {
         super::set_socket_passcred(&reader, true).expect("credentials asked for");
         // Kept: a message whose first four bytes are "keep"; dropped: any
         // other.
-        let program = [
-            SocketFilter::load_word(0),
-            SocketFilter::jump_if_equal(u32::from_be_bytes(*b"keep"), 0, 1),
-            SocketFilter::keep(u32::MAX),
-            SocketFilter::keep(0),
-        ];
-        super::attach_socket_filter(&reader, &program).expect("attached");
+        let program = Filter::new(&[
+            Instruction::load(Size::Word, 0),
+            Instruction::jump_if_equal(u32::from_be_bytes(*b"keep"), 0, 1),
+            Instruction::accept(),
+            Instruction::reject(),
+        ])
+        .expect("a filter");
+        crate::net::filter::attach_and_lock(&reader, &program).expect("attached");
         let writer =
             crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
         let mut buffer = [0_u8; 64];
@@ -867,43 +904,14 @@ mod tests {
                 .map(|pid| pid.as_raw_nonzero().get()),
             i32::try_from(std::process::id()).ok()
         );
-        // A program the kernel does not take, and one too long to count.
-        assert_eq!(super::attach_socket_filter(&reader, &[]), Err(Errno::INVAL));
-        let endless = vec![SocketFilter::keep(0); usize::from(u16::MAX) + 1];
-        assert_eq!(
-            super::attach_socket_filter(&reader, &endless),
-            Err(Errno::INVAL)
-        );
         // Without asking, no credentials come.
         super::set_socket_passcred(&reader, false).expect("credentials no longer asked for");
         crate::net::sendto(&writer, b"keep it", &path).expect("sent");
         let plain = crate::net::recvmsg(&reader, &mut buffer, RecvFlags::DONTWAIT).expect("came");
         assert_eq!(plain.credentials, None);
-    }
-
-    #[test]
-    fn a_filter_s_instructions_are_the_kernel_s_codes() {
-        use super::SocketFilter;
-        let code = |instruction: SocketFilter| instruction.code;
-        let load = libc::BPF_LD | libc::BPF_W | libc::BPF_ABS;
-        let jump = libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K;
-        let back = libc::BPF_RET | libc::BPF_K;
-        assert_eq!(u32::from(code(SocketFilter::load_word(8))), load);
-        assert_eq!(u32::from(code(SocketFilter::jump_if_equal(1, 2, 3))), jump);
-        assert_eq!(u32::from(code(SocketFilter::keep(0))), back);
-        let jumped = SocketFilter::jump_if_equal(1, 2, 3);
-        assert_eq!(
-            (jumped.jump_true, jumped.jump_false, jumped.value),
-            (2, 3, 1)
-        );
-        assert_eq!(SocketFilter::load_word(24).value, 24);
         assert_eq!(
             libc::SO_PASSCRED.cast_unsigned(),
             linux_raw_sys::net::SO_PASSCRED
-        );
-        assert_eq!(
-            libc::SO_ATTACH_FILTER.cast_unsigned(),
-            linux_raw_sys::net::SO_ATTACH_FILTER
         );
     }
 
@@ -1012,32 +1020,6 @@ mod tests {
             super::set_ip_multicast_ttl(&sender, u32::MAX),
             Err(Errno::INVAL)
         );
-    }
-
-    #[test]
-    fn a_socket_is_bound_to_a_card_by_a_name_a_card_can_have() {
-        // socket(7), SO_BINDTODEVICE: a first binding needs no privilege
-        // (Linux 5.7) and is read back as the card's name; a card that is
-        // not there is the kernel's ENODEV, and a name no card can have is
-        // refused before the kernel is asked.
-        let socket =
-            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-        assert_eq!(super::socket_bind_device(&socket), Ok(String::new()));
-        assert_eq!(
-            super::set_socket_bind_device(&socket, "atomos-absent0"),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(
-            super::set_socket_bind_device(&socket, "sixteen-bytes-ab"),
-            Err(Errno::INVAL),
-            "IFNAMSIZ counts the NUL"
-        );
-        assert_eq!(
-            super::set_socket_bind_device(&socket, "l\0o"),
-            Err(Errno::INVAL)
-        );
-        super::set_socket_bind_device(&socket, "lo").expect("bound to the loopback");
-        assert_eq!(super::socket_bind_device(&socket), Ok("lo".to_owned()));
     }
 
     #[test]

@@ -27,7 +27,8 @@ use atomos_pppoe::ppp::protocol::LCP;
 use atomos_pppoe::ppp::{self, Method};
 use atomos_pppoe::session;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrLink, SocketType, eth};
+use atomos_syscall::net::filter::{Filter, Instruction};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrLink, SocketType, Waiting, eth};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 
@@ -65,17 +66,24 @@ struct Card {
 
 impl Card {
     fn open(name: &str) -> Self {
+        let lookup = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
+            .expect("a socket to ask by");
+        let index =
+            atomos_syscall::net::netdevice::name_to_index(&lookup, name).expect("the card named");
+        // Each made as the engine makes it: hearing nothing until it is
+        // bound to the card, its filter -- every frame of its protocol --
+        // locked first.
+        let everything = Filter::new(&[Instruction::accept()]).expect("a filter");
         let socket = |protocol| {
-            atomos_syscall::net::socket(AddressFamily::PACKET, SocketType::RAW, Some(protocol))
-                .expect("a packet socket: the test runs with CAP_NET_RAW")
+            atomos_syscall::net::packet_socket(
+                SocketType::RAW,
+                &SocketAddrLink::new(protocol, index, [0; 6]),
+                &everything,
+                Waiting::Blocks,
+            )
+            .expect("a packet socket on the card: the test runs with CAP_NET_RAW")
         };
         let (discovery, session) = (socket(eth::PPP_DISC), socket(eth::PPP_SES));
-        let index = atomos_syscall::net::netdevice::name_to_index(&discovery, name)
-            .expect("the card named");
-        for (socket, protocol) in [(&discovery, eth::PPP_DISC), (&session, eth::PPP_SES)] {
-            atomos_syscall::net::bind(socket, &SocketAddrLink::new(protocol, index, [0; 6]))
-                .expect("bound to the card");
-        }
         Self {
             discovery,
             session,
