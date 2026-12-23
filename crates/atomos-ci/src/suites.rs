@@ -661,6 +661,9 @@ mod tests {
             source: None,
             manifest_path: format!("/r/crates/{name}/Cargo.toml"),
             license: None,
+            categories: Vec::new(),
+            links: None,
+            dependencies: Vec::new(),
             targets,
             features: features
                 .iter()
