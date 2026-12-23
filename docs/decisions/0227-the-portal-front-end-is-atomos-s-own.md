@@ -70,16 +70,24 @@ the process behind the pidfd is still there
   template's prefix, escaped). *Amended by decision 0239 (2026-12-22):*
   an app runs in its one unit, `app-<id>.service` directly in
   `app.slice`, `<id>` its desktop file ID without `.desktop`, a D-Bus
-  well-known name (`atomos_peer::unit::names_a_bus`); that unit is the
+  well-known name (`atomos_peer::unit::AppId`); that unit is the
   confined app `<id>`, and an app's unit in a slice of its own is refused
   below. The form alone is read: a unit of the person's own named so is
-  the app it names, which restricts and grants nothing.
+  the app it names, which restricts and grants nothing. *Amended
+  2026-12-23 (below, "An app's unit by systemd's convention"):* every
+  unit systemd's convention names as the app `<id>`'s, directly in
+  `app.slice`, is that app -- an instance or a scope of the app's too.
 - **It fails closed.** Anything else whose first slice is `app.slice` --
   a scope `systemd-run --scope` started there, another launcher's
   instance or scope of an app; a terminal's shell alone excepted, below --
   and an app's unit anywhere else is refused (`AccessDenied`), never
   taken for the host: it is no placement of the form the image's units
-  have (decision 0239), so the portal cannot say whose it is. A process of the manager in no unit
+  have (decision 0239), so the portal cannot say whose it is. *Amended
+  2026-12-23 (below, "An app's unit by systemd's convention"):* another
+  launcher's instance or scope of an app, directly in `app.slice`, is now
+  that app; what stays refused is a unit named as no app's, an app ID
+  that is no well-known name, and an app's unit in a slice of its own or
+  outside `app.slice`. A process of the manager in no unit
   is refused too. Two consequences are meant. `systemd-run --user` with no
   `--slice` places its unit in `app.slice`, so a tool started so is
   refused; the host's own tools run in a terminal's shell, the login
@@ -103,9 +111,10 @@ the process behind the pidfd is still there
   outside it that way. So the portal must run in the person's own
   namespace, never with `ProtectControlGroups=private`, which M22.107's unit
   holds to.
-- The unit's name is the image's: `atomos_peer::unit::APP_SLICE`,
-  `APP_PREFIX` and `APP_SUFFIX` are where every service that tells an app
-  reads it, one reading (decision 0239: `app-<id>.service`); the units
+- The unit's name is the image's: one function writes it and one reads it
+  back, in `atomos_peer::unit` (*amended 2026-12-23*, below: `app_unit`
+  and `app_named`, beside `APP_SLICE`), where every service that tells an
+  app reads it, one reading (decision 0239: `app-<id>.service`); the units
   `atomos-modules` writes are held to it in the image, where the desktop
   acceptance reads the Text Editor's process as that app.
 
@@ -311,3 +320,87 @@ the person's may join; which unit the front end takes instead -- a system
 unit with `User=` (R22.51) is recommended -- is the owner's open question
 (0274's question 3, tied to N2), and the compositor's agreement on its
 unit moves with the answer.
+
+## Amended 2026-12-23: an app's unit by systemd's convention
+
+*Lane appunitname (archreview-r3 R3-3, archreview-r10 R10-15,
+archreview-r31 E-10); the coordinator's to accept.* An app's unit is named
+and read by systemd's "XDG Unit Naming Convention for Apps"
+(`docs/DESKTOP_ENVIRONMENTS.md` at systemd v263, the version the images
+are to ship): `app-<AppID>[@<RANDOM>].service` or
+`app-<AppID>-<RANDOM>.scope`, the AppID holding no raw `-` (escaped
+`\x2d`), and a `<launcher>-` after `app-` that new code sets none of and a
+parser reads past. It is read at v263, the newest stable systemd, which
+atomos is to build from the release (the owner, 2026-12-23 07:20,
+D-20261223-0720, in place of Q-490's Debian 257; the lines ship Debian's
+257 until 01-systemdrecipe lands); 257's copy of the page reads the same
+grammar, with the launcher not yet discouraged. v263 reads such a name
+itself (`unit_name_to_app_id`, new in v263) and, in a person's own
+manager, places a unit so named that sets no `Slice=` in
+`app.slice/app-<AppID>.slice` -- a slice of its own, which the reader
+below refuses: no unit of atomos's is placed so (the image's units say
+`Slice=app.slice`), and from v263 on no person's manager runs
+(D-20261223-0822 and the brief 12-appunits, row claimed, not yet
+written).
+
+- **One writer.** `atomos_peer::unit::app_unit` names an app's own unit,
+  `app-<AppID>.service` -- no launcher, no instance: the image's unit per
+  app is single and not transient, for which the convention leaves the
+  `<RANDOM>` out. The desktop module's units and the session bus's files
+  (decision 0239), the Console's admission of its own unit (roadmap
+  M22.24) and every test that starts or stops an app by its unit take it
+  from there; a test that holds the written name to the specification
+  spells it, as its oracle. The
+  A person's app as a unit of the system's manager (`User=`, in the
+  person's root-owned slice; D-20261223-0822 and the brief 12-appunits,
+  row claimed, not yet written) is the convention's instance
+  `app-<AppID>@<uid>.service`, the instance the person's user ID, named by
+  `atomos_peer::unit::app_unit_for`, which 12-appunits only calls; an app's
+  ID is short enough that this name, of the longest user ID, is a unit's
+  name too (`AppId`), and `app_named` reads it back to the app. The
+  former template `app-atomos-<id>@<n>.service` carried a launcher
+  segment, `atomos`, which the convention now tells new code not to set.
+  What the segment was to tell -- an app of atomos's against another
+  launcher's -- is told by what a name cannot say: the unit's file under
+  `/usr` and its transience (decision 0216, R22.35) and the slice it runs
+  in.
+- **One reader.** `atomos_peer::unit::app_named` reads a unit's name back
+  to the AppID it names, exactly as systemd v263's `unit_name_to_app_id`
+  does, every name it takes and refuses alike; its tests hold it to
+  systemd's own cases of that function. `Placement::app` reads a process
+  of the apps' slice through it: a unit it reads as an app's, directly in
+  `app.slice`, whose AppID is a D-Bus well-known name
+  (`atomos_peer::unit::AppId`, decision 0239), is that app -- the image's
+  own unit, an instance, a launcher's unit or a scope of the app's, such
+  as the scope `app-org.chromium.Chromium-<pid>.scope` Chromium moves
+  itself into where a person's service manager answers on the bus.
+  Everything else in the apps' slice stays refused, as above: a unit read
+  as no app's, an AppID that is no well-known name (`app-chromium-<pid>.scope`
+  reads as `chromium`), an app's unit in a slice of its own, and a unit
+  read as an app's outside `app.slice`.
+- **Why the whole convention is read, not only the image's own form.**
+  Within one user a name is a hurdle, not a boundary (above, and decision
+  0216): any process of the person's can make the exact form
+  `app-<id>.service` as well as an instance or a scope, so reading the
+  image's form alone refuses nothing an attacker needs, while it would
+  refuse an app the convention names -- a launcher's, or an app that
+  moves itself. Being read as an app holds the process to what the app
+  may. What the person granted the app for good it has only where its
+  unit is as the image installed it -- not transient, its file and every
+  drop-in under `/usr`, `atomos_peer::unit::Unit::installed`, the one
+  judgement R22.35 makes of the Console's units too --: a transient unit
+  named as the app, as `systemd-run --user --scope --slice=app.slice
+  --unit=app-org.example.Maps-1` makes one, is the app asked "only this
+  time" (decision 0274, `atomos_permissions::subject::Subject::app`), and
+  neither the person's grant of the app nor the project's reaches it.
+  Within one user a process may still move itself into the group of the
+  app's installed unit; the boundary is a placement only the system can
+  make (the person's apps as units of the system's manager in a
+  root-owned slice, `app-<AppID>@<uid>.service`; D-20261223-0822 and the
+  brief 12-appunits, row claimed, not yet written), from which the same
+  reader serves.
+- The permission service's subjects follow (decision 0274): an `app:` id
+  is an `AppId`, an app is told from its unit's description
+  (`Subject::app`), remembered only where `Unit::installed` judges the
+  unit the image's, and a unit `app_named` reads as an app's is refused as
+  a `unit:` or `transient:` subject.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: R22.6, R22.35. Technique: fuzz. Oracle: invariant.
+//!
 //! What the portal front end reads (§7: every parser boundary, decision
 //! 0227), the first byte choosing:
 //!
@@ -16,7 +18,10 @@
 //!   `atomos_peer::unit::read`: the slices read are slices, outermost
 //!   first, the unit below them a line of the text names, and a unit in
 //!   the apps' slice its app or refused, never the host, but a terminal's
-//!   shell;
+//!   shell, an app the one its unit's name names; and the rest as a unit's
+//!   name, through `atomos_peer::unit::app_named`: an app read is named
+//!   by a unit's name beginning `app-`, and an app's ID read is read back
+//!   from the unit the image would name for it;
 //! - `5`: the rest as a D-Bus message, through `request::read`: every
 //!   message read is a request or a refusal by one of the four errors'
 //!   names, and a method's request is the member the message names.
@@ -118,7 +123,13 @@ fn group(rest: &[u8]) {
     // The system's unit a group is: after its slices alone, never a slice
     // itself, and a part of the path (the keyring's reading).
     if let Some(system) = unit::group(text).ok().and_then(|group| group.system()) {
-        assert!(!system.unit.rsplit_once('.').is_some_and(|(_, kind)| kind == "slice"), "a slice taken for a unit");
+        assert!(
+            !system
+                .unit
+                .rsplit_once('.')
+                .is_some_and(|(_, kind)| kind == "slice"),
+            "a slice taken for a unit"
+        );
         assert!(text.contains(&system.unit), "a unit the text does not name");
     }
     if let Ok(Some(placement)) = unit::read(text, 1000) {
@@ -132,6 +143,14 @@ fn group(rest: &[u8]) {
             !placement.unit.is_empty() && text.contains(&placement.unit),
             "a unit the text does not name"
         );
+        // An app read is the app its unit's name names.
+        if let Ok(Some(app)) = placement.app() {
+            assert_eq!(
+                unit::app_named(&placement.unit).as_deref(),
+                Some(app.as_str()),
+                "an app its unit's name does not name"
+            );
+        }
         // Fail closed: what runs in the apps' slice is its app or refused,
         // but a terminal's shell, which is the host.
         if placement
@@ -143,6 +162,23 @@ fn group(rest: &[u8]) {
             assert!(
                 !matches!(placement.app(), Ok(None)),
                 "a unit of the apps' slice taken for the host"
+            );
+        }
+    }
+}
+
+/// The rest as a unit's name.
+fn unit_name(rest: &[u8]) {
+    let Ok(text) = std::str::from_utf8(rest) else {
+        return;
+    };
+    if let Some(app) = unit::app_named(text) {
+        assert!(text.starts_with("app-"), "an app read from no app's unit");
+        if let Ok(id) = app.parse::<unit::AppId>() {
+            assert_eq!(
+                unit::app_named(&unit::app_unit(id.as_str())).as_deref(),
+                Some(id.as_str()),
+                "an app's own unit read as another"
             );
         }
     }
@@ -188,7 +224,10 @@ fn exercise(data: &[u8]) {
         1 => database(rest),
         2 => profile(rest),
         3 => compiled(rest),
-        4 => group(rest),
+        4 => {
+            group(rest);
+            unit_name(rest);
+        }
         _ => call(rest),
     }
 }
