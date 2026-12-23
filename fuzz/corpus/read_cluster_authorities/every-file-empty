@@ -1,0 +1,12 @@
+token K100bf77a67357206ba7298ee1689f7bd5dcc9eef0bca74ded8a6ae61fb8751b88f::server:0000000000000000000000000000000000000000000000000000000000000000
+file server-ca.crt
+file server-ca.key
+file client-ca.crt
+file client-ca.key
+file request-header-ca.crt
+file request-header-ca.key
+file etcd/peer-ca.crt
+file etcd/peer-ca.key
+file etcd/server-ca.crt
+file etcd/server-ca.key
+file service.key

@@ -51,6 +51,13 @@
 #              every named counter; and, where "$BROKEN" is set, whether
 #              that transaction, which fails at its end, loaded, and
 #              whether the listed address is still in its set
+#   pods       a pod of a cluster's member, in a namespace of its own on
+#              `vethpod0` (its gateway 10.42.0.1, as k3s's bridge is), the
+#              member's own pods' set in "$PODS_OWN" loaded where it is set;
+#              the pod sending as itself (10.42.0.7), as another member's
+#              pod (10.42.1.7) and as an address of no pod's (5.1.0.99),
+#              and after each how many its interface's source check has
+#              dropped: `from <source>: dropped <n>`
 #
 # The router's namespace runs under the per-interface IPv4 settings the
 # image applies at its start, "$3" -- its /etc/sysctl.d, in the order
@@ -405,5 +412,25 @@ reputation)
         fi
     fi
     kill "$theirs" 2>/dev/null || :
+    ;;
+pods)
+    unshare --net sleep 60 &
+    pod=$!
+    sleep 0.3
+    nsenter --net="/proc/$pod/ns/net" sh -c "$PRISTINE"
+    $P/ip link add vethpod0 type veth peer name eth0
+    $P/ip link set eth0 netns "$pod"
+    $P/ip addr add 10.42.0.1/24 dev vethpod0
+    $P/ip link set vethpod0 up
+    D="nsenter --net=/proc/$pod/ns/net"
+    $D sh -c "$P/ip link set lo up; $P/ip addr add 10.42.0.7/24 dev eth0; $P/ip link set eth0 up; $P/ip route add default via 10.42.0.1"
+    [ -z "$PODS_OWN" ] || $P/nft -f "$PODS_OWN"
+    for source in 10.42.0.7 10.42.1.7 5.1.0.99; do
+        $D python3 "$H/packets.py" udp "$source" 40053 192.168.10.7 53
+        sleep 0.2
+        echo "from $source: $($P/nft list chain inet atomos early |
+            sed -n 's/.*iifname "veth\*" ip saddr .* counter packets \([0-9]*\) .*/dropped \1/p')"
+    done
+    kill "$pod" 2>/dev/null || :
     ;;
 esac

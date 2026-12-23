@@ -59,6 +59,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod memory;
 mod nts;
 mod page;
 mod probe;
