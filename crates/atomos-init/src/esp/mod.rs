@@ -455,6 +455,45 @@ pub fn a_try_left(names: &[String]) -> bool {
     })
 }
 
+/// What a boot is to a version on trial (decision 0067): the one answer
+/// PID 1, the trial's generator and `atomos-update trial` each act on
+/// ([`trial`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trial {
+    /// systemd-boot counts no try of this start: never on trial, or a
+    /// version marked good before it started.
+    Uncounted,
+    /// It was counted, and `systemd-bless-boot` has marked it since: the
+    /// file it was counted in is renamed, and the boot is on trial no more.
+    Marked,
+    /// On trial, and a version's UKI keeps a try: a start again starts this
+    /// version's next try, or the version before.
+    TryLeft,
+    /// On trial, and no version's UKI keeps a try: a start again starts the
+    /// newest version out of tries -- this one, or one no better.
+    Exhausted,
+}
+
+/// What the boot is that systemd-boot counted in the file `counted` --
+/// `LoaderBootCountPath`'s name ([`crate::slot::counted_file`]), none where
+/// it counts nothing -- of the ESP whose [`BOOT_IMAGES`] hold `names`: the
+/// file there still, on trial with or without a try left
+/// ([`a_try_left`]), and marked where it is renamed. FAT finds a name in
+/// either case, and so does this.
+#[must_use]
+pub fn trial(counted: Option<&str>, names: &[String]) -> Trial {
+    let Some(counted) = counted else {
+        return Trial::Uncounted;
+    };
+    if !names.iter().any(|name| name.eq_ignore_ascii_case(counted)) {
+        Trial::Marked
+    } else if a_try_left(names) {
+        Trial::TryLeft
+    } else {
+        Trial::Exhausted
+    }
+}
+
 /// A name in [`BOOT_IMAGES`], as an update and systemd-boot write them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Named {
@@ -595,9 +634,9 @@ fn name_of_file(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Entries, Started, a_try_left, alias_of_a_uki, aliases, entries, forgotten,
+        Entries, Started, Trial, a_try_left, alias_of_a_uki, aliases, entries, forgotten,
         fresh_machine_id, guid, holds_storage, load_order, machine_id, matches, partition_guid,
-        partition_number, staged_version, stray,
+        partition_number, staged_version, stray, trial,
     };
 
     /// `names` as the directory lists them.
@@ -653,6 +692,26 @@ mod tests {
         ] {
             assert!(!alias_of_a_uki(not), "{not}");
         }
+    }
+
+    #[test]
+    fn a_boot_is_on_trial_only_while_the_file_it_was_counted_in_is_there() {
+        // Requirement: decision 0067 -- one answer for PID 1, the
+        // generator and the updater. Technique: state transition --
+        // uncounted, counted, marked since (renamed), and counted with no
+        // try left anywhere. Oracle: systemd-boot's names, as
+        // `systemd-bless-boot` renames them.
+        let names = set(&["atomos_2+2-1.efi", "atomos_1.efi"]);
+        assert_eq!(trial(None, &names), Trial::Uncounted);
+        assert_eq!(trial(Some("atomos_2+2-1.efi"), &names), Trial::TryLeft);
+        // In either case, as FAT finds it.
+        assert_eq!(trial(Some("ATOMOS_2+2-1.EFI"), &names), Trial::TryLeft);
+        // Marked good: the count gone from the name, the variable the same.
+        let marked = set(&["atomos_2.efi", "atomos_1.efi"]);
+        assert_eq!(trial(Some("atomos_2+2-1.efi"), &marked), Trial::Marked);
+        let out = set(&["atomos_2+0-3.efi", "atomos_1+0-1.efi"]);
+        assert_eq!(trial(Some("atomos_2+0-3.efi"), &out), Trial::Exhausted);
+        assert_eq!(trial(Some("atomos_2+0-3.efi"), &[]), Trial::Marked);
     }
 
     #[test]

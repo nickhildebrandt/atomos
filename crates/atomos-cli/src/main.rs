@@ -471,6 +471,8 @@ fn tested(
         update,
         threats,
         ingress,
+        trial_generator,
+        connection_table,
         manual,
         desktop,
         keys,
@@ -501,6 +503,8 @@ fn tested(
             update: update.as_ref(),
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
+            trial_generator: trial_generator.as_ref(),
+            connection_table: connection_table.as_ref(),
             manual: manual.as_ref(),
             desktop: desktop.as_ref(),
             cache: cache.as_ref(),
@@ -732,6 +736,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         update,
         threats,
         ingress,
+        trial_generator,
+        connection_table,
         manual,
         desktop,
         from_record,
@@ -772,6 +778,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 update: update.as_ref(),
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
+                trial_generator: trial_generator.as_ref(),
+                connection_table: connection_table.as_ref(),
                 manual: manual.as_ref(),
                 desktop: desktop.as_ref(),
                 cache: cache.as_ref(),
@@ -821,6 +829,10 @@ struct Where<'a> {
     threats: Option<&'a PathBuf>,
     /// The program that loads the XDP program.
     ingress: Option<&'a PathBuf>,
+    /// The generator that lays a version on trial's drop-ins.
+    trial_generator: Option<&'a PathBuf>,
+    /// The program that sizes the connection table by the memory.
+    connection_table: Option<&'a PathBuf>,
     /// The atomos Manual's HTML.
     manual: Option<&'a PathBuf>,
 
@@ -1034,6 +1046,14 @@ const UPDATE: &str = "atomos-update";
 
 /// And the one that fetches the machine's DNS threat feeds (decision 0089).
 const THREATS: &str = "atomos-feeds";
+
+/// And the generator that lays a version on trial's drop-ins over the
+/// units that stop the machine (decision 0067).
+const TRIAL_GENERATOR: &str = "atomos-trial-generator";
+
+/// And the one that sizes the connection table by the machine's memory
+/// (measurement 0097).
+const CONNECTION_TABLE: &str = "atomos-connection-table";
 
 /// And the one that loads, pins and attaches the XDP ingress program
 /// (decision 0086).

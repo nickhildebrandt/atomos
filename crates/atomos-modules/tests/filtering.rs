@@ -74,8 +74,8 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
         // threshold.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 tcp flags & (fin|syn|rst|ack) == \
          syn fib daddr . iif type local limit name \"handshakes.uplink.tcp8080\" notrack",
-        // At the threshold of the least table, which atomos-init writes again
-        // for the machine's own.
+        // At the threshold of the least table, which atomos-connection-table
+        // writes again for the machine's own.
         "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n",
         // And answered with a cookie, a segment the narrowest common path
         // holds, the server's own window scale -- for that address alone too.
@@ -89,9 +89,8 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
     }
     // What the threshold bounds, said beside it.
     assert!(
-        written.contains(
-            "\t\t# holds at most a 16th of the table, for 120 s each entry. Only a SYN\n"
-        ),
+        written
+            .contains("\t\t# every threshold holds at most a 16th of the table, for 120 s each\n"),
         "{written}"
     );
     // Over a PPPoE session the same: the path is not known either way.
@@ -105,8 +104,8 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
     );
     assert!(text(&image, "/etc/atomos/handshakes.nft").ends_with(
         "# The SYN proxy's thresholds for the least table, 131072\n# entries, which \
-             atomos-init writes again at every start for the\n# table it sizes (measurement \
-             0097).\nlimit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n"
+             atomos-connection-table writes again at every start\n# for the table it sizes \
+             (measurement 0097).\nlimit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n"
     ));
 }
 
@@ -327,37 +326,159 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
     );
     // A router that proxies nothing leaves the tracker as the kernel has
     // it -- every idle timeout the kernel's own -- and its table to
-    // atomos-init: nothing to say.
+    // atomos-connection-table: nothing to say.
     let routed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [private]"));
     assert!(!routed.exists("/etc/sysctl.d/80-atomos-connections.conf"));
     assert!(routed.exists("/etc/atomos/connection-share"));
+}
+
+proptest::proptest! {
+    /// Requirement: measurement 0097 -- the thresholds the build writes for
+    /// the least table, and the claim `firewall:handshake_thresholds` asks,
+    /// are the ones `atomos-connection-table` writes for the table it sizes:
+    /// the twins of `atomos_config::filtering` and the program's crate one
+    /// arithmetic until the firewall's loader (roadmap M21.19) reaches the
+    /// crate's alone. Technique: property-based, over any table and any
+    /// number of proxied ports. Oracle: the other crate's answer.
+    #[test]
+    fn both_crates_give_every_table_and_port_the_same_threshold_and_limits(
+        // Tables small enough that the threshold is floored at one -- below
+        // 1,920 entries a port -- the sizes machines have, and any.
+        entries in proptest::prop_oneof![0..=50_000_u64, 0..=10_000_000_u64, proptest::num::u64::ANY],
+        ports in proptest::collection::btree_set("[a-z]{1,8}\\.tcp[0-9]{1,5}", 0..12),
+    ) {
+        let limits: Vec<String> = ports.iter().map(|port| format!("handshakes.{port}")).collect();
+        proptest::prop_assert_eq!(
+            atomos_config::filtering::threshold(entries, limits.len()),
+            atomos_connection_table::threshold(entries, limits.len())
+        );
+        // The image's file as the build writes it, and as the program
+        // writes it again for a table of `entries`: the same limits.
+        let built = atomos_config::filtering::handshake_limits(
+            u64::from(atomos_config::schema::firewall::CONNECTION_TABLE),
+            &limits,
+        );
+        let table = atomos_connection_table::Table { share: 6, memory: 0, entries };
+        let written = table.handshakes(&built);
+        let limit_lines = |text: &str| -> Vec<String> {
+            text.lines().filter(|line| !line.starts_with('#')).map(str::to_owned).collect()
+        };
+        proptest::prop_assert_eq!(
+            limit_lines(&written),
+            limit_lines(&atomos_config::filtering::handshake_limits(entries, &limits))
+        );
+    }
 }
 
 #[test]
 fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     use atomos_config::filtering::{
         CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_SHARE, CONNECTION_TABLE_MOST,
+        FLOOD_SHARE, HANDSHAKE_LIMITS, HANDSHAKE_SECONDS,
     };
     use atomos_config::schema::firewall::CONNECTION_TABLE;
-    use atomos_init::connections::{BUCKETS_PER_PAGE, ENTRY, LEAST, MOST, SHARE};
+    use atomos_connection_table::{
+        BUCKETS_PER_PAGE, ENTRY, HANDSHAKES, LEAST, MOST, SETTINGS, SHARE,
+    };
 
-    // atomos-init links no configuration: the numbers it sizes the table by
-    // at every start are its own, and held here to the build's and the
-    // claim's.
+    // atomos-connection-table links no configuration: the numbers it sizes
+    // the table by at every start are its own, and held here to the build's
+    // and the claim's, and its places to the files the module writes.
     assert_eq!(ENTRY, CONNECTION_ENTRY);
     assert_eq!(BUCKETS_PER_PAGE, CONNECTION_BUCKETS_PER_PAGE);
     assert_eq!(LEAST, u64::from(CONNECTION_TABLE));
     assert_eq!(MOST, u64::from(CONNECTION_TABLE_MOST));
+    assert_eq!(atomos_connection_table::FLOOD_SHARE, FLOOD_SHARE);
     assert_eq!(
-        format!("/{SHARE}"),
-        atomos_modules::firewall::CONNECTION_SHARE
+        atomos_connection_table::HANDSHAKE_SECONDS,
+        HANDSHAKE_SECONDS
     );
+    assert_eq!(SHARE, atomos_modules::firewall::CONNECTION_SHARE);
+    assert_eq!(SETTINGS, atomos_modules::firewall::TABLE_SIZED);
+    assert_eq!(HANDSHAKES, HANDSHAKE_LIMITS);
     let image = public(PUBLIC);
     let share = text(&image, atomos_modules::firewall::CONNECTION_SHARE);
     assert_eq!(
-        atomos_init::connections::share(&share),
+        atomos_hardware::memory::Share::read(&share).map(atomos_hardware::memory::Share::percent),
         Ok(CONNECTION_SHARE)
     );
+    // What the program writes again, in place: the least table's, as the
+    // image carries it, which the machine keeps where the unit fails.
+    let least = text(&image, SETTINGS);
+    assert!(
+        least.ends_with(&format!(
+            "net.netfilter.nf_conntrack_max = {LEAST}\nnet.netfilter.nf_conntrack_buckets = {LEAST}\n"
+        )),
+        "{least}"
+    );
+}
+
+#[test]
+fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothing_else() {
+    let image = public(PUBLIC);
+    let unit = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_modules::firewall::TABLE_UNIT
+        ),
+    );
+    for line in [
+        format!(
+            "ExecStart={}\n",
+            atomos_config::schema::firewall::TABLE_PROGRAM
+        ),
+        "User=root\n".to_owned(),
+        "Type=oneshot\n".to_owned(),
+        "DefaultDependencies=no\n".to_owned(),
+        format!(
+            "ReadWritePaths={} -{}\n",
+            atomos_connection_table::SETTINGS,
+            atomos_connection_table::HANDSHAKES
+        ),
+        "Before=systemd-sysctl.service nftables.service\n".to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "ProcSubset=pid\n".to_owned(),
+        "ProtectKernelTunables=yes\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} not in\n{unit}");
+    }
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/sysinit.target.wants/{}",
+        atomos_modules::firewall::TABLE_UNIT
+    )));
+    // A machine whose table is fixed sizes nothing at its start.
+    let fixed = build("", &Recording::default());
+    assert!(!fixed.exists(&format!(
+        "/etc/systemd/system/{}",
+        atomos_modules::firewall::TABLE_UNIT
+    )));
+    assert!(!fixed.exists(atomos_connection_table::SETTINGS));
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_table_s_unit_under_the_sizing_ceiling() {
+    // Requirement: the table's unit holds root's rights only as far as
+    // writing the two files it writes needs (measurement 0097, decision
+    // 0067's amendment of 2026-12-23). Technique: an oracle, systemd's own
+    // measure of the unit as the build writes it. Oracle: `systemd-analyze
+    // security --offline`.
+    use atomos_config::expectations::SIZING_EXPOSURE;
+    let image = public(PUBLIC);
+    let unit = atomos_modules::firewall::TABLE_UNIT;
+    let (passes, score, said) = common::oracle::exposure(
+        &image,
+        unit,
+        &[atomos_config::schema::firewall::TABLE_PROGRAM],
+        SIZING_EXPOSURE,
+    );
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
+    eprintln!("{unit}: {score}");
 }
 
 #[test]

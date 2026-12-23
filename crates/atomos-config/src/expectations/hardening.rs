@@ -295,6 +295,17 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
+/// The ceiling for the units that size what the kernel holds for the
+/// machine's memory at every start, `atomos-zfs-arc.service` and
+/// `atomos-connection-table.service`, in tenths: units of atomos's own,
+/// written through the unit module and so under its baseline -- root, for
+/// files root owns (`Root::Sizing`), holding no capability, no address
+/// family and no network, writing one or two named files alone -- scoring
+/// 1.1 each (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do.
+pub const SIZING_EXPOSURE: u32 = 14;
+
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
 /// module's conditions (`10-atomos`), so that it is read last.

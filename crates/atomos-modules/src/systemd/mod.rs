@@ -92,6 +92,13 @@ pub const ID: &str = "systemd-unit";
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
 
+/// Where systemd looks for a generator of the machine's own
+/// (`systemd.generator(7)`), before its own under
+/// `/usr/lib/systemd/system-generators`: a generator of atomos's is linked
+/// here ([`generator`]), and one of systemd's no machine runs is masked
+/// here by a link to `/dev/null`.
+pub(crate) const GENERATORS: &str = "/etc/systemd/system-generators";
+
 // --- what a caller describes -------------------------------------------
 
 /// A service, as richly as a caller may need one.
@@ -582,6 +589,15 @@ pub enum Root {
     /// copy are root's, as the keyring that opens the vault is;
     /// `systemd-creds` works as root alone.
     VaultPassphrase,
+    /// What sizes one of the kernel's tables by the machine's memory at
+    /// every start -- the ARC's most (decision 0054), the connection table
+    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the files of the image's that
+    /// `systemd-sysctl` and the ruleset read, each written in place. None
+    /// asks a capability of root -- the parameter's file is the kernel's
+    /// grant, root's to write -- so the unit holds none, and may write those
+    /// files and nothing else.
+    Sizing,
 }
 
 impl Root {
@@ -603,7 +619,9 @@ impl Root {
                 "it asks whether the process behind a question is still there, by the number \
                  the question gives",
             ),
-            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => None,
+            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase | Self::Sizing => {
+                None
+            }
         }
     }
 
@@ -612,7 +630,9 @@ impl Root {
     pub(super) fn local_sockets(self) -> bool {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
-            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => false,
+            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase | Self::Sizing => {
+                false
+            }
         }
     }
 
@@ -649,6 +669,11 @@ impl Root {
                 "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
                  passphrase and its sealed copy are root's, as the keyring's, never a user's of \
                  the moment, whose uid the next service is given"
+            }
+            Self::Sizing => {
+                "sizes what the kernel holds by the machine's memory: what it writes -- a \
+                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
+                 and none asks a capability"
             }
         }
     }
@@ -2027,6 +2052,37 @@ fn link_unit(
     Ok(())
 }
 
+/// A generator of atomos's own, the program the image carries at
+/// `program`, an absolute path: linked into
+/// `/etc/systemd/system-generators` under its file's name, so that systemd runs it at every start and every reload, before it
+/// loads a unit, and reads what it writes into the directories it is handed
+/// with the units' own -- the one way a module places one, noted as the
+/// builder's.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a `program` that is no absolute path of a
+/// file; [`Error::Tree`], naming the generator.
+pub fn generator(rootfs: &mut Rootfs, program: &str) -> Result<(), Error> {
+    let link = generator_link(program).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!("a generator at {program:?}, which is no absolute path of a program"),
+    })?;
+    link_unit(rootfs, &link, program).map_err(doing(format!("placing the generator {link}")))
+}
+
+/// The link [`generator`] places for the program at `program`, in
+/// `/etc/systemd/system-generators` under its file's name: nothing for a path that is not
+/// absolute or names no file.
+#[must_use]
+pub fn generator_link(program: &str) -> Option<String> {
+    program
+        .strip_prefix('/')
+        .and_then(|path| path.rsplit('/').next())
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("{GENERATORS}/{name}"))
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is
@@ -2169,6 +2225,53 @@ impl Module for SystemdUnit {
 #[cfg(test)]
 mod tests {
     use super::BASELINE;
+
+    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// file's name in the generators' directory to the program. Technique:
+    /// equivalence partitioning -- an absolute path, one that is not, one
+    /// naming no file, and a place already taken. Oracle:
+    /// systemd.generator(7), which runs what `/etc/systemd/system-generators`
+    /// holds.
+    #[test]
+    fn a_generator_is_linked_by_its_name_and_only_a_program_s_absolute_path_is_one() {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        super::generator(&mut rootfs, "/usr/lib/atomos/a-generator").expect("placed");
+        assert_eq!(
+            rootfs
+                .entries()
+                .get("etc/systemd/system-generators/a-generator")
+                .map(|entry| entry.content.clone()),
+            Some(atomos_modulekit::rootfs::Content::Symlink(
+                "/usr/lib/atomos/a-generator".to_owned()
+            ))
+        );
+        assert_eq!(
+            super::generator_link("/usr/lib/atomos/a-generator").as_deref(),
+            Some("/etc/systemd/system-generators/a-generator")
+        );
+        for refused in ["a-generator", "/usr/lib/atomos/"] {
+            assert_eq!(super::generator_link(refused), None);
+            let said = super::generator(&mut rootfs, refused)
+                .expect_err("no program")
+                .to_string();
+            assert!(
+                said.contains(&format!(
+                    "a generator at {refused:?}, which is no absolute path of a program"
+                )),
+                "{said}"
+            );
+        }
+        rootfs
+            .write("/etc/systemd/system-generators/taken", b"", 0o644)
+            .expect("written");
+        let said = super::generator(&mut rootfs, "/usr/lib/atomos/taken")
+            .expect_err("taken")
+            .to_string();
+        assert!(
+            said.contains("placing the generator /etc/systemd/system-generators/taken"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {

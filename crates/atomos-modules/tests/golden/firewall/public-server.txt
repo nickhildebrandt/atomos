@@ -2,14 +2,15 @@
 # Written by atomos: this machine carries other machines' connections, and how much memory it has only the machine knows.
 # Changes here are replaced on the next build; change the configuration instead.
 # The share of the memory, in per cent, the connection table may take,
-# which atomos-init sizes it by at every start (measurement 0097).
+# which atomos-connection-table sizes it by at every start (measurement
+# 0097).
 6
 == /etc/atomos/handshakes.nft  file, 0644, 0:0
 # Written by atomos: the SYN proxy's thresholds, of the table this machine sizes.
 # Changes here are replaced on the next build; change the configuration instead.
 # The SYN proxy's thresholds for the least table, 131072
-# entries, which atomos-init writes again at every start for the
-# table it sizes (measurement 0097).
+# entries, which atomos-connection-table writes again at every start
+# for the table it sizes (measurement 0097).
 limit handshakes.home.tcp80 {
 	rate over 68/second
 }
@@ -51,7 +52,7 @@ table inet atomos {
 	}
 
 	# The SYN proxy's thresholds, a limit for each port, of the table
-	# atomos-init sizes at every start.
+	# atomos-connection-table sizes at every start.
 	include "/etc/atomos/handshakes.nft"
 
 	# Each client's forwarded connections, counted (Q-156).
@@ -103,11 +104,11 @@ table inet atomos {
 		# from the tracker until its sender has answered the proxy's cookie.
 		# Below it, a SYN is tracked as any other, with every option its
 		# client offered. Each port's threshold is a named limit of
-		# /etc/atomos/handshakes.nft, which atomos-init writes at every
-		# start for the table it sizes, so that a flood below every threshold
-		# holds at most a 16th of the table, for 120 s each entry. Only a SYN
-		# for an address of the network it came in on: one for another is
-		# tracked, and dropped as it arrives, flood or not.
+		# /etc/atomos/handshakes.nft, which atomos-connection-table writes
+		# at every start for the table it sizes, so that a flood below
+		# every threshold holds at most a 16th of the table, for 120 s each
+		# entry. Only a SYN for an address of the network it came in on: one
+		# for another is tracked, and dropped as it arrives, flood or not.
 		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local limit name "handshakes.home.tcp80" notrack
 	}
 
@@ -195,6 +196,13 @@ net.netfilter.nf_conntrack_tcp_loose = 0
 net.ipv4.tcp_timestamps = 1
 net.ipv4.tcp_rmem = 4096 131072 6291456
 net.core.rmem_max = 212992
+== /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
+# Written by atomos: the connection table's least size, which this machine sizes again for its memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# The connection table's least size, which atomos-connection-table writes
+# again at every start for the table it sizes (measurement 0097).
+net.netfilter.nf_conntrack_max = 131072
+net.netfilter.nf_conntrack_buckets = 131072
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -203,6 +211,58 @@ net.core.rmem_max = 212992
 [Unit]
 Requires=nftables.service
 After=nftables.service
+== /etc/systemd/system/atomos-connection-table.service  file, 0644, 0:0
+# Written by atomos: the atomos-connection-table service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Size the connection table for the machine's memory
+DefaultDependencies=no
+Before=systemd-sysctl.service nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-connection-table
+Restart=no
+# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/etc/sysctl.d/81-atomos-connection-table.conf -/etc/atomos/handshakes.nft
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=sysinit.target
 == /etc/systemd/system/boot-complete.target.requires/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /etc/systemd/system/nftables.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
@@ -217,3 +277,4 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/sysinit.target.wants/atomos-connection-table.service  link to ../atomos-connection-table.service, 0777, 0:0

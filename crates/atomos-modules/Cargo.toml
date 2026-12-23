@@ -128,13 +128,17 @@ tracing = { workspace = true }
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
+# The program that sizes the connection table of the share the firewall
+# module carries, whose own reader and places are what the module writes:
+# the two held together, as the dyndns module's are.
+atomos-connection-table = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
-# The program that reads the ARC's share the storage module carries, whose
-# own reader reads what the module writes: the two held together, as the
-# dyndns module's are.
+# PID 1 and the generator's names for the drop-ins of a version on trial and
+# the ESP's places, which the updates and keyring modules write for: the two
+# held together, as the dyndns module's are.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
@@ -143,6 +147,10 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# The program that writes the ARC's most of the share the storage module
+# carries, whose own reader and parameter are what the module writes: the
+# two held together, as the dyndns module's are.
+atomos-pools = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); and a server an oracle starts, on a port proven its own.

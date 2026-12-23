@@ -12,9 +12,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod arc;
 pub mod boot;
-pub mod connections;
 pub mod esp;
 pub mod host;
 pub mod policy;

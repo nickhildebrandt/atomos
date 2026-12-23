@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Every `modprobe.d` file atomos writes, read as kmod reads it: every module
-//! that writes one in every case its golden copies hold, and the one
-//! `atomos-init` writes of the ARC's share on the machine.
+//! that writes one in every case its golden copies hold.
 //!
 //! kmod reads a backslash in its configuration as an escape and drops it, and
 //! runs an `install` command through a shell: a shell's expression there is
@@ -13,12 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
-/// `/proc/meminfo` of a machine of 2 GiB, its first line.
-const MEMINFO: &str = "MemTotal:        2014412 kB\n";
-
 /// Each `modprobe.d` file the golden copies hold, by the copy and the path,
-/// with its text; and the one `atomos-init` writes of the storage module's
-/// share.
+/// with its text.
 fn written() -> Vec<(String, String)> {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
     let mut copies = Vec::new();
@@ -58,20 +53,6 @@ fn written() -> Vec<(String, String)> {
         }
         files.extend(current);
     }
-    let share =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/storage/office-gateway.txt");
-    let share = std::fs::read_to_string(share).expect("the storage module's golden copy");
-    let share = share
-        .split("== /etc/atomos/zfs-arc-share ")
-        .nth(1)
-        .and_then(|rest| rest.split_once('\n'))
-        .map(|(_, rest)| rest.split("\n== ").next().unwrap_or(rest))
-        .expect("the ARC's share in the storage module's golden copy");
-    let arc = atomos_init::arc::arc(share, MEMINFO).expect("the ARC's most");
-    files.push((
-        format!("atomos-init: /{}", atomos_init::arc::OPTIONS),
-        arc.options(),
-    ));
     files
 }
 
@@ -85,13 +66,12 @@ fn said(text: &str) -> impl Iterator<Item = &str> {
 #[test]
 fn no_modprobe_d_file_atomos_writes_holds_what_kmod_or_a_shell_would_change() {
     let files = written();
-    // The blocklist, the bonding driver's option, the wireless country and
-    // the ARC's most at least: a guard that finds nothing guards nothing.
+    // The blocklist, the bonding driver's option and the wireless country
+    // at least: a guard that finds nothing guards nothing.
     for wanted in [
         "90-atomos-blocklist.conf",
         "90-atomos-bonding.conf",
         "90-atomos-wireless.conf",
-        "atomos-zfs.conf",
     ] {
         assert!(
             files.iter().any(|(name, _)| name.ends_with(wanted)),

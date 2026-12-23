@@ -73,6 +73,7 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::blocklist::BLOCKED;
+use crate::systemd::GENERATORS;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -86,13 +87,9 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// files, so a later one cannot quietly undo it.
 const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
-/// Where systemd looks for a generator of the administrator's, before its
-/// own under `/usr/lib/systemd/system-generators`: a link here to
-/// `/dev/null` by a generator's name keeps that one from running, as
+/// What a masked generator's link points at, in [`GENERATORS`]: a link there
+/// to `/dev/null` by a generator's name keeps that one from running, as
 /// `systemd.generator(7)` says a generator is disabled.
-const GENERATORS: &str = "/etc/systemd/system-generators";
-
-/// What a masked generator's link points at.
 const MASKED: &str = "/dev/null";
 
 /// systemd's generators no atomos machine runs, each with why.

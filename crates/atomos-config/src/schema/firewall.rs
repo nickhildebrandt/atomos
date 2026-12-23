@@ -82,6 +82,12 @@ pub struct Firewall {
 /// client's ceiling is a share of (measurement 0051).
 pub const CONNECTION_TABLE: u32 = 131_072;
 
+/// Where an image whose connection table is sized on the machine -- one
+/// that carries other machines' connections, by a share of its memory
+/// (measurement 0097) -- carries `atomos-connection-table`, which sizes it
+/// at every start.
+pub const TABLE_PROGRAM: &str = "/usr/lib/atomos/atomos-connection-table";
+
 /// Every client's ceiling: forwarded connections at once, a sixteenth of
 /// the table -- sixteen clients at it fill the table, and no one client can.
 pub const CONCURRENT: u32 = CONNECTION_TABLE / 16;

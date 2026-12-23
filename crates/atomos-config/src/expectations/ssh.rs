@@ -625,16 +625,23 @@ const BARRIER_BREAKER_DROP_INS: &str = "/run/systemd/system/systemd-pcrphase-sys
 /// Whether the moment that opens what is sealed to the image's signed PCR
 /// policy has ended by the time the claims are asked, and is held to
 /// (decision 0065): systemd's manager took the barrier -- `FailureAction`
-/// `halt` and `network-pre.target` after it, as it says of the unit, drop-ins
-/// and all -- PCR 11 measured on past the value the policy signed -- `sysinit`
+/// `halt`, or `reboot` on a boot `atomos-trial-generator` laid the trial's
+/// drop-in over it for, as a version on trial starts again rather than stop
+/// (decision 0067), and `network-pre.target` after it, as it says of the
+/// unit, drop-ins and all -- PCR 11 measured on past the value the policy signed -- `sysinit`
 /// among systemd's measurements -- and PCR 12 noughts, as an atomos boot
 /// leaves it and as the host key was sealed to it. Each reason said where it
 /// has not.
 fn moment_closed() -> String {
+    use crate::schema::update::ON_TRIAL_NAMED;
     format!(
         "said=; action=$(systemctl show -P FailureAction {PCR_BARRIER}); \
-         test \"$action\" = halt || said=\" {PCR_BARRIER} does not stop the machine where it \
-         fails (FailureAction=$action);\"; \
+         case \"$action\" in halt) ;; \
+         reboot) [ -e /run/systemd/generator/{PCR_BARRIER}.d/{ON_TRIAL_NAMED} ] || \
+         said=\" {PCR_BARRIER} starts the machine again where it fails, and the version is not \
+         on trial;\";; \
+         *) said=\" {PCR_BARRIER} does not stop the machine where it fails \
+         (FailureAction=$action);\";; esac; \
          case \" $(systemctl show -P Before {PCR_BARRIER}) \" in *' network-pre.target '*) ;; \
          *) said=\"$said {PCR_BARRIER} is not ordered before network-pre.target;\";; esac; \
          grep -qs '\"string\":\"sysinit\"' {MEASURED} || said=\"$said PCR 11 was not \

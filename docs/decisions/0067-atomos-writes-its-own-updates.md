@@ -42,6 +42,24 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 > machines have one (M9.2), needs the fetcher's socket, argued for that
 > unit.
 
+> **Amended 2026-12-23** (the PID 1 scope, docs/boot/atomos-init.md, "What
+> PID 1 does"): **the drop-ins of a version on trial are laid by a
+> generator, not by `atomos-init`.** Below, `atomos-init` lays
+> `on-trial.conf` over the units that stop the machine and
+> `rescued-on-trial.conf` over emergency and rescue mode; that is now
+> `atomos-trial-generator`, a systemd generator of atomos's own the image
+> carries where it takes updates, as `systemd-bless-boot-generator` is for
+> the same count: on a counted boot that is not Setup's, not marked since,
+> and where a version on the ESP has a try left -- one answer,
+> `atomos_init::esp::trial`, which PID 1 and `atomos-update trial` act on
+> too -- it writes them into `/run/systemd/generator`,
+> by the same rule and the same files -- and over a package's unit that a
+> drop-in of atomos's makes stop the machine, as decision 0065's PCR
+> barrier, `systemd-pcrphase-sysinit.service`, which PID 1 passed over
+> because it read unit files alone. PID 1 keeps what must come before
+> the real init: it still starts the machine again a minute after a failed
+> start on trial, and tells the kernel to start it again after a panic.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

@@ -5,8 +5,9 @@
 // atomos's own: `nodename` written here, the others taken from atomos-init's
 // system calls (decision 0125).
 
-//! The machine: its name, the kernel's modules, the buffers written out,
-//! and its end -- what PID 1 and the build sandbox ask of the kernel.
+//! The machine: its name, its memory, the kernel's modules, the buffers
+//! written out, and its end -- what PID 1, the build sandbox and the units
+//! that size the kernel's tables by the memory ask of the kernel.
 
 use std::ffi::CStr;
 use std::os::fd::AsFd;
@@ -62,6 +63,23 @@ pub fn nodename() -> Result<Vec<u8>, Errno> {
         .take_while(|&&byte| byte != 0)
         .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
         .collect())
+}
+
+/// The memory the machine has, in bytes, as the kernel counts it: what
+/// `sysinfo(2)` says of its RAM -- `MemTotal` of `/proc/meminfo`, the same
+/// count of the same pages, for a program that `ProcSubset=pid` shows no
+/// more of `/proc` than its own processes.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing;
+/// [`Errno::RANGE`] for a count a `u64` does not hold, which no machine
+/// has.
+pub fn total_memory() -> Result<u64, Errno> {
+    let info = raw::system::sysinfo()?;
+    info.totalram
+        .checked_mul(u64::from(info.mem_unit))
+        .ok_or(Errno::RANGE)
 }
 
 /// `finit_module(2)`: a kernel module loaded from an open file, with
@@ -175,6 +193,20 @@ mod tests {
                 && super::finit_module(&file, c"", ModuleFlags::COMPRESSED_FILE) == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn the_memory_is_what_meminfo_says_in_bytes() {
+        // `MemTotal` of `/proc/meminfo`, in kB: the same pages the call
+        // counts, times their size.
+        let meminfo = std::fs::read_to_string("/proc/meminfo").expect("/proc/meminfo");
+        let kilobytes: u64 = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("MemTotal:"))
+            .and_then(|rest| rest.trim().strip_suffix(" kB"))
+            .and_then(|number| number.trim().parse().ok())
+            .expect("MemTotal in kB");
+        assert_eq!(super::total_memory(), Ok(kilobytes * 1024));
     }
 
     #[test]

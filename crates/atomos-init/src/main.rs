@@ -128,31 +128,35 @@ const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// the version before -- no person needed. Not known -- the firmware's
 /// variables unreadable -- is not on trial: the machine stops, as for a
 /// version that is not. Nor is a boot whose start again would start no
-/// version with a try left ([`atomos_init::esp::a_try_left`]): every
-/// version's UKI out of tries, systemd-boot starts the newest of them, this
-/// one or no better, and the machine stops where it is, said, rather than
-/// start again for ever. An ESP that does not read is taken to have one.
+/// version with a try left: every version's UKI out of tries, systemd-boot
+/// starts the newest of them, this one or no better, and the machine stops
+/// where it is, said, rather than start again for ever. The one answer the
+/// trial's generator and `atomos-update trial` act on too
+/// ([`atomos_init::esp::trial`]); an ESP that does not read is taken to
+/// have a try left.
 fn on_trial() -> bool {
+    use atomos_init::esp::{Trial, trial};
     let Ok(modules) = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS)) else {
         return false;
     };
-    let counted = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
+    let Some(counted) = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
         .ok()
         .flatten()
-        .is_some();
-    if !counted {
+        .and_then(|variable| atomos_init::slot::counted_file(&variable))
+    else {
         return false;
-    }
-    if machine_id::a_try_left(&modules) == Some(false) {
+    };
+    let decided = machine_id::boot_images(&modules)
+        .map_or(Trial::TryLeft, |names| trial(Some(&counted.name), &names));
+    if decided == Trial::Exhausted {
         say(
             Priority::Critical,
             "atomos-init: the version is counted, and no version on the ESP has a try left: \
              starting the machine again would start this one again, or one no better, so it is \
              not on trial and stops where it stops -- a person decides\n",
         );
-        return false;
     }
-    true
+    decided == Trial::TryLeft
 }
 
 /// Whether `atomos.rescue` is on the kernel's command line or the image's
@@ -371,14 +375,6 @@ fn run() -> Result<(), Failure> {
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
     told_of_the_slot(&slot, (entry.as_deref(), &root_hash), run.is_ok());
-    // Before systemd reads the units: on a boot that is counted, none stops
-    // the machine (decision 0067).
-    // atomos Setup is no try of the version it starts from: the trial is
-    // the system's, and Setup gives back the try its start was counted as
-    // (roadmap M8.32).
-    if run.is_ok() && !options.setup && on_trial() {
-        told_it_is_on_trial();
-    }
     // Before systemd reads it and before the initramfs is freed: the image's
     // signed PCR policy (decision 0065).
     if run.is_ok() {
@@ -401,12 +397,6 @@ fn run() -> Result<(), Failure> {
     if run.is_ok() {
         handed_the_sealed_secrets(booted.as_ref());
     }
-    // And the most ZFS's cache holds, before anything loads ZFS (decision
-    // 0054).
-    arc_most(Path::new(MERGED));
-    // And how many connections the kernel tracks, before systemd-sysctl
-    // sizes its table (measurement 0097).
-    connection_table(Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it
@@ -573,81 +563,6 @@ fn told_of_the_slot(slot: &Path, (entry, root_hash): (Option<&[u8]>, &str), run:
             ),
         ),
     }
-}
-
-/// On a boot systemd-boot counts, each unit of atomos's that stops the
-/// machine when it fails given the image's [`atomos_init::slot::ON_TRIAL`]
-/// as a drop-in for this boot, so that it starts the machine again instead
-/// -- a try counted off each time, until systemd-boot starts the version
-/// before, no person needed (decision 0067) -- and said. Never a reason to
-/// stop the boot: a unit not given it stops the machine as it would
-/// otherwise, which is said.
-fn told_it_is_on_trial() {
-    match laid_over(Path::new(MERGED)) {
-        Ok(units) if units.is_empty() => {}
-        Ok(units) => say(
-            Priority::Info,
-            &format!(
-                "atomos-init: the version is on trial, so {} start the machine again rather than \
-                 stop it where they fail\n",
-                units.join(", ")
-            ),
-        ),
-        Err(why) => say(
-            Priority::Warning,
-            &format!(
-                "atomos-init: the version is on trial, and a unit that stops the machine where \
-                 it fails may still: {why}\n"
-            ),
-        ),
-    }
-}
-
-/// [`told_it_is_on_trial`] under `root`: the units given the drop-in.
-fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
-    use atomos_init::slot::{
-        ON_TRIAL, ON_TRIAL_NAMED, RESCUE_UNITS, RESCUED_ON_TRIAL, RUNTIME_UNITS, UNITS,
-        stops_the_machine,
-    };
-    let drop_in = match std::fs::read(root.join(ON_TRIAL)) {
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        read => read?,
-    };
-    // Emergency and rescue mode, which every image that carries the one
-    // drop-in carries what is laid over them for: read before anything is
-    // laid, so that an image without it lays nothing.
-    let rescued = std::fs::read(root.join(RESCUED_ON_TRIAL)).map_err(|error| {
-        std::io::Error::new(
-            error.kind(),
-            format!(
-                "reading /{RESCUED_ON_TRIAL}: {}",
-                atomos_error::said(&error)
-            ),
-        )
-    })?;
-    let mut laid = Vec::new();
-    for entry in std::fs::read_dir(root.join(UNITS))? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".service") || !entry.file_type()?.is_file() {
-            continue;
-        }
-        if !stops_the_machine(&std::fs::read_to_string(entry.path())?) {
-            continue;
-        }
-        let directory = root.join(RUNTIME_UNITS).join(format!("{name}.d"));
-        std::fs::create_dir_all(&directory)?;
-        std::fs::write(directory.join(ON_TRIAL_NAMED), &drop_in)?;
-        laid.push(name);
-    }
-    for name in RESCUE_UNITS {
-        let directory = root.join(RUNTIME_UNITS).join(format!("{name}.d"));
-        std::fs::create_dir_all(&directory)?;
-        std::fs::write(directory.join(ON_TRIAL_NAMED), &rescued)?;
-        laid.push(name.to_owned());
-    }
-    laid.sort();
-    Ok(laid)
 }
 
 /// The image's signed PCR policy, which systemd's stub laid into the
@@ -1027,88 +942,6 @@ fn free_the_initramfs() {
     }
 }
 
-/// The most ZFS's cache holds on this machine, written under `root` for
-/// kmod where the image carries the ARC's share ([`atomos_init::arc`]): a
-/// machine without a pool carries none, and nothing is written. One that
-/// cannot be worked out is said, and the module loads with OpenZFS's own
-/// most -- the claim `storage:arc` fails there.
-fn arc_most(root: &Path) {
-    use atomos_init::arc;
-    let Ok(written) = std::fs::read_to_string(root.join(arc::SHARE)) else {
-        return;
-    };
-    let worked = std::fs::read_to_string("/proc/meminfo")
-        .map_err(|error| format!("/proc/meminfo: {}", atomos_error::said(&error)))
-        .and_then(|meminfo| {
-            arc::arc(&written, &meminfo).map_err(|error| atomos_error::said(&error))
-        });
-    let options = root.join(arc::OPTIONS);
-    match worked.and_then(|most| {
-        std::fs::write(&options, most.options())
-            .map(|()| most)
-            .map_err(|error| format!("{}: {}", options.display(), atomos_error::said(&error)))
-    }) {
-        Ok(most) => say(
-            Priority::Info,
-            &format!(
-                "atomos-init: the ARC holds {} bytes at most, {} % of the memory\n",
-                most.most, most.share
-            ),
-        ),
-        Err(why) => say(
-            Priority::Warning,
-            &format!("atomos-init: the ARC's most is OpenZFS's own, as {why}\n"),
-        ),
-    }
-}
-
-/// How many connections the kernel's table tracks on this machine, written
-/// under `root` for `systemd-sysctl` where the image carries the table's
-/// share of the memory ([`atomos_init::connections`]): a machine that
-/// carries no other machine's connections carries none, and its image says
-/// the size itself. One that cannot be worked out is said, and the table
-/// keeps the kernel's own size -- the claim `firewall:connection_table` fails
-/// there. And the SYN proxy's thresholds again, of the table it sized: the
-/// image carries them for the least.
-fn connection_table(root: &Path) {
-    use atomos_init::connections;
-    let Ok(written) = std::fs::read_to_string(root.join(connections::SHARE)) else {
-        return;
-    };
-    let worked = std::fs::read_to_string("/proc/meminfo")
-        .map_err(|error| format!("/proc/meminfo: {}", atomos_error::said(&error)))
-        .and_then(|meminfo| {
-            connections::table(&written, &meminfo).map_err(|error| atomos_error::said(&error))
-        });
-    let settings = root.join(connections::SETTINGS);
-    let handshakes = root.join(connections::HANDSHAKES);
-    match worked.and_then(|table| {
-        let written = |path: &Path, text: String| {
-            std::fs::write(path, text)
-                .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))
-        };
-        written(&settings, table.settings())?;
-        // The SYN proxy's thresholds, where the image proxies a port: of
-        // this table rather than the least the image wrote them for.
-        if let Ok(image) = std::fs::read_to_string(&handshakes) {
-            written(&handshakes, table.handshakes(&image))?;
-        }
-        Ok(table)
-    }) {
-        Ok(table) => say(
-            Priority::Info,
-            &format!(
-                "atomos-init: the connection table holds {} entries, {} % of the memory\n",
-                table.entries, table.share
-            ),
-        ),
-        Err(why) => say(
-            Priority::Warning,
-            &format!("atomos-init: the connection table is the kernel's own size, as {why}\n"),
-        ),
-    }
-}
-
 /// Become the real init.
 ///
 /// This function returns only when every candidate failed, which is a system
@@ -1132,80 +965,7 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{identity, laid_over, lay};
-
-    #[test]
-    fn on_trial_each_unit_that_stops_the_machine_is_given_the_drop_in_and_no_other() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-on-trial-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        // An image that carries no drop-in: nothing laid.
-        std::fs::create_dir_all(root.join("etc/systemd/system/x.service.d")).expect("made");
-        assert_eq!(laid_over(root).expect("laid"), Vec::<String>::new());
-        let units = root.join(atomos_init::slot::UNITS);
-        for (name, text) in [
-            (
-                "atomos-keyring.service",
-                "Description=x\nFailureAction=halt\n",
-            ),
-            ("atomos-early-key.service", "FailureAction=poweroff-force\n"),
-            ("ssh.service", "Description=x\n"),
-            ("halting.timer", "FailureAction=halt\n"),
-        ] {
-            std::fs::write(units.join(name), text).expect("written");
-        }
-        std::os::unix::fs::symlink("ssh.service", units.join("linked.service")).expect("linked");
-        let on_trial = root.join(atomos_init::slot::ON_TRIAL);
-        std::fs::create_dir_all(on_trial.parent().expect("a directory")).expect("made");
-        std::fs::write(&on_trial, "FailureAction=reboot\n").expect("written");
-        // An image that carries nothing for emergency and rescue mode is
-        // none atomos builds: nothing is laid, and the file is named.
-        let missing = laid_over(root).expect_err("no drop-in for rescue mode");
-        assert!(
-            missing.to_string().starts_with(&format!(
-                "reading /{}: ",
-                atomos_init::slot::RESCUED_ON_TRIAL
-            )),
-            "{}",
-            atomos_error::said(&missing)
-        );
-        assert!(!root.join(atomos_init::slot::RUNTIME_UNITS).exists());
-        std::fs::write(
-            root.join(atomos_init::slot::RESCUED_ON_TRIAL),
-            "RuntimeMaxSec=15min\n",
-        )
-        .expect("written");
-        assert_eq!(
-            laid_over(root).expect("laid"),
-            [
-                "atomos-early-key.service",
-                "atomos-keyring.service",
-                "emergency.service",
-                "rescue.service"
-            ]
-        );
-        let laid = |unit: &str| {
-            std::fs::read_to_string(
-                root.join(atomos_init::slot::RUNTIME_UNITS)
-                    .join(format!("{unit}.d"))
-                    .join(atomos_init::slot::ON_TRIAL_NAMED),
-            )
-        };
-        assert_eq!(
-            laid("atomos-keyring.service").expect("laid"),
-            "FailureAction=reboot\n"
-        );
-        assert!(laid("ssh.service").is_err());
-        // Emergency and rescue mode start the machine again too.
-        for unit in atomos_init::slot::RESCUE_UNITS {
-            assert_eq!(laid(unit).expect("laid"), "RuntimeMaxSec=15min\n");
-        }
-        // No directory of units: said.
-        std::fs::remove_dir_all(&units).expect("removed");
-        assert!(laid_over(root).is_err());
-    }
+    use super::{identity, lay};
 
     #[test]
     fn the_first_line_names_this_init_its_version_and_its_commit() {

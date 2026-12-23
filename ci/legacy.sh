@@ -1477,7 +1477,18 @@ check_dependency_direction() {
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
         # 0099), and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall-process atomos-error"
+        # And the ARC's most, a share of the memory by atomos-hardware's leaf,
+        # the memory as atomos-syscall's sysinfo(2) counts it (decision 0054).
+        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall atomos-syscall-process atomos-error"
+        # The connection table sized for the memory, and the SYN proxy's
+        # thresholds of it (measurement 0097): a share of the memory by
+        # atomos-hardware's leaf, the memory by sysinfo(2); nothing from the
+        # build side.
+        "atomos-connection-table: atomos-hardware atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-error"
+        # The generator that lays the drop-ins of a version on trial (decision
+        # 0067): systemd-boot's variables, the ESP's names and which unit stops
+        # the machine by PID 1's own readers; nothing from the build side.
+        "atomos-trial-generator: atomos-init atomos-journal atomos-version atomos-error"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and
@@ -6813,6 +6824,10 @@ check_one_way_of_speaking() {
     # line on its standard output, a word to standard error -- as the test
     # daemon answers its serial line, never a person; in its main.rs alone.
     exempt="$exempt|^crates/atomos-hardware-harness/src/main\\.rs\$"
+    # The connection table's sizer and the generator of a version on trial
+    # are programs inside an image too: the one answers the unit that runs
+    # it, the other systemd, through the kernel's log (pid1scope, 2026-12-23).
+    exempt="$exempt|^crates/atomos-(connection-table|trial-generator)/"
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0

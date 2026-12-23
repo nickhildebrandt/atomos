@@ -108,16 +108,13 @@ pub const LOADER_ENTRY_DEFAULT: &str = "LoaderEntryDefault-4a67b082-0a4c-41cf-b6
 pub const LOADER_ENTRY_ONE_SHOT: &str = "LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
 
 /// Where the image carries what a unit that stops the machine when it fails
-/// is given on a boot that is counted (decision 0067), under the new root:
-/// the build's (`atomos_config::schema::update::ON_TRIAL`).
+/// is given on a boot that is counted (decision 0067), under the root: the
+/// build's (`atomos_config::schema::update::ON_TRIAL`), which
+/// `atomos-trial-generator` lays over each such unit.
 pub const ON_TRIAL: &str = "usr/lib/atomos/on-trial.conf";
 
-/// Where the units atomos writes are, under the new root.
+/// Where the units atomos writes are, under the root.
 pub const UNITS: &str = "etc/systemd/system";
-
-/// Where a unit's drop-ins for this boot alone are, under the new root:
-/// `/run`, which systemd keeps as `atomos-init` mounted it.
-pub const RUNTIME_UNITS: &str = "run/systemd/system";
 
 /// What the image carries to be laid over each of [`RESCUE_UNITS`] where
 /// the boot is counted, beside [`ON_TRIAL`], under the root -- the build's
@@ -129,8 +126,10 @@ pub const RESCUED_ON_TRIAL: &str = "usr/lib/atomos/rescued-on-trial.conf";
 /// The units systemd's emergency and rescue modes run their shell in.
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
-/// The name [`ON_TRIAL`] is laid over a unit under: after every drop-in
-/// atomos writes, so that what it says holds.
+/// The name [`ON_TRIAL`] is laid over a unit under, in the generator's
+/// directory: after every drop-in atomos writes, so that what it says
+/// holds -- systemd reads a unit's drop-ins of every directory in the order
+/// of their names.
 pub const ON_TRIAL_NAMED: &str = "99-atomos-on-trial.conf";
 
 /// Whether the unit file `text` stops the machine when the unit fails --

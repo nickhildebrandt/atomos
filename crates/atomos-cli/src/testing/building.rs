@@ -1357,6 +1357,8 @@ mod tests {
             update: Some(&other),
             threats: Some(&other),
             ingress: Some(&other),
+            trial_generator: Some(&other),
+            connection_table: Some(&other),
             manual: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
@@ -1383,11 +1385,15 @@ mod tests {
                 prober.update,
                 prober.threats,
                 prober.ingress,
+                prober.trial_generator,
+                prober.connection_table,
                 prober.manual,
                 prober.desktop,
                 prober.settings
             ),
-            (None, None, None, None, None, None, None, None, None, None)
+            (
+                None, None, None, None, None, None, None, None, None, None, None, None
+            )
         );
         assert!(!prober.new_policy_key);
     }

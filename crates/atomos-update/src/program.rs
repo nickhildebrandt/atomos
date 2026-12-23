@@ -447,7 +447,9 @@ fn hardware(machine: &Machine) -> u8 {
 /// where it is, and a person decides. 255 where the ESP or the firmware's
 /// variable does not read.
 fn trial(machine: &Machine) -> u8 {
-    use crate::esp::{Esp, Trial};
+    use atomos_init::esp::Trial;
+
+    use crate::esp::Esp;
     let variable = machine
         .path(crate::machine::EFIVARS)
         .join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
@@ -466,7 +468,7 @@ fn trial(machine: &Machine) -> u8 {
         }
     };
     match Esp::at(&machine.path(crate::machine::ESP)).trial(counted.as_deref()) {
-        Ok(Trial::Restarted) => {
+        Ok(Trial::TryLeft) => {
             say(
                 Priority::Warning,
                 "the version that runs is on trial, and its boot did not complete: the machine \

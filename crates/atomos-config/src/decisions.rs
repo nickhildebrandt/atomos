@@ -981,8 +981,8 @@ fn syn_proxy(config: &Config) -> Option<Decision> {
             "the internet reaches it: under a flood, a handshake is answered with a cookie \
              before the connection table keeps anything of it, so that forged SYNs fill no \
              table, and a sender is counted once it answered; below the threshold, which \
-             atomos-init derives from the table at every start so that a flood holds at \
-             most a {}th of it, a client keeps every option it offered. The segment size \
+             atomos-connection-table derives from the table at every start so that a flood \
+             holds at most a {}th of it, a client keeps every option it offered. The segment size \
              is one the narrowest common path holds, as the proxy answers before it knows \
              the path",
             filtering::FLOOD_SHARE

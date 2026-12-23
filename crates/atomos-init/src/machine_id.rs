@@ -558,16 +558,15 @@ fn repairs(
     Ok(done)
 }
 
-/// Whether a version's UKI on the ESP the machine started from has a try
-/// left ([`esp::a_try_left`]), its names read by atomos's own FAT reader,
-/// as [`repairs`] reads them: nothing where the firmware names no disk, or
-/// the ESP does not read.
-pub(crate) fn a_try_left(modules: &Modules) -> Option<bool> {
+/// The names in [`esp::BOOT_IMAGES`] on the ESP the machine started from,
+/// read by atomos's own FAT reader, as [`repairs`] reads them: nothing
+/// where the firmware names no disk, or the ESP does not read.
+pub(crate) fn boot_images(modules: &Modules) -> Option<Vec<String>> {
     let wanted = booted_from(modules).ok().flatten()?;
     let mut file = std::fs::File::open(find(modules, wanted).ok()?).ok()?;
     let bytes = file.seek(SeekFrom::End(0)).ok()?;
     let volume = atomos_init::esp::shared::Shared::open(&file, 0, bytes).ok()?;
-    Some(esp::a_try_left(&volume.names(esp::BOOT_IMAGES).ok()?))
+    volume.names(esp::BOOT_IMAGES).ok()
 }
 
 /// Of each of `sharing`'s sets on `volume`, the names [`esp::forgotten`]

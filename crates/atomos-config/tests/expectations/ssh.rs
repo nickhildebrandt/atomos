@@ -858,6 +858,11 @@ fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reaso
             ("halt", "basic.target shutdown.target"),
             "systemd-pcrphase-sysinit.service is not ordered before network-pre.target;",
         ),
+        (
+            ("reboot", held.1),
+            "systemd-pcrphase-sysinit.service starts the machine again where it fails, and the \
+             version is not on trial;",
+        ),
     ] {
         assert_eq!(
             decided_by_the_record(
@@ -872,6 +877,41 @@ fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reaso
             )
         );
     }
+}
+
+#[test]
+fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
+    // Requirement: decision 0067 -- on a counted boot the barrier starts
+    // the machine again rather than stop it, by the drop-in the trial's
+    // generator laid; elsewhere a restart is a barrier not taken. Technique:
+    // state transition, the drop-in laid and not. Oracle: the claim's
+    // answer with systemd's word stood in for.
+    let claims = derive(&letting_ada_in(""));
+    let check = check_of(&claims, "ssh:sealed_moment_closed");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-barrier-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let laid = temporary
+        .path()
+        .join("generator/systemd-pcrphase-sysinit.service.d");
+    std::fs::create_dir_all(&laid).expect("made");
+    std::fs::write(
+        laid.join(atomos_config::schema::update::ON_TRIAL_NAMED),
+        "[Unit]\nFailureAction=reboot\n",
+    )
+    .expect("written");
+    let sysinit = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"sysinit\"}}\n";
+    let noughts = format!("{}\n", "0".repeat(64));
+    assert_eq!(
+        decided_by_the_record(
+            &check,
+            temporary.path(),
+            ("reboot", "basic.target network-pre.target shutdown.target"),
+            (Some(sysinit), Some(&noughts))
+        ),
+        (true, String::new())
+    );
 }
 
 /// What the claim that the sealed moment is over decides, and says, under
@@ -907,6 +947,10 @@ fn decided_by_the_record(
         }
     }
     let script = argv[2]
+        .replace(
+            "/run/systemd/generator",
+            &at.join("generator").display().to_string(),
+        )
         .replace(
             "/run/log/systemd/tpm2-measure.log",
             &measured.display().to_string(),

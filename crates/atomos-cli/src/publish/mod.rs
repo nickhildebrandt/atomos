@@ -112,6 +112,8 @@ pub(crate) fn command(
         update: arguments.update.as_ref(),
         threats: arguments.threats.as_ref(),
         ingress: arguments.ingress.as_ref(),
+        trial_generator: arguments.trial_generator.as_ref(),
+        connection_table: arguments.connection_table.as_ref(),
         manual: arguments.manual.as_ref(),
         desktop: arguments.desktop.as_ref(),
         cache: arguments.cache.as_ref(),

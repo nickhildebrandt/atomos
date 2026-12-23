@@ -672,8 +672,10 @@ once, and started by hand from the boot menu it is said so.
 - **`FailureAction=reboot` on each check** rather than `OnFailure=` of the
   fallback unit: rejected, as it would start a version marked good again
   where a check fails later on the same boot; laid only on a counted boot
-  by `atomos-init`, as `on-trial.conf` is, it still would after
-  `systemd-bless-boot` marked the boot good.
+  by `atomos-trial-generator`, as `on-trial.conf` is (`atomos-init` laid
+  it until decision 0067's amendment of 2026-12-23), it still would after
+  `systemd-bless-boot` marked the boot good, until a reload of systemd's
+  ran the generator again.
 - **Stage 3** confirms, on the laptop: the units on a real systemd 257 and
   `/dev/tpmrm0` (swtpm behind QEMU's CRB), the minimum raised at the first
   start and after an update marked good (`updates:floor`), and a release

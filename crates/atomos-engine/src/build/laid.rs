@@ -23,9 +23,10 @@ use crate::sbom::crates::Lists;
 
 /// The places of the programs of `/usr/lib/atomos` a configuration may
 /// take, each laid by the build where it takes it: the pools' checker, the
-/// updater, the feeds' fetcher, the XDP program's loader, and the vault's
+/// updater and the generator of a version on trial, the feeds' fetcher, the
+/// XDP program's loader, the connection table's sizer, and the vault's
 /// keyring with the two programs it gives their secrets.
-const PROGRAMS: [&str; 7] = [
+const PROGRAMS: [&str; 9] = [
     atomos_config::schema::storage::CHECKER,
     atomos_config::schema::update::PROGRAM,
     atomos_config::threats::PROGRAM,
@@ -33,6 +34,8 @@ const PROGRAMS: [&str; 7] = [
     atomos_config::schema::vault::PROGRAM,
     atomos_config::schema::dyndns::PROGRAM,
     atomos_config::schema::telemetry::PROGRAM,
+    atomos_config::schema::update::TRIAL_GENERATOR,
+    atomos_config::schema::firewall::TABLE_PROGRAM,
 ];
 
 /// The name of the tree of the atomos Manual.

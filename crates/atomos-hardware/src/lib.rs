@@ -15,6 +15,9 @@
 //!   processor answers ([`cpuid`]);
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
+//! - [`memory`]: a share of the memory the machine has, which the kernel's
+//!   tables an image sizes by it -- the ARC, the connection table -- are
+//!   given at every start;
 //! - [`judged`]: the one comparison of the two.
 //!
 //! ## Why it is a crate of its own
@@ -35,6 +38,7 @@ pub mod cpulist;
 pub mod inventory;
 pub mod judged;
 pub mod level;
+pub mod memory;
 pub mod requirements;
 pub mod sysfs;
 pub mod transport;
