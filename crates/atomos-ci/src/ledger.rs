@@ -15,6 +15,8 @@
 //! directory ([`Need::build`]). One job always runs: a job larger than the
 //! machine runs alone, rather than never.
 
+use std::time::{Duration, Instant};
+
 use crate::plan::{Need, RESERVE};
 
 /// What the running jobs hold, against what the machine has.
@@ -175,8 +177,7 @@ impl Bank {
     /// What the jobserver answered a request with.
     pub fn take(&mut self, count: usize) -> Result<Option<Tokens>, std::io::Error> {
         while let Ok(token) = self.arriving.try_recv() {
-            self.asked = self.asked.saturating_sub(1);
-            self.held.push(token?);
+            self.arrived(token)?;
         }
         if self.held.len() >= count {
             return Ok(Some(Tokens(self.held.drain(..count).collect())));
@@ -187,10 +188,47 @@ impl Bank {
         }
         Ok(None)
     }
+
+    /// `count` tokens, taken as [`Bank::take`] takes them, each missing one
+    /// waited for as the jobserver's thread hands it over, `within` at most;
+    /// none where they have not all arrived by then.
+    ///
+    /// # Errors
+    ///
+    /// What the jobserver answered a request with.
+    pub fn waited(
+        &mut self,
+        count: usize,
+        within: Duration,
+    ) -> Result<Option<Tokens>, std::io::Error> {
+        let deadline = Instant::now() + within;
+        loop {
+            if let Some(tokens) = self.take(count)? {
+                return Ok(Some(tokens));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.arriving.recv_timeout(left) {
+                Ok(token) => self.arrived(token)?,
+                Err(_) => return Ok(None),
+            }
+        }
+    }
+
+    /// A token the jobserver's thread handed over, held, and no longer
+    /// asked for.
+    fn arrived(
+        &mut self,
+        token: Result<jobserver::Acquired, std::io::Error>,
+    ) -> Result<(), std::io::Error> {
+        self.asked = self.asked.saturating_sub(1);
+        self.held.push(token?);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
     use super::{Bank, Ledger};
@@ -278,15 +316,10 @@ mod tests {
         assert_eq!(Ledger::new(0, 0).cores(), 1);
     }
 
-    /// `count` tokens of `bank`, waited for, a minute at most.
+    /// `count` tokens of `bank`, waited for a start's bound at most.
     fn waited(bank: &mut Bank, count: usize) -> Option<super::Tokens> {
-        for _ in 0..6000 {
-            if let Some(tokens) = bank.take(count).expect("asked") {
-                return Some(tokens);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        None
+        bank.waited(count, Timeout::Start.duration())
+            .expect("asked")
     }
 
     #[test]
@@ -300,6 +333,25 @@ mod tests {
         drop(two);
         let again = waited(&mut bank, 2).expect("given back on drop, and arrived again");
         assert_eq!((again.held(), one.held()), (2, 1));
+    }
+
+    /// Boundary value of the wait: a token that does not arrive within the
+    /// bound is none, and the request made for it is answered once the
+    /// token is given back (oracle: the jobserver's count, one token in
+    /// all).
+    #[test]
+    fn tokens_that_do_not_arrive_within_the_bound_are_none() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let mut bank = Bank::new(&jobserver).expect("a bank");
+        let one = waited(&mut bank, 1).expect("the one arrives");
+        assert!(
+            bank.waited(1, std::time::Duration::ZERO)
+                .expect("asked")
+                .is_none(),
+            "none is left"
+        );
+        drop(one);
+        assert_eq!(waited(&mut bank, 1).map(|tokens| tokens.held()), Some(1));
     }
 
     proptest! {
