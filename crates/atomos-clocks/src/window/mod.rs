@@ -598,10 +598,9 @@ impl Window {
             }
         } else if page.as_ref() == Some(&*imp.world_subpage) {
             imp.navigation_view.pop()
-        } else if page.as_ref() == Some(&*imp.stopwatch_subpage) {
-            imp.stopwatch_page.escape() || imp.navigation_view.pop()
         } else {
-            false
+            page.as_ref() == Some(&*imp.stopwatch_subpage)
+                && (imp.stopwatch_page.escape() || imp.navigation_view.pop())
         };
         if handled {
             glib::Propagation::Stop

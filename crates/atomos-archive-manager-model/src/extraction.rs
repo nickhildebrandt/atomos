@@ -442,7 +442,7 @@ fn write_file(
             replace,
             control.ledger(),
         )
-        .map_err(&unwritable)?;
+        .map_err(unwritable)?;
     copied(
         data,
         &mut Room {

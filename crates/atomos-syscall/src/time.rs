@@ -148,7 +148,7 @@ pub enum TimerfdClockId {
 }
 
 bitflags! {
-    /// `TFD_*` of timerfd_create(2): how the descriptor is made.
+    /// `TFD_*` of `timerfd_create(2)`: how the descriptor is made.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct TimerfdFlags: u32 {
         /// `TFD_NONBLOCK`: a read waits for nothing.
@@ -159,7 +159,7 @@ bitflags! {
 }
 
 bitflags! {
-    /// `TFD_TIMER_*` of timerfd_settime(2): how a setting is read.
+    /// `TFD_TIMER_*` of `timerfd_settime(2)`: how a setting is read.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct TimerfdTimerFlags: u32 {
         /// `TFD_TIMER_ABSTIME`: the first expiry is a moment of the clock,

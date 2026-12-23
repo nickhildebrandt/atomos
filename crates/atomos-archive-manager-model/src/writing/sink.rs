@@ -130,7 +130,7 @@ pub(crate) fn compressed(
         path: addition.source.clone(),
         source,
     };
-    let mut data = super::source_file(&addition.source, size).map_err(&unreadable)?;
+    let mut data = super::source_file(&addition.source, size).map_err(unreadable)?;
     let mut encoder = Encoder::new(compression, level, file).map_err(&unwritable)?;
     copied(
         &mut data,

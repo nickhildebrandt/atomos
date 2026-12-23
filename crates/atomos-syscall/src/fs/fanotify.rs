@@ -28,7 +28,7 @@ use super::{FileHandle, OFlags};
 use crate::raw;
 
 bitflags! {
-    /// `FAN_*` of fanotify_init(2): how the descriptor is made and what an
+    /// `FAN_*` of `fanotify_init(2)`: how the descriptor is made and what an
     /// event reports. A notification group (`FAN_CLASS_NOTIF`) is the
     /// kernel's nought and needs no flag.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,7 +51,7 @@ bitflags! {
 }
 
 bitflags! {
-    /// `FAN_MARK_*` of fanotify_mark(2): what a mark does and what it is
+    /// `FAN_MARK_*` of `fanotify_mark(2)`: what a mark does and what it is
     /// on.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct MarkFlags: u32 {

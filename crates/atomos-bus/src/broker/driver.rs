@@ -491,7 +491,7 @@ impl Broker {
                     .collect();
                 entry(
                     "UnixGroupIDs",
-                    Array::new(Type::Uint32, groups).map_or_else(|_| Value::Uint32(0), Value::from),
+                    Array::new(Type::Uint32, groups).map_or(Value::Uint32(0), Value::from),
                 );
                 if let Some(pid) = credentials.pid {
                     entry("ProcessID", Value::Uint32(pid));
@@ -511,7 +511,7 @@ impl Broker {
             }
         }
         let dictionary = Array::dictionary(Type::String, Type::Variant, entries)
-            .map_or_else(|_| Value::Uint32(0), Value::from);
+            .map_or(Value::Uint32(0), Value::from);
         Ok((vec![dictionary], fds))
     }
 
@@ -635,7 +635,7 @@ fn property(call: &Message, member: &str) -> Answer {
             .map(|(name, value)| (name.into(), Value::Variant(Box::new(value))))
             .collect();
         let dictionary = Array::dictionary(Type::String, Type::Variant, entries)
-            .map_or_else(|_| Value::Uint32(0), Value::from);
+            .map_or(Value::Uint32(0), Value::from);
         return values(vec![dictionary]);
     }
     let wanted = text(call, 1);
@@ -766,5 +766,5 @@ fn unknown_method(member: &str) -> Refusal {
 /// An array of `items`, each a text.
 fn strings(items: Vec<String>) -> Value {
     let items = items.into_iter().map(Value::from).collect();
-    Array::new(Type::String, items).map_or_else(|_| Value::Uint32(0), Value::from)
+    Array::new(Type::String, items).map_or(Value::Uint32(0), Value::from)
 }

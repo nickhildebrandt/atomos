@@ -1726,13 +1726,7 @@ mod tests {
     /// rename.
     fn racing(folder: &Path) -> impl Fn(&OsStr) -> bool + '_ {
         let asked = Cell::new(false);
-        move |name| {
-            if asked.replace(true) {
-                folder.join(name).exists()
-            } else {
-                false
-            }
-        }
+        move |name| asked.replace(true) && folder.join(name).exists()
     }
 
     #[test]

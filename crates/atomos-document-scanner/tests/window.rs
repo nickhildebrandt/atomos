@@ -110,7 +110,7 @@ pub(crate) fn application_socket() -> PathBuf {
 }
 
 thread_local! {
-    /// The Document Scanner: one per process, as GApplication exports one
+    /// The Document Scanner: one per process, as `GApplication` exports one
     /// object per identifier on the bus. Its windows are the tests'.
     static APPLICATION: adw::Application =
         application::application(Scanning::at(&application_socket()));

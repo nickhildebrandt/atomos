@@ -14,7 +14,7 @@ use crate::path::Argument;
 use crate::raw;
 
 bitflags! {
-    /// `IN_*` of inotify_init1(2): how the descriptor is made.
+    /// `IN_*` of `inotify_init1(2)`: how the descriptor is made.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct CreateFlags: u32 {
         /// `IN_CLOEXEC`: closed when the process executes a program.
@@ -25,7 +25,7 @@ bitflags! {
 }
 
 bitflags! {
-    /// `IN_*` of inotify_add_watch(2): what is told.
+    /// `IN_*` of `inotify_add_watch(2)`: what is told.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct WatchFlags: u32 {
         /// `IN_MODIFY`: a file written.

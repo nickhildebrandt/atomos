@@ -323,13 +323,13 @@ fn copy_zip(
     let read = reading::zip::opened(&archive.path, &mut source, &unbounded)
         .map_err(|error| reading::settled(control, error))?;
     let failed = |error| copy_failed(control, &archive.path, target, error);
-    let mut writer = atomos_archive::zip::Writer::new(file).map_err(&failed)?;
+    let mut writer = atomos_archive::zip::Writer::new(file).map_err(failed)?;
     for (entry, path) in kept {
         control.checked()?;
         let stored = reading::zip::stored(archive, &read, entry.position)?;
         writer
             .copy(&mut source, stored, &path.to_string())
-            .map_err(&failed)?;
+            .map_err(failed)?;
         control.advance(entry.size.unwrap_or(0));
     }
     let mut sink = sink::zip(writer, level, target, clock, control);
@@ -477,7 +477,7 @@ fn put_addition(
                 path: addition.source.clone(),
                 source,
             };
-            let file = source_file(&addition.source, *size).map_err(&unreadable)?;
+            let file = source_file(&addition.source, *size).map_err(unreadable)?;
             let mut data = BufReader::new(file);
             sink.put(
                 path,

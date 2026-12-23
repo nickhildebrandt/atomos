@@ -128,7 +128,7 @@ fn said(error: &dyn std::error::Error) -> String {
 }
 
 thread_local! {
-    /// Files: one per process, as GApplication exports one object per
+    /// Files: one per process, as `GApplication` exports one object per
     /// identifier on the bus.
     static APPLICATION: adw::Application = atomos_files::application::application(&machine());
     /// The undo history the tests' windows share, as the application's

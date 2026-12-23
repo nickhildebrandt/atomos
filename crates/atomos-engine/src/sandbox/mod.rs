@@ -2625,7 +2625,7 @@ mod tests {
         /// own writing of any commands -- words of any character, control
         /// characters escaped as six bytes among them -- is never longer
         /// than [`super::longest_encoding`] says (a property test; the
-        /// oracle is serde_json's output).
+        /// oracle is `serde_json`'s output).
         #[test]
         fn any_commands_fit_the_buffer_made_for_them(
             commands in proptest::collection::vec(

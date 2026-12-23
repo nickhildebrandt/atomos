@@ -209,10 +209,8 @@ fn better(old_scale: f64, old_space: f64, scale: f64, space: f64) -> bool {
         true
     } else if scale > old_scale {
         scale_power > space_power
-    } else if space > old_space {
-        space_power > scale_power
     } else {
-        false
+        space > old_space && space_power > scale_power
     }
 }
 

@@ -148,7 +148,7 @@ fn said(error: &dyn std::error::Error) -> String {
 }
 
 thread_local! {
-    /// The Console: one per process, as GApplication exports one object
+    /// The Console: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application = application::application(&gio::Settings::new(settings::SCHEMA));
 }

@@ -82,7 +82,7 @@ thread_local! {
     /// The clock of every window of the tests.
     static CLOCK: Clock = Clock::fixed(now());
 
-    /// The Weather: one per process, as GApplication exports one object
+    /// The Weather: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application = application::application(&sources());
 }

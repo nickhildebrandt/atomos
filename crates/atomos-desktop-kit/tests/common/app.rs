@@ -17,7 +17,7 @@ use atomos_error::said;
 use atomos_testkit::timeout::Timeout;
 
 thread_local! {
-    /// The test app: one per process, as GApplication exports one object
+    /// The test app: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: OnceCell<adw::Application> = const { OnceCell::new() };
 }

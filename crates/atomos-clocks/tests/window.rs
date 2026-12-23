@@ -132,7 +132,7 @@ pub(crate) fn said(error: &dyn std::error::Error) -> String {
 }
 
 thread_local! {
-    /// The Clocks: one per process, as GApplication exports one object
+    /// The Clocks: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application = application::application();
 }

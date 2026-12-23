@@ -389,8 +389,8 @@ impl Input {
         } else if overlay && std::mem::take(&mut self.overlay) && !self.switching {
             toggle = true;
         }
-        let taken = if pressed {
-            if let Some(shown) = desktop.switcher().filter(|_| self.switching) {
+        let taken = pressed
+            && if let Some(shown) = desktop.switcher().filter(|_| self.switching) {
                 if Self::choose(&shown, symbol, code, held.shift, desktop, time_us) {
                     self.switching = false;
                 }
@@ -420,10 +420,7 @@ impl Input {
                 true
             } else {
                 false
-            }
-        } else {
-            false
-        };
+            };
         self.keyboard.update(code, pressed);
         if taken {
             self.taken.push(code);
