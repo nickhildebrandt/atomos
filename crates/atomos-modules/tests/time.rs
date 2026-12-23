@@ -11,8 +11,6 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-
 use atomos_config::schema::time::{
     ACCOUNT, PROGRAM, SERVER_ACCOUNT, SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
@@ -21,7 +19,7 @@ use atomos_modulekit::download::Downloads;
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::packages::Packages;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
 
@@ -578,13 +576,8 @@ fn the_time_service_s_file_is_written_with_the_writer_its_program_reads() {
 struct Dated(Recording);
 
 impl Sandbox for Dated {
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.0.run(image, commands, environment)
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        self.0.run(image, grant)
     }
 
     fn facility(&self) -> Option<&dyn Facility> {

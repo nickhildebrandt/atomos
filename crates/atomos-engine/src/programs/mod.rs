@@ -74,6 +74,7 @@ use std::time::SystemTime;
 use atomos_cargo_configuration::basic_string;
 use atomos_config::warnings::Warning;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
@@ -584,10 +585,11 @@ fn not_as_root(root: bool) -> Result<(), Error> {
 
 /// Ask the environment which ids it maps, refusing a map that reaches the
 /// machine's root; then compile every program of the toolchain `version`,
-/// saying `revision`, copy each out, and take the compiler's trees away.
-/// What the environment said of its ids.
+/// saying `revision`, copy each out, and take the compiler's trees away --
+/// each through the build facility's door, under its grant (§15.11). What
+/// the environment said of its ids.
 fn compiled(
-    sandbox: &dyn Sandbox,
+    facility: &dyn Facility,
     environment: &mut Rootfs,
     version: &str,
     revision: Option<&workspace::Revision>,
@@ -595,7 +597,7 @@ fn compiled(
     let variables = variables(version, revision);
     let mut asked = |map: &'static str| -> Result<String, Error> {
         let command = ["/usr/bin/cat", &format!("/proc/self/{map}")].map(str::to_owned);
-        let said = sandbox
+        let said = facility
             .ask(environment, &command, &variables)
             .map_err(|why| sandboxed("asking the environment its ids", why))?;
         let said = String::from_utf8_lossy(&said).trim().to_owned();
@@ -608,7 +610,7 @@ fn compiled(
         uid_map: asked("uid_map")?,
         gid_map: asked("gid_map")?,
     };
-    sandbox
+    facility
         .run(environment, &commands(version), &variables)
         .map_err(|why| sandboxed("compiling the programs", why))?;
     Ok(mapped)
@@ -931,7 +933,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-    use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 
     use super::{
         CARGO_HOME, Error, Inputs, Means, OUT, RUSTUP_HOME, SOURCE, STAGES, Unheld, Unpacked,
@@ -951,12 +953,9 @@ mod tests {
     }
 
     impl Sandbox for Answering {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            commands: &[Vec<String>],
-            variables: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
+            let variables = grant.variables();
             assert_eq!(commands, super::commands("1.100.1").as_slice());
             assert_eq!(*variables, super::variables("1.100.1", None));
             if self.runs {
@@ -966,12 +965,8 @@ mod tests {
             }
         }
 
-        fn ask(
-            &self,
-            _: &mut Rootfs,
-            command: &[String],
-            _: &BTreeMap<String, String>,
-        ) -> Result<Vec<u8>, Refusal> {
+        fn ask(&self, _: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+            let command = grant.asked();
             assert_eq!(command[0], "/usr/bin/cat");
             let map = match command[1].as_str() {
                 "/proc/self/uid_map" => self.uid_map,
@@ -986,6 +981,19 @@ mod tests {
         }
     }
 
+    /// [`compiled`] in the facility a build that supplies nothing gives,
+    /// over `sandbox`.
+    fn compiled_over(
+        sandbox: &Answering,
+        environment: &mut Rootfs,
+    ) -> Result<super::Mapped, Error> {
+        let facility = crate::run::Supplied {
+            sandbox,
+            supplies: None,
+        };
+        compiled(&facility, environment, "1.100.1", None)
+    }
+
     #[test]
     fn the_compile_runs_in_a_namespace_of_its_own_or_not_at_all() {
         let mut environment = Rootfs::new();
@@ -996,25 +1004,17 @@ mod tests {
             asks,
             runs,
         };
-        let mapped = compiled(
-            &sandbox(ours, ours, true, true),
-            &mut environment,
-            "1.100.1",
-            None,
-        )
-        .expect("compiled");
+        let mapped =
+            compiled_over(&sandbox(ours, ours, true, true), &mut environment).expect("compiled");
         assert_eq!(mapped.uid_map, ours.trim());
         assert_eq!(mapped.gid_map, ours.trim());
         for (uid_map, gid_map, map) in [
             ("0 0 4294967295\n", ours, "uid_map"),
             (ours, "0 1000 1\n1 0 65536\n", "gid_map"),
         ] {
-            let Err(Error::Root { map: named, mapped }) = compiled(
-                &sandbox(uid_map, gid_map, true, true),
-                &mut environment,
-                "1.100.1",
-                None,
-            ) else {
+            let Err(Error::Root { map: named, mapped }) =
+                compiled_over(&sandbox(uid_map, gid_map, true, true), &mut environment)
+            else {
                 panic!("the machine's root is refused");
             };
             assert_eq!(named, map);
@@ -1026,24 +1026,18 @@ mod tests {
             assert!(said.contains(&format!("{map}: ")), "{said}");
             assert!(said.contains("/etc/subgid"), "{said}");
         }
-        let Err(Error::Sandboxed { doing, why }) = compiled(
-            &sandbox(ours, ours, false, true),
-            &mut environment,
-            "1.100.1",
-            None,
-        ) else {
+        let Err(Error::Sandboxed { doing, why }) =
+            compiled_over(&sandbox(ours, ours, false, true), &mut environment)
+        else {
             panic!("a sandbox that cannot be asked");
         };
         assert_eq!(
             (doing, why.0.as_str()),
             ("asking the environment its ids", "no sandbox")
         );
-        let Err(Error::Sandboxed { doing, why }) = compiled(
-            &sandbox(ours, ours, true, false),
-            &mut environment,
-            "1.100.1",
-            None,
-        ) else {
+        let Err(Error::Sandboxed { doing, why }) =
+            compiled_over(&sandbox(ours, ours, true, false), &mut environment)
+        else {
             panic!("a compile that failed");
         };
         assert_eq!(
@@ -1464,12 +1458,7 @@ mod tests {
     struct Ready(bool);
 
     impl Sandbox for Ready {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             panic!("nothing runs before the archive is asked");
         }
 

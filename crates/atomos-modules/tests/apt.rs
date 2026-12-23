@@ -684,11 +684,11 @@ if ($sibling == 0) {
 /// another, is told apart from it, and what was found.
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+    facility: &dyn atomos_modulekit::facility::Facility,
 ) -> (bool, String) {
     let mut tree =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let ran = sandbox.run(
+    let ran = facility.run(
         &mut tree,
         &[vec![
             "/usr/bin/perl".to_owned(),
@@ -717,11 +717,11 @@ fn siblings_kept(
 /// parent's, and what was found.
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+    facility: &dyn atomos_modulekit::facility::Facility,
 ) -> (bool, String) {
     let mut crashed =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let ran = sandbox.run(
+    let ran = facility.run(
         &mut crashed,
         &[vec![
             "/usr/bin/perl".to_owned(),
@@ -763,10 +763,10 @@ fn provenance_kept(
 ///   whose filesystem has no place for one, and each is said (Q-305).
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+    facility: &dyn atomos_modulekit::facility::Facility,
 ) -> Vec<(String, bool)> {
-    let orphan = provenance_kept(entries.clone(), sandbox);
-    let siblings = siblings_kept(entries.clone(), sandbox);
+    let orphan = provenance_kept(entries.clone(), facility);
+    let siblings = siblings_kept(entries.clone(), facility);
     let mut image =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     let commands = vec![vec![
@@ -785,7 +785,7 @@ fn who_the_answers_say(
         ),
         orphan.0,
     );
-    if let Err(error) = sandbox.run(&mut image, &commands, &environment) {
+    if let Err(error) = facility.run(&mut image, &commands, &environment) {
         return vec![
             orphaned,
             (format!("asking who is who: {}", why(&error)), false),

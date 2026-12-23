@@ -23,7 +23,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 
 use common::build;
@@ -53,12 +53,9 @@ impl Sandbox for Producing {
         Some(&Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
+        let environment = grant.variables();
         // Appended rather than replaced: a build asks more than once, because
         // the firewall installs what it needs whatever the configuration
         // says.
@@ -703,12 +700,8 @@ impl Sandbox for Ordered {
         Ok(())
     }
 
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         self.said(format!("dpkg {}", handed(commands).join(" ")));
         Ok(())
     }
@@ -771,12 +764,7 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
         fn packages(&self) -> Option<&dyn Packages> {
             Some(self)
         }
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Err(Refusal("nothing should have run".to_owned()))
         }
     }
@@ -846,12 +834,7 @@ impl Sandbox for Laying {
         Some(self)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         let list = SHIPPED.iter().fold(String::new(), |mut list, (path, _)| {
             list.push('/');
             list.push_str(path);
@@ -919,12 +902,8 @@ impl Sandbox for AllHeld {
         Some(self)
     }
 
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         self.0
             .lock()
             .expect("nothing else holds it")

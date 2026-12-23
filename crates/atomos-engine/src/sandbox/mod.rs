@@ -2596,12 +2596,13 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     fn run(
         &self,
         image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
+        grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        let commands = grant.commands();
+        let environment = grant.variables();
         let started = std::time::Instant::now();
         for command in commands {
-            tracing::debug!("in the sandbox: {}", command.join(" "));
+            tracing::debug!("in the sandbox, under {grant}: {}", command.join(" "));
         }
         tracing::trace!(
             "with the environment {environment:?}, on {} paths",
@@ -2640,10 +2641,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     fn ask(
         &self,
         image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
+        grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
-        tracing::debug!("asked in the sandbox: {}", command.join(" "));
+        let command = grant.asked();
+        let environment = grant.variables();
+        tracing::debug!("asked in the sandbox, under {grant}: {}", command.join(" "));
         Self::ask(self, image, command, environment)
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
