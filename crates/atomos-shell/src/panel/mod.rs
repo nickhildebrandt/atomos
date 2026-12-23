@@ -6,8 +6,9 @@
 //! which opens the date menu; and the system area at the right: the
 //! providers' live items (decision 0262) -- a running timer, a stopwatch,
 //! a ringing alarm, each its icon and its time, its buttons in a popover
-//! -- and the quick settings once they are ported. The compositor gives it the
-//! output's width and keeps the windows below its height.
+//! -- and the quick settings' button, its indicators beside it, which opens
+//! the quick settings menu ([`crate::quick_settings_menu`]). The compositor
+//! gives it the output's width and keeps the windows below its height.
 
 mod imp;
 
@@ -56,6 +57,12 @@ impl Panel {
     #[must_use]
     pub fn clock_button(&self) -> gtk::MenuButton {
         self.imp().clock_button.get()
+    }
+
+    /// The quick settings' button, which opens their menu.
+    #[must_use]
+    pub fn quick_settings_button(&self) -> gtk::MenuButton {
+        self.imp().quick_settings_button.get()
     }
 
     /// The Activities button.

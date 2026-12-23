@@ -59,6 +59,7 @@ The toolkits give the pieces but no standard:
 | a popover's steps | GTK's popover-menu slide |
 | disclosure | the revealer's own |
 | dialogs | libadwaita's |
+| a popover opened (the top bar's date menu and quick settings) | fade in as it opens, closed at once |
 | reload | fade in |
 | what goes (a passing label, a flash's white) | fade out |
 | a surface flashed (a console's bell) | lit at once, faded back |
@@ -173,6 +174,16 @@ frames a transition draws, and the app's work for each, from GDK's frame
 clock. The kit's tests record each kind on the headless display. The
 kernel's judgement on hardware stays M22.103's, through M22.31's
 harness.
+
+**Amended 2026-12-23 (the coordinator, the quicksettings1 review):** a
+popover opened is a kind of its own. GTK 4 animates no popover, and the
+brief of the quick settings asks their menu to open and close by this
+decision, so the kit gives one kind, `motion::opening`, which the date
+menu and the quick settings both take: the popover fades in from nothing
+over the one duration on libadwaita's `ease`, as gnome-shell's menus open,
+and at once where animations are off. It closes at once: GTK hides a
+popover on the press that closes it, and no change waits for its motion,
+so a closing menu never takes a press meant for what lies under it.
 
 ## Consequences
 
