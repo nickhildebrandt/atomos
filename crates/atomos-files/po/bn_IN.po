@@ -64,8 +64,8 @@ msgstr "কাটুন (_t)"
 msgid "_Copy"
 msgstr "অনুলিপি করুন (_C)"
 
-msgid "Rena_me…"
-msgstr "নাম পরিবর্তন করুন (_m)…"
+msgid "Rena_me"
+msgstr "নাম পরিবর্তন করুন (_m)"
 
 msgid "Mo_ve to Trash"
 msgstr "আবর্জনার বাক্সে স্থানান্তরণ (_v)"
@@ -73,7 +73,7 @@ msgstr "আবর্জনার বাক্সে স্থানান্ত�
 msgid "_Restore From Trash"
 msgstr "ট্র্যাশ থেকে পুনরুদ্ধার করুন(_R) "
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -82,13 +82,13 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -97,8 +97,8 @@ msgstr "লেপন (_P)"
 msgid "Select _All"
 msgstr "সমগ্র নির্বাচন (_A)"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "আবর্জনার বাক্স ফাঁকা করুন (_T)"
 
 msgid "Files"
 msgstr "ফাইল"
@@ -124,7 +124,7 @@ msgstr "তালিকা অনুসারে প্রদর্শন"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "_Show Current Folder"
@@ -474,9 +474,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "আবর্জনার বাক্স ফাঁকা করুন (_T)"
 
 msgid "Emptying Trash"
 msgstr "আবর্জনার বাক্স ফাঁকা করা হচ্ছে"

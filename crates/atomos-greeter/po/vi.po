@@ -42,11 +42,11 @@ msgstr "Chữ lớn"
 msgid "High Contrast"
 msgstr "Tương phản cao"
 
-msgid "Power Off…"
-msgstr "Tắt máy…"
+msgid "Power Off"
+msgstr "Tắt máy"
 
-msgid "Restart…"
-msgstr "Khởi động lại…"
+msgid "Restart"
+msgstr "Khởi động lại"
 
 msgctxt "title"
 msgid "Power Off"

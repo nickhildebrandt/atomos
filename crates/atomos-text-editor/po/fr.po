@@ -79,8 +79,8 @@ msgstr "Caractères invalides détectés"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Une erreur s’est produite dans la conversion du codage, un caractère de substitution a été utilisé."
 
-msgid "Change _Encoding…"
-msgstr "Changer le _codage…"
+msgid "Change _Encoding"
+msgstr "Changer le _codage"
 
 msgid "File Has Changed on Disk"
 msgstr "Le fichier a été modifié sur le disque"
@@ -97,8 +97,8 @@ msgstr "Document récupéré"
 msgid "Unsaved document has been restored."
 msgstr "Le document non sauvegardé a été restauré."
 
-msgid "Save _As…"
-msgstr "Enregistrer _sous…"
+msgid "Save _As"
+msgstr "Enregistrer _sous"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Modifications du brouillon rétablies"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Les modifications non enregistrées du document ont été restaurées."
 
-msgid "_Discard…"
-msgstr "_Abandonner…"
+msgid "_Discard"
+msgstr "_Abandonner"
 
-msgid "_Save…"
-msgstr "_Enregistrer…"
+msgid "_Save"
+msgstr "_Enregistrer"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nouvelle fenêtre"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Enregistrer"
+msgid "_Discard Changes"
+msgstr "_Abandonner les modifications"
 
-msgid "_Discard Changes…"
-msgstr "_Abandonner les modifications…"
+msgid "_Find/Replace"
+msgstr "_Chercher/remplacer"
 
-msgid "_Find/Replace…"
-msgstr "_Chercher/remplacer…"
-
-msgid "_Print…"
-msgstr "Im_primer…"
+msgid "_Print"
+msgstr "Im_primer"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -703,9 +700,6 @@ msgstr "A_nnuler"
 
 msgid "_Clear All"
 msgstr "_Tout effacer"
-
-msgid "_Discard"
-msgstr "_Abandonner"
 
 msgid "_Discard All"
 msgstr "_Tout abandonner"

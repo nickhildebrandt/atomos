@@ -64,8 +64,8 @@ msgstr "_Ebaki"
 msgid "_Copy"
 msgstr "_Kopiatu"
 
-msgid "Rena_me…"
-msgstr "Aldatu _izena…"
+msgid "Rena_me"
+msgstr "Aldatu _izena"
 
 msgid "Mo_ve to Trash"
 msgstr "_Bota zakarrontzira"
@@ -73,8 +73,8 @@ msgstr "_Bota zakarrontzira"
 msgid "_Restore From Trash"
 msgstr "_Berreskuratu zakarrontzitik"
 
-msgid "_Delete Permanently…"
-msgstr "_Ezabatu behin betiko…"
+msgid "_Delete Permanently"
+msgstr "_Ezabatu behin betiko"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Karpeta berria…"
+msgid "New _Folder"
+msgstr "_Karpeta berria"
 
 msgid "_Paste"
 msgstr "_Itsatsi"
@@ -97,8 +97,8 @@ msgstr "_Itsatsi"
 msgid "Select _All"
 msgstr "Hautatu _dena"
 
-msgid "Empty _Trash…"
-msgstr "Hustu _zakarrontzia…"
+msgid "Empty _Trash"
+msgstr "Hustu _zakarrontzia"
 
 msgid "Files"
 msgstr "Fitxategiak"
@@ -124,8 +124,8 @@ msgstr "Zerrenda-ikuspegia"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Hustu _zakarrontzia…"
+msgid "_Empty Trash"
+msgstr "Hustu _zakarrontzia"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -472,9 +472,6 @@ msgstr "Hustu zakarrontzia?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Zakarrontziko elementu guztiak betiko ezabatuko dira"
-
-msgid "Empty _Trash"
-msgstr "Hustu _zakarrontzia"
 
 msgid "Emptying Trash"
 msgstr "Zakarrontzia husten"

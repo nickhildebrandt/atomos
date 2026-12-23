@@ -144,24 +144,24 @@ msgstr "_Hukommelsesområder"
 msgid "_Open Files"
 msgstr "_Åbne filer"
 
-msgid "_Pause…"
-msgstr "_Pause …"
+msgid "_Pause"
+msgstr "_Pause"
 
 msgid "_Resume"
 msgstr "_Fortsæt"
 
-msgid "_End…"
-msgstr "_Afslut …"
+msgid "_End"
+msgstr "_Afslut"
 
-msgid "_Force Stop…"
-msgstr "_Tving til at standse …"
+msgid "_Force Stop"
+msgstr "_Tving til at standse"
 
 msgid "Search processes and users"
 msgstr "Søg i processer og brugere"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Afslut proces …"
+msgid "_End Process"
+msgstr "_Afslut proces"
 
 msgid "More Actions"
 msgstr "Flere handlinger"
@@ -283,23 +283,14 @@ msgstr[1] "Stands de %d valgte processer midlertidigt?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "At tvinge processer til at standse kan medføre tab af data, nedbrud og systemfejl"
 
-msgid "_Force Stop"
-msgstr "_Tving til at standse"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Afslutning af processer kan medføre tab af data, nedbrud og systemfejl"
-
-msgid "_End"
-msgstr "_Afslut"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Standsning af en proces (pause) kan medføre tab af data, nedbrud og systemfejl"
-
-msgid "_Pause"
-msgstr "_Pause"
 
 msgid "Name"
 msgstr "Navn"

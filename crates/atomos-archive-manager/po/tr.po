@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Dosya Sayısı"
 
-msgid "_New Archive…"
-msgstr "_Yeni Arşiv…"
+msgid "_New Archive"
+msgstr "_Yeni Arşiv"
 
-msgid "_Open…"
-msgstr "_Aç…"
+msgid "_Open"
+msgstr "_Aç"
 
-msgid "_Save As…"
-msgstr "_Farklı Kaydet…"
+msgid "_Save As"
+msgstr "_Farklı Kaydet"
 
 msgid "_Test Integrity"
 msgstr "Tümlüğü _Sına"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Aç"
 
-msgid "_Open With…"
-msgstr "Birlikte _Aç…"
+msgid "_Open With"
+msgstr "Birlikte _Aç"
 
 msgid "Open _Item Location"
 msgstr "Öge _Konumunu Aç"
 
-msgid "_Extract…"
-msgstr "_Çıkar…"
-
-msgid "_Rename…"
-msgstr "_Yeniden Adlandır…"
+msgid "_Rename"
+msgstr "_Yeniden Adlandır"
 
 msgid "Main Menu"
 msgstr "Ana Menü"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Dosyaları Çıkar"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Çıkar…"
+msgid "_Extract"
+msgstr "_Çıkar"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -577,9 +574,6 @@ msgstr "_Yeni dosya adı:"
 
 msgid "_New folder name:"
 msgstr "_Yeni klasör adı:"
-
-msgid "_Rename"
-msgstr "_Yeniden Adlandır"
 
 msgid "Save"
 msgstr "Kaydet"

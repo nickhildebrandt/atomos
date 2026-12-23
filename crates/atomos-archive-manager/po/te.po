@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "కొత్త ఆర్కైవ్ (_A)…"
+msgid "_New Archive"
+msgstr "కొత్త ఆర్కైవ్ (_A)"
 
-msgid "_Open…"
+msgid "_Open"
 msgstr "తెరువుము (_O)"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "దీనితో తెరువు...(_O)"
+msgid "_Open With"
+msgstr "దీనితో తెరువు(_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "పొందు...(_E)"
-
-msgid "_Rename…"
-msgstr "పేరుమార్చు...(_R)"
+msgid "_Rename"
+msgstr "పేరుమార్చు (_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -572,9 +569,6 @@ msgstr "కొత్త దస్త్రము పేరు (_N):"
 
 msgid "_New folder name:"
 msgstr "కొత్త సంచయము పేరు (_N):"
-
-msgid "_Rename"
-msgstr "పేరుమార్చు (_R)"
 
 msgid "Save"
 msgstr "భద్రపరచు"

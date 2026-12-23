@@ -64,8 +64,8 @@ msgstr "_Отрязване"
 msgid "_Copy"
 msgstr "_Копиране"
 
-msgid "Rena_me…"
-msgstr "Преи_менуване…"
+msgid "Rena_me"
+msgstr "Преи_менуване"
 
 msgid "Mo_ve to Trash"
 msgstr "Преместване в ко_шчето"
@@ -73,8 +73,8 @@ msgstr "Преместване в ко_шчето"
 msgid "_Restore From Trash"
 msgstr "_Възстановяване от кошчето"
 
-msgid "_Delete Permanently…"
-msgstr "_Окончателно изтриване…"
+msgid "_Delete Permanently"
+msgstr "_Окончателно изтриване"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Нова _папка…"
+msgid "New _Folder"
+msgstr "Нова _папка"
 
 msgid "_Paste"
 msgstr "_Поставяне"
@@ -97,8 +97,8 @@ msgstr "_Поставяне"
 msgid "Select _All"
 msgstr "Избиране на _всички"
 
-msgid "Empty _Trash…"
-msgstr "Изчистване на _кошчето…"
+msgid "Empty _Trash"
+msgstr "Изчистване на _кошчето"
 
 msgid "Files"
 msgstr "Файлове"
@@ -124,8 +124,8 @@ msgstr "Изглед като списък"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Изчистване на кошчето…"
+msgid "_Empty Trash"
+msgstr "_Изчистване на кошчето"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -484,9 +484,6 @@ msgstr "Изчистване на кошчето?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Всички обекти в кошчето ще се изтрият окончателно"
-
-msgid "Empty _Trash"
-msgstr "Изчистване на _кошчето"
 
 msgid "Emptying Trash"
 msgstr "Изчистване на кошчето"

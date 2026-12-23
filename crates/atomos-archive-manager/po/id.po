@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Jumlah Berkas"
 
-msgid "_New Archive…"
-msgstr "Arsip _Baru…"
+msgid "_New Archive"
+msgstr "Arsip _Baru"
 
-msgid "_Open…"
-msgstr "_Buka…"
+msgid "_Open"
+msgstr "_Buka"
 
-msgid "_Save As…"
-msgstr "_Simpan Sebagai…"
+msgid "_Save As"
+msgstr "_Simpan Sebagai"
 
 msgid "_Test Integrity"
 msgstr "Periksa In_tegritas"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Buka"
 
-msgid "_Open With…"
-msgstr "_Buka Dengan…"
+msgid "_Open With"
+msgstr "_Buka Dengan"
 
 msgid "Open _Item Location"
 msgstr "Buka Lokasi But_ir"
 
-msgid "_Extract…"
-msgstr "_Ekstrak…"
-
-msgid "_Rename…"
-msgstr "_Ubah Nama…"
+msgid "_Rename"
+msgstr "_Ubah Nama"
 
 msgid "Main Menu"
 msgstr "Menu Utama"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Ekstrak Berkas"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Ekstrak…"
+msgid "_Extract"
+msgstr "_Ekstrak"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -579,9 +576,6 @@ msgstr "_Nama berkas baru:"
 
 msgid "_New folder name:"
 msgstr "_Nama folder baru:"
-
-msgid "_Rename"
-msgstr "_Ubah Nama"
 
 msgid "Save"
 msgstr "Simpan"

@@ -49,7 +49,7 @@ mod message;
 mod reading;
 mod writing;
 
-pub use ellipsis::without_ellipsis;
+pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
 pub use filling::filled;
 pub use message::Message;
 pub use reading::{Error, read};

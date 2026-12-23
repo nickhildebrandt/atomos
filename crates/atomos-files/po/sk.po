@@ -64,8 +64,8 @@ msgstr "Vys_trihnúť"
 msgid "_Copy"
 msgstr "_Kopírovať"
 
-msgid "Rena_me…"
-msgstr "Pre_menovať…"
+msgid "Rena_me"
+msgstr "Pre_menovať"
 
 msgid "Mo_ve to Trash"
 msgstr "Presunúť do _koša"
@@ -73,8 +73,8 @@ msgstr "Presunúť do _koša"
 msgid "_Restore From Trash"
 msgstr "O_bnoviť z koša"
 
-msgid "_Delete Permanently…"
-msgstr "Trvale o_dstrániť…"
+msgid "_Delete Permanently"
+msgstr "Trvale o_dstrániť"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nový _priečinok…"
+msgid "New _Folder"
+msgstr "Nový _priečinok"
 
 msgid "_Paste"
 msgstr "_Vložiť"
@@ -97,8 +97,8 @@ msgstr "_Vložiť"
 msgid "Select _All"
 msgstr "Vybr_ať všetko"
 
-msgid "Empty _Trash…"
-msgstr "Vyprázdniť _kôš…"
+msgid "Empty _Trash"
+msgstr "Vyprázdniť _kôš"
 
 msgid "Files"
 msgstr "Súbory"
@@ -124,8 +124,8 @@ msgstr "Zobrazenie zoznamu"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Vyprázdniť kôš…"
+msgid "_Empty Trash"
+msgstr "_Vyprázdniť kôš"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -493,9 +493,6 @@ msgstr "Vyprázdniť kôš?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Všetky položky v koši budú trvale odstránené"
-
-msgid "Empty _Trash"
-msgstr "Vyprázdniť _kôš"
 
 msgid "Emptying Trash"
 msgstr "Vyprázdňuje sa kôš"

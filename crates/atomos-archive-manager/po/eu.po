@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Fitxategi kopurua"
 
-msgid "_New Archive…"
-msgstr "_Artxibo berria…"
+msgid "_New Archive"
+msgstr "_Artxibo berria"
 
-msgid "_Open…"
-msgstr "_Ireki…"
+msgid "_Open"
+msgstr "_Ireki"
 
-msgid "_Save As…"
-msgstr "Gorde _honela…"
+msgid "_Save As"
+msgstr "Gorde _honela"
 
 msgid "_Test Integrity"
 msgstr "_Probatu osotasuna"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Ireki"
 
-msgid "_Open With…"
-msgstr "Ireki _honekin…"
+msgid "_Open With"
+msgstr "Ireki _honekin"
 
 msgid "Open _Item Location"
 msgstr "Ireki elementuaren _kokalekua"
 
-msgid "_Extract…"
-msgstr "_Erauzi…"
-
-msgid "_Rename…"
-msgstr "Be_rrizendatu…"
+msgid "_Rename"
+msgstr "_Aldatu izena"
 
 msgid "Main Menu"
 msgstr "Menu nagusia"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Erauzi fitxategiak"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Erauzi…"
+msgid "_Extract"
+msgstr "_Erauzi"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -577,9 +574,6 @@ msgstr "_Fitxategi berriaren izena:"
 
 msgid "_New folder name:"
 msgstr "_Karpeta berriaren izena:"
-
-msgid "_Rename"
-msgstr "_Aldatu izena"
 
 msgid "Save"
 msgstr "Gorde"

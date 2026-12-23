@@ -20,6 +20,7 @@
 use adw::prelude::*;
 use atomos_gettext::Message;
 
+use crate::label::Label;
 use crate::program::{CLOSE_WINDOW, Program};
 use crate::translation;
 
@@ -53,8 +54,9 @@ pub struct Shortcut {
     pub scope: Scope,
     /// The section of the shortcuts dialog, a message of the app's domain.
     pub section: Message,
-    /// What the dialog says the keys do, a message of the app's domain.
-    pub title: Message,
+    /// What the dialog says the keys do, a message of the app's domain: the
+    /// shortcut's name, a command's label.
+    pub title: Label,
 }
 
 impl Shortcut {
@@ -63,7 +65,7 @@ impl Shortcut {
     #[must_use]
     pub const fn action(
         section: Message,
-        title: Message,
+        title: Label,
         action: &'static str,
         keys: &'static [&'static str],
     ) -> Self {
@@ -82,7 +84,7 @@ impl Shortcut {
     #[must_use]
     pub const fn bound(
         section: Message,
-        title: Message,
+        title: Label,
         widget: &'static str,
         action: &'static str,
         keys: &'static [&'static str],
@@ -100,7 +102,7 @@ impl Shortcut {
     /// window or a widget handles itself where it has the focus (`Escape`,
     /// `F10`), which the dialog shows as it is written ([`Scope::Built`]).
     #[must_use]
-    pub const fn focused(section: Message, title: Message, keys: &'static [&'static str]) -> Self {
+    pub const fn focused(section: Message, title: Label, keys: &'static [&'static str]) -> Self {
         Self {
             action: None,
             keys,
@@ -205,7 +207,7 @@ pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
             None => Keys::Written(row.keys.iter().map(|&key| key.to_owned()).collect()),
         };
         let item = Item {
-            title: translation::message(domain, &row.title),
+            title: translation::message(domain, &row.title.message()),
             keys,
         };
         match sections.last_mut() {

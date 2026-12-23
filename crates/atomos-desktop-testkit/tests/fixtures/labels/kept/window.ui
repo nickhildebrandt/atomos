@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Every command labelled as the rulebook has it (R23.6): no ellipsis,
+     also where the command opens a dialog; a status and a heading may
+     carry one. -->
+<interface>
+  <menu id="menu">
+    <section>
+      <attribute name="label" translatable="yes">Sort By…</attribute>
+      <item>
+        <attribute name="label" translatable="yes">_Export Laps</attribute>
+        <attribute name="action">win.export</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="TestkitKept" parent="AdwBin">
+    <property name="child">
+      <object class="GtkBox">
+        <child>
+          <object class="GtkButton">
+            <property name="label" translatable="yes">_Open</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label" translatable="yes">Loading…</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwAlertDialog">
+            <responses>
+              <response id="delete" translatable="yes">_Delete</response>
+            </responses>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>
