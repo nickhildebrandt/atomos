@@ -120,16 +120,15 @@ mod tests {
     /// socket bound there that never listens, for a port let go is the next
     /// one another test's listener may be given. Held for as long as the
     /// port is asked.
-    fn nobody() -> (socket2::Socket, SocketAddrV4) {
-        let held = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None)
+    fn nobody() -> (std::os::fd::OwnedFd, SocketAddrV4) {
+        use atomos_syscall::net::{AddressFamily, SocketType};
+        let held = atomos_syscall::net::socket(AddressFamily::INET, SocketType::STREAM, None)
             .expect("a socket");
-        held.bind(&SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0).into())
+        atomos_syscall::net::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
             .expect("a port");
-        let at = held
-            .local_addr()
-            .expect("its address")
-            .as_socket_ipv4()
-            .expect("an IPv4 address");
+        let at =
+            SocketAddrV4::try_from(atomos_syscall::net::getsockname(&held).expect("its address"))
+                .expect("an IPv4 address");
         (held, at)
     }
 
