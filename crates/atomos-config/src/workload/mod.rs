@@ -1,0 +1,738 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The workload core (roadmap M5.87, part 1; research
+//! `platform-services.md` §3, §4): workloads, the stateful entries they keep
+//! their data in, and the references between them -- one model for the
+//! project's and for atomos's own, checked one way.
+//!
+//! **State written, wiring derived** (the owner, 2026-12-18 night): every
+//! database cluster, key-value store, bucket and volume is an entry of its
+//! own, created by its own lines and by nothing else; a workload refers to
+//! each by its bare name, and a reference creates nothing. What follows
+//! from the lines with no alternative -- where an entry stands where that
+//! is no choice, a workload's copies where it mounts a volume, the objects
+//! and paths each reference needs -- is derived here and printed with the
+//! line it follows from (decision 0100).
+//!
+//! **One path** (§3.3): a [`Workload`] and each entry are one type whoever
+//! declares them. The project file is read into them; a module of atomos
+//! constructs them in code. Both reach the model through
+//! [`Platform::of`], the one constructor, which takes each declarer's
+//! [`Trust`] as a parameter -- never a field anyone writes -- and refuses
+//! what the rules refuse alike for both.
+//!
+//! What is here:
+//!
+//! - [`names`]: one name, one thing -- the namespaces, the reserved names;
+//! - [`placement`]: where data lives, written where it is a choice;
+//! - [`derivation`], [`reference`](mod@reference), [`entry`] and [`registry`]: the six
+//!   derivations every reference states, the four every entry states, and
+//!   the registry whose contract refuses a kind that leaves one unsaid;
+//! - [`findings`]: what a workload's lines raise, `local-state` among them;
+//! - [`choices`]: the choices of the entries and the workloads, each where
+//!   it applies (D7);
+//! - [`shown`]: what `atomos validate` prints of them.
+//!
+//! What runs them on a cluster -- the objects k3s is given, the plane's own
+//! state, an entry's removal counted by the velocity brake -- is part 2's
+//! (roadmap M5.87, workloadcore).
+
+pub mod choices;
+pub mod derivation;
+pub mod entry;
+pub mod findings;
+pub mod names;
+pub mod placement;
+pub mod reference;
+pub mod registry;
+pub mod shown;
+
+use std::collections::BTreeSet;
+
+use atomos_yaml::Spanned;
+
+use crate::error::{Anchor, Error, Location};
+use crate::project::{Attachment, Entry, Instances, MachineFile, Project};
+use crate::schema::at;
+use crate::schema::buckets::Bucket;
+use crate::schema::database_clusters::{Database, DatabaseCluster};
+use crate::schema::key_value_stores::KeyValueStore;
+use crate::schema::volumes::Volume;
+use crate::schema::workloads::{Restore, Workload};
+use placement::Placement;
+
+/// Who a workload or an entry is of, which decides what it may share and
+/// how it is named to the rest (§3.3): a consequence of who declares it,
+/// never written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Trust {
+    /// Constructed by a module atomos ships, part of the Management Plane.
+    Plane,
+    /// Declared by the project: its file's `workloads` and entries.
+    Project,
+}
+
+impl Trust {
+    /// As a message names it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Plane => "plane",
+            Self::Project => "project",
+        }
+    }
+
+    /// The path below the trust domain a workload's SPIFFE ID takes
+    /// (§12.2): `/plane/<name>` for the plane's, `/workload/<name>` for the
+    /// project's.
+    #[must_use]
+    pub fn identity_path(self) -> &'static str {
+        match self {
+            Self::Plane => "plane",
+            Self::Project => "workload",
+        }
+    }
+}
+
+/// What one declarer writes: the project file, or a module of atomos in
+/// code. A module's values carry no line (`Location::UNKNOWN`), and its
+/// `file` names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Declared<'a> {
+    /// Whose it is.
+    pub trust: Trust,
+    /// Where it is written, for every refusal of it: the project file's
+    /// path, or the module's name.
+    pub file: &'a str,
+    /// Its workloads.
+    pub workloads: &'a [Workload],
+    /// Its database clusters.
+    pub database_clusters: &'a [DatabaseCluster],
+    /// Its key-value stores.
+    pub key_value_stores: &'a [KeyValueStore],
+    /// Its buckets.
+    pub buckets: &'a [Bucket],
+    /// Its volumes.
+    pub volumes: &'a [Volume],
+}
+
+impl<'a> Declared<'a> {
+    /// What the project file at `file` declares.
+    #[must_use]
+    pub fn by_the_project(project: &'a Project, file: &'a str) -> Self {
+        Self {
+            trust: Trust::Project,
+            file,
+            workloads: &project.workloads,
+            database_clusters: &project.database_clusters,
+            key_value_stores: &project.key_value_stores,
+            buckets: &project.buckets,
+            volumes: &project.volumes,
+        }
+    }
+
+    /// Whether it declares nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.workloads.is_empty()
+            && self.database_clusters.is_empty()
+            && self.key_value_stores.is_empty()
+            && self.buckets.is_empty()
+            && self.volumes.is_empty()
+    }
+}
+
+/// One machine of the project, by name, with where its entry is written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its entry's `name`, where the project file writes it.
+    pub at: Location,
+}
+
+/// What the project offers the workloads and their entries.
+#[derive(Debug, Clone, Default)]
+pub struct Context<'a> {
+    /// The project's domain, which a workload's identity and name are under.
+    pub domain: Option<&'a str>,
+    /// Every machine's name: a workload takes none of them.
+    pub machines: Vec<&'a str>,
+    /// The machines that may hold a workload's data, each a single machine
+    /// of the project that provides no network ([`Context::of`]).
+    pub holders: Vec<Machine<'a>>,
+    /// The machines whose files say they provide a network, of those read:
+    /// a router, which never depends on the cluster (the owner's F11).
+    pub providers: Vec<&'a str>,
+    /// Every network's name, and the subdomain each network's resolver
+    /// holds: a workload takes none of them.
+    pub networks: Vec<&'a str>,
+    /// The subdomains the project's networks hold apart from their names.
+    pub subdomains: Vec<&'a str>,
+}
+
+impl<'a> Context<'a> {
+    /// What `project` offers, its machines' `files` read -- each machine's
+    /// entry, its file's path and the file -- or none, where only the
+    /// project is read.
+    ///
+    /// The machines that may hold a workload's data are its single
+    /// machines that provide no network. A class's devices have no
+    /// identity to place data on (rules.md, "Single machine or class"); a
+    /// router pair runs no workload; and a router never depends on the
+    /// cluster (F11, a hard rule), so a machine whose file provides a
+    /// network holds nothing -- known where its file is read, as `atomos
+    /// validate` and a build read every machine's. Until the cluster's own
+    /// declaration lands (roadmap M5.1), every other single machine is one;
+    /// then the cluster's machines are.
+    #[must_use]
+    pub fn of(project: &'a Project, files: &[(&Entry, &str, &MachineFile)]) -> Self {
+        let providers: Vec<&'a str> = project
+            .machines
+            .iter()
+            .filter(|entry| {
+                files.iter().any(|(read, _, machine)| {
+                    read.name.value == entry.name.value
+                        && machine.networks.iter().any(Attachment::provides)
+                })
+            })
+            .map(|entry| entry.name.value.as_str())
+            .collect();
+        Self {
+            domain: project.domain.as_ref().map(|domain| domain.value.as_str()),
+            machines: project
+                .machines
+                .iter()
+                .map(|entry| entry.name.value.as_str())
+                .collect(),
+            holders: project
+                .machines
+                .iter()
+                .filter(|entry| {
+                    entry.instances.value == Instances::One
+                        && entry.pair.is_none()
+                        && !providers.contains(&entry.name.value.as_str())
+                })
+                .map(|entry| Machine {
+                    name: entry.name.value.as_str(),
+                    at: at(&entry.name),
+                })
+                .collect(),
+            providers,
+            networks: project
+                .networks
+                .iter()
+                .map(|network| network.name.value.as_str())
+                .collect(),
+            subdomains: project
+                .networks
+                .iter()
+                .filter_map(|network| network.subdomain.as_ref())
+                .map(|subdomain| subdomain.value.as_str())
+                .collect(),
+        }
+    }
+
+    /// Whether where data lives is a choice: several machines may hold it
+    /// (§4.3, "the rule for placement").
+    #[must_use]
+    pub fn placement_is_a_choice(&self) -> bool {
+        self.holders.len() > 1
+    }
+}
+
+/// A workload or an entry, with whose it is and where it is written.
+#[derive(Debug)]
+pub struct Declaration<'a, T> {
+    /// What is declared.
+    pub declared: &'a T,
+    /// Whose it is.
+    pub trust: Trust,
+    /// Where it is written.
+    pub file: &'a str,
+    /// Where it stands.
+    pub placement: Placement,
+}
+
+/// How many copies of a workload run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copies {
+    /// As its `replicas` says.
+    Written(u32, Location),
+    /// One, as it mounts the volume named at that line: a consequence.
+    One {
+        /// The volume.
+        volume: String,
+        /// Where the workload mounts it.
+        at: Location,
+    },
+    /// Not written where it is a choice: refused by [`choices`].
+    Unwritten,
+}
+
+impl Copies {
+    /// How many, where known.
+    #[must_use]
+    pub fn count(&self) -> Option<u32> {
+        match self {
+            Self::Written(count, _) => Some(*count),
+            Self::One { .. } => Some(1),
+            Self::Unwritten => None,
+        }
+    }
+}
+
+/// A workload, checked: its declaration, where it runs and how many copies.
+#[derive(Debug)]
+pub struct Running<'a> {
+    /// The workload, whose it is, and where it runs: with its local
+    /// entries where it has any, else spread by the scheduler.
+    pub declaration: Declaration<'a, Workload>,
+    /// How many copies run.
+    pub copies: Copies,
+}
+
+/// Everything declared, checked: the one model every derivation and every
+/// print reads.
+#[derive(Debug, Default)]
+pub struct Platform<'a> {
+    /// The workloads.
+    pub workloads: Vec<Running<'a>>,
+    /// The database clusters.
+    pub database_clusters: Vec<Declaration<'a, DatabaseCluster>>,
+    /// The key-value stores.
+    pub key_value_stores: Vec<Declaration<'a, KeyValueStore>>,
+    /// The buckets.
+    pub buckets: Vec<Declaration<'a, Bucket>>,
+    /// The volumes.
+    pub volumes: Vec<Declaration<'a, Volume>>,
+}
+
+impl<'a> Platform<'a> {
+    /// Check what `declared` say against each other and against `context`,
+    /// and place it: the one way to the model, for the project's lines and
+    /// for what a module constructs alike.
+    ///
+    /// # Errors
+    ///
+    /// The first [`Error`] found: a name taken twice or reserved, a
+    /// reference that does not resolve or crosses what it may not, a
+    /// placement written where it is a consequence or not shared by a
+    /// workload's local entries, a choice written where it does not apply,
+    /// the standard written.
+    pub fn of(context: &Context<'a>, declared: &[Declared<'a>]) -> Result<Self, Error> {
+        for one in declared {
+            crate::schema::workloads::validate(one.file, one.workloads)?;
+            crate::schema::database_clusters::validate(one.file, one.database_clusters)?;
+            crate::schema::key_value_stores::validate(one.file, one.key_value_stores)?;
+            crate::schema::buckets::validate(one.file, one.buckets)?;
+            crate::schema::volumes::validate(one.file, one.volumes)?;
+        }
+        names::apart(context, declared)?;
+        let mut platform = Self::default();
+        for one in declared {
+            for cluster in one.database_clusters {
+                platform.database_clusters.push(Declaration {
+                    placement: placement::of_cluster(context, one.file, cluster)?,
+                    declared: cluster,
+                    trust: one.trust,
+                    file: one.file,
+                });
+            }
+            for store in one.key_value_stores {
+                platform.key_value_stores.push(Declaration {
+                    placement: placement::of_store(context, one.file, store)?,
+                    declared: store,
+                    trust: one.trust,
+                    file: one.file,
+                });
+            }
+            for bucket in one.buckets {
+                standard_not_written(one.file, "buckets.backed_up", bucket.backed_up.as_ref())?;
+                platform.buckets.push(Declaration {
+                    placement: Placement::ObjectStorage,
+                    declared: bucket,
+                    trust: one.trust,
+                    file: one.file,
+                });
+            }
+            for volume in one.volumes {
+                standard_not_written(one.file, "volumes.backed_up", volume.backed_up.as_ref())?;
+                platform.volumes.push(Declaration {
+                    placement: placement::of_volume(context, one.file, volume)?,
+                    declared: volume,
+                    trust: one.trust,
+                    file: one.file,
+                });
+            }
+        }
+        for cluster in &platform.database_clusters {
+            connection_limits(cluster)?;
+            for database in &cluster.declared.databases.value {
+                crate::schema::once(
+                    cluster.file,
+                    &database.reachable_from,
+                    "database_clusters.databases.reachable_from",
+                    "network",
+                )?;
+                for network in &database.reachable_from {
+                    network_declared(context, cluster.file, network)?;
+                }
+                a_password_is_reached(cluster.file, database)?;
+            }
+        }
+        if let Some(first) = declared.iter().find_map(|one| one.workloads.first()) {
+            the_domain_is_written(context, declared, first)?;
+        }
+        for one in declared {
+            for workload in one.workloads {
+                let running = platform.running(one, workload)?;
+                platform.workloads.push(running);
+            }
+        }
+        reference::resolved(&platform)?;
+        Ok(platform)
+    }
+
+    /// The workload `workload` of `one`, checked against the entries: its
+    /// copies and where it runs.
+    fn running(&self, one: &Declared<'a>, workload: &'a Workload) -> Result<Running<'a>, Error> {
+        let copies = match (workload.mounts.first(), &workload.replicas) {
+            (Some(mount), Some(replicas)) => {
+                return Err(contradiction(
+                    one.file,
+                    format!(
+                        "{:?} writes its copies, and mounts the volume {:?}, which one machine \
+                         holds at a time",
+                        workload.name.value, mount.volume.value
+                    ),
+                    (
+                        at(replicas),
+                        "workloads.replicas",
+                        "how many copies run: a consequence here",
+                    ),
+                    vec![anchor(
+                        at(&mount.volume),
+                        "workloads.mounts.volume",
+                        "a volume on one machine's pool, mounted by one copy alone",
+                    )],
+                    "take `replicas` out: a workload that mounts a volume runs once, where the \
+                     volume is, and copies sharing one volume cannot be (the owner, 2026-12-20)",
+                ));
+            }
+            (Some(mount), None) => Copies::One {
+                volume: mount.volume.value.clone(),
+                at: at(&mount.volume),
+            },
+            (None, Some(replicas)) => Copies::Written(replicas.value, at(replicas)),
+            (None, None) => Copies::Unwritten,
+        };
+        let placement = placement::of_workload(self, one.file, workload)?;
+        Ok(Running {
+            declaration: Declaration {
+                declared: workload,
+                trust: one.trust,
+                file: one.file,
+                placement,
+            },
+            copies,
+        })
+    }
+
+    /// The cluster that holds the database `name`, and the database.
+    #[must_use]
+    pub fn database(
+        &self,
+        name: &str,
+    ) -> Option<(&Declaration<'a, DatabaseCluster>, &'a Database)> {
+        self.database_clusters.iter().find_map(|cluster| {
+            cluster
+                .declared
+                .databases
+                .value
+                .iter()
+                .find(|database| database.name.value == name)
+                .map(|database| (cluster, database))
+        })
+    }
+
+    /// The key-value store `name`.
+    #[must_use]
+    pub fn key_value_store(&self, name: &str) -> Option<&Declaration<'a, KeyValueStore>> {
+        self.key_value_stores
+            .iter()
+            .find(|store| store.declared.name.value == name)
+    }
+
+    /// The bucket `name`.
+    #[must_use]
+    pub fn bucket(&self, name: &str) -> Option<&Declaration<'a, Bucket>> {
+        self.buckets
+            .iter()
+            .find(|bucket| bucket.declared.name.value == name)
+    }
+
+    /// The volume `name`.
+    #[must_use]
+    pub fn volume(&self, name: &str) -> Option<&Declaration<'a, Volume>> {
+        self.volumes
+            .iter()
+            .find(|volume| volume.declared.name.value == name)
+    }
+
+    /// The workload `name`.
+    #[must_use]
+    pub fn workload(&self, name: &str) -> Option<&Running<'a>> {
+        self.workloads
+            .iter()
+            .find(|running| running.declaration.declared.name.value == name)
+    }
+
+    /// Whether `workload` keeps data that is backed up: a database, a store
+    /// that does not evict, a bucket or a volume, none of them written out
+    /// of the backup.
+    #[must_use]
+    pub fn keeps_backed_up_data(&self, workload: &Workload) -> bool {
+        let kept =
+            |backed_up: Option<&Spanned<bool>>| backed_up.is_none_or(|written| written.value);
+        workload.database.is_some()
+            || workload.key_value_stores.iter().any(|name| {
+                self.key_value_store(&name.value).is_some_and(|store| {
+                    !store.declared.evicting.value && kept(store.declared.backed_up.as_ref())
+                })
+            })
+            || workload.buckets.iter().any(|name| {
+                self.bucket(&name.value)
+                    .is_some_and(|bucket| kept(bucket.declared.backed_up.as_ref()))
+            })
+            || workload.volumes().any(|name| {
+                self.volume(&name.value)
+                    .is_some_and(|volume| kept(volume.declared.backed_up.as_ref()))
+            })
+    }
+
+    /// Whether `restore` is a choice of the use of `other` by `user`: both
+    /// keep data that is backed up (per-service restore §4.2).
+    #[must_use]
+    pub fn restore_applies(&self, user: &Workload, other: &Workload) -> bool {
+        self.keeps_backed_up_data(user) && self.keeps_backed_up_data(other)
+    }
+}
+
+/// The uses that join two workloads into one consistency group, by the two
+/// workloads' names: each written `together`, and each not written where
+/// `restore` is a choice -- both keep data that is backed up -- which
+/// [`choices`] refuses recommending `together`, so that the one refusal a
+/// person meets first is the line to write rather than a contradiction it
+/// would answer. A use where `restore` is no choice joins nothing: a
+/// workload that keeps nothing restores nothing with anyone.
+#[must_use]
+pub fn restored_together<'p>(platform: &'p Platform<'_>) -> Vec<(&'p str, &'p str)> {
+    platform
+        .workloads
+        .iter()
+        .flat_map(|running| {
+            let user = running.declaration.declared;
+            user.uses
+                .iter()
+                .filter(move |used| match &used.restore {
+                    Some(restore) => restore.value == Restore::Together,
+                    None => platform
+                        .workload(&used.workload.value)
+                        .is_some_and(|other| {
+                            platform.restore_applies(user, other.declaration.declared)
+                        }),
+                })
+                .map(move |used| (user.name.value.as_str(), used.workload.value.as_str()))
+        })
+        .collect()
+}
+
+/// A database's connection limit: a choice where its cluster holds several
+/// databases, and a consequence -- the cluster's connections less those
+/// atomos reserves -- where it holds one (DAS-106), so refused written there.
+fn connection_limits(cluster: &Declaration<'_, DatabaseCluster>) -> Result<(), Error> {
+    let databases = &cluster.declared.databases.value;
+    match databases.as_slice() {
+        [alone] => match &alone.connection_limit {
+            Some(limit) => Err(invalid(
+                cluster.file,
+                at(limit),
+                "database_clusters.databases.connection_limit",
+                (
+                    "a consequence written: the limit of a cluster's one database",
+                    "no such line: it follows",
+                ),
+                limit.value.to_string(),
+                &format!(
+                    "take it out: {:?} is the cluster's one database, and its share is the \
+                     cluster's connections less those atomos reserves (DAS-106), which \
+                     `validate` prints",
+                    alone.name.value
+                ),
+            )),
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+/// A password is for an outside system, which reaches the database only
+/// from the networks its `reachable_from` names: written without them, it
+/// does nothing, and is refused (rules.md: nothing written where nothing is
+/// meant).
+fn a_password_is_reached(file: &str, database: &Database) -> Result<(), Error> {
+    match &database.password_authentication {
+        Some(method) if database.reachable_from.is_empty() => Err(invalid(
+            file,
+            at(method),
+            "database_clusters.databases.password_authentication",
+            (
+                "a password no outside system can present",
+                "`reachable_from` beside it, the networks the outside system is on",
+            ),
+            method.value.word().to_owned(),
+            &format!(
+                "name the networks the outside system reaches {:?} from, or take the line out: \
+                 a workload of the project reaches its database by certificate",
+                database.name.value
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// A network a database is reached from: one of the project's.
+fn network_declared(
+    context: &Context<'_>,
+    file: &str,
+    network: &Spanned<String>,
+) -> Result<(), Error> {
+    if context.networks.contains(&network.value.as_str()) {
+        return Ok(());
+    }
+    Err(invalid(
+        file,
+        at(network),
+        "database_clusters.databases.reachable_from",
+        ("a network the project does not have", "one of its networks"),
+        format!(
+            "{:?}; its networks are {}",
+            network.value,
+            context.networks.join(", ")
+        ),
+        "name a network of the project's `networks`: a reference names a thing the project \
+         declares",
+    ))
+}
+
+/// A workload's identity is a SPIFFE ID in the project's trust domain, its
+/// domain (Q-365), and its name `<name>.<domain>`: a project that declares
+/// one writes its domain.
+fn the_domain_is_written(
+    context: &Context<'_>,
+    declared: &[Declared<'_>],
+    first: &Workload,
+) -> Result<(), Error> {
+    if context.domain.is_some() {
+        return Ok(());
+    }
+    let file = declared
+        .iter()
+        .find(|one| !one.workloads.is_empty())
+        .map_or("", |one| one.file);
+    Err(invalid(
+        file,
+        at(&first.name),
+        "workloads",
+        (
+            "a workload in a project with no domain",
+            "a `domain:` beside the workloads",
+        ),
+        format!("{:?}, and no domain", first.name.value),
+        "write the project's domain: a workload's identity is a SPIFFE ID in the project's \
+         trust domain (Q-365), and its name is <name>.<domain>",
+    ))
+}
+
+/// The standard written: a yes that says only what leaving it out says.
+fn standard_not_written(
+    file: &str,
+    field: &str,
+    written: Option<&Spanned<bool>>,
+) -> Result<(), Error> {
+    match written {
+        Some(backed_up) if backed_up.value => Err(invalid(
+            file,
+            at(backed_up),
+            field,
+            (
+                "the standard written",
+                "nothing, or `false` to depart from it",
+            ),
+            "true".to_owned(),
+            "take it out: what keeps data is backed up as the standard, and the standard \
+             written states nothing (rules.md, D6); write `false` only for content that is \
+             fetched or rebuilt",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// A refusal of one field.
+pub(crate) fn invalid(
+    file: &str,
+    location: Location,
+    field: &str,
+    (problem, expected): (&str, &str),
+    found: String,
+    remedy: &str,
+) -> Error {
+    crate::error::Invalid {
+        path: file.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// One line a contradiction involves.
+pub(crate) fn anchor(location: Location, field: &str, note: &str) -> Anchor {
+    Anchor {
+        location,
+        field: field.to_owned(),
+        note: note.to_owned(),
+    }
+}
+
+/// A contradiction between lines of `file`, every line it involves named.
+pub(crate) fn contradiction(
+    file: &str,
+    problem: String,
+    (location, field, note): (Location, &str, &str),
+    related: Vec<Anchor>,
+    remedy: &str,
+) -> Error {
+    crate::error::Contradiction {
+        path: file.to_owned(),
+        problem,
+        primary: anchor(location, field, note),
+        related,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// The names of `machines`, as a set: the order of a placement means
+/// nothing (§4.3).
+#[must_use]
+pub fn as_set(machines: &[Spanned<String>]) -> BTreeSet<String> {
+    machines
+        .iter()
+        .map(|machine| machine.value.clone())
+        .collect()
+}
