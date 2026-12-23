@@ -76,7 +76,7 @@ pub const CORPUS: &str = "fuzz/corpus/";
 pub const PROCESSOR: u64 = 20;
 
 /// The address space a target may take on one input, in bytes: 4 GiB, half
-/// the memory the ledger gives the job (`plan::need_of`), and 340 times the
+/// the memory the allotment gives the job (`plan::need_of`), and 340 times the
 /// largest resident set of the 965 inputs of 2026-12-22, 11.9 MiB.
 pub const MEMORY: u64 = 4 << 30;
 

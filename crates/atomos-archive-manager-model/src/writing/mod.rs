@@ -33,10 +33,10 @@ use crate::control::Control;
 use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
 use crate::format::{Container, Format};
-use crate::ledger::{self, Ledger, Partial};
 use crate::naming;
 use crate::path::EntryPath;
 use crate::reading::{self, Archive, Stoppable, damaged};
+use crate::register::{self, Partial, Register};
 use crate::sources::{Addition, AdditionKind};
 use crate::time::Clock;
 use sink::{Holder, Meta, Payload, Sink, writer_error};
@@ -535,20 +535,20 @@ fn added_size(additions: &[Addition]) -> u64 {
 }
 
 /// A new file beside `target`, in its folder, removed again unless it is
-/// renamed over it; its folder recorded in the control's ledger first
-/// ([`crate::ledger`]), so that a later start removes it where this process
+/// renamed over it; its folder recorded in the control's register first
+/// ([`crate::register`]), so that a later start removes it where this process
 /// is killed before.
 fn beside<'a>(target: &Path, control: &'a Control) -> Result<(File, Beside<'a>), Error> {
     // A name without a folder is in the current one: the empty path
     // tempfile makes its file under.
     let folder = target.parent().unwrap_or(target);
     let token = control
-        .ledger()
-        .and_then(|ledger| ledger.marked(folder).ok())
-        .unwrap_or_else(ledger::unrecorded);
+        .register()
+        .and_then(|register| register.marked(folder).ok())
+        .unwrap_or_else(register::unrecorded);
     let temporary = tempfile::Builder::new()
         .prefix(&Partial::Archive.prefix(&token))
-        .suffix(ledger::SUFFIX)
+        .suffix(register::SUFFIX)
         .tempfile_in(folder)
         .map_err(|source| Error::Write {
             path: target.to_owned(),
@@ -559,7 +559,7 @@ fn beside<'a>(target: &Path, control: &'a Control) -> Result<(File, Beside<'a>),
         file,
         Beside {
             path: Some(path),
-            ledger: control.ledger(),
+            register: control.register(),
         },
     ))
 }
@@ -570,8 +570,8 @@ fn beside<'a>(target: &Path, control: &'a Control) -> Result<(File, Beside<'a>),
 struct Beside<'a> {
     /// The file's path, until it is renamed.
     path: Option<tempfile::TempPath>,
-    /// The ledger its folder is recorded in.
-    ledger: Option<&'a Ledger>,
+    /// The register its folder is recorded in.
+    register: Option<&'a Register>,
 }
 
 impl Beside<'_> {
@@ -585,9 +585,9 @@ impl Drop for Beside<'_> {
     fn drop(&mut self) {
         if let Some(path) = self.path.take()
             && path.close().is_err()
-            && let Some(ledger) = self.ledger
+            && let Some(register) = self.register
         {
-            ledger.keep();
+            register.keep();
         }
     }
 }
@@ -641,8 +641,8 @@ mod tests {
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
-    use crate::ledger::{self, Ledger, Partial, SUFFIX};
     use crate::path::EntryPath;
+    use crate::register::{self, Partial, Register, SUFFIX};
     use crate::sources::{Addition, AdditionKind};
     use crate::time::Utc;
 
@@ -745,13 +745,13 @@ mod tests {
     fn a_new_archive_s_folder_is_recorded_before_its_file_is_made() {
         let folder =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let ledger = folder.path().join("ledger");
-        let control = Control::new().recorded_in(Ledger::at(&ledger));
+        let register = folder.path().join("register");
+        let control = Control::new().recorded_in(Register::at(&register));
         let target = folder.path().join("new.tar");
         let (file, partial) = beside(&target, &control)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(file);
-        let token = fs::read_dir(&ledger)
+        let token = fs::read_dir(&register)
             .into_iter()
             .flatten()
             .flatten()
@@ -761,7 +761,7 @@ mod tests {
         let mut listed = vec![0];
         listed.extend_from_slice(folder.path().as_os_str().as_encoded_bytes());
         listed.push(0);
-        assert_eq!(fs::read(ledger.join(&token)).ok(), Some(listed));
+        assert_eq!(fs::read(register.join(&token)).ok(), Some(listed));
         let name = partial
             .path()
             .file_name()
@@ -775,11 +775,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(target.is_file());
         assert!(!written.exists());
-        // With no ledger, or one that cannot be written, the file is made
+        // With no register, or one that cannot be written, the file is made
         // under a token no sweep takes.
         for control in [
             Control::new(),
-            Control::new().recorded_in(Ledger::at(&target)),
+            Control::new().recorded_in(Register::at(&target)),
         ] {
             let (_, partial) = beside(&target, &control)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -788,14 +788,14 @@ mod tests {
                 .file_name()
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
             assert!(
-                name.starts_with(&Partial::Archive.prefix(&ledger::unrecorded())),
+                name.starts_with(&Partial::Archive.prefix(&register::unrecorded())),
                 "{name}"
             );
         }
         // One that cannot be removed as it goes keeps its mark for the next
         // start; one renamed is gone from beside its target.
-        let ledger = Ledger::at(folder.path().join("kept"));
-        let kept = Control::new().recorded_in(ledger);
+        let register = Register::at(folder.path().join("kept"));
+        let kept = Control::new().recorded_in(register);
         let shut = folder.path().join("shut");
         fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (_, partial) = beside(&shut.join("new.tar"), &kept)
@@ -812,7 +812,7 @@ mod tests {
         assert!(left.exists());
         drop(kept);
         assert_eq!(
-            Ledger::at(folder.path().join("kept")).swept().ok(),
+            Register::at(folder.path().join("kept")).swept().ok(),
             Some(vec![left])
         );
         // A name without a folder is synced in the current one, the root in

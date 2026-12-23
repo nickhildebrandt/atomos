@@ -22,9 +22,9 @@ use atomos_archive_manager_model::entry::EntryKind;
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request, Skip};
 use atomos_archive_manager_model::format::{Compression, Container, Format};
-use atomos_archive_manager_model::ledger::{Ledger, Partial};
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
+use atomos_archive_manager_model::register::{Partial, Register};
 use atomos_archive_manager_model::sources::{self, AdditionKind};
 use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
@@ -299,7 +299,7 @@ fn a_file_replaced_by_damaged_data_stays_as_it_was() {
     );
 }
 
-/// The names in the ledger folder `folder`: its marks.
+/// The names in the register folder `folder`: its marks.
 fn marks(folder: &Path) -> Vec<String> {
     // No folder yet is no mark.
     let mut marks: Vec<String> = fs::read_dir(folder)
@@ -336,12 +336,12 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     let out = root.path().join("out");
     lay_out(&out, &[("in/kept.txt", "old")]);
     let folder = out.join("in");
-    let ledger_folder = root.path().join("ledger");
-    let ledger = Ledger::at(&ledger_folder);
+    let register_folder = root.path().join("register");
+    let register = Register::at(&register_folder);
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let staged = |name: &str, replace: bool, data: &[u8]| {
         let mut staged = destination
-            .file(&entry_path(name), 0o644, replace, Some(&ledger))
+            .file(&entry_path(name), 0o644, replace, Some(&register))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::io::Write::write_all(staged.file(), data)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -352,11 +352,11 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
             .add(staged)
             .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
     };
-    // Written, it is under a hidden name of the ledger's token, its folder
+    // Written, it is under a hidden name of the register's token, its folder
     // marked before; its own name is not there, and not in its batch either.
-    let mut batch = destination.batch(Some(&ledger));
+    let mut batch = destination.batch(Some(&register));
     added(&mut batch, staged("in/new.txt", false, b"new"));
-    let token = marks(&ledger_folder)
+    let token = marks(&register_folder)
         .pop()
         .unwrap_or_else(|| panic!("no mark"));
     let hidden = partials(&folder);
@@ -372,7 +372,7 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     listed.extend_from_slice(folder.as_os_str().as_bytes());
     listed.push(0);
     assert_eq!(
-        fs::read(ledger_folder.join(&token)).ok(),
+        fs::read(register_folder.join(&token)).ok(),
         Some(listed.clone())
     );
     assert!(!folder.join("new.txt").exists());
@@ -419,18 +419,22 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     let left = partials(&folder);
     assert_eq!(left.len(), 1, "{left:?}");
     assert!(!folder.join("killed.txt").exists());
-    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
+    assert_eq!(
+        Register::at(&register_folder).swept().ok(),
+        Some(Vec::new())
+    );
     // Killed, the holder leaves its mark unlocked: what the next start
     // finds, and sweeps.
     let mark =
-        fs::read(ledger_folder.join(&token)).unwrap_or_else(|error| panic!("{}", said(&error)));
+        fs::read(register_folder.join(&token)).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(mark, listed);
-    drop(ledger);
-    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
-    fs::write(ledger_folder.join(&token), &mark).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
+    drop(register);
+    assert_eq!(marks(&register_folder), Vec::<String>::new());
+    fs::write(register_folder.join(&token), &mark)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(Register::at(&register_folder).swept().ok(), Some(left));
     assert_eq!(partials(&folder), Vec::<PathBuf>::new());
-    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    assert_eq!(marks(&register_folder), Vec::<String>::new());
     assert_eq!(
         tree(&out).keys().collect::<Vec<_>>(),
         ["in", "in/kept.txt", "in/late.txt", "in/new.txt"]
@@ -565,12 +569,12 @@ fn the_whole_files_before_a_damaged_entry_are_kept_as_they_were_written() {
 #[test]
 fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     let root = scratch();
-    let ledger_folder = root.path().join("ledger");
+    let register_folder = root.path().join("register");
     let out = root.path().join("out");
     lay_out(&out, &[("in/", "")]);
     let folder = out.join("in");
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    // With no ledger, nothing is kept: the hidden file stays, unrecorded.
+    // With no register, nothing is kept: the hidden file stays, unrecorded.
     let mut unrecorded = destination
         .file(&entry_path("in/a.txt"), 0o644, false, None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -582,17 +586,17 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     for left in partials(&folder) {
         fs::remove_file(left).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    assert_eq!(marks(&register_folder), Vec::<String>::new());
     // Dropped alone, and dropped in a batch: the folder may not be written
     // meanwhile, so the hidden file stays, and so does the mark naming it.
     for batched in [false, true] {
-        let ledger = Ledger::at(&ledger_folder);
+        let register = Register::at(&register_folder);
         let mut staged = destination
-            .file(&entry_path("in/a.txt"), 0o644, false, Some(&ledger))
+            .file(&entry_path("in/a.txt"), 0o644, false, Some(&register))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::io::Write::write_all(staged.file(), b"half")
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let mut batch = destination.batch(Some(&ledger));
+        let mut batch = destination.batch(Some(&register));
         if batched {
             batch
                 .add(staged)
@@ -607,18 +611,18 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
         chmod(&folder, 0o755);
         let left = partials(&folder);
         assert_eq!(left.len(), 1, "{left:?}");
-        drop(ledger);
-        assert_eq!(marks(&ledger_folder).len(), 1);
-        assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
-        assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+        drop(register);
+        assert_eq!(marks(&register_folder).len(), 1);
+        assert_eq!(Register::at(&register_folder).swept().ok(), Some(left));
+        assert_eq!(marks(&register_folder), Vec::<String>::new());
     }
 }
 
 #[test]
 fn a_mark_another_process_holds_is_left_to_it() {
     let root = scratch();
-    let ledger_folder = root.path().join("ledger");
-    fs::create_dir_all(&ledger_folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let register_folder = root.path().join("register");
+    fs::create_dir_all(&register_folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     let token = "4294967295.00000000000000e1";
     let writing = root
         .path()
@@ -627,18 +631,24 @@ fn a_mark_another_process_holds_is_left_to_it() {
     let mut listed = vec![0];
     listed.extend_from_slice(root.path().as_os_str().as_bytes());
     listed.push(0);
-    fs::write(ledger_folder.join(token), &listed)
+    fs::write(register_folder.join(token), &listed)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     // Its lock, as another process holds it: on a descriptor of its own.
     let held = atomos_syscall_process::locked::Locked::try_exclusive(
-        fs::File::open(ledger_folder.join(token))
+        fs::File::open(register_folder.join(token))
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
+    assert_eq!(
+        Register::at(&register_folder).swept().ok(),
+        Some(Vec::new())
+    );
     assert!(writing.exists());
     drop(held);
-    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(vec![writing]));
+    assert_eq!(
+        Register::at(&register_folder).swept().ok(),
+        Some(vec![writing])
+    );
 }
 
 #[test]
@@ -648,18 +658,18 @@ fn an_extraction_stopped_part_way_leaves_no_file_and_no_record() {
     damaged_zip(&path);
     let out = root.path().join("out");
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let ledger = root.path().join("ledger");
+    let register = root.path().join("register");
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let result = extraction::extract(
         &opened(&path),
         &everything(),
         &destination,
         &Utc,
-        &Control::new().recorded_in(Ledger::at(&ledger)),
+        &Control::new().recorded_in(Register::at(&register)),
     );
     assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
     assert_eq!(tree(&out), BTreeMap::new());
-    assert_eq!(marks(&ledger), Vec::<String>::new());
+    assert_eq!(marks(&register), Vec::<String>::new());
 }
 
 #[test]

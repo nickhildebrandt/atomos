@@ -9,7 +9,7 @@
 //! killed, out of memory -- leaves the hidden file, and nothing else knows
 //! where it is. So every hidden name carries a token
 //! (`.atomos-extract-<token>-<n>.partial`,
-//! `.atomos-archive-<token>-*.partial`), and the [`Ledger`] keeps one mark a
+//! `.atomos-archive-<token>-*.partial`), and the [`Register`] keeps one mark a
 //! token: a file named by it that lists every folder its holder writes
 //! hidden files in, each written to the mark before the first hidden file
 //! is made there. A token is the process's ID and 64 random bits, made
@@ -20,7 +20,7 @@
 //! A mark is held under a lock (`flock(2)`, [`Locked`]) for as long as its
 //! holder lives: the kernel lets the lock go the moment the process ends,
 //! however it ends, so a mark that can be locked is a dead holder's. The
-//! next start ([`Ledger::swept`]) removes, in each folder such a mark
+//! next start ([`Register::swept`]) removes, in each folder such a mark
 //! lists, the hidden files of its token's form and no other name, and then
 //! the mark. A process never opens a mark of its own living holders: on NFS
 //! a lock is a POSIX lock, which never stops its own process and which any
@@ -79,7 +79,7 @@ impl Partial {
     }
 }
 
-/// The token of partial files no ledger records: never a mark's, so that no
+/// The token of partial files no register records: never a mark's, so that no
 /// sweep takes them.
 #[must_use]
 pub fn unrecorded() -> String {
@@ -88,7 +88,7 @@ pub fn unrecorded() -> String {
 
 /// The marks' folder, and this holder's mark once it has one.
 #[derive(Debug)]
-pub struct Ledger {
+pub struct Register {
     /// The folder.
     folder: PathBuf,
     /// This holder's mark, made with the first folder it records.
@@ -123,8 +123,8 @@ impl Drop for Mark {
     }
 }
 
-impl Ledger {
-    /// The ledger whose marks are in `folder`, made when the first mark is.
+impl Register {
+    /// The register whose marks are in `folder`, made when the first mark is.
     #[must_use]
     pub fn at(folder: impl Into<PathBuf>) -> Self {
         Self {
@@ -214,7 +214,7 @@ impl Ledger {
     ///
     /// # Errors
     ///
-    /// What the system says where the ledger cannot be read; a mark or a
+    /// What the system says where the register cannot be read; a mark or a
     /// partial file that cannot be removed is left for the next start.
     pub fn swept(&self) -> Result<Vec<PathBuf>, io::Error> {
         let entries = match fs::read_dir(&self.folder) {
@@ -348,7 +348,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::{Ledger, Partial, SUFFIX, is_token, living, unrecorded};
+    use super::{Partial, Register, SUFFIX, is_token, living, unrecorded};
 
     /// A dead holder's token.
     const DEAD: &str = "7.00000000000000a1";
@@ -386,9 +386,9 @@ mod tests {
         listed
     }
 
-    /// `ledger`'s token for `folder`.
-    fn token(ledger: &Ledger, folder: &Path) -> String {
-        ledger
+    /// `register`'s token for `folder`.
+    fn token(register: &Register, folder: &Path) -> String {
+        register
             .marked(folder)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
@@ -396,43 +396,43 @@ mod tests {
     #[test]
     fn a_mark_lists_each_folder_once_and_goes_with_its_holder() {
         let folder = scratch();
-        let ledger = Ledger::at(folder.path().join("ledger"));
-        let first = token(&ledger, folder.path());
+        let register = Register::at(folder.path().join("register"));
+        let first = token(&register, folder.path());
         assert!(is_token(&first), "{first}");
         assert!(first.starts_with(&format!("{}.", std::process::id())));
         for again in [folder.path(), Path::new("elsewhere"), folder.path()] {
-            assert_eq!(token(&ledger, again), first);
+            assert_eq!(token(&register, again), first);
         }
         let elsewhere = std::env::current_dir()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .join("elsewhere");
         assert_eq!(
-            fs::read(folder.path().join("ledger").join(&first)).ok(),
+            fs::read(folder.path().join("register").join(&first)).ok(),
             Some(listed(&[folder.path(), &elsewhere]))
         );
         // A second holder has a token of its own, and a sweep leaves both:
         // their holders live.
-        let second = Ledger::at(folder.path().join("ledger"));
+        let second = Register::at(folder.path().join("register"));
         assert_ne!(token(&second, folder.path()), first);
-        assert_eq!(ledger.swept().ok(), Some(Vec::new()));
-        assert_eq!(names(&folder.path().join("ledger")).len(), 2);
-        drop(ledger);
+        assert_eq!(register.swept().ok(), Some(Vec::new()));
+        assert_eq!(names(&folder.path().join("register")).len(), 2);
+        drop(register);
         drop(second);
-        assert_eq!(names(&folder.path().join("ledger")), Vec::<String>::new());
-        // No path cannot be recorded, nor anything in a ledger that is no
+        assert_eq!(names(&folder.path().join("register")), Vec::<String>::new());
+        // No path cannot be recorded, nor anything in a register that is no
         // folder.
         assert!(
-            Ledger::at(folder.path().join("ledger"))
+            Register::at(folder.path().join("register"))
                 .marked(Path::new(""))
                 .is_err()
         );
         written(&folder.path().join("file"), b"");
         assert!(
-            Ledger::at(folder.path().join("file"))
+            Register::at(folder.path().join("file"))
                 .marked(folder.path())
                 .is_err()
         );
-        // A ledger folder that may not be written makes no mark.
+        // A register folder that may not be written makes no mark.
         let shut = folder.path().join("shut");
         fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let permitted = |mode| {
@@ -441,33 +441,33 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         };
         permitted(0o555);
-        assert!(Ledger::at(&shut).marked(folder.path()).is_err());
+        assert!(Register::at(&shut).marked(folder.path()).is_err());
         permitted(0o755);
     }
 
     #[test]
     fn a_mark_whose_partial_file_could_not_be_removed_is_kept_for_the_next_start() {
         let folder = scratch();
-        let marks = folder.path().join("ledger");
-        let ledger = Ledger::at(&marks);
+        let marks = folder.path().join("register");
+        let register = Register::at(&marks);
         // Kept before a mark is made: there is none to keep.
-        ledger.keep();
-        let held = token(&ledger, folder.path());
+        register.keep();
+        let held = token(&register, folder.path());
         let left = folder
             .path()
             .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&held)));
         written(&left, b"x");
-        ledger.keep();
-        drop(ledger);
+        register.keep();
+        drop(register);
         assert_eq!(names(&marks), [held]);
-        assert_eq!(Ledger::at(&marks).swept().ok(), Some(vec![left]));
+        assert_eq!(Register::at(&marks).swept().ok(), Some(vec![left]));
         assert_eq!(names(&marks), Vec::<String>::new());
     }
 
     #[test]
     fn the_partial_files_of_ended_holders_are_swept_and_no_other() {
         let folder = scratch();
-        let ledger = folder.path().join("ledger");
+        let register = folder.path().join("register");
         let out = folder.path().join("out");
         let named = |kind: Partial, token: &str, rest: &str| {
             out.join(format!("{}{rest}", kind.prefix(token)))
@@ -475,7 +475,7 @@ mod tests {
         // A folder of a partial file's name is never removed.
         let inner = named(Partial::Extracted, DEAD, SUFFIX);
         fs::create_dir_all(&inner).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        fs::create_dir_all(&ledger)
+        fs::create_dir_all(&register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let dead = [
             named(Partial::Extracted, DEAD, &format!("0{SUFFIX}")),
@@ -501,25 +501,25 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The dead holder's mark lists the folder after an entry a full
         // disk cut short, a folder that is gone, and one that is no folder;
-        // other names in the ledger are no marks, and one that cannot be
+        // other names in the register are no marks, and one that cannot be
         // read is left.
         let mut mark = vec![0];
         mark.extend_from_slice(folder.path().join("cut").as_os_str().as_encoded_bytes());
         mark.extend(listed(&[&out, &folder.path().join("gone"), &kept[4]]));
-        written(&ledger.join(DEAD), &mark);
-        written(&ledger.join("notes"), b"");
-        written(&ledger.join("8.x"), b"");
-        fs::create_dir(ledger.join("9.00000000000000b1"))
+        written(&register.join(DEAD), &mark);
+        written(&register.join("notes"), b"");
+        written(&register.join("8.x"), b"");
+        fs::create_dir(register.join("9.00000000000000b1"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // A living holder's mark of the same folder.
-        let living_holder = Ledger::at(&ledger);
+        let living_holder = Register::at(&register);
         let alive = token(&living_holder, &out);
         let writing = named(Partial::Extracted, &alive, &format!("0{SUFFIX}"));
         written(&writing, b"x");
         let mut expected: Vec<PathBuf> = dead.to_vec();
         expected.push(link.clone());
         expected.sort();
-        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(expected));
+        assert_eq!(Register::at(&register).swept().ok(), Some(expected));
         for path in kept.iter().chain([&writing]) {
             assert!(path.exists(), "{}", path.display());
         }
@@ -528,14 +528,14 @@ mod tests {
         let mut left = vec![alive, "8.x".to_owned(), "9.00000000000000b1".to_owned()];
         left.push("notes".to_owned());
         left.sort();
-        assert_eq!(names(&ledger), left);
-        // No ledger yet is nothing to sweep; one that is no folder cannot be
+        assert_eq!(names(&register), left);
+        // No register yet is nothing to sweep; one that is no folder cannot be
         // read.
         assert_eq!(
-            Ledger::at(folder.path().join("none")).swept().ok(),
+            Register::at(folder.path().join("none")).swept().ok(),
             Some(Vec::new())
         );
-        assert!(Ledger::at(&kept[4]).swept().is_err());
+        assert!(Register::at(&kept[4]).swept().is_err());
     }
 
     #[test]
@@ -544,20 +544,20 @@ mod tests {
         // the mark of a holder this process says lives is left, locked or
         // not.
         let folder = scratch();
-        let ledger = folder.path().join("ledger");
-        fs::create_dir_all(&ledger)
+        let register = folder.path().join("register");
+        fs::create_dir_all(&register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let token = format!("{}.00000000000000c1", std::process::id());
         let writing = folder
             .path()
             .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&token)));
         written(&writing, b"x");
-        written(&ledger.join(&token), &listed(&[folder.path()]));
+        written(&register.join(&token), &listed(&[folder.path()]));
         living(|tokens| tokens.insert(token.clone()));
-        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(Vec::new()));
+        assert_eq!(Register::at(&register).swept().ok(), Some(Vec::new()));
         assert!(writing.exists());
         living(|tokens| tokens.remove(&token));
-        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(vec![writing]));
+        assert_eq!(Register::at(&register).swept().ok(), Some(vec![writing]));
     }
 
     #[test]

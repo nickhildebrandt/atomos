@@ -861,7 +861,13 @@ and the owner's amendment of decision 0114 on
 2026-12-20 (roadmap M12.26), which moved the reading of an archive out of
 the Archive Manager's process into `atomos-archive-reader`, a helper of its
 own per open archive, confined as decision 0139 asks of every reader of
-what an app must not trust.
+what an app must not trust;
+and [decision 0307](docs/decisions/0307-atomos-ledger-the-one-log-engine.md),
+which made every evidence path of atomos -- the brake's decisions, the
+journal's checkpoints, the project's acts, backups' provenance, the
+transparency log -- a log of one engine, `atomos-ledger`, with one store,
+one signature and one verifier, where each executor had begun a chain of
+its own.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -944,6 +950,7 @@ can test.
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
+| `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -1083,7 +1090,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-vault`, whose reader of keys and signatures checks an update's
   manifest, on `atomos-cryptography`, whose SHA-256 checks its parts, on
   `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
-  entry it started with, and on `atomos-journal`. It runs on the target,
+  entry it started with, on `atomos-ledger`, whose protocol holds the
+  brake's ledger to its anchor in the TPM, and on `atomos-journal`. It
+  runs on the target,
   as the units of the `updates` module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
@@ -1095,6 +1104,16 @@ inherited from the workspace, each by the crate it is:
   signs its approvals (decision 0097). `atomos-modules` reads where its
   clock is kept and the commands that read it, which the updater's units
   run -- one format between the units and the program.
+- `atomos-ledger` depends on `atomos-cryptography`, whose SHA-256 hashes
+  the tree, whose base64 writes a checkpoint and whose composite signs it,
+  on `atomos-secret`, which holds the seed a software signer is made from,
+  on `atomos-syscall`, whose lock a writer holds its directory by, and on
+  nothing from the build side: every executor that keeps evidence -- the
+  updater on the machine, the CA, the Management Server, the journal's
+  checkpointer -- logs with it, on the target or beside it (decision
+  0307). `atomos-update` holds the brake's ledger to its anchor in the TPM
+  by its protocol (`anchor`), the machine's reading of the brake unit's
+  files the first instance of its `Anchor`.
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
@@ -3123,6 +3142,8 @@ recorded with files not its own (decision 0125 §6, changed 2026-12-22).
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |
 | The template engine's lexer | `Lexer`, `lex` | `Tokenizer`, `tokenize` |
 | A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
+| The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
+| A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
 
 ## §6 Error handling
 

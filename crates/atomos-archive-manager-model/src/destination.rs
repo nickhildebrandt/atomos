@@ -21,7 +21,7 @@
 //!
 //! A file is written under a hidden name in the folder it goes to
 //! (`.atomos-extract-<token>-<n>.partial`, its folder recorded in the
-//! control's [`Ledger`] before) and takes its own name by a rename only
+//! control's [`Register`] before) and takes its own name by a rename only
 //! once it is whole ([`Staged`], [`Batch`]): an extraction stopped, failed,
 //! killed or cut off by a full disk never leaves a truncated file under a
 //! name that looks complete, and a file it replaces stays until the new
@@ -43,8 +43,8 @@ use atomos_syscall::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags, ResolveFl
 use atomos_syscall::time::Timespec;
 
 use crate::error::Error;
-use crate::ledger::{self, Ledger, Partial};
 use crate::path::EntryPath;
+use crate::register::{self, Partial, Register};
 
 /// How every folder on the way to a name is opened: beneath the
 /// destination, through no link.
@@ -93,8 +93,8 @@ pub struct Staged<'a> {
     replace: bool,
     /// Whether a batch has it.
     handed: bool,
-    /// The ledger its folder is recorded in.
-    ledger: Option<&'a Ledger>,
+    /// The register its folder is recorded in.
+    register: Option<&'a Register>,
 }
 
 impl Staged<'_> {
@@ -107,16 +107,16 @@ impl Staged<'_> {
 impl Drop for Staged<'_> {
     fn drop(&mut self) {
         if !self.handed && removed(&self.folder, &self.hidden).is_err() {
-            kept(self.ledger);
+            kept(self.register);
         }
     }
 }
 
-/// Keeps the mark of `ledger` for the next start to sweep: a hidden file
+/// Keeps the mark of `register` for the next start to sweep: a hidden file
 /// it names could not be removed.
-fn kept(ledger: Option<&Ledger>) {
-    if let Some(ledger) = ledger {
-        ledger.keep();
+fn kept(register: Option<&Register>) {
+    if let Some(register) = register {
+        register.keep();
     }
 }
 
@@ -144,8 +144,8 @@ pub struct Unpublished {
 pub struct Batch<'a> {
     /// The destination its files go to.
     destination: &'a Destination,
-    /// The ledger their folders are recorded in.
-    ledger: Option<&'a Ledger>,
+    /// The register their folders are recorded in.
+    register: Option<&'a Register>,
     /// Its files, in the order they were added.
     waiting: VecDeque<Waiting>,
     /// The bytes they hold.
@@ -201,7 +201,7 @@ impl Batch<'_> {
 
     /// Makes `path` a symbolic link to `target`, written as the archive
     /// wrote it: it is never followed here. One that replaces something is
-    /// made under a hidden name, its folder recorded in the ledger first,
+    /// made under a hidden name, its folder recorded in the register first,
     /// and takes its name with the batch.
     ///
     /// # Errors
@@ -220,7 +220,7 @@ impl Batch<'_> {
                 .map_err(io::Error::from)
                 .map_err(&failed);
         }
-        let token = self.destination.token(path, self.ledger);
+        let token = self.destination.token(path, self.register);
         let (hidden, ()) = hidden(&token, |name| {
             atomos_syscall::fs::symlinkat(target, &folder, name)
         })
@@ -231,7 +231,7 @@ impl Batch<'_> {
     /// Makes `path` a hard link to `existing`, a file already extracted and
     /// named: both reached beneath the destination, and `existing` never
     /// through a link. One that replaces something is made under a hidden
-    /// name, its folder recorded in the ledger first, and takes its name
+    /// name, its folder recorded in the register first, and takes its name
     /// with the batch.
     ///
     /// # Errors
@@ -267,7 +267,7 @@ impl Batch<'_> {
             .map_err(io::Error::from)
             .map_err(&failed);
         }
-        let token = self.destination.token(path, self.ledger);
+        let token = self.destination.token(path, self.register);
         let (hidden, ()) = hidden(&token, |name| {
             atomos_syscall::fs::linkat(&from, existing.last(), &folder, name, AtFlags::empty())
         })
@@ -373,7 +373,7 @@ impl Drop for Batch<'_> {
                 .folder_of(&waiting.path, false)
                 .and_then(|folder| removed(&folder, &waiting.hidden));
             if gone.is_err() {
-                kept(self.ledger);
+                kept(self.register);
             }
         }
     }
@@ -523,12 +523,12 @@ impl Destination {
     }
 
     /// A batch of files to give their names (the type's words), their
-    /// folders recorded in `ledger`.
+    /// folders recorded in `register`.
     #[must_use]
-    pub fn batch<'a>(&'a self, ledger: Option<&'a Ledger>) -> Batch<'a> {
+    pub fn batch<'a>(&'a self, register: Option<&'a Register>) -> Batch<'a> {
         Batch {
             destination: self,
-            ledger,
+            register,
             waiting: VecDeque::new(),
             bytes: 0,
             devices: Vec::new(),
@@ -537,7 +537,7 @@ impl Destination {
 
     /// Makes the file `path` under a hidden name in its folder, with the
     /// permission bits `mode` under the umask, its folder recorded in
-    /// `ledger` first, and opens it for writing: it takes its own name in a
+    /// `register` first, and opens it for writing: it takes its own name in a
     /// [`Batch`] -- where `replace`, in place of what is there, a folder
     /// never -- and is removed otherwise.
     ///
@@ -549,10 +549,10 @@ impl Destination {
         path: &EntryPath,
         mode: u32,
         replace: bool,
-        ledger: Option<&'a Ledger>,
+        register: Option<&'a Register>,
     ) -> Result<Staged<'a>, io::Error> {
         let folder = self.folder_of(path, true)?;
-        let token = self.token(path, ledger);
+        let token = self.token(path, register);
         let mode = Mode::from_raw_mode((mode & PERMISSIONS) | OWNER_FILE);
         let (hidden, file) = hidden(&token, |name| {
             atomos_syscall::fs::openat(
@@ -569,17 +569,17 @@ impl Destination {
             path: path.clone(),
             replace,
             handed: false,
-            ledger,
+            register,
         })
     }
 
-    /// The token of the hidden names made beside `path`: the ledger's,
+    /// The token of the hidden names made beside `path`: the register's,
     /// `path`'s folder recorded in it first; one no sweep takes where there
-    /// is no ledger, or it cannot be written.
-    fn token(&self, path: &EntryPath, ledger: Option<&Ledger>) -> String {
-        ledger
-            .and_then(|ledger| ledger.marked(&self.path_of(&path.parent())).ok())
-            .unwrap_or_else(ledger::unrecorded)
+    /// is no register, or it cannot be written.
+    fn token(&self, path: &EntryPath, register: Option<&Register>) -> String {
+        register
+            .and_then(|register| register.marked(&self.path_of(&path.parent())).ok())
+            .unwrap_or_else(register::unrecorded)
     }
 
     /// What is at `path`, found through no link: every folder on the way
@@ -656,7 +656,7 @@ fn hidden<T>(
             "{}{}{}",
             Partial::Extracted.prefix(token),
             COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            ledger::SUFFIX
+            register::SUFFIX
         )
         .into_bytes();
         match make(&name) {

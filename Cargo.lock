@@ -1318,6 +1318,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-secret",
+ "atomos-syscall-process",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-location"
 version = "0.1.0"
 dependencies = [
@@ -2544,6 +2558,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-ledger",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

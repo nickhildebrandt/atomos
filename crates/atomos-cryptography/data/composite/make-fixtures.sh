@@ -7,9 +7,10 @@
 # src/testvectors.json, at the commit the RFC names, f0627ab (2026-01-07),
 # which is also the newest to change the file. The Appendix of the RFC
 # carries the same bytes, word-wrapped. Run by hand; the file it writes is
-# committed, and atomos-openssl's `src/raw/sign.rs` tests verify ML-DSA-87's
-# half of its signature with its public key and derive that key from its
-# seed. Nothing builds or runs this.
+# committed: `src/signature.rs`'s tests verify its signatures with its
+# public key and derive that key from its private key, and atomos-openssl's
+# `src/raw/sign.rs` tests do so for ML-DSA-87's half. Nothing builds or runs
+# this.
 #
 # One field a line: its name, a space, its value in base64, as the vectors
 # write it -- the message `m` and the context `ctx` all of the vectors

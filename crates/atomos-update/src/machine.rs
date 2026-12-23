@@ -26,9 +26,9 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
 use atomos_image::sector;
+use atomos_ledger::anchor::{self, Anchor, First, Reading};
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
-use crate::anchor::{Anchor, First};
 use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
 
@@ -460,62 +460,6 @@ impl Machine {
                 unsensed: Some(why),
             },
         }
-    }
-
-    /// The count of the velocity brake's ledger anchor in the TPM
-    /// ([`atomos_image::floor::LEDGER_ANCHOR`]), as its unit read it into
-    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether it is
-    /// still at the count it was begun at, as the record beside it says
-    /// ([`atomos_image::floor::first`]): the count it holds, or none written
-    /// yet -- the count a begin read, which nothing raises before it is
-    /// written. None where the TPM holds no count of it
-    /// ([`atomos_image::floor::UNDEFINED`]) -- never begun, or taken away --
-    /// or why nothing is known: the TPM did not answer, or what it read is
-    /// not the counter, or the record, atomos defines.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::AnchorRefused`] where the TPM refused, [`Error::Read`] where
-    /// what the unit left does not read, [`Error::Anchor`] where it is not
-    /// the counter atomos defines, and [`Error::First`] where the record is
-    /// not atomos's.
-    pub fn anchor(&self) -> Result<Anchor, Error> {
-        use atomos_image::floor::{
-            COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted, first,
-        };
-        let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
-        if directory.join(UNDEFINED).is_file() {
-            return Ok(Anchor::Undefined);
-        }
-        for refused in [FAILED, first::FAILED] {
-            if let Ok(failed) = std::fs::read_to_string(directory.join(refused)) {
-                return Err(Error::AnchorRefused {
-                    said: failed.trim_end().replace('\n', ": "),
-                });
-            }
-        }
-        let read = |name: &str| {
-            let path = directory.join(name);
-            std::fs::read(&path).map_err(|source| Error::Read { path, source })
-        };
-        let public = String::from_utf8_lossy(&read(PUBLIC)?).into_owned();
-        let count = counted(LEDGER_ANCHOR.index, &public, &read(COUNT)?).map_err(Error::Anchor)?;
-        // The record: none where the unit found none there -- and unknown
-        // until it read it, which it does after the counter.
-        if directory.join(first::ABSENT).is_file() {
-            return Ok(crate::anchor::counter(count, First::Absent));
-        }
-        let recorded = String::from_utf8_lossy(&read(first::PUBLIC)?).into_owned();
-        let value = if directory.join(first::UNWRITTEN).is_file() {
-            None
-        } else {
-            Some(read(first::VALUE)?)
-        };
-        let first = match first::read(&recorded, value.as_deref()).map_err(Error::First)? {
-            Some(first) => First::Holds(first),
-            None => First::Unwritten,
-        };
-        Ok(crate::anchor::counter(count, first))
     }
 
     /// The version the machine runs, as `atomos-init` wrote it into
@@ -1076,5 +1020,65 @@ fn removed(path: &Path) -> Result<(), std::io::Error> {
     match std::fs::remove_file(path) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(source),
         _ => Ok(()),
+    }
+}
+
+impl Anchor for Machine {
+    type Error = Error;
+
+    /// The count of the velocity brake's ledger anchor in the TPM
+    /// ([`atomos_image::floor::LEDGER_ANCHOR`]), as its unit read it into
+    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether it is
+    /// still at the count it was begun at, as the record beside it says
+    /// ([`atomos_image::floor::first`]): the count it holds, or none written
+    /// yet -- the count a begin read, which nothing raises before it is
+    /// written. None where the TPM holds no count of it
+    /// ([`atomos_image::floor::UNDEFINED`]) -- never begun, or taken away --
+    /// or why nothing is known: the TPM did not answer, or what it read is
+    /// not the counter, or the record, atomos defines.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AnchorRefused`] where the TPM refused, [`Error::Read`] where
+    /// what the unit left does not read, [`Error::Anchor`] where it is not
+    /// the counter atomos defines, and [`Error::First`] where the record is
+    /// not atomos's.
+    fn held(&self) -> Result<Reading, Error> {
+        use atomos_image::floor::{
+            COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted, first,
+        };
+        let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+        if directory.join(UNDEFINED).is_file() {
+            return Ok(Reading::Undefined);
+        }
+        for refused in [FAILED, first::FAILED] {
+            if let Ok(failed) = std::fs::read_to_string(directory.join(refused)) {
+                return Err(Error::AnchorRefused {
+                    said: failed.trim_end().replace('\n', ": "),
+                });
+            }
+        }
+        let read = |name: &str| {
+            let path = directory.join(name);
+            std::fs::read(&path).map_err(|source| Error::Read { path, source })
+        };
+        let public = String::from_utf8_lossy(&read(PUBLIC)?).into_owned();
+        let count = counted(LEDGER_ANCHOR.index, &public, &read(COUNT)?).map_err(Error::Anchor)?;
+        // The record: none where the unit found none there -- and unknown
+        // until it read it, which it does after the counter.
+        if directory.join(first::ABSENT).is_file() {
+            return Ok(anchor::counter(count, First::Absent));
+        }
+        let recorded = String::from_utf8_lossy(&read(first::PUBLIC)?).into_owned();
+        let value = if directory.join(first::UNWRITTEN).is_file() {
+            None
+        } else {
+            Some(read(first::VALUE)?)
+        };
+        let first = match first::read(&recorded, value.as_deref()).map_err(Error::First)? {
+            Some(first) => First::Holds(first),
+            None => First::Unwritten,
+        };
+        Ok(anchor::counter(count, first))
     }
 }
