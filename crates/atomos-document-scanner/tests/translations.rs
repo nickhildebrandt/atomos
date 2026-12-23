@@ -81,7 +81,7 @@ const METAINFO_DESCRIPTION_ELEMENTS: [&str; 2] = ["p", "li"];
 fn the_template_is_the_one_the_sources_make() {
     let made = template().po();
     let path = catalogues().join(format!("{DOMAIN}.pot"));
-    if blessing() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         write(&path, &made);
         return;
     }
@@ -189,7 +189,7 @@ fn linguas_names_every_complete_language() {
         .map(|language| language.name.as_str())
         .collect();
     let path = catalogues().join("LINGUAS");
-    if blessing() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let mut written = format!("{LICENCE_LINE}\n");
         for language in &complete {
             let _ = writeln!(written, "{language}");
@@ -210,7 +210,7 @@ fn linguas_names_every_complete_language() {
 #[test]
 fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     let path = catalogues().join("LINGUAS");
-    if blessing() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         return;
     }
     let mut failures = Vec::new();
@@ -238,11 +238,6 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
         "a language that ships translates every message po/untranslated.tsv does not list:\n{}",
         failures.join("\n")
     );
-}
-
-/// Whether the test writes what it would otherwise compare.
-fn blessing() -> bool {
-    std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
 }
 
 /// The crate's `po/` directory.
@@ -407,7 +402,7 @@ fn languages() -> &'static [Language] {
                 let mut catalogue = read(&written).unwrap_or_else(|error| {
                     panic!("{}: {}", path.display(), atomos_error::said(&error))
                 });
-                if blessing() {
+                if atomos_testkit::golden::Mode::asked().blesses() {
                     catalogue = merged(template(), &catalogue);
                     written = catalogue.po();
                     write(&path, &written);
