@@ -191,12 +191,14 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 /// process each, started by a system unit of its own with the person's
 /// session -- `atomos-shell-<word>.service` -- and granted its role by that
 /// unit (the compositor's `shell::grant`, D-20261222-2030): the top bar;
-/// the overview's search, workspaces, window captions and dock; and the
+/// the overview's search, workspaces, window captions and dock; the
 /// window switcher's popup, a process of its own so that Alt+Tab is shown
-/// while the overview's process is down. The image's units and the
+/// while the overview's process is down; and the close dialog over a
+/// window whose client does not answer, a process of its own so that it is
+/// shown whatever another part does. The image's units and the
 /// compositor's grant are each written from this list; each word is a role
 /// of the private protocol's (`atomos_wayland_protocols::role::ShellRole`).
-pub const SHELL_PARTS: [&str; 3] = ["panel", "overview", "switcher"];
+pub const SHELL_PARTS: [&str; 4] = ["panel", "overview", "switcher", "close-dialog"];
 
 /// The base directory of the XDG Base Directory Specification a place of a
 /// person's home is below ([`HomePlace`]).

@@ -42,8 +42,9 @@
 //! A client inserted with a [`wayland_server::backend::ClientData`] of
 //! another type is public: the least privilege is the default.
 
-use std::sync::Mutex;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Client;
@@ -78,6 +79,7 @@ pub const ROLES: &[(ShellRole, &[Privilege])] = &[
     (ShellRole::Panel, &[Privilege::Shell]),
     (ShellRole::Overview, &[Privilege::Shell]),
     (ShellRole::Switcher, &[Privilege::Shell]),
+    (ShellRole::CloseDialog, &[Privilege::Shell]),
     (ShellRole::Notifications, &[]),
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
@@ -121,13 +123,15 @@ pub enum Access {
     Shell(ShellRole),
 }
 
-/// What the display holds for each client: its [`Access`], why it was
-/// disconnected once it was, and whether a refusal of its DMA-BUF buffers
-/// was said -- what lasts exactly as long as the client, and goes with it.
-/// Every client of the compositor is inserted with one.
+/// What the display holds for each client: its [`Access`], the process
+/// that connected it where the kernel named one, why it was disconnected
+/// once it was, and whether a refusal of its DMA-BUF buffers was said --
+/// what lasts exactly as long as the client, and goes with it. Every
+/// client of the compositor is inserted with one.
 #[derive(Debug)]
 pub struct ClientAccess {
     access: Access,
+    process: Option<Arc<OwnedFd>>,
     ended: Mutex<Option<DisconnectReason>>,
     dmabuf_refused: AtomicBool,
 }
@@ -138,9 +142,29 @@ impl ClientAccess {
     pub const fn new(access: Access) -> Self {
         Self {
             access,
+            process: None,
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
         }
+    }
+
+    /// The client, connected by `process`: the pidfd the kernel named as
+    /// its connection was accepted from a listening socket
+    /// ([`crate::socket::Accepted::Client`]), or that of the program the
+    /// compositor started and connected on a socket pair, shared with what
+    /// started it; held while the client is. A socket pair names its maker,
+    /// so a client on one is never named by the kernel.
+    #[must_use]
+    pub fn with_process(mut self, process: Option<Arc<OwnedFd>>) -> Self {
+        self.process = process;
+        self
+    }
+
+    /// The pidfd of the process that connected the client, where the
+    /// kernel named one ([`Self::with_process`]).
+    #[must_use]
+    pub fn process(&self) -> Option<BorrowedFd<'_>> {
+        self.process.as_deref().map(AsFd::as_fd)
     }
 
     /// A client of the public socket.
@@ -227,8 +251,30 @@ pub fn permits(client: &Client, privilege: Privilege) -> bool {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
 
-    use super::{ClientAccess, Privilege, ROLES, ShellRole, privileges};
+    use atomos_syscall::net::sockopt::socket_peerpidfd;
+
+    use super::{Access, ClientAccess, Privilege, ROLES, ShellRole, privileges};
+
+    #[test]
+    fn a_client_holds_the_process_it_was_given_and_none_otherwise() {
+        // Partition: given a process, given none, made without one.
+        let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
+        let process = socket_peerpidfd(&ours).expect("a pidfd");
+        let raw = process.as_raw_fd();
+        let given = ClientAccess::new(Access::Public).with_process(Some(Arc::new(process)));
+        assert_eq!(given.process().map(|fd| fd.as_raw_fd()), Some(raw));
+        assert!(
+            ClientAccess::public()
+                .with_process(None)
+                .process()
+                .is_none()
+        );
+        assert!(ClientAccess::shell(ShellRole::Panel).process().is_none());
+    }
 
     #[test]
     fn a_client_s_first_dmabuf_refusal_is_its_only_first_and_another_s_is_its_own() {

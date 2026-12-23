@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "ممکن است بخواهید مدت کوتاهی منتظر مانده تا ادامه دهد یا کاره را مجبور به خروج کامل کنید"
+
+msgid "Force Quit"
+msgstr "خروج اجباری"
+
+msgid "Wait"
+msgstr "انتظار"
+
 msgid "Previous month"
 msgstr "ماه پیش"
 
@@ -258,3 +267,6 @@ msgstr "راه‌اندازی «%s» شکست خورد"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "«%s» پاسخگو نیست"

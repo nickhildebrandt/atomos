@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "좀 더 기다려서 계속 할 수도 있고, 강제로 앱을 끝낼 수도 있습니다"
+
+msgid "Force Quit"
+msgstr "강제로 끝내기"
+
+msgid "Wait"
+msgstr "기다리기"
+
 msgid "Previous month"
 msgstr "이전 달"
 
@@ -258,3 +267,6 @@ msgstr "“%s” 실행에 실패했습니다"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "“%s” 앱이 응답하지 않습니다"

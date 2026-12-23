@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "Se poate aștepta puțin timp sau se poate închide forțat aplicația"
+
+msgid "Force Quit"
+msgstr "Forțează închiderea"
+
+msgid "Wait"
+msgstr "Așteaptă"
+
 msgid "Previous month"
 msgstr "Luna precedentă"
 
@@ -258,3 +267,6 @@ msgstr "Nu s-a putut porni „%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "„%s” nu răspunde"
