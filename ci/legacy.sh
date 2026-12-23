@@ -12,7 +12,7 @@
 # (ATOMOS_CI_TIER), the tier its times are kept under (ATOMOS_CI_KEPT),
 # where they are kept (ATOMOS_CI_HISTORY), whether a skip is a failure
 # (ATOMOS_CI_STRICT), the file a skip is said into (ATOMOS_CI_SKIPS), the
-# cores the driver's ledger granted the stage (ATOMOS_CI_JOB_CORES), which
+# cores the driver's allotment granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
 # a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
@@ -1497,8 +1497,10 @@ check_dependency_direction() {
         # systemd-boot's variables; nothing from the build side.
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
-        # brake it executes for a publish (decision 0097).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        # brake it executes for a publish (decision 0097). And the protocol
+        # of the brake's ledger anchor in the TPM, which the log engine holds
+        # for every log it anchors (decision 0307).
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-ledger"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
@@ -1507,6 +1509,11 @@ check_dependency_direction() {
         # A key chord's one grammar, the configuration's and the kiosk's
         # compositor's: a leaf.
         "atomos-kiosk-options:"
+        # The one log engine (decision 0307): the policy's SHA-256, base64
+        # and composite signature, the seed a signer is made from, the
+        # writer's lock on a directory, an error said whole; nothing from
+        # the build side, as every executor on the target logs with it.
+        "atomos-ledger: atomos-cryptography atomos-secret atomos-syscall-process atomos-error"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -6826,7 +6833,7 @@ checks_ended() {
 }
 
 # How many checks checks_side_by_side runs at once: the cores the driver's
-# ledger granted the stage (ATOMOS_CI_JOB_CORES), which it plans beside the
+# allotment granted the stage (ATOMOS_CI_JOB_CORES), which it plans beside the
 # run's other jobs, where this does not say fewer -- its own planted checks,
 # one at a time.
 CHECKS_AT_ONCE=""
@@ -9475,6 +9482,10 @@ oracle_groups() {
         # The internal CA's root and the intermediates the keyring issues
         # from it, held to what OpenSSL makes of them (Q-201).
         "atomos-vault:openssl:openssl_"
+        # The composite signature's key from its seed and each of its halves,
+        # held to what OpenSSL's own commands derive and verify (M4.16,
+        # decision 0307).
+        "atomos-cryptography:openssl:openssl_s_commands"
         # A UKI signed for Secure Boot, checked by sbverify as firmware checks
         # it, against a db key OpenSSL makes for the occasion (Q-137).
         "atomos-engine:openssl sbverify:sbverify_"

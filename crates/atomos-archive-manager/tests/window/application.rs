@@ -18,7 +18,7 @@ use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
-use atomos_archive_manager_model::ledger::{Partial, SUFFIX};
+use atomos_archive_manager_model::register::{Partial, SUFFIX};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
@@ -759,9 +759,9 @@ fn quit() {
 }
 
 /// The folders members were opened into by a process that ended, and the
-/// partial files its ledger names, are removed as the next starts; those
+/// partial files its register names, are removed as the next starts; those
 /// of a running one, and every other folder, are left, and one that cannot
-/// be removed, or a ledger that cannot be read, is said.
+/// be removed, or a register that cannot be read, is said.
 fn sweep() {
     let cache = scratch("cache-");
     let made = |name: &str| {
@@ -797,7 +797,7 @@ fn sweep() {
     listed.push(0);
     std::fs::write(marks.join("4294967295.00000000000000d1"), &listed)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let living = application::ledger(cache.path());
+    let living = application::register(cache.path());
     let token = living
         .marked(&written)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -813,7 +813,7 @@ fn sweep() {
         assert!(kept.exists(), "{}", kept.display());
     }
     application::swept(&cache.path().join("absent"));
-    // A ledger that cannot be read is said, and the rest swept all the same.
+    // A register that cannot be read is said, and the rest swept all the same.
     let blocked = scratch("cache-");
     std::fs::write(blocked.path().join("partials"), b"")
         .unwrap_or_else(|error| panic!("{}", said(&error)));

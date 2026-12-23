@@ -51,7 +51,7 @@ A run is planned before anything starts:
      with its needs                one missing stops the run at once
           |
           v
-     the ledger: cores and memory measured on this machine,
+     the allotment: cores and memory measured on this machine,
      one jobserver token a core, one job with test programs at a time
           |
           v
@@ -96,16 +96,16 @@ for its compilers; two builds side by side therefore share the cores rather
 than each taking all of them -- the protocol make and cargo have used for
 decades.
 
-**The ledger.** A job starts, in the plan's order, where its cores and
+**The allotment.** A job starts, in the plan's order, where its cores and
 memory fit beside the running ones, no other job is running test
 programs -- the test runners of today each admit their programs by the
 whole machine's load, and two side by side would each take the machine for
 their own -- and no other job builds into its build directory. Two builds
 into one directory would wait for each other on cargo's lock and overwrite
-each other's programs, so the second waits in the ledger, its cores free
+each other's programs, so the second waits in the allotment, its cores free
 for another job; `--plan` says where each job builds. A stage whose own
 checks run side by side -- the contract's, `checks_side_by_side` (decision
-0144) -- runs them on the cores the ledger granted it, which the driver
+0144) -- runs them on the cores the allotment granted it, which the driver
 tells it in `ATOMOS_CI_JOB_CORES`: one budget for the stages and their
 checks, never a second scheduler beside the driver's.
 

@@ -200,7 +200,7 @@ pub fn extract(
     }
     let mut made: HashSet<EntryPath> = HashSet::new();
     let mut made_files: HashSet<EntryPath> = HashSet::new();
-    let mut batch = destination.batch(control.ledger());
+    let mut batch = destination.batch(control.register());
     let said =
         |unpublished: Unpublished| written(destination, &unpublished.path, unpublished.source);
     let visited = reading::visit(archive, &files, control, &mut |entry, target, data| {
@@ -440,7 +440,7 @@ fn write_file(
             target,
             entry.mode.unwrap_or(DEFAULT_MODE),
             replace,
-            control.ledger(),
+            control.register(),
         )
         .map_err(unwritable)?;
     copied(

@@ -12,7 +12,7 @@ use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::error::Error;
-use crate::ledger::Ledger;
+use crate::register::Register;
 
 /// The cancel flag of one operation and how far it has come, shared between
 /// the thread that runs it and the program that shows it.
@@ -27,7 +27,7 @@ pub struct Control {
     /// Where the partial files the operation writes are recorded, so that
     /// a later start removes what a killed process left; none records
     /// nothing.
-    ledger: Option<Ledger>,
+    register: Option<Register>,
 }
 
 impl Control {
@@ -37,17 +37,17 @@ impl Control {
         Self::default()
     }
 
-    /// The control, its partial files recorded in `ledger`.
+    /// The control, its partial files recorded in `register`.
     #[must_use]
-    pub fn recorded_in(mut self, ledger: Ledger) -> Self {
-        self.ledger = Some(ledger);
+    pub fn recorded_in(mut self, register: Register) -> Self {
+        self.register = Some(register);
         self
     }
 
     /// Where the operation's partial files are recorded, if anywhere.
     #[must_use]
-    pub fn ledger(&self) -> Option<&Ledger> {
-        self.ledger.as_ref()
+    pub fn register(&self) -> Option<&Register> {
+        self.register.as_ref()
     }
 
     /// Stops the operation at its next check.

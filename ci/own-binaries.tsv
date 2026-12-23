@@ -11,5 +11,5 @@
 # kind: data
 # columns:	path	why
 crates/atomos-manual-build/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-manual-build) into it: the path is that planted tree's, not the build's.
-crates/atomos-ci/src/ledger.rs	The ledger's tests name the coverage stage's build directory as the planner does, the key two builds are kept apart by; nothing is started from it.
-crates/atomos-ci/src/plan.rs	The planner names the build directory each stage builds into, which the ledger keeps two builds apart by, and its tests hold it; nothing is started from it.
+crates/atomos-ci/src/allotment.rs	The allotment's tests name the coverage stage's build directory as the planner does, the key two builds are kept apart by; nothing is started from it.
+crates/atomos-ci/src/plan.rs	The planner names the build directory each stage builds into, which the allotment keeps two builds apart by, and its tests hold it; nothing is started from it.

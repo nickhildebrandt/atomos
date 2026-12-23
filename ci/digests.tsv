@@ -43,6 +43,8 @@ crates/atomos-feeds/src/zone.rs	content	a zone's body, whose digest is its seria
 crates/atomos-image/src/floor/mod.rs	standard	TPM 2.0's Name of an NV index (TPMS_NV_PUBLIC)
 crates/atomos-image/src/pcr.rs	standard	TPM 2.0's PCR extend and PolicyPCR digests
 crates/atomos-image/src/verity.rs	standard	dm-verity's hash tree: the salt, then each block
+crates/atomos-ledger/src/hash.rs	standard	RFC 9162's leaf and node hashes (section 2.1.1: 0x00 before a leaf, 0x01 before two children), which C2SP's tlog-tiles fixes to SHA-256
+crates/atomos-ledger/src/note.rs	standard	C2SP's signed-note key ID: the first four bytes of the SHA-256 of the key's name, a newline, its type byte and its key
 crates/atomos-manual-build/src/manual/diagrams.rs	shared	ci/manual-diagrams.sh names a drawing by the same rule with sha256sum: the recipe's digest in hexadecimal (a fixed 64 characters), a line feed, the source
 crates/atomos-manual-build/src/oracles.rs	content	a lock list's text, whose digest's first bytes name the directory its packages are laid in
 crates/atomos-manual-build/src/site/claims.rs	content	a decision's file, whose digest the published claims name

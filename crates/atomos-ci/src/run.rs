@@ -34,9 +34,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
 
+use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
 use crate::deps::CARGO;
-use crate::ledger::{Bank, Ledger, Tokens};
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
 use crate::snapshot::Snapshots;
@@ -243,7 +243,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
             relayed: 0,
         })
         .collect();
-    let mut ledger = Ledger::new(plan.machine.cores, plan.machine.memory);
+    let mut allotment = Allotment::new(plan.machine.cores, plan.machine.memory);
     let mut bank = Bank::new(setting.jobserver)?;
     let mut ending: Option<Instant> = None;
     let mut head = 0;
@@ -257,7 +257,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
             let Some(done) = ended(&job.work, slot)? else {
                 continue;
             };
-            ledger.give(&job.need);
+            allotment.give(&job.need);
             let failed = done.outcome.failure().is_some();
             event(&mut events, job, "ended", Some(&done), None)?;
             if failed || done.outcome == Outcome::Cancelled {
@@ -275,7 +275,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
                 let slot = &mut slots[index];
-                if slot.running.is_some() || slot.done.is_some() || !ledger.fits(&job.need) {
+                if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
                     continue;
                 }
                 // The first that fits waits for its token; none after it
@@ -285,7 +285,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
                 };
                 let deadline = (setting.deadline)(job);
                 let running = start(job, slot, setting, plan)?;
-                ledger.take(&job.need);
+                allotment.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
                 slot.running = Some(Supervised {
@@ -383,7 +383,7 @@ fn start(
                 .args(arguments)
                 .current_dir(setting.root)
                 .env("ATOMOS_CI_SKIPS", &slot.skips)
-                // The cores the ledger granted it, which a stage whose
+                // The cores the allotment granted it, which a stage whose
                 // checks run side by side runs them on (decision 0144).
                 .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
         ),
@@ -740,8 +740,8 @@ mod tests {
         Done, Outcome, Overrun, Running, Setting, Slot, Supervised, ended, joined, outcome_of,
         pruned, relay,
     };
+    use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
-    use crate::ledger::Tokens;
     use crate::plan::Work;
     use crate::process::Exit;
 
