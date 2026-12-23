@@ -102,7 +102,7 @@ def call(method, latitude, longitude):
     started = time.perf_counter()
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.connect(sock)
-    client.sendall(json.dumps({"method": "org.atomos.Forecasts." + method,
+    client.sendall(json.dumps({"method": "de.ts13.atomos.Forecasts." + method,
                                "parameters": {"latitude": latitude, "longitude": longitude}}).encode() + b"\0")
     reply = b""
     while not reply.endswith(b"\0"):

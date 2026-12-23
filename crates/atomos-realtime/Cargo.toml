@@ -22,6 +22,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # Its journal lines' priorities, and READY=1 said to systemd.
 atomos-journal = { workspace = true }
+# The name it owns, RealtimeKit's, named as the standard's (decision
+# 0319).
+atomos-namespace = { workspace = true }
 # Who asks, judged by its pidfd, the one way every system service judges
 # it (decision 0216): a session's leader, or a unit of a person's manager.
 atomos-peer = { workspace = true }

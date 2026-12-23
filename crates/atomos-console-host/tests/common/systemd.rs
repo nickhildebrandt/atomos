@@ -26,6 +26,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 /// Waits on `client` until the bus says that `name` is owned -- or, where
@@ -160,7 +161,11 @@ impl Systemd {
             Connection::open(address, Timeout::Answer.duration()).expect("a connection");
         assert_eq!(
             connection
-                .request_name(manager::SYSTEMD, 4, Timeout::Answer.duration())
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, manager::SYSTEMD) },
+                    4,
+                    Timeout::Answer.duration(),
+                )
                 .expect("the name"),
             1
         );

@@ -157,6 +157,9 @@ atomos-init = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
+# The key of atomos's own fields in a CTRF record, built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The days before a machine's certificate for the telemetry receiver ends
 # from which the build issues it anew, as the shipper warns of its end; and,
 # for the tests, what a machine that ships its journal sent the test's

@@ -45,10 +45,10 @@ use common::bus::{PATIENCE, started};
 use common::reference::Reference;
 
 /// The name the conversations own.
-const NAME: &str = "org.atomos.Differential";
+const NAME: &str = "de.ts13.atomos.Differential";
 
 /// A name nobody owns.
-const NOBODY: &str = "org.atomos.Nobody";
+const NOBODY: &str = "de.ts13.atomos.Nobody";
 
 /// `RequestName`'s `DO_NOT_QUEUE`.
 const DO_NOT_QUEUE: u32 = 4;
@@ -425,7 +425,7 @@ fn calls_and_signals(conversation: &mut Conversation) {
         ),
     );
     let said = MatchRule::new()
-        .interface("org.atomos.Differential")
+        .interface("de.ts13.atomos.Differential")
         .expect("a rule");
     conversation
         .party(2)
@@ -433,7 +433,7 @@ fn calls_and_signals(conversation: &mut Conversation) {
         .expect("watched");
     let call = |destination: &str| {
         Message::method_call("/org/atomos/Differential", "Echo")
-            .and_then(|call| call.with_interface("org.atomos.Differential"))
+            .and_then(|call| call.with_interface("de.ts13.atomos.Differential"))
             .and_then(|call| call.with_destination(destination))
             .and_then(|call| call.with_body(vec!["word".into(), Value::Uint32(7)]))
             .expect("a call")
@@ -448,7 +448,7 @@ fn calls_and_signals(conversation: &mut Conversation) {
     let signal = |destination: Option<&str>| {
         let signal = Message::signal(
             "/org/atomos/Differential",
-            "org.atomos.Differential",
+            "de.ts13.atomos.Differential",
             "Said",
         )
         .and_then(|signal| signal.with_body(vec!["word".into()]))
@@ -543,7 +543,7 @@ fn values_descriptors_and_a_large_message(conversation: &mut Conversation) {
     );
     let call = |member: &str, body: Vec<Value>| {
         Message::method_call("/org/atomos/Differential", member)
-            .and_then(|call| call.with_interface("org.atomos.Differential"))
+            .and_then(|call| call.with_interface("de.ts13.atomos.Differential"))
             .and_then(|call| call.with_destination(NAME))
             .and_then(|call| call.with_body(body))
             .expect("a call")

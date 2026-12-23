@@ -12,7 +12,9 @@
 //!   far as the socket takes them; bounded in what it holds.
 //! - [`client`]: a client whose every wait is bounded by its deadline.
 //! - [`service`]: the service interface every service answers,
-//!   `org.varlink.service`.
+//!   `org.varlink.service`, and an [`service::Interface`] a service
+//!   serves: its name, atomos's own or a standard's (`atomos-namespace`,
+//!   decision 0319), and its description, which declares it.
 //!
 //! A service's own loop -- which connections it waits on, what it answers
 //! -- is the service's: a crate that serves an interface builds it from

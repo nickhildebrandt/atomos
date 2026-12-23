@@ -1153,7 +1153,7 @@ at the rates that measurement assumes.
 | crates/atomos-location/src/accuracy.rs | critical | [0201](../decisions/0201-the-location-service.md); REQ-PERM-104 | the level an application asks and the grant a person gave; a wrong level gives an approximately granted app the precise position |
 | crates/atomos-location/src/asking.rs | major | [0201](../decisions/0201-the-location-service.md) | posts a lookup to the project's geolocation service over HTTPS; a failure is no position |
 | crates/atomos-location/src/coarsening.rs | critical | [0201](../decisions/0201-the-location-service.md); REQ-PERM-104 | moves the true position by a secret offset and snaps it to a grid for an approximate grant; a fault discloses the precise place |
-| crates/atomos-location/src/interface.rs | major | [0201](../decisions/0201-the-location-service.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | the one reader of calls on org.atomos.Location; a misread is refused |
+| crates/atomos-location/src/interface.rs | major | [0201](../decisions/0201-the-location-service.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | the one reader of calls on de.ts13.atomos.Location; a misread is refused |
 | crates/atomos-location/src/lib.rs | major | [0201](../decisions/0201-the-location-service.md) | the crate's surface |
 | crates/atomos-location/src/lookup.rs | critical | [0201](../decisions/0201-the-location-service.md); REQ-PERM-105 | what a lookup sends |
 | crates/atomos-location/src/main.rs | major | [0201](../decisions/0201-the-location-service.md) | the program's entry |
@@ -1164,7 +1164,7 @@ at the rates that measurement assumes.
 | crates/atomos-location/src/settings.rs | critical | [0201](../decisions/0201-the-location-service.md); REQ-PERM-103 | which unit may call which method |
 | crates/atomos-login-client/ | major | M22.17 | the login daemon's client of the greeter and the lock screen; what a login admits is the daemon's |
 | crates/atomos-login/ | major | M22.16; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | the login daemon between the greeter and PAM |
-| crates/atomos-login/data/io.atomos.Login.varlink | critical | REQ-LOGIN-50 | the interface's description |
+| crates/atomos-login/data/de.ts13.atomos.Login.varlink | critical | REQ-LOGIN-50 | the interface's description |
 | crates/atomos-login/src/authentication.rs | critical | M22.16; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-42; REQ-LOGIN-43; REQ-LOGIN-44; REQ-LOGIN-45; REQ-LOGIN-53 | one PAM transaction for one account and the wait after failures; a wrong verdict lets a person in without the password |
 | crates/atomos-login/src/caller.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-36; REQ-LOGIN-37; REQ-LOGIN-38; REQ-LOGIN-39 | who is at the other end of the socket, by pidfd and logind; a wrong identity lets any process ask for a verdict or a session |
 | crates/atomos-login/src/lib.rs | critical | M22.16; REQ-LOGIN-51 | the crate's surface |

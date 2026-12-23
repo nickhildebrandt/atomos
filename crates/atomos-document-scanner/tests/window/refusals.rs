@@ -106,7 +106,7 @@ fn scan_refusals() -> Vec<(Reply, Refusal)> {
         (
             refusal("SomethingNewer", json!({})),
             Refusal::Other {
-                error: "org.atomos.Scanner.SomethingNewer".to_owned(),
+                error: "de.ts13.atomos.Scanner.SomethingNewer".to_owned(),
             },
         ),
         (
