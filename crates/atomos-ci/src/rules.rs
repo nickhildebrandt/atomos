@@ -411,6 +411,12 @@ mod tests {
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -769,6 +775,12 @@ mod tests {
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         git(
             root,
             &[
