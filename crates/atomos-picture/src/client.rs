@@ -468,7 +468,11 @@ impl Exchange<'_> {
 /// helper's pidfd, so a helper that sent its last message and ended between
 /// the two looks is seen ended with nothing to read. Once it has ended, its
 /// channel holds all it sent, and a second look without waiting finds it.
-fn looked_again(channel: &UnixDatagram, readable: bool, ended: bool) -> io::Result<(bool, bool)> {
+fn looked_again(
+    channel: &UnixDatagram,
+    readable: bool,
+    ended: bool,
+) -> Result<(bool, bool), io::Error> {
     if readable || !ended {
         return Ok((readable, ended));
     }

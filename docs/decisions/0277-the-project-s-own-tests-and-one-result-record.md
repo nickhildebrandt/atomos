@@ -1,6 +1,6 @@
 # 0277 -- The project's own tests: one `tests` block grown for people's applications, one result record, and coverage of what people bring
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 (owner: F1, 20:26;
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 (owner: F1, 20:26;
 coordinator: F2--F5, and the sections no question touches) -- the answers
 to the research report's questions that evening (fragen-2026-12-22-abend.md,
 cluster 5): F1 (b), code coverage of people's software on request and
