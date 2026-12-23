@@ -8,5 +8,6 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod directory;
 pub(crate) mod nts;
 pub(crate) mod steering;
