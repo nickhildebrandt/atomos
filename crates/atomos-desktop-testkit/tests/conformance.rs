@@ -25,6 +25,9 @@ use atomos_desktop_testkit::{
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
 
+#[path = "conformance/declared.rs"]
+mod declared;
+
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
@@ -81,6 +84,18 @@ fn main() -> ExitCode {
         Test::new(
             "a_recording_without_a_frame_clock_or_an_end_is_none",
             motion_unrecorded,
+        ),
+        Test::new(
+            "properties_told_once_for_each_change_pass_and_are_set_back",
+            declared::told,
+        ),
+        Test::new(
+            "properties_untold_or_told_unchanged_are_said_with_what_gtk_warned_of",
+            declared::untold,
+        ),
+        Test::new(
+            "a_window_that_draws_no_frame_after_a_change_ends_the_check",
+            declared::undrawn,
         ),
         Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
         Test::new("an_app_is_held_to_every_rule_at_once", departing),
