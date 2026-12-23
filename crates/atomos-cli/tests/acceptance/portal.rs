@@ -108,6 +108,10 @@ fn console_line(machine: &Machine, what: &str) -> String {
             "the console never said {what:?}\n{}",
             tail(&said)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -141,6 +145,10 @@ fn compositor_line(port: u16, root: &Path, what: &str) -> String {
             Instant::now() < deadline,
             "the compositor never said {what:?}:\n{said}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a line of the compositor's in the journal, read again over ssh every half second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -166,6 +174,10 @@ pub(crate) fn only_the_portal_takes_a_picture(
             "ada could not log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     let (laid, said) = logged_in_as(

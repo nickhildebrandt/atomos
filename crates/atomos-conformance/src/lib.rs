@@ -119,6 +119,13 @@
 //! - **§6**, no `unwrap` or `expect` outside the tests: no product code
 //!   lifts Clippy's `unwrap_used` or `expect_used`, which the clippy
 //!   stage's pass over the product's code denies ([`panics`](self));
+//! - **C-TEST-44** (§5d rule 44), a test waits for an event, never for a
+//!   while: every pause of a test or a test kit that clippy's
+//!   `disallowed-methods` refuses and the code keeps as a debt has its row
+//!   in `ci/pauses.tsv`, and every row its pauses ([`pauses`](self)).
+//! - **C-CODE-44** (§5d rule 44), a program waits for its event: every
+//!   poll of a program's own that the code keeps as a debt has its row in
+//!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
@@ -180,6 +187,7 @@ mod names;
 pub mod order;
 pub mod owners;
 mod panics;
+mod pauses;
 mod preconditions;
 mod records;
 mod rustdoc;
@@ -481,6 +489,8 @@ pub const RULES: &[Rule] = &[
     testing::MODULES,
     testing::HELPERS,
     testing::GATES,
+    pauses::RULE,
+    pauses::POLLS_RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -633,7 +643,9 @@ mod tests {
                 "\u{a7}5d rule 21",
                 "\u{a7}5d rules 20 and 29",
                 "\u{a7}5d rule 30",
-                "\u{a7}5d rule 33"
+                "\u{a7}5d rule 33",
+                "C-TEST-44",
+                "C-CODE-44"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);

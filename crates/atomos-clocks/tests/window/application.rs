@@ -17,6 +17,7 @@ use atomos_clocks::window::Window;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::ran_for;
 
 use crate::{
     SECOND, TENTH, clock as fixed, fresh_settings, registered, said, settled, test, until,
@@ -310,8 +311,8 @@ fn system_deadline() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drop(dropped);
-    std::thread::sleep(MOMENT * 2);
-    settled();
+    // A window twice the deadline's: the dropped deadline is not met in it.
+    ran_for(MOMENT * 2);
     assert!(!never.get());
 }
 

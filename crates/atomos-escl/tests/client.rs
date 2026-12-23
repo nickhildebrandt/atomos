@@ -95,6 +95,10 @@ struct Sleeping {
 
 impl Patience for Sleeping {
     fn wait(&self, pause: Duration) -> bool {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a product's backoff, really waited: the client's patience, the pauses it asks for recorded by the case"
+        )]
         std::thread::sleep(pause);
         self.pauses.borrow_mut().push(pause);
         true
@@ -750,6 +754,10 @@ fn pages_from_a_feeder_are_asked_for_a_second_after_the_last_arrived_where_the_q
     let patience = Sleeping::default();
     for held_back in [None, None, Some(second / 2), Some(second)] {
         if let Some(held_back) = held_back {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the case's subject: a page held back half a second and a second, the feeder's lateness the client waits out"
+            )]
             std::thread::sleep(held_back);
         }
         assert!(said(scanner.next(&job, &mut Kept::default(), &patience)).is_some());

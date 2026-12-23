@@ -548,6 +548,10 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
         if Instant::now() >= deadline {
             return Ok(Outcome::Refused(Refusal::Unanswered));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the signing seam's answer, every LOOK until the request's time is out; the event would be the answer's directory moved in, told by inotify's IN_MOVED_TO on the exchange"
+        )]
         std::thread::sleep(LOOK);
     }
     Ok(match checked_answer(&answer, &expected, asked.keys) {

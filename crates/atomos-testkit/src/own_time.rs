@@ -117,6 +117,10 @@ mod tests {
         let pause = MILLISECOND * 50;
         let queued_before = queued();
         let started = Instant::now();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: a pause, whose thread waits for no processor, so that its own time is the clock's"
+        )]
         let ((), took) = own_time(|| std::thread::sleep(pause));
         let span = started.elapsed();
         let queued_around = queued().saturating_sub(queued_before);

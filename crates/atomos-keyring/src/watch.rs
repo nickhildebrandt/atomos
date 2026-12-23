@@ -267,6 +267,11 @@ pub fn keep(mut watch: Watch) -> ! {
         for (priority, line) in watch.look(SystemTime::now()) {
             crate::say(priority, line);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the watch looks again after its period, as its periods say: what it looks \
+                      at, the ends of certificates, comes with the clock, which no event marks"
+        )]
         std::thread::sleep(watch.periods.every);
     }
 }

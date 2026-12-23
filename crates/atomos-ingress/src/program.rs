@@ -409,6 +409,11 @@ fn settled(attachment: &Attachment, context: &Context) {
         if !waiting || started.elapsed() >= context.settling {
             return;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the bond's cards in sysfs; the event would be rtnetlink's \
+                      RTM_NEWLINK of each card, its IFLA_MASTER the bond, on RTNLGRP_LINK"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     }
 }

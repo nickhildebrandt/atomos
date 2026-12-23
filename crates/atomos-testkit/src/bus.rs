@@ -774,6 +774,10 @@ mod tests {
                 std::time::Instant::now() < until,
                 "the killed test named no socket"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll for the file the killed test names its daemon in; the event is the test's line on its standard output"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));

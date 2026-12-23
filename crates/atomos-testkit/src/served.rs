@@ -56,6 +56,10 @@ impl Served {
             let stop = Arc::clone(&stop);
             let fetched = Arc::clone(&fetched);
             move || {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
+                )]
                 serving(
                     listener
                         .incoming()
