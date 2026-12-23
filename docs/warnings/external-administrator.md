@@ -43,5 +43,6 @@ who the person works for and why, naming them:
 acknowledge:
   - warning: external-administrator
     subject: dora
+    digest: <the digest its refusal says>
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
 ```

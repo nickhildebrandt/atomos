@@ -14,6 +14,14 @@ acknowledgement required") · **Amends:**
 estimated · **Research:** atomos-coordination `research/finding-kinds.md` ·
 **Paragraphs:** §6a, §12
 
+> **Amended 2026-12-23** (the owner, voice, 02:48; roadmap M4.83): the
+> 22:38 ruling R-121 below is superseded -- one owner is judged by
+> proportion, a finding (`sole-owner-at-organisation-scale`) only where the
+> project's scale makes it severe ([decision 0097](0097-the-velocity-brake.md)'s
+> amendment). The risk analysis also gives every finding its severity, which
+> changes neither its kind nor whether it holds; and errors and information
+> are entries of the catalogue too (roadmap M3.114).
+
 ## Context
 
 Decision 0042 gave every warning an entry of one catalogue, and two flags:

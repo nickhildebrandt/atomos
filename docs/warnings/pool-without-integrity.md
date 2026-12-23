@@ -56,5 +56,6 @@ reason, naming the pool:
 acknowledge:
   - warning: pool-without-integrity
     subject: data
+    digest: <the digest its refusal says>
     because: the hypervisor keeps the virtual disk on mirrored storage
 ```

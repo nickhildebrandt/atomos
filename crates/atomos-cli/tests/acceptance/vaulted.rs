@@ -70,11 +70,9 @@ pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
 /// validate` asks for next, the choices that apply from the admission on
 /// written with the values recommended -- the networks a pushed version may
 /// arrive on (`updates.reachable_from`, decision 0098), where its files do
-/// not write them already -- and the project acknowledging that it has one
-/// administrator ([`alone_acknowledged`]).
+/// not write them already.
 ///
 /// [`admitted_at`]: crate::common::administrator::admitted_at
-/// [`alone_acknowledged`]: crate::common::administrator::alone_acknowledged
 ///
 /// Never a project of a fixture its tests build without an administrator
 /// ([`built_without_an_administrator`]) but one of the forms stage 2
@@ -108,7 +106,6 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
     }
     crate::common::administrator::admitted_at(Path::new(ADMINISTRATOR_KEY), project, PASSPHRASE);
     atomos_config::recommended::write(&file).expect("its choices written");
-    crate::common::administrator::alone_acknowledged(&file);
 }
 
 /// `atomos <arguments>`, with these lines on standard input, done within

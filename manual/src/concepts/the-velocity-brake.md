@@ -177,14 +177,17 @@ as a weakening; raising one past atomos's default is also the warning
 `brake-raised`. Nothing is ever unlimited: bulk work beyond a limit is a
 plan.
 
-A project with one administrator that has more than ten machines, or a
-machine others depend on -- one the internet reaches a service of, one that
-carries other machines' traffic, keeps data or hosts services -- raises
-`single-administrator`: the brake
-still stops a burst, but nobody looks at its release but the person whose
-key it may be. The administrators counted are the owners, who hold `full`:
-a machine takes a version or an approval from them alone, so an
-administrator of narrower rights is no second pair of eyes there.
+One administrator is judged by proportion. For one person, a household or
+a handful of people and machines, one owner is the right setup, and atomos
+says nothing. A large project -- two hundred and fifty people at its
+sites or two hundred and fifty machines, or more -- with one owner raises
+`sole-owner-at-organisation-scale`, critical: the brake still stops a
+burst, but nobody looks at its release but the person whose key it may
+be, and that one key lost is the whole administration. The project's file
+acknowledges it once, with a reason and the digest of the facts it
+answers, or a second owner ends it. The administrators counted are the owners, who
+hold `full`: a machine takes a version or an approval from them alone, so
+an administrator of narrower rights is no second pair of eyes there.
 
 ## What it cannot do
 

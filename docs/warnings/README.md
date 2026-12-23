@@ -51,9 +51,25 @@ Every finding is of exactly one kind (the owner, 2026-12-20, 22:38 to
 3. **Information** -- what has no bearing on security, reliability or
    correctness: a very small group, said as `note[<id>]`.
 4. **Refused** -- what cannot work: an error at its line, never
-   acknowledged. The errors of `validate`'s checks are no entries here yet;
-   one that is a finding about the configuration's acknowledgements is:
-   [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md).
+   acknowledged, said as `error[<id>]`. The configuration's errors are
+   entries here, as every error of a command is to be (roadmap M3.114,
+   [decision 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)'s
+   E1): a file that does not fit the schema
+   ([`schema-mismatch`](schema-mismatch.md)), a value refused on its own
+   terms ([`value-refused`](value-refused.md)), declarations that
+   contradict each other ([`contradiction`](contradiction.md)), a choice
+   not written ([`choice-not-written`](choice-not-written.md)), a held
+   finding no acknowledgement answers
+   ([`finding-not-acknowledged`](finding-not-acknowledged.md)), an
+   acknowledgement that answers nothing
+   ([`acknowledged-but-not-raised`](acknowledged-but-not-raised.md)), and
+   the hardware's refusals that `atomos doctor` says one per shortfall
+   ([`below-image-minimum`](below-image-minimum.md),
+   [`secure-boot-not-enforced`](secure-boot-not-enforced.md)).
+
+Errors and information are entries of the catalogue as warnings are, each
+with its page, and said with its identifier -- `error[<id>]`,
+`note[<id>]` -- so that a person can look it up.
 
 **The risk analysis decides whether a finding exists and how it is worded,
 never that an existing one stops being held.** A weakening the file writes
@@ -63,8 +79,10 @@ where the analysis requires what it misses
 ([the risk analysis](../schema/rules.md)): a pool's redundancy where others
 depend on the machine (`pool-without-integrity`; a single office machine
 needs no mirror, Q-337), a backup where it keeps data
-(`data-without-backup`), one administrator where the project is large or
-a machine of it serves others (`single-administrator`). The hardware is
+(`data-without-backup`), one owner where the project is large,
+250 people or machines or more (`sole-owner-at-organisation-scale`; for a
+household, a handful of people or an enterprise short of large, one owner
+is appropriate and nothing is said). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -96,9 +114,91 @@ missing copies, each with its own remedy.
 | configuration sense | The configuration says something it likely does not mean, or that the machine cannot keep |
 | not built yet | What the configuration says and nothing builds yet |
 | the run | What a command met on the machine it ran on, or did on its own: the archive, the cache, the files beside the configuration |
-| the hardware | A machine's hardware below what its image recommends: raised where the hardware is known -- by `atomos install`, `atomos doctor` and the machine before an update -- never by a build; `atomos install` writes nothing until it is acknowledged |
+| the hardware | A machine's hardware below what its image recommends: raised where the hardware is known -- by `atomos install`, `atomos doctor` and the machine before an update -- never by a build; `atomos install` writes nothing until it is acknowledged. Below the image's minimum, or with Secure Boot not enforced, it is refused |
 | the test | What a test could not show |
 | the scan | What a vulnerability scan could not show: a verdict it does not hold on all of an image |
+
+## Severity
+
+Every held finding carries a severity -- low, medium, high or critical,
+the qualitative words of CVSS v4.0 -- weighed by the risk analysis (Q-617,
+roadmap M4.83). It is a property of the finding, so that the order a
+person sees says what to mend first; three things make it, every one a
+known fact and none a role a machine is said to have (the owner's
+decisions of 2026-12-23, 08:28 and 08:52):
+
+- **Its own impact**: what the finding puts at stake on the machine by
+  itself, its entry's -- the table below, in the steps of NIST SP 800-30
+  Rev. 1 (Appendix H: limited, serious, severe, catastrophic) -- so that an
+  SSH port the internet reaches stands above a resolver that checks no
+  signatures on the same machine.
+- **The machine's exposure**: how the internet reaches it, the traffic of
+  other machines it carries, the data it keeps
+  ([the risk analysis](../schema/rules.md)). Where that comes to high or
+  more, it raises every finding of the machine one step, critical at most
+  -- the order of its findings stays theirs.
+- **The scale** of its project: the people of all its sites together and
+  its machines -- a pair's two members two, a class's devices counted as
+  its people -- the greater of the two in the tiers of the European
+  Commission's Recommendation 2003/361/EC: micro (fewer than 10), small
+  (fewer than 50), medium-sized (fewer than 250), large.
+
+The severity is the impact, so raised, against the tier, in one risk
+matrix after NIST SP 800-30 Rev. 1 (Appendix I, Table I-2):
+
+| Impact | Micro | Small | Medium-sized | Large |
+| --- | --- | --- | --- | --- |
+| low | low | low | medium | medium |
+| medium | low | medium | medium | high |
+| high | medium | medium | high | critical |
+| critical | high | high | critical | critical |
+
+A finding about the project as a whole is weighed by the project alone, so
+that every machine says it with one severity: one owner's impact against
+the project's tier, which no machine's exposure raises
+([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md)).
+What an operation met -- an archive, a key's days, a test -- carries none;
+a vulnerability's own rating is mapped onto the same four words by one
+table ([the scan](../build/scan.md)).
+
+**A severity never changes a finding's kind, nor whether it holds**
+([decision 0154](../decisions/0154-one-taxonomy-of-findings.md), Q-479):
+a low held finding stops the command as a critical one does. The stop
+says it beside each finding (`= severity: high`), and `--json` carries it.
+
+Each held entry's own impact:
+
+| Entry | Own impact |
+| --- | --- |
+| [`clients-not-isolated`](clients-not-isolated.md) | medium |
+| [`external-administrator`](external-administrator.md) | high |
+| [`brake-raised`](brake-raised.md) | medium |
+| [`passwords-below-standard`](passwords-below-standard.md) | medium |
+| [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
+| [`root-over-ssh`](root-over-ssh.md) | high |
+| [`updates-by-stick-alone`](updates-by-stick-alone.md) | high |
+| [`reached-from-the-internet`](reached-from-the-internet.md) | critical |
+| [`pool-on-external-disks`](pool-on-external-disks.md) | medium |
+| [`dns-without-dnssec`](dns-without-dnssec.md) | low |
+| [`dns-in-the-clear`](dns-in-the-clear.md) | medium |
+| [`threat-feed-left-out`](threat-feed-left-out.md) | low |
+| [`proprietary-left-out`](proprietary-left-out.md) | medium |
+| [`state-in-memory`](state-in-memory.md) | low |
+| [`pool-without-integrity`](pool-without-integrity.md) | high |
+| [`data-without-backup`](data-without-backup.md) | high |
+| [`backups-held-once`](backups-held-once.md) | medium |
+| [`account-id-displaced`](account-id-displaced.md) | medium |
+| [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
+| [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
+| [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
+| [`unbuilt-receiver`](unbuilt-receiver.md) | high |
+| [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
+| [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
+| [`below-recommended-memory`](below-recommended-memory.md) | medium |
+| [`below-recommended-processors`](below-recommended-processors.md) | low |
+| [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
+| [`below-recommended-disks`](below-recommended-disks.md) | medium |
+| [`below-recommended-ports`](below-recommended-ports.md) | low |
 
 ## Acknowledging a finding
 
@@ -106,13 +206,45 @@ A held finding is acknowledged in the configuration: by its identifier,
 only with a reason beside it (Q-225), and -- where its entry raises one for
 each of several things on a machine, a pool, a network, an account --
 naming the one it answers as its `subject`, the catalogue's last column.
+The acknowledgement is one for every producer of findings -- the
+configuration's, a conflict's, a vulnerability's statement (roadmap
+M3.114, M4.83) -- and may be bound to the facts it was given for and to a
+time:
 
 ```yaml
 acknowledge:
   - warning: clients-not-isolated
     subject: lan
+    digest: dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3
     because: the desk phones send their calls to each other directly
+    expires: 2027-06-30
 ```
+
+- `digest`, required of every finding of the configuration: SHA-256 of the
+  finding named by its parts, in atomos's one framing of such a name
+  (CONTRIBUTING.md §13: each part length-prefixed, after the domain
+  `atomos finding facts`) -- its identifier, its subject and its facts,
+  what its producer names it raised for, the ports, the setting, the
+  accounts, never its wording or its line -- as 64 lower-case hexadecimal
+  digits, which the refusal
+  [`finding-not-acknowledged`](finding-not-acknowledged.md) prints to copy
+  as `digest: <hex>`. The acknowledgement answers those facts alone, and
+  lapses the day they change: a port added to a service, another owner,
+  another feed left out. One without a digest answers nothing, and the
+  stop names the digest to write (evening item 3.4 (a)). A finding of the
+  hardware is acknowledged for no facts: its record keeps the reason
+  alone, and a digest there is refused.
+- `expires`, optional: its last day, `YYYY-MM-DD`. From the day after,
+  the finding holds again.
+
+A lapsed acknowledgement answers nothing, and the command stops at the
+finding again, saying why: `its acknowledgement answers it no more: it
+names no digest of the facts it answers ...`, `... the facts it was given
+for have changed: ...`, or `... it expired on 2027-06-30`. A digest that is
+not 64 lower-case hexadecimal digits, and an `expires` that is no day, are
+refused at their line. Who signed an acknowledgement, and a supplier's
+signed statement that proposed one, are the project's ledger's to record,
+never written in a file.
 
 `because` is required, and is a sentence -- three words at the least; an
 acknowledgement without one is refused, and so is one of a finding that is
@@ -137,13 +269,15 @@ A held finding not acknowledged stops the command, every one at once, each
 with the acknowledgement to copy:
 
 ```
-error[finding-not-acknowledged] gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
+error[finding-not-acknowledged]: gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
   --> gw.atomos.yaml, line 12, pools.mirrored
    = the pool "data" finds its checksum errors and does not repair them ...
+   = severity: high -- what is at stake on the machine, against its project's scale
    = mend it -- docs/warnings/pool-without-integrity.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
        acknowledge:
          - warning: pool-without-integrity
            subject: data
+           digest: 3f9a...c1
            because: <why it is right anyway>
 ```
 
@@ -183,7 +317,7 @@ rather than left to answer nothing:
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |
-| [`single-administrator`](single-administrator.md) | security | The project has one administrator, and no four eyes approve its brake's releases | held until acknowledged | -- |
+| [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | security | One owner administers a large project, and no four eyes approve its brake's releases | held until acknowledged | -- |
 | [`administrator-key-expiring`](administrator-key-expiring.md) | security | An administrator's key expires within a month | operational | -- |
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
@@ -191,7 +325,7 @@ rather than left to answer nothing:
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
-| [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service and its port, `web tcp/6379` |
+| [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | held until acknowledged | -- |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | security | The resolvers upstream are asked in the clear | held until acknowledged | -- |
@@ -210,6 +344,11 @@ rather than left to answer nothing:
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
+| [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
+| [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |
+| [`contradiction`](contradiction.md) | configuration sense | Declarations contradict each other | refused | -- |
+| [`choice-not-written`](choice-not-written.md) | configuration sense | A choice the configuration has to make is not written | refused | -- |
+| [`finding-not-acknowledged`](finding-not-acknowledged.md) | configuration sense | A held finding is not acknowledged | refused | -- |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, not built yet | held until acknowledged | -- |
@@ -220,11 +359,16 @@ rather than left to answer nothing:
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
 | [`indexes-unread`](indexes-unread.md) | the run | The archive's package indexes could not be read | operational | -- |
+| [`zone-unknown-to-the-bundled-tzdata`](zone-unknown-to-the-bundled-tzdata.md) | configuration sense | A timezone is not one the bundled tzdata has | information | -- |
+| [`resolver-silent-from-here`](resolver-silent-from-here.md) | the run | A resolver did not answer the machine the check ran on | information | -- |
+| [`no-vault-to-check-against`](no-vault-to-check-against.md) | the run | The secrets' names are checked against no vault | information | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |
+| [`below-image-minimum`](below-image-minimum.md) | the hardware | The machine falls short of its image's minimum | refused | -- |
+| [`secure-boot-not-enforced`](secure-boot-not-enforced.md) | the hardware | Secure Boot does not hold the machine to signed images | refused | -- |
 | [`below-recommended-memory`](below-recommended-memory.md) | the hardware | The machine has less memory than its image recommends | held until acknowledged | -- |
 | [`below-recommended-processors`](below-recommended-processors.md) | the hardware | The machine has fewer processors than its image recommends | held until acknowledged | -- |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | the hardware | The machine lacks a capability its image recommends | held until acknowledged | -- |

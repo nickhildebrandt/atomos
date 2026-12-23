@@ -39,9 +39,6 @@ use crate::schema::units::{Duration, Share};
 use crate::schema::wireguard::Tunnel;
 use crate::schema::{Sleep, Target, at};
 
-/// The error's identifier, as its catalogue entry and every refusal name it.
-pub const NOT_WRITTEN: &str = "choice-not-written";
-
 /// The keyboard layout atomos recommends, and `atomos init` writes: the
 /// layout of a US keyboard. Decision 0100 recommends the layout of the
 /// computer `init` runs on, which `init` does not read yet.
@@ -173,11 +170,7 @@ impl fmt::Display for Missing {
         } else {
             format!("after line {}", self.after)
         };
-        writeln!(
-            formatter,
-            "error[{NOT_WRITTEN}] {}: `{}` is not written",
-            self.path, self.field
-        )?;
+        writeln!(formatter, "{}: `{}` is not written", self.path, self.field)?;
         writeln!(formatter, "  --> {}, {after}", self.path)?;
         writeln!(formatter, "   |")?;
         for line in self.text.lines() {

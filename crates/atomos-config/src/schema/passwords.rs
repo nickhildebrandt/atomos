@@ -101,8 +101,9 @@ pub fn validate(path: &str, passwords: &Passwords) -> Result<(), Error> {
 pub fn below_standard(passwords: &Passwords) -> Option<Warning> {
     let minimum = &passwords.minimum_length;
     passwords.policy().below_standard().then(|| {
-        Warning::new(
+        Warning::held(
             &warnings::PASSWORDS_BELOW_STANDARD,
+            format!("passwords.minimum_length: {}", minimum.value),
             format!(
                 "a person's password may have {} characters (passwords.minimum_length, line {}), \
                  fewer than the {STANDARD_MINIMUM} NIST SP 800-63B-4 asks where a password is the \

@@ -1458,6 +1458,7 @@ fn assemble_one(
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
         administration: administration(project, project_path),
+        scale: scale(project),
         pair,
         ssh_hosts,
     };
@@ -1512,19 +1513,41 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
     })
 }
 
-/// Who administers a project and how many machines it has, as the warning
-/// of a lone administrator weighs it (decision 0097).
+/// Who administers a project, as the finding of a sole owner weighs it
+/// (decision 0097 as amended 2026-12-23).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Administration {
     /// The project's owners, by name: the administrators it admits who hold
     /// `full` -- every approver a machine verifies, and so the four eyes a
     /// machine's brake can have (decision 0096).
     pub administrators: Vec<String>,
-    /// How many machines it has: a class, any number of devices, counts as
-    /// more than any number.
-    pub machines: usize,
     /// Where its first administrator is written.
     pub at: Location,
+}
+
+/// The scale of `project` (Q-617): its sites' people together -- a site's
+/// headcount is required, and one not written is refused before any machine
+/// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
+/// two members two and a class's devices none of their own: they are its
+/// people's, counted as people.
+fn scale(project: &Project) -> crate::risk::Scale {
+    crate::risk::Scale {
+        people: project
+            .sites
+            .iter()
+            .filter_map(|site| site.people.as_ref())
+            .map(|people| u64::from(people.value))
+            .sum(),
+        machines: project
+            .machines
+            .iter()
+            .map(|entry| match entry.instances.value {
+                Instances::One => 1,
+                Instances::Pair => 2,
+                Instances::Many => 0,
+            })
+            .sum(),
+    }
 }
 
 /// [`Administration`] of `project`, read from `project_path`: none where it
@@ -1539,15 +1562,6 @@ fn administration(project: &Project, project_path: &str) -> Option<Administratio
         .into_iter()
         .map(|administrator| administrator.name)
         .collect(),
-        machines: project
-            .machines
-            .iter()
-            .map(|entry| match entry.instances.value {
-                // A pair is read as its two members, each one machine.
-                Instances::One | Instances::Pair => 1,
-                Instances::Many => usize::MAX,
-            })
-            .fold(0, usize::saturating_add),
         at: at(&first.name),
     })
 }

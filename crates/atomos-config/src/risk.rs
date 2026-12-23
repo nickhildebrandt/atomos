@@ -9,48 +9,171 @@
 //! administrator -- and never that an existing finding stops holding the
 //! build (decision 0154).
 
+use atomos_catalogue::Severity;
+
 use crate::openings::{Of, internet_reachable};
 use crate::schema::Config;
 use crate::schema::networks::Role;
 use crate::warnings::Warning;
 
-/// How much a machine risks, in four steps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Level {
-    /// Reached from inward networks alone, carrying nobody's traffic and
-    /// keeping no data.
-    Low,
-    /// A service the internet reaches, or the traffic of others, or data --
-    /// or two of the lesser ones.
-    Elevated,
-    /// A service the internet reaches and one thing more.
-    High,
-    /// Everything at once: the internet reaches a service of a machine that
-    /// carries others' traffic and keeps data.
-    Critical,
+/// The impact a sum of the factors' weights comes to: what is at stake on
+/// the machine, before the scale of what depends on it ([`severity`]).
+fn impact(weight: u8) -> Severity {
+    match weight {
+        0 => Severity::Low,
+        1 | 2 => Severity::Medium,
+        3 => Severity::High,
+        _ => Severity::Critical,
+    }
 }
 
-impl Level {
-    /// The word a summary says it with.
+/// How many depend on a project, in the steps of the European Commission's
+/// Recommendation 2003/361/EC on the definition of micro, small and
+/// medium-sized enterprises (Annex, Article 2): fewer than 10 persons, fewer
+/// than 50, fewer than 250, and more -- the one widely adopted line between
+/// a handful and an organisation, so that no threshold here is atomos's own
+/// guess (Q-443). Ordered: a larger tier is greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tier {
+    /// Fewer than 10: a household, a handful of people or machines.
+    Micro,
+    /// Fewer than 50.
+    Small,
+    /// Fewer than 250.
+    Medium,
+    /// 250 or more.
+    Large,
+}
+
+impl Tier {
+    /// Every tier, the smallest first.
+    pub const ALL: [Self; 4] = [Self::Micro, Self::Small, Self::Medium, Self::Large];
+
+    /// The tier of `count` people or machines.
+    #[must_use]
+    pub fn of(count: u64) -> Self {
+        match count {
+            0..10 => Self::Micro,
+            10..50 => Self::Small,
+            50..250 => Self::Medium,
+            _ => Self::Large,
+        }
+    }
+
+    /// The word a summary says it with: the Recommendation's.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Low => "low",
-            Self::Elevated => "elevated",
-            Self::High => "high",
-            Self::Critical => "critical",
+            Self::Micro => "micro",
+            Self::Small => "small",
+            Self::Medium => "medium-sized",
+            Self::Large => "large",
         }
+    }
+}
+
+/// The scale of a machine's project (Q-617): how many people work from its
+/// sites -- each site's required headcount (decision 0154) -- and how many
+/// machines it has. Never in a file, taken from the project as each machine
+/// is assembled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Scale {
+    /// The people of every site of the project, together.
+    pub people: u64,
+    /// Its machines, each one -- a pair's two members two -- and a class's
+    /// devices none of their own: they are its people's, counted as people.
+    pub machines: u64,
+}
+
+impl Scale {
+    /// Its tier: the greater of its people's and its machines'.
+    #[must_use]
+    pub fn tier(self) -> Tier {
+        Tier::of(self.people).max(Tier::of(self.machines))
     }
 
-    /// The level a sum of the factors' weights comes to.
-    fn of(weight: u8) -> Self {
-        match weight {
-            0 => Self::Low,
-            1 | 2 => Self::Elevated,
-            3 => Self::High,
-            _ => Self::Critical,
-        }
+    /// In a few words, as a finding says it.
+    #[must_use]
+    pub fn said(self) -> String {
+        format!(
+            "{} {} at its sites and {} machine{}",
+            self.people,
+            if self.people == 1 { "person" } else { "people" },
+            self.machines,
+            if self.machines == 1 { "" } else { "s" }
+        )
     }
+}
+
+/// A finding's severity (Q-617, roadmap M4.83): its `impact` -- what is at
+/// stake where it is raised -- against the `tier` of what depends on it, in
+/// one risk matrix after NIST SP 800-30 Rev. 1 (Appendix I, Table I-2), whose
+/// likelihood axis is the scale here. Monotone in both: a greater impact or a
+/// larger scale never lowers it, and a household's finding of the greatest
+/// impact is no more than high.
+#[must_use]
+pub fn severity(impact: Severity, tier: Tier) -> Severity {
+    use Severity::{Critical, High, Low, Medium};
+    const MATRIX: [[Severity; 4]; 4] = [
+        // Micro, Small, Medium, Large.
+        [Low, Low, Medium, Medium],
+        [Low, Medium, Medium, High],
+        [Medium, Medium, High, Critical],
+        [High, High, Critical, Critical],
+    ];
+    let row = match impact {
+        Low => 0,
+        Medium => 1,
+        High => 2,
+        Critical => 3,
+    };
+    let column = match tier {
+        Tier::Micro => 0,
+        Tier::Small => 1,
+        Tier::Medium => 2,
+        Tier::Large => 3,
+    };
+    MATRIX[row][column]
+}
+
+/// `impact`, a finding's own, raised by the `exposure` of the machine it is
+/// raised on ([`assess`]: how the internet reaches it, what it carries for
+/// others, what it keeps -- known facts, never a role): one step where that
+/// comes to high or more, as a weakness of a machine the internet reaches
+/// and others depend on is more likely used against it (NIST SP 800-30
+/// Rev. 1, Appendix G, the exposure of the system); none below. Monotone in
+/// both, and it keeps the order of a machine's findings: every finding of
+/// one machine is raised alike, so that the one to mend first stays first.
+#[must_use]
+pub fn exposed(impact: Severity, exposure: Severity) -> Severity {
+    if exposure < Severity::High {
+        return impact;
+    }
+    match impact {
+        Severity::Low => Severity::Medium,
+        Severity::Medium => Severity::High,
+        Severity::High | Severity::Critical => Severity::Critical,
+    }
+}
+
+/// Each of `raised`, the findings of `config`, with its severity: the one
+/// place a finding about a configuration is judged (Q-617). A held finding's
+/// own impact -- its entry's ([`atomos_catalogue::Entry::impact`]) -- raised by
+/// the machine's exposure ([`exposed`]), against its project's scale
+/// ([`severity`]); a finding its producer weighed already keeps its weight,
+/// and one not held -- what an operation met, information, a refusal -- has
+/// none.
+#[must_use]
+pub fn judged(config: &Config, raised: Vec<Warning>) -> Vec<Warning> {
+    let exposure = assess(config).level;
+    let tier = config.scale.tier();
+    raised
+        .into_iter()
+        .map(|warning| match (warning.severity, warning.entry.impact) {
+            (None, Some(impact)) => warning.weighed(severity(exposed(impact, exposure), tier)),
+            _ => warning,
+        })
+        .collect()
 }
 
 /// One thing the level is made of, and why it counts.
@@ -64,11 +187,11 @@ pub struct Factor {
     pub why: String,
 }
 
-/// A machine's analysis: its level, and what it is made of.
+/// A machine's analysis: its impact, and what it is made of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assessment {
-    /// How much the machine risks.
-    pub level: Level,
+    /// What is at stake on the machine, before its project's scale.
+    pub level: Severity,
     /// Why: every factor, the ones that add nothing among them, so that a
     /// low level says why it is low.
     pub factors: Vec<Factor>,
@@ -100,7 +223,7 @@ impl Assessment {
 #[must_use]
 pub fn assess(config: &Config) -> Assessment {
     let factors = vec![reach(config), traffic(config), data(config)];
-    let level = Level::of(factors.iter().map(|factor| factor.weight).sum());
+    let level = impact(factors.iter().map(|factor| factor.weight).sum());
     Assessment { level, factors }
 }
 
@@ -321,7 +444,10 @@ pub fn lagging_host_certificates(certificates: &[(String, u64)], now: u64) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use super::{Level, assess, lagging_host_certificates};
+    use atomos_catalogue::Severity;
+
+    use super::{assess, lagging_host_certificates};
+    use crate::warnings::Warning;
 
     #[test]
     fn a_certificate_within_two_months_of_its_end_lags_and_one_further_off_does_not() {
@@ -380,7 +506,7 @@ mod tests {
     #[test]
     fn a_machine_the_internet_reaches_nothing_of_is_low_and_says_why() {
         let assessment = assess(&machine("", ""));
-        assert_eq!(assessment.level, Level::Low);
+        assert_eq!(assessment.level, Severity::Low);
         assert_eq!(assessment.said(), "this machine's risk is low");
         assert!(
             assessment
@@ -393,8 +519,35 @@ mod tests {
         // Nor on a machine with no internet at all.
         let alone =
             assess(&crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine"));
-        assert_eq!(alone.level, Level::Low);
+        assert_eq!(alone.level, Severity::Low);
         assert_eq!(alone.factors[0].why, "no network the internet reaches into");
+    }
+
+    /// The review's finding 4, as the coordinator ruled it on 2026-12-23:
+    /// one machine's findings are weighed by their own impacts, so that the
+    /// order a person sees says what to mend first -- on a gateway the
+    /// internet reaches, a database answering the internet stands above a
+    /// resolver that checks no signatures, both raised by the exposure.
+    #[test]
+    fn one_machine_s_findings_are_ordered_by_their_own_impacts() {
+        let project =
+            "  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\ndomain: home.arpa\n";
+        let gateway = "  - network: home\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+                       149.112.112.112]\n  dnssec: false\nvault:\n  unlock: passphrase\n\
+                       services:\n  - name: cache\n    command: [/usr/bin/valkey-server]\n    \
+                       ports: [tcp/6379]\n    reachable_from: [uplink]\n";
+        let config = machine(project, gateway);
+        assert_eq!(assess(&config).level, Severity::High);
+        let severity = |id: &str| {
+            crate::warnings::of_the_configuration(&config)
+                .into_iter()
+                .find(|warning| warning.id() == id)
+                .and_then(|warning| warning.severity)
+        };
+        // Critical and low of their own, each raised a step by the
+        // exposure, against a household's tier.
+        assert_eq!(severity("reached-from-the-internet"), Some(Severity::High));
+        assert_eq!(severity("dns-without-dnssec"), Some(Severity::Low));
     }
 
     #[test]
@@ -409,10 +562,10 @@ mod tests {
                     path: /srv\n";
 
         let served = assess(&machine(&project, home));
-        assert_eq!(served.level, Level::Elevated);
+        assert_eq!(served.level, Severity::Medium);
         assert_eq!(
             served.said(),
-            "this machine's risk is elevated: it serves home"
+            "this machine's risk is medium: it serves home"
         );
 
         let tunnelled = assess(&machine(
@@ -423,14 +576,14 @@ mod tests {
             ),
             home,
         ));
-        assert_eq!(tunnelled.level, Level::Elevated);
+        assert_eq!(tunnelled.level, Severity::Medium);
         assert_eq!(
             tunnelled.factors[0].why,
             "the internet reaches WireGuard alone"
         );
 
         let reached = assess(&machine(&project, &format!("{home}{public}")));
-        assert_eq!(reached.level, Level::High);
+        assert_eq!(reached.level, Severity::High);
         let said = reached.said();
         assert!(
             said.contains("the internet reaches") && said.contains(" on tcp/443"),
@@ -438,7 +591,7 @@ mod tests {
         );
 
         let all = assess(&machine(&project, &format!("{home}{public}{pool}")));
-        assert_eq!(all.level, Level::Critical);
+        assert_eq!(all.level, Severity::Critical);
         assert!(all.said().contains("it keeps the pool data"));
         // It keeps data nothing backs up, and others depend on it: both
         // required, each said with why.
@@ -533,6 +686,202 @@ mod tests {
             );
             proptest::prop_assert_eq!(super::backup(&config).is_some(), pooled && !holding);
         }
+    }
+
+    /// Boundary values of the European Commission's tiers (Recommendation
+    /// 2003/361/EC, Annex, Article 2): 9 and 10, 49 and 50, 249 and 250.
+    #[test]
+    fn a_count_falls_in_the_recommendation_s_tier_at_its_boundaries() {
+        use super::Tier;
+        for (count, tier) in [
+            (0, Tier::Micro),
+            (9, Tier::Micro),
+            (10, Tier::Small),
+            (49, Tier::Small),
+            (50, Tier::Medium),
+            (249, Tier::Medium),
+            (250, Tier::Large),
+            (u64::MAX, Tier::Large),
+        ] {
+            assert_eq!(Tier::of(count), tier, "{count}");
+        }
+        assert_eq!(
+            Tier::ALL.map(Tier::word),
+            ["micro", "small", "medium-sized", "large"]
+        );
+        // The greater of people and machines.
+        let scale = super::Scale {
+            people: 3,
+            machines: 60,
+        };
+        assert_eq!(scale.tier(), Tier::Medium);
+        assert_eq!(scale.said(), "3 people at its sites and 60 machines");
+        assert_eq!(
+            super::Scale {
+                people: 1,
+                machines: 1
+            }
+            .said(),
+            "1 person at its sites and 1 machine"
+        );
+        assert_eq!(super::Scale::default().tier(), Tier::Micro);
+    }
+
+    /// The matrix's corners, as NIST SP 800-30's table reads: little at
+    /// stake for few is low, much for many critical, and a household's
+    /// finding of the greatest impact high at most.
+    #[test]
+    fn the_matrix_s_corners_are_the_specification_s() {
+        use super::{Tier, severity};
+        assert_eq!(severity(Severity::Low, Tier::Micro), Severity::Low);
+        assert_eq!(
+            severity(Severity::Critical, Tier::Large),
+            Severity::Critical
+        );
+        assert_eq!(severity(Severity::Critical, Tier::Micro), Severity::High);
+        assert_eq!(severity(Severity::Low, Tier::Large), Severity::Medium);
+    }
+
+    /// A medium-sized enterprise's column, which no finding weighed only
+    /// from the large tier reaches: each impact at its own step or one
+    /// above, never below, so that what is at stake for fifty to 249
+    /// people is never said as less than it is.
+    #[test]
+    fn a_medium_sized_project_weighs_each_impact_at_its_column() {
+        use super::{Tier, severity};
+        assert_eq!(
+            Severity::ALL.map(|impact| severity(impact, Tier::Medium)),
+            [
+                Severity::Medium,
+                Severity::Medium,
+                Severity::High,
+                Severity::Critical
+            ]
+        );
+    }
+
+    proptest::proptest! {
+        /// Property (Q-617, the brief's metamorphic relation): a finding's
+        /// severity never falls as its impact or its scale rises.
+        #[test]
+        fn a_severity_is_monotone_in_impact_and_in_scale(
+            impact in 0..4_usize, raised in 0..4_usize, tier in 0..4_usize, grown in 0..4_usize,
+        ) {
+            use super::{Tier, severity};
+            let (low, high) = (impact.min(raised), impact.max(raised));
+            let (small, large) = (tier.min(grown), tier.max(grown));
+            let at = |impact: usize, tier: usize| severity(Severity::ALL[impact], Tier::ALL[tier]);
+            proptest::prop_assert!(at(low, small) <= at(high, small));
+            proptest::prop_assert!(at(low, small) <= at(low, large));
+            proptest::prop_assert!(at(low, small) <= at(high, large));
+        }
+
+        /// Metamorphic (Q-617): raising a machine's exposure -- a public
+        /// service, a network it serves, a pool -- never lowers the severity
+        /// of a finding it raised before, and every finding of its
+        /// configuration is weighed.
+        #[test]
+        fn raising_exposure_never_lowers_a_finding_s_severity(
+            serves: bool, hosts: bool, exposed: bool, pooled: bool,
+        ) {
+            let weighed = |config: &crate::schema::Config| {
+                crate::warnings::of_the_configuration(config)
+                    .into_iter()
+                    .map(|warning| (warning.id(), warning.subject.clone(), warning.severity))
+                    .collect::<Vec<_>>()
+            };
+            let before = weighed(&circumstanced((serves, hosts, false), (pooled, false)));
+            let after = weighed(&circumstanced((serves, hosts, exposed && hosts), (pooled, false)));
+            for (id, subject, severity) in &before {
+                proptest::prop_assert_eq!(
+                    severity.is_some(),
+                    crate::warnings::entry(id).is_some_and(|entry| entry.impact.is_some()),
+                    "{} weighed exactly where it is held", id
+                );
+                if let Some((_, _, now)) = after.iter().find(|(other, of, _)| other == id && of == subject) {
+                    proptest::prop_assert!(now >= severity, "{id}: {severity:?} to {now:?}");
+                }
+            }
+        }
+
+        /// Property (the coordinator's ruling of 2026-12-23 on the review's
+        /// finding 4): a machine's exposure raises a finding's own impact
+        /// and never lowers it, a greater impact is never raised to less
+        /// than a smaller one -- so that the order of one machine's
+        /// findings, what to mend first, is their own impacts' -- and an
+        /// exposure below high raises nothing.
+        #[test]
+        fn exposure_raises_an_impact_and_keeps_the_order_of_impacts(
+            impact in 0..4_usize, greater in 0..4_usize, exposure in 0..4_usize, more in 0..4_usize,
+        ) {
+            use super::exposed;
+            let (small, large) = (impact.min(greater), impact.max(greater));
+            let (less, most) = (exposure.min(more), exposure.max(more));
+            let at = |impact: usize, exposure: usize| exposed(Severity::ALL[impact], Severity::ALL[exposure]);
+            proptest::prop_assert!(at(small, less) >= Severity::ALL[small]);
+            proptest::prop_assert!(at(small, less) <= at(large, less));
+            proptest::prop_assert!(at(small, less) <= at(small, most));
+            if Severity::ALL[most] < Severity::High {
+                proptest::prop_assert_eq!(at(large, most), Severity::ALL[large]);
+            }
+        }
+    }
+
+    /// Partition of exposure at its boundary: high raises each impact one
+    /// step, critical at most; medium none.
+    #[test]
+    fn exposure_of_high_raises_each_impact_one_step() {
+        use super::exposed;
+        assert_eq!(
+            Severity::ALL.map(|impact| exposed(impact, Severity::High)),
+            [
+                Severity::Medium,
+                Severity::High,
+                Severity::Critical,
+                Severity::Critical
+            ]
+        );
+        assert_eq!(
+            Severity::ALL.map(|impact| exposed(impact, Severity::Medium)),
+            Severity::ALL
+        );
+    }
+
+    /// The analysis weighs each held finding of a configuration once, by
+    /// its entry's own impact, keeps a severity a finding was raised with
+    /// (a sole owner's), and weighs nothing that is not held.
+    #[test]
+    fn a_finding_raised_with_its_severity_keeps_it() {
+        let config = machine("", "");
+        let judged = super::judged(
+            &config,
+            vec![
+                Warning::held(&crate::warnings::ROOT_OVER_SSH, "ssh.users: root", "root"),
+                Warning::held(&crate::warnings::ROOT_OVER_SSH, "ssh.users: root", "root")
+                    .weighed(Severity::Critical),
+                Warning::held(
+                    &crate::warnings::DNS_WITHOUT_DNSSEC,
+                    "dns.dnssec: false",
+                    "unchecked",
+                ),
+                Warning::new(&crate::warnings::RESOLVER_SILENT_FROM_HERE, "silent"),
+            ],
+        );
+        // A household's machine the internet reaches nothing of: root's
+        // own impact, high, against a micro project is medium; the
+        // resolver's, low, low; information none.
+        assert_eq!(
+            judged
+                .iter()
+                .map(|warning| warning.severity)
+                .collect::<Vec<_>>(),
+            [
+                Some(Severity::Medium),
+                Some(Severity::Critical),
+                Some(Severity::Low),
+                None
+            ]
+        );
     }
 
     #[test]

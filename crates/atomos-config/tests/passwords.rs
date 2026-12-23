@@ -83,8 +83,9 @@ fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
         "{unbuilt:?}"
     );
     let acknowledged = format!(
-        "{written}acknowledge:\n  - warning: unbuilt-password-policy\n    because: the minimum \
-         is held once the login daemon is in the images\n"
+        "{written}acknowledge:\n  - warning: unbuilt-password-policy\n    digest: {}\n    because: \
+         the minimum is held once the login daemon is in the images\n",
+        unbuilt.warning.digest().expect("a held finding's")
     );
     let config = of_a_project(&acknowledged).expect("read");
     assert!(held_by_the_policy(&config, "unbuilt-password-policy").is_none());
@@ -117,15 +118,16 @@ fn a_minimum_below_the_standard_holds_every_machine_until_the_project_acknowledg
         Some(("passwords.minimum_length", 2))
     );
     let acknowledged = format!(
-        "{lowered}acknowledge:\n  - warning: passwords-below-standard\n    because: every \
-         login asks a security key as well\n"
+        "{lowered}acknowledge:\n  - warning: passwords-below-standard\n    digest: {}\n    \
+         because: every login asks a security key as well\n",
+        refused.warning.digest().expect("a held finding's")
     );
     let config = of_a_project(&acknowledged).expect("read");
     assert!(held_by_the_policy(&config, "passwords-below-standard").is_none());
     let said = atomos_config::warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
-        Some(atomos_config::warnings::Known::Configuration),
+        Some(atomos_catalogue::Known::Configuration),
     );
     assert!(
         said.iter().any(|said| {

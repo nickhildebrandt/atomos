@@ -50,5 +50,6 @@ in its file with that reason:
 ```yaml
 acknowledge:
   - warning: data-without-backup
+    digest: <the digest its refusal says>
     because: the laptop's person keeps their work in the office's file service as well
 ```

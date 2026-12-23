@@ -10,9 +10,10 @@
 
 mod common;
 
+use atomos_catalogue::Known;
 use atomos_config::error::Error;
 use atomos_config::schema::Config;
-use atomos_config::warnings::{self, Known, Warning};
+use atomos_config::warnings::{self, Warning};
 
 use common::projects::{FILE, alone, on};
 use common::refusals::{expect_contradiction, expect_contradiction_on};
@@ -46,6 +47,11 @@ fn unfiltered(acknowledge: &str) -> String {
     format!("{GATEWAY}{acknowledge}")
 }
 
+/// The digest of the facts of `clients-not-isolated` of `lan`: the framed digest (`digest::framed`,
+/// domain "atomos finding facts") of "clients-not-isolated", "lan", "networks.isolation: none", as
+/// an independent implementation (Python's hashlib over the length-prefixed fields) computes it.
+const LAN: &str = "dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3";
+
 /// The gateway of [`TOGETHER`], its file `source`, accepted.
 fn together(source: &str) -> Config {
     on(TOGETHER, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
@@ -53,10 +59,10 @@ fn together(source: &str) -> Config {
 
 #[test]
 fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
-    let config = together(&unfiltered(
-        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: \
-         its phones call each other directly\n",
-    ));
+    let config = together(&unfiltered(&format!(
+        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    digest: {LAN}\n    \
+         because: its phones call each other directly\n"
+    )));
     // The one warning acknowledged; beside it, what a provider of a
     // project is warned of besides -- its root not made yet -- as it is.
     let said = warnings::said(
@@ -90,17 +96,182 @@ fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
     assert_eq!(unfiltered_said(&said), [None]);
 }
 
+/// The acknowledgement of `clients-not-isolated` of `lan`, with
+/// `more` beside its reason.
+fn isolation_acknowledged_with(more: &str) -> String {
+    unfiltered(&format!(
+        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n{more}    \
+         because: its phones call each other directly\n"
+    ))
+}
+
+/// The isolation finding of `config`, as `validate` says it.
+fn isolation_said(config: &Config) -> warnings::Said {
+    warnings::said(
+        config,
+        atomos_config::caveats::derive(config),
+        Some(Known::Configuration),
+    )
+    .into_iter()
+    .find(|said| said.warning.id() == "clients-not-isolated")
+    .expect("raised")
+}
+
+/// State transition of the one acknowledgement (evening item 3.4 (a), the
+/// owner's 2026-12-22 20:56): written with the digest the refusal says, it
+/// answers the finding; once the facts differ from those it names, or the
+/// day after its last day, it answers no more, the finding holds again and
+/// the stop says why -- and is no acknowledgement nothing answers.
+#[test]
+fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires() {
+    let digest = isolation_said(&together(&unfiltered("")))
+        .warning
+        .digest()
+        .expect("a held finding's");
+    // The facts its producer names, by an independent oracle.
+    assert_eq!(digest, LAN);
+    let named = isolation_said(&together(&isolation_acknowledged_with(&format!(
+        "    digest: {digest}\n"
+    ))));
+    assert_eq!(
+        named.because.as_deref(),
+        Some("its phones call each other directly")
+    );
+    assert_eq!(named.lapsed, None);
+    let lasting =
+        isolation_acknowledged_with(&format!("    digest: {digest}\n    expires: 2999-12-31\n"));
+    let answered = isolation_said(&together(&lasting));
+    assert_eq!((answered.because.is_some(), answered.lapsed), (true, None));
+
+    let other = "0".repeat(64);
+    let changed = together(&isolation_acknowledged_with(&format!(
+        "    digest: {other}\n"
+    )));
+    let said = isolation_said(&changed);
+    assert_eq!(said.because, None);
+    assert_eq!(
+        said.lapsed,
+        Some(atomos_config::schema::acknowledge::Lapse::FactsChanged {
+            written: other.clone(),
+            now: digest.clone(),
+        })
+    );
+    let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &changed) else {
+        panic!("held again");
+    };
+    let told = stopped
+        .findings
+        .iter()
+        .find(|held| held.warning.id() == "clients-not-isolated")
+        .expect("the isolation held again")
+        .to_string();
+    assert!(
+        told.contains(&format!(
+            "   = its acknowledgement answers it no more: the facts it was given for have \
+             changed: it names the digest {other}, and theirs is now {digest}"
+        )) && told.contains(&format!("           digest: {digest}\n")),
+        "{told}"
+    );
+
+    let expired = together(&isolation_acknowledged_with(&format!(
+        "    digest: {digest}\n    expires: 2020-01-31\n"
+    )));
+    assert_eq!(
+        isolation_said(&expired)
+            .lapsed
+            .map(|lapse| lapse.to_string())
+            .as_deref(),
+        Some("it expired on 2020-01-31")
+    );
+    assert!(
+        matches!(
+            warnings::acknowledged(FILE, &expired),
+            Err(Error::Unacknowledged(held)) if held
+                .findings
+                .iter()
+                .any(|stopped| stopped.warning.id() == "clients-not-isolated")
+        ),
+        "held again"
+    );
+}
+
+/// Partition of what binds an acknowledgement, as written (decision 0282,
+/// E1: a refused value): a digest that is not SHA-256's 64 lower-case
+/// hexadecimal digits, and a last day that is no day, are refused at their
+/// lines; and a finding of the hardware, whose record keeps a reason alone,
+/// is acknowledged for neither.
+#[test]
+fn an_acknowledgement_s_digest_and_last_day_are_refused_where_they_do_not_read() {
+    let a_digest = format!("    digest: {}\n", "a".repeat(64));
+    let upper = format!("    digest: {}\n", "A".repeat(64));
+    for (source, field, said) in [
+        (
+            isolation_acknowledged_with("    digest: ABC\n"),
+            "acknowledge.digest",
+            "a digest that is none",
+        ),
+        (
+            isolation_acknowledged_with(&upper),
+            "acknowledge.digest",
+            "a digest that is none",
+        ),
+        (
+            isolation_acknowledged_with("    expires: 31.12.2027\n"),
+            "acknowledge.expires",
+            "a day that is none",
+        ),
+        (
+            isolation_acknowledged_with("    expires: 2027-02-30\n"),
+            "acknowledge.expires",
+            "a day that is none",
+        ),
+        (
+            hardware_acknowledged(&a_digest),
+            "acknowledge.digest",
+            "acknowledged for no digest",
+        ),
+        (
+            hardware_acknowledged("    expires: 2027-06-30\n"),
+            "acknowledge.expires",
+            "acknowledged for no time",
+        ),
+    ] {
+        let Err(Error::Invalid(refused)) = on(TOGETHER, &source) else {
+            panic!("refused as a value: {source}");
+        };
+        assert_eq!(refused.field, field, "{source}");
+        assert!(
+            refused.problem.contains(said),
+            "{source}: {}",
+            refused.problem
+        );
+        assert_eq!(Error::Invalid(refused).entry().id, "value-refused");
+    }
+    // A hardware finding acknowledged as it is, with its reason alone, reads.
+    assert!(on(TOGETHER, &hardware_acknowledged("")).is_ok());
+}
+
+/// The gateway's file acknowledging `below-recommended-memory`, with `more`
+/// beside its reason.
+fn hardware_acknowledged(more: &str) -> String {
+    format!(
+        "{GATEWAY}acknowledge:\n  - warning: below-recommended-memory\n{more}    because: the \
+         router's board has four gigabytes soldered on\n"
+    )
+}
+
 #[test]
 fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     let config = alone(
-        "acknowledge:\n  - warning: account-id-displaced\n    subject: svcaal\n    because: its \
+        "acknowledge:\n  - warning: account-id-displaced\n    subject: svcaal\n    digest: \
+         f0de85594f74bdc505d84898eb081ef35fcaad06adac7efd1b400900a37f0acc\n    because: its \
          files move with it by name\n",
     )
     .expect("accepted");
     let said = warnings::said(&config, Vec::new(), Some(Known::Configuration));
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].warning.id(), "acknowledged-but-not-raised");
-    assert_eq!(said[0].warning.entry.kind, warnings::Kind::Refused);
+    assert_eq!(said[0].warning.entry.kind, atomos_catalogue::Kind::Refused);
     assert!(
         said[0]
             .warning
@@ -117,7 +288,7 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     };
     let stopped = refused.to_string();
     assert!(
-        stopped.starts_with("error[acknowledged-but-not-raised] gw.atomos.yaml: ")
+        stopped.starts_with("gw.atomos.yaml: ")
             && stopped.contains("--> gw.atomos.yaml, line 2, acknowledge.warning"),
         "{stopped}"
     );
@@ -125,11 +296,13 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     // said of it.
     assert_eq!(warnings::said(&config, Vec::new(), None), Vec::new());
     // Raised for its subject, it is answered; for another, it is not.
-    let raised = vec![Warning::new(&warnings::ACCOUNT_ID_DISPLACED, "said").of("svcaal")];
+    let raised =
+        vec![Warning::held(&warnings::ACCOUNT_ID_DISPLACED, "the facts", "said").of("svcaal")];
     let said = warnings::said(&config, raised, Some(Known::Configuration));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].because.is_some());
-    let other = vec![Warning::new(&warnings::ACCOUNT_ID_DISPLACED, "said").of("svcaab")];
+    let other =
+        vec![Warning::held(&warnings::ACCOUNT_ID_DISPLACED, "the facts", "said").of("svcaab")];
     let said = warnings::said(&config, other, Some(Known::Configuration));
     assert_eq!(said.len(), 2, "{said:?}");
     assert_eq!(
@@ -199,7 +372,11 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
 fn a_finding_raised_without_the_subject_its_entry_has_is_a_fault() {
     // No acknowledgement could answer it: one of this entry names a pool.
     let config = alone("").expect("accepted");
-    let raised = vec![Warning::new(&warnings::POOL_WITHOUT_INTEGRITY, "said")];
+    let raised = vec![Warning::held(
+        &warnings::POOL_WITHOUT_INTEGRITY,
+        "the facts",
+        "said",
+    )];
     let said = warnings::said(&config, raised, None);
     let _ = warnings::held(FILE, &config, &said);
 }
@@ -209,7 +386,7 @@ fn a_finding_raised_without_the_subject_its_entry_has_is_a_fault() {
 fn a_finding_raised_with_a_subject_its_entry_has_not_is_a_fault() {
     // No acknowledgement could answer it: one of this entry names none.
     let config = alone("").expect("accepted");
-    let raised = vec![Warning::new(&warnings::ROOT_OVER_SSH, "said").of("root")];
+    let raised = vec![Warning::held(&warnings::ROOT_OVER_SSH, "the facts", "said").of("root")];
     let said = warnings::said(&config, raised, None);
     let _ = warnings::held(FILE, &config, &said);
 }
@@ -219,12 +396,15 @@ fn a_held_entry_is_known_before_any_operation_and_an_operation_s_is_never_held()
     for entry in warnings::CATALOGUE {
         // About the desired state: known by the configuration, the tree
         // built from it, or the hardware it is for.
-        if matches!(entry.kind, warnings::Kind::Held | warnings::Kind::Refused) {
+        if matches!(
+            entry.kind,
+            atomos_catalogue::Kind::Held | atomos_catalogue::Kind::Refused
+        ) {
             assert!(entry.known < Known::Operation, "{}", entry.id);
         }
         assert_eq!(
             entry.known == Known::Hardware,
-            entry.category == warnings::Category::Hardware,
+            entry.category == atomos_catalogue::Category::Hardware,
             "{}",
             entry.id
         );
@@ -355,9 +535,22 @@ fn a_finding_is_acknowledged_once_for_each_subject() {
             .contains("\"clients-not-isolated\" of \"lan\" is acknowledged twice")
     );
     // Two subjects, two acknowledgements: each its own.
-    let two = "acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \
-               the laptop has one disk\n  - warning: pool-without-integrity\n    subject: \
-               scratch\n    because: nothing on it outlives a day\n";
+    let pooled = together(&format!("{}{}", unfiltered(""), TWO_POOLS));
+    let two = format!(
+        "acknowledge:\n{}{}",
+        common::acknowledging(
+            &pooled,
+            "pool-without-integrity",
+            Some("data"),
+            "the laptop has one disk"
+        ),
+        common::acknowledging(
+            &pooled,
+            "pool-without-integrity",
+            Some("scratch"),
+            "nothing on it outlives a day"
+        )
+    );
     let config = together(&format!("{}{}{two}", unfiltered(""), TWO_POOLS));
     let said = warnings::said(&config, atomos_config::caveats::derive(&config), None);
     let pools: Vec<(Option<&str>, Option<&str>)> = said
@@ -384,8 +577,15 @@ const TWO_POOLS: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: fal
 fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     // The gap decision 0154 closes: one reason for one pool silenced every
     // pool's, a later one among them.
-    let one = "acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \
-               the laptop has one disk\n";
+    let one = format!(
+        "acknowledge:\n{}",
+        common::acknowledging(
+            &together(&format!("{}{}", unfiltered(""), TWO_POOLS)),
+            "pool-without-integrity",
+            Some("data"),
+            "the laptop has one disk"
+        )
+    );
     let config = together(&format!("{}{}{one}", unfiltered(""), TWO_POOLS));
     let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config) else {
         panic!("the second pool's finding holds the build");
@@ -398,12 +598,15 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     assert_eq!(pools.len(), 1, "{refused}");
     assert_eq!(pools[0].warning.subject.as_deref(), Some("scratch"));
     let said = pools[0].to_string();
-    for part in [
-        "error[finding-not-acknowledged] gw.atomos.yaml: warning[pool-without-integrity] holds the \
-         build until it is acknowledged",
-        "acknowledge it in the machine's file",
+    let copied = format!(
         "         - warning: pool-without-integrity\n           subject: scratch\n           \
-         because: <why it is right anyway>",
+         digest: {}\n           because: <why it is right anyway>",
+        pools[0].warning.digest().expect("a held finding's")
+    );
+    for part in [
+        "gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged",
+        "acknowledge it in the machine's file",
+        copied.as_str(),
         "docs/warnings/pool-without-integrity.md",
     ] {
         assert!(said.contains(part), "{part}: {said}");
@@ -471,11 +674,9 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
         let (at, location) = stopped.warning.at.clone().expect("at its line");
         assert_eq!((at.as_str(), location.line), (field, line), "{id}");
         assert_eq!(stopped.warning.subject.as_deref(), subject, "{id}");
-        let subject =
-            subject.map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
         let acknowledged = format!(
-            "{source}acknowledge:\n  - warning: {id}\n{subject}    because: this machine is right \
-             anyway\n"
+            "{source}acknowledge:\n{}",
+            common::acknowledging(&config, id, subject, "this machine is right anyway")
         );
         let config = on(blocks, &acknowledged).expect("acknowledged");
         let said = warnings::said(&config, warnings::of_the_configuration(&config), None);
@@ -497,12 +698,13 @@ fn a_stop_is_refused_at_its_first_finding_s_field_or_at_acknowledge() {
         path: FILE.to_owned(),
         warning,
         in_the_project: false,
+        lapsed: None,
     };
-    let located = Warning::new(&warnings::DNS_WITHOUT_DNSSEC, "unchecked").at(
+    let located = Warning::held(&warnings::DNS_WITHOUT_DNSSEC, "the facts", "unchecked").at(
         "dns.dnssec",
         atomos_config::error::Location { line: 9, column: 3 },
     );
-    let unlocated = Warning::new(&warnings::STATE_IN_MEMORY, "in memory");
+    let unlocated = Warning::held(&warnings::STATE_IN_MEMORY, "the facts", "in memory");
     let first = warnings::Unacknowledged {
         findings: vec![stopped(located.clone()), stopped(unlocated.clone())],
     }
@@ -578,7 +780,7 @@ fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
         .iter()
         .find(|warning| warning.id() == "data-without-backup")
         .expect("raised");
-    assert_eq!(lost.entry.kind, warnings::Kind::Held);
+    assert_eq!(lost.entry.kind, atomos_catalogue::Kind::Held);
     assert!(
         lost.text
             .starts_with("it keeps the pool data, and nothing backs it up"),
@@ -665,7 +867,10 @@ fn together_router(project: &str, more: &str) -> Result<Config, Error> {
     )
 }
 
+/// The project's acknowledgement of `clients-not-isolated` of `lan`, by the
+/// digest of its facts ([`LAN`]).
 const PHONES: &str = "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
+                      digest: dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3\n    \
                       because: the phones of the VLAN call each other\n";
 
 #[test]
@@ -769,8 +974,10 @@ fn a_machine_s_acknowledgement_answers_its_build_s_warnings_wherever_they_were_r
     // A provider on a wire may answer for itself what the project raises.
     let config = together_router(
         &together_in_a_project(""),
-        "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: \
-         this router's phones call each other\n",
+        &format!(
+            "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    digest: \
+             {LAN}\n    because: this router's phones call each other\n"
+        ),
     )
     .expect("assembled");
     let said = warnings::said(
@@ -854,10 +1061,15 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
 fn every_finding_that_stops_a_command_is_said_at_once_a_blank_line_between_two() {
     // Decision 0154: a command stops naming every finding that holds it,
     // each said whole, one after the other, a blank line between.
-    let stopped = |entry: &'static warnings::Entry, text: &str| warnings::Stopped {
+    let stopped = |entry: &'static atomos_catalogue::Entry, text: &str| warnings::Stopped {
         path: "gw.atomos.yaml".to_owned(),
-        warning: Warning::new(entry, text),
+        warning: if entry.kind == atomos_catalogue::Kind::Held {
+            Warning::held(entry, "the facts", text)
+        } else {
+            Warning::new(entry, text)
+        },
         in_the_project: false,
+        lapsed: None,
     };
     let first = stopped(
         &warnings::UNBUILT_TPM_STAGING,

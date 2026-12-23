@@ -154,20 +154,49 @@ built from, or one of no upstream the scan knows, is not assessed.
 | CISA's KEV | Whether, and since when, a CVE is known to be exploited in the wild |
 | FIRST's EPSS | The probability that a CVE is exploited within thirty days, and its percentile |
 
-**Severity** is Debian's `unimportant` -- negligible, whatever else is said
--- and malicious code critical, whatever else is said: a crate published to
-attack whoever builds with it; else the CVSS assessment's rating -- NVD's,
-else GitHub's scored from its vector -- else GitHub's rating of the
-advisory, else Debian's urgency, else unknown.
-The findings are listed most severe first, those known to be exploited
-first among one severity, then the more likely to be.
+**A finding's rating** is what its sources say -- Debian's `unimportant`
+negligible, whatever else is said, and malicious code critical, whatever
+else is said: a crate published to attack whoever builds with it; else the
+CVSS assessment's rating -- NVD's, else GitHub's scored from its vector --
+else GitHub's rating of the advisory, else Debian's urgency, else unknown.
+A rating is no second severity: one table (`Rating::mapped`) maps each onto
+atomos's one severity -- negligible to low, unknown to medium as a
+precaution (Q-479) -- and onto SARIF's `level`, OCSF's `severity_id`,
+CycloneDX's `severity` and the journal's priority:
 
-**A finding that holds an image back fails the scan**: a critical one --
-by a CVSS score, NVD's or GitHub's, or malicious code, but not by GitHub's
-rating alone -- or one CISA knows exploited in the wild that is not
-negligible, the strongest signal of risk there is (Q-338). It exits with
-4. Acknowledging one, with a
-reason, is roadmap M4.6.
+| Rating | Severity | SARIF | OCSF | CycloneDX | Journal |
+| --- | --- | --- | --- | --- | --- |
+| `critical` | critical | `error` | 5 | `critical` | 2 `crit` |
+| `high` | high | `error` | 4 | `high` | 3 `err` |
+| `medium` | medium | `warning` | 3 | `medium` | 4 `warning` |
+| `low` | low | `note` | 2 | `low` | 5 `notice` |
+| `negligible` | low | `none` | 1 | `none` | 6 `info` |
+| `unknown` | medium | `warning` | 0 | `unknown` | 4 `warning` |
+
+The findings are listed of the greatest severity first, those known to be
+exploited first among one severity, then the more likely to be.
+
+**An urgent finding fails the scan** (`Vulnerability::urgent`, the one
+definition, the owner's words of 2026-12-23: "KEV, CVSS >= 9, exploited,
+embargo lifted"): one CISA lists as exploited in the wild, the strongest
+signal of risk there is (Q-338), whatever its rating; one of a CVSS score
+of 9.0 or more, NVD's or GitHub's, of whatever version of CVSS; or
+malicious code, its own exploitation. The first two hold one exception,
+written once: **not where the distribution's record holds it no problem of
+its build** -- Debian's `unimportant` (the coordinator's ruling of
+2026-12-23 on review finding 2). The advisory step
+has no false positives (Q-567, decision 0162), and a listing or a score of
+code Debian does not build is one -- CVE-2008-3844, Red Hat's trojaned
+OpenSSH, scores 9.3. Such a finding is still listed, negligible, and the
+table says why it is not urgent under `Not urgent: the distribution's word
+on its build`; in the JSON, its `exploited` and `cvss` stand beside
+Debian's `urgency`, `unimportant`, and `blocking` does not count it. The
+tracker's other word of the kind, that the release was never affected or
+is fixed at the version held, makes no finding at all. Malicious code holds
+no exception: the package itself is the attack, whoever builds it. GitHub's
+rating alone, of no vector, makes nothing urgent. An embargo lifted is the
+fourth, and no feed the scan reads says one yet. It exits with 4.
+Acknowledging one, with a reason, is roadmap M4.6.
 
 **A scan that holds no verdict says so**, and exits with 3 -- never 0:
 
@@ -302,16 +331,18 @@ four, and an NVD year up to six hundred unpacked; what NVD says of each CVE is k
 
 ## The report
 
-`--json` writes one answer in a versioned envelope -- `{"version": 2,
-"result": ..., "warnings": [...]}`, the form roadmap M3.19 gives every
-command -- the `warnings` what the scan said beside it, each `id` and
-`text`, as a build's record keeps them. Its `result` names the `feeds` --
+`--json` writes one answer in the one envelope of every command's answer
+(`atomos_output::envelope`, roadmap M3.19) -- `{"result": ..., "findings":
+[...]}`, no version or format number in it before 1.0 -- the `findings`
+what the scan said beside it,
+each its `id`, `kind` and `text` as the catalogue has them. Its `result`
+names the `feeds` --
 each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
 `entity_tag` its publisher said, and `dated`, the moment its content is of
 as this machine knows it -- and each of the `images`: its
 `bill_of_materials`, the `image` and its `sha256`, the `release`, how many
-`source_packages` and `crates` were `assessed`, the `counts` of each severity and of those
-that fail the scan (`blocking`), the `vulnerabilities`, the `maintenance`
+`source_packages` and `crates` were `assessed`, the `counts` of each rating and of those
+that fail the scan, the urgent (`blocking`), the `vulnerabilities`, the `maintenance`
 -- each advisory of its crates that is no vulnerability: its `id`,
 `aliases`, `package`, RustSec's kind of it (`informational`:
 `unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
@@ -326,7 +357,7 @@ GitHub's gives it, `description` and `sources` -- and what is
 | `package` | The source package or the crate: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs built from it; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
 | `status` | `fixable`, `unfixed` or `undetermined` |
 | `fixed` | The version that fixes it, where one does: for an upstream release, the release |
-| `severity` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown` |
+| `rating` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown`, as its sources say it |
 | `cvss` | Its `version`, `vector`, `score` and `source`, where NVD has one |
 | `exploited` | Since when CISA knows it exploited (`added`), the `due` date it set agencies, and whether ransomware used it |
 | `epss` | Its `probability` and `percentile` |

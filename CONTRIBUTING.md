@@ -929,6 +929,7 @@ can test.
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
+| `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
@@ -1356,10 +1357,18 @@ inherited from the workspace, each by the crate it is:
   `atomos-version` (decision 0242). It runs on the target in a person's session; it shares
   nothing with `atomos-keyring` and `atomos-vault`, the root keyring kept
   apart.
+- `atomos-catalogue` depends on nothing of this project: the shape of an
+  entry of the catalogue of findings and the one severity (decision 0154,
+  roadmap M3.114), which `atomos-config` declares its entries in and
+  `atomos-output` says every finding by, so that no diagnostic is said
+  without its identifier. A crate that names an entry's kind or a severity
+  -- `atomos-engine`, `atomos-scan`, `atomos-cli` -- depends on it itself,
+  never through `atomos-config` (§5d rule 11).
 - `atomos-output` depends on nothing of this project but
-  `atomos-syscall-process`, the terminal's size, and `atomos-error`, a leaf
+  `atomos-syscall-process`, the terminal's size, `atomos-error`, a leaf
   of nothing, which says a command's timeline that could not be written
-  whole (rule 39); `atomos-tui` on it too,
+  whole (rule 39), and `atomos-catalogue`, the entries it says findings
+  by; `atomos-tui` on the first too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
   at a time, and on `atomos-secret`, a leaf on nothing of this project,
   whose `SecretBox` a typed secret is kept in, the one secret type of
@@ -1508,10 +1517,11 @@ inherited from the workspace, each by the crate it is:
   it and whose name for the scan's entries in the store it takes, on
   `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
-  says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
-  reader reads OSV's archive; its build script on `atomos-epoch`, which
-  works out the epoch of the form it keeps NVD's assessments in (§13). It
-  is the build side's: a scan runs where
+  says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
+  reader reads OSV's archive, and on `atomos-output`, whose one envelope of
+  every `--json` answer its report is written in; its build script on
+  `atomos-epoch`, which works out the epoch of the form it keeps NVD's
+  assessments in (§13). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-syscall` depends on nothing of this project but

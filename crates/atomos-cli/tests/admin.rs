@@ -1888,10 +1888,14 @@ fn vaulted_gw(name: &str) -> Workspace {
     std::fs::write(
         at.join("gw.atomos.yaml"),
         format!(
+            // The digest: the framed digest (`digest::framed`, domain "atomos finding facts") of
+            // "reached-from-the-internet", "updates", "updates.reachable_from: wan", as an
+            // independent implementation (Python's hashlib over the length-prefixed fields)
+            // computes it.
             "{gw}updates:\n  reachable_from: [wan]\nacknowledge:\n  - warning: \
-             single-administrator\n    because: the tests' project has one \
-             administrator\n  - warning: reached-from-the-internet\n    subject: updates\n    \
-             because: the tests' machine is never booted\n"
+             reached-from-the-internet\n    subject: updates\n    digest: \
+             475fb972084c51425c495b7360ba692d4e8649dc4e4e61c666d6ebeb746bd88b\n    because: the \
+             tests' machine is never booted\n"
         ),
     )
     .expect("gw");
@@ -2000,18 +2004,6 @@ fn an_entry_put_back_in_the_list_by_hand_is_refused_at_build() {
     // Her entry, admitted by ada's own signature, written in again: it
     // reads, and the vault knows she left.
     std::fs::write(at.join("atomos.project.yaml"), &with_anna).expect("written in by hand");
-    // With two administrators again, the one administrator is acknowledged
-    // no more: an acknowledgement nothing answers is refused (decision 0154).
-    let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("gw");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        gw.replace(
-            "  - warning: single-administrator\n    because: the tests' project has one \
-             administrator\n",
-            "",
-        ),
-    )
-    .expect("gw");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
     let said = built_to_its_init(&at);

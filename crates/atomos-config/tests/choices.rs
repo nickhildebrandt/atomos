@@ -9,10 +9,11 @@
 //! the lines a refusal proposes, pasted where it says, are a project that
 //! validates.
 
-use atomos_config::choices::{Missing, NOT_WRITTEN};
+use atomos_config::choices::Missing;
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
+use atomos_config::warnings::CHOICE_NOT_WRITTEN;
 
 /// Every machine of the project `project_source`, each read from its text
 /// in `machines`, in the project's order, and assembled as `validate` does.
@@ -234,7 +235,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     assert_eq!(error.field(), "sites");
     let said = error.to_string();
     for line in [
-        "error[choice-not-written] atomos.project.yaml: `sites` is not written",
+        "atomos.project.yaml: `sites` is not written",
         "  --> atomos.project.yaml, after line 23",
         "   | sites:",
         "   |   - name: office",
@@ -246,7 +247,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
          place the machines stand in, and UTC for a cloud project's -- and how many people",
         "   = or run, once the assistant is built (M3.61): atomos site create office --set \
          timezone=UTC",
-        "error[choice-not-written] gw.atomos.yaml: `target` is not written",
+        "gw.atomos.yaml: `target` is not written",
         "  --> gw.atomos.yaml, after line 14",
         "   | target: installation  # installed on the machine's own disks; vm for a virtual \
          machine",
@@ -261,7 +262,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
          than needed",
         "   | threats:",
         "   |   - feed: feodo  # abuse.ch Feodo Tracker, CC0:",
-        "error[choice-not-written] atomos.project.yaml: `proprietary` is not written",
+        "atomos.project.yaml: `proprietary` is not written",
         "   | proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: \
          proprietary-left-out",
         "   = every choice is written where it applies (rules.md, D7); true is recommended: \
@@ -273,8 +274,17 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     ] {
         assert!(said.contains(line), "{line:?} not in:\n{said}");
     }
-    // Each one once, apart by a blank line.
-    assert_eq!(said.matches(NOT_WRITTEN).count(), 22, "{said}");
+    // Each one once, apart by a blank line, each a diagnostic of its own
+    // said under its entry's label.
+    assert_eq!(said.matches("` is not written\n").count(), 22, "{said}");
+    let diagnostics = error.diagnostics();
+    assert_eq!(diagnostics.len(), 22);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|(entry, text)| entry.id == CHOICE_NOT_WRITTEN.id
+                && text.contains("is not written"))
+    );
     // A file with nothing in it takes its lines at its start.
     let empty = missing_of(
         "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nmachines:\n  - name: solo\n    instances: one\n",

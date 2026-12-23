@@ -72,7 +72,7 @@ fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
     assert_eq!(staging.entry.id, "unbuilt-tpm-staging");
     assert_eq!(
         staging.entry.kind,
-        atomos_config::warnings::Kind::Held,
+        atomos_catalogue::Kind::Held,
         "it holds the build until acknowledged"
     );
     let warning = staging.warning().text;

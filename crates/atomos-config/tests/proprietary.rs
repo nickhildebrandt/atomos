@@ -215,7 +215,7 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
     );
     assert_eq!(
         warning.entry.kind,
-        warnings::Kind::Held,
+        atomos_catalogue::Kind::Held,
         "held, never weighed away"
     );
     assert!(warnings::of_the_project(&bare, &warning));
@@ -297,8 +297,12 @@ fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_bui
 
     let acknowledged = on(
         &without(
-            "acknowledge:\n  - warning: proprietary-left-out\n    because: the foundation \
-             admits free software alone\n",
+            // The framed digest (`digest::framed`, domain "atomos finding facts") of
+            // "proprietary-left-out", "", "proprietary: false", as an independent implementation
+            // (Python's hashlib over the length-prefixed fields) computes it.
+            "acknowledge:\n  - warning: proprietary-left-out\n    digest: \
+             cb96ac56219aac7bdeb91c2741ed9a703e9fb44d6795d5c0d39f46ef55a3e5da\n    because: the \
+             foundation admits free software alone\n",
         ),
         "",
     );
@@ -308,7 +312,11 @@ fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_bui
         warnings::answered_by_the_project(&acknowledged, &raised),
         std::collections::BTreeSet::from([("proprietary-left-out", None)])
     );
-    let said = warnings::said(&acknowledged, raised, Some(warnings::Known::Configuration));
+    let said = warnings::said(
+        &acknowledged,
+        raised,
+        Some(atomos_catalogue::Known::Configuration),
+    );
     assert_eq!(
         said.iter()
             .find(|said| said.warning.id() == "proprietary-left-out")
@@ -433,7 +441,7 @@ fn a_desktop_session_s_codecs_follow_the_consent_and_are_said_either_way() {
         ]
     );
     assert!(
-        left_out(&config).is_some_and(|warning| warning.entry.kind == warnings::Kind::Held),
+        left_out(&config).is_some_and(|warning| warning.entry.kind == atomos_catalogue::Kind::Held),
         "held, never weighed away"
     );
 }

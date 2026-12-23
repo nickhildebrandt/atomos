@@ -282,7 +282,7 @@ pub struct Acknowledged {
 
 /// The entry of the catalogue a machine below the recommended level in
 /// `dimension` raises.
-fn entry(dimension: Dimension) -> &'static warnings::Entry {
+fn entry(dimension: Dimension) -> &'static atomos_catalogue::Entry {
     match dimension {
         Dimension::Memory => &warnings::BELOW_RECOMMENDED_MEMORY,
         Dimension::Processors => &warnings::BELOW_RECOMMENDED_PROCESSORS,
@@ -351,6 +351,9 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
             let warning = below_recommended(shortfall);
             Said {
                 because: acknowledged.reasons.get(warning.id()).cloned(),
+                // What lapsed was left out of the reasons as they were read
+                // (`warnings::said`).
+                lapsed: None,
                 warning,
             }
         })
@@ -665,7 +668,7 @@ mod tests {
             crate::warnings::said(
                 &acknowledging,
                 Vec::new(),
-                Some(crate::warnings::Known::Tree)
+                Some(atomos_catalogue::Known::Tree)
             )
             .iter()
             .all(|said| !said.warning.text.contains("below-recommended")),
@@ -687,9 +690,9 @@ mod tests {
                 warning.id(),
                 format!("below-recommended-{}", dimension.word())
             );
-            assert_eq!(warning.entry.category, crate::warnings::Category::Hardware);
-            assert_eq!(warning.entry.kind, crate::warnings::Kind::Held);
-            assert_eq!(warning.entry.known, crate::warnings::Known::Hardware);
+            assert_eq!(warning.entry.category, atomos_catalogue::Category::Hardware);
+            assert_eq!(warning.entry.kind, atomos_catalogue::Kind::Held);
+            assert_eq!(warning.entry.known, atomos_catalogue::Known::Hardware);
         }
     }
 

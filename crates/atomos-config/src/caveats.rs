@@ -29,8 +29,9 @@ fn clients_not_isolated(config: &Config) -> Vec<Warning> {
                 .filter(|isolation| isolation.value == crate::schema::networks::Isolation::None)?;
             let name = &network.name.value;
             Some(
-                Warning::new(
+                Warning::held(
                     &warnings::CLIENTS_NOT_ISOLATED,
+                    "networks.isolation: none",
                     format!(
                         "the clients of {name:?} reach each other unfiltered (networks.isolation, \
                          line {}): {}, and a device taken over among them reaches every other one \
@@ -130,7 +131,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .as_ref()
             .and_then(crate::schema::passwords::below_standard),
     );
-    out.extend(single_administrator(config));
+    out.extend(sole_owner(config));
     // The project's machines trust its own root, and it is not made: an
     // operational finding, which the build of a machine of it ends.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
@@ -151,8 +152,9 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         for (user, own, given, holder) in crate::accounts::displaced(&config.users) {
             let name = &user.name.value;
             out.push(
-                Warning::new(
+                Warning::held(
                     &warnings::ACCOUNT_ID_DISPLACED,
+                    format!("id: {given}; its own: {own}; held by: {holder}"),
                     format!(
                         "the account {name:?} has id {given} rather than {own}, the one its name \
                      leads to: {holder:?} comes before it by name and leads there too. It keeps \
@@ -177,14 +179,17 @@ fn state_in_memory(config: &Config) -> Option<Warning> {
     if !config.pools.is_empty() {
         return None;
     }
-    let lost: Vec<String> = config
-        .state_places()
-        .into_iter()
+    let places = config.state_places();
+    let lost: Vec<String> = places
+        .iter()
         .map(|place| format!("{} ({})", place.holds, place.lost))
         .collect();
+    let mut held: Vec<&str> = places.iter().map(|place| place.holds).collect();
+    held.sort_unstable();
     (!lost.is_empty()).then(|| {
-        Warning::new(
+        Warning::held(
             &warnings::STATE_IN_MEMORY,
+            format!("in memory: {}", held.join(", ")),
             format!(
                 "this machine has no pool, so it keeps in memory and loses at every reboot: {} \
                  -- a pool keeps them",
@@ -207,8 +212,9 @@ fn unproved(config: &Config) -> Vec<Warning> {
         .filter(|dnssec| !dnssec.value)
     {
         out.push(
-            Warning::new(
+            Warning::held(
                 &warnings::DNS_WITHOUT_DNSSEC,
+                "dns.dnssec: false",
                 format!(
                     "this machine passes every answer on without checking its signatures \
                  (dns.dnssec, line {}): a forged address reaches it and every client it \
@@ -223,8 +229,9 @@ fn unproved(config: &Config) -> Vec<Warning> {
     // the way, which the configuration says in so many words (M3.55).
     if let Some(clear) = config.dns.as_ref().and_then(|dns| dns.value.in_the_clear()) {
         out.push(
-            Warning::new(
+            Warning::held(
                 &warnings::DNS_IN_THE_CLEAR,
+                "dns.tls_name: none",
                 format!(
                     "this machine asks its resolvers upstream in the clear (dns.tls_name: none, \
                      line {}): whoever is on the way reads every name it and its clients ask, \
@@ -245,8 +252,22 @@ fn unproved(config: &Config) -> Vec<Warning> {
             .map(|feed| format!("{} ({})", feed.provider(), feed.lists()))
             .collect();
         out.push(
-            Warning::new(
+            Warning::held(
                 &warnings::THREAT_FEED_LEFT_OUT,
+                // The project's list, which its one acknowledgement answers
+                // for every machine: what each takes of it is the machine's.
+                format!(
+                    "threats: {}",
+                    threats
+                        .value
+                        .iter()
+                        // A feed by its word, the organisation's own
+                        // collection by its URL: each item one of the two.
+                        .filter_map(|threat| threat.feed.as_ref().or(threat.collection.as_ref()))
+                        .map(|written| written.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
                 format!(
                     "the project's threats leave out {} (line {} of its file), free feeds this \
                      machine would take: it lets through what they list, to every client it \
@@ -277,8 +298,9 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
         .iter()
         .filter(|pool| !pool.mirrored.value)
         .map(|pool| {
-            Warning::new(
+            Warning::held(
                 &warnings::POOL_WITHOUT_INTEGRITY,
+                "pools.mirrored: false, redundancy required",
                 format!(
                     "the pool {:?} finds its checksum errors and does not repair them \
                      (pools.mirrored, line {}): a block that rots on its disk is read as an \
@@ -315,15 +337,26 @@ fn without_backup(config: &Config) -> Option<Warning> {
             "{why}, and nothing backs it up: a disk lost, a theft, a mistake or ransomware takes \
              what is on it for good -- {remedy}"
         );
+        let mut pools: Vec<&str> = config
+            .pools
+            .iter()
+            .map(|pool| pool.name.value.as_str())
+            .collect();
+        pools.sort_unstable();
         return Some(
-            Warning::new(&warnings::DATA_WITHOUT_BACKUP, said)
-                .at("pools", crate::schema::at(&first.name)),
+            Warning::held(
+                &warnings::DATA_WITHOUT_BACKUP,
+                format!("pools: {}; backed up: no", pools.join(", ")),
+                said,
+            )
+            .at("pools", crate::schema::at(&first.name)),
         );
     }
     let holding = config.pools.iter().find_map(|pool| pool.holds.as_ref())?;
     crate::risk::holds_backups(config).then(|| {
-        Warning::new(
+        Warning::held(
             &warnings::BACKUPS_HELD_ONCE,
+            "pools.holds: backups; copies: 1",
             format!(
                 "this machine holds its site's backups (pools.holds, line {}), and they are \
                  their one copy: a fire, a theft or a flood here takes them with what they back \
@@ -349,8 +382,9 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
             ))
         })
         .map(|(pool, external)| {
-            Warning::new(
+            Warning::held(
                 &warnings::POOL_ON_EXTERNAL_DISKS,
+                "pools.external: true",
                 format!(
                     "the pool {:?} may be on disks anybody can take out (pools.external, \
                      line {}): whoever reaches the machine's ports can carry a member away, and \
@@ -380,8 +414,9 @@ fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
     }
     let written = config.reachable_from()?;
     Some(
-        Warning::new(
+        Warning::held(
             &warnings::UPDATES_BY_STICK_ALONE,
+            "updates.reachable_from: []",
             format!(
                 "versions reach this machine by an installer stick alone \
                  (updates.reachable_from: [], line {}): no administrator pushes one to it, so \
@@ -406,8 +441,11 @@ fn proprietary_left_out(config: &Config) -> Option<Warning> {
     }
     let written = &config.proprietary;
     Some(
-        Warning::new(
+        Warning::held(
             &warnings::PROPRIETARY_LEFT_OUT,
+            // The project's choice, which its one acknowledgement answers
+            // for every machine: what each goes without is the machine's.
+            "proprietary: false",
             format!(
                 "the project takes nothing proprietary (proprietary: false, line {} of its file), \
                  so this machine goes without {}",
@@ -429,8 +467,9 @@ fn location_on_google_maps_only(config: &Config) -> Option<Warning> {
     }
     let lookup = config.location.as_ref()?.value.lookup.as_ref()?;
     (lookup.value == crate::schema::location::Lookup::Google).then(|| {
-        Warning::new(
+        Warning::held(
             &warnings::LOCATION_ON_GOOGLE_MAPS_ONLY,
+            "location.lookup: google; a desktop session",
             format!(
                 "this desktop looks its position up with Google (location.lookup: google, line \
                  {} of the project's file), whose Geolocation API terms allow the positions it \
@@ -462,8 +501,13 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         (true, keys) => format!("the key the build made for it and the {keys} written for it"),
     };
     Some(
-        Warning::new(
+        Warning::held(
             &warnings::ROOT_OVER_SSH,
+            format!(
+                "ssh.users: root; generated key: {}; written keys: {}",
+                if root.generates() { "yes" } else { "no" },
+                root.declared().count()
+            ),
             format!(
                 "root may log in over SSH (ssh.users, line {}), by {by}: whoever holds such a \
                  key holds the whole machine, with no account of a person's in the journal for \
@@ -531,8 +575,9 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
         && let Some(named) = ssh.reachable_from.value.iter().find(|n| reached(n))
     {
         out.push(
-            Warning::new(
+            Warning::held(
                 &warnings::REACHED_FROM_THE_INTERNET,
+                format!("ssh.reachable_from: {}", named.value),
                 format!(
                     "SSH is reached from the internet (ssh.reachable_from, line {}): an \
                      administration port is the first every scanner tries -- a WireGuard \
@@ -552,8 +597,9 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
             .and_then(|written| written.value.iter().find(|n| reached(n)))
     {
         out.push(
-            Warning::new(
+            Warning::held(
                 &warnings::REACHED_FROM_THE_INTERNET,
+                format!("updates.reachable_from: {}", named.value),
                 format!(
                     "the receiver of pushed versions is reached from the internet \
                      (updates.reachable_from, line {}): an administration port, whose TLS \
@@ -566,32 +612,58 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
             .of("updates"),
         );
     }
+    // One finding per service, its root cause, whatever number of its
+    // ports have no business on the internet (Q-617): each port is said in
+    // it, and a port added to it adds no finding of its own.
     for service in &config.services {
         if !service.reachable_from.iter().any(reached) {
             continue;
         }
-        for (port, written) in service.ports() {
-            let Some((_, what)) = NOT_FOR_THE_INTERNET
-                .iter()
-                .find(|(number, _)| *number == port.number)
-            else {
-                continue;
-            };
-            out.push(
-                Warning::new(
-                    &warnings::REACHED_FROM_THE_INTERNET,
-                    format!(
-                        "the service {:?} answers the internet on {} (services.ports, line {}): \
-                         {what}, which has no business there",
-                        service.name.value,
-                        written.value,
-                        written.defined.line()
-                    ),
+        let misplaced: Vec<_> = service
+            .ports()
+            .filter_map(|(port, written)| {
+                NOT_FOR_THE_INTERNET
+                    .iter()
+                    .find(|(number, _)| *number == port.number)
+                    .map(|(_, what)| (written, *what))
+            })
+            .collect();
+        let Some((first, _)) = misplaced.first() else {
+            continue;
+        };
+        // Its facts: each port it answers the internet on that has no
+        // business there, in one order -- a port added or taken away is
+        // another finding's facts, its line none.
+        let mut ports: Vec<&str> = misplaced
+            .iter()
+            .map(|(written, _)| written.value.as_str())
+            .collect();
+        ports.sort_unstable();
+        ports.dedup();
+        let said: Vec<String> = misplaced
+            .iter()
+            .map(|(written, what)| {
+                format!(
+                    "{} (line {}): {what}",
+                    written.value,
+                    written.defined.line()
                 )
-                .at("services.ports", crate::schema::at(written))
-                .of(format!("{} {}", service.name.value, written.value)),
-            );
-        }
+            })
+            .collect();
+        out.push(
+            Warning::held(
+                &warnings::REACHED_FROM_THE_INTERNET,
+                format!("ports: {}", ports.join(", ")),
+                format!(
+                    "the service {:?} answers the internet on what has no business there -- {} \
+                     (services.ports)",
+                    service.name.value,
+                    said.join("; ")
+                ),
+            )
+            .at("services.ports", crate::schema::at(first))
+            .of(format!("service {}", service.name.value)),
+        );
     }
     out
 }
@@ -608,8 +680,9 @@ fn external_administrators(config: &Config) -> Vec<Warning> {
         .filter_map(|appointed| {
             let location = appointed.external?;
             Some(
-                Warning::new(
+                Warning::held(
                     &warnings::EXTERNAL_ADMINISTRATOR,
+                    "administrators.external: true",
                     format!(
                         "{} is an administrator and none of the organisation's staff \
                          (administrators.external, line {}): their leaving ends no contract \
@@ -626,52 +699,53 @@ fn external_administrators(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
-/// Above how many machines a project of one administrator is warned
-/// (decision 0097).
-pub const LONE_MACHINES: usize = 10;
+/// The tier from which one owner is a finding (the owner, 2026-12-23 02:48,
+/// amending decision 0097: "only where the infrastructure is large"; the
+/// coordinator's ruling of 2026-12-23 on the review's finding 5): large, as
+/// the European Commission's Recommendation 2003/361/EC (Annex, Article 2)
+/// draws its line -- 250 people or machines and more.
+const SOLE_OWNER_FROM: crate::risk::Tier = crate::risk::Tier::Large;
 
 /// One owner -- one administrator who holds `full`, the only approver a
-/// machine verifies (decision 0096) -- for a project of more than
-/// [`LONE_MACHINES`] machines, or for a machine others depend on (decision 0097): one
-/// the internet reaches a service of, one that carries other machines'
-/// traffic, one that keeps data -- a database or a pool -- or one that hosts
-/// services. What the velocity brake blocks is released by that one person
-/// alone, and a key lost or stolen is the whole administration.
-fn single_administrator(config: &Config) -> Option<Warning> {
+/// machine verifies (decision 0096) -- judged by proportion (the owner,
+/// 2026-12-23 02:48, amending decision 0097): appropriate for one person, a
+/// household, a handful of people or machines or an enterprise short of
+/// large, and a finding only from [`SOLE_OWNER_FROM`]. Its own impact is
+/// its entry's -- the whole administration: what the velocity brake
+/// blocks, that one person releases alone, and their key lost or stolen is
+/// every machine's -- against the project's tier ([`crate::risk::severity`]),
+/// and no machine's exposure raises it: it is the project's, said at its
+/// line with one severity and one digest on every machine, and acknowledged
+/// once in its file.
+fn sole_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     let [only] = administration.administrators.as_slice() else {
         return None;
     };
-    let mut weighs = Vec::new();
-    if administration.machines > LONE_MACHINES {
-        weighs.push(format!(
-            "the project has more than {LONE_MACHINES} machines"
-        ));
-    }
-    // The risk analysis's own circumstances, so the two never weigh a
-    // machine apart.
-    weighs.extend(crate::risk::depended_on(config));
-    let data = crate::risk::data(config);
-    if data.weight > 0 {
-        weighs.push(data.why);
-    }
-    if weighs.is_empty() {
+    let tier = config.scale.tier();
+    if tier < SOLE_OWNER_FROM {
         return None;
     }
+    let impact = warnings::SOLE_OWNER_AT_ORGANISATION_SCALE.impact?;
     Some(
-        Warning::new(
-            &warnings::SINGLE_ADMINISTRATOR,
+        Warning::held(
+            &warnings::SOLE_OWNER_AT_ORGANISATION_SCALE,
+            // The project's facts: one owner, of a project of its tier --
+            // never its counts, which a machine added changes.
+            format!("owners: 1 ({only}); tier: {}", tier.word()),
             format!(
-                "{only} is the project's one administrator who holds `full`, and this machine \
-                 weighs: {}. What the velocity brake blocks, {only} or the recovery key \
-                 releases alone, and {only}'s key lost or stolen is the whole administration \
-                 -- a second owner, `atomos admin init` by them and `atomos admin add --right \
-                 full` by {only} with the recovery key's signature, brings four eyes to every \
-                 approval",
-                weighs.join("; ")
+                "{only} is the one administrator who holds `full` of a project of {} -- {} by \
+                 the European Commission's measure: what the velocity brake blocks, {only} or \
+                 the recovery key releases alone, and {only}'s key lost or stolen is the whole \
+                 administration -- a second owner, `atomos admin init` by them and `atomos \
+                 admin add --right full` by {only} with the recovery key's signature, brings \
+                 four eyes to every approval",
+                config.scale.said(),
+                tier.word()
             ),
         )
-        .at("administrators", administration.at),
+        .at("administrators", administration.at)
+        .weighed(crate::risk::severity(impact, tier)),
     )
 }
 
@@ -889,7 +963,11 @@ mod tests {
         assert_eq!(said(&service("tcp/443")), Vec::<String>::new());
         let resolver = said(&service("tcp/443, udp/5353, tcp/6379"));
         assert_eq!(resolver.len(), 1, "{resolver:?}");
-        assert!(resolver[0].contains("tcp/6379") && resolver[0].contains("a database"));
+        assert_eq!(
+            resolver[0],
+            "the service \"web\" answers the internet on what has no business there -- tcp/6379 \
+             (line 12): a database (services.ports)"
+        );
         // Not from a network of one's own.
         assert_eq!(
             said(&service("tcp/6379").replace("[uplink]", "[home]")),
@@ -923,6 +1001,53 @@ mod tests {
                 .any(|warning| warning.text.starts_with("SSH is reached from the internet")),
             "by dsl"
         );
+    }
+
+    /// Metamorphic (Q-617, one finding per root cause): adding a port that
+    /// has no business on the internet to a public service that has one
+    /// already adds no finding -- the one finding of the service lists it,
+    /// under the service's name as its subject -- and a second such service
+    /// is a finding of its own.
+    #[test]
+    fn a_port_added_to_a_public_service_adds_no_finding_and_is_listed_in_its_one() {
+        let blocks = "domain: example.org\nnetworks:\n  - name: uplink\n    internet: exposed\n";
+        let derived = |services: &str| -> Vec<crate::warnings::Warning> {
+            let config = crate::recommended::on(
+                blocks,
+                &format!("networks:\n  - network: uplink\nservices:\n{services}"),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            super::derive(&config)
+                .into_iter()
+                .filter(|warning| warning.id() == "reached-from-the-internet")
+                .collect()
+        };
+        let service = |name: &str, ports: &str| {
+            format!(
+                "  - name: {name}\n    command: [/usr/sbin/{name}]\n    ports: [{ports}]\n    \
+                 reachable_from: [uplink]\n"
+            )
+        };
+        let one = derived(&service("db", "tcp/5432"));
+        let more = derived(&service("db", "tcp/5432, tcp/6379, tcp/3306"));
+        assert_eq!((one.len(), more.len()), (1, 1), "{more:?}");
+        assert_eq!(more[0].subject.as_deref(), Some("service db"));
+        assert_eq!(one[0].subject, more[0].subject);
+        for port in ["tcp/5432", "tcp/6379", "tcp/3306"] {
+            assert!(more[0].text.contains(port), "{port}: {}", more[0].text);
+        }
+        // Its facts changed, so an acknowledgement given for one port lapses.
+        assert_ne!(one[0].digest(), more[0].digest());
+        let two = derived(&format!(
+            "{}{}",
+            service("db", "tcp/5432, tcp/6379"),
+            service("cache", "tcp/11211")
+        ));
+        let subjects: Vec<_> = two
+            .iter()
+            .map(|warning| warning.subject.as_deref())
+            .collect();
+        assert_eq!(subjects, [Some("service db"), Some("service cache")]);
     }
 
     #[test]

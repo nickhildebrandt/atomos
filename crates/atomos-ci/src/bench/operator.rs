@@ -446,18 +446,18 @@ esac
         validated: Some("gw.atomos.yaml"),
         writes: &[
             Write {
-                asked: &["error[choice-not-written] ./gw.atomos.yaml:"],
+                asked: &["error[choice-not-written]: ./gw.atomos.yaml:"],
                 probe: Probe::Validated,
                 file: "gw.atomos.yaml",
                 change: Change::Appended("updates: { reachable_from: [lan] }\n"),
             },
             Write {
-                asked: &["warning[single-administrator]"],
+                asked: &["warning[sole-owner-at-organisation-scale]"],
                 probe: Probe::Validated,
                 file: "atomos.project.yaml",
                 change: Change::Replaced {
                     from: "acknowledge:\n",
-                    to: "acknowledge:\n  - warning: single-administrator\n",
+                    to: "acknowledge:\n  - warning: sole-owner-at-organisation-scale\n",
                 },
             },
             Write {
@@ -509,11 +509,13 @@ esac
         .operated(operation)
     }
 
-    const CHOICE: &str = "error: error[choice-not-written] ./gw.atomos.yaml: `updates.reachable_from` is not written\n";
-    const SINGLE: &str = "error: error[finding-not-acknowledged] ./gw.atomos.yaml: \
-                          warning[single-administrator] holds the build until it is acknowledged\n       \
-                          error[finding-not-acknowledged] ./desk.atomos.yaml: \
-                          warning[single-administrator] holds the build until it is acknowledged\n";
+    const CHOICE: &str = "error[choice-not-written]: ./gw.atomos.yaml: `updates.reachable_from` is \
+                          not written\n";
+    const OWNER: &str = "error[finding-not-acknowledged]: ./gw.atomos.yaml: \
+                         warning[sole-owner-at-organisation-scale] holds the build until it is \
+                         acknowledged\nerror[finding-not-acknowledged]: ./desk.atomos.yaml: \
+                         warning[sole-owner-at-organisation-scale] holds the build until it is \
+                         acknowledged\n";
     const ENTRY: &str = "error: ./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds \
                          no entry called \"uplink\"\n   remedy: atomos vault generate\n";
     const SOCKET: &str = "error: ./desk.atomos.yaml:9:14: the network staff is bound to no \
@@ -529,7 +531,7 @@ esac
         let root = tempfile::tempdir().expect("a directory");
         let planted = project(
             root.path(),
-            &[&format!("{CHOICE}{SINGLE}"), &format!("{ENTRY}{ENTRY}")],
+            &[&format!("{CHOICE}{OWNER}"), &format!("{ENTRY}{ENTRY}")],
             Some(SOCKET),
         );
         operated(&planted, &OPERATION, true).expect("operated");
@@ -540,7 +542,7 @@ esac
         );
         assert_eq!(
             read("atomos.project.yaml"),
-            "name: p\nacknowledge:\n  - warning: single-administrator\n  - warning: other\n"
+            "name: p\nacknowledge:\n  - warning: sole-owner-at-organisation-scale\n  - warning: other\n"
         );
         assert_eq!(
             read("desk.atomos.yaml"),
@@ -593,7 +595,7 @@ esac
         // `atomos`, and validation refused with nothing said. Oracle: the
         // operator's rule: nothing beyond the data, nothing twice.
         let root = tempfile::tempdir().expect("a directory");
-        let unlisted = "error: error[choice-not-written] ./router.atomos.yaml: it is not written\n";
+        let unlisted = "error[choice-not-written]: ./router.atomos.yaml: it is not written\n";
         for (name, rounds, expected) in [
             ("a", vec![unlisted], "does not answer"),
             ("b", vec![CHOICE, CHOICE], "refuses again"),
@@ -669,7 +671,7 @@ esac
         // and a file that is not there. Oracle: `Change::Replaced`'s rule --
         // the one place the file says it -- and §6a, nothing silent.
         let root = tempfile::tempdir().expect("a directory");
-        let planted = project(&root.path().join("a"), &[SINGLE], None);
+        let planted = project(&root.path().join("a"), &[OWNER], None);
         std::fs::write(
             planted.1.join("atomos.project.yaml"),
             "acknowledge:\nacknowledge:\n",
@@ -726,12 +728,14 @@ esac
         // header, several together -- and its remedies and context lines.
         // Oracle: the refusal's form (docs/cli.md "Errors").
         assert_eq!(
-            refusals(&format!("{SINGLE}{ENTRY}note: nothing\n")),
+            refusals(&format!("{OWNER}{ENTRY}note: nothing\n")),
             [
-                "error[finding-not-acknowledged] ./gw.atomos.yaml: warning[single-administrator] \
-                 holds the build until it is acknowledged",
-                "error[finding-not-acknowledged] ./desk.atomos.yaml: \
-                 warning[single-administrator] holds the build until it is acknowledged",
+                "error[finding-not-acknowledged]: ./gw.atomos.yaml: \
+                 warning[sole-owner-at-organisation-scale] holds the build until it is \
+                 acknowledged",
+                "error[finding-not-acknowledged]: ./desk.atomos.yaml: \
+                 warning[sole-owner-at-organisation-scale] holds the build until it is \
+                 acknowledged",
                 "./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds no entry \
                  called \"uplink\"",
             ]

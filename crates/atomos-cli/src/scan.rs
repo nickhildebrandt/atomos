@@ -10,12 +10,12 @@
 //! round 16 decided -- and `--feeds <REPORT>` takes exactly those an earlier
 //! report names, by their digests, to reproduce it, and says so. Each image
 //! is a table of its findings, most severe first, or with `--json` one
-//! report of every image in its versioned envelope. A critical finding, or
-//! one known to be exploited that is not negligible, holds the scan to
-//! failing: it exits with [`VULNERABLE`]. A scan that could not assess what
-//! it exists to assess, took feeds older than a day, or feeds whose content
-//! is older than its publisher ever leaves it -- frozen at their source,
-//! however recently fetched -- holds no verdict: it exits with
+//! report of every image in the one envelope of every answer. An urgent
+//! finding ([`Vulnerability::urgent`]) holds the scan to failing: it exits
+//! with [`VULNERABLE`]. A scan that could not assess what it exists to
+//! assess, took feeds older than a day, or feeds whose content is older
+//! than its publisher ever leaves it -- frozen at their source, however
+//! recently fetched -- holds no verdict: it exits with
 //! [`INCOMPLETE`], never with a pass ([decision
 //! 0075](../../../docs/decisions/0075-the-vulnerability-scan.md), [decision
 //! 0147](../../../docs/decisions/0147-a-feed-is-current-by-its-content.md)).
@@ -79,7 +79,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let mut said = judged.warnings;
     said.extend(reproduction(arguments.feeds.as_deref(), &taking));
     if arguments.json {
-        atomos_output::answer(&report.json(&said));
+        atomos_output::answer(&report.json(&said).context("writing the report as JSON")?);
     } else {
         for image in &report.images {
             output.summary(&table(image));
@@ -91,11 +91,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         crate::cache::said(collected.as_ref())
     ));
     for warning in &said {
-        if warning.is_information() {
-            output.notice(warning.id(), &warning.text);
-        } else {
-            output.warning(warning.id(), &warning.text);
-        }
+        output.finding(warning.entry, &warning.text);
     }
     Ok(match judged.verdict {
         Verdict::Holds => ExitCode::SUCCESS,
@@ -110,17 +106,20 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     })
 }
 
-/// What a scan says of the `blocking` findings that fail it: a critical one
-/// rated by GitHub's word alone is none of them (decision 0287).
+/// What a scan says of the `blocking` findings that fail it: the urgent
+/// ([`Vulnerability::urgent`]).
 fn held_back(blocking: usize) -> String {
     let (finding, holds) = if blocking == 1 {
         ("finding", "holds")
     } else {
         ("findings", "hold")
     };
+    let score = atomos_scan::finding::URGENT_SCORE;
     format!(
-        "{blocking} {finding} {holds} the scan to failing: critical by a CVSS score or as \
-         malicious code, or exploited in the wild"
+        "{blocking} urgent {finding} {holds} the scan to failing: listed in CISA's catalogue of \
+         known exploited vulnerabilities, a CVSS score of {}.{} or more, or malicious code",
+        score / 10,
+        score % 10
     )
 }
 
@@ -309,6 +308,13 @@ fn table(image: &Image) -> Summary {
             ]);
         }
     }
+    let excepted: Vec<[String; 2]> = image.vulnerabilities.iter().filter_map(excepted).collect();
+    if !excepted.is_empty() {
+        summary.section("Not urgent: the distribution's word on its build");
+        for row in excepted {
+            summary.row(row);
+        }
+    }
     if !image.maintenance.is_empty() {
         summary.section("Maintenance: advisories of no vulnerability");
         summary.row(["KIND", "ADVISORY", "PACKAGE", "GITHUB'S RATING", "FIXED IN"]);
@@ -361,7 +367,7 @@ fn packages(vulnerabilities: &[Vulnerability]) -> Vec<(&Affected, usize)> {
 /// One finding, as a row of the table.
 fn row(vulnerability: &Vulnerability) -> [String; 6] {
     [
-        vulnerability.severity.word().to_owned(),
+        vulnerability.rating.word().to_owned(),
         vulnerability.id.clone(),
         vulnerability.package.name.clone(),
         vulnerability
@@ -381,6 +387,14 @@ fn row(vulnerability: &Vulnerability) -> [String; 6] {
             (None, _) => "not yet".to_owned(),
         },
     ]
+}
+
+/// A finding a KEV listing or a CVSS score would make urgent and the
+/// distribution's word on its build does not ([`Vulnerability::exception`]),
+/// as a row of the table: its name, and why; none for any other.
+fn excepted(vulnerability: &Vulnerability) -> Option<[String; 2]> {
+    let why = vulnerability.exception()?;
+    Some([vulnerability.id.clone(), why])
 }
 
 /// One advisory of maintenance, as a row of the table: what it is, its
@@ -436,12 +450,13 @@ mod tests {
 
     use atomos_scan::feeds::epss::Likelihood;
     use atomos_scan::feeds::kev::Exploited;
+    use atomos_scan::feeds::tracker::Urgency;
     use atomos_scan::fetch::Taking;
-    use atomos_scan::finding::{Affected, Maintenance, Severity, Status, Vulnerability};
+    use atomos_scan::finding::{Affected, Debian, Maintenance, Rating, Status, Vulnerability};
 
     use super::{
-        anchored, held_back, held_by, maintained, plural, reproduced, reproduction, row, taking,
-        verb,
+        anchored, excepted, held_back, held_by, maintained, plural, reproduced, reproduction, row,
+        taking, verb,
     };
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
@@ -458,7 +473,7 @@ mod tests {
             },
             status,
             fixed: fixed.map(str::to_owned),
-            severity: Severity::High,
+            rating: Rating::High,
             cvss: None,
             exploited: None,
             epss: None,
@@ -510,6 +525,43 @@ mod tests {
     }
 
     #[test]
+    fn a_kev_entry_debian_holds_unimportant_is_a_row_of_why_it_is_not_urgent() {
+        // Requirement: a KEV entry Debian holds unimportant for its build
+        // is still shown, with that reason (the coordinator's ruling of
+        // 2026-12-23 on review finding 2). Technique: the entry, and one
+        // of another urgency of Debian's. Oracle: the reason written by
+        // hand.
+        let mut listed = found(Status::Unfixed, None);
+        listed.exploited = Some(Exploited {
+            added: "2026-11-02".to_owned(),
+            due: None,
+            ransomware: false,
+        });
+        listed.debian = Some(Debian {
+            urgency: Urgency::Unimportant,
+            scope: None,
+            no_advisory: None,
+        });
+        assert!(!listed.urgent());
+        assert_eq!(
+            excepted(&listed),
+            Some([
+                "CVE-2024-6387".to_owned(),
+                "listed in CISA's catalogue since 2026-11-02, and not urgent: Debian holds it \
+                 unimportant for its build"
+                    .to_owned()
+            ])
+        );
+        listed.debian = Some(Debian {
+            urgency: Urgency::High,
+            scope: None,
+            no_advisory: None,
+        });
+        assert!(listed.urgent());
+        assert_eq!(excepted(&listed), None, "urgent: no row of why not");
+    }
+
+    #[test]
     fn an_advisory_of_maintenance_is_a_row_of_its_kind_its_crate_and_a_mirror_s_rating() {
         let mut unfixed = found(Status::Unfixed, None);
         unfixed.id = "CVE-2021-38187".to_owned();
@@ -526,7 +578,7 @@ mod tests {
                 "not yet"
             ]
         );
-        advised.rating = Some(Severity::Critical);
+        advised.rating = Some(Rating::Critical);
         advised.fixed = Some("1.0.0".to_owned());
         assert_eq!(maintained(&advised)[3..], ["critical", "1.0.0"]);
     }
@@ -569,7 +621,8 @@ mod tests {
         assert_eq!(taking(None).expect("live"), Taking::Live);
         let directory = tempfile::tempdir().expect("a directory");
         let report = directory.path().join("report.json");
-        std::fs::write(&report, b"{\"version\": 2, \"result\": {\"feeds\": []}}").expect("written");
+        let written = serde_json::json!({"result": {"feeds": []}, "findings": []});
+        std::fs::write(&report, written.to_string()).expect("written");
         assert_eq!(
             taking(Some(&report)).expect("pinned"),
             Taking::Pinned(Vec::new())
@@ -589,13 +642,13 @@ mod tests {
         );
         assert_eq!(
             held_back(1),
-            "1 finding holds the scan to failing: critical by a CVSS score or as malicious code, \
-             or exploited in the wild"
+            "1 urgent finding holds the scan to failing: listed in CISA's catalogue of known \
+             exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code"
         );
         assert_eq!(
             held_back(505),
-            "505 findings hold the scan to failing: critical by a CVSS score or as malicious \
-             code, or exploited in the wild"
+            "505 urgent findings hold the scan to failing: listed in CISA's catalogue of known \
+             exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code"
         );
         assert_eq!(verb(&Taking::Live), "Fetch");
         assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
@@ -611,7 +664,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a cache");
         let root = directory.path();
         let report = root.join("scan.json");
-        std::fs::write(&report, b"{\"version\":2}").expect("a report");
+        std::fs::write(&report, b"{\"result\":{\"feeds\":[]}}").expect("a report");
         assert_eq!(anchored(Some(&report)), Anchor::File(report.clone()));
         assert_eq!(anchored(None), Anchor::Named("scan".to_owned()));
         // Two feeds, as two fetches took them a day apart.

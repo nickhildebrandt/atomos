@@ -140,6 +140,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The catalogue's kinds of what is known, a test's findings said as
+# (decision 0154).
+atomos-catalogue = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the

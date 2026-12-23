@@ -113,24 +113,113 @@ pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<()
             }
             .at());
         }
+        bound(path, (id, entry), acknowledgement)?;
     }
     Ok(())
 }
 
+/// What binds `acknowledgement` of `entry`, written as `id`, to its facts
+/// and its time, refused as a value where it does not read (decision 0282,
+/// E1): a digest is SHA-256's, as the refusal of its finding says it to
+/// copy, and a last day is a day. A finding of the hardware is acknowledged
+/// for no facts and no time: the installer's record carries the reason
+/// alone, which every later reader -- `atomos doctor`, an update -- holds the
+/// machine to as it is.
+fn bound(
+    path: &str,
+    (id, entry): (&str, &atomos_catalogue::Entry),
+    acknowledgement: &Acknowledgement,
+) -> Result<(), Error> {
+    let refused = |written: &atomos_yaml::Spanned<String>,
+                   field: &str,
+                   (problem, expected): (String, &str),
+                   remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: location(written),
+            field: field.to_owned(),
+            problem,
+            expected: expected.to_owned(),
+            found: format!("{:?}", written.value),
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+    let hardware = entry.known == atomos_catalogue::Known::Hardware;
+    if let Some(digest) = &acknowledgement.digest {
+        if hardware {
+            return refused(
+                digest,
+                "acknowledge.digest",
+                (
+                    format!("{id:?} is a finding of the hardware, acknowledged for no digest"),
+                    "no digest: the installer's record keeps the reason alone",
+                ),
+                "take `digest:` out",
+            );
+        }
+        let read = digest.value.len() == DIGEST_DIGITS
+            && digest
+                .value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        if !read {
+            return refused(
+                digest,
+                "acknowledge.digest",
+                (
+                    format!("{id:?} is acknowledged for a digest that is none"),
+                    "a digest is 64 lower-case hexadecimal digits, as the refusal of the finding \
+                     says it",
+                ),
+                "copy the digest the refusal of the finding says, or take `digest:` out",
+            );
+        }
+    }
+    if let Some(expires) = &acknowledgement.expires {
+        if hardware {
+            return refused(
+                expires,
+                "acknowledge.expires",
+                (
+                    format!("{id:?} is a finding of the hardware, acknowledged for no time"),
+                    "no last day: the installer's record keeps the reason alone",
+                ),
+                "take `expires:` out",
+            );
+        }
+        if acknowledgement.last_day().is_none() {
+            return refused(
+                expires,
+                "acknowledge.expires",
+                (
+                    format!("{id:?} is acknowledged until a day that is none"),
+                    "a last day written YYYY-MM-DD",
+                ),
+                "write the last day it answers, `expires: 2027-06-30`",
+            );
+        }
+    }
+    Ok(())
+}
+
+/// How many hexadecimal digits a SHA-256 digest is.
+const DIGEST_DIGITS: usize = 64;
+
 /// Why `entry`, written as `id`, cannot be acknowledged, and what to do
 /// instead -- none for a held finding, the one kind an acknowledgement is
 /// for (decision 0154).
-fn unacknowledgeable(id: &str, entry: &warnings::Entry) -> Option<(String, &'static str)> {
+fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(String, &'static str)> {
     match entry.kind {
-        warnings::Kind::Held => None,
-        warnings::Kind::Information => Some((
+        atomos_catalogue::Kind::Held => None,
+        atomos_catalogue::Kind::Information => Some((
             format!(
                 "{id:?} cannot be acknowledged: it is information, which says what a command did \
                  and holds nothing"
             ),
             "take the acknowledgement out: there is nothing to answer",
         )),
-        warnings::Kind::Operational => Some((
+        atomos_catalogue::Kind::Operational => Some((
             format!(
                 "{id:?} cannot be acknowledged: it is about the operation -- {} -- not about the \
                  configuration's described state, which alone an acknowledgement is for \
@@ -140,7 +229,7 @@ fn unacknowledgeable(id: &str, entry: &warnings::Entry) -> Option<(String, &'sta
             "mend what it says -- its page, docs/warnings/<identifier>.md, says how; it is \
              recorded and shown, and holds nothing",
         )),
-        warnings::Kind::Refused => Some((
+        atomos_catalogue::Kind::Refused => Some((
             format!("{id:?} cannot be acknowledged: it is an error"),
             "mend what it says -- its page, docs/warnings/<identifier>.md, says how",
         )),

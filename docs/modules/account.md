@@ -257,11 +257,14 @@ vault:
   unlock: tpm
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: pool-without-integrity
     subject: data
+    digest: 0b90201bbd7298f00fca8b9b47c7ee2e19b209178df6839969089998e808affd
     because: its one disk is backed up every night, and that copy is the repair
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the page shows the machine alone, without the hub its site would have
 ```
 

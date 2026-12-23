@@ -301,7 +301,7 @@ mod tests {
     use super::{AGE, Verdict, judged};
     use crate::feeds::{Feed, Kept};
     use crate::fetch::Taken;
-    use crate::finding::{Affected, Severity, Status, Vulnerability};
+    use crate::finding::{Affected, Cvss, Rating, Status, Vulnerability};
     use crate::matching::{Reason, Unassessed};
     use crate::report::{Assessed, Counts, Described, Image, Report};
 
@@ -346,8 +346,13 @@ mod tests {
             },
             status: Status::Unfixed,
             fixed: None,
-            severity: Severity::Critical,
-            cvss: None,
+            rating: Rating::Critical,
+            cvss: Some(Cvss {
+                version: "3.1".to_owned(),
+                vector: String::new(),
+                score: 98,
+                source: "nvd.nist.gov".to_owned(),
+            }),
             exploited: None,
             epss: None,
             debian: None,

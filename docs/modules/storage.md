@@ -239,9 +239,11 @@ pools:
         path: /srv
 acknowledge:
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the appliance writes its readings to the office's archive every hour
   - warning: pool-on-external-disks
     subject: data
+    digest: f1cd8b0d49e8e0028fb7c5aa9e7e1b96b3cb146725bf2a121545015b3253f896
     because: the appliance stands in a locked rack, its one disk an SD card
 ```
 
@@ -923,6 +925,7 @@ pools:
 
 acknowledge:
   - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
     because: the page shows the machine alone, without the hub its site would have
 ```
 

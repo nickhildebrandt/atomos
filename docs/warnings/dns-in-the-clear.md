@@ -44,5 +44,6 @@ dns:
   tls_name: none
 acknowledge:
   - warning: dns-in-the-clear
+    digest: <the digest its refusal says>
     because: the plant's network lets no question out but to its own resolvers, on port 53
 ```

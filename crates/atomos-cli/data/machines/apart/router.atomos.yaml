@@ -20,6 +20,7 @@ vault:
 # What its services keep is in memory, with no pool (decision 0094).
 acknowledge:
   - warning: state-in-memory
+    digest: 7699ab765d7418ee9d7504f2c2dc83c3f4cbf005b8053cf4eb61cbdcaa5839b4
     because: a test machine, started for its claims and thrown away with all it handed out
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

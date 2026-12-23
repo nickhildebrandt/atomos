@@ -8,6 +8,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
@@ -68,9 +70,11 @@ fn club(threats: &str, acknowledged: bool) -> String {
          wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n"
     );
     if acknowledged {
-        project.push_str(
-            "acknowledge:\n  - warning: threat-feed-left-out\n    because: the provider's own \
-             firewall drops what the feeds list\n",
+        let _ = write!(
+            project,
+            "acknowledge:\n  - warning: threat-feed-left-out\n    digest: {}\n    because: the \
+             provider's own firewall drops what the feeds list\n",
+            common::threats_left_out(threats)
         );
     }
     project
@@ -160,7 +164,7 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     let said = atomos_config::warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
-        Some(atomos_config::warnings::Known::Configuration),
+        Some(atomos_catalogue::Known::Configuration),
     );
     let off = said
         .iter()

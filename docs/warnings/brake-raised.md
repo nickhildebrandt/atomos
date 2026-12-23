@@ -41,5 +41,6 @@ at every build:
 acknowledge:
   - warning: brake-raised
     subject: brake.device_admissions per day
+    digest: <the digest its refusal says>
     because: the help desk admits a class of forty laptops on the first day of each term
 ```

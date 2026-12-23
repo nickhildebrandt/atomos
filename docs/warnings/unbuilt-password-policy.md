@@ -32,5 +32,6 @@ block out, for the standard's fifteen characters.
 # atomos.project.yaml
 acknowledge:
   - warning: unbuilt-password-policy
+    digest: <the digest its refusal says>
     because: the minimum is held once the login daemon is in the images (M6.29)
 ```

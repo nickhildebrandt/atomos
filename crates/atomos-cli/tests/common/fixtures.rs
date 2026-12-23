@@ -180,17 +180,25 @@ pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
     let kept = edited(
         &allowed,
-        "  - warning: state-in-memory\n    because: a test machine, started for its claims and \
-         thrown away with all it handed out\n",
+        "  - warning: state-in-memory\n    digest: \
+         51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7\n    because: a test \
+         machine, started for its claims and thrown away with all it handed out\n",
         "",
     );
     let acknowledged = edited(
         &kept,
         "\nacknowledge:\n",
-        "\nacknowledge:\n  - warning: pool-without-integrity\n    subject: state\n    because: \
-         the hypervisor keeps the virtual disk on redundant storage\n  - warning: \
-         data-without-backup\n    because: a test's gateway, whose leases and zones nobody \
-         restores\n",
+        // The digests of their facts, the framed digest (`digest::framed`, domain "atomos finding
+        // facts") of "pool-without-integrity", "state", "pools.mirrored: false, redundancy
+        // required" and of "data-without-backup", "", "pools: state; backed up: no", as an
+        // independent implementation (Python's hashlib over the length-prefixed fields) computes
+        // it.
+        "\nacknowledge:\n  - warning: pool-without-integrity\n    subject: state\n    digest: \
+         051d94a690711e811d4b75a91294e4667c0b7a5a20184020d82ac8565de27670\n    because: the \
+         hypervisor keeps the virtual disk on redundant storage\n  - warning: \
+         data-without-backup\n    digest: \
+         23ceb57fad01b25923adc3154bf2a46c34b0f9dd923ca6af9491b5733137ffab\n    because: a test's \
+         gateway, whose leases and zones nobody restores\n",
     );
     format!("{acknowledged}\n{POOL}file_cache: 50%\n")
 }
@@ -242,7 +250,11 @@ pub(crate) fn bounded_updated_by_stick(fixture: &str) -> String {
     edited(
         fixture,
         "acknowledge:\n",
+        // The framed digest (`digest::framed`, domain "atomos finding facts") of
+        // "updates-by-stick-alone", "", "updates.reachable_from: []", as an independent
+        // implementation (Python's hashlib over the length-prefixed fields) computes it.
         "updates: { reachable_from: [] }\nacknowledge:\n  - warning: updates-by-stick-alone\n    \
-         because: the test boots the first build and pushes no version to it\n",
+         digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173\n    because: \
+         the test boots the first build and pushes no version to it\n",
     )
 }

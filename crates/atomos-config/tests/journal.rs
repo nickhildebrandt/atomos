@@ -451,7 +451,7 @@ fn a_journal_kept_on_a_pool_is_said_not_tamper_evident_and_the_receiver_s_copy_t
     // Q-439 as amended 2026-12-22: journald seals nothing until atomos's
     // own sealer (M4.123), and every command says so of a machine that
     // keeps its journal -- said, never held: there is nothing to decide.
-    use atomos_config::warnings::Kind;
+    use atomos_catalogue::Kind;
     let said = |config: &atomos_config::schema::Config| -> Vec<String> {
         atomos_config::unbuilt::derive(config)
             .into_iter()

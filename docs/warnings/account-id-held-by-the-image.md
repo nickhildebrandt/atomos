@@ -34,5 +34,6 @@ naming the account as its subject:
 acknowledge:
   - warning: account-id-held-by-the-image
     subject: scanner
+    digest: <the digest its refusal says>
     because: the scanner account writes nothing to the pool, only to memory
 ```

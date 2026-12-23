@@ -51,6 +51,7 @@ ssh:
 # taken away, that test fails.
 acknowledge:
   - warning: root-over-ssh
+    digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
 
 # What outlives a start, on the work disk: the work disk itself, which holds

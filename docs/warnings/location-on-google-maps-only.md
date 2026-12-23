@@ -37,5 +37,6 @@ terms:
 ```yaml
 acknowledge:
   - warning: location-on-google-maps-only
+    digest: <the digest its refusal says>
     because: the desktops show positions in Google Maps alone, under our agreement
 ```

@@ -12,6 +12,7 @@
 //!   on the route on it; **a finished step is a line of its own with a check
 //!   mark**.
 //! - **The summary at the end is laid out**, in a frame: [`Summary`].
+//! - **One answer of `--json`**, in one envelope: [`envelope`].
 //! - **One switch for detail.** Without it, the steps, the warnings and the
 //!   summary; with it, everything every part of atomos logs, between the
 //!   steps, laid out the same way.
@@ -25,6 +26,7 @@
 #![forbid(unsafe_code)]
 
 mod board;
+pub mod envelope;
 mod log;
 mod look;
 mod route;
@@ -241,25 +243,29 @@ impl Output {
         self.shared.board.suspended(work)
     }
 
-    /// Something a person has to know about what was done, said where they
-    /// see it whatever they asked for: a warning of the catalogue, by its
-    /// identifier (decision 0042).
-    pub fn warning(&self, id: &str, text: &str) {
-        self.labelled(&self.shared.look.warn(&format!("warning[{id}]:")), text);
+    /// One finding of the catalogue, said where a person sees it whatever
+    /// they asked for (decision 0154, roadmap M3.114): by its entry, whose
+    /// kind gives its label -- `warning[<id>]:` for what is held or met,
+    /// `note[<id>]:` for information, `error[<id>]:` for a refusal -- so that
+    /// no diagnostic is said without its identifier, or under another kind's
+    /// label.
+    pub fn finding(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
+        let label = format!("{}:", entry.label());
+        let label = match entry.kind {
+            atomos_catalogue::Kind::Held | atomos_catalogue::Kind::Operational => {
+                self.shared.look.warn(&label)
+            }
+            atomos_catalogue::Kind::Information => self.shared.look.strong(&label),
+            atomos_catalogue::Kind::Refused => self.shared.look.bad(&label),
+        };
+        self.labelled(&label, text);
     }
 
-    /// What the build did on its own that a person should know of: a notice
-    /// of the catalogue, by its identifier, said as information rather than
-    /// as a warning (Q-398).
-    pub fn notice(&self, id: &str, text: &str) {
-        self.labelled(&self.shared.look.strong(&format!("note[{id}]:")), text);
-    }
-
-    /// A warning the configuration acknowledged, with the reason it gave:
+    /// A finding the configuration acknowledged, with the reason it gave:
     /// still said, so that what is deliberate stays visible, and grey, so
     /// that it does not stand where what is not stands (round 16).
-    pub fn acknowledged(&self, id: &str, because: &str) {
-        let label = format!("warning[{id}] acknowledged:");
+    pub fn acknowledged(&self, entry: &'static atomos_catalogue::Entry, because: &str) {
+        let label = format!("{} acknowledged:", entry.label());
         let indent = look::width(&label) + 1;
         let look = self.shared.look;
         let text: Vec<String> = self
@@ -351,7 +357,9 @@ impl Output {
         }
     }
 
-    /// Why the command failed: the last thing it says.
+    /// Why the command failed, where no entry of the catalogue names it:
+    /// the last thing it says. A failure an entry names is said as that
+    /// [`Output::finding`].
     pub fn error(&self, text: &str) {
         self.labelled(&self.shared.look.bad("error:"), text);
     }
@@ -1108,10 +1116,31 @@ mod tests {
         );
     }
 
+    /// An entry of each kind, as the catalogue declares one.
+    const fn of(id: &'static str, kind: atomos_catalogue::Kind) -> atomos_catalogue::Entry {
+        atomos_catalogue::Entry {
+            id,
+            category: atomos_catalogue::Category::Security,
+            kind,
+            known: atomos_catalogue::Known::Configuration,
+            subject: None,
+            title: "A finding",
+            impact: None,
+        }
+    }
+    static HELD: atomos_catalogue::Entry = of("root-over-ssh", atomos_catalogue::Kind::Held);
+    static MET: atomos_catalogue::Entry = of("not-kept", atomos_catalogue::Kind::Operational);
+    static INFORMATION: atomos_catalogue::Entry =
+        of("package-unit-disabled", atomos_catalogue::Kind::Information);
+    static REFUSED: atomos_catalogue::Entry =
+        of("below-image-minimum", atomos_catalogue::Kind::Refused);
+
     #[test]
     fn an_acknowledged_warning_is_said_with_its_reason_under_its_label() {
+        // Requirement: an acknowledged finding is said with its entry's
+        // label and its reason (round 16). Oracle: the label's form.
         let (output, kept) = Output::kept(false);
-        output.acknowledged("root-over-ssh", "the console\nis remote");
+        output.acknowledged(&HELD, "the console\nis remote");
         assert_eq!(
             said(&kept),
             "warning[root-over-ssh] acknowledged: the console\n\
@@ -1122,15 +1151,19 @@ mod tests {
     #[test]
     fn a_warning_keeps_its_later_lines_under_its_first() {
         let (output, kept) = Output::kept(false);
-        output.warning("not-kept", "first\nsecond");
+        output.finding(&MET, "first\nsecond");
         output.note("a fact");
-        output.notice("package-unit-disabled", "one\ntwo");
+        output.finding(&INFORMATION, "one\ntwo");
+        output.finding(&REFUSED, "memory\nshort");
+        output.finding(&HELD, "root");
         output.error("why");
         output.alert("blocked\nuntil approved");
         assert_eq!(
             said(&kept),
             "warning[not-kept]: first\n                   second\nnote: a fact\n\
-             note[package-unit-disabled]: one\n                             two\nerror: why\n\
+             note[package-unit-disabled]: one\n                             two\n\
+             error[below-image-minimum]: memory\n                            short\n\
+             warning[root-over-ssh]: root\nerror: why\n\
              ALERT: blocked\n       until approved\n"
         );
     }

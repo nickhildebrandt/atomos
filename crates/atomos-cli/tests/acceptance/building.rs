@@ -140,7 +140,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     // acknowledged, as `atomos validate` asks.
     crate::common::administrator::acknowledged(
         &copy.join("files.atomos.yaml"),
-        ("unbuilt-receiver", None),
+        &crate::common::administrator::raised(&copy, "files.atomos.yaml", "unbuilt-receiver"),
         "the file server keeps no vault, so versions reach it by its installer stick alone",
     );
     super::vaulted::atomos_typed(

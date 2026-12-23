@@ -495,7 +495,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     let gateway = project.join("gw01.atomos.yaml");
     let written = std::fs::read_to_string(&gateway).expect("the gateway's file");
     let asked = "  upstream: [9.9.9.9, 149.112.112.112]\n";
-    assert_eq!(written.lines().nth(53), Some(asked.trim_end()), "line 54");
+    assert_eq!(written.lines().nth(55), Some(asked.trim_end()), "line 56");
     std::fs::write(
         &gateway,
         written.replace(
@@ -517,17 +517,17 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     let lines: Vec<&str> = said.lines().collect();
     let noted: Vec<[&str; 2]> = lines
         .windows(2)
-        .filter(|pair| pair[0].ends_with("did not answer from this machine"))
+        .filter(|pair| pair[0].starts_with("note[resolver-silent-from-here]: "))
         .map(|pair| [pair[0], pair[1]])
         .collect();
     assert_eq!(
         noted,
         [[
-            "note: 192.0.2.53 did not answer from this machine",
-            "      from dns.upstream:54; the machine that boots this image is on a different \
-             network than the one that built it, so this is worth knowing and not worth \
-             stopping for. The image claims it can reach this resolver, and that claim is \
-             checked on the machine itself",
+            "note[resolver-silent-from-here]: 192.0.2.53 did not answer from this machine: the \
+             machine that boots this image is on a different network than the one that built \
+             it, so this is worth knowing and not worth stopping for. The image claims it can \
+             reach this resolver, and that claim is checked on the machine itself",
+            "                                 from dns.upstream:56",
         ]],
         "{said}"
     );

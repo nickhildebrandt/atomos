@@ -17,6 +17,42 @@ pub(crate) mod refusals;
 
 use std::path::{Path, PathBuf};
 
+/// The acknowledgement of the finding `id` that `config` raises -- of
+/// `subject`, where its entry raises one for each -- as the refusal says it
+/// to copy: an item of `acknowledge`, with the digest of its facts and
+/// `because`.
+pub(crate) fn acknowledging(
+    config: &atomos_config::schema::Config,
+    id: &str,
+    subject: Option<&str>,
+    because: &str,
+) -> String {
+    let raised = atomos_config::warnings::of_the_configuration(config)
+        .into_iter()
+        .find(|warning| warning.id() == id && warning.subject.as_deref() == subject)
+        .unwrap_or_else(|| panic!("{id} of {subject:?} raised"));
+    let digest = raised.digest().expect("a held finding's");
+    let subject = subject.map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
+    format!("  - warning: {id}\n{subject}    digest: {digest}\n    because: {because}\n")
+}
+
+/// The digest of `threat-feed-left-out` of a project whose `threats` block
+/// is `threats`, as written: its facts are the project's list, the feeds in
+/// the order written.
+pub(crate) fn threats_left_out(threats: &str) -> String {
+    let feeds: Vec<&str> = threats
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- feed: "))
+        .collect();
+    atomos_config::warnings::Warning::held(
+        &atomos_config::warnings::THREAT_FEED_LEFT_OUT,
+        format!("threats: {}", feeds.join(", ")),
+        "",
+    )
+    .digest()
+    .expect("a held finding's")
+}
+
 /// Every configuration there is to read: each example, the reference, each
 /// the acceptance tests boot, the prober's, each project of the manual's
 /// listings, and each block a module's page shows.

@@ -80,8 +80,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
 
 /// A report naming `feeds`, as `atomos scan --json` writes one, at `path`.
 fn write_report(path: &Path, feeds: &[Kept]) {
-    let report = serde_json::json!({"version": atomos_scan::report::VERSION, "result": {"feeds": feeds, "images": []},
-                                    "warnings": []});
+    let report = serde_json::json!({"result": {"feeds": feeds, "images": []}, "findings": []});
     std::fs::write(path, report.to_string()).expect("the report");
 }
 
@@ -196,7 +195,10 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         ],
     );
     assert_eq!(code, Some(4), "{said}");
-    assert!(said.contains("2 findings hold the scan to failing: critical by a CVSS score"));
+    assert!(
+        said.contains("2 urgent findings hold the scan to failing: listed in CISA's catalogue"),
+        "{said}"
+    );
     assert!(
         said.contains("note[feeds-reproduced]: the feeds of feeds.json, fetched "),
         "{said}"
@@ -272,10 +274,23 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         report_line(&tables, "zfs-linux"),
         "OpenZFS 2.4.5 1 finding, held by atomos-openzfs"
     );
+    tables_end_as_the_fixtures_say(&tables);
+}
+
+/// The end of the tables of the fixtures' image: a finding Debian's word
+/// on its build keeps from being urgent, with why, and the tracker's feed.
+fn tables_end_as_the_fixtures_say(tables: &str) {
+    // Scored 9.3 and held unimportant by Debian for its build: shown, with
+    // why it is not urgent (the coordinator's ruling of 2026-12-23 on
+    // review finding 2).
+    assert_eq!(
+        report_line(tables, "CVE-2008-3844"),
+        "a CVSS score of 9.3, and not urgent: Debian holds it unimportant for its build"
+    );
     let tracker = std::fs::read(fixtures().join("tracker.json")).expect("the export");
     // When the tracker's export was fetched, and its digest on a line of
     // its own: the fixtures' export.
-    let row = report_line(&tables, "debian-security-tracker");
+    let row = report_line(tables, "debian-security-tracker");
     let digest = hex::encode(atomos_cryptography::digest::sha256(&tracker));
     let moments = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
     // When it was fetched, and the moment its content is of: its
@@ -368,16 +383,18 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
         ],
     );
     assert_eq!(code, Some(3), "{said}");
-    let warnings = &serde_json::from_str::<serde_json::Value>(&answered).expect("JSON")["warnings"];
-    assert_eq!(warnings[0]["id"], "not-assessed", "{warnings}");
+    let findings = &serde_json::from_str::<serde_json::Value>(&answered).expect("JSON")["findings"];
+    assert_eq!(findings[0]["id"], "not-assessed", "{findings}");
+    assert_eq!(findings[0]["kind"], "operational", "{findings}");
     assert!(
-        warnings[0]["text"]
+        findings[0]["text"]
             .as_str()
             .expect("text")
             .starts_with("gw: 7 packages name no source"),
-        "{warnings}"
+        "{findings}"
     );
-    assert_eq!(warnings[1]["id"], "feeds-reproduced", "{warnings}");
+    assert_eq!(findings[1]["id"], "feeds-reproduced", "{findings}");
+    assert_eq!(findings[1]["kind"], "information", "{findings}");
 }
 
 #[test]

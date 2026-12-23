@@ -384,7 +384,7 @@ a consequence, a narrowing and the tool's own never.
   assistant's, M3.61):
 
   ```text
-  error[choice-not-written] gw01.atomos.yaml: `journal.keep` is not written
+  error[choice-not-written]: gw01.atomos.yaml: `journal.keep` is not written
     --> gw01.atomos.yaml, after line 14
      |
      | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
@@ -530,9 +530,11 @@ and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-thro
 ```yaml
 acknowledge:
   - warning: dns-without-dnssec
+    digest: 3ab8910d9335d1a26ca1ea2d7cffa877b6bf070babb704c455612eff8be0cc2e
     because: the plant's resolver signs nothing and is on a network of its own
   - warning: reached-from-the-internet
     subject: ssh
+    digest: <the digest its refusal says>
     because: the hosting provider's console is the only other way in
 ```
 

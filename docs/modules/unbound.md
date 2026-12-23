@@ -468,6 +468,7 @@ vault:
 
 acknowledge:
   - warning: state-in-memory
+    digest: 7699ab765d7418ee9d7504f2c2dc83c3f4cbf005b8053cf4eb61cbdcaa5839b4
     because: what it keeps is fetched or handed out again at every start
 ```
 
@@ -530,6 +531,7 @@ vault:
 
 acknowledge:
   - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: what it keeps is fetched or handed out again at every start
 ```
 
