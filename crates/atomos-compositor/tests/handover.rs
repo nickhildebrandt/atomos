@@ -21,7 +21,7 @@ use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -57,7 +57,7 @@ impl Recording {
                     height: HEIGHT,
                 },
                 60_000,
-                now_us().expect("the clock"),
+                Monotonic,
             )
             .expect("a headless screen"),
             frames: Rc::clone(&frames),
@@ -69,6 +69,10 @@ impl Recording {
 }
 
 impl Screen for Recording {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
     }

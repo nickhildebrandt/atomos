@@ -20,6 +20,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A float a property test draws from a range, by the testkit's one way
+# (§5d rule 34).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

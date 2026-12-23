@@ -71,6 +71,7 @@ fn main() -> ExitCode {
     tests.extend(search::search_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
+        .language(atomos_sound_recorder::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

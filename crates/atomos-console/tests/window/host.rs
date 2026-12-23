@@ -179,7 +179,7 @@ fn start() -> Host {
         fault: Fault::None,
         unit: installed(),
         owner: String::new(),
-        restart: false,
+        restart: None,
         children: Vec::new(),
         home: directory.path().to_path_buf(),
         _directory: Some(directory),

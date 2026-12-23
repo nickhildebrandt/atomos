@@ -8,11 +8,10 @@
 //! none of it (CONTRIBUTING 5d rule 30).
 
 use std::cell::OnceCell;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Program};
-use atomos_desktop_testkit::{picture, warnings};
+use atomos_desktop_testkit::{main_loop, picture, warnings};
 use atomos_error::said;
 use atomos_testkit::timeout::Timeout;
 
@@ -56,12 +55,7 @@ pub(crate) fn in_window(
 /// Runs the main context until `done`, an answer's time at most; whether
 /// it is done.
 pub(crate) fn eventually(done: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() && Instant::now() < deadline {
-        context.iteration(false);
-    }
-    done()
+    main_loop::waited(Timeout::Answer, done).is_ok()
 }
 
 /// Runs the main context until nothing is pending.

@@ -2,7 +2,8 @@
 
 //! The main loop a window test turns while it waits: the default
 //! `GMainContext`, run until what the test waits for holds ([`until`],
-//! [`until_within`], [`until_unsettled`], [`waited`]), until nothing is pending ([`settled`]),
+//! [`until_within`], [`until_telling`], [`until_unsettled`], [`waited`]), until nothing is
+//! pending ([`settled`]),
 //! or for a window in which something is not to happen ([`ran_for`], and
 //! [`ran_on`] a context of the test's own).
 //! The picture's frames and an activation's window are waited for by a
@@ -89,6 +90,24 @@ pub fn until(what: &str, done: impl Fn() -> bool) {
 #[track_caller]
 pub fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
     until_unsettled_within(what, bound, done);
+    settled();
+}
+
+/// [`until`], and where `done` is not seen to hold, the failure says what
+/// `state` says of the moment the wait ended as well -- what the window
+/// shows, what its work is doing -- so that a wait that missed names its
+/// cause in its first capture (2026-12-23: an extraction's wait that ran
+/// out, twice, with nothing to tell a work that never ended from a toast
+/// that was missed).
+///
+/// # Panics
+///
+/// As [`until`], saying `state` besides.
+#[track_caller]
+pub fn until_telling(what: &str, done: impl Fn() -> bool, state: impl Fn() -> String) {
+    if let Err(missed) = waited(Timeout::Answer, done) {
+        panic!("{what} {}; then {}", atomos_error::said(&missed), state());
+    }
     settled();
 }
 

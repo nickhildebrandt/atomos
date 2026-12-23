@@ -284,10 +284,46 @@ struct Recording {
     path: PathBuf,
     /// The media type its file is written as.
     media_type: &'static str,
-    /// The pipeline's running time as it began.
-    began: gstreamer::ClockTime,
+    /// The frames that entered the branch: none before the first, which
+    /// begins it whatever it carries.
+    span: Arc<Mutex<Option<Span>>>,
     /// Whether its end of stream is on its way.
     ending: bool,
+}
+
+/// The frames a recording took, begun by the first that entered its
+/// branch: a frame is recorded whether or not it carries a presentation
+/// time, and its video is finished at its stop, while only the frames
+/// that carry one say how long it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Span {
+    /// The presentation time of the first frame taken that carried one,
+    /// and the latest of any, where one of them carried any.
+    times: Option<(gstreamer::ClockTime, gstreamer::ClockTime)>,
+}
+
+impl Span {
+    /// The span with a frame taken, `at` its presentation time where it
+    /// carries one: the first frame's own, or one more.
+    fn with(span: Option<Self>, at: Option<gstreamer::ClockTime>) -> Self {
+        let times = span.and_then(|span| span.times);
+        Self {
+            times: match (times, at) {
+                (Some((first, last)), Some(at)) => Some((first, last.max(at))),
+                (None, Some(at)) => Some((at, at)),
+                (times, None) => times,
+            },
+        }
+    }
+
+    /// How long the frames taken run: nought until two frames carried a
+    /// presentation time.
+    fn length(self) -> gstreamer::ClockTime {
+        self.times
+            .map_or(gstreamer::ClockTime::ZERO, |(first, last)| {
+                last.saturating_sub(first)
+            })
+    }
 }
 
 /// The camera's pipeline, shown by the viewfinder.
@@ -710,6 +746,21 @@ impl Pipeline {
             .tee
             .request_pad_simple("src_%u")
             .ok_or(Error::Malformed("camera's tee"))?;
+        // The video's time is its frames': a camera that sends none
+        // records nothing, and its time stands at nought for the person
+        // to see, where the pipeline's clock would count on (2026-12-23:
+        // a stalled source, and a video "stopped before its first frame"
+        // after two seconds of a counter that ran). The probe is in place
+        // before the tee feeds the branch, so that no frame enters
+        // uncounted.
+        let span = Arc::new(Mutex::new(None));
+        let taken = Arc::clone(&span);
+        ghost.add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+            let at = info.buffer().and_then(|frame| frame.pts());
+            let mut span = taken.lock().unwrap_or_else(PoisonError::into_inner);
+            *span = Some(Span::with(*span, at));
+            gstreamer::PadProbeReturn::Ok
+        });
         // The branch plays before the tee feeds it (an unlinked pad of the
         // tee is passed over); a branch that does not start or link is
         // taken away again, and nothing is recorded. The microphone is
@@ -734,7 +785,6 @@ impl Pipeline {
             let _ = self.graph.remove(&bin);
             return Err(error);
         }
-        let began = self.graph.current_running_time().unwrap_or_default();
         self.recording.replace(Some(Recording {
             bin,
             pad,
@@ -742,18 +792,24 @@ impl Pipeline {
             microphone,
             path: path.to_owned(),
             media_type: video.format.media_type(),
-            began,
+            span,
             ending: false,
         }));
         Ok(())
     }
 
-    /// How long the video being recorded has run: none where none is.
+    /// How long the frames of the video being recorded run, from its
+    /// first frame to its last: none where no video is recorded, or no
+    /// frame has come yet.
     #[must_use]
     pub fn recorded(&self) -> Option<gstreamer::ClockTime> {
-        let began = self.recording.borrow().as_ref()?.began;
-        let now = self.graph.current_running_time()?;
-        Some(now.saturating_sub(began))
+        let recording = self.recording.borrow();
+        let span = *recording
+            .as_ref()?
+            .span
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        span.map(Span::length)
     }
 
     /// Whether a video is being recorded, or finished.
@@ -777,11 +833,12 @@ impl Pipeline {
             // pass back to the camera. The end of stream then enters the
             // branch after its last frame.
             self.detach(recording);
-            // A branch the camera's stream has not begun in holds no frame,
-            // and its end would finish no file.
+            // A branch no frame has entered holds nothing, and its end
+            // would finish no file.
             let begun = recording
-                .entry
-                .sticky_event::<gstreamer::event::Segment>(0)
+                .span
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
                 .is_some();
             if begun {
                 recording.entry.send_event(gstreamer::event::Eos::new());
@@ -1564,9 +1621,44 @@ mod tests {
     use gstreamer::prelude::*;
 
     use super::{
-        Error, Kept, captured, codes_branch, conversion, decoder, downloader, drawn, linked, made,
-        needs_parser, orient, priority, shown,
+        Error, Kept, Span, captured, codes_branch, conversion, decoder, downloader, drawn, linked,
+        made, needs_parser, orient, priority, shown,
     };
+
+    #[test]
+    fn a_recording_runs_from_its_first_frame_to_its_last() {
+        let second = |seconds| Some(gstreamer::ClockTime::from_seconds(seconds));
+        let first = Span::with(None, second(5));
+        assert_eq!(first.length(), gstreamer::ClockTime::ZERO);
+        let later = Span::with(Some(first), second(7));
+        assert_eq!(later.length(), gstreamer::ClockTime::from_seconds(2));
+        // A frame stamped before the last, as a reordered one, moves
+        // neither end back.
+        assert_eq!(Span::with(Some(later), second(6)), later);
+        // A frame that carries no time is recorded, and leaves the length.
+        assert_eq!(Span::with(Some(later), None), later);
+    }
+
+    /// Equivalence class of frames without a presentation time (a source
+    /// that stamps none): the first begins the recording, so that its stop
+    /// finishes the file, and its length stands at nought until frames
+    /// with a time come.
+    #[test]
+    fn a_frame_without_a_time_begins_a_recording_of_no_length() {
+        let untimed = Span::with(None, None);
+        assert_eq!(untimed, Span { times: None });
+        assert_eq!(untimed.length(), gstreamer::ClockTime::ZERO);
+        assert_eq!(
+            Span::with(Some(untimed), None).length(),
+            gstreamer::ClockTime::ZERO
+        );
+        let timed = Span::with(Some(untimed), Some(gstreamer::ClockTime::from_seconds(3)));
+        assert_eq!(timed.length(), gstreamer::ClockTime::ZERO);
+        assert_eq!(
+            Span::with(Some(timed), Some(gstreamer::ClockTime::from_seconds(4))).length(),
+            gstreamer::ClockTime::from_seconds(1)
+        );
+    }
 
     /// The caps `written` in `GStreamer`'s own notation.
     fn caps(written: &str) -> gstreamer::Caps {

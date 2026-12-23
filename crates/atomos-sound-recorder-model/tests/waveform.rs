@@ -7,6 +7,7 @@
 use atomos_sound_recorder_model::waveform::{
     self, Bar, GUTTER, Kind, Live, bars, capacity, clamped, length, offset, position,
 };
+use atomos_testkit::floats;
 use proptest::prelude::*;
 
 /// The middles of `bars`.
@@ -79,10 +80,10 @@ fn the_recorder_keeps_what_its_width_shows() {
 proptest! {
     #[test]
     fn every_bar_is_inside_the_widget(
-        peaks in proptest::collection::vec(-1.0_f32..2.0, 0..300),
-        width in 0.0_f64..2000.0,
-        height in 0.0_f64..500.0,
-        played in -2.0_f64..3.0,
+        peaks in proptest::collection::vec(floats::within(-1.0_f32..2.0), 0..300),
+        width in floats::within(0.0_f64..2000.0),
+        height in floats::within(0.0_f64..500.0),
+        played in floats::within(-2.0_f64..3.0),
         recorder in any::<bool>(),
     ) {
         let kind = if recorder { Kind::Recorder } else { Kind::Player };
@@ -94,7 +95,7 @@ proptest! {
     }
 
     #[test]
-    fn a_position_survives_its_offset(played in 0.0_f64..=1.0, count in 1_usize..10_000) {
+    fn a_position_survives_its_offset(played in floats::within(0.0_f64..=1.0), count in 1_usize..10_000) {
         let back = position(offset(played, count), count);
         prop_assert!((back - played).abs() < 1e-9);
     }

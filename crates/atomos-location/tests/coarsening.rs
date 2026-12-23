@@ -7,6 +7,7 @@
 
 use atomos_location::coarsening::{CITY_GRID, COUNTRY_GRID, DEVIATION_PER_GRID, Offset, coarsened};
 use atomos_location::position::{LARGEST_RADIUS, Position};
+use atomos_testkit::floats;
 use proptest::prelude::{Strategy, prop_assert, prop_assume, proptest};
 
 /// The metres in a degree of latitude, on the sphere the crate measures on.
@@ -108,7 +109,7 @@ fn any_grid() -> impl proptest::strategy::Strategy<Value = f64> {
     proptest::prop_oneof![
         proptest::strategy::Just(CITY_GRID),
         proptest::strategy::Just(COUNTRY_GRID),
-        (0.0_f64..=atomos_location::position::EARTH_RADIUS.ln()).prop_map(f64::exp),
+        floats::within(0.0_f64..=atomos_location::position::EARTH_RADIUS.ln()).prop_map(f64::exp),
     ]
 }
 
@@ -119,9 +120,9 @@ fn any_latitude() -> impl proptest::strategy::Strategy<Value = f64> {
         proptest::strategy::Just(-90.0),
         proptest::strategy::Just(90.0),
         proptest::strategy::Just(0.0),
-        -90.0_f64..=90.0,
-        -90.0_f64..-89.0,
-        89.0_f64..=90.0,
+        floats::within(-90.0_f64..=90.0),
+        floats::within(-90.0_f64..-89.0),
+        floats::within(89.0_f64..=90.0),
     ]
 }
 
@@ -131,9 +132,9 @@ fn any_longitude() -> impl proptest::strategy::Strategy<Value = f64> {
     proptest::prop_oneof![
         proptest::strategy::Just(-180.0),
         proptest::strategy::Just(180.0),
-        -180.0_f64..=180.0,
-        -180.0_f64..-179.0,
-        179.0_f64..=180.0,
+        floats::within(-180.0_f64..=180.0),
+        floats::within(-180.0_f64..-179.0),
+        floats::within(179.0_f64..=180.0),
     ]
 }
 
@@ -158,7 +159,7 @@ proptest! {
         longitude in any_longitude(),
         entropy in proptest::array::uniform16(proptest::num::u8::ANY),
         grid in any_grid(),
-        radius in 1.0_f64..100_000.0,
+        radius in floats::within(1.0_f64..100_000.0),
     ) {
         let offset = Offset::drawn(0, entropy);
         let truth = Position::new(latitude, longitude, radius).expect("a place");
@@ -171,7 +172,7 @@ proptest! {
         latitude in any_latitude(),
         longitude in any_longitude(),
         grid in any_grid(),
-        within in (-0.5_f64..=0.5, -0.5_f64..=0.5),
+        within in (floats::within(-0.5_f64..=0.5), floats::within(-0.5_f64..=0.5)),
     ) {
         let still = Offset::read("north 0\neast 0\nhour 0\n").expect("no offset");
         let truth = Position::new(latitude, longitude, 1.0).expect("a place");
@@ -211,8 +212,8 @@ proptest! {
 
     #[test]
     fn the_same_position_and_offset_give_the_same_answer(
-        latitude in -90.0_f64..=90.0,
-        longitude in -180.0_f64..=180.0,
+        latitude in floats::within(-90.0_f64..=90.0),
+        longitude in floats::within(-180.0_f64..=180.0),
         entropy in proptest::array::uniform16(proptest::num::u8::ANY),
     ) {
         let truth = Position::new(latitude, longitude, 10.0).expect("a place");

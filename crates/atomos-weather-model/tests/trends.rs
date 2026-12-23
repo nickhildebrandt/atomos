@@ -6,6 +6,7 @@
 
 mod common;
 
+use atomos_testkit::floats;
 use atomos_weather_model::TimeZone;
 use atomos_weather_model::condition::Kind;
 use atomos_weather_model::forecast::{Forecast, Length, Step};
@@ -410,7 +411,7 @@ fn symbol_of(index: u8) -> &'static str {
 proptest! {
     #[test]
     fn a_step_that_changes_nothing_changes_no_trend(
-        temperatures in proptest::collection::vec(-5.0..10.0_f64, 192),
+        temperatures in proptest::collection::vec(floats::within(-5.0..10.0_f64), 192),
         symbols in proptest::collection::vec(0..5_u8, 192),
         delay in 0..48_i64,
         inserted in 0..191_usize,
@@ -432,7 +433,7 @@ proptest! {
     #[test]
     fn trends_are_few_and_the_same_for_the_same_forecast(
         count in 0..72_i64,
-        temperature in -20.0..20.0_f64,
+        temperature in floats::within(-20.0..20.0_f64),
         delay in 0..30_i64,
     ) {
         let forecast = forecast(hourly(instant(midnight()), count, temperature, "rain"));

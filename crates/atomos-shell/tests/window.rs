@@ -61,6 +61,7 @@ fn main() -> ExitCode {
     tests.extend(launching::launching_tests());
     tests.extend(providers::providers_tests());
     Harness::new(tests)
+        .language(atomos_shell::application::translate_from)
         .schemas(fixture("settings"))
         .data(fixture("data"))
         .run()

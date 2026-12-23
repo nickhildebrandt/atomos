@@ -21,6 +21,9 @@ thiserror = { workspace = true }
 # An error said with every cause under it, as the tests hold the server's
 # reasons to (§5d rule 39).
 atomos-error = { workspace = true }
+# A float drawn from a range in a property test the one way, an integer
+# scaled onto it (CONTRIBUTING §5d rule 34).
+atomos-testkit = { workspace = true }
 # The parsers and the selection held to any input (§7); the afl targets are
 # fuzz/targets/read_ntp_packet.rs, read_nts_key_exchange.rs,
 # read_ntp_request.rs and read_nts_key_exchange_request.rs.

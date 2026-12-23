@@ -215,9 +215,11 @@ fn a_refusal_is_said_and_the_overview_stays() {
         asked.borrow()
     );
     // And to the person, in gnome-shell's words; the reason is the
-    // journal's.
+    // journal's. Said once the app's refusal has come back, which is after
+    // its request: waited for itself, never assumed by the time the request
+    // has (2026-12-23: "failure.is_visible()" on a busy machine).
     let failure = overview.launch_failure();
-    assert!(failure.is_visible());
+    until("the refusal said", || failure.is_visible());
     assert_eq!(failure.text(), "Failed to launch “Music”");
     overview.destroy();
 }

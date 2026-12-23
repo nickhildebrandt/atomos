@@ -233,6 +233,7 @@ pub(super) fn select<Index: Copy>(
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, proptest};
 
     use super::select;
@@ -490,8 +491,8 @@ mod tests {
         fn honest_operators_in_the_majority_decide_whatever_the_others_say(
             honest in 2..5usize,
             servers in 1..3usize,
-            liars in proptest::collection::vec(-10.0..10.0f64, 0..4),
-            noise in proptest::collection::vec(-0.004..0.004f64, 12),
+            liars in proptest::collection::vec(floats::within(-10.0..10.0f64), 0..4),
+            noise in proptest::collection::vec(floats::within(-0.004..0.004f64), 12),
         ) {
             // Honest operators, each with up to two servers near the true
             // offset, nought; fewer lying operators, each anywhere and with

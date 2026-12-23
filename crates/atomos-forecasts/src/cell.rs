@@ -243,6 +243,7 @@ impl fmt::Display for Cell {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::{Cell, Outside, WIDEST, width, written};
@@ -366,8 +367,8 @@ mod tests {
     proptest! {
         #[test]
         fn every_position_lies_in_its_cell_whose_centre_has_two_decimals_at_most(
-            latitude in -90.0_f64..=90.0,
-            longitude in -180.0_f64..=180.0,
+            latitude in floats::within(-90.0_f64..=90.0),
+            longitude in floats::within(-180.0_f64..=180.0),
         ) {
             let cell = Cell::of(latitude, longitude).expect("a cell");
             // The centre is a hundredth's multiple, written so.
@@ -394,8 +395,8 @@ mod tests {
 
         #[test]
         fn a_cell_is_centred_at_its_centre_alone(
-            latitude in -90.0_f64..=90.0,
-            longitude in -180.0_f64..=180.0,
+            latitude in floats::within(-90.0_f64..=90.0),
+            longitude in floats::within(-180.0_f64..=180.0),
         ) {
             let cell = Cell::of(latitude, longitude).expect("a cell");
             prop_assert_eq!(Cell::centred_at(cell.latitude(), cell.longitude()), Some(cell));
@@ -405,8 +406,8 @@ mod tests {
 
         #[test]
         fn a_cell_is_its_centre_s_cell(
-            latitude in -90.0_f64..=90.0,
-            longitude in -180.0_f64..=180.0,
+            latitude in floats::within(-90.0_f64..=90.0),
+            longitude in floats::within(-180.0_f64..=180.0),
         ) {
             let cell = Cell::of(latitude, longitude).expect("a cell");
             prop_assert_eq!(Cell::of(cell.latitude(), cell.longitude()), Ok(cell));
@@ -414,8 +415,8 @@ mod tests {
 
         #[test]
         fn a_cell_is_about_two_kilometres_wide_at_every_latitude_below_the_cap(
-            latitude in -89.36_f64..=89.36,
-            longitude in -180.0_f64..=180.0,
+            latitude in floats::within(-89.36_f64..=89.36),
+            longitude in floats::within(-180.0_f64..=180.0),
         ) {
             let cell = Cell::of(latitude, longitude).expect("a cell");
             let width = f64::from(u32::try_from(cell.width_hundredths()).expect("a width")) / 100.0;

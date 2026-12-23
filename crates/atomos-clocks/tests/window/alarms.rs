@@ -9,7 +9,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_clocks::alarm_face::AlarmFace;
@@ -998,16 +997,7 @@ fn bell_failing() {
     assert!(!bell.is_ringing());
     bell.ring("no-such-sound.oga", false);
     assert!(bell.is_ringing());
-    let deadline = Instant::now() + SECOND * 2;
-    let context = glib::MainContext::default();
-    while Instant::now() < deadline {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the stream's error on a sound the resource does not hold; the event would be the bell's error notification, which Bell keeps to itself"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    atomos_desktop_testkit::main_loop::ran_for(SECOND * 2);
     bell.stop();
     assert!(!bell.is_ringing());
     bell.ring("complete.oga", true);

@@ -49,6 +49,10 @@ struct SlowGpu {
 }
 
 impl Screen for SlowGpu {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
     }

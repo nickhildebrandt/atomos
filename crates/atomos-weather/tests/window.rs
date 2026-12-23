@@ -58,6 +58,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(views::last_tests());
     Harness::new(tests)
+        .language(atomos_weather::application::translate_from)
         .schemas(fixture("settings"))
         // The app's icons, which the welcome page and the about dialog show.
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))

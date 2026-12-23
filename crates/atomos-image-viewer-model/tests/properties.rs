@@ -28,6 +28,7 @@ use atomos_image_viewer_model::picture::{self, Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Error, Renderer, Source, render, suggestion};
 use atomos_image_viewer_model::saving::Location;
 use atomos_image_viewer_model::style::{self, Applied, Builtin};
+use atomos_testkit::floats;
 use proptest::prelude::*;
 
 use common::photo::{source, whole};
@@ -35,7 +36,11 @@ use common::reference::{adjusted, byte, decoded, vignetted};
 
 /// A curve of up to five rising points.
 fn curve() -> impl Strategy<Value = Curve> {
-    proptest::collection::vec((0.0_f32..1.0, 0.0_f32..1.0), 0..5).prop_map(|mut points| {
+    proptest::collection::vec(
+        (floats::within(0.0_f32..1.0), floats::within(0.0_f32..1.0)),
+        0..5,
+    )
+    .prop_map(|mut points| {
         points.sort_by(|left, right| left.0.total_cmp(&right.0));
         points.dedup_by(|left, right| left.0 - right.0 < 1e-3);
         let points: Vec<Point> = points.into_iter().map(|(x, y)| Point { x, y }).collect();
@@ -48,14 +53,29 @@ fn edit() -> impl Strategy<Value = Edit> {
     let scalars = Scalar::all();
     let count = scalars.len();
     (
-        proptest::collection::vec((0..count, 0.0_f32..=1.0), 0..6),
+        proptest::collection::vec((0..count, floats::within(0.0_f32..=1.0)), 0..6),
         (0_u8..4, any::<bool>()),
-        proptest::option::of((0.0_f32..0.3, 0.0_f32..0.3, 0.5_f32..0.7, 0.5_f32..0.7)),
+        proptest::option::of((
+            floats::within(0.0_f32..0.3),
+            floats::within(0.0_f32..0.3),
+            floats::within(0.5_f32..0.7),
+            floats::within(0.5_f32..0.7),
+        )),
         proptest::option::of((8_u32..40, 8_u32..40)),
-        proptest::collection::vec((0.0_f32..0.1, 0.0_f32..0.1), 4),
-        proptest::collection::vec((0.1_f32..0.9, 0.1_f32..0.9, 0.01_f32..0.1), 0..3),
+        proptest::collection::vec(
+            (floats::within(0.0_f32..0.1), floats::within(0.0_f32..0.1)),
+            4,
+        ),
+        proptest::collection::vec(
+            (
+                floats::within(0.1_f32..0.9),
+                floats::within(0.1_f32..0.9),
+                floats::within(0.01_f32..0.1),
+            ),
+            0..3,
+        ),
         curve(),
-        proptest::option::of((0..Builtin::ALL.len(), 0.0_f32..=1.0)),
+        proptest::option::of((0..Builtin::ALL.len(), floats::within(0.0_f32..=1.0))),
     )
         .prop_map(
             move |(chosen, (turns, mirrored), crop, size, corners, circles, master, style)| {
@@ -104,7 +124,7 @@ fn edit() -> impl Strategy<Value = Edit> {
 /// height: steep nowhere, so that a step of the input never becomes more
 /// than a few of the output.
 fn gentle_curve() -> impl Strategy<Value = Curve> {
-    proptest::collection::vec(0.0_f32..=1.0, 2..=4).prop_map(|heights| {
+    proptest::collection::vec(floats::within(0.0_f32..=1.0), 2..=4).prop_map(|heights| {
         let last = heights.len() - 1;
         let points: Vec<Point> = (0_u8..)
             .zip(&heights)
@@ -124,7 +144,7 @@ fn point_edit() -> impl Strategy<Value = Edit> {
     (
         point_adjustments(),
         proptest::option::of((gentle_curve(), gentle_curve())),
-        proptest::option::of((0..Builtin::ALL.len(), 0.0_f32..=1.0)),
+        proptest::option::of((0..Builtin::ALL.len(), floats::within(0.0_f32..=1.0))),
     )
         .prop_map(|(adjustments, curves, style)| {
             let mut edit = Edit {
@@ -150,9 +170,16 @@ fn point_edit() -> impl Strategy<Value = Edit> {
 /// Any numbers of the light and colour steps, 3 and 4.
 fn point_adjustments() -> impl Strategy<Value = Adjustments> {
     (
-        -5.0_f32..=5.0,
-        proptest::collection::vec(-1.0_f32..=1.0, 9),
-        proptest::collection::vec((-1.0_f32..=1.0, -1.0_f32..=1.0, -1.0_f32..=1.0), 8),
+        floats::within(-5.0_f32..=5.0),
+        proptest::collection::vec(floats::within(-1.0_f32..=1.0), 9),
+        proptest::collection::vec(
+            (
+                floats::within(-1.0_f32..=1.0),
+                floats::within(-1.0_f32..=1.0),
+                floats::within(-1.0_f32..=1.0),
+            ),
+            8,
+        ),
     )
         .prop_map(|(exposure, numbers, shifts)| {
             let mut adjustments = Adjustments::default();
@@ -239,7 +266,7 @@ proptest! {
     }
 
     #[test]
-    fn stripes_of_a_render_are_the_whole_render(edit in edit(), rows in 1_u32..9, scale in 0.4_f64..=1.0) {
+    fn stripes_of_a_render_are_the_whole_render(edit in edit(), rows in 1_u32..9, scale in floats::within(0.4_f64..=1.0)) {
         let source = source(24, 16);
         let entire = whole(&source, &edit, scale);
         let mut renderer = Renderer::default();
@@ -255,7 +282,7 @@ proptest! {
         edit in edit(),
         corner in (0_u32..1000, 0_u32..1000),
         extent in (0_u32..1000, 0_u32..1000),
-        scale in 0.4_f64..=1.0,
+        scale in floats::within(0.4_f64..=1.0),
     ) {
         let source = source(24, 16);
         let entire = whole(&source, &edit, scale);
@@ -297,7 +324,7 @@ proptest! {
     }
 
     #[test]
-    fn a_kept_render_follows_a_new_framing(first in edit(), mut second in edit(), auto in 0.0_f32..=1.0) {
+    fn a_kept_render_follows_a_new_framing(first in edit(), mut second in edit(), auto in floats::within(0.0_f32..=1.0)) {
         // Everything of the second edit its own, the automatic correction
         // on: what the renderer keeps of the first -- the sampled planes,
         // the denoised ones, the measured suggestion -- must not leak in.
@@ -348,9 +375,9 @@ proptest! {
 
     #[test]
     fn a_perspective_and_its_inverse_compose_to_the_identity(
-        corners in proptest::collection::vec((0.0_f64..0.3, 0.0_f64..0.3), 4),
-        x in 0.0_f64..1.0,
-        y in 0.0_f64..1.0,
+        corners in proptest::collection::vec((floats::within(0.0_f64..0.3), floats::within(0.0_f64..0.3)), 4),
+        x in floats::within(0.0_f64..1.0),
+        y in floats::within(0.0_f64..1.0),
     ) {
         let inwards = [(0.0, 0.0, 1.0, 1.0), (1.0, 0.0, -1.0, 1.0), (1.0, 1.0, -1.0, -1.0), (0.0, 1.0, 1.0, -1.0)];
         let quadrilateral: Vec<(f64, f64)> = corners
@@ -379,7 +406,7 @@ proptest! {
     }
 
     #[test]
-    fn undo_then_redo_changes_nothing(stops in proptest::collection::vec(-5.0_f32..5.0, 1..20), back in 0_usize..20) {
+    fn undo_then_redo_changes_nothing(stops in proptest::collection::vec(floats::within(-5.0_f32..5.0), 1..20), back in 0_usize..20) {
         let mut history = History::new(Edit::default());
         for stop in stops {
             let mut edit = history.current().clone();
@@ -465,9 +492,9 @@ proptest! {
 
     #[test]
     fn the_vignette_stays_within_a_step_of_its_definition(
-        amount in -1.0_f32..=1.0,
-        midpoint in 0.0_f32..=1.0,
-        roundness in 0.0_f32..=1.0,
+        amount in floats::within(-1.0_f32..=1.0),
+        midpoint in floats::within(0.0_f32..=1.0),
+        roundness in floats::within(0.0_f32..=1.0),
         (width, height) in (1_u32..40, 1_u32..40),
     ) {
         let source = source(width, height);
@@ -508,8 +535,8 @@ proptest! {
 
     #[test]
     fn auto_answers_a_dimmed_photo_with_as_much_more_exposure(
-        pixels in proptest::collection::vec([0.2_f32..0.5, 0.2_f32..0.5, 0.2_f32..0.5], 16..64),
-        stops in 0.0_f32..2.0,
+        pixels in proptest::collection::vec([floats::within(0.2_f32..0.5), floats::within(0.2_f32..0.5), floats::within(0.2_f32..0.5)], 16..64),
+        stops in floats::within(0.0_f32..2.0),
     ) {
         let planes = |dimming: f32| {
             let plane = |place: usize| -> Vec<f32> {

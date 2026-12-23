@@ -16,6 +16,7 @@ use atomos_openraster::svg::{
     self, Cap, Drawing, Figure, Join, Paint, Point, Segment, Shape, Style, Text,
 };
 use atomos_openraster::{Content, Editable, Original, Project, read, write};
+use atomos_testkit::floats;
 use proptest::prelude::*;
 
 use crate::common::{grey, picture, written};
@@ -32,25 +33,27 @@ fn line() -> impl Strategy<Value = String> {
 
 /// A coordinate within a million of the origin.
 fn coordinate() -> impl Strategy<Value = f64> {
-    -1e6..1e6_f64
+    floats::within(-1e6..1e6_f64)
 }
 
 /// A size up to a million.
 fn size() -> impl Strategy<Value = f64> {
-    0.0..1e6_f64
+    floats::within(0.0..1e6_f64)
 }
 
 fn paint() -> impl Strategy<Value = Paint> {
     prop_oneof![
         Just(Paint::None),
-        (any::<[u8; 3]>(), prop_oneof![Just(1.0), 0.0..=1.0_f64]).prop_map(
-            |([red, green, blue], opacity)| Paint::Colour {
+        (
+            any::<[u8; 3]>(),
+            prop_oneof![Just(1.0), floats::within(0.0..=1.0_f64)]
+        )
+            .prop_map(|([red, green, blue], opacity)| Paint::Colour {
                 red,
                 green,
                 blue,
                 opacity
-            }
-        ),
+            }),
     ]
 }
 
@@ -189,7 +192,7 @@ fn sized(width: f64, height: f64) -> impl Strategy<Value = Drawing> {
 fn properties() -> impl Strategy<Value = Properties> {
     (
         text(),
-        prop_oneof![Just(1.0), 0.0..=1.0_f64],
+        prop_oneof![Just(1.0), floats::within(0.0..=1.0_f64)],
         any::<bool>(),
         prop::sample::select(Composite::ALL.to_vec()),
         any::<[bool; 3]>(),

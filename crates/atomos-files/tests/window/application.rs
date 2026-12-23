@@ -17,7 +17,6 @@ use atomos_files::application;
 use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
-use atomos_testkit::timeout::Timeout;
 
 use super::{AtHome, names, registered, settled, until};
 
@@ -249,14 +248,9 @@ fn closed_all(application: &adw::Application) {
     for shown in application.windows() {
         shown.close();
     }
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !application.windows().is_empty() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the windows did not close"
-        );
-        glib::MainContext::default().iteration(true);
-    }
+    atomos_desktop_testkit::main_loop::until_unsettled("the windows closed", || {
+        application.windows().is_empty()
+    });
 }
 
 /// A directory the C library cannot take leaves the messages as written.

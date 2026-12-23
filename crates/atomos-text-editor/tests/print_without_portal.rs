@@ -13,12 +13,10 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::picture;
-use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::page::Page;
@@ -51,17 +49,9 @@ fn ended_within_bound<T: 'static>(what: &str, future: impl Future<Output = T> + 
         let value = future.await;
         given.replace(Some(value));
     });
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while slot.borrow().is_none() {
-        assert!(
-            Instant::now() < deadline,
-            "{what} did not end within an answer's bound"
-        );
-        if !context.iteration(false) {
-            std::thread::yield_now();
-        }
-    }
+    atomos_desktop_testkit::main_loop::until_unsettled(&format!("{what} ended"), || {
+        slot.borrow().is_some()
+    });
     slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
 }
 

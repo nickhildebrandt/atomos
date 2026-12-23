@@ -561,6 +561,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::fmt::Write as _;
 
+    use atomos_testkit::floats;
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::{
@@ -967,9 +968,9 @@ mod tests {
 
         #[test]
         fn any_hsl_colour_in_range_is_a_colour(
-            hue in -720.0..720.0_f64,
-            saturation in 0.0..=1.0_f64,
-            lightness in 0.0..=1.0_f64,
+            hue in floats::within(-720.0..720.0_f64),
+            saturation in floats::within(0.0..=1.0_f64),
+            lightness in floats::within(0.0..=1.0_f64),
         ) {
             prop_assert!(hsl(hue, saturation, lightness).is_some());
         }

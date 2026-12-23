@@ -17,12 +17,11 @@ use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
-use atomos_testkit::timeout::Timeout;
+use atomos_desktop_testkit::main_loop::until_telling;
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
@@ -125,25 +124,13 @@ fn heading(pane: &FolderPane) -> String {
 
 /// Waits until the tree shows `expected`, within an answer's bound, and
 /// says what it showed where it did not.
+#[track_caller]
 fn until_rows(pane: &FolderPane, what: &str, expected: &[&str]) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while rows(pane) != expected {
-        assert!(
-            Instant::now() < deadline,
-            "{what} did not happen within {:?}: the tree shows {:?}",
-            Timeout::Answer.duration(),
-            rows(pane)
-        );
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the main context turned, every 5 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
-            )]
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-    settled();
+    until_telling(
+        what,
+        || rows(pane) == expected,
+        || format!("the tree shows {:?}", rows(pane)),
+    );
 }
 
 /// The position of the row named `name`, indentation included.

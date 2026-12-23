@@ -35,8 +35,8 @@ use atomos_desktop_testkit::session::{self, Services};
 use super::capture::{Image, discovered};
 use super::{
     Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, files,
-    fresh_settings, opened, opened_with, part, places, provider, running, said, scratch, settled,
-    streaming, toasted, turn, until,
+    fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
+    scratch, settled, streaming, toasted, turn, until,
 };
 
 /// The tests of this module.
@@ -235,10 +235,8 @@ fn png() {
 
 /// Records a video of about two seconds with `window`: its file.
 fn recorded(window: &Window, directory: &Path) -> std::path::PathBuf {
-    act(window, "win.mode", Some(&"video".to_variant()));
-    act(window, "win.shutter", None);
-    assert_eq!(window.state(), State::Recording);
-    running(2);
+    super::capture::started(window);
+    recorded_for(window, 2);
     act(window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
     let written = files(directory);
@@ -594,7 +592,7 @@ fn inhibited() {
     until("the session holds the recording", || {
         services.held() == [showing.clone(), recording.clone()]
     });
-    running(1);
+    recorded_for(&window, 1);
     act(&window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
     until("the recording's inhibition goes", || {
@@ -1211,7 +1209,7 @@ fn microphone_fallback() {
         &filled(messages::MICROPHONE_MISSING, &["USB Microphone"]),
     );
     assert_eq!(provider::asked(), [None]);
-    running(2);
+    recorded_for(&window, 2);
     act(&window, "win.shutter", None);
     until("the second video is finished", || {
         window.state() == State::Viewing && files(&videos).len() == 2
@@ -1280,7 +1278,7 @@ fn held_keys() {
     assert!(pressed(&window, "t"));
     assert_eq!(window.state(), State::Recording);
     // The window's activity changed: T pressed again is a new press.
-    running(2);
+    recorded_for(&window, 2);
     window.notify("is-active");
     assert!(pressed(&window, "t"));
     until("the video is finished", || window.state() == State::Viewing);
