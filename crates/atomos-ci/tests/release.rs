@@ -1231,10 +1231,17 @@ fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // sleeps past a second given to it.
     use atomos_ci::release::build::{Asked, Environment, build};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let root = packaged_by(directory.path(), "#!/bin/bash\nexec sleep 600\n");
+    // It sleeps as long as a test waits for an answer at the most: a build
+    // that held no deadline ends there, and the test fails at once, saying
+    // so, and leaves nothing running.
+    let script = format!(
+        "#!/bin/bash\nexec sleep {}\n",
+        Timeout::Answer.duration().as_secs()
+    );
+    let root = packaged_by(directory.path(), &script);
     let builds = directory.path().join("builds");
     let started = Instant::now();
-    let error = build(
+    let built = build(
         &Asked {
             root: &root,
             environment: Environment::Reference,
@@ -1245,9 +1252,19 @@ fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
             stop: None,
         },
         &atomos_output::Output::new(false),
-    )
-    .expect_err("past its deadline");
-    assert!(started.elapsed() < Timeout::Answer.duration());
+    );
+    let Err(error) = built else {
+        panic!(
+            "the build was not ended at its deadline of 1 s: it came out {built:?} after {:?}",
+            started.elapsed()
+        );
+    };
+    assert!(
+        started.elapsed() < Timeout::Answer.duration(),
+        "{:?}: {}",
+        started.elapsed(),
+        atomos_error::said(&error)
+    );
     assert!(
         atomos_error::said(&error)
             .starts_with("ci/release-package.sh ran past its 1 s and was ended; its log is "),
