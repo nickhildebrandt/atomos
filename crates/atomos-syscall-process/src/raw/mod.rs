@@ -327,6 +327,25 @@ mod tests {
             "PPPIOCNEWUNIT",
             "PPPIOCSNPMODE",
             "PPPIOCGIDLE64",
+            // the time service's (decision 0207): a datagram sent, by the
+            // Network Manager's `send` above (a socket shut is the broker's
+            // `shutdown` above); the ioctls
+            // that read a structure the kernel writes, their trait, and the
+            // test's own structure under it; the four structures zeroed for
+            // the clock's discipline and the PTP clock's offsets, the three
+            // of those the ioctls write, and the discipline itself,
+            // `clock_adjtime`.
+            "Written",
+            "ioctl_written",
+            "Written for the test's Waiting",
+            "Zeroable for timex",
+            "Zeroable for ptp_sys_offset_precise",
+            "Zeroable for ptp_sys_offset_extended",
+            "Zeroable for ptp_sys_offset",
+            "Written for ptp_sys_offset_precise",
+            "Written for ptp_sys_offset_extended",
+            "Written for ptp_sys_offset",
+            "clock_adjtime",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

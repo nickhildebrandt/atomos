@@ -554,7 +554,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
         (0, format!("{at}\n"))
     );
     // A day ahead of the version that runs -- started from the boot menu,
-    // or an older UKI put on the ESP: not held, whether chrony set the
+    // or an older UKI put on the ESP: not held, whether the clock's keeper set the
     // clock or not, and raised to none past its own.
     machine.floor_count(at + 1);
     for set in [true, false] {
@@ -565,7 +565,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
         answered(&context, &["floor", "raise"]),
         (0, format!("{}\n", at + 1))
     );
-    // After tomorrow, 2026-12-14: ahead of a clock chrony set -- held, never
+    // After tomorrow, 2026-12-14: ahead of a clock its keeper set -- held, never
     // a trial failed for it, and raised to nothing, the raise's unit failed.
     // By a clock nobody set, which may be the firmware's set back: below.
     let ahead = atomos_image::floor::count(today().days_later(2).number());
@@ -657,7 +657,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     // Review 3, minor 6, and decision 0094: the version marked good is
     // recorded in the TPM beside the counter, whatever the counter does;
     // the check holds the version that runs to it at every start, and in
-    // the minimum's place while it is after tomorrow by a clock chrony set.
+    // the minimum's place while it is after tomorrow by a clock its keeper set.
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE, written};
     let machine = Machine::new(None);

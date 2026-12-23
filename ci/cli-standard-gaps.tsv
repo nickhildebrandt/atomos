@@ -21,6 +21,7 @@ cli-gap-005	CLI-003 atomos ssh	decision 0268; Q-501	until: 2027-01-31	row: M3.44
 cli-gap-006	CLI-004 --config	Q-422	until: 2027-01-31	row: M3.41	`config` is no word of the vocabulary, and the project is `-p/--project`: `approve -p <PATH>`
 cli-gap-007	CLI-004 --dyndns	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-008	CLI-004 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-167	CLI-004 --time	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-009	CLI-010 atomos admin recovery-key	Q-501	until: 2027-01-31	row: M3.43	a noun as a verb, three commands by switch: `key create recovery`, `key rotate recovery`, `admin acknowledge`
 cli-gap-010	CLI-010 atomos admin renew	Q-501	until: 2027-01-31	row: M3.43	not a verb of the list: `key rotate administrator`, and `key retire administrator` for `--forget-previous`
 cli-gap-011	CLI-010 atomos admin rights	Q-501	until: 2027-01-31	row: M3.44	a noun as a verb: `admin set <NAME> --right <RIGHT>...`
@@ -107,6 +108,7 @@ cli-gap-091	CLI-035 --sector-size	Q-501	until: 2027-01-31	row: M3.41	one long na
 cli-gap-092	CLI-035 --settings	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-093	CLI-035 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-094	CLI-035 --threats	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
+cli-gap-168	CLI-035 --time	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-095	CLI-035 --update	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-096	CLI-038 atomos --json	Q-501	until: 2027-01-31	row: M3.19	not global: every command answers in JSON under one global `--json`
 cli-gap-097	CLI-060 atomos admin add	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`

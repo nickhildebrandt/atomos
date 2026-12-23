@@ -47,6 +47,12 @@ fn a_machine_with_a_network_gets_the_backend_and_starts_it() {
             .any(|word| word == "network-manager"),
         "the package is installed by the module that needs it, not by the operator"
     );
+    // And `ip`, which the claims about each network ask, named by the
+    // module itself: no other package is relied on to bring it along.
+    assert!(
+        sandbox.installed().iter().any(|word| word == "iproute2"),
+        "ip is installed where the machine is on a network"
+    );
     assert!(
         image.exists("/etc/systemd/system/multi-user.target.wants/NetworkManager.service"),
         "and the service is on: a backend that is installed and not running owns nothing"

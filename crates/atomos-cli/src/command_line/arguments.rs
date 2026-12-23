@@ -132,6 +132,12 @@ pub enum Command {
         #[arg(long)]
         init: Option<PathBuf>,
 
+        /// The time service every image carries, which keeps the machine's
+        /// clock and says when it is set. Defaults to `atomos-time` beside
+        /// this program.
+        #[arg(long)]
+        time: Option<PathBuf>,
+
         /// The keyring that opens the vault at boot. Defaults to
         /// `atomos-keyring` beside this program.
         #[arg(long)]
@@ -300,6 +306,12 @@ pub enum Command {
         /// `atomos-init` beside this program.
         #[arg(long)]
         init: Option<PathBuf>,
+
+        /// The time service every image carries, which keeps the machine's
+        /// clock and says when it is set. Defaults to `atomos-time` beside
+        /// this program.
+        #[arg(long)]
+        time: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
@@ -1123,6 +1135,12 @@ pub struct PublishArguments {
     #[arg(long)]
     pub init: Option<PathBuf>,
 
+    /// The time service every image carries, which keeps the machine's
+    /// clock and says when it is set. Defaults to `atomos-time` beside this
+    /// program.
+    #[arg(long)]
+    pub time: Option<PathBuf>,
+
     /// The keyring that opens the vault at boot. Defaults to
     /// `atomos-keyring` beside this program.
     #[arg(long)]
@@ -1339,6 +1357,11 @@ pub struct TestArguments {
     /// beside this program.
     #[arg(long)]
     pub init: Option<PathBuf>,
+
+    /// The time service the prober is built with, as every image is.
+    /// Defaults to `atomos-time` beside this program.
+    #[arg(long)]
+    pub time: Option<PathBuf>,
 
     /// The daemon laid over the image and over the prober. Defaults to
     /// `atomos-testd` beside this program.
@@ -1664,6 +1687,12 @@ pub enum Pins {
         /// `atomos-init` beside this program.
         #[arg(long)]
         init: Option<PathBuf>,
+
+        /// The time service every image carries, which keeps the machine's
+        /// clock and says when it is set. Defaults to `atomos-time` beside
+        /// this program.
+        #[arg(long)]
+        time: Option<PathBuf>,
 
         /// The keyring that opens a machine's vault at boot. Defaults to
         /// `atomos-keyring` beside this program.

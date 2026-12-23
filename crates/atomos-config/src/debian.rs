@@ -49,6 +49,15 @@ pub struct Day {
     pub what: &'static str,
 }
 
+/// Debian releases trixie: the earliest date an image of this atomos can
+/// have, as each is built from trixie's archive after it -- the image's
+/// date where a build knows no state of the archive to date it by (Q-277).
+pub const RELEASED: Day = Day {
+    date: "2025-08-09",
+    at: 1_754_697_600,
+    what: "Debian releases trixie, Debian 13",
+};
+
 /// Debian's security team hands trixie over to LTS, which covers fewer
 /// packages and architectures than the team did (wiki.debian.org/LTS).
 pub const HANDED_OVER: Day = Day {

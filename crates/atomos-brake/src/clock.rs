@@ -77,7 +77,7 @@ pub const UNSAVED: u64 = 1 << 22;
 pub struct Reading {
     /// The wall clock: milliseconds since 1970, UTC.
     pub wall: i64,
-    /// Whether chrony had set the wall clock from a source it
+    /// Whether the clock's keeper had set the wall clock from a source it
     /// authenticated by NTS: the one wall clock that may end a window
     /// where no other clock is shared.
     pub synchronised: bool,
@@ -99,7 +99,7 @@ pub struct Boot {
 
 impl Reading {
     /// The reading now: the wall clock and the boot's monotonic clock, each
-    /// in milliseconds, whether chrony set the wall clock, and what the
+    /// in milliseconds, whether the clock's keeper set the wall clock, and what the
     /// unit that reads the clocks read of the boot and the TPM ([`read`])
     /// -- where it read nothing, no boot and no TPM is known.
     #[must_use]

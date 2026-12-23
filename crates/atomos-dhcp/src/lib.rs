@@ -22,8 +22,10 @@
 //!   address.
 //! - [`link_local`]: an IPv4 link-local address (RFC 3927) where no server
 //!   answers.
-//! - [`suffixes`]: the Public Suffix List, whose suffixes are refused as
-//!   search domains.
+//!
+//! The Public Suffix List, whose suffixes a lease refuses as search
+//! domains, is read by `atomos-publicsuffix`, a leaf the time service
+//! reads it with too.
 //!
 //! ## Why it is a crate of its own, and why it does nothing
 //!
@@ -51,7 +53,6 @@ pub mod name;
 pub mod option;
 pub mod privacy;
 pub mod search;
-pub mod suffixes;
 
 /// Where the crate's randomness comes from: transactions, the times a
 /// client waits, the order a foreign network is told its options in. The

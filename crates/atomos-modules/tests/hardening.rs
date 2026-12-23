@@ -15,7 +15,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use common::build;
 use common::files::text;
-use common::sandboxes::Nothing;
+use common::sandboxes::{Nothing, Recording};
 
 /// A machine on a network it only uses.
 fn consumer() -> atomos_config::schema::Config {
@@ -238,6 +238,39 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                  {settings}"
             );
         }
+    }
+}
+
+#[test]
+fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
+    // Requirement: a claim's command is a program the machine has
+    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
+    // and the hardening claims read every setting back with `sysctl -n` on
+    // every machine -- so the module that makes them true installs it, not
+    // a package that happens to depend on it (chrony did, through ucf, until
+    // the time service took its place, decision 0207, and 37 claims then
+    // found no `sysctl`). Technique: a machine of each role, built with a
+    // sandbox that records what dpkg is handed. Oracle: the claims derived
+    // for it, and the packages handed.
+    for config in [consumer(), provider()] {
+        let reads_back = expectations::derive(&config).iter().any(|claim| {
+            use expectations::Check;
+            let (Check::CommandOutputContains { argv, .. }
+            | Check::CommandOutputExcludes { argv, .. }
+            | Check::CommandSucceeds { argv }) = &claim.check
+            else {
+                return false;
+            };
+            argv.first().is_some_and(|program| program == "sysctl")
+        });
+        assert!(reads_back, "a claim reads a setting back with sysctl");
+        let sandbox = Recording::default();
+        common::build_config(&config, &sandbox);
+        let installed = sandbox.installed();
+        assert!(
+            installed.iter().any(|name| name == "procps"),
+            "{installed:?}"
+        );
     }
 }
 

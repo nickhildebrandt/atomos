@@ -80,8 +80,10 @@ nothing but a warning.
 
 ## What the machine runs, which atomos configures and does not fetch with
 
-- **chrony** keeps the time from PTB's and Netnod's servers over NTS, or the
-  configuration's `time.servers`, over NTS as well: never plain NTP (Q-243).
+- **atomos-time** keeps the time from PTB's, Netnod's and TimeNL's servers
+  over NTS, or the configuration's `time.servers`, over NTS as well: never
+  plain NTP (Q-243). **chrony** does on a machine that serves time to its
+  networks, and answers the machines there.
 - **The kiosk's browser** loads the page the configuration names; its updates,
   Safe Browsing and every call home are switched off.
 - **NetworkManager**'s connectivity check is switched off.

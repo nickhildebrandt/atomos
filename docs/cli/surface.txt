@@ -75,6 +75,7 @@ atomos build
     [CONFIG]
     -o, --output <OUTPUT>
     --init <INIT>
+    --time <TIME>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --keys <KEYS>
@@ -140,6 +141,7 @@ atomos install
     --settings <SETTINGS>  required
     --disk <SERIAL=PATH>...
     --init <INIT>
+    --time <TIME>
     --keyring <KEYRING>
     --dyndns <DYNDNS>
     --node <NODE>
@@ -177,6 +179,7 @@ atomos lock
 atomos lock update
     [CONFIG]
     --init <INIT>
+    --time <TIME>
     --keyring <KEYRING>
     --dyndns <DYNDNS>
     --node <NODE>
@@ -197,6 +200,7 @@ atomos publish
     --image <IMAGE>
     --settings <SETTINGS>
     --init <INIT>
+    --time <TIME>
     --keyring <KEYRING>
     --dyndns <DYNDNS>
     --node <NODE>
@@ -256,6 +260,7 @@ atomos test
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --init <INIT>
+    --time <TIME>
     --testd <TESTD>
     --report <FORMAT=FILE>...
     --leave-out <WHAT>...

@@ -56,7 +56,6 @@ use atomos_dhcp::link_local::{self, LinkLocal};
 use atomos_dhcp::message::{self, HardwareAddress, Kind, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
-use atomos_dhcp::suffixes;
 
 /// The card the client speaks through.
 const CARD: HardwareAddress = HardwareAddress([0x02, 0x00, 0x5e, 0x10, 0x20, 0x30]);
@@ -241,7 +240,7 @@ fn exercise(data: &[u8]) {
         }
     };
     let foreign = !standing.is_own();
-    let suffixes = suffixes::read(SUFFIXES).expect("the target's own suffixes");
+    let suffixes = atomos_publicsuffix::read(SUFFIXES).expect("the target's own suffixes");
     let transmits = flags & 8 != 0;
     let authority = [
         Authority::Authoritative,

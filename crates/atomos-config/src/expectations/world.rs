@@ -103,11 +103,13 @@ pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
 /// (Q-150): at their addresses in the real world, as the world's names do
 /// where they can. The world adds them to its names for a machine that keeps
 /// time from them, and serves the time there.
-pub const CLOCKS: [(&str, [u8; 4]); 4] = [
+pub const CLOCKS: [(&str, [u8; 4]); 6] = [
     ("ptbtime1.ptb.de", [192, 53, 103, 108]),
     ("ptbtime4.ptb.de", [194, 94, 95, 123]),
     ("sth1.nts.netnod.se", [194, 58, 207, 69]),
     ("sth2.nts.netnod.se", [194, 58, 207, 74]),
+    ("ntppool3.time.nl", [145, 102, 0, 156]),
+    ("ntppool4.time.nl", [145, 102, 0, 154]),
 ];
 
 #[cfg(test)]

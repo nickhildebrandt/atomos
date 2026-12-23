@@ -122,7 +122,7 @@ pub struct Trusting<'a> {
     pub running: &'a Declared,
     /// The project's name.
     pub project: &'a str,
-    /// Today, by the clock chrony set.
+    /// Today, by the clock its keeper set.
     pub today: Day,
     /// The clocks, now.
     pub now: Clocks,

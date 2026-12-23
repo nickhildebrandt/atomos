@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The clock: the servers a machine follows and the one it serves.
+//! The clock: the servers a machine follows and the one it serves --
+//! chrony's claims on a machine that serves time, the time service's on
+//! every other (decision 0207).
+
+use std::fmt::Write as _;
 
 use atomos_config::expectations::{Breaker, Check, Level};
-use atomos_config::schema::time::HYPERVISOR_CLOCK;
+use atomos_config::schema::time::{HYPERVISOR_CLOCK, PROGRAM};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME, argv, check_of};
@@ -15,6 +19,18 @@ const LAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n  
 /// A router of [`LAN`]'s, alone on it.
 const LAN_ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
                           provider\n";
+
+/// [`LAN_ROUTER`], a virtual machine: chrony keeps and serves its clock,
+/// and reads its hypervisor's.
+const LAN_ROUTER_GUEST: &str = "target: vm\nvault:\n  unlock: passphrase\nnetworks:\n  - network: \
+                                lan\n    role: provider\n";
+
+/// A project of one network, on which the internet is.
+const OUTSIDE: &str = "networks:\n  - name: external\n    internet: exposed\n";
+
+/// A machine of [`OUTSIDE`]'s, on that network alone, which serves no time:
+/// the time service keeps its clock, from atomos's servers.
+const OUT_THERE: &str = "networks:\n  - network: external\n";
 
 /// chrony's list of what it may select from, as chronyd 4.6.1 printed it
 /// with four NTS sources, one a network named that could not prove its
@@ -101,8 +117,8 @@ fn handed() -> (tempfile::TempDir, std::path::PathBuf) {
 #[test]
 fn the_clock_follows_only_what_proved_who_it_is() {
     // Q-150: every machine's servers speak NTS, and none that has not proven
-    // who it is may set the clock.
-    let minimal = claims("");
+    // who it is may set the clock -- chrony's, on a machine that serves time.
+    let minimal = claims_on(LAN, LAN_ROUTER);
     let Check::CommandSucceeds { argv } = check_of(&minimal, "time:authenticated") else {
         panic!("a script");
     };
@@ -196,6 +212,29 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
 }
 
 #[test]
+fn a_router_whose_instance_has_no_domain_is_claimed_to_serve_no_nts() {
+    // Equivalence class of the serving machine with no domain, which
+    // coherence refuses (a provider names its instance's domain) and the
+    // derivation holds on its own all the same: no CA vouches for a name of
+    // its (Q-278), so it is claimed to answer its network and never to serve
+    // NTS there.
+    let mut config = super::common::projects::on(LAN, LAN_ROUTER)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    let served: Vec<String> = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .map(|expectation| expectation.id)
+        .collect();
+    assert!(served.contains(&"time:nts/lan".to_owned()), "{served:?}");
+    config.domain = None;
+    let ids: Vec<String> = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .map(|expectation| expectation.id)
+        .collect();
+    assert!(ids.contains(&"time:answers/lan".to_owned()), "{ids:?}");
+    assert!(!ids.iter().any(|id| id.starts_with("time:nts")), "{ids:?}");
+}
+
+#[test]
 fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // Every machine keeps time; a machine that runs a network serves it, and
     // is asked for it on its own address there -- without the prefix, which
@@ -210,10 +249,10 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
         !ids.iter().any(|id| id.starts_with("time:answers")),
         "{ids:?}"
     );
-    // And on every machine nothing holds chrony's command port, which any
+    // And where chrony keeps it, nothing holds its command port, which any
     // account could reach: the kernel's own list of UDP sockets, read for
     // port 323 in hex, after the address and before the next column.
-    let closed = check_of(&minimal, "time:command_closed");
+    let closed = check_of(&claims_on(LAN, LAN_ROUTER), "time:command_closed");
     assert_eq!(
         closed,
         Check::CommandSucceeds {
@@ -255,7 +294,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     // Round 16, M5.7: the hypervisor's clock is a reference clock, which
     // proves nothing over NTS and stays selectable under `authselectmode
     // require`; where the unit handed it to chrony, it alone is spared.
-    let guest = claims("target: vm\n");
+    let guest = claims_on(LAN, LAN_ROUTER_GUEST);
     let Check::CommandSucceeds { argv } = check_of(&guest, "time:authenticated") else {
         panic!("a script");
     };
@@ -273,7 +312,9 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     let missing = handed_at(&argv, &link.with_file_name("none.conf"));
     assert!(!with_chronyc(&missing, Some(FOLLOWS_THE_HYPERVISOR)));
     // Nor on a machine that is not a virtual one, whatever it has under /run.
-    let Check::CommandSucceeds { argv } = check_of(&claims(""), "time:authenticated") else {
+    let Check::CommandSucceeds { argv } =
+        check_of(&claims_on(LAN, LAN_ROUTER), "time:authenticated")
+    else {
         panic!("a script");
     };
     assert!(!with_chronyc(
@@ -323,13 +364,14 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
 
 #[test]
 fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
-    // Round 16, M5.7: claimed of a virtual machine alone, from its target.
+    // Round 16, M5.7: claimed of a virtual machine alone, from its target --
+    // here one whose clock chrony keeps, as it serves time.
     assert!(
-        !claims("")
+        !claims_on(LAN, LAN_ROUTER)
             .iter()
             .any(|claim| claim.id == "time:hypervisor_clock")
     );
-    let guest = claims("target: vm\n");
+    let guest = claims_on(LAN, LAN_ROUTER_GUEST);
     let claim = guest
         .iter()
         .find(|claim| claim.id == "time:hypervisor_clock")
@@ -425,5 +467,578 @@ fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
     assert_eq!(
         settable(LAN, &format!("{LAN_ROUTER}target: vm\n")),
         (true, false)
+    );
+}
+
+/// `argv` with the time service, the kernel's account of a process and
+/// what `systemctl` and `systemd-detect-virt` say each stood in for:
+/// `atomos-time status` printing `status`, or failing where it is `None`;
+/// `systemctl show -P <property> <unit>` printing what `shown` has for
+/// the pair, `1` for a main PID; `/proc/<pid>/status` holding `process`.
+/// Whether it succeeded, and what it printed.
+fn with_the_time_service(
+    argv: &[String],
+    status: Option<&str>,
+    shown: &[(&str, &str, &str)],
+    process: &str,
+    virtualisation: &str,
+) -> (bool, String) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-time-claims-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    let program = at.join("atomos-time");
+    let printed = at.join("status.said");
+    std::fs::write(&printed, status.unwrap_or_default()).expect("written");
+    atomos_testkit::executable::write(
+        &program,
+        match status {
+            Some(_) => format!(
+                "#!/bin/sh\n[ \"$1\" = status ] || exit 2\ncat '{}'\n",
+                printed.display()
+            ),
+            None => "#!/bin/sh\necho 'no status of the time service' >&2\nexit 1\n".to_owned(),
+        },
+        0o755,
+    );
+    let mut answers =
+        String::from("#!/bin/sh\n[ \"$1 $2\" = 'show -P' ] || exit 2\ncase \"$3 $4\" in\n");
+    for (property, unit, value) in shown {
+        let _ = writeln!(answers, "'{property} {unit}') echo '{value}';;");
+    }
+    answers.push_str("'MainPID '*) echo 1;;\n*) exit 3;;\nesac\n");
+    atomos_testkit::executable::write(at.join("systemctl"), answers, 0o755);
+    atomos_testkit::executable::write(
+        at.join("systemd-detect-virt"),
+        format!("#!/bin/sh\necho {virtualisation}\n"),
+        0o755,
+    );
+    let kept = at.join("process");
+    std::fs::write(&kept, process).expect("written");
+    let argv: Vec<String> = argv
+        .iter()
+        .map(|word| {
+            word.replace(PROGRAM, &program.display().to_string())
+                .replace("/proc/$pid/status", &kept.display().to_string())
+        })
+        .collect();
+    let ran = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .output()
+        .expect("sh runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+/// What the time service says of a clock it set, from two operators.
+const SYNCHRONISED: &str = "\
+# atomos-time status (decision 0207)
+synchronised yes
+offset -1200
+uncertainty 300000
+quorum 2
+source ptbtime1.ptb.de ptb.de agreeing 12000 300000
+source sth1.nts.netnod.se netnod.se agreeing 15000 310000
+";
+
+/// A process's capability sets, each `set`, as `/proc/<pid>/status` writes them.
+fn capability_sets(set: &str) -> String {
+    let mut out = String::new();
+    for name in ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"] {
+        let _ = writeln!(out, "{name}:\t{set}");
+    }
+    out.push_str("NoNewPrivs:\t1\n");
+    out
+}
+
+#[test]
+fn a_machine_that_serves_no_time_claims_the_time_service_and_no_chrony() {
+    // Decision 0207: no claim asks chrony anything where the time service
+    // keeps the clock -- it is not there -- and the service's own are made.
+    for machine in [
+        claims(""),
+        claims("target: vm\n"),
+        claims_on(OUTSIDE, OUT_THERE),
+    ] {
+        let ids: Vec<&str> = machine.iter().map(|claim| claim.id.as_str()).collect();
+        for id in [
+            "time:kept",
+            "time:one_keeper",
+            "time:steerer_alone",
+            "time:synchroniser_unprivileged",
+        ] {
+            assert!(ids.contains(&id), "{id}: {ids:?}");
+        }
+        for id in [
+            "time:command_closed",
+            "time:authenticated",
+            "time:dates_after_the_first",
+        ] {
+            assert!(!ids.contains(&id), "{id}: {ids:?}");
+        }
+        for claim in machine.iter().filter(|claim| claim.id.starts_with("time:")) {
+            let (Check::CommandSucceeds { argv } | Check::CommandOutputContains { argv, .. }) =
+                &claim.check
+            else {
+                continue;
+            };
+            assert!(
+                !argv.join(" ").contains("chronyc"),
+                "{}: {argv:?}",
+                claim.id
+            );
+        }
+    }
+}
+
+#[test]
+fn the_time_service_is_kept_where_it_says_what_it_knows() {
+    let machine = claims("");
+    let kept = machine
+        .iter()
+        .find(|claim| claim.id == "time:kept")
+        .expect("claimed");
+    assert_eq!(kept.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &kept.check else {
+        panic!("a script");
+    };
+    let (passed, said) = with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "none");
+    assert!(passed);
+    assert_eq!(said, SYNCHRONISED, "the record, printed for the reader");
+    // No record: why, printed, and the claim failed.
+    let (passed, said) = with_the_time_service(argv, None, &[], "", "none");
+    assert!(!passed);
+    assert_eq!(said, "no status of the time service\n");
+    // Broken by the service stopped and its record taken away -- the
+    // directory outlives the process, as the steerer's socket is in it.
+    assert_eq!(
+        kept.breaker,
+        Breaker::Commands {
+            breaks: "systemctl stop atomos-time.service && rm -f /run/atomos-time/status"
+                .to_owned(),
+            mends: "systemctl start atomos-time.service".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn chrony_is_no_unit_where_the_time_service_keeps_the_clock() {
+    // Two clients disciplining one clock would fight over it.
+    let machine = claims("");
+    let one = machine
+        .iter()
+        .find(|claim| claim.id == "time:one_keeper")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &one.check else {
+        panic!("a script");
+    };
+    let with = |state: &str| {
+        with_the_time_service(
+            argv,
+            None,
+            &[("LoadState", "chrony.service", state)],
+            "",
+            "none",
+        )
+    };
+    assert!(with("not-found").0);
+    let (passed, said) = with("loaded");
+    assert!(!passed);
+    assert_eq!(said, "chrony.service is loaded\n");
+    let Breaker::Commands { breaks, mends } = &one.breaker else {
+        panic!("commands");
+    };
+    assert!(breaks.ends_with("> /run/systemd/system/chrony.service && systemctl daemon-reload"));
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system/chrony.service && systemctl daemon-reload"
+    );
+    // And the mirror on a machine that serves time: chrony keeps it, and
+    // the time service's synchronising process is no unit there.
+    let gateway = claims_on(LAN, LAN_ROUTER);
+    let Check::CommandSucceeds { argv } = check_of(&gateway, "time:one_keeper") else {
+        panic!("a script");
+    };
+    let with = |state: &str| {
+        with_the_time_service(
+            &argv,
+            None,
+            &[("LoadState", "atomos-time.service", state)],
+            "",
+            "none",
+        )
+    };
+    assert!(with("not-found").0);
+    assert_eq!(
+        with("loaded"),
+        (false, "atomos-time.service is loaded\n".to_owned())
+    );
+}
+
+#[test]
+fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
+    // Decision 0207: CAP_SYS_TIME, bit 25, in every set of the steerer's,
+    // and nothing else; no capability in any set of the synchronising
+    // process's -- as the kernel keeps them for the running process.
+    let machine = claims("");
+    for (id, held, unit) in [
+        (
+            "time:steerer_alone",
+            "0000000002000000",
+            "atomos-time-steer.service",
+        ),
+        (
+            "time:synchroniser_unprivileged",
+            "0000000000000000",
+            "atomos-time.service",
+        ),
+    ] {
+        let claim = machine
+            .iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed");
+        assert_eq!(claim.level, Level::Three, "{id}");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a script");
+        };
+        assert!(
+            argv[2].contains(&format!("systemctl show -P MainPID {unit}")),
+            "{id}"
+        );
+        let run = |process: &str| with_the_time_service(argv, None, &[], process, "none");
+        assert!(run(&capability_sets(held)).0, "{id}");
+        // A capability more in one set: that line, printed.
+        let wider =
+            capability_sets(held).replace(&format!("CapBnd:\t{held}"), "CapBnd:\t0000000002002000");
+        let (passed, said) = run(&wider);
+        assert!(!passed, "{id}");
+        assert_eq!(said, "CapBnd:\t0000000002002000\n", "{id}");
+        // Broken by a drop-in that gives the unit CAP_NET_RAW besides, the
+        // unit started again over it.
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("commands");
+        };
+        assert!(
+            breaks.contains("CapabilityBoundingSet=CAP_NET_RAW"),
+            "{id}: {breaks}"
+        );
+        assert!(breaks.contains(&format!("{unit}.d")), "{id}: {breaks}");
+        assert!(mends.contains("systemctl daemon-reload"), "{id}: {mends}");
+    }
+    // The steerer, started once a boot, is started again by forgetting it
+    // was: and the synchronising process with it.
+    let steerer = machine
+        .iter()
+        .find(|claim| claim.id == "time:steerer_alone")
+        .expect("claimed");
+    let Breaker::Commands { breaks, .. } = &steerer.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.ends_with(
+            "systemctl reset-failed atomos-time-steer.service && systemctl restart \
+             atomos-time-steer.service atomos-time.service"
+        ),
+        "{breaks}"
+    );
+}
+
+#[test]
+fn a_process_that_is_not_running_holds_no_claim_of_its_privileges() {
+    let machine = claims("");
+    let Check::CommandSucceeds { argv } = check_of(&machine, "time:steerer_alone") else {
+        panic!("a script");
+    };
+    let stopped: Vec<String> = argv
+        .iter()
+        .map(|word| word.replace("MainPID", "Stopped"))
+        .collect();
+    let (passed, said) = with_the_time_service(
+        &stopped,
+        None,
+        &[("Stopped", "atomos-time-steer.service", "0")],
+        "",
+        "none",
+    );
+    assert!(!passed);
+    assert_eq!(said, "atomos-time-steer.service runs no process\n");
+}
+
+#[test]
+fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
+    // Nothing can set the clock of a machine with no way to a server and
+    // no hypervisor: nothing claimed of it.
+    for id in ["time:synchronised", "time:sync_target"] {
+        assert!(!claims("").iter().any(|claim| claim.id == id), "{id}");
+    }
+    let out_there = claims_on(OUTSIDE, OUT_THERE);
+    let synchronised = out_there
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("claimed");
+    assert_eq!(synchronised.level, Level::Four);
+    assert_eq!(
+        synchronised.origin.field, "time.servers",
+        "where the clock comes from"
+    );
+    let Check::CommandSucceeds { argv } = &synchronised.check else {
+        panic!("a script");
+    };
+    assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "none").0);
+    // Not synchronised: the record printed, which says why.
+    let unset = SYNCHRONISED.replace("synchronised yes", "synchronised no");
+    let (passed, said) = with_the_time_service(argv, Some(&unset), &[], "", "none");
+    assert!(!passed);
+    assert_eq!(said, unset);
+    assert!(!with_the_time_service(argv, None, &[], "", "none").0);
+    // Broken by every source out of its reach: no network -- and on a
+    // virtual machine no device, its hypervisor's clock among them.
+    let Breaker::Commands { breaks, .. } = &synchronised.breaker else {
+        panic!("commands");
+    };
+    assert!(breaks.contains("IPAddressDeny=any\n"), "{breaks}");
+    assert!(!breaks.contains("DeviceAllow="), "{breaks}");
+    let guest = claims("target: vm\n");
+    let Breaker::Commands { breaks, .. } = &guest
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("a hypervisor's clock may set it")
+        .breaker
+    else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.contains("IPAddressDeny=any\nDeviceAllow=\n"),
+        "{breaks}"
+    );
+}
+
+#[test]
+fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
+    let out_there = claims_on(OUTSIDE, OUT_THERE);
+    let target = out_there
+        .iter()
+        .find(|claim| claim.id == "time:sync_target")
+        .expect("claimed");
+    assert_eq!(target.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &target.check else {
+        panic!("a script");
+    };
+    let reached = [
+        ("ActiveState", "time-sync.target", "active"),
+        ("ActiveState", "atomos-time-wait.service", "active"),
+        ("Result", "atomos-time-wait.service", "success"),
+        (
+            "Before",
+            "atomos-time-wait.service",
+            "time-sync.target shutdown.target",
+        ),
+    ];
+    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "", "none");
+    assert!(run(&reached).0);
+    // The waiter failed -- the breaker's state, its command /bin/false.
+    let mut failed = reached;
+    failed[2].2 = "exit-code";
+    assert_eq!(
+        run(&failed),
+        (
+            false,
+            "Result of atomos-time-wait.service is exit-code\n".to_owned()
+        )
+    );
+    // Or not what reaches the target.
+    let mut after = reached;
+    after[3].2 = "shutdown.target";
+    assert_eq!(
+        run(&after),
+        (
+            false,
+            "atomos-time-wait.service is not before time-sync.target\n".to_owned()
+        )
+    );
+    let Breaker::Commands { breaks, mends } = &target.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.contains("ExecStart=\nExecStart=/bin/false\n"),
+        "{breaks}"
+    );
+    assert!(
+        breaks.ends_with("{ systemctl restart atomos-time-wait.service || true; }"),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with("systemctl restart atomos-time-wait.service"),
+        "{mends}"
+    );
+}
+
+#[test]
+fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
+    assert!(
+        !claims("")
+            .iter()
+            .any(|claim| claim.id == "time:hypervisor_clock")
+    );
+    let guest = claims("target: vm\n");
+    let claim = guest
+        .iter()
+        .find(|claim| claim.id == "time:hypervisor_clock")
+        .expect("claimed");
+    assert_eq!(claim.origin.line, Some(1), "the target's line");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script");
+    };
+    let read = format!("{SYNCHRONISED}source hypervisor kvm agreeing 1000 2000\n");
+    assert!(with_the_time_service(argv, Some(&read), &[], "", "kvm").0);
+    let unread = read.replace("kvm agreeing 1000 2000", "kvm unreached - - no device");
+    let (passed, said) = with_the_time_service(argv, Some(&unread), &[], "", "kvm");
+    assert!(!passed);
+    assert_eq!(said, format!("reads no clock of the hypervisor:\n{unread}"));
+    // On another hypervisor there is no clock of it to read.
+    assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "vmware").0);
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("commands");
+    };
+    assert!(breaks.contains("DeviceAllow=\n"), "{breaks}");
+    assert!(
+        breaks.ends_with("systemctl restart atomos-time.service"),
+        "{breaks}"
+    );
+}
+
+#[test]
+fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
+    // Q-243: the clock of the machine that runs a network this one is on,
+    // by its name there, first in the service's file and answering.
+    let mut config = atomos_config::recommended::on(OUTSIDE, OUT_THERE).expect("it reads");
+    config.networks[0].named_by = Some(atomos_config::project::NamedBy {
+        resolver: "192.168.10.1".to_owned(),
+        entered: atomos_config::error::Location { line: 7, column: 5 },
+        also: Vec::new(),
+        domain: None,
+        clock: Some("gw.home.arpa".to_owned()),
+    });
+    let claims = atomos_config::expectations::derive(&config);
+    let file = claims
+        .iter()
+        .find(|claim| claim.id == "time:router/external")
+        .expect("claimed");
+    assert_eq!(file.level, Level::One);
+    assert_eq!(
+        file.check,
+        Check::FileContains {
+            path: "/etc/atomos/time.yaml".to_owned(),
+            needle: "\n  - name: gw.home.arpa\n    nearby: true\n".to_owned(),
+        }
+    );
+    let reached = claims
+        .iter()
+        .find(|claim| claim.id == "time:router_reached/external")
+        .expect("claimed");
+    assert_eq!(
+        reached.origin.line,
+        Some(7),
+        "the project's entry of the router"
+    );
+    let Check::CommandSucceeds { argv } = &reached.check else {
+        panic!("a script");
+    };
+    assert_eq!(argv[3], "gw.home.arpa", "the router's name, $0");
+    let answering = format!("{SYNCHRONISED}source gw.home.arpa gw.home.arpa unsynchronised - -\n");
+    assert!(with_the_time_service(argv, Some(&answering), &[], "", "none").0);
+    let silent = answering.replace("unsynchronised - -", "unreached - - no answer");
+    let (passed, said) = with_the_time_service(argv, Some(&silent), &[], "", "none");
+    assert!(!passed);
+    assert_eq!(said, silent);
+    // Another router's line is not its, nor one whose name differs where
+    // a pattern's dot would match anything.
+    for other in ["source gw2.home.arpa", "source gwXhome.arpa"] {
+        let other = answering.replace("source gw.home.arpa", other);
+        assert!(!with_the_time_service(argv, Some(&other), &[], "", "none").0);
+    }
+    let Breaker::Commands { breaks, mends } = &reached.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.starts_with(
+            "at=$(getent ahosts 'gw.home.arpa' | cut -d ' ' -f 1 | sort -u | paste -s -d ' ') \
+             && [ -n \"$at\" ] || { echo 'no address answers for the router by its name'; exit \
+             1; }; "
+        ),
+        "{breaks}"
+    );
+    assert!(
+        breaks.contains("systemctl set-property --runtime atomos-time.service"),
+        "{breaks}"
+    );
+    assert!(
+        mends.starts_with("rm /run/systemd/system.control/atomos-time.service.d/"),
+        "{mends}"
+    );
+}
+
+#[test]
+fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first_through_chrony() {
+    // A router behind another router keeps chrony, as it serves time
+    // (decision 0207, amended 2026-12-22): the clock of the machine that
+    // runs a network it is on is chrony's first source, by its name there,
+    // and reached over NTS.
+    let mut config = atomos_config::recommended::on(LAN, LAN_ROUTER).expect("it reads");
+    config.networks[0].named_by = Some(atomos_config::project::NamedBy {
+        resolver: "192.168.10.254".to_owned(),
+        entered: atomos_config::error::Location { line: 9, column: 5 },
+        also: Vec::new(),
+        domain: None,
+        clock: Some("up.home.arpa".to_owned()),
+    });
+    let claims = atomos_config::expectations::derive(&config);
+    let file = claims
+        .iter()
+        .find(|claim| claim.id == "time:router/lan")
+        .expect("claimed");
+    assert_eq!(file.level, Level::One);
+    assert_eq!(
+        file.check,
+        Check::FileContains {
+            path: "/etc/chrony/chrony.conf".to_owned(),
+            needle: "\nserver up.home.arpa iburst nts prefer minpoll 4\n".to_owned(),
+        }
+    );
+    let reached = claims
+        .iter()
+        .find(|claim| claim.id == "time:router_reached/lan")
+        .expect("claimed");
+    assert_eq!(reached.level, Level::Three);
+    assert_eq!(
+        reached.origin.line,
+        Some(9),
+        "the project's entry of the router"
+    );
+    let Check::CommandSucceeds { argv } = &reached.check else {
+        panic!("a script");
+    };
+    assert_eq!(argv[3], "up.home.arpa", "the router's name, $0");
+    assert!(argv[2].contains("chronyc -c -N sources"), "{}", argv[2]);
+    let Breaker::Commands { breaks, mends } = &reached.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.starts_with("chronyc delete \"$(getent ahostsv4 'up.home.arpa'"),
+        "{breaks}"
+    );
+    assert_eq!(mends, "systemctl restart chrony.service");
+    // A network the router is on that no machine of the project runs, or
+    // whose runner names no clock, asks nothing first.
+    config.networks[0].named_by.as_mut().expect("named").clock = None;
+    let claims = atomos_config::expectations::derive(&config);
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.starts_with("time:router"))
     );
 }

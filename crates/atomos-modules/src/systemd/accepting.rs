@@ -363,6 +363,7 @@ mod tests {
             listening: Some(Listening {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
+                owner: None,
             }),
             ..accepting(at_a_path())
         };

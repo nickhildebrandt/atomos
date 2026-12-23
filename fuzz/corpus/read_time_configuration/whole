@@ -1,0 +1,6 @@
+servers:
+  - name: gw.lan.example
+    nearby: true
+  - name: ptbtime1.ptb.de
+hypervisor: kvm
+epoch: 1765843200

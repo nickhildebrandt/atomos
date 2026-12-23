@@ -1,0 +1,24 @@
+# The project of the machine whose clock the world's time servers alone set
+# (decision 0207): that machine, on a network somebody else runs, which the
+# internet is behind -- the prober stands for both -- and two operators'
+# servers, the fewest the time service sets a clock on a lapsed certificate
+# by. A test names one operator's alone in their place.
+
+name: skewed
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: uplink
+    internet: outbound
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: skewed
+    instances: one
+time:
+  servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by

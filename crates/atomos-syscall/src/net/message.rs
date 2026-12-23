@@ -24,8 +24,9 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd, RawFd};
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use super::{RecvFlags, SocketAddress};
+use super::{LONGEST, RecvFlags, SocketAddrAny, SocketAddress};
 use crate::raw;
+use crate::time::Timespec;
 
 /// The most descriptors one message carries (`SCM_MAX_FD`): the kernel
 /// refuses a message with more ([`Errno::INVAL`]).
@@ -48,6 +49,16 @@ bitflags! {
 pub struct Received {
     /// How many bytes were put in the buffer.
     pub length: usize,
+    /// How many came: where [`RecvFlags::TRUNC`] was asked of a datagram
+    /// socket, its whole length -- more than were put where the buffer cut
+    /// it, which is then said and never taken for whole; else as
+    /// [`Received::length`].
+    pub came: usize,
+    /// The address it came from, where the socket's family has one.
+    pub from: Option<SocketAddrAny>,
+    /// The moment the kernel received it, by the wall clock, where the
+    /// socket was asked for it ([`super::sockopt::set_socket_timestampns`]).
+    pub time: Option<Timespec>,
     /// The descriptors that came beside them, each owned, in the order
     /// they were sent.
     pub descriptors: Vec<OwnedFd>,
@@ -224,22 +235,62 @@ pub fn sendmsg_to(
     )
 }
 
-/// `recvmsg(2)`: what came, up to the buffer's length, and every descriptor
-/// sent beside it, owned and closed when the process executes a program.
+/// `recvmsg(2)`: what came, up to the buffer's length, every descriptor
+/// sent beside it, owned and closed when the process executes a program,
+/// the sender's address, and the moment the kernel received it where the
+/// socket keeps that (`SCM_TIMESTAMPNS`).
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::AGAIN`] where nothing came and the
 /// receive does not wait.
 pub fn recvmsg(socket: impl AsFd, buffer: &mut [u8], flags: RecvFlags) -> Result<Received, Errno> {
-    let (length, descriptors, answered, credentials) =
-        raw::net::recvmsg(socket.as_fd(), buffer, flags.bits().cast_signed())?;
+    let mut address = [0_u8; LONGEST];
+    let received = raw::net::recvmsg(
+        socket.as_fd(),
+        buffer,
+        &mut address,
+        flags.bits().cast_signed(),
+    )?;
     Ok(Received {
-        length,
-        descriptors,
-        descriptors_cut: answered & libc::MSG_CTRUNC != 0,
-        credentials,
+        length: received.came.min(buffer.len()),
+        came: received.came,
+        from: (received.address > 0).then(|| SocketAddrAny::written(address, received.address)),
+        time: received_at(&received.control),
+        descriptors: received.descriptors,
+        descriptors_cut: received.flags & libc::MSG_CTRUNC != 0,
+        credentials: credentials_in(&received.control),
     })
+}
+
+/// The moment a datagram was received, from the control messages the
+/// kernel wrote with it (cmsg(3)): the first `SCM_TIMESTAMPNS` of level
+/// `SOL_SOCKET`, a `struct timespec`. Each message is a header -- its
+/// length, which counts the header, its level and its type -- and its
+/// data, the next after it on the alignment of a `size_t`; a message that
+/// says a length shorter than its header or longer than what is left ends
+/// the reading, as `CMSG_NXTHDR` does.
+pub(super) fn received_at(control: &[u8]) -> Option<Timespec> {
+    const WORD: usize = std::mem::size_of::<usize>();
+    const HEADER: usize = std::mem::size_of::<libc::cmsghdr>();
+    let mut rest = control;
+    while rest.len() >= HEADER {
+        let length = usize::from_ne_bytes(rest.get(..WORD)?.try_into().ok()?);
+        let level = i32::from_ne_bytes(rest.get(WORD..WORD + 4)?.try_into().ok()?);
+        let kind = i32::from_ne_bytes(rest.get(WORD + 4..WORD + 8)?.try_into().ok()?);
+        if length < HEADER || length > rest.len() {
+            return None;
+        }
+        if level == libc::SOL_SOCKET && kind == libc::SCM_TIMESTAMPNS {
+            let data = rest.get(HEADER..length)?;
+            return Some(Timespec {
+                tv_sec: i64::from_ne_bytes(data.get(..8)?.try_into().ok()?),
+                tv_nsec: i64::from_ne_bytes(data.get(8..16)?.try_into().ok()?),
+            });
+        }
+        rest = rest.get(length.next_multiple_of(WORD)..)?;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -356,6 +407,49 @@ mod tests {
                 &SocketAddrUnix::new(&gone).expect("short")
             ),
             Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn a_unix_sender_without_a_name_is_said_by_none_and_a_named_one_by_its_address() {
+        // recvmsg asks for the sender's address on every call: a Unix
+        // socket that bound no name -- either end of a connection, a
+        // datagram sent from a socket of no path -- is said by none, as
+        // the kernel writes no address for it (unix(7), "unnamed"); a
+        // datagram from a bound socket by its own, of the Unix family.
+        let (one_end, other_end) = pair(SocketType::STREAM);
+        assert_eq!(super::super::send(&one_end, b"x"), Ok(1));
+        let mut buffer = [0_u8; 4];
+        let heard = super::recvmsg(&other_end, &mut buffer, RecvFlags::empty()).expect("heard");
+        assert_eq!((heard.length, heard.from), (1, None));
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let (listening, named) = (
+            directory.path().join("listening"),
+            directory.path().join("named"),
+        );
+        let receiver =
+            super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        super::super::bind(&receiver, &SocketAddrUnix::new(&listening).expect("short"))
+            .expect("bound");
+        let to = SocketAddrUnix::new(&listening).expect("short");
+        let unnamed =
+            super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        assert_eq!(sendmsg_to(&unnamed, b"a", &[], &to), Ok(1));
+        let heard = super::recvmsg(&receiver, &mut buffer, RecvFlags::empty()).expect("heard");
+        assert_eq!((heard.length, heard.from), (1, None));
+
+        let sender =
+            super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        super::super::bind(&sender, &SocketAddrUnix::new(&named).expect("short")).expect("bound");
+        assert_eq!(sendmsg_to(&sender, b"b", &[], &to), Ok(1));
+        let heard = super::recvmsg(&receiver, &mut buffer, RecvFlags::empty()).expect("heard");
+        assert_eq!(
+            heard
+                .from
+                .as_ref()
+                .and_then(super::super::SocketAddrAny::family),
+            Some(AddressFamily::UNIX)
         );
     }
 

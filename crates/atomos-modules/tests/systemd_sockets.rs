@@ -17,6 +17,7 @@ fn listening_at(path: &str, mode: u32) -> Service {
         listening: Some(Listening {
             path: path.to_owned(),
             mode,
+            owner: None,
         }),
         ..plain()
     }
@@ -55,6 +56,49 @@ fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
             .entries()
             .contains_key("etc/systemd/system/sockets.target.wants/thing.socket")
     );
+}
+
+#[test]
+fn a_socket_one_account_alone_may_reach_is_that_account_s_file() {
+    // The time service's steerer answers its synchronising process alone
+    // (decision 0207): the socket's file is that account's, and no other's
+    // to open.
+    let mut rootfs = Rootfs::new();
+    let mut service = listening_at("/run/thing/steer", 0o600);
+    if let Some(listening) = service.listening.as_mut() {
+        listening.owner = Some("atomos-thing".to_owned());
+    }
+    systemd::install(&mut rootfs, &service).expect("installed");
+    let Some(Content::File(socket)) = rootfs
+        .entries()
+        .get("etc/systemd/system/thing.socket")
+        .map(|entry| entry.content.clone())
+    else {
+        panic!("no socket unit");
+    };
+    let socket = String::from_utf8(socket).expect("text");
+    assert!(
+        socket.contains(
+            "SocketMode=0600\nSocketUser=atomos-thing\nSocketGroup=atomos-thing\n\
+             DirectoryMode=0755\n"
+        ),
+        "{socket}"
+    );
+    // Root's it is where none is named, and never by name; and no name a
+    // unit would read as another's.
+    for (owner, said) in [
+        ("root", "\"root\" is no account a socket is given to"),
+        ("Thing", "\"Thing\" is no account a socket is given to"),
+        ("a thing", "\"a thing\" is no account a socket is given to"),
+    ] {
+        let mut refused = listening_at("/run/thing/steer", 0o600);
+        if let Some(listening) = refused.listening.as_mut() {
+            listening.owner = Some(owner.to_owned());
+        }
+        let refusal = systemd::install(&mut Rootfs::new(), &refused).expect_err("refused");
+        let text = atomos_error::said(&refusal);
+        assert!(text.contains(said), "{owner:?}: {text}");
+    }
 }
 
 #[test]
