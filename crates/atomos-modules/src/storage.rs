@@ -425,8 +425,9 @@ fn pools(config: &Config) -> Option<Step> {
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
     }
     // A machine with a pool keeps its state on one of them, and every
-    // machine keeps at least its clock's place; a cluster member's keeps
-    // k3s's data, root's alone, though k3s has not started (decision 0148).
+    // machine keeps at least its clock's place and the timers' records; a
+    // cluster member's keeps k3s's data, root's alone, though k3s has not
+    // started (decision 0148).
     step = step.writes(Place::path(OWNERS));
     let owned = config
         .state_places()

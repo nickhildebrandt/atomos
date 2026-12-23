@@ -512,12 +512,17 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │                                              makes of the hardware do not run                    │
 │ state        in memory, lost at every boot:  because no pool is declared to keep it on, so the   │
 │              the last time the clock was     machine loses the last time the clock was known     │
-│              known synchronised              synchronised, so that a machine whose real-time     │
-│                                              clock lost the time starts at its image's date      │
+│              known synchronised, the         synchronised, so that a machine whose real-time     │
+│              timers' records                 clock lost the time starts at its image's date      │
 │                                              until a time server answers, rather than at the     │
 │                                              time it last knew -- which leaves nobody            │
 │                                              unprotected: the time service sets the clock from   │
-│                                              servers that prove who they are either way          │
+│                                              servers that prove who they are either way; the     │
+│                                              machine loses when each timer last fired, so that a │
+│                                              run missed while the machine was off or restarting  │
+│                                              is not made up -- a machine off at a timer's        │
+│                                              moment, or started again more often than its        │
+│                                              period, never runs it                               │
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; the journal is security evidence, and the     │
 │                                              project's `retention.security_evidence` says 90     │
@@ -551,7 +556,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  403                                                                                │
+│ Expectations  405                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -602,7 +607,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
 │               fetcher knows of each, the      /var/lib/kea, system/atomos-feeds at               │
 │               last time the clock was known   /var/lib/atomos-feeds, system/atomos-timesync at   │
-│               synchronised                    /var/lib/systemd/timesync                          │
+│               synchronised, the timers'       /var/lib/systemd/timesync, system/atomos-timers at │
+│               records                         /var/lib/systemd/timers                            │
 │ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
