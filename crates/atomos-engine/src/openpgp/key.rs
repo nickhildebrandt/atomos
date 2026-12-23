@@ -15,8 +15,10 @@
 //!   without that, anybody could claim somebody else's signing key as their
 //!   own -- and nothing has revoked or expired it;
 //! - a primary key atomos **pins** by the SHA-256 of its key packet
-//!   ([`Keyring::anchor`]) counts on that pin alone, its self-signatures
-//!   believed for nothing -- until it revokes itself.
+//!   ([`Keyring::pinned`]) counts on that pin alone, its self-signatures
+//!   believed for nothing -- until it revokes itself -- and it is the only
+//!   key of its file: a pinned key file holds the pinned certificates and
+//!   nothing else.
 //!
 //! A revocation by another key, which a certificate may name, is not read:
 //! that key is not in the file, and a revocation nobody can check is no
@@ -50,7 +52,7 @@ pub(super) struct Key {
     /// signature says its key by, and never what atomos trusts a key by.
     pub(super) fingerprint: [u8; 20],
     /// SHA-256 over the same bytes: what atomos pins a key by
-    /// ([`Keyring::anchor`]).
+    /// ([`Keyring::pinned`]).
     pub(super) pin: [u8; 32],
     /// The packet's body, which every signature over the key hashes.
     body: Vec<u8>,
@@ -143,32 +145,13 @@ pub(super) struct Certificate {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keyring {
     certificates: Vec<Certificate>,
-    /// The primary keys, by their pins, that sign on their pin alone (Q-283).
-    anchored: Vec<[u8; 32]>,
+    /// A pinned key file's pins ([`Keyring::pinned`]): the primary keys
+    /// that alone sign, each on its pin alone (Q-283) -- whatever else is
+    /// read into it later.
+    pinned: Option<Vec<[u8; 32]>>,
 }
 
 impl Keyring {
-    /// Have the primary key whose pin is `pin` -- the SHA-256 of its key
-    /// packet as a version-4 fingerprint frames it, sixty-four hexadecimal
-    /// digits -- sign on that pin alone, whatever its self-signatures say
-    /// (Q-283): for a key atomos carries and pins, whose own signatures may
-    /// be over a digest that no longer counts. The key material is what the
-    /// pin names, and no collision changes it -- where the fingerprint, SHA-1,
-    /// is a name and not a pin (the cryptography standard of 2026-12-13).
-    /// A revocation the key made of itself still ends it, even over SHA-1,
-    /// as old as the key's other signatures: honouring one can only refuse. Whether it was in the keyring to anchor.
-    pub fn anchor(&mut self, pin: &str) -> bool {
-        let held = self
-            .certificates
-            .iter()
-            .map(|certificate| certificate.primary.pin)
-            .find(|held| hex::encode(held).eq_ignore_ascii_case(pin));
-        if let Some(held) = held {
-            self.anchored.push(held);
-        }
-        held.is_some()
-    }
-
     /// The fingerprint of each primary key it holds, in upper-case hex, as
     /// a key is named where it is published.
     #[must_use]
@@ -180,7 +163,7 @@ impl Keyring {
     }
 
     /// The pin of each primary key it holds, in lower-case hex, as
-    /// [`Keyring::anchor`] takes one.
+    /// [`Keyring::pinned`] takes one.
     #[must_use]
     pub fn pins(&self) -> Vec<String> {
         self.certificates
@@ -199,44 +182,74 @@ impl Keyring {
     /// is kept out without failing the rest: it is a key that cannot have
     /// made a signature this checks.
     pub fn read(&mut self, file: &[u8]) -> Result<(), Error> {
-        if file.len() > super::LARGEST_KEYRING {
-            return Err(Error::Malformed(format!(
-                "a key file of {} bytes, past the {} this reads",
-                file.len(),
-                super::LARGEST_KEYRING
-            )));
-        }
-        let armoured = file.starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----");
-        let binary;
-        let bytes = if armoured {
-            let text = std::str::from_utf8(file).map_err(|_| {
-                Error::Malformed("an armoured key file that is not text".to_owned())
-            })?;
-            let lines: Vec<&str> = text.lines().collect();
-            let (decoded, read) = super::armour::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
-            if lines[1 + read..].iter().any(|line| !line.trim().is_empty()) {
-                return Err(Error::Malformed(
-                    "an armoured key file with more after its end".to_owned(),
-                ));
-            }
-            binary = decoded;
-            binary.as_slice()
-        } else {
-            file
-        };
-        self.certificates.extend(certificates(bytes)?);
+        let (certificates, _) = certificates(&decoded(file)?)?;
+        self.certificates.extend(certificates);
         Ok(())
+    }
+
+    /// The key file of the keys atomos carries and pins, as a keyring of
+    /// those keys alone: the file holds one certificate for each of `pins`
+    /// -- the SHA-256 of a primary key packet as a version-4 fingerprint
+    /// frames it, sixty-four hexadecimal digits in either case -- and
+    /// nothing else.
+    ///
+    /// Each primary signs on its pin alone, whatever its self-signatures
+    /// say (Q-283): its own signatures may be over a digest that no longer
+    /// counts. The key material is what the pin names, and no collision
+    /// changes it -- where the fingerprint, SHA-1, is a name and not a pin
+    /// (the cryptography standard of 2026-12-13). A revocation the key made
+    /// of itself still ends it, even over SHA-1, as old as the key's other
+    /// signatures: honouring one can only refuse. Its subkeys sign nothing:
+    /// no pin names them.
+    ///
+    /// A keyring that merely held the pinned keys among others would let
+    /// any of the others sign by its own self-signatures, the pins naming
+    /// some keys and vouching for none of the rest -- so another
+    /// certificate refuses the file, of a kind this reads or not: one left
+    /// out unread would be a key no one sees the file carries.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Malformed`] for a file that is not a key file;
+    /// [`Error::Unpinned`] for one that holds anything but the pinned
+    /// certificates alone, naming the pins it holds.
+    pub fn pinned(file: &[u8], pins: &[&str]) -> Result<Self, Error> {
+        let (certificates, unread) = certificates(&decoded(file)?)?;
+        let found: Vec<String> = certificates
+            .iter()
+            .map(|certificate| hex::encode(certificate.primary.pin))
+            .collect();
+        let mut held = found.clone();
+        let mut named: Vec<String> = pins.iter().map(|pin| pin.to_ascii_lowercase()).collect();
+        held.sort();
+        named.sort();
+        if unread > 0 || held != named {
+            return Err(Error::Unpinned {
+                pins: pins.iter().map(|&pin| pin.to_owned()).collect(),
+                found,
+                unread,
+            });
+        }
+        let pinned = certificates
+            .iter()
+            .map(|certificate| certificate.primary.pin)
+            .collect();
+        Ok(Self {
+            certificates,
+            pinned: Some(pinned),
+        })
     }
 
     /// Every key that may make a good signature at `now`, primary or subkey.
     pub(super) fn signers(&self, now: u32) -> Vec<&Key> {
         let mut out = Vec::new();
         for certificate in &self.certificates {
-            // A primary anchored by its pin signs whatever its own
-            // signatures say -- none of them is believed for it -- but for
-            // a revocation of itself, which ends it as it ends any key.
-            if self.anchored.contains(&certificate.primary.pin) {
-                if !certificate.revoked(now) {
+            // In a pinned key file's keyring, a pinned primary signs
+            // whatever its own signatures say -- none of them is believed
+            // for it -- but for a revocation of itself, which ends it as it
+            // ends any key; nothing else in it signs.
+            if let Some(pinned) = &self.pinned {
+                if pinned.contains(&certificate.primary.pin) && !certificate.revoked(now) {
                     out.push(&certificate.primary);
                 }
                 continue;
@@ -261,6 +274,30 @@ impl Keyring {
     }
 }
 
+/// A key file's packets: the file itself, or what its armour holds.
+fn decoded(file: &[u8]) -> Result<Vec<u8>, Error> {
+    if file.len() > super::LARGEST_KEYRING {
+        return Err(Error::Malformed(format!(
+            "a key file of {} bytes, past the {} this reads",
+            file.len(),
+            super::LARGEST_KEYRING
+        )));
+    }
+    if !file.starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----") {
+        return Ok(file.to_vec());
+    }
+    let text = std::str::from_utf8(file)
+        .map_err(|_| Error::Malformed("an armoured key file that is not text".to_owned()))?;
+    let lines: Vec<&str> = text.lines().collect();
+    let (decoded, read) = super::armour::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
+    if lines[1 + read..].iter().any(|line| !line.trim().is_empty()) {
+        return Err(Error::Malformed(
+            "an armoured key file with more after its end".to_owned(),
+        ));
+    }
+    Ok(decoded)
+}
+
 /// The key flag that says a key signs data.
 const SIGNS: u8 = 0x02;
 
@@ -274,9 +311,11 @@ enum Into {
     Nowhere,
 }
 
-/// The certificates in a run of packets.
-fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
+/// The certificates in a run of packets, and how many more it holds of a
+/// kind this does not read.
+fn certificates(bytes: &[u8]) -> Result<(Vec<Certificate>, usize), Error> {
     let mut out = Vec::new();
+    let mut unread = 0;
     // A certificate this cannot read is skipped up to the next primary key.
     let mut current: Option<Certificate> = None;
     let mut skipping = false;
@@ -296,7 +335,10 @@ fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
                         skipping = false;
                         into = Into::Direct;
                     }
-                    Err(Error::Unsupported(_)) => skipping = true,
+                    Err(Error::Unsupported(_)) => {
+                        skipping = true;
+                        unread += 1;
+                    }
                     Err(error) => return Err(error),
                 }
             }
@@ -350,7 +392,7 @@ fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
         }
     }
     out.extend(current);
-    Ok(out)
+    Ok((out, unread))
 }
 
 fn orphan() -> Error {
@@ -562,7 +604,7 @@ mod tests {
             packet(10, b"PGP"),
         ]
         .concat();
-        let read = certificates(&file).expect("read");
+        let (read, _) = certificates(&file).expect("read");
         assert_eq!(read.len(), 1);
         let only = &read[0];
         assert_eq!(only.primary.public, PublicKey::Ed25519([2; 32]));
@@ -575,6 +617,88 @@ mod tests {
         );
         assert_eq!(only.direct, []);
         assert_eq!(only.subkeys, []);
+    }
+
+    /// Requirement: a key file atomos carries and pins is taken as the
+    /// pinned certificates alone -- one for each pin, in either case and
+    /// any order -- and refused, naming what it holds, for another beside
+    /// them, of a kind this reads or not, for one missing, and for none --
+    /// else the other could sign by its own self-signatures. Technique:
+    /// equivalence classes of what a file holds against what is pinned.
+    /// Oracle: the pins of the crafted certificates.
+    #[test]
+    fn a_pinned_key_file_holds_the_pinned_certificates_alone_or_is_refused() {
+        let one = packet(6, &ed25519_key([2; 32]));
+        let two = packet(6, &ed25519_key([4; 32]));
+        let mut v3_key = ed25519_key([1; 32]);
+        v3_key[0] = 3;
+        let unread = packet(6, &v3_key);
+        let pin = |file: &[u8]| {
+            let mut keyring = Keyring::default();
+            keyring.read(file).expect("a key");
+            keyring.pins().remove(0)
+        };
+        let (first, second) = (pin(&one), pin(&two));
+        let both = [one.clone(), two.clone()].concat();
+
+        let alone = Keyring::pinned(&one, &[&first.to_ascii_uppercase()]).expect("alone");
+        assert_eq!(alone.pins(), std::slice::from_ref(&first));
+        let held = alone.certificates[0].primary.pin;
+        assert_eq!(alone.pinned, Some(vec![held]));
+        // It signs on its pin alone -- unpinned, with no self-signature,
+        // neither key would -- and alone: a key read into its keyring later
+        // signs nothing.
+        let pins_of = |keyring: &Keyring| -> Vec<[u8; 32]> {
+            keyring.signers(1).iter().map(|key| key.pin).collect()
+        };
+        assert_eq!(pins_of(&alone), [held]);
+        let mut grown = alone.clone();
+        grown.read(&two).expect("a key");
+        assert_eq!(pins_of(&grown), [held]);
+        let mut unpinned = Keyring::default();
+        unpinned.read(&both).expect("keys");
+        assert_eq!(pins_of(&unpinned), Vec::<[u8; 32]>::new());
+        let pair = Keyring::pinned(&both, &[&second, &first]).expect("both, each pinned");
+        assert_eq!(pair.pins(), [first.clone(), second.clone()]);
+
+        let refused = |file: &[u8], pins: &[&str]| {
+            atomos_error::said(&Keyring::pinned(file, pins).expect_err("refused"))
+        };
+        let holds =
+            |what: &str| format!("the key file is to hold the pin {first} alone, and holds {what}");
+        // A second certificate beside the pinned one, the same one twice,
+        // another alone, one this does not read, and none.
+        assert_eq!(
+            refused(&both, &[&first]),
+            holds(&format!("the pin {first}, the pin {second}"))
+        );
+        assert_eq!(
+            refused(&[one.clone(), one.clone()].concat(), &[&first]),
+            holds(&format!("the pin {first}, the pin {first}"))
+        );
+        assert_eq!(
+            refused(&two, &[&first]),
+            holds(&format!("the pin {second}"))
+        );
+        assert_eq!(
+            refused(&[one.clone(), unread.clone()].concat(), &[&first]),
+            holds(&format!(
+                "the pin {first}, 1 certificate(s) of a kind this does not read"
+            ))
+        );
+        assert_eq!(refused(&[], &[&first]), holds("no certificate"));
+        // Fewer than pinned.
+        assert_eq!(
+            refused(&one, &[&first, &second]),
+            format!(
+                "the key file is to hold the pin {first}, the pin {second} alone, and holds the pin {first}"
+            )
+        );
+        // Not a key file at all.
+        assert!(matches!(
+            Keyring::pinned(&[0xcb, 0], &[&first]),
+            Err(Error::Malformed(_))
+        ));
     }
 
     #[test]

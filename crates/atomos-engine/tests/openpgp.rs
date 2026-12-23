@@ -295,6 +295,11 @@ fn crafted(file: &str) -> Keyring {
     keyring
 }
 
+/// The test key's key file `file`, pinned by `pin`.
+fn pinned_key(file: &str, pin: &str) -> Keyring {
+    Keyring::pinned(&common::fixture("openpgp", file), &[pin]).expect("the pinned key alone")
+}
+
 /// The moment the test key was made, and a time after it.
 fn made(seconds_later: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600 + seconds_later)
@@ -349,27 +354,38 @@ fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
 fn a_primary_anchored_by_its_pin_signs_whatever_its_own_signatures_say() {
     // Q-283: a key atomos pins by the SHA-256 of its key packet signs with
     // its primary on that alone -- here one whose own newest signature says
-    // it does not sign -- and an anchor names a key the keyring holds.
-    let mut certifies = crafted("test-primary-certifies.pgp");
-    let primary = certifies.fingerprints().remove(0);
-    let pin = certifies.pins().remove(0);
+    // it does not sign -- and a pin names the key its file holds.
+    let file = common::fixture("openpgp", "test-primary-certifies.pgp");
+    let unpinned = crafted("test-primary-certifies.pgp");
+    let primary = unpinned.fingerprints().remove(0);
+    let pin = unpinned.pins().remove(0);
     assert_eq!(pin.len(), 64, "SHA-256, in hex: {pin}");
-    assert!(!certifies.anchor(&"0".repeat(64)), "no such key");
+    assert!(
+        matches!(
+            Keyring::pinned(&file, &[&"0".repeat(64)]),
+            Err(Error::Unpinned { .. })
+        ),
+        "no such key"
+    );
     // Its fingerprint, SHA-1, names the key and pins nothing.
-    assert!(!certifies.anchor(&primary), "a fingerprint is no pin");
+    assert!(
+        matches!(
+            Keyring::pinned(&file, &[&primary]),
+            Err(Error::Unpinned { .. })
+        ),
+        "a fingerprint is no pin"
+    );
     assert!(
         verify(
-            &certifies,
+            &unpinned,
             &common::fixture("openpgp", "test-by-primary.txt"),
             made(HOUR / 4)
         )
         .is_err(),
         "not yet"
     );
-    assert!(
-        certifies.anchor(&pin.to_ascii_uppercase()),
-        "held, in either case"
-    );
+    let certifies =
+        Keyring::pinned(&file, &[&pin.to_ascii_uppercase()]).expect("held, in either case");
     let verified = verify(
         &certifies,
         &common::fixture("openpgp", "test-by-primary.txt"),
@@ -396,18 +412,17 @@ fn a_pinned_key_s_revocation_over_sha1_ends_it_as_its_other_signatures_cannot_vo
     // itself, over SHA-1 as well, still ends it, pinned or not: honouring a
     // revocation can only refuse.
     let message = common::fixture("openpgp", "test-by-sha1-key.txt");
-    let mut aged = crafted("test-sha1-key.pgp");
+    let aged = crafted("test-sha1-key.pgp");
     assert!(
         verify(&aged, &message, made(HOUR / 4)).is_err(),
         "a SHA-1 self-signature vouches for nothing"
     );
     let pin = aged.pins().remove(0);
-    assert!(aged.anchor(&pin), "held");
+    let aged = pinned_key("test-sha1-key.pgp", &pin);
     verify(&aged, &message, made(HOUR / 4)).expect("signed by the pinned key");
 
-    let mut revoked = crafted("test-sha1-key-revoked.pgp");
+    let revoked = pinned_key("test-sha1-key-revoked.pgp", &pin);
     assert_eq!(revoked.pins(), std::slice::from_ref(&pin), "one key");
-    assert!(revoked.anchor(&pin), "held");
     let Err(Error::Unsigned(why)) = verify(&revoked, &message, made(HOUR / 4)) else {
         panic!("signed by a pinned key that revoked itself over SHA-1");
     };
@@ -422,14 +437,13 @@ fn a_pinned_primary_that_revoked_itself_signs_nothing() {
     // The same key, its revocation of itself taken in: anchored or not, it
     // signs nothing -- a pin vouches for the key material, never against
     // the key's own word that it is done.
-    let mut revoked = crafted("test-primary-revoked.pgp");
-    let pin = revoked.pins().remove(0);
+    let pin = crafted("test-primary-revoked.pgp").pins().remove(0);
     assert_eq!(
         pin,
         crafted("test-primary-certifies.pgp").pins().remove(0),
         "one key"
     );
-    assert!(revoked.anchor(&pin), "held");
+    let revoked = pinned_key("test-primary-revoked.pgp", &pin);
     let Err(Error::Unsigned(why)) = verify(
         &revoked,
         &common::fixture("openpgp", "test-by-primary.txt"),
