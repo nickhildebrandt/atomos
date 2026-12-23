@@ -21,8 +21,8 @@ use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
 
 pub use world::{
-    Fed, Fixture, Keeper, Members, Page, Partition, Provider, Pulling, Radio, Resolver, Shown,
-    StandIn, Tunnel, World, world_read,
+    Fed, Fixture, Floor, Keeper, Members, Page, Partition, Provider, Pulling, Radio, Resolver,
+    Shown, StandIn, Tunnel, World, world_read,
 };
 
 mod world;
@@ -229,6 +229,14 @@ pub enum Error {
         /// The line.
         line: usize,
     },
+    /// A second line of a kind a world has once at most.
+    #[error("line {line}: a second `{kind}` line, and a world has one at most")]
+    Again {
+        /// The line.
+        line: usize,
+        /// The kind's word.
+        kind: &'static str,
+    },
 }
 
 /// The networks file, as [`networks`] writes it, read back for each
@@ -328,7 +336,10 @@ pub fn breakers(expectations: &[Expectation]) -> String {
 /// machine that is not virtual, `pool`, its name, how many disks it is and
 /// the least bytes each member's partition is ([`Config::least_member`]),
 /// which a test stands a marked disk of that size in for each of (Q-370,
-/// Q-287); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// Q-287); for a machine held to more than every machine is, `floor`, its
+/// memory in bytes and the least bytes its `NVMe` disk holds or `0`
+/// ([`crate::requirements::floor`], Q-513), which a test boots it on; for
+/// each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; for each module that holds a screen,
 /// `screen` and what it shows, `kiosk` or `desktop`, which a test starts the
@@ -412,6 +423,7 @@ pub fn world(config: &Config) -> String {
         );
     }
     pools_on_disks(&mut out, config);
+    held_to(&mut out, &crate::requirements::floor(config));
     pages_asked(&mut out, config);
     for shown in Shown::by(config) {
         world_line(&mut out, Kind::Screen, &[shown.word()]);
@@ -450,6 +462,21 @@ fn pools_on_disks(out: &mut String, config: &Config) {
                 &pool.disks.value.to_string(),
                 &least.to_string(),
             ],
+        );
+    }
+}
+
+/// What a machine is held to at least, `floor`
+/// ([`crate::requirements::floor`], Q-513), a `floor` line: its memory and
+/// its `NVMe` disk's least bytes, which a test boots it on -- where either
+/// is asked, and no line where neither is: on every machine but the
+/// Management Plane's (decision 0099).
+fn held_to(out: &mut String, floor: &atomos_hardware::requirements::Level) {
+    if floor.memory > 0 || floor.nvme > 0 {
+        world_line(
+            out,
+            Kind::Floor,
+            &[&floor.memory.to_string(), &floor.nvme.to_string()],
         );
     }
 }
@@ -1676,6 +1703,99 @@ mod tests {
         assert!(super::world_read("pool\tdata\t2").is_err());
     }
 
+    /// Verifies: REQ-PLANE-20. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_floor_is_a_line_of_the_machine_s_memory_and_nvme_disk_and_none_where_it_asks_nothing() {
+        // Q-513: the machine the plane runs on is held to 16 GiB and an NVMe
+        // disk of 256 GB, which a test boots it on; a machine held to
+        // nothing more than its image needs has no line.
+        use atomos_hardware::requirements::Level;
+
+        use crate::requirements::{PLANE_MEMORY, PLANE_NVME};
+        let mut out = String::new();
+        super::held_to(&mut out, &Level::default());
+        assert_eq!(out, "");
+        super::held_to(
+            &mut out,
+            &Level {
+                memory: PLANE_MEMORY,
+                nvme: PLANE_NVME,
+                ..Level::default()
+            },
+        );
+        assert_eq!(out, "floor\t17179869184\t256000000000\n");
+        assert_eq!(
+            super::world_read(&format!("clock\tptbtime1.ptb.de\n{out}")).map(|read| read.floor),
+            Ok(Some(plane_s()))
+        );
+        // Memory alone is a line too, its NVMe disk `0`.
+        let mut memory = String::new();
+        super::held_to(
+            &mut memory,
+            &Level {
+                memory: PLANE_MEMORY,
+                ..Level::default()
+            },
+        );
+        assert_eq!(memory, "floor\t17179869184\t0\n");
+        assert_eq!(
+            super::world_read("clock\tptbtime1.ptb.de\n").map(|read| read.floor),
+            Ok(None)
+        );
+        // A number that is none is refused where it is.
+        let refused =
+            super::world_read("clock\tptbtime1.ptb.de\nfloor\tmuch\t0\n").expect_err("no memory");
+        assert_eq!(
+            refused.to_string(),
+            "line 2: \"much\" is no size of a machine's memory"
+        );
+        assert!(super::world_read("floor\t17179869184\t-1\n").is_err());
+        assert!(super::world_read("floor\t17179869184\n").is_err());
+        assert_eq!(
+            super::world_read("floor\t1\t0\nfloor\t2\t0\n").map(|_| ()),
+            Err(super::Error::Again {
+                line: 2,
+                kind: "floor"
+            })
+        );
+    }
+
+    /// The floor of the Management Plane's machine, as a world reads it:
+    /// 16 GiB and an `NVMe` disk of 256 GB (Q-513).
+    fn plane_s() -> super::Floor {
+        super::Floor {
+            memory: 16 << 30,
+            nvme: 256_000_000_000,
+        }
+    }
+
+    /// Verifies: REQ-PLANE-14. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_management_plane_s_machine_alone_has_a_floor_line_its_test_boots_it_on() {
+        // Decision 0099 and Q-513: the plane's floor holds from the day it
+        // is written, so its machine's world names 16 GiB and an NVMe disk
+        // of 256 GB, and a machine of the plane's project that does not run
+        // it -- or any other machine -- names nothing.
+        use crate::project::plane::Management;
+        let mut config = alone("").expect("parses");
+        let world = super::world(&config);
+        assert!(!world.contains("floor"), "{world}");
+        config.management = Management::Consumer {
+            plane: "gw".to_owned(),
+        };
+        assert!(!super::world(&config).contains("floor"));
+        config.management = Management::Plane { perimeter: None };
+        let world = super::world(&config);
+        assert!(
+            world.contains("floor\t17179869184\t256000000000\n"),
+            "{world}"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.floor),
+            Ok(Some(plane_s()))
+        );
+    }
+
     #[test]
     fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
         // M1.7: the world serves it as it is to be answered -- not one
@@ -1827,6 +1947,7 @@ mod tests {
                 mounts: Vec::new(),
                 pools: Vec::new(),
                 partitions: Vec::new(),
+                floor: Some(plane_s()),
                 radios: Vec::new(),
                 gateways: Vec::new(),
                 feeds: vec![super::Fed {

@@ -1,0 +1,3 @@
+resolver	9.9.9.9	dns.quad9.net
+floor	17179869184	256000000000
+vault	hypervisor

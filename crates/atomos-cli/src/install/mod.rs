@@ -1271,6 +1271,102 @@ mod tests {
         );
     }
 
+    /// A disk `nvme0n1` of `bytes` under the machine `root`, as the kernel
+    /// lays a namespace out beneath its controller, `nvme0`, whose
+    /// transport is `transport`: `pcie`, or a fabric's.
+    fn an_nvme_disk(root: &std::path::Path, bytes: u64, transport: &str) {
+        let controller = root.join("sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0");
+        let disk = controller.join("nvme0n1");
+        std::fs::create_dir_all(&disk).expect("made");
+        let class = root.join("sys/class/nvme");
+        std::fs::create_dir_all(&class).expect("made");
+        let link = |target: &std::path::Path, at: std::path::PathBuf| {
+            let _ = std::fs::remove_file(&at);
+            std::os::unix::fs::symlink(target, at).expect("linked");
+        };
+        link(&class, controller.join("subsystem"));
+        link(&controller, disk.join("device"));
+        std::fs::write(controller.join("transport"), format!("{transport}\n")).expect("written");
+        std::fs::write(disk.join("size"), format!("{}\n", bytes / 512)).expect("written");
+        std::fs::write(disk.join("removable"), "0\n").expect("written");
+        link(&disk, root.join("sys/block/nvme0n1"));
+    }
+
+    /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
+    #[test]
+    fn a_plane_machine_below_its_floor_is_refused_before_anything_is_written() {
+        // Q-513 through decision 0099, by M8.8's mechanism: the machine the
+        // project's plane runs on, installed here, is held to 16 GiB and a
+        // local NVMe disk of 256 GB -- refused with 8 GiB and no NVMe disk,
+        // with 16 GiB and its NVMe disk lent over a fabric, and with an NVMe
+        // disk of 255 GB; carried with 16 GiB and 256 GB on PCI Express.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let output = atomos_output::Output::new(false);
+        let config = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+             10\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(matches!(
+            config.management,
+            atomos_config::project::plane::Management::Plane { .. }
+        ));
+        let built = at.join("gw.efi");
+        let needs = atomos_config::requirements::derived(
+            &config,
+            &atomos_config::requirements::Image {
+                uki: 40 << 20,
+                fixed: atomos_image::disk::BOOT_DISK,
+            },
+        );
+        std::fs::write(
+            built.with_extension("manifest.json"),
+            atomos_engine::manifest::Manifest {
+                requirements: needs,
+                ..crate::slot::tests::a_record_of("gw")
+            }
+            .json(),
+        )
+        .expect("written");
+        let machine = at.join("machine");
+        let held = || {
+            super::hardware_held(
+                &config,
+                &built,
+                (
+                    &super::Destination::This,
+                    (&machine, crate::doctor::tests::processor()),
+                ),
+                &output,
+            )
+            .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        // Sixty-four blocks of 128 MiB: 8 GiB, its one disk on virtio.
+        crate::doctor::tests::a_machine(&machine, 64);
+        let why = held().expect_err("8 GiB");
+        assert!(
+            why.starts_with("this machine does not carry the image, and nothing has been written")
+                && why.contains("memory: 16384 MiB at the minimum, and the machine has 8192 MiB")
+                && why.contains("NVMe"),
+            "{why}"
+        );
+        crate::doctor::tests::a_machine(&machine, 128);
+        // Its one wired port, which the network it serves is on.
+        let port = machine.join("sys/class/net/enp1s0");
+        std::fs::create_dir_all(port.join("device")).expect("made");
+        std::fs::write(port.join("type"), "1\n").expect("written");
+        an_nvme_disk(&machine, 256_000_000_000, "tcp");
+        let why = held().expect_err("a disk lent over a fabric");
+        assert!(why.contains("NVMe") && !why.contains("memory:"), "{why}");
+        an_nvme_disk(&machine, 255_000_000_000, "pcie");
+        let why = held().expect_err("255 GB");
+        assert!(why.contains("NVMe") && !why.contains("memory:"), "{why}");
+        an_nvme_disk(&machine, 256_000_000_000, "pcie");
+        assert_eq!(held(), Ok(()));
+    }
+
     #[test]
     fn a_machine_is_held_here_only_where_every_disk_is_fixed_in_it() {
         // Decision 0099: what the installer holds to the image is the
