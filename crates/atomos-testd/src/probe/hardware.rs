@@ -25,7 +25,8 @@
 //! carry (`atomos_config::expectations::ASKING`, `02:00:00:00:4e:01` to
 //! `:05`), which the test holds to the same rule.
 
-use super::starvation::Flood;
+use atomos_test_world::claim::Flood;
+
 use crate::ingress::frames::made_up;
 
 /// A card of the prober's own with a fixed hardware address, by its one
@@ -99,10 +100,10 @@ pub(crate) fn newcomer(drawn: [u8; 2]) -> [u8; 6] {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_test_world::claim::Flood;
     use proptest::prelude::*;
 
     use super::{Card, flooder, newcomer};
-    use crate::probe::starvation::Flood;
 
     /// Every fixed address the prober puts on a wire, by its user: the
     /// cards', and the name claims' clients'.

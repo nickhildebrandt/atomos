@@ -707,7 +707,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     every_claim_it_makes_about_itself(&sealed, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
     let unasked: Vec<String> = sealed
         .lines()
-        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter_map(atomos_test_answer::Answer::read)
         .filter(|answer| {
             UNBOUND
                 .iter()
@@ -2087,9 +2087,6 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     ];
     arguments.extend(settings.iter().map(String::as_str));
     let (said, passed) = atomos_test_told(&gateway, &at, &arguments, &[PASSPHRASE]);
-    // Every verdict as `atomos test` said it, for the run's log to quote
-    // (shown where the test's output is not captured).
-    println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
     // into /etc/motd, exactly, and that the copy replaced atomos's greeting
@@ -2206,6 +2203,9 @@ fn a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_rou
         ],
         &[PASSPHRASE],
     );
+    // Every verdict as `atomos test` said it, for the run's log to quote
+    // (shown where the test's output is not captured).
+    println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(

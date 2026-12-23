@@ -689,7 +689,7 @@ mod tests {
         // The words the harness leases them by, in its order.
         assert_eq!(
             Carrier::ALL.map(Carrier::word),
-            atomos_test_world::answer::CARRIERS
+            atomos_test_answer::CARRIERS
         );
         for carrier in Carrier::ALL {
             let offer = Offer {

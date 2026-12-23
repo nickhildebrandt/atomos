@@ -17,10 +17,10 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_test_world::answer::{ALONE_STATES, THE_CLUSTER_AWAY, Takes, VOTER_WAITED};
+use atomos_test_answer::{ALONE_STATES, THE_CLUSTER_AWAY, Takes, VOTER_WAITED};
+use atomos_test_world::claim::{Check, Claim};
 
 use crate::answer::{self, Answer, Asking};
-use crate::claim::Claim;
 use crate::journal::{self, JOURNALCTL, Line};
 
 /// Where k3s keeps the cluster's data on a member, on a dataset of its
@@ -75,7 +75,13 @@ pub(crate) const REJOIN: &str = "atomos-update-rejoin.service";
 /// this server's voter -- what a start with no other member cannot ask.
 pub(crate) fn the_clusters(claim: &Claim) -> bool {
     claim.id.starts_with("k3s:")
-        || (claim.attack() && claim.fields.first().map(String::as_str) == Some(Takes::Voter.word()))
+        || matches!(
+            claim.check,
+            Check::Attack {
+                takes: Takes::Voter,
+                ..
+            }
+        )
 }
 
 /// Whether `claim` waits for the turn's rejoin: a unit its command starts
@@ -94,14 +100,17 @@ pub(crate) fn waits_for_the_rejoin(claim: &Claim, after: &dyn Fn(&str) -> Vec<St
 }
 
 /// The services `claim`'s command starts: each word naming a service that
-/// follows `systemctl start` in its fields, read as one command line, its
-/// options passed by -- as a claim's script starts the unit it asks of, a
-/// writer's instance among them.
+/// follows `systemctl start` in its argument vector, read as one command
+/// line, its options passed by -- as a claim's script starts the unit it
+/// asks of, a writer's instance among them. A claim that runs no command
+/// starts none.
 fn started_by(claim: &Claim) -> Vec<String> {
+    let Some(argv) = command_of(&claim.check) else {
+        return Vec::new();
+    };
     // A command's end -- `;`, `&`, `|`, a brace or a parenthesis -- a word
     // of its own, so that no word after it reads as started; a quote none.
-    let line: String = claim
-        .fields
+    let line: String = argv
         .join(" ")
         .chars()
         .map(|at| match at {
@@ -125,6 +134,20 @@ fn started_by(claim: &Claim) -> Vec<String> {
         }
     }
     started
+}
+
+/// The argument vector `check` runs, where it runs one: a command's, an
+/// attack's -- inside a claim not built as well.
+fn command_of(check: &Check) -> Option<&[String]> {
+    match check {
+        Check::CommandSucceeds { argv }
+        | Check::CommandOutputContains { argv, .. }
+        | Check::CommandOutputExcludes { argv, .. }
+        | Check::CommandRefused { argv, .. }
+        | Check::Attack { argv, .. } => Some(argv),
+        Check::Unbuilt { claim, .. } => command_of(claim),
+        _ => None,
+    }
 }
 
 /// What `unit` is ordered after, as systemd says it (`After`), within
@@ -392,13 +415,7 @@ mod tests {
     }
 
     fn claim(id: &str, kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: id.to_owned(),
-            origin: "atomos.project.yaml: sites.cluster:14".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
+        crate::tests::claimed(id, kind, fields)
     }
 
     /// Requirement: decision 0148, amended 2026-12-27 (the review of block

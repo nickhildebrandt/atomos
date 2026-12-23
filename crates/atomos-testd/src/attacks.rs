@@ -20,8 +20,9 @@
 
 use std::time::Duration;
 
+use atomos_test_world::claim::Claim;
+
 use crate::answer::{self, Answer, Asking};
-use crate::claim::Claim;
 
 /// How long the machine is given to be back as it was before an attack:
 /// k3s killed answers ready again within about two minutes of its start
@@ -485,11 +486,12 @@ mod tests {
     use std::cell::RefCell;
     use std::time::Duration;
 
+    use atomos_test_world::claim::Claim;
+
     use super::{
         BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, outlived_in, running_in_the_workload,
     };
     use crate::answer::{Answer, Asking};
-    use crate::claim::Claim;
 
     #[test]
     fn k3s_is_asked_by_the_kubeconfig_it_writes() {
@@ -595,13 +597,13 @@ mod tests {
         let answered = ids
             .iter()
             .map(|(id, kind)| {
-                let claim = Claim {
-                    id: (*id).to_owned(),
-                    origin: "x:-".to_owned(),
-                    live: true,
-                    kind: (*kind).to_owned(),
-                    fields: vec!["true".to_owned()],
+                // An attack takes the workload; any other kind runs `true`.
+                let fields: &[&str] = if *kind == "attack" {
+                    &["workload", "true"]
+                } else {
+                    &["true"]
                 };
+                let claim = crate::tests::claimed(id, kind, fields);
                 round.asking(|claim: &Claim, _: &Asking| {
                     made.borrow_mut().push(claim.id.clone());
                     if readable {
@@ -650,7 +652,7 @@ mod tests {
                 NAMED,
             ],
             &[
-                ("system:hostname", "file-exists"),
+                ("system:hostname", "command-succeeds"),
                 ("exhaustion:fork_bomb", "attack"),
                 ("layers:lower_layers_serve", "attack"),
             ],
@@ -906,7 +908,7 @@ mod tests {
                 ("exhaustion:fork_bomb_outlives", "attack"),
                 ("exhaustion:thread_bomb", "attack"),
                 ("exhaustion:memory_bomb", "attack"),
-                ("system:hostname", "file-exists"),
+                ("system:hostname", "command-succeeds"),
             ],
         );
         assert_eq!(
@@ -1107,13 +1109,13 @@ mod tests {
 
     /// A claim of `kind` by the name `id`, as the round is handed one.
     fn claim(id: &str, kind: &str) -> Claim {
-        Claim {
-            id: id.to_owned(),
-            origin: "x:-".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields: vec!["true".to_owned()],
-        }
+        // An attack takes the workload; any other kind runs `true`.
+        let fields: &[&str] = if kind == "attack" {
+            &["workload", "true"]
+        } else {
+            &["true"]
+        };
+        crate::tests::claimed(id, kind, fields)
     }
 
     /// Verifies: REQ-BOOT-228. Technique: state-transition, fault-injection.
@@ -1155,9 +1157,9 @@ mod tests {
 
         let (root, _groups, round) = round_on(Vec::new());
         assert_eq!(
-            round.ask(&claim("system:hostname", "file-exists"), |_| Answer::Ok(
-                crate::answer::content("")
-            )),
+            round.ask(&claim("system:hostname", "command-succeeds"), |_| {
+                Answer::Ok(crate::answer::content(""))
+            }),
             Answer::Ok(crate::answer::content(""))
         );
         assert_eq!(round.ended(), Vec::<String>::new());

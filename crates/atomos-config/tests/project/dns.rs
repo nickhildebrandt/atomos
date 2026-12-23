@@ -19,7 +19,7 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("networks:named/"))
         .map(|claim| {
-            let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+            let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
             };
             (claim.id, argv.last().cloned().unwrap_or_default())
@@ -116,7 +116,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
             Some(15)
         )
     );
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
     // Asked of the router's address on `lan`, the network's resolver.
@@ -141,7 +141,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
         .expect("the kiosk's claim");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &kiosk.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &kiosk.check else {
         panic!("a command: {:?}", kiosk.check);
     };
     assert!(
@@ -178,7 +178,7 @@ fn a_name_is_asked_unqualified_of_a_single_machine_of_no_domain_alone() {
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
         .expect("the desk's claim");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &bare.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &bare.check else {
         panic!("a command: {:?}", bare.check);
     };
     assert!(
@@ -210,7 +210,8 @@ fn lease_name_claims() -> (
 
 #[test]
 fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
-    use atomos_config::expectations::{ASKING, Check, HELD, PUBLISHED, wire};
+    use atomos_config::expectations::{ASKING, HELD, PUBLISHED, wire};
+    use atomos_test_world::claim::Check;
 
     // Decision 0076: a client on `lan` is named under its subdomain, never
     // under the instance's domain where a public name is; and is never
@@ -384,7 +385,8 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
     // a server at a fixed address and a desk by DHCP on `lan` -- and a
     // breaker: the server's network run by a router of no project of its
     // (oracle: the project's derivation, `networks.named_by`).
-    use atomos_config::expectations::traffic::{CLAIM, NamesAsked};
+    use atomos_config::expectations::traffic::CLAIM;
+    use atomos_test_world::claim::wires::NamesAsked;
     let mut machines = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
@@ -397,7 +399,7 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
             .into_iter()
             .find(|claim| claim.id == CLAIM)
             .expect("the wires' claim");
-        let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
+        let atomos_test_world::claim::Check::WiresEncrypted(declared) = claim.check else {
             panic!("the wires' claim: {:?}", claim.check);
         };
         (declared.names, declared.project_resolvers)
@@ -446,7 +448,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zon
         .into_iter()
         .find(|claim| claim.id == atomos_config::expectations::traffic::CLAIM)
         .expect("the wires' claim");
-    let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
+    let atomos_test_world::claim::Check::WiresEncrypted(declared) = claim.check else {
         panic!("the wires' claim: {:?}", claim.check);
     };
     assert_eq!(
@@ -456,7 +458,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zon
             declared.project_zones
         ),
         (
-            atomos_config::expectations::traffic::NamesAsked::OverTls,
+            atomos_test_world::claim::wires::NamesAsked::OverTls,
             vec![std::net::Ipv4Addr::new(192, 168, 10, 1)],
             vec![
                 "10.168.192.in-addr.arpa".to_owned(),
@@ -495,7 +497,7 @@ fn the_claim_that_nothing_leaves_in_the_clear_lets_the_project_s_resolver_be_ask
             .into_iter()
             .find(|claim| claim.id == "dns:nothing_in_the_clear")
             .expect("claimed");
-        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+        let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
             panic!("{:?}", claim.check);
         };
         argv[5].clone()

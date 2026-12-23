@@ -9,7 +9,7 @@
 //!
 //! Checksums: none.
 
-use atomos_test_world::answer::Answer;
+use atomos_test_answer::Answer;
 
 /// One run: the bytes read as a line of a console, and what is read written
 /// back and read again.

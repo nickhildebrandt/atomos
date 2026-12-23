@@ -7,28 +7,31 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_test_world::claim::Claim;
 use atomos_test_world::refusal::Provoked;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Patience, Undo, applied, broken,
-    by_its_kind, declared, keymap_broken, mend, owned, run_over,
+    BROKEN, Broken, ByItsKind, Declared, Hosted, KEYMAP_BROKEN, Module, OneByOne, Patience, Undo,
+    applied, aside_of, broken, copied_aside_s, declared, keymap_broken, loaded_back, mend, owned,
+    run_over,
 };
-use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
 use crate::answer::{self, Answer, Asking};
-use crate::claim::Claim;
 use crate::held::{self, Stop, Stopped};
 use crate::systemd;
 use crate::systemd::tests::stand_in::Manager;
 
 fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
-        id: "a:b".to_owned(),
         origin: "a:1".to_owned(),
-        live: false,
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        ..crate::tests::claimed("a:b", kind, fields)
     }
+}
+
+/// The breaker planned for a claim of `kind` with `fields`: why not,
+/// where the claims reader refuses the line, as the daemon never asks it.
+pub(super) fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
+    super::by_its_kind(&crate::tests::read("a:b", kind, fields)?.check)
 }
 
 /// The machines whose image the first base built from recipes is
@@ -45,12 +48,27 @@ const FIRST_IMAGES: [&str; 2] = ["gw01", "files"];
 /// program fails until it is said here.
 const AWAITING_BREAKERS: &[(&str, &[&str])] = &[];
 
-/// The scripts the daemon runs with `sh -c` to break a claim as its
-/// kind says, and to mend it: none where its kind breaks it by no
-/// script.
+/// A command of a breaker's, an argument vector, as the shell takes it
+/// word for word.
+fn as_a_script(argv: &[String]) -> String {
+    argv.iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The scripts the daemon runs to break a claim as its kind says, and to
+/// mend it -- with `sh -c`, or an argument vector as the shell would take
+/// it: none where its kind breaks it by no command.
 fn scripts_of(planned: &ByItsKind) -> Vec<String> {
     match planned {
         ByItsKind::Scripted { breaks, mends } => vec![breaks.clone(), mends.clone()],
+        ByItsKind::Commanded { breaks, mends } => breaks
+            .iter()
+            .chain(mends)
+            .map(Vec::as_slice)
+            .map(as_a_script)
+            .collect(),
         ByItsKind::Keymap => vec![
             KEYMAP_BROKEN.to_owned(),
             loaded_back(Path::new("/usr/share/atomos/keymap.bmap")),
@@ -93,13 +111,14 @@ fn office() -> Vec<(String, atomos_config::schema::Config)> {
 /// of a claim's commands, and held to the first image's programs).
 /// Technique: derivation over every claim of the first images, and
 /// equality with the register of what still waits. Oracle: the first
-/// image's list (`atomos-config`'s `programs::INTERIM`) and dash, the
+/// image's list (`atomos-config`'s `programs::carried`) and dash, the
 /// image's shell, which reads every script.
 #[test]
 fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awaiting() {
+    use std::collections::{BTreeMap, BTreeSet};
+
     use atomos_config::expectations::{derive, programs, wire};
-    let mut foreign: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
-        std::collections::BTreeMap::new();
+    let mut foreign: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut scripts = Vec::new();
     for (name, config) in office() {
         if !FIRST_IMAGES.contains(&name.as_str()) {
@@ -107,17 +126,16 @@ fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awa
         }
         let expectations = derive(&config);
         let declared = declared(&wire::breakers(&expectations));
-        let (claims, unreadable) = crate::claim::read(&wire::write(&expectations));
+        let (claims, unreadable) = atomos_test_world::claim::read(&wire::write(&expectations));
         assert!(unreadable.is_empty(), "{unreadable:?}");
         for claim in claims {
             if declared.contains_key(&claim.id) {
                 continue;
             }
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            let Ok(planned) = by_its_kind(&claim.kind, &fields) else {
+            let Ok(planned) = super::by_its_kind(&claim.check) else {
                 continue;
             };
-            let mut found = std::collections::BTreeSet::new();
+            let mut found = BTreeSet::new();
             for script in scripts_of(&planned) {
                 programs::script(&script, &mut found)
                     .unwrap_or_else(|why| panic!("{}: {why}\n{script}", claim.id));
@@ -131,17 +149,16 @@ fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awa
     // The gateway's ports are broken by scripts: the derivation reads
     // what the daemon runs.
     assert!(scripts.len() > 20, "{}", scripts.len());
-    let awaiting: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
-        AWAITING_BREAKERS
-            .iter()
-            .map(|(id, programs)| {
-                let programs = programs.iter().map(|program| (*program).to_owned());
-                ((*id).to_owned(), programs.collect())
-            })
-            .collect();
+    let awaiting: BTreeMap<String, BTreeSet<String>> = AWAITING_BREAKERS
+        .iter()
+        .map(|(id, programs)| {
+            let programs = programs.iter().map(|program| (*program).to_owned());
+            ((*id).to_owned(), programs.collect())
+        })
+        .collect();
     let table: Vec<String> = foreign
         .iter()
-        .map(|(id, programs)| format!("        ({id:?}, &{programs:?}),"))
+        .map(|(id, programs)| format!("    ({id:?}, &{programs:?}),"))
         .collect();
     assert_eq!(
         foreign,
@@ -212,7 +229,7 @@ fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
 /// specification (docs/boot/testd.md, "Breaking what it asked").
 #[test]
 fn a_breaking_line_that_came_out_wrong_says_first_what_the_host_took() {
-    let taken = atomos_test_world::answer::Taken {
+    let taken = atomos_test_answer::Taken {
         steal: 3,
         unaccounted: 60_100,
     };
@@ -1215,12 +1232,9 @@ fn units_held_one_by_one_are_released_as_told_and_a_lost_hold_is_said() {
 #[test]
 fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader() {
     let manager = Manager::forgetting();
-    let keyed = claim("wireguard-keyed", &[]);
-    let mut one_by_one = OneByOne::new("", manager.machine());
-    assert_eq!(
-        one_by_one.broke(std::slice::from_ref(&keyed), &keyed.id),
-        Err("it could not be broken: a WireGuard key claim names its device alone".to_owned())
-    );
+    // A claim whose fields say no device is no claim: the claims'
+    // reader refuses its line before anything is broken.
+    assert!(crate::tests::read("a:b", "wireguard-keyed", &[]).is_err());
     let joined = claim("command-succeeds", &["true"]);
     let mut one_by_one = OneByOne::new(
         "a:b\twireguard-peer-removed\tvpn\tAAAA\n",
@@ -1238,10 +1252,7 @@ fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader()
     };
     assert!(mend(Undo::Wireguard(taken), manager.machine()).is_err());
     // A kind none of WireGuard's is broken by none of its breakers.
-    let other = ByItsKind::Wireguard {
-        kind: "file-equals".to_owned(),
-        fields: Vec::new(),
-    };
+    let other = ByItsKind::Wireguard(crate::tests::sample("file-equals"));
     assert_eq!(
         applied(other, held::MACHINE).map(|_| ()),
         Err("no breaker for a file-equals claim".to_owned())
@@ -1270,7 +1281,7 @@ fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
             format!("{path} is not there"),
         ),
     ] {
-        assert_eq!(quick(&claim, None), Broken::Failed(why), "{}", claim.kind);
+        assert_eq!(quick(&claim, None), Broken::Failed(why), "{}", claim.id);
         assert_eq!(std::fs::read_to_string(&path).expect("put back"), "gw\n");
     }
     let link = at.join("localtime");
@@ -1445,7 +1456,7 @@ fn why_a_claim_failed_while_broken_is_said_whole_on_its_one_line() {
         .and_then(|rest| rest.rsplit_once("\ttook="))
         .expect(&line);
     assert_eq!(took, "212\tat=1");
-    assert_eq!(atomos_test_world::unescape(said), why);
+    assert_eq!(atomos_test_answer::unescape(said), why);
     assert_eq!(
         Broken::None(String::new()).line(&held, (0, 1), &Hosted::OwnHardware),
         "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"
@@ -1548,11 +1559,12 @@ fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
         &["private", "private", "tcp/443", "5"],
     ];
     for kind in every.iter().filter(|kind| **kind != "unbuilt") {
-        // Planned for, as many fields as a claim of any kind has: what
-        // would be done, and nothing is.
-        let planned = shapes
-            .iter()
-            .any(|shape| (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok()));
+        // Planned for, as many fields as a claim of any kind has, or
+        // its sample's: what would be done, and nothing is.
+        let planned = super::by_its_kind(&crate::tests::sample(kind)).is_ok()
+            || shapes.iter().any(|shape| {
+                (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok())
+            });
         assert_eq!(
             planned,
             broken.contains(kind),
@@ -1573,12 +1585,15 @@ fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
     assert_ne!(unbroken, Vec::<&str>::new());
     for kind in unbroken {
         assert!(
-            answer::not_from_here(kind).is_some(),
+            matches!(
+                answer::asked_check(&crate::tests::sample(kind), &Asking::default()),
+                Answer::Elsewhere(_)
+            ),
             "{kind} is answered here"
         );
         assert!(!broken.contains(&kind), "{kind} is broken after all");
         assert_eq!(
-            by_its_kind(kind, &["private", "tcp/22", "private"]).map(|_| ()),
+            super::by_its_kind(&crate::tests::sample(kind)).map(|_| ()),
             Err(format!(
                 "no breaker for a {kind} claim: its module says how to break it, or why it \
                  cannot"

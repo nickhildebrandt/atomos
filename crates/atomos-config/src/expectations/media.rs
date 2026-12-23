@@ -33,6 +33,7 @@
 //! session to ask.
 
 use atomos_peer::unit::PIPEWIRE;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
@@ -64,16 +65,14 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
                     "context.properties",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: merged,
             },
         })

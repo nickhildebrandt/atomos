@@ -34,8 +34,9 @@ atomos-error = { workspace = true }
 # What the program says, in the build program's one voice.
 atomos-output = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
-# definition.
-atomos-test-world = { workspace = true }
+# definition: a leaf of its own, without the claims it answers (decision
+# 0200, amended 2026-12-29).
+atomos-test-answer = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

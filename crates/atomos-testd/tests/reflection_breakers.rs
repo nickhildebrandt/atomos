@@ -13,11 +13,12 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::str::FromStr;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Why, derive};
+use atomos_config::expectations::{Breaker, Expectation, Why, derive};
 use atomos_config::reflection::TABLE;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 use atomos_reflect::table::{self, Port, Table};
+use atomos_test_world::claim::Check;
 
 /// A project of two networks a router provides, and the one the internet
 /// reaches into.

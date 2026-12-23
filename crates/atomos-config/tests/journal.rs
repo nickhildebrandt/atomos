@@ -7,7 +7,8 @@
 mod common;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Check, Expectation, Level};
+use atomos_config::expectations::Expectation;
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::{claim, claims_on};
 use common::projects::{alone, on};

@@ -693,20 +693,14 @@ impl Machine {
 
         // Connected once, for the machine's life, and read for it: a client
         // that came and went to type a line left the line refusing what the
-        // machine said after it, file and all. Read and let go, so that the
-        // machine never waits for room on it; the file is what is read.
+        // machine said after it, file and all. Read and let go ([`drained`]),
+        // so that the machine never waits for room on it; the file is what
+        // is read.
         let line = prepared
             .typed
             .as_ref()
             .and_then(|typed| connected(typed, &mut guest));
-        if let Some(line) = &line {
-            let mut reading = line
-                .try_clone()
-                .expect("the serial line can be read and written at once");
-            std::thread::spawn(move || {
-                let _ = std::io::copy(&mut reading, &mut std::io::sink());
-            });
-        }
+        line.iter().for_each(drained);
 
         // Connected for its life as well, where it is asked again: the daemon
         // reads nothing from a port with nobody on the other end.
@@ -914,7 +908,7 @@ impl Machine {
 
     /// Press its reset button: started again at once, nothing shut down.
     /// The test ended its daemon's start so, and says it beside its
-    /// transcript ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// transcript ([`said_ended`]).
     ///
     /// # Errors
     ///
@@ -932,7 +926,7 @@ impl Machine {
 
     /// The test ended the machine itself -- its reset or power button
     /// pressed, its QEMU told to quit, its power cut --, said beside its
-    /// daemon's transcript (`atomos_test_world::lost`): where its daemon
+    /// daemon's transcript (`atomos_test_answer::lost`): where its daemon
     /// stopped within a round, a judge counts it the test's end rather
     /// than red, the transcript holding nothing said after.
     ///
@@ -941,12 +935,12 @@ impl Machine {
     /// Where the word cannot be written, unless the thread panics already:
     /// a second panic while one unwinds aborts the run.
     fn ended_by_the_test(&self) {
-        if let Err(error) = atomos_test_world::lost::ended_by_the_test(&self.transcript.file)
+        if let Err(error) = said_ended(&self.transcript.file)
             && !std::thread::panicking()
         {
             panic!(
                 "{}: the word that the test ended its machine is not written: {}",
-                atomos_test_world::lost::ended_beside(&self.transcript.file).display(),
+                atomos_test_answer::lost::ended_beside(&self.transcript.file).display(),
                 atomos_error::said(&error)
             );
         }
@@ -1010,7 +1004,7 @@ impl Machine {
     /// # Panics
     ///
     /// Where the word that the test ended it cannot be written
-    /// ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// ([`said_ended`]).
     pub fn power_off(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
@@ -1027,7 +1021,7 @@ impl Machine {
     /// Cut its power: QEMU killed where it stands, nothing shut down,
     /// nothing exported -- what a machine whose power goes leaves on its
     /// disks -- and said beside its daemon's transcript as the test's own
-    /// end ([`atomos_test_world::lost::ended_by_the_test`]), once QEMU is
+    /// end ([`said_ended`]), once QEMU is
     /// gone and the transcript holds all it will: a round its daemon was
     /// within is the test's end, never a daemon that stopped by itself. A
     /// machine merely dropped gets no such word.
@@ -1058,7 +1052,7 @@ impl Machine {
     /// # Panics
     ///
     /// Where the word that the test ended it cannot be written
-    /// ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// ([`said_ended`]).
     pub fn quit(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         monitor::Qmp::connect(&self.qmp)?.quit()?;
         let said = self.finished(patience);
@@ -1114,7 +1108,7 @@ impl Machine {
     /// Where its kernel said it found Secure Boot otherwise, or a boot went
     /// on without its kernel saying it: naming the line, the store, and the
     /// decisions it breaks. Where its daemon's transcript is torn, or cut
-    /// by QEMU's end ([`atomos_test_world::transcript::Torn`]).
+    /// by QEMU's end ([`atomos_test_answer::transcript::Torn`]).
     #[must_use]
     pub fn said(&self) -> Said {
         // Asked before either is read: what QEMU wrote before it ended is
@@ -1466,7 +1460,7 @@ impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
         // holds a gigabyte of somebody's memory until they notice. No word
-        // that the test ended it (`atomos_test_world::lost`): a drop is no
+        // that the test ended it (`atomos_test_answer::lost`): a drop is no
         // end anybody meant, and a word written here would hide a daemon
         // that died within its round. A test that ends a machine on purpose
         // says how -- `cut_power`, `power_off`, `quit`, `reset`.
@@ -1600,6 +1594,32 @@ fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitSt
         return None;
     }
     Some(program.wait().expect("its status"))
+}
+
+/// Say beside the daemon's transcript at `transcript` that the test ended
+/// its machine on purpose: the word of `atomos_test_answer::lost`
+/// ([`atomos_test_answer::lost::word_of`]), a line added to the file of the
+/// machine's words, which its harness alone writes. A torn transcript gets
+/// no word.
+///
+/// # Errors
+///
+/// The transcript that could not be read, or the file beside it that could
+/// not be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's words of the machines it ended, appended as it ends them: no state of a machine (§5d rule 52)"
+)]
+pub(crate) fn said_ended(transcript: &Path) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    let Some(word) = atomos_test_answer::lost::word_of(transcript)? else {
+        return Ok(());
+    };
+    std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(atomos_test_answer::lost::ended_beside(transcript))?
+        .write_all(format!("{}\n", word.written()).as_bytes())
 }
 
 /// The log of `tpm`, open to be added to.
@@ -1910,6 +1930,18 @@ fn prepared_in(
         _starting: starting,
         reservation,
     }
+}
+
+/// `line` read on a thread of its own for as long as it carries anything,
+/// and what it carries let go: the machine's end of it never waits for room
+/// on it, and QEMU logs what it hands on, which is what is read.
+fn drained(line: &std::os::unix::net::UnixStream) {
+    let mut reading = line
+        .try_clone()
+        .expect("the serial line can be read and written at once");
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut reading, &mut std::io::sink());
+    });
 }
 
 /// The serial line's socket, connected at its address once QEMU listens on

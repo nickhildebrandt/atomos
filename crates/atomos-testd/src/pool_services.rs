@@ -79,18 +79,10 @@ fn events_posted(zpool: &str) -> Result<usize, String> {
     }
 }
 
-/// The answer to a claim of `kind` with `fields`, where it is a pool's
-/// service run, within `asking`.
-pub(crate) fn about(kind: &str, fields: &[&str], asking: &Asking) -> Option<Answer> {
-    about_on(kind, fields, asking, MACHINE)
-}
-
-/// [`about`], as `machine` runs it.
-fn about_on(kind: &str, fields: &[&str], asking: &Asking, machine: Machine<'_>) -> Option<Answer> {
-    match (kind, fields) {
-        ("pool-service-runs", [pool, service]) => Some(ran(pool, service, asking, machine)),
-        _ => None,
-    }
+/// `pool-service-runs`: `service` of `pool` run to its end, within
+/// `asking`.
+pub(crate) fn about(pool: &str, service: &str, asking: &Asking) -> Answer {
+    ran(pool, service, asking, MACHINE)
 }
 
 /// `service` of `pool` run to its end, as `machine` runs it: once in
@@ -165,7 +157,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::time::Duration;
 
-    use super::{Machine, about, about_on, events_posted, ran};
+    use super::{Machine, events_posted, ran};
     use crate::answer::{Answer, Asking};
     use crate::service_manager::{Failed, Run};
 
@@ -414,21 +406,20 @@ mod tests {
     }
 
     /// Verifies: REQ-TEST-860. Technique: syntax. Oracle: specification.
-    /// Its kind and fields, and others: docs/boot/testd.md's table of kinds.
+    /// Its kind's fields, a pool and a service, and no others:
+    /// docs/boot/testd.md's table of kinds, as the claims file's reader
+    /// reads a line.
     #[test]
-    fn it_answers_its_kind_with_a_pool_and_a_service_alone() {
-        let asking = Asking::default();
-        assert!(about("pool-service-runs", &["data"], &asking).is_none());
-        assert!(about("pool-service-runs", &["data", "a", "b"], &asking).is_none());
-        assert!(about("command-succeeds", &["data", "a.service"], &asking).is_none());
+    fn its_kind_has_a_pool_and_a_service_alone() {
+        for fields in [&["data"][..], &["data", "a", "b"]] {
+            assert!(
+                crate::tests::read("storage:scrubs", "pool-service-runs", fields).is_err(),
+                "{fields:?}"
+            );
+        }
         assert_eq!(
-            about_on(
-                "pool-service-runs",
-                &["data", "a.service"],
-                &asking,
-                machine(true)
-            ),
-            Some(ended_well())
+            ran("data", "a.service", &Asking::default(), machine(true)),
+            ended_well()
         );
     }
 }

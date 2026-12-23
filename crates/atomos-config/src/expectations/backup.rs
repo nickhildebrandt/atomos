@@ -12,6 +12,7 @@
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{DATASETS, SETTINGS};
+use atomos_test_world::claim::Argv;
 
 use super::{
     Breaker, Check, DropIn, Expectation, Level, Origin, Section, fresh_run, quoted, reading,
@@ -70,7 +71,7 @@ fn held(holding: &Holding) -> Origin {
 /// A script, as `sh -c` runs it.
 fn script(text: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), text],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), text]),
     }
 }
 
@@ -82,13 +83,15 @@ fn script(text: String) -> Check {
 /// said by the step, never cut off by the daemon's minute.
 fn started_script(text: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "timeout".to_owned(),
-            (RUNS_WITHIN + reading::LATE + REST_WITHIN).to_string(),
-            "sh".to_owned(),
-            "-c".to_owned(),
-            text,
-        ],
+            vec![
+                (RUNS_WITHIN + reading::LATE + REST_WITHIN).to_string(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                text,
+            ],
+        ),
     }
 }
 
@@ -361,13 +364,15 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
         started = fresh_run::started(&check_unit(pool), RUNS_WITHIN),
     );
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "timeout".to_owned(),
-            (HUB_CATCHES_UP + RUNS_WITHIN + 3 * reading::LATE + 120).to_string(),
-            "sh".to_owned(),
-            "-c".to_owned(),
-            text,
-        ],
+            vec![
+                (HUB_CATCHES_UP + RUNS_WITHIN + 3 * reading::LATE + 120).to_string(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                text,
+            ],
+        ),
     }
 }
 

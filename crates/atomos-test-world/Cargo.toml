@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields, and what a claim asked as its answer says it; and the kernel's audit record with AppArmor's refusals in it"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,7 +15,20 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A zone of the project's names a claim of the machine's wires declares,
+# held to the form DNS writes a name in by the one reader of names
+# (decision 0271).
+atomos-dns = { workspace = true }
 atomos-hexadecimal = { workspace = true }
+# The severity a claim of a unit's lines asks for, by the name the journal
+# keeps it at: the journal's one definition of it.
+atomos-journal = { workspace = true }
+# A port with its protocol, which a claim of a port carries: the one type
+# the configuration and the firewall hold it in (§5d rule 28).
+atomos-port = { workspace = true }
+# The answer line a claim is answered in, and the one escaping of a field
+# every line of a test shares, the world's and the claims file's too.
+atomos-test-answer = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

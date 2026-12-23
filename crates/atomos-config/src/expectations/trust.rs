@@ -7,6 +7,8 @@
 //! warning, `instance-root-not-made`, and an image that trusts nothing of the
 //! instance's -- not a claim that fails.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::project::Trust;
 use crate::schema::Config;
@@ -44,13 +46,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // bundle holds it, or the directory OpenSSL looks in by default
             // links it by its hash.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "/usr/bin/openssl".to_owned(),
-                    "verify".to_owned(),
-                    "-CAfile".to_owned(),
-                    Trust::BUNDLE.to_owned(),
-                    Trust::FILE.to_owned(),
-                ],
+                    vec![
+                        "verify".to_owned(),
+                        "-CAfile".to_owned(),
+                        Trust::BUNDLE.to_owned(),
+                        Trust::FILE.to_owned(),
+                    ],
+                ),
             },
             breaker: set_aside(),
         },
@@ -64,15 +68,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "/usr/bin/openssl".to_owned(),
-                    "x509".to_owned(),
-                    "-noout".to_owned(),
-                    "-checkend".to_owned(),
-                    (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
-                    "-in".to_owned(),
-                    Trust::FILE.to_owned(),
-                ],
+                    vec![
+                        "x509".to_owned(),
+                        "-noout".to_owned(),
+                        "-checkend".to_owned(),
+                        (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
+                        "-in".to_owned(),
+                        Trust::FILE.to_owned(),
+                    ],
+                ),
             },
             breaker: Breaker::Commands {
                 breaks: format!(

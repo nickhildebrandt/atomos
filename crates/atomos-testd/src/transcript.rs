@@ -3,7 +3,7 @@
 //! The daemon's transcript (docs/boot/testd.md, "Its transcript"): every
 //! line the daemon says, said on its standard output -- the unit gives it
 //! to the journal and the console, for people -- and written as a numbered
-//! record ([`atomos_test_world::transcript`]) on the port its judge reads,
+//! record ([`atomos_test_answer::transcript`]) on the port its judge reads,
 //! where whoever runs the machine gave it one: never torn by the kernel's
 //! lines, which share the console and not the port.
 //!
@@ -113,13 +113,13 @@ impl Transcript {
     /// that two threads' records never mix.
     pub(crate) fn say(&self, text: &str) {
         let mut port = self.port.lock().unwrap_or_else(PoisonError::into_inner);
-        for line in atomos_test_world::transcript::lines(text) {
+        for line in atomos_test_answer::transcript::lines(text) {
             console(line);
             let Some(open) = port.as_mut() else {
                 continue;
             };
             let number = open.next;
-            let record = atomos_test_world::transcript::record(number, line);
+            let record = atomos_test_answer::transcript::record(number, line);
             match open.written.write_all(record.as_bytes()) {
                 Ok(()) => open.next += 1,
                 Err(why) => {
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn every_line_said_is_a_record_numbered_from_one_that_its_judge_reads_back() {
-        // Oracle: the one reader, atomos_test_world::transcript::read.
+        // Oracle: the one reader, atomos_test_answer::transcript::read.
         let kept = Kept::default();
         let transcript = Transcript::on(Box::new(kept.clone()));
         transcript.say("TESTD round 1");
@@ -294,8 +294,8 @@ mod tests {
             "{written:?}"
         );
         assert_eq!(
-            atomos_test_world::transcript::read(&written)
-                .and_then(atomos_test_world::transcript::Transcript::ended)
+            atomos_test_answer::transcript::read(&written)
+                .and_then(atomos_test_answer::transcript::Transcript::ended)
                 .expect("whole"),
             "TESTD round 1\nTESTD ok a:b [x]\t\ttook=1\nTESTD summary 1 answered, 0 failed\n\
              TESTD full / 4096\nTESTD full done\nTESTD way 9.9.9.9 wan\n"
@@ -332,8 +332,8 @@ mod tests {
             .flat_map(|line| [line.as_str(), "\n"])
             .collect();
         assert_eq!(
-            atomos_test_world::transcript::read(&kept.written.lock().expect("kept"))
-                .and_then(atomos_test_world::transcript::Transcript::ended),
+            atomos_test_answer::transcript::read(&kept.written.lock().expect("kept"))
+                .and_then(atomos_test_answer::transcript::Transcript::ended),
             Ok(expected)
         );
     }
@@ -362,8 +362,8 @@ mod tests {
                 .flat_map(|line| [line.as_str(), "\n"])
                 .collect();
             assert_eq!(
-                atomos_test_world::transcript::read(&kept.written.lock().expect("kept"))
-                    .and_then(atomos_test_world::transcript::Transcript::ended),
+                atomos_test_answer::transcript::read(&kept.written.lock().expect("kept"))
+                    .and_then(atomos_test_answer::transcript::Transcript::ended),
                 Ok(expected),
                 "{word}"
             );

@@ -21,10 +21,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::answer::{Answer, output_within};
-
-/// The kind it answers.
-pub(crate) const KIND: &str = "hardware-seen";
+use crate::answer::Answer;
+use crate::answer::output_within;
 
 /// How long the reader's unit is given to start and end: a oneshot that
 /// reads a few files of the kernel's.
@@ -49,13 +47,10 @@ fn machine() -> Asking<'static> {
     }
 }
 
-/// `hardware-seen` asked with `fields`: none where they are not a unit and
-/// a record.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [unit, record]) => Some(seen(unit, Path::new(record), &machine())),
-        _ => None,
-    }
+/// `hardware-seen` asked of the reader's `unit` and the `record` it
+/// writes.
+pub(crate) fn about(unit: &str, record: &str) -> Answer {
+    seen(unit, Path::new(record), &machine())
 }
 
 /// The reader's `unit` started again and ended well, and its record at
@@ -212,7 +207,7 @@ fn or_nothing(lines: &[String]) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{Asking, KIND, about, seen};
+    use super::{Asking, seen};
     use crate::answer::Answer;
 
     /// What the reader reads of this machine, as its record says it.
@@ -497,13 +492,13 @@ mod tests {
         // Asked as the daemon asks every claim: a relative record would be
         // read from wherever the daemon runs, so nothing is started.
         assert_eq!(
-            crate::answer::about(&crate::claim::Claim {
-                id: "updates:hardware".to_owned(),
-                live: false,
-                origin: "administrators:1".to_owned(),
-                kind: KIND.to_owned(),
-                fields: vec!["reader.service".to_owned(), "inventory".to_owned()],
-            }),
+            crate::answer::asked_check(
+                &atomos_test_world::claim::Check::HardwareSeen {
+                    unit: "reader.service".to_owned(),
+                    record: "inventory".to_owned(),
+                },
+                &crate::answer::Asking::default(),
+            ),
             Answer::Failed(
                 "`inventory` is no absolute path: a unit's record is a file of the machine's tree"
                     .to_owned()
@@ -537,11 +532,5 @@ mod tests {
                 "{record}"
             );
         }
-    }
-
-    #[test]
-    fn it_answers_its_kind_with_a_unit_and_a_record_alone() {
-        assert_eq!(about(KIND, &["reader.service"]), None);
-        assert_eq!(about("bpf-unheld", &["a", "b"]), None);
     }
 }

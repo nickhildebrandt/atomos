@@ -2435,7 +2435,9 @@ can test.
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-answer` | The line a test daemon says of each claim it answers, one definition for every side that writes or reads it: its verdict, who said it, its values and its evidence, and the escaped field it shares with the claims file and the world; and the transcript, the numbered and length-framed records every line the daemon says travels to its judge in on its own port; a leaf the CI's driver reads the answers through, linking nothing of the product |
+| `atomos-test-world` | What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields, and what a claim asked as its answer says it; and the kernel's audit record with AppArmor's refusals in it |
+| `atomos-port` | A port with its protocol, `tcp/443`, one type for both sides of the workspace: the configuration names one, the firewall writes its rules from it, and a claim asks of it; never port 0 |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, changed by one transaction whose one block commits the new tree written beside the old, and checked, read-only and bounded, each finding typed with its class of damage |
@@ -4431,9 +4433,11 @@ inherited from the workspace, each by the crate it is:
   line takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` and on
-  `atomos-syscall` alone, whose socket call sends systemd's notification
+- `atomos-error`, `atomos-mounts`, `atomos-port` and `atomos-test-answer`
+  depend on nothing of this project, `atomos-test-world` on `atomos-port`,
+  `atomos-test-answer`, `atomos-dns`, `atomos-journal` and the archive
+  decoder alone, and `atomos-journal` on `atomos-error` and
+  on `atomos-syscall` alone, whose socket call sends systemd's notification
   with the descriptors a service keeps in its store and whose taking of
   inherited descriptors reads them back by name. Both sides
   need them and no crate both may reach holds what they hold (§5d rule 28):
@@ -4446,7 +4450,15 @@ inherited from the workspace, each by the crate it is:
   accept a connection, waited out, as it decides it, which the harness's
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
-  sandbox, the test daemon and the hardware harness's rollback read.
+  sandbox, the test daemon and the hardware harness's rollback read;
+  `atomos-port` is the one port with its protocol, which the configuration
+  names, the firewall writes its rules from and a claim asks of -- so that
+  no crate of the product reaches the claim protocol's crate for it;
+  `atomos-test-answer` is the one answer line every test daemon says of a
+  claim and the one escaping of a field every line of a test shares, which
+  the daemon writes and `atomos test`, the test kit and the CI's driver
+  read -- the driver without the claims, whose severities are the
+  journal's and so `atomos-syscall`'s (decision 0200, amended 2026-12-29).
 - `atomos-backup-moment` depends on nothing of this project. Both sides
   read a moment of the backup's (§5d rule 28): the configuration names a
   restore order's moments and reads a backup's list by it, and Files, in

@@ -4,6 +4,8 @@
 //! service (Q-232): the package that answers by name, and the machine's way
 //! of finding accounts asking it.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// What every image claims about finding its made-up accounts.
@@ -32,12 +34,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             // Debian's package writes the word into the line when it is
             // installed; this asks that it is there.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "grep".to_owned(),
-                    "-qE".to_owned(),
-                    "^passwd:.*[[:space:]]systemd([[:space:]]|$)".to_owned(),
-                    "/etc/nsswitch.conf".to_owned(),
-                ],
+                    vec![
+                        "-qE".to_owned(),
+                        "^passwd:.*[[:space:]]systemd([[:space:]]|$)".to_owned(),
+                        "/etc/nsswitch.conf".to_owned(),
+                    ],
+                ),
             },
         },
     ]

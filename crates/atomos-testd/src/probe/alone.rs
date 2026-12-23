@@ -525,13 +525,11 @@ mod tests {
         // server is not known, before anything is run.
         let mut prober = on_the_trunk("52:54:00:00:31:02");
         prober.leased.clear();
-        let claim = crate::claim::Claim {
-            id: "ingress:dhcp_alone/private/voice".to_owned(),
-            live: true,
-            origin: "-".to_owned(),
-            kind: "dhcp-alone".to_owned(),
-            fields: ["voice", "private"].map(str::to_owned).to_vec(),
-        };
+        let claim = crate::tests::claimed(
+            "ingress:dhcp_alone/private/voice",
+            "dhcp-alone",
+            &["voice", "private"],
+        );
         assert_eq!(prober.asked_from(&claim), Some("voice"));
         assert_eq!(
             prober.answered(&claim, false),

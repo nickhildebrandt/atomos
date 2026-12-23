@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use atomos_image::uki::Section;
+use atomos_test_world::claim::Argv;
 use clap::Parser as _;
 
 use super::running::lines_of;
@@ -44,7 +45,7 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         memory: super::plan::memory(0, 0),
         nvme: 0,
         processors: std::num::NonZeroU32::MIN,
-        claims: claims.to_owned(),
+        claims: claims_of(claims),
         networks: networks.to_owned(),
         world: String::new(),
         fitted: false,
@@ -64,6 +65,27 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         hub: None,
         cluster: Vec::new(),
         wires,
+    }
+}
+
+/// The claims of `text`, a test's claims file every line of which is
+/// one.
+pub(crate) fn claims_of(text: &str) -> Vec<atomos_test_world::claim::Claim> {
+    super::claims(text).unwrap_or_else(|why| panic!("a test's claims: {why}"))
+}
+
+/// A claim of `id` from `origin` that asks `check`, as the build makes
+/// one about what the machine does: of level four.
+pub(super) fn claimed(
+    id: &str,
+    origin: &str,
+    check: atomos_test_world::claim::Check,
+) -> atomos_test_world::claim::Claim {
+    atomos_test_world::claim::Claim {
+        id: id.to_owned(),
+        level: atomos_test_world::claim::Level::Four,
+        origin: origin.to_owned(),
+        check,
     }
 }
 
@@ -169,7 +191,7 @@ fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() 
     // it an address on the one it joins by DHCP and is wired to, and
     // resolves for it -- and on one it is not wired to, nothing.
     let networks = "wan\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t-\n\
-                    lan\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-\t-\t-\n";
+                        lan\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-\t-\t-\n";
     let alone = |networks: &str, on: &str| {
         wired(networks, "", vec![wire("52:54:00:00:00:02", on)]).world_beside(&[])
     };
@@ -207,7 +229,13 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     // No wire: no prober. Every disturbance but the clock's applies to
     // a machine of no network -- its cables, its disk, a reset and a
     // reboot -- and it is broken: ten rounds of its three claims.
-    let alone = wired("", "a:1\nb:2\nc:3\n", Vec::new());
+    let alone = wired(
+        "",
+        "a:1\t4\tx:1\tcommand-succeeds\ttrue\n\
+         b:2\t4\tx:2\tcommand-succeeds\ttrue\n\
+         c:3\t4\tx:3\tcommand-succeeds\ttrue\n",
+        Vec::new(),
+    );
     let asked = super::Asked {
         memory: std::num::NonZeroU64::new(2048),
         left_out: &[LeftOut::Time],
@@ -225,7 +253,11 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     assert_eq!(need.asks, 3 * 10);
     // On a wire, the prober beside them, in its memory and a processor
     // of its own; neither disturbed nor broken, one round.
-    let on_a_wire = wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]);
+    let on_a_wire = wired(
+        "",
+        "a:1\t4\tx:1\tcommand-succeeds\ttrue\n",
+        vec![wire("52:54:00:00:00:02", "lan")],
+    );
     let asked = super::Asked {
         breaking: false,
         left_out: &[LeftOut::Disturbing],
@@ -264,10 +296,11 @@ fn a_test_is_planned_at_what_its_boot_reserves() {
     let beside = std::slice::from_ref(&desk);
     let asking = crate::vault::Asking::new(true);
     let asked = asked_plainly(&asking);
+    let claims = "a:1\t4\tx:1\tcommand-succeeds\ttrue\n";
     for (image, prober) in [
-        (wired("", "a:1\n", Vec::new()), false),
+        (wired("", claims, Vec::new()), false),
         (
-            wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]),
+            wired("", claims, vec![wire("52:54:00:00:00:02", "lan")]),
             true,
         ),
     ] {
@@ -541,7 +574,7 @@ fn a_report_of_the_code_that_ran_is_only_a_coverage_run_s() {
             atomos_error::said(refused.as_ref()),
             format!(
                 "--report {}={} reports the code a coverage run measured: only `atomos \
-                 test --coverage` writes it",
+                     test --coverage` writes it",
                 format.word(),
                 file.display()
             )
@@ -748,7 +781,7 @@ fn a_machine_is_named_by_the_host_name_its_image_claims_to_write() {
     let named = wired(
         "",
         "base:microcode/revision\t2\tbase\tfile-contains\t/proc/cpuinfo\tmicrocode\n\
-         system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n",
+             system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n",
         Vec::new(),
     );
     assert_eq!(named.host_name().as_deref(), Some("gw"));
@@ -790,6 +823,22 @@ fn a_build_is_tested_where_this_machine_can_start_it_and_otherwise_said_untested
         untested.text
     );
 }
+
+/// The one claim [`POOLS_IMPORTED`] says.
+fn pools_imported() -> atomos_test_world::claim::Claim {
+    claimed(
+        "storage:imported/data",
+        "pools.name:2",
+        atomos_test_world::claim::Check::CommandSucceeds {
+            argv: Argv::from(["zpool", "list", "data"]),
+        },
+    )
+}
+
+/// The claims file of an image that claims its pool imported, as the
+/// build writes it: [`pools_imported`].
+pub(super) const POOLS_IMPORTED: &str =
+    "storage:imported/data\t4\tpools.name:2\tcommand-succeeds\tzpool\tlist\tdata\n";
 
 /// A UKI in `directory` as `image.efi` whose claims are `claims` and
 /// whose world is `world`, the system its command line names beside it
@@ -946,7 +995,10 @@ fn carried_of(
 ) -> Result<super::Carried, anyhow::Error> {
     let path = directory.join("image.efi");
     let uki = made_of(&[
-        (Section::Claims, b"base:hostname\tgw\n"),
+        (
+            Section::Claims,
+            b"base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
+        ),
         (Section::Networks, networks),
         (Section::World, world),
     ]);
@@ -1134,7 +1186,7 @@ fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machin
         atomos_error::said(refused.as_ref()),
         format!(
             "--coverage measures a machine the test builds from its configuration: {} is an \
-             image, whose services and project files the run does not know",
+                 image, whose services and project files the run does not know",
             image.display()
         )
     );
@@ -1170,7 +1222,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
         atomos_error::said(refused.as_ref()),
         format!(
             "--vault names the vault of an image; /srv/project/gw.atomos.yaml is a \
-             configuration, whose vault is the one beside it, {}",
+                 configuration, whose vault is the one beside it, {}",
             crate::vault::beside(Path::new("/srv/project/gw.atomos.yaml")).display()
         )
     );
@@ -1231,7 +1283,7 @@ fn an_image_whose_world_names_a_test_s_file_it_cannot_read_is_refused() {
     // Roadmap M3.151: a `fixture` line whose mode is no octal number is
     // no world this program wrote, and the image is refused, saying so.
     let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+    let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
     let path = directory.path().join("image.efi");
     std::fs::write(
         &path,
@@ -1250,7 +1302,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
     // since its build is refused, saying which and where it was to be
     // placed.
     let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+    let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
     let uki = directory.path().join("image.efi");
     std::fs::write(
         &uki,
@@ -1331,13 +1383,13 @@ fn an_image_s_world_names_what_its_tests_ask_for_and_the_hub_that_pulls_it() {
     // The names its operator's tests ask for, one at an address of its
     // own; and the hub that pulls it (Q-454).
     let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+    let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
     let path = directory.path().join("image.efi");
     std::fs::write(
         &path,
         uki_of(
             "name\tportal.example.net\t-\nname\tfiles.example.net\t192.0.2.7\n\
-             hub\tkeeper\tfiles\n",
+                 hub\tkeeper\tfiles\n",
         ),
     )
     .expect("written");
@@ -1376,7 +1428,7 @@ fn a_virtual_machine_s_pools_are_partitions_of_the_disk_laid_around_its_uki() {
     // by a GUID drawn for the test and listed for the machine to find.
     let world = "partition\tdata\t1073741824\npartition\tcache\t536870912\n";
     let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+    let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
     let uki = uki_of(world);
     let path = directory.path().join("image.efi");
     std::fs::write(&path, &uki).expect("written");
@@ -1488,7 +1540,7 @@ fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("image.efi");
     let claims = "tests:put\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
-                  application/json\tmissing.json\t-\n";
+                      application/json\tmissing.json\t-\n";
     let (uki_of, _) = an_image_carrying(directory.path(), claims);
     std::fs::write(&path, uki_of("")).expect("written");
     let configuration = directory.path().join("gw.atomos.yaml");
@@ -1597,13 +1649,13 @@ fn a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
 fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
     let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
     let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, verity) = an_image_carrying(directory.path(), "storage:imported/data\n");
+    let (uki_of, verity) = an_image_carrying(directory.path(), POOLS_IMPORTED);
     let uki = uki_of(world);
     let path = directory.path().join("image.efi");
     std::fs::write(&path, &uki).expect("written");
 
     let carried = super::carried(&path).expect("carried");
-    assert_eq!(carried.claims, "storage:imported/data\n");
+    assert_eq!(carried.claims, [pools_imported()]);
     // As a configuration's test has it: no request to fill in.
     let filled = super::requests::carried(&path, (&path, &path)).expect("carried");
     assert_eq!(filled.claims, carried.claims);
@@ -1701,7 +1753,7 @@ fn an_image_held_to_a_floor_boots_in_its_memory_with_a_blank_nvme_disk_of_its_by
     // before.
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
-    let (uki_of, _) = an_image_carrying(at, "storage:imported/data\n");
+    let (uki_of, _) = an_image_carrying(at, POOLS_IMPORTED);
     let path = at.join("image.efi");
     let uki = uki_of("floor\t17179869184\t256000000000\n");
     std::fs::write(&path, &uki).expect("written");

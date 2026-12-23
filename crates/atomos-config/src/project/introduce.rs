@@ -15,9 +15,10 @@
 
 use std::collections::BTreeMap;
 
+use atomos_port::Protocol;
+
 use super::{Entry, Instances};
 use crate::error::{Error, Location};
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Network, Role, Served};
 use crate::schema::{Config, at};
 

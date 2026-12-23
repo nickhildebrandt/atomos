@@ -31,12 +31,12 @@
 
 pub mod steps;
 
+use atomos_port::{Port, Protocol};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use self::steps::Step;
 use super::at;
-use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program, Size};
 use crate::error::{Error, Location};
 use crate::schema::registry::{self, Absence, Block, Described, Field};
@@ -1508,7 +1508,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
     }
     no_request(path, test, &from)?;
     match kind {
-        Kind::Port(port) => match (&test.on, parse_port(&port.value)) {
+        Kind::Port(port) => match (&test.on, Port::read(&port.value)) {
             (None, _) => refused(
                 at(port),
                 "tests.on",
@@ -2236,7 +2236,7 @@ fn a_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
 
 /// The same, as `field` writes it.
 fn a_port_of(path: &str, port: &Spanned<String>, field: &str) -> Result<(), Error> {
-    if parse_port(&port.value).is_some() {
+    if Port::read(&port.value).is_some() {
         return Ok(());
     }
     Err(invalid(

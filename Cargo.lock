@@ -680,7 +680,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-test-world",
+ "atomos-test-answer",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-toolchain-file",
@@ -704,7 +704,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-error",
  "atomos-output",
- "atomos-test-world",
+ "atomos-test-answer",
  "atomos-testkit",
  "tempfile",
  "thiserror",
@@ -779,6 +779,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-pools-model",
+ "atomos-port",
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
@@ -800,6 +801,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-answer",
  "atomos-test-handed",
  "atomos-test-harness",
  "atomos-test-image",
@@ -1133,6 +1135,7 @@ dependencies = [
  "atomos-packet",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-port",
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
@@ -1143,6 +1146,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-syscall-process",
+ "atomos-test-answer",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -3283,6 +3287,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-unit-file",
  "proptest",
@@ -3347,6 +3352,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-pools-model",
+ "atomos-port",
  "atomos-power",
  "atomos-program-manifest",
  "atomos-programs",
@@ -3365,6 +3371,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-template",
  "atomos-test-harness",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-time",
@@ -4196,6 +4203,14 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-port"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -5527,6 +5542,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-answer"
+version = "0.1.0"
+dependencies = [
+ "atomos-hexadecimal",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-handed"
 version = "0.1.0"
 dependencies = [
@@ -5566,6 +5591,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-program-manifest",
  "atomos-settings",
+ "atomos-test-answer",
  "atomos-test-handed",
  "atomos-test-world",
  "atomos-testkit",
@@ -5596,7 +5622,11 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "atomos-hexadecimal",
+ "atomos-journal",
+ "atomos-port",
+ "atomos-test-answer",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -5648,6 +5678,7 @@ dependencies = [
  "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-port",
  "atomos-program-manifest",
  "atomos-reflect",
  "atomos-secret",
@@ -5659,6 +5690,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-answer",
  "atomos-test-handed",
  "atomos-test-image",
  "atomos-test-world",
@@ -5730,6 +5762,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-answer",
  "atomos-test-harness",
  "atomos-test-world",
  "atomos-uri",

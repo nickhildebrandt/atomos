@@ -867,7 +867,7 @@ mod tests {
                 "SF:/srv/greeter/server.js\nDA:1,1\nDA:2,0\nend_of_record\n".to_owned(),
             )),
         }];
-        let web = Recorder::new(Some(&recording), subject("web"), "");
+        let web = Recorder::new(Some(&recording), subject("web"), &[]);
         recorded(
             (Some(&measured), &answers, &[]),
             ("web.atomos.yaml", Some("web")),
@@ -875,7 +875,7 @@ mod tests {
             &output,
         )
         .expect("taken in");
-        let device = Recorder::new(Some(&recording), subject("sensor"), "");
+        let device = Recorder::new(Some(&recording), subject("sensor"), &[]);
         let later = [Answer {
             service: "greeter".to_owned(),
             answered: Ok(Answered::Recorded(
@@ -921,7 +921,7 @@ mod tests {
         );
         // Without a recording -- no report asked for -- nothing is written,
         // and the summary is said all the same.
-        let unrecorded = Recorder::new(None, subject("web"), "");
+        let unrecorded = Recorder::new(None, subject("web"), &[]);
         recorded(
             (Some(&measured), &answers, &[]),
             ("web.atomos.yaml", Some("web")),
@@ -958,7 +958,7 @@ mod tests {
                 (Path::new("web.atomos.yaml"), None, None),
                 directory.path(),
             );
-            let refused = Recorder::new(Some(&recording), subject, "")
+            let refused = Recorder::new(Some(&recording), subject, &[])
                 .measured(Vec::new(), &code)
                 .expect_err("refused");
             let why = atomos_error::said(refused.as_ref());
@@ -1047,7 +1047,7 @@ mod tests {
             (Path::new("web.atomos.yaml"), None, None),
             directory.path(),
         );
-        let recorder = Recorder::new(Some(&recording), subject, "");
+        let recorder = Recorder::new(Some(&recording), subject, &[]);
         recorded(
             (None, &[], &[]),
             ("web.atomos.yaml", Some("web")),

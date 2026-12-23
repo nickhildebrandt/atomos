@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -115,7 +115,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("a command claim");
     };
-    assert_eq!(argv, &["iw", "reg", "get"]);
+    assert_eq!(argv[..], ["iw", "reg", "get"]);
     assert_eq!(needle, "country AT:");
 
     // Where the country was written, the claim points at that line, because
@@ -160,7 +160,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
         .iter()
         .find(|expectation| expectation.id == "hardware:wifi/supplicant_callers")
         .expect("the callers' claim");
-    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(claim.level, atomos_test_world::claim::Level::Three);
     assert_eq!(
         (claim.origin.field.as_str(), claim.origin.line),
         ("hardware", Some(1))
@@ -168,7 +168,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
     assert_eq!(
         claim.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::from([
                 "setpriv",
                 "--reuid=65534",
                 "--regid=65534",
@@ -184,9 +184,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
                 "ss",
                 "fi.w1.wpa_supplicant1",
                 "Interfaces",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Call failed: Access denied".to_owned(),
         }
     );
@@ -217,7 +215,8 @@ fn bluetooth_with_a_sound_server_claims_the_codecs_debian_builds_and_no_aac() {
     // them: SBC, aptX, LDAC, LC3 and Opus each a file, broken by the
     // daemon's moving it aside; and AAC, whose encoder Debian does not
     // build, not among them -- asked of the filesystem and of `ls`.
-    use atomos_config::expectations::{Breaker, PathKind, Why};
+    use atomos_config::expectations::{Breaker, Why};
+    use atomos_test_world::claim::PathKind;
 
     let claims = claims("hardware: [bluetooth, audio]\n");
     for codec in ["sbc", "aptx", "ldac", "lc3", "opus"] {
@@ -243,7 +242,7 @@ fn bluetooth_with_a_sound_server_claims_the_codecs_debian_builds_and_no_aac() {
     assert_eq!(
         aac.check,
         Check::CommandOutputExcludes {
-            argv: vec!["ls".to_owned(), MODULES.to_owned()],
+            argv: Argv::new("ls".to_owned(), vec![MODULES.to_owned()]),
             needle: "libspa-codec-bluez5-aac.so".to_owned(),
         }
     );

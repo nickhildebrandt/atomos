@@ -7,12 +7,13 @@
 mod common;
 
 use atomos_config::expectations::{
-    Breaker, Check, Expectation, HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, Level,
-    MEMORY_COMMAND_LINE, Origin, Shared, derive,
+    Breaker, Expectation, HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING,
+    MEMORY_COMMAND_LINE, Origin, derive,
 };
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use atomos_config::memory::{Shares, survivors};
 use atomos_config::seat::SeatSession;
+use atomos_test_world::claim::{Check, Level, Shared};
 use proptest::prelude::*;
 
 use common::claims::{claim, claims};
@@ -414,7 +415,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
     let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } =
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } =
         &claim(&asked, "memory:seat/ada").check
     else {
         panic!("the person's claim is a command");

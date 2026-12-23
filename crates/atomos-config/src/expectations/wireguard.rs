@@ -73,14 +73,14 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
     // Another port for a moment: one no access answers on, as the kernel lets
     // two tunnels have none in common.
     let other = (1..=u16::MAX)
-        .map(|step| port.wrapping_add(step).max(1))
+        .map(|step| port.get().wrapping_add(step).max(1))
         .find(|candidate| {
             !config
                 .wireguard
                 .iter()
-                .any(|access| access.port_or_default() == *candidate)
+                .any(|access| access.port_or_default().get() == *candidate)
         })
-        .unwrap_or(port);
+        .unwrap_or(port.get());
     let joined = written(config, NETWORK, Some(access.network.defined.line()));
     let mut out = Vec::new();
     out.push(Expectation {
@@ -95,7 +95,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         ),
         check: Check::WireguardListens {
             device: device.to_owned(),
-            port,
+            port: port.get(),
             another: other,
         },
     });

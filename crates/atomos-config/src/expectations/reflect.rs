@@ -36,13 +36,14 @@
 //! untrue: that a device's speaking for another is withheld is the
 //! reflector's own rule, shown able to fail by its own tests.
 
+use atomos_port::{Port, Protocol};
+
 use super::{
     Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
     Section, Why, quoted,
 };
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Protocol};
 
 /// The port a service is announced at where a pair reaches every port:
 /// IPP's, as a printer announces itself.
@@ -181,7 +182,7 @@ fn opening(config: &Config, pair: &Pair) -> Option<(Announced, Origin)> {
     let (host, port) = pair.reach.iter().find_map(|reach| {
         let host = reach.host.clone()?;
         let (protocol, number) = *reach.ports.as_ref()?.first()?;
-        Some((host, port_of(protocol, number)))
+        Some((host, Port::new(protocol, number)?))
     })?;
     let entered = config
         .networks
@@ -233,14 +234,6 @@ fn route_origin(config: &Config, pair: &Pair) -> Origin {
         )
 }
 
-/// A port of the configuration's, of `protocol` and `number`.
-fn port_of(protocol: Protocol, number: u16) -> Port {
-    match protocol {
-        Protocol::Tcp => Port::tcp(number),
-        Protocol::Udp => Port::udp(number),
-    }
-}
-
 /// The first port the pair reaches at any address of its announcer's --
 /// [`ANNOUNCED_WHERE_EVERY_PORT`] where it reaches every one.
 fn first_port(pair: &Pair) -> Port {
@@ -251,7 +244,7 @@ fn first_port(pair: &Pair) -> Port {
             None => Some(Port::tcp(ANNOUNCED_WHERE_EVERY_PORT)),
             Some(ports) => ports
                 .first()
-                .map(|(protocol, number)| port_of(*protocol, *number)),
+                .and_then(|(protocol, number)| Port::new(*protocol, *number)),
         })
         .unwrap_or(Port::tcp(ANNOUNCED_WHERE_EVERY_PORT))
 }
@@ -277,9 +270,9 @@ fn reaches(pair: &Pair, port: Port) -> bool {
     pair.reach.iter().any(|Reach { host, ports }| {
         host.is_none()
             && ports.as_ref().is_none_or(|ports| {
-                ports
-                    .iter()
-                    .any(|(protocol, number)| *protocol == port.protocol && *number == port.number)
+                ports.iter().any(|(protocol, number)| {
+                    *protocol == port.protocol && *number == port.number.get()
+                })
             })
     })
 }
@@ -287,8 +280,8 @@ fn reaches(pair: &Pair, port: Port) -> bool {
 /// The next port above `seen`, of its protocol, the pair does not reach
 /// at any address of its announcer's; none where it reaches every one.
 fn lacked(pair: &Pair, seen: Port) -> Option<Port> {
-    (seen.number.checked_add(1)?..=u16::MAX)
-        .map(|number| port_of(seen.protocol, number))
+    (seen.number.get().checked_add(1)?..=u16::MAX)
+        .filter_map(|number| Port::new(seen.protocol, number))
         .find(|port| !reaches(pair, *port))
 }
 
@@ -300,9 +293,9 @@ fn lacked(pair: &Pair, seen: Port) -> Option<Port> {
 /// drop-in and the copy taken away and the unit started again over the
 /// table as built.
 fn without_the_port(unit: &str, pair: &Pair, port: Port) -> Breaker {
-    let instead = (port.number.saturating_add(1)..=u16::MAX)
-        .chain(1..port.number)
-        .map(|number| port_of(port.protocol, number))
+    let instead = (port.number.get().saturating_add(1)..=u16::MAX)
+        .chain(1..port.number.get())
+        .filter_map(|number| Port::new(port.protocol, number))
         .find(|other| !named_by(pair, *other))
         .unwrap_or(port)
         .written();
@@ -322,9 +315,9 @@ fn without_the_port(unit: &str, pair: &Pair, port: Port) -> Breaker {
 fn named_by(pair: &Pair, port: Port) -> bool {
     pair.reach.iter().any(|reach| {
         reach.ports.as_ref().is_some_and(|ports| {
-            ports
-                .iter()
-                .any(|(protocol, number)| *protocol == port.protocol && *number == port.number)
+            ports.iter().any(|(protocol, number)| {
+                *protocol == port.protocol && *number == port.number.get()
+            })
         })
     })
 }
@@ -375,9 +368,10 @@ fn laid_over(unit: &str, script: &str, written: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
+    use atomos_port::Protocol;
+
     use super::{Origin, opening, route_origin, same_network};
     use crate::reflection::{Pair, Reach};
-    use crate::schema::firewall::Protocol;
 
     /// A pair from `announcer` to `listener` reaching `reach`.
     fn pair(announcer: &str, listener: &str, reach: Reach) -> Pair {

@@ -3,8 +3,9 @@
 //! What is dropped or proxied before the connection tracker, claimed from
 //! the networks, and what the tracker is told on every machine.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level};
-use atomos_config::schema::firewall::Port;
+use atomos_config::expectations::{Breaker, Expectation};
+use atomos_port::Port;
+use atomos_test_world::claim::{Check, Level, WindowScale};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -69,7 +70,7 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
         Check::Synproxied {
             network: "uplink".to_owned(),
             port: Port::tcp(443),
-            scale: 7,
+            scale: WindowScale::of(7),
         }
     );
     assert_eq!(proxied.origin.field, "networks.internet");
@@ -83,7 +84,7 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
         Check::WindowScaled {
             network: "uplink".to_owned(),
             port: Port::tcp(443),
-            scale: 7,
+            scale: WindowScale::of(7),
         }
     );
     assert_eq!(scaled.level, Level::Four);

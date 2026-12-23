@@ -34,7 +34,7 @@ use std::fmt::Write as _;
 
 use atomos_config::reflection::{self, Pair, Reach, Reflected};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 use proptest::prelude::*;
 
 /// The port SSH answers on.

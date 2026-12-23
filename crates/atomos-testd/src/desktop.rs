@@ -51,20 +51,37 @@ use atomos_pdf_font::substitute::{DRAWN, Letterforms, Script, SystemFonts};
 
 use crate::answer::Answer;
 
-/// The claims of a desktop session, where `kind` is one.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let root = Path::new("/");
-    Some(match (kind, fields) {
-        ("default-application", [media_type, entry]) => {
-            opens_in(root, &Dirs::of_the_environment(), media_type, entry)
-        }
-        ("manual-page", [page]) => whole(root, page),
-        ("font-scripts", [directory]) => every_script_drawn(Path::new(directory)),
-        ("translated", [domain, release, locale, messages @ ..]) => {
-            crate::translated::answer(root, domain, release, locale, messages)
-        }
-        _ => return None,
-    })
+/// `default-application`: a file of `media_type` opens, on this machine, in
+/// `entry` -- or, where the claim names none, in any application installed
+/// here, as the project's own list chooses it.
+pub(crate) fn default_application(media_type: &str, entry: Option<&str>) -> Answer {
+    opens_in(
+        Path::new("/"),
+        &Dirs::of_the_environment(),
+        media_type,
+        entry,
+    )
+}
+
+/// `manual-page`: the page of the manual at `page` is here whole.
+pub(crate) fn manual_page(page: &str) -> Answer {
+    whole(Path::new("/"), page)
+}
+
+/// `font-scripts`: the fonts beneath `directory` draw every script.
+pub(crate) fn font_scripts(directory: &str) -> Answer {
+    every_script_drawn(Path::new(directory))
+}
+
+/// `translated`: the messages of `domain` are, for `locale`, the
+/// translations `release` gives them.
+pub(crate) fn translated(
+    domain: &str,
+    release: &str,
+    locale: &str,
+    messages: &[atomos_test_world::claim::Translated],
+) -> Answer {
+    crate::translated::answer(Path::new("/"), domain, release, locale, messages)
 }
 
 /// Whether the fonts beneath `directory`, read as the PDF engine reads
@@ -105,15 +122,11 @@ fn judged(read: &str, family_of: impl Fn(Script, Letterforms) -> Option<String>)
     }
 }
 
-/// What the configuration names for an entry where any application
-/// installed on the machine will do: the project's own list chooses it.
-const ANY: &str = "-";
-
 /// Whether `media_type` opens in `entry` on the machine under `root` -- in
-/// any application there where `entry` is [`ANY`] -- and what it opens in.
-fn opens_in(root: &Path, dirs: &Dirs, media_type: &str, entry: &str) -> Answer {
+/// any application there where `entry` is none -- and what it opens in.
+fn opens_in(root: &Path, dirs: &Dirs, media_type: &str, entry: Option<&str>) -> Answer {
     match resolved(root, dirs, media_type) {
-        Some(found) if entry == ANY || found.entry == entry => {
+        Some(found) if entry.is_none_or(|entry| found.entry == entry) => {
             Answer::Measured(found.said(media_type))
         }
         Some(found) => Answer::Failed(found.said(media_type)),
@@ -406,7 +419,10 @@ mod tests {
     use atomos_directories::{Directories, Variable};
     use atomos_pdf_font::substitute::{DRAWN, Letterforms, Script};
 
-    use super::{ANY, Dirs, Found, about, folded, judged, opens_in, resolved, whole};
+    use super::{
+        Dirs, Found, default_application, folded, font_scripts, judged, manual_page, opens_in,
+        resolved, translated, whole,
+    };
     use crate::answer::Answer;
 
     /// The directories as they are where nothing sets them.
@@ -638,7 +654,7 @@ mod tests {
         let root = tempfile::tempdir().expect("a directory");
         let root = root.path();
         let dirs = standard();
-        for entry in ["chromium.desktop", ANY] {
+        for entry in [Some("chromium.desktop"), None] {
             assert_eq!(
                 opens_in(root, &dirs, "text/html", entry),
                 Answer::Failed("text/html opens in nothing".to_owned())
@@ -656,16 +672,16 @@ mod tests {
                     (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the \
                     type's most preferred entry: no list names a default";
         assert_eq!(
-            opens_in(root, &dirs, "text/html", "chromium.desktop"),
+            opens_in(root, &dirs, "text/html", Some("chromium.desktop")),
             Answer::Measured(said.to_owned())
         );
         assert_eq!(
-            opens_in(root, &dirs, "text/html", "firefox.desktop"),
+            opens_in(root, &dirs, "text/html", Some("firefox.desktop")),
             Answer::Failed(said.to_owned())
         );
         // A project's own list chooses: any application there will do.
         assert_eq!(
-            opens_in(root, &dirs, "text/html", ANY),
+            opens_in(root, &dirs, "text/html", None),
             Answer::Measured(said.to_owned())
         );
     }
@@ -732,30 +748,21 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_is_asked_and_what_is_not_a_desktop_claim_is_left() {
-        // This machine, whatever it is, answers; a kind of another is none
-        // of these.
-        assert!(about("default-application", &["application/x-atomos-none", "x"]).is_some());
-        assert!(
-            about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
+    fn the_machine_is_asked_where_it_is_and_what_is_not_there_does_not_hold() {
+        // Partition: a type nothing on any machine opens, a page that is
+        // nowhere, and a catalogue no package installs; oracle: none holds,
+        // asked of this machine's own root.
+        assert_eq!(
+            default_application("application/x-atomos-none", Some("x")),
+            Answer::Failed("application/x-atomos-none opens in nothing".to_owned())
         );
-        assert!(about("path-is", &["/", "anything"]).is_none());
-        // A catalogue no package installs: its claim is answered, and
-        // fails.
-        assert!(
-            about(
-                "translated",
-                &[
-                    "atomos-no-such-domain",
-                    "none 1",
-                    "de_DE.UTF-8",
-                    "-",
-                    "x",
-                    "00"
-                ]
-            )
-            .is_some_and(|answer| !answer.holds())
-        );
+        assert!(!manual_page("/nonexistent/page.html").holds());
+        let message = atomos_test_world::claim::Translated {
+            context: None,
+            identifier: "x".to_owned(),
+            sha256: "00".to_owned(),
+        };
+        assert!(!translated("atomos-no-such-domain", "none 1", "de_DE.UTF-8", &[message]).holds());
     }
 
     /// Verifies: REQ-PDF-42. Technique: decision-table. Oracle:
@@ -859,7 +866,7 @@ mod tests {
     fn the_machine_s_fonts_are_read_beneath_their_directory() {
         let empty = tempfile::tempdir().expect("a directory");
         let directory = empty.path().to_str().expect("a path in UTF-8");
-        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
+        let Answer::Failed(said) = font_scripts(directory) else {
             panic!("an empty directory draws nothing");
         };
         assert!(
@@ -875,7 +882,7 @@ mod tests {
         )
         .expect("written");
         let directory = latin.path().to_str().expect("a path in UTF-8");
-        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
+        let Answer::Failed(said) = font_scripts(directory) else {
             panic!("one face draws Latin alone");
         };
         assert!(

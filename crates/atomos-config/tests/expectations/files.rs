@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 use super::common::claims::claims;

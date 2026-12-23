@@ -8,29 +8,25 @@
 
 use crate::answer::{Answer, PATIENCE, output_within};
 
-/// The answer to `sshd-reads <keyword> <value> ...`, or `None` where the
-/// claim is of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if kind != "sshd-reads" {
-        return None;
-    }
-    if fields.is_empty() || !fields.len().is_multiple_of(2) {
-        return Some(Answer::Failed(format!(
-            "{fields:?} are no keywords each with a value"
-        )));
+/// The answer to `sshd-reads`: each keyword of `read` read by sshd with
+/// exactly the values given with it.
+pub(crate) fn about(read: &[(String, String)]) -> Answer {
+    let pairs: Vec<(&str, &str)> = read
+        .iter()
+        .map(|(keyword, value)| (keyword.as_str(), value.as_str()))
+        .collect();
+    if pairs.is_empty() {
+        return Answer::Failed("no keyword to ask sshd of".to_owned());
     }
     let ran = output_within(&["sshd", "-T"], PATIENCE);
-    Some(answered(
-        fields,
-        ran.map(|ran| (ran.worked, ran.printed, ran.said)),
-    ))
+    answered(&pairs, ran.map(|ran| (ran.worked, ran.printed, ran.said)))
 }
 
 /// The answer from what `sshd -T` did: whether it worked, what it printed
 /// and what it said; or why it could not be run.
-fn answered(fields: &[&str], ran: Result<(bool, String, String), String>) -> Answer {
+fn answered(pairs: &[(&str, &str)], ran: Result<(bool, String, String), String>) -> Answer {
     match ran {
-        Ok((true, printed, _)) => judged(fields, &printed),
+        Ok((true, printed, _)) => judged(pairs, &printed),
         Ok((false, _, said)) => {
             Answer::Failed(format!("sshd -T read no configuration: {}", said.trim()))
         }
@@ -39,12 +35,12 @@ fn answered(fields: &[&str], ran: Result<(bool, String, String), String>) -> Ans
 }
 
 /// Whether `printed`, what `sshd -T` printed, has for each keyword of
-/// `fields` -- keyword and value in turn -- exactly its values, in order.
-fn judged(fields: &[&str], printed: &str) -> Answer {
+/// `pairs` -- each with a value -- exactly its values, in order.
+fn judged(pairs: &[(&str, &str)], printed: &str) -> Answer {
     let mut keywords: Vec<&str> = Vec::new();
-    for pair in fields.chunks(2) {
-        if !keywords.contains(&pair[0]) {
-            keywords.push(pair[0]);
+    for (keyword, _) in pairs {
+        if !keywords.contains(keyword) {
+            keywords.push(keyword);
         }
     }
     let said = |values: &dyn Fn(&str) -> Vec<String>| {
@@ -58,10 +54,10 @@ fn judged(fields: &[&str], printed: &str) -> Answer {
             .join("; ")
     };
     let expected = said(&|keyword| {
-        fields
-            .chunks(2)
-            .filter(|pair| pair[0] == keyword)
-            .map(|pair| pair[1].to_owned())
+        pairs
+            .iter()
+            .filter(|(named, _)| *named == keyword)
+            .map(|(_, value)| (*value).to_owned())
             .collect()
     });
     let found = said(&|keyword| {
@@ -93,8 +89,8 @@ mod tests {
         // Technique: equivalence partitioning of what sshd read of a
         // keyword -- exactly the values, another, one more, none. Oracle:
         // sshd(8) `-T`, a keyword in lower case and its value a line.
-        let fields = ["hostkey", KEY, "hostkeyagent", AGENT];
-        let read = |printed: &str| judged(&fields, printed);
+        let pairs = [("hostkey", KEY), ("hostkeyagent", AGENT)];
+        let read = |printed: &str| judged(&pairs, printed);
         assert_eq!(
             read(&format!("port 22\nhostkey {KEY}\nhostkeyagent {AGENT}\n")).word(),
             "ok"
@@ -118,7 +114,7 @@ mod tests {
         // A keyword given twice is read twice, in order.
         assert_eq!(
             judged(
-                &["hostkey", "/a", "hostkey", "/b"],
+                &[("hostkey", "/a"), ("hostkey", "/b")],
                 "hostkey /a\nhostkey /b\n"
             )
             .word(),
@@ -126,7 +122,7 @@ mod tests {
         );
         assert_eq!(
             judged(
-                &["hostkey", "/a", "hostkey", "/b"],
+                &[("hostkey", "/a"), ("hostkey", "/b")],
                 "hostkey /b\nhostkey /a\n"
             )
             .word(),
@@ -136,17 +132,17 @@ mod tests {
 
     #[test]
     fn what_sshd_could_not_read_or_was_not_run_to_read_fails_with_its_reason() {
-        let fields = ["hostkey", KEY];
+        let pairs = [("hostkey", KEY)];
         assert_eq!(
             answered(
-                &fields,
+                &pairs,
                 Ok((true, format!("hostkey {KEY}\n"), String::new()))
             )
             .word(),
             "ok"
         );
         let Answer::Failed(why) = answered(
-            &fields,
+            &pairs,
             Ok((
                 false,
                 String::new(),
@@ -159,24 +155,21 @@ mod tests {
             why,
             "sshd -T read no configuration: /etc/ssh/sshd_config: line 3: Bad"
         );
-        let Answer::Failed(why) = answered(&fields, Err("no sshd".to_owned())) else {
+        let Answer::Failed(why) = answered(&pairs, Err("no sshd".to_owned())) else {
             panic!("no sshd fails");
         };
         assert_eq!(why, "sshd -T could not be run: no sshd");
         // Asked of this machine, whatever its sshd is or is not: a host key
         // no machine names is not what it reads.
-        let asked = about("sshd-reads", &["hostkey", "/atomos-nowhere"]).expect("judged");
+        let asked = about(&[("hostkey".to_owned(), "/atomos-nowhere".to_owned())]);
         assert_eq!(asked.word(), "failed", "{asked:?}");
     }
 
     #[test]
-    fn a_claim_of_another_kind_or_of_no_pairs_is_not_asked_of_sshd() {
-        assert!(about("file-equals", &["a", "b"]).is_none());
-        for fields in [&[][..], &["hostkey"][..]] {
-            let Some(Answer::Failed(why)) = about("sshd-reads", fields) else {
-                panic!("no pairs fails");
-            };
-            assert!(why.ends_with("are no keywords each with a value"), "{why}");
-        }
+    fn a_claim_of_no_pairs_is_not_asked_of_sshd() {
+        assert_eq!(
+            about(&[]),
+            Answer::Failed("no keyword to ask sshd of".to_owned())
+        );
     }
 }

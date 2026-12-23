@@ -14,7 +14,7 @@
 //! cuts its power -- says so as it does (a machine merely dropped gets no
 //! word: one nobody meant would hide a daemon that died), a word a line in
 //! the file beside the machine's transcript ([`ENDED`],
-//! [`ended_by_the_test`]): how many lines
+//! [`word_of`]): how many lines
 //! the transcript held then and the round open on it then ([`Ended`]). A
 //! transcript that stops within a round is the test's own end where a word
 //! says the very lines it holds and the very round: the daemon said nothing
@@ -27,7 +27,6 @@
 //! ([`numbered`], [`read_numbered`]): one writer and one reader of the
 //! form, for the record that keeps it and the claims job that judges it.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::transcript;
@@ -89,7 +88,7 @@ pub fn unended<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<Open<'a>>
 }
 
 /// A harness's word that it ended a machine itself, written as it does
-/// ([`ended_by_the_test`]): the lines the machine's transcript held whole
+/// ([`word_of`]): the lines the machine's transcript held whole
 /// then, and the round open in its daemon's last start then, where one was
 /// ([`unended`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,28 +237,20 @@ pub fn words_beside(transcript: &Path) -> Result<Vec<Ended>, std::io::Error> {
     }
 }
 
-/// The test ended the machine whose transcript is at `transcript`: its
-/// word ([`Ended::of_transcript`]) added to the file beside it
-/// ([`ended_beside`]). A transcript not written yet holds no line; a torn
-/// one gets no word.
+/// The word a harness says as it ends the machine whose transcript is at
+/// `transcript` ([`Ended::of_transcript`]), a line of its own
+/// ([`Ended::written`]) it adds to the file beside it ([`ended_beside`]).
+/// A transcript not written yet holds no line; a torn one gets no word.
 ///
 /// # Errors
 ///
-/// The transcript or the file beside it that could not be read or written.
-pub fn ended_by_the_test(transcript: &Path) -> Result<(), std::io::Error> {
-    let bytes = match std::fs::read(transcript) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error),
-    };
-    let Some(word) = Ended::of_transcript(&bytes) else {
-        return Ok(());
-    };
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ended_beside(transcript))?
-        .write_all(format!("{}\n", word.written()).as_bytes())
+/// The transcript that could not be read.
+pub fn word_of(transcript: &Path) -> Result<Option<Ended>, std::io::Error> {
+    match std::fs::read(transcript) {
+        Ok(bytes) => Ok(Ended::of_transcript(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Ended::of_transcript(&[])),
+        Err(error) => Err(error),
+    }
 }
 
 /// A line of a record's `ended` file: the number of the transcript the word

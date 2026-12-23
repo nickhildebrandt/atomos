@@ -15,18 +15,10 @@ use atomos_mounts::Mount;
 
 use crate::answer::{Answer, value};
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "mount-option";
-
-/// `mount-option` asked with `fields`: none where they are not a place, a
-/// file system's type and an option.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [point, kind, option]) => {
-            Some(answered(atomos_mounts::table(), point, kind, option))
-        }
-        _ => None,
-    }
+/// `mount-option`, asked of the file system of `kind` at `point` and its
+/// `option`.
+pub(crate) fn about(point: &str, kind: &str, option: &str) -> Answer {
+    answered(atomos_mounts::table(), point, kind, option)
 }
 
 /// The answer the mount table as it was read gives: why it was not read,
@@ -61,7 +53,7 @@ fn judged(table: &[Mount], point: &str, kind: &str, option: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, about, answered, judged};
+    use super::{about, answered, judged};
     use crate::answer::{Answer, value};
 
     /// A machine's table: the hierarchy, and a stick whose place and label
@@ -144,14 +136,10 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_s_own_table_is_asked_and_other_kinds_left_to_others() {
+    fn the_machine_s_own_table_is_asked() {
         assert_eq!(
-            about(KIND, &["/atomos-nowhere", "cgroup2", "favordynmods"]),
-            Some(Answer::Failed(
-                "no cgroup2 file system is seen at /atomos-nowhere".to_owned()
-            ))
+            about("/atomos-nowhere", "cgroup2", "favordynmods"),
+            Answer::Failed("no cgroup2 file system is seen at /atomos-nowhere".to_owned())
         );
-        assert_eq!(about(KIND, &["/sys/fs/cgroup", "cgroup2"]), None);
-        assert_eq!(about("file-contains", &["/a", "b", "c"]), None);
     }
 }

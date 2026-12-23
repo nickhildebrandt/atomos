@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Concluded, Outcome, Output, Summary};
-use atomos_test_world::answer::{Speaker, Taken};
+use atomos_test_answer::{Speaker, Taken};
+use atomos_test_world::claim::{CertFrom, Check, Claim};
 use atomos_test_world::refusal;
 
 use super::booting::{Again, Started, refusals};
@@ -351,7 +352,7 @@ const ONE: Duration = Duration::from_mins(2);
 /// the daemon waits for the other voters of a cluster to keep the quorum
 /// without this server's, for a breaker that takes it (decision 0148,
 /// amended 2026-12-26).
-const BREAK: Duration = ONE.saturating_add(atomos_test_world::answer::VOTER_WAITED);
+const BREAK: Duration = ONE.saturating_add(atomos_test_answer::VOTER_WAITED);
 
 /// How long the prober has to ask one claim once: a port scan's patience.
 const ONCE: Duration = Duration::from_mins(1);
@@ -558,15 +559,22 @@ fn asked_once_more(
 }
 
 /// The claims of `claims` whose certificate is held to a horizon: a `tls`
-/// line with its fifth field (docs/boot/testd.md), which the breaking run
+/// claim with its fifth field (docs/boot/testd.md), which the breaking run
 /// asks beyond its horizon first.
-fn horizons(claims: &str) -> BTreeSet<String> {
+fn horizons(claims: &[Claim]) -> BTreeSet<String> {
     claims
-        .lines()
-        .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [id, _, _, "tls", _, _, _, _, horizon] if !horizon.is_empty() => Some(id.to_owned()),
-            _ => None,
+        .iter()
+        .filter(|claim| {
+            matches!(
+                claim.check,
+                Check::Certified(CertFrom {
+                    valid_for: Some(_),
+                    answered: true,
+                    ..
+                })
+            )
         })
+        .map(|claim| claim.id.clone())
         .collect()
 }
 
@@ -720,10 +728,7 @@ mod tests {
     fn a_breaker_is_waited_for_as_long_as_the_daemon_waits_for_the_quorum() {
         // Oracle: the daemon's longest wait before it takes a voter, past
         // the mender's own patience.
-        assert_eq!(
-            super::BREAK,
-            super::ONE + atomos_test_world::answer::VOTER_WAITED
-        );
+        assert_eq!(super::BREAK, super::ONE + atomos_test_answer::VOTER_WAITED);
     }
 
     #[test]
@@ -954,10 +959,10 @@ mod tests {
     /// held -- asked within no patience, so that the first answer is the
     /// last; and of the text `host_first` is handed -- the sentence and a
     /// reason, the sentence alone, a reason alone, no take. Oracle:
-    /// testd's one form (`atomos_test_world::answer::Taken`).
+    /// testd's one form (`atomos_test_answer::Taken`).
     #[test]
     fn an_ask_keeps_what_the_host_took_and_says_it_first() {
-        use atomos_test_world::answer::{Speaker, Taken};
+        use atomos_test_answer::{Speaker, Taken};
 
         use crate::testing::disturbing::tests::Scripted;
         let id = "tests:t/2";
@@ -1294,16 +1299,17 @@ mod tests {
     /// Requirement M3.150 (a horizon shown able to fail, Q-230), by
     /// equivalence partition of a claim's line, the oracle the `tls` line
     /// of docs/boot/testd.md: a certificate held to a horizon, its fifth
-    /// field, is asked beyond it; one without, another kind and a line of
-    /// other fields are not.
+    /// field, is asked beyond it; one without, and another kind, are not.
     #[test]
     fn a_certificate_held_to_a_horizon_is_asked_beyond_it() {
-        let claims = "tests:a-day\t4\ttests.tls:9\ttls\tlan\tlan\tclock.example.org\t4460\t86400\n\
-                      tests:trusted\t4\ttests.tls:12\ttls\tlan\tlan\tclock.example.org\t4460\n\
-                      tests:page\t4\ttests.http:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
-                      tests:blank\t4\ttests.tls:18\ttls\tlan\tlan\tclock.example.org\t4460\t\n";
+        let (claims, unreadable) = atomos_test_world::claim::read(
+            "tests:a-day\t4\ttests.tls:9\ttls\tlan\tlan\tclock.example.org\t4460\t86400\n\
+             tests:trusted\t4\ttests.tls:12\ttls\tlan\tlan\tclock.example.org\t4460\n\
+             tests:page\t4\ttests.http:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n",
+        );
+        assert_eq!(unreadable, Vec::new());
         assert_eq!(
-            horizons(claims).into_iter().collect::<Vec<_>>(),
+            horizons(&claims).into_iter().collect::<Vec<_>>(),
             ["tests:a-day"]
         );
     }

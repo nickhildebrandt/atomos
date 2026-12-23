@@ -15,10 +15,11 @@ use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_qemu::reservation::Reservation;
 use atomos_secret::SecretBox;
+use atomos_test_answer::Speaker;
 use atomos_test_image::fitting::{
     Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup, takes_updates,
 };
-use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
@@ -505,7 +506,7 @@ impl Boot<'_> {
                 (
                     disk.as_path(),
                     prober.enrolled.firmware(),
-                    carried.claims.as_str(),
+                    carried.claims.as_slice(),
                     keys,
                 )
             }),
@@ -864,7 +865,7 @@ fn machines<'a>(
         Option<qemu::Opened<'a>>,
         Vec<PathBuf>,
     ),
-    prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
+    prober: Option<(&'a Path, &'a qemu::Firmware, &[Claim], Beside<'_>)>,
     (wiring, memory, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>), Error> {
     let image = qemu::Machine {
@@ -979,7 +980,7 @@ pub(super) struct Begun {
 fn begun(
     (image, prober): (&[u8], Option<&[u8]>),
     beside: steps::Beside,
-    (main, claims): (Option<&steps::Main>, &str),
+    (main, claims): (Option<&steps::Main>, &[Claim]),
 ) -> Begun {
     let images = steps::Images {
         image: atomos_cryptography::digest::content(image),
@@ -1000,7 +1001,7 @@ fn begun(
 fn held_in_its_world(
     by_the_record: Option<disturbing::Held>,
     (image_said, prober_said): (&str, &str),
-    claims: &str,
+    claims: &[Claim],
 ) -> (disturbing::Held, bool) {
     match by_the_record {
         Some(held) => (held, true),
@@ -1136,7 +1137,7 @@ impl Again {
 impl super::steps::Boots for Boot<'_> {
     type Planned = Again;
 
-    fn claims(&self) -> &str {
+    fn claims(&self) -> &[Claim] {
         &self.carried.claims
     }
 
@@ -1422,10 +1423,7 @@ pub(super) fn refusals(
     (carried, left): (&Carried, &str),
 ) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
-    let made = carried
-        .claims
-        .lines()
-        .any(|line| line.split('\t').next() == Some(id));
+    let made = carried.claims.iter().any(|claim| claim.id == id);
     if !made || left.lines().any(|line| line == id) {
         return Ok(String::new());
     }
@@ -1444,29 +1442,6 @@ pub(super) fn refusals(
         answer_told(line, Speaker::Machine).is_some_and(|told| told.id == id)
     })?;
     Ok(line + "\n")
-}
-
-impl Carried {
-    /// How long the machine is waited for to answer all it claims:
-    /// [`ANSWERING`] for the round, and besides the longest the test daemon
-    /// gives any one of its claims, read from the claim's argument vector as
-    /// the daemon reads it ([`atomos_test_world::patience::patience_of`]):
-    /// a claim that runs to its own end still answers, with its own words,
-    /// before the harness stops listening -- the last of the order an
-    /// attack's bounds are derived in (`atomos_config`'s exhaustion claims;
-    /// QA's effect of 2026-12-26 on build17: `exhaustion:fork_bomb` given
-    /// 612 s by the daemon, its summary waited for 600 s from boot).
-    pub(super) fn answering(&self) -> std::time::Duration {
-        ANSWERING
-            + self
-                .claims
-                .lines()
-                .map(|line| {
-                    atomos_test_world::patience::patience_of(&line.split('\t').collect::<Vec<_>>())
-                })
-                .max()
-                .unwrap_or(atomos_test_world::patience::PATIENCE)
-    }
 }
 
 /// The stand-in for atomos Setup a machine is given, of `setup`, and the
@@ -1489,7 +1464,7 @@ fn laid_for(
 /// version of a day -- its minimum then said missing at its start.
 fn provisioned_for<'a>(
     setup: Option<&'a [u8]>,
-    (claims, uki): (&str, &[u8]),
+    (claims, uki): (&[Claim], &[u8]),
 ) -> Option<Provisioning<'a>> {
     let setup = setup.filter(|_| takes_updates(claims))?;
     let version = atomos_update::release::Stated::of_uki(uki)?.version?;
@@ -1516,7 +1491,7 @@ mod tests {
 
     use atomos_qemu::machine::{Card, Network};
     use atomos_secret::{Buffer, SecretBox};
-    use atomos_test_world::answer::Speaker;
+    use atomos_test_answer::Speaker;
 
     use super::super::tests::{wire, wired};
 
@@ -1547,33 +1522,37 @@ mod tests {
     fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
         use atomos_config::schema::vault::Unlock;
         let setup = Some(&b"the stand-in"[..]);
-        let updated = "base:hostname\tgw\nupdates:floor\tthe minimum\n";
+        let updated_file = "base:hostname\t3\to\tpath-is\t/etc/hostname\tfile\n\
+                            updates:floor\t3\to\tcommand-succeeds\ttrue\n";
+        let updated = crate::testing::tests::claims_of(updated_file);
+        let plain =
+            crate::testing::tests::claims_of("base:hostname\t3\to\tpath-is\t/etc/hostname\tfile\n");
         let uki = crate::testing::enrolling::tests::an_image_released(
             "ID=atomos\nIMAGE_VERSION=20261226t1200z\n",
             "quiet",
         );
         let day = atomos_update::floor::day_of("20261226t1200z").expect("a day");
         assert_eq!(
-            super::provisioned_for(setup, (updated, &uki)),
+            super::provisioned_for(setup, (&updated, &uki)),
             Some((
                 &b"the stand-in"[..],
                 atomos_image::floor::count(day.number())
             ))
         );
-        assert_eq!(
-            super::provisioned_for(setup, ("base:hostname\tgw\n", &uki)),
-            None
-        );
-        assert_eq!(super::provisioned_for(None, (updated, &uki)), None);
+        assert_eq!(super::provisioned_for(setup, (&plain, &uki)), None);
+        assert_eq!(super::provisioned_for(None, (&updated, &uki)), None);
         let unversioned =
             crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
-        assert_eq!(super::provisioned_for(setup, (updated, &unversioned)), None);
+        assert_eq!(
+            super::provisioned_for(setup, (&updated, &unversioned)),
+            None
+        );
         // Both stand-ins, each where the machine needs it: the device's own
         // key where its vault opens at boot, the NV indices where it takes
         // updates.
-        let mut carried = wired("", updated, Vec::new());
+        let mut carried = wired("", updated_file, Vec::new());
         carried.image.uki = uki;
-        let provisioning = super::provisioned_for(setup, (updated, &carried.image.uki));
+        let provisioning = super::provisioned_for(setup, (&updated, &carried.image.uki));
         assert!(provisioning.is_some());
         assert_eq!(
             super::stand_ins_for(setup, Some(Unlock::Passphrase), &carried),
@@ -1583,7 +1562,7 @@ mod tests {
             super::stand_ins_for(setup, None, &carried),
             (None, provisioning)
         );
-        carried.claims = String::from("base:hostname\tgw\n");
+        carried.claims = Vec::new();
         assert_eq!(super::stand_ins_for(setup, None, &carried), (None, None));
     }
 
@@ -1598,10 +1577,10 @@ mod tests {
         // Partitions: a claim under a timeout of its own, beside claims
         // under none; claims under none alone. Oracle: timeout(1)'s
         // duration and `--kill-after`, and the daemon's ten seconds more.
-        let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttimeout\t\
+        let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttimeout\t\
                       --kill-after=20\t642\tbash\t-c\ttrue";
-        let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\tfile\t\
-                     /etc/hostname\tgw";
+        let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\t\
+                     file-equals\t/etc/hostname\tgw";
         let given =
             atomos_test_world::patience::patience_of(&attack.split('\t').collect::<Vec<_>>());
         assert_eq!(given.as_secs(), 642 + 20 + 10);
@@ -1971,11 +1950,13 @@ mod tests {
             0xf2, 0x00, 0x15, 0xad,
         ];
         let beside = vec![("files".to_owned(), abc)];
-        let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+        let claims = crate::testing::tests::claims_of(
+            "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\tlan\texample.org\t-\tplain\n",
+        );
         let main_world = super::begun(
             (b"abc".as_slice(), Some(b"prober".as_slice())),
             beside.clone(),
-            (None, claims),
+            (None, &claims),
         );
         assert_eq!(main_world.images.image, abc);
         assert_eq!(
@@ -1991,13 +1972,13 @@ mod tests {
         let again = super::begun(
             (b"abc".as_slice(), Some(b"prober".as_slice())),
             beside.clone(),
-            (Some(&main), claims),
+            (Some(&main), &claims),
         );
         assert!(again.held.is_some(), "the main world's machines");
         let other = super::begun(
             (b"abd".as_slice(), Some(b"prober".as_slice())),
             beside,
-            (Some(&main), claims),
+            (Some(&main), &claims),
         );
         assert!(other.held.is_none(), "an image of other bytes");
     }
@@ -2057,23 +2038,26 @@ mod tests {
     #[test]
     fn a_world_settles_on_the_record_where_it_holds_it_and_else_on_its_own_answers() {
         use super::disturbing::Held;
-        let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+        let claims = crate::testing::tests::claims_of(
+            "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\tlan\texample.org\t-\tplain\n",
+        );
         let there = "TESTD ok dns:asks/lan [networks.role:4]\n";
         let here = "TESTD summary 0 answered, 0 failed\n";
-        let recorded = format!("{:?}", Held::derived(there, "", claims));
-        let own = format!("{:?}", Held::derived(here, "", claims));
+        let recorded = format!("{:?}", Held::derived(there, "", &claims));
+        let own = format!("{:?}", Held::derived(here, "", &claims));
         assert_ne!(recorded, own, "the partitions differ");
         let (held, unasked) =
-            super::held_in_its_world(Some(Held::derived(there, "", claims)), (here, ""), claims);
+            super::held_in_its_world(Some(Held::derived(there, "", &claims)), (here, ""), &claims);
         assert_eq!(format!("{held:?}"), recorded);
         assert!(unasked, "held to the record, they asked none");
-        let (held, unasked) = super::held_in_its_world(None, (here, ""), claims);
+        let (held, unasked) = super::held_in_its_world(None, (here, ""), &claims);
         assert_eq!(format!("{held:?}"), own);
         assert!(!unasked, "they asked their round in the world");
     }
 
     /// The claims of the image [`booted_in`] boots.
-    const CLAIMED: &str = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+    const CLAIMED: &str =
+        "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\tlan\texample.org\t-\tplain\n";
 
     /// A machine of the image under test, fitted for a test already, built
     /// in `root`'s directory `name` as a build writes it: its UKI there and
@@ -2199,7 +2183,10 @@ mod tests {
         assert!(given.contains(&"unasked"), "{given:?}");
         // And as a test's world is booted: its claims, its name, what the
         // run leaves unbroken, and its steps -- the prober's among them.
-        assert_eq!(super::super::steps::Boots::claims(&boot), CLAIMED);
+        assert_eq!(
+            super::super::steps::Boots::claims(&boot),
+            crate::testing::tests::claims_of(CLAIMED)
+        );
         assert_eq!(super::super::steps::Boots::display(&boot), "gw.efi");
         assert!(super::super::steps::Boots::unbroken(&boot).is_empty());
         let output = atomos_output::Output::new(false);
@@ -2356,7 +2343,7 @@ mod tests {
                 }),
                 vec![run.join("left-out.credential")],
             ),
-            Some((&prober_disk, &firmware, "image", super::Beside::default())),
+            Some((&prober_disk, &firmware, &[], super::Beside::default())),
             (
                 super::Wiring {
                     plugged: &plugged,
@@ -2657,7 +2644,8 @@ mod tests {
         // written for it.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
-        let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+        let (uki_of, _) =
+            super::super::tests::an_image_carrying(run, super::super::tests::POOLS_IMPORTED);
         let path = run.join("image.efi");
         std::fs::write(&path, uki_of("")).expect("written");
         let mut carried = super::super::carried(&path).expect("carried");
@@ -2803,7 +2791,8 @@ mod tests {
     fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
-        let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+        let (uki_of, _) =
+            super::super::tests::an_image_carrying(run, super::super::tests::POOLS_IMPORTED);
         let path = run.join("image.efi");
         std::fs::write(&path, uki_of("")).expect("written");
         let mut neighbour = super::super::carried(&path).expect("carried");

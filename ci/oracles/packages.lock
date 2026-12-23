@@ -9,12 +9,12 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798683054
+release debian/dists/trixie-updates/InRelease 1798704541
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798684823
+release debian-security/dists/trixie-security/InRelease 1798719275
 index main/binary-amd64/Packages 2d6c28d5266589a8945446811c8cd00df6f305cfa66e85510694337e37938d82 2339005
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -105,6 +105,8 @@ package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package fonts-noto-color-emoji 2.051-0+deb13u1 all 03141cd51c0e9ff8ad858fcf2d8234f8a00ae4d7a0872df43a71519359c54e8c 10110428 debian/pool/main/f/fonts-noto-color-emoji/fonts-noto-color-emoji_2.051-0+deb13u1_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package git 1:2.47.3-0+deb13u1 amd64 3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722 8861572 debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb oracles
+package git-man 1:2.47.3-0+deb13u1 all b58306b60e1dff920e1e18bc7e1e499f2ef75184190ab3d98657b165969bf7c9 2204692 debian/pool/main/g/git/git-man_2.47.3-0+deb13u1_all.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles
 package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles
@@ -213,6 +215,7 @@ package libegl1 1.7.0-1+b2 amd64 62e7bc8ccd47a60e55aad17f83d8d474310d782eb8589bb
 package libelf1t64 0.192-4 amd64 94497b7e17b6f574a0605b380d454e20d3f01a9c63b70c2a2263f679d30053e1 189408 debian/pool/main/e/elfutils/libelf1t64_0.192-4_amd64.deb oracles
 package libenchant-2-2 2.8.2+dfsg1-3 amd64 83f208d89db1c48e6ede8a23e8ffa2bcddd4f99427bfd1279201247bbf27ca58 56756 debian/pool/main/e/enchant-2/libenchant-2-2_2.8.2+dfsg1-3_amd64.deb oracles
 package libepoxy0 1.5.10-2 amd64 4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3 192728 debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb oracles
+package liberror-perl 0.17030-1 all 06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f 26872 debian/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb oracles
 package libevdev2 1.13.4+dfsg-1 amd64 02e85fb9461b85b23f775d5fcf5a31c55d37bec40b63fd98ca5d3a2763714ae7 32372 debian/pool/main/libe/libevdev/libevdev2_1.13.4+dfsg-1_amd64.deb oracles
 package libevent-2.1-7t64 2.1.13-stable-1~deb13u1 amd64 9a2a9a6c4ceaafe280f8f39ffa217bb50719c5e79feb75f412755c4036a76ca0 182984 debian/pool/main/libe/libevent/libevent-2.1-7t64_2.1.13-stable-1~deb13u1_amd64.deb oracles
 package libexpat1 2.9.0-1~deb13u1 amd64 feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 125744 debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb oracles

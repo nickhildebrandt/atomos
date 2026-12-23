@@ -58,6 +58,7 @@ use atomos_output::timeline::Timed;
 use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
+use atomos_test_world::claim::Claim;
 
 use self::booting::run_beside;
 use self::building::workspace;
@@ -426,7 +427,9 @@ struct Carried {
     /// The processors it runs on: what its build recorded it needs at the
     /// least, one where it recorded nothing.
     processors: std::num::NonZeroU32,
-    claims: String,
+    /// Its claims, read from its claims file once: an image with a line
+    /// there that is no claim is refused before anything boots.
+    claims: Vec<Claim>,
     networks: String,
     world: String,
     /// Whether it is a test image already, which is booted as it is.
@@ -481,6 +484,30 @@ struct Carried {
 }
 
 impl Carried {
+    /// How long the machine is waited for to answer all it claims:
+    /// [`ANSWERING`] for the round, and besides the longest the test daemon
+    /// gives any one of its claims, read from the claim's argument vector as
+    /// the daemon reads it ([`atomos_test_world::patience::patience_of`]):
+    /// a claim that runs to its own end still answers, with its own words,
+    /// before the harness stops listening -- the last of the order an
+    /// attack's bounds are derived in (`atomos_config`'s exhaustion claims;
+    /// QA's effect of 2026-12-26 on build17: `exhaustion:fork_bomb` given
+    /// 612 s by the daemon, its summary waited for 600 s from boot).
+    fn answering(&self) -> std::time::Duration {
+        ANSWERING
+            + self
+                .claims
+                .iter()
+                .map(|claim| {
+                    let words = atomos_test_world::claim::fields(&claim.check);
+                    atomos_test_world::patience::patience_of(
+                        &words.iter().map(String::as_str).collect::<Vec<_>>(),
+                    )
+                })
+                .max()
+                .unwrap_or(atomos_test_world::patience::PATIENCE)
+    }
+
     /// The disk this machine starts from, with `uki` -- the image made from
     /// it for a test -- in place of the UKI it ships, and the list of its
     /// pools' members (Q-370): those it lists of its own disk, and the disks
@@ -591,19 +618,14 @@ impl Carried {
     /// Its host name, as it claims to have written it -- where it has one
     /// of its own: a class's device makes its own at boot (Q-273).
     fn host_name(&self) -> Option<String> {
-        self.claims
-            .lines()
-            .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-                [
-                    "system:hostname/file",
-                    _,
-                    _,
-                    "file-equals",
-                    "/etc/hostname",
-                    name,
-                ] => Some(name.to_owned()),
-                _ => None,
-            })
+        self.claims.iter().find_map(|claim| match &claim.check {
+            atomos_test_world::claim::Check::FileEquals { path, content }
+                if claim.id == "system:hostname/file" && path == "/etc/hostname" =>
+            {
+                Some(content.clone())
+            }
+            _ => None,
+        })
     }
 }
 
@@ -1328,7 +1350,7 @@ fn needed(
     Ok(concurrency::Need::of(
         (machines.into_iter())
             .map(|(_, memory, processors, display)| (memory, processors.get(), display)),
-        count(carried.claims.lines().count()),
+        count(carried.claims.len()),
         rounds,
     ))
 }
@@ -1473,7 +1495,7 @@ impl Boot<'_> {
     /// 0148): set apart from the hub's line, which is asked meanwhile. At
     /// the run's normal end -- `during` and the hub's asking came to an end
     /// that is no error -- each neighbour is `ended` on purpose, the run's
-    /// own end of it declared (`atomos_test_world::lost`), before it is
+    /// own end of it declared (`atomos_test_answer::lost`), before it is
     /// dropped; a run that failed drops them with no word.
     fn pulled_meanwhile<L: Send, T>(
         &self,
@@ -1604,7 +1626,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         String::from_utf8(bytes.to_vec())
             .with_context(|| format!("{display}: its {} section is not text", section.word()))
     };
-    let claims = section(Section::Claims)?;
+    let claims = claims(&section(Section::Claims)?).map_err(|why| anyhow!("{display}: {why}"))?;
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
@@ -1702,6 +1724,27 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         cluster: stood_in.members,
         wires,
     })
+}
+
+/// Every claim of `text`, the claims file an image carries.
+///
+/// # Errors
+///
+/// A line that is no claim -- of a file this atomos cannot read, or one
+/// damaged on the way -- named with the field it fails at, and how many
+/// more there are: a claim nobody reads would be answered by nobody, and
+/// the image is refused before it boots.
+fn claims(text: &str) -> Result<Vec<Claim>, String> {
+    let (claims, unreadable) = atomos_test_world::claim::read(text);
+    match unreadable.split_first() {
+        None => Ok(claims),
+        Some((first, [])) => Err(atomos_error::said(first)),
+        Some((first, rest)) => Err(format!(
+            "{}, and {} more line(s) that are no claim",
+            atomos_error::said(first),
+            rest.len()
+        )),
+    }
 }
 
 /// Whether the prober said a claim about itself does not hold.

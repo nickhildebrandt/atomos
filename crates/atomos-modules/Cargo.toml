@@ -219,6 +219,10 @@ atomos-peer = { workspace = true }
 # how the machine finds a pool's member by its partition's name, held to the
 # image crate's and the configuration's names for it.
 atomos-pools-model = { workspace = true }
+# A port with its protocol, as the configuration names one: the firewall's
+# rules and the reflector's are written from the type (archreview-r20
+# R20-13).
+atomos-port = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -253,6 +257,10 @@ atomos-settings = { workspace = true }
 # module and the program, linking no TPM stack (roadmap M4.69).
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
+# The claims a configuration derives, as the test daemon reads them: the
+# firewall's reach answers each of its claims of a crossing, and the
+# modules' tests read the claims back (archreview-r20 R20-13).
+atomos-test-world = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
 # and the places its units name -- its socket, its status, the lists it
 # reads: one format and one set of places between the module and the

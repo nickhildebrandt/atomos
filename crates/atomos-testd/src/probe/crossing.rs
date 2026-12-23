@@ -7,8 +7,10 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_port::{Port, Protocol};
+
 use super::dhcp::Runner;
-use super::{ECHO, Prober, port, run};
+use super::{Asked, Prober, run};
 use crate::answer::{Answer, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
@@ -48,9 +50,13 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
     for written in &ports {
         let held =
             |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match port(written) {
-            Some(("tcp", number)) => {
-                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
+        match Port::read(written) {
+            Some(Port {
+                protocol: Protocol::Tcp,
+                number,
+            }) => {
+                let listener =
+                    std::net::TcpListener::bind((address, number.get())).map_err(held)?;
                 let socket = format!("{address}:{written}");
                 answering.push(std::thread::spawn(move || {
                     #[expect(
@@ -62,8 +68,11 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
                     taken(listener.incoming(), &socket, std::thread::sleep);
                 }));
             }
-            Some((_, number)) => {
-                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
+            Some(Port {
+                protocol: Protocol::Udp,
+                number,
+            }) => {
+                let socket = std::net::UdpSocket::bind((address, number.get())).map_err(held)?;
                 answering.push(std::thread::spawn(move || {
                     let mut datagram = [0_u8; 2048];
                     while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
@@ -121,7 +130,7 @@ impl Prober {
     /// asked where the machine is absent on either: a crossing that cannot
     /// get through says nothing of a machine that is not there, and a
     /// claim that nothing crosses would hold of it unasked.
-    pub(super) fn crossing(&self, from: &str, to: &str, port: &str, should: bool) -> Answer {
+    pub(super) fn crossing(&self, from: &str, to: &str, asked: Asked, should: bool) -> Answer {
         if let Some(why) = self.absent.get(from).or_else(|| self.absent.get(to)) {
             return Answer::Failed(format!("not asked: {why}"));
         }
@@ -130,14 +139,13 @@ impl Prober {
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
-        let sent = if port == ECHO {
-            format!("an echo from {from} to {own} on {to}")
-        } else {
-            format!("a connection from {from} to {own} on {to}, port {port},")
+        let sent = match asked {
+            Asked::Echo => format!("an echo from {from} to {own} on {to}"),
+            Asked::Port(_) => format!("a connection from {from} to {own} on {to}, port {asked},"),
         };
         got_through(
             &sent,
-            Self::reachable(&source.namespace, *own, port),
+            Self::reachable(&source.namespace, *own, asked),
             should,
         )
     }
@@ -239,20 +247,18 @@ impl Prober {
     /// coming back past it, and its tracking would drop what the client
     /// sends after the handshake -- which a scan, seeing the handshake
     /// answered, never tells. Each step run by `runner`.
-    pub(super) fn reached_apart(&self, network: &str, port: &str, runner: Runner<'_>) -> Answer {
+    pub(super) fn reached_apart(&self, network: &str, port: Port, runner: Runner<'_>) -> Answer {
         let (side, address) = match self.approach(network, network) {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        let Some(number) = port
-            .strip_prefix("tcp/")
-            .filter(|number| number.parse::<u16>().is_ok())
-        else {
-            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
-        };
-        let script = reaching(address, number);
+        if port.protocol != Protocol::Tcp {
+            return Answer::Failed(format!("not asked: {} is no TCP port", port.written()));
+        }
+        let number = port.number.to_string();
+        let script = reaching(address, &number);
         match runner(&["ip", "netns", "exec", &side.namespace, "sh", "-c", &script]) {
-            Ok(printed) => acknowledged(&printed, address, number),
+            Ok(printed) => acknowledged(&printed, address, &number),
             Err(why) => Answer::Failed(why),
         }
     }
@@ -332,6 +338,7 @@ fn replied(printed: &str) -> Option<String> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_port::Port;
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
@@ -527,15 +534,15 @@ mod tests {
             Ok(every_byte.clone())
         };
         assert_eq!(
-            prober.reached_apart("lan", "tcp/445", &answering),
+            prober.reached_apart("lan", Port::tcp(445), &answering),
             Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
         );
         assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
-        let Answer::Failed(why) = prober.reached_apart("office", "tcp/445", &answering) else {
+        let Answer::Failed(why) = prober.reached_apart("office", Port::tcp(445), &answering) else {
             panic!("a network the prober stands on nowhere asked");
         };
         assert!(why.starts_with("not asked: no wire is on office"), "{why}");
-        let Answer::Failed(why) = prober.reached_apart("lan", "udp/53", &answering) else {
+        let Answer::Failed(why) = prober.reached_apart("lan", Port::udp(53), &answering) else {
             panic!("a UDP port asked");
         };
         assert!(why.starts_with("not asked"), "{why}");
@@ -544,7 +551,7 @@ mod tests {
             Err("ip: Cannot open network namespace".to_owned())
         };
         assert_eq!(
-            prober.reached_apart("lan", "tcp/445", &refused),
+            prober.reached_apart("lan", Port::tcp(445), &refused),
             Answer::Failed("ip: Cannot open network namespace".to_owned())
         );
     }
@@ -596,6 +603,24 @@ mod tests {
         };
         assert_eq!(answer, b"atomos");
         assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn a_port_is_read_as_a_claim_writes_one_and_no_other_way() {
+        // Boundary: port 0, which binds whatever the kernel picks, and a
+        // number with a sign, which `str::parse` takes -- each before a
+        // protocol that is none, so a reader that took the first would
+        // name the second instead; oracle: `Port::read`'s refusal, the
+        // first word named.
+        for written in ["tcp/0", "udp/0", "tcp/+7"] {
+            assert_eq!(
+                listen(
+                    Ipv4Addr::LOCALHOST,
+                    &[written.to_owned(), "sctp/9".to_owned()]
+                ),
+                Err(format!("{written:?} is no port"))
+            );
+        }
     }
 
     #[test]

@@ -270,7 +270,7 @@ pub(crate) fn every_attack_made(said: &impl AsRef<Transcript>) {
     let reported = reported(said);
     let unmade: Vec<&&str> = reported
         .iter()
-        .filter(|line| line.contains(atomos_test_world::answer::THE_ATTACK_ROUND))
+        .filter(|line| line.contains(atomos_test_answer::THE_ATTACK_ROUND))
         .collect();
     assert!(
         unmade.is_empty()
@@ -288,16 +288,16 @@ pub(crate) fn every_attack_made(said: &impl AsRef<Transcript>) {
 /// machine's memory is read on (measurement 0240, amended 2026-12-26), which
 /// what a round leaves would be read in.
 pub(crate) fn every_attack_left_to_its_round(said: &impl AsRef<Transcript>) {
-    let attacks: Vec<atomos_test_world::answer::Answer> = reported(said)
+    let attacks: Vec<atomos_test_answer::Answer> = reported(said)
         .into_iter()
-        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter_map(atomos_test_answer::Answer::read)
         .filter(|answer| answer.id.starts_with("exhaustion:"))
         .collect();
     assert!(
         !attacks.is_empty()
             && attacks.iter().all(|answer| {
-                answer.verdict == atomos_test_world::answer::Verdict::Elsewhere
-                    && answer.reason == atomos_test_world::answer::THE_ATTACK_ROUND
+                answer.verdict == atomos_test_answer::Verdict::Elsewhere
+                    && answer.reason == atomos_test_answer::THE_ATTACK_ROUND
             }),
         "the start the memory is read on made attacks, or said none: {attacks:?}"
     );
@@ -309,12 +309,12 @@ pub(crate) fn every_attack_left_to_its_round(said: &impl AsRef<Transcript>) {
 /// would be excused unseen.
 pub(crate) fn failed_as_told(said: &impl AsRef<Transcript>, failing: &[&str]) {
     let said = said.as_ref();
-    let answers: Vec<atomos_test_world::answer::Answer> = reported(said)
+    let answers: Vec<atomos_test_answer::Answer> = reported(said)
         .into_iter()
-        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter_map(atomos_test_answer::Answer::read)
         .collect();
     for name in failing {
-        let answered: Vec<atomos_test_world::answer::Verdict> = answers
+        let answered: Vec<atomos_test_answer::Verdict> = answers
             .iter()
             .filter(|answer| atomos_test_world::selection::names(name, &answer.id))
             .map(|answer| answer.verdict)
@@ -323,7 +323,7 @@ pub(crate) fn failed_as_told(said: &impl AsRef<Transcript>, failing: &[&str]) {
             !answered.is_empty()
                 && answered
                     .iter()
-                    .all(|verdict| *verdict == atomos_test_world::answer::Verdict::Failed),
+                    .all(|verdict| *verdict == atomos_test_answer::Verdict::Failed),
             "{name} was told failing and answered {answered:?}:\n{}",
             tail(said)
         );
@@ -833,9 +833,8 @@ enum Leaving {
 /// The claims of `image` `selecting` names, as `leaving` says, written as the
 /// system credential `atomos.left-out` into `file`: the number of claims
 /// the daemon is left to ask. The claims are read from the UKI's `.claims`
-/// section by their first field -- the claims file's id, which holds no
-/// tab -- by hand, until `atomos_test_world::claim` reads them for every
-/// reader (02-claimtyped).
+/// section as the daemon reads them (`atomos_test_world::claim::read`),
+/// every line a claim.
 fn leaving_out(
     image: &[u8],
     selecting: &[&str],
@@ -844,11 +843,14 @@ fn leaving_out(
 ) -> usize {
     let claims = atomos_image::uki::carried(image, atomos_image::uki::Section::Claims)
         .expect("the image's claims");
-    let ids: Vec<&str> = std::str::from_utf8(claims)
-        .expect("claims in UTF-8")
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .collect();
+    let (read, unreadable) =
+        atomos_test_world::claim::read(std::str::from_utf8(claims).expect("claims in UTF-8"));
+    assert_eq!(
+        unreadable,
+        Vec::new(),
+        "every line of the image's claims a claim"
+    );
+    let ids: Vec<&str> = read.iter().map(|claim| claim.id.as_str()).collect();
     let named = |id: &str| {
         selecting
             .iter()

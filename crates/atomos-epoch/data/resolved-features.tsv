@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	bfdbc80f51db9be9
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -132,6 +132,7 @@ workspace	atomos-foreign 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
+workspace	atomos-git-configuration 0.1.0	-
 workspace	atomos-grafana 0.1.0	-
 workspace	atomos-graph 0.1.0	-
 workspace	atomos-graphics 0.1.0	-
@@ -242,6 +243,7 @@ workspace	atomos-polkit-agent-model 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
 workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
+workspace	atomos-port 0.1.0	-
 workspace	atomos-port-access 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
@@ -322,6 +324,7 @@ workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-test-answer 0.1.0	-
 workspace	atomos-test-handed 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
@@ -821,6 +824,7 @@ workspace-tests	atomos-foreign 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
+workspace-tests	atomos-git-configuration 0.1.0	-
 workspace-tests	atomos-grafana 0.1.0	-
 workspace-tests	atomos-graph 0.1.0	-
 workspace-tests	atomos-graphics 0.1.0	-
@@ -931,6 +935,7 @@ workspace-tests	atomos-polkit-agent-model 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
 workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
+workspace-tests	atomos-port 0.1.0	-
 workspace-tests	atomos-port-access 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
@@ -1011,6 +1016,7 @@ workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-test-answer 0.1.0	-
 workspace-tests	atomos-test-handed 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
@@ -1482,6 +1488,7 @@ release	atomos-files-thumbnailer-interface 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
+release	atomos-git-configuration 0.1.0	-
 release	atomos-grafana 0.1.0	-
 release	atomos-graph 0.1.0	-
 release	atomos-greeter 0.1.0	-
@@ -1559,6 +1566,7 @@ release	atomos-places 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
+release	atomos-port 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
@@ -1619,6 +1627,7 @@ release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-test-answer 0.1.0	-
 release	atomos-test-handed 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
@@ -1975,6 +1984,7 @@ atomos-cli	atomos-fat 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
 atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
+atomos-cli	atomos-git-configuration 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -2023,6 +2033,7 @@ atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
+atomos-cli	atomos-port 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
@@ -2058,6 +2069,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-test-answer 0.1.0	-
 atomos-cli	atomos-test-handed 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
@@ -2237,6 +2249,7 @@ atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
+atomos-manual-build	atomos-git-configuration 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
@@ -2294,6 +2307,7 @@ atomos-manual-build	atomos-picture-loader 0.1.0	-
 atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
+atomos-manual-build	atomos-port 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
@@ -2333,6 +2347,7 @@ atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-test-answer 0.1.0	-
 atomos-manual-build	atomos-test-handed 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-

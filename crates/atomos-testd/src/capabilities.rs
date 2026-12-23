@@ -15,16 +15,10 @@ use crate::answer::{Answer, PATIENCE, output_within};
 /// order the kernel writes them.
 const SETS: [&str; 5] = ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"];
 
-/// The answer to `capabilities <unit> <held>`, or `None` where the claim is
-/// of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("capabilities", [unit, held]) = (kind, fields) else {
-        return None;
-    };
-    let Ok(held) = u64::from_str_radix(held, 16) else {
-        return Some(Answer::Failed(format!("{held:?} is no capability set")));
-    };
-    Some(answered(unit, held, main_process(unit)))
+/// The answer to `capabilities`: every set of `unit`'s main process
+/// `held`.
+pub(crate) fn about(unit: &str, held: u64) -> Answer {
+    answered(unit, held, main_process(unit))
 }
 
 /// The answer for `unit`, whose main process systemd said `main`.
@@ -203,17 +197,10 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_of_another_kind_or_with_no_set_is_not_judged_as_one() {
-        assert!(about("file-equals", &["a", "b"]).is_none());
-        assert!(about("capabilities", &["a"]).is_none());
-        let Some(Answer::Failed(why)) = about("capabilities", &["chrony.service", "-"]) else {
-            panic!("a set that is no number fails");
-        };
-        assert_eq!(why, "\"-\" is no capability set");
+    fn a_unit_no_systemd_here_runs_holds_no_set() {
         // A unit no systemd here runs: asked of it, whatever systemd there
         // is in the test's namespace says, it is no unit holding the set.
-        let Some(Answer::Failed(why)) = about("capabilities", &["atomos-no-such.service", "0"])
-        else {
+        let Answer::Failed(why) = about("atomos-no-such.service", 0) else {
             panic!("a unit that runs nothing fails");
         };
         assert!(why.starts_with("atomos-no-such.service"), "{why}");

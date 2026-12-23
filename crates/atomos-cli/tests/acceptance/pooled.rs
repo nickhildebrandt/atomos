@@ -2366,11 +2366,11 @@ pub(crate) fn journal_at_its_largest_measured(at: &Path) {
 
 /// What the test daemon tells each command it runs of the pooled machine,
 /// a QEMU guest -- a virtual machine, `1` -- as the assignment a shell
-/// takes ([`atomos_test_world::answer::HOSTED`]): handed to a claim's
+/// takes ([`atomos_test_answer::HOSTED`]): handed to a claim's
 /// script asked by hand, outside the daemon, which an attack's claim
 /// fails without (decision 0152 as amended 2026-12-29 by hosttaken).
 pub(crate) fn told_as_the_daemon_tells_it() -> String {
-    format!("{}=1", atomos_test_world::answer::HOSTED)
+    format!("{}=1", atomos_test_answer::HOSTED)
 }
 
 /// The pooled machine built in `at` with its pool of `capacity` (a line of
@@ -2381,7 +2381,7 @@ pub(crate) fn told_as_the_daemon_tells_it() -> String {
 /// dataset on its pool, by the one reckoning of the journal's room
 /// ([`atomos_journal::room::filled`] of the size `zpool` says).
 fn measured_on_a_pool_of(at: &Path, capacity: &str, shape: Shape) -> (Machine, u16, PathBuf, u64) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
         fixture.replace("capacity: 2GiB", capacity)
     });

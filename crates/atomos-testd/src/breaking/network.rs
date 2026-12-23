@@ -6,6 +6,9 @@
 //! ahead of atomos's rules, each mended by taking the breaker's own away or
 //! putting atomos's ruleset back as it was.
 
+use atomos_port::Port;
+use atomos_test_world::claim::{CertFrom, Check, PageFrom, TlsFrom};
+
 use super::ByItsKind;
 
 /// atomos's own table of the ruleset saved while a breaker lets something
@@ -38,7 +41,7 @@ const ANSWERS_TABLE: &str = "netdev atomos_broken";
 
 /// DHCP's server port, as a claim writes it: on the network it serves, the
 /// prober asks it as a client does, never by a scan.
-const DHCP_SERVER: &str = "udp/67";
+const DHCP_SERVER: Port = Port::udp(67);
 
 /// A network's name, which is its device's: a word of the characters a
 /// device's name has.
@@ -58,17 +61,23 @@ fn device(network: &str) -> Result<String, String> {
     named(network).map(|name| format!("'\"{name}\"'"))
 }
 
-/// A port, as nft matches it: `tcp dport 22`.
-fn port(port: &str) -> Result<String, String> {
-    // The prober's word for an echo, which is no port (Q-255).
-    if port == "icmp" {
-        return Ok("icmp type echo-request".to_owned());
-    }
-    match port.split_once('/') {
-        Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
-            Ok(format!("{protocol} dport {number}"))
+/// What arrives from a network that a breaker matches: a port, or an echo
+/// -- the one way through the machine that is no port (Q-255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arriving {
+    /// What is asked at a port.
+    Port(Port),
+    /// An echo request.
+    Echo,
+}
+
+impl Arriving {
+    /// As nft matches it: `tcp dport 22`, `icmp type echo-request`.
+    fn matched(self) -> String {
+        match self {
+            Self::Port(port) => format!("{} dport {}", port.protocol.word(), port.number),
+            Self::Echo => "icmp type echo-request".to_owned(),
         }
-        _ => Err(format!("{port:?} is no port")),
     }
 }
 
@@ -76,22 +85,23 @@ fn port(port: &str) -> Result<String, String> {
 /// there: what arrives from the network at it turned to one of the
 /// breaker's own, let in, and answered -- a service that holds the port and
 /// answers nobody from there would leave it closed.
-fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
+fn answered_after_all(network: &str, asked: Arriving) -> Result<ByItsKind, String> {
     let device = device(network)?;
-    let matched = port(asked)?;
-    // An echo, which the kernel answers itself once the ruleset lets it in.
-    if asked == "icmp" {
-        return Ok(ByItsKind::Scripted {
-            breaks: format!(
-                "{SAVE_RULESET} && nft insert rule inet atomos input \
-                 iifname {device} {matched} accept"
-            ),
-            mends: PUT_BACK_RULESET.to_owned(),
-        });
-    }
-    let protocol = asked
-        .split_once('/')
-        .map_or("tcp", |(protocol, _)| protocol);
+    let matched = asked.matched();
+    let protocol = match asked {
+        Arriving::Port(port) => port.protocol.word(),
+        // An echo, which the kernel answers itself once the ruleset lets it
+        // in.
+        Arriving::Echo => {
+            return Ok(ByItsKind::Scripted {
+                breaks: format!(
+                    "{SAVE_RULESET} && nft insert rule inet atomos input \
+                     iifname {device} {matched} accept"
+                ),
+                mends: PUT_BACK_RULESET.to_owned(),
+            });
+        }
+    };
     Ok(ByItsKind::Scripted {
         breaks: format!(
             "{SAVE_RULESET} && nft add table {OWN_TABLE} && nft add \
@@ -127,116 +137,210 @@ fn answers_dropped(network: &str) -> Result<ByItsKind, String> {
     })
 }
 
-/// How the prober's kinds are broken, from the claim's own fields: a port
+/// How the prober's kinds are broken, from the claim's own fields -- none
+/// for a claim of another kind: a port
 /// or a route dropped in a table of the breaker's own -- or, where a TLS
 /// handshake or a page is asked for, refused with a reset, which the client
 /// hears at once where a drop leaves it waiting out its patience; one atomos
 /// refuses let in ahead of atomos's rules, and the ruleset as it was put
 /// back; an address answered for by a proxy entry.
-pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    let ended = |hook: &str, matched: String, verdict: &str| ByItsKind::Scripted {
+pub(super) fn by_check(check: &Check) -> Option<Result<ByItsKind, String>> {
+    match asked_of_the_machine(check) {
+        Ok(None) => between_networks(check).transpose(),
+        broken => broken.transpose(),
+    }
+}
+
+/// What a rule of the breaker's own table at `hook` does to what `matched`
+/// matches: `verdict`.
+fn ended(hook: &str, matched: &str, verdict: &str) -> ByItsKind {
+    ByItsKind::Scripted {
         breaks: format!(
             "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
              {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
         ),
         mends: format!("nft delete table {OWN_TABLE}"),
-    };
-    let dropped = |hook: &str, matched: String| ended(hook, matched, "drop");
-    let refused = |network: &str, port: u16| {
-        Ok::<_, String>(ended(
-            "input",
-            format!("iifname {} tcp dport {port}", device(network)?),
-            "reject with tcp reset",
-        ))
-    };
-    Ok(match (kind, fields) {
-        // DHCP on the network it serves, which the prober asks as a client
-        // asks: Kea hears that client on a packet socket, before any rule
-        // on the way in does (measurement 0095), so its answers are dropped
-        // on their way out, as an address is.
-        ("port-open", [network, DHCP_SERVER, on]) if network == on => answers_dropped(network)?,
-        // Dropped as it arrives, before anything decides where it goes: a
-        // port the machine answers on itself. And a connection timed,
+    }
+}
+
+/// What `matched` matches at `hook`, dropped.
+fn dropped(hook: &str, matched: &str) -> ByItsKind {
+    ended(hook, matched, "drop")
+}
+
+/// A connection to `port` on `network`, refused with a reset on its way in.
+fn refused(network: &str, port: u16) -> Result<ByItsKind, String> {
+    Ok(ended(
+        "input",
+        &format!("iifname {} tcp dport {port}", device(network)?),
+        "reject with tcp reset",
+    ))
+}
+
+/// [`by_check`] of the kinds asked of the machine itself: a port, a route
+/// through it, a page, a certificate, a clock, an address it leases.
+fn asked_of_the_machine(check: &Check) -> Result<Option<ByItsKind>, String> {
+    Ok(Some(match check {
+        // DHCP on the network it serves, which the prober asks as a
+        // client asks: Kea hears that client on a packet socket, before
+        // any rule on the way in does (measurement 0095), so its answers
+        // are dropped on their way out, as an address is.
+        Check::PortReachableFrom { network, on, port } if *port == DHCP_SERVER && network == on => {
+            answers_dropped(network)?
+        }
+        // Dropped as it arrives, before anything decides where it goes:
+        // a port the machine answers on itself. And a connection timed,
         // dropped the same: none is made in time.
-        ("port-open", [network, asked, _]) | ("latency", [network, _, asked, _]) => dropped(
+        Check::PortReachableFrom { network, port, .. }
+        | Check::Latency {
+            network,
+            port,
+            answered: true,
+            ..
+        } => dropped(
             "prerouting",
-            format!("iifname {} {}", device(network)?, port(asked)?),
+            &format!(
+                "iifname {} {}",
+                device(network)?,
+                Arriving::Port(*port).matched()
+            ),
         ),
         // A port that is to be closed, or to speak TLS, answered in the
         // clear by the breaker's own.
-        ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
-            answered_after_all(network, asked)?
+        Check::PortNotReachableFrom { network, port, .. }
+        | Check::Encrypted {
+            network,
+            port,
+            answered: true,
+            ..
+        } => answered_after_all(network, Arriving::Port(*port))?,
+        // What answers: one port more than the test names, answered by
+        // the breaker's own -- or, turned round, the first it names.
+        Check::Exposed {
+            network,
+            answered: true,
+            ..
+        } => answered_after_all(network, Arriving::Port(Port::tcp(ANSWERING)))?,
+        Check::Exposed {
+            network,
+            ports,
+            answered: false,
+            ..
+        } => {
+            let first = ports.first().ok_or("no port is named")?;
+            answered_after_all(network, Arriving::Port(*first))?
         }
-        // What answers: one port more than the test names, answered by the
-        // breaker's own -- or, turned round, the first it names.
-        ("exposed", [network, _, _]) => answered_after_all(network, &format!("tcp/{ANSWERING}"))?,
-        ("exposed-not", [network, _, ports]) => {
-            let first = ports.split(',').next().filter(|port| *port != "-");
-            answered_after_all(network, first.ok_or("no port is named")?)?
-        }
-        ("routes" | "forwards-port", [from, to, ..]) => dropped(
+        Check::RoutesFrom { from, to } | Check::ForwardsPort { from, to, .. } => dropped(
             "forward",
-            format!("iifname {} oifname {}", device(from)?, device(to)?),
+            &format!("iifname {} oifname {}", device(from)?, device(to)?),
         ),
-        // A page and a certificate: what asks for them refused on its way
-        // in, at the port each answers on -- where nothing gets through,
-        // nothing is answered. A node of a page's answer is asked of the
-        // page.
-        ("http" | "http-node", [network, _, url, ..]) => {
+        // A page and a certificate: what asks for them refused on its
+        // way in, at the port each answers on -- where nothing gets
+        // through, nothing is answered. A node of a page's answer is
+        // asked of the page.
+        Check::Page(PageFrom {
+            network,
+            url,
+            answered: true,
+            ..
+        }) => {
             let port = crate::page::Page::of(url)
                 .map(|page| page.port)
                 .ok_or_else(|| format!("{url:?} is no page"))?;
             refused(network, port)?
         }
-        ("tls", [network, _, _, at] | [network, _, _, at, _])
-        | ("tls-audited", [network, _, _, at, _, _]) => {
-            let at = at
-                .parse::<u16>()
-                .map_err(|_| format!("{at:?} is no port"))?;
-            refused(network, at)?
-        }
+        Check::Certified(CertFrom {
+            network,
+            port,
+            answered: true,
+            ..
+        })
+        | Check::TlsAudited(TlsFrom { network, port, .. }) => refused(network, *port)?,
         // A clock and an address: what asks for them dropped on its way
         // in, at the port each answers on.
-        ("clocked", [network, _]) => dropped(
+        Check::Clocked {
+            network,
+            answered: true,
+            ..
+        } => dropped(
             "input",
-            format!("iifname {} udp dport 123", device(network)?),
+            &format!("iifname {} udp dport 123", device(network)?),
         ),
         // An address: what the server answers dropped as it leaves.
-        ("leased", [network, _]) => answers_dropped(network)?,
-        ("echoed", [from, to]) => dropped(
+        Check::Leased {
+            network,
+            answered: true,
+            ..
+        } => answers_dropped(network)?,
+        _ => return Ok(None),
+    }))
+}
+
+/// [`by_check`] of the kinds asked between networks or of an address: an
+/// echo, a way through, a proxy entry.
+fn between_networks(check: &Check) -> Result<Option<ByItsKind>, String> {
+    Ok(Some(match check {
+        Check::Echoed {
+            from,
+            to,
+            answered: true,
+        } => dropped(
             "forward",
-            format!(
+            &format!(
                 "iifname {} oifname {} icmp type echo-request",
                 device(from)?,
                 device(to)?
             ),
         ),
-        ("not-echoed", [from, to]) => ByItsKind::Scripted {
+        Check::Echoed {
+            from,
+            to,
+            answered: false,
+        } => ByItsKind::Scripted {
             breaks: format!(
                 "{SAVE_RULESET} && nft insert rule inet atomos forward \
-                 iifname {} oifname {} icmp type echo-request accept",
+                     iifname {} oifname {} icmp type echo-request accept",
                 device(from)?,
                 device(to)?
             ),
             mends: PUT_BACK_RULESET.to_owned(),
         },
+        // An echo, broken as a port is, by the prober's word for it
+        // (Q-255): dropped on its way in where it is answered, and let in
+        // ahead of atomos's rules, for the kernel to answer, where it is
+        // not.
+        Check::EchoAnswered {
+            network,
+            answered: true,
+        } => dropped(
+            "prerouting",
+            &format!("iifname {} {}", device(network)?, Arriving::Echo.matched()),
+        ),
+        Check::EchoAnswered {
+            network,
+            answered: false,
+        } => answered_after_all(network, Arriving::Echo)?,
         // Let through -- and forwarded at all, on a machine that forwards
         // nothing, where a rule alone lets nothing cross: a machine on two
         // networks of other people's.
-        ("no-route", [from, to, ..]) => ByItsKind::Scripted {
+        Check::DoesNotRouteFrom { from, to, .. } => ByItsKind::Scripted {
             breaks: format!(
                 "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
+                     net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
+                     inet atomos forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
             mends: format!(
                 "{PUT_BACK_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+                     net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
             ),
         },
-        ("answers-not-for", [network, address]) => {
+        Check::AnswersFor {
+            network,
+            address,
+            answered: false,
+        } => {
             let address: std::net::Ipv4Addr = address
                 .parse()
                 .map_err(|_| format!("{address:?} is no address"))?;
@@ -245,20 +349,39 @@ pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> 
             let network = named(network)?;
             ByItsKind::Scripted {
                 breaks: format!(
-                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
+                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev \
+                         {network}"
                 ),
                 mends: format!(
-                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
+                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 \
+                         dev lo"
                 ),
             }
         }
-        (kind, _) => return Err(format!("a {kind} claim of {} field(s)", fields.len())),
-    })
+        _ => return Ok(None),
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ByItsKind, by_its_kind};
+    use atomos_port::Port;
+
+    use super::super::ByItsKind;
+    use super::super::tests::by_its_kind;
+    use super::{Arriving, DHCP_SERVER};
+
+    #[test]
+    fn what_arrives_is_matched_as_nft_matches_it_from_its_type() {
+        // Equivalence classes: a TCP port, a UDP port, the echo; oracle:
+        // nft's own words for each match (nft(8), "PAYLOAD EXPRESSIONS").
+        // DHCP's server port is the type's, compared as one -- never a
+        // string a claim's writer could spell another way.
+        assert_eq!(Arriving::Port(Port::tcp(22)).matched(), "tcp dport 22");
+        assert_eq!(Arriving::Port(Port::udp(123)).matched(), "udp dport 123");
+        assert_eq!(Arriving::Echo.matched(), "icmp type echo-request");
+        assert_eq!(DHCP_SERVER, Port::udp(67));
+        assert_ne!(DHCP_SERVER, Port::tcp(67));
+    }
 
     #[test]
     fn what_the_prober_asks_is_broken_from_the_claim_s_own_fields_and_mended() {
@@ -321,6 +444,10 @@ mod tests {
                 "https://wiki.example.org/health",
                 "200",
                 "10",
+                "GET",
+                "-",
+                "-",
+                "-",
             ],
         );
         assert!(

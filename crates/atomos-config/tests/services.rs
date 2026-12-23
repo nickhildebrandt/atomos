@@ -10,11 +10,12 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Breaker, Stopped, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::claim;
 use common::projects::on;
