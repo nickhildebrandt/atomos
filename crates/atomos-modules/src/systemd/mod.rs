@@ -719,6 +719,15 @@ pub enum Exception {
     /// `bpf` call, which opens a pinned table and writes it as the table's
     /// file mode allows and nothing else. Nothing of the baseline is lifted.
     PacketFilterTable,
+    /// The grant of realtime scheduling to another user's thread (decision
+    /// 0253): `RestrictRealtime=` refuses a realtime policy in every
+    /// `sched_setscheduler(2)` of the unit's, whoever's thread it names, and
+    /// setting one is the service's work; and the caller's
+    /// `/proc/<pid>/limits` and `/proc/<pid>/task`, which say that it
+    /// bounded its realtime time and that the thread is its own, are
+    /// hidden by `ProtectProc=invisible`, as every other user's process is.
+    /// Both are lifted, `ProcSubset=pid` kept; nothing else.
+    RealtimeGrant,
 }
 
 impl Exception {
@@ -729,6 +738,9 @@ impl Exception {
             // much memory the machine has, which /proc says beside the
             // processes.
             Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+            // The realtime policies it sets, and the other users' processes
+            // it reads of.
+            Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
             Self::PacketFilter | Self::PacketFilterTable => false,
         }
     }
@@ -739,6 +751,7 @@ impl Exception {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
+            Self::RealtimeGrant => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -779,6 +792,14 @@ impl Exception {
                                         makes the bpf system call, which @system-service leaves \
                                         out"
             .to_owned(),
+            Self::RealtimeGrant => "grants realtime scheduling to a thread of the compositor's or \
+                                    the sound server's of the person at the screen (decision \
+                                    0253), and therefore has RestrictRealtime lifted, because \
+                                    setting another user's thread's realtime policy is what it \
+                                    does; and ProtectProc lifted, because it reads the caller's \
+                                    /proc/<pid>/limits and /proc/<pid>/task, which another \
+                                    user's process hides; ProcSubset=pid stays"
+                .to_owned(),
         }
     }
 }
@@ -954,6 +975,10 @@ pub enum Capability {
     /// network stack is loaded with (decision 0086), beside
     /// [`Capability::ManageNetwork`], which attaches it.
     LoadPrograms,
+    /// Set any thread's scheduling, a realtime policy among it, whoever's
+    /// it is: what the grant of realtime scheduling holds, and nothing else
+    /// (decision 0253).
+    RaisePriority,
     /// Set a timer that wakes the machine from suspend
     /// (`CLOCK_BOOTTIME_ALARM`): what the broker of a person's alarm holds,
     /// and nothing else (decision 0138). Its unit is written without
@@ -1371,6 +1396,7 @@ impl Capability {
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
             Self::LoadPrograms => "CAP_BPF",
             Self::WakeAlarm => "CAP_WAKE_ALARM",
+            Self::RaisePriority => "CAP_SYS_NICE",
         }
     }
 }

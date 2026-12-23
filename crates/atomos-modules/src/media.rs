@@ -14,12 +14,14 @@
 //!   package list could still add one, which no check refuses or warns of
 //!   yet: that is `validate`'s, as the risk analysis decides (M22.147). The
 //!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
-//! - **No realtime scheduling yet**: Debian's `pipewire` group with a
-//!   realtime priority limit of 95 would hand that limit to every program of
-//!   every person in it. atomos's one realtime mechanism is the login
-//!   daemon's caller-checked grant (R22.47), extended to PipeWire's data
-//!   threads with it (M22.100), with no RTKit and no polkit; until then
-//!   PipeWire's threads run at an ordinary priority, its quantum the margin.
+//! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
+//!   with a realtime priority limit of 95 would hand that limit to every
+//!   program of every person in it. atomos's one realtime mechanism is the
+//!   caller-checked grant (R22.47) of `atomos-realtime`, which the desktop
+//!   module lays (decision 0253): PipeWire's data threads of the person in
+//!   front of a seat, on RealtimeKit's interface, with no RTKit and no
+//!   polkit. Without a desktop session, PipeWire's threads run at an
+//!   ordinary priority, its quantum the margin.
 //! - **Each sound service confined**: Debian's user units of PipeWire,
 //!   WirePlumber and the PulseAudio server carry a drop-in with what a
 //!   person's service manager can lay on them ([`systemd::UserDaemon`]),

@@ -738,3 +738,82 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     let why = held_on(&mut image, &unshared).expect_err("no shares");
     assert!(why.contains("without the shares and the id"), "{why}");
 }
+
+#[test]
+fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_own() {
+    use atomos_modules::desktop::{REALTIME_BUS_FILE, REALTIME_POLICY, realtime_policy};
+
+    // Decision 0253: the grant's own account, its one capability, the two
+    // directives of the baseline its work cannot live with lifted and said,
+    // started by the system bus for its name; the bus's policy lets its
+    // account alone own the name and everybody call it.
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, "/etc/systemd/system/atomos-realtime.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-realtime\n",
+        "Type=notify\n",
+        "User=atomos-realtime\n",
+        "CapabilityBoundingSet=CAP_SYS_NICE\n",
+        "AmbientCapabilities=CAP_SYS_NICE\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "ProcSubset=pid\n",
+        "NoNewPrivileges=yes\n",
+        "SystemCallFilter=@system-service\n",
+        "TasksMax=4\n",
+        // A call of the bus's largest size held, and never given up on.
+        "MemoryMax=96M\n",
+        "StartLimitIntervalSec=0\n",
+        "Restart=on-failure\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    for lifted in ["RestrictRealtime=", "ProtectProc="] {
+        assert!(!unit.contains(lifted), "{lifted} in {unit}");
+    }
+    assert!(unit.contains("has RestrictRealtime lifted"), "{unit}");
+    // Started by the bus alone: nothing wants it.
+    assert!(!unit.contains("WantedBy="), "{unit}");
+    let passwd = text(&image, "/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with("atomos-realtime:")
+                && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+        "{passwd}"
+    );
+    // XML from its first line: the bus reads a file with a `#` line as no
+    // configuration and goes on refusing every call to the name.
+    let policy = text(&image, REALTIME_POLICY);
+    assert_eq!(policy, realtime_policy());
+    assert!(policy.starts_with("<!-- Written by atomos: "), "{policy}");
+    assert!(
+        !policy.lines().any(|line| line.starts_with('#')),
+        "{policy}"
+    );
+    for line in [
+        "<policy user=\"atomos-realtime\">\n    <allow own=\"org.freedesktop.RealtimeKit1\"/>\n",
+        "<policy context=\"default\">\n    <allow send_destination=\"org.freedesktop.RealtimeKit1\"/>\n",
+    ] {
+        assert!(policy.contains(line), "{line:?} in {policy}");
+    }
+    assert!(text(&image, REALTIME_BUS_FILE).ends_with(
+        "[D-BUS Service]\nName=org.freedesktop.RealtimeKit1\nExec=/bin/false\n\
+         User=atomos-realtime\nSystemdService=atomos-realtime.service\n"
+    ));
+    // Without a desktop session, none of it.
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists("/etc/systemd/system/atomos-realtime.service"));
+    assert!(!bare.exists(REALTIME_POLICY));
+    assert!(!bare.exists(REALTIME_BUS_FILE));
+}
+
+#[test]
+fn the_name_the_bus_lets_the_grant_own_is_the_one_it_takes() {
+    assert_eq!(
+        atomos_modules::desktop::realtime_bus_file()
+            .lines()
+            .find_map(|line| line.strip_prefix("Name=")),
+        Some(atomos_realtime::service::NAME)
+    );
+    assert_eq!(atomos_modules::desktop::REALTIME_SERVICE, "atomos-realtime");
+}

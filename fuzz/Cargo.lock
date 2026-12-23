@@ -666,6 +666,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-realtime",
  "atomos-reflect",
  "atomos-replication",
  "atomos-revision",
@@ -972,6 +973,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-node",
+ "atomos-realtime",
  "atomos-reflect",
  "atomos-template",
  "atomos-vault",
@@ -1300,6 +1302,20 @@ dependencies = [
 name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-realtime"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 

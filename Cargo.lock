@@ -1508,6 +1508,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-realtime",
  "atomos-reflect",
  "atomos-template",
  "atomos-testkit",
@@ -1961,6 +1962,24 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-realtime"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
