@@ -2203,6 +2203,14 @@ check_dependency_direction() {
         "atomos-document-scanner-model: atomos-gettext"
         "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
         "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
+        # What a machine's TPM attests, worked out without a TPM (archreview-r22
+        # R22-3, archreview-r28 R28-3): the firmware's event log read and
+        # replayed, PCR 7 predicted. It extends a PCR by the image crate's
+        # one extend, reads Secure Boot's databases by its one reader of
+        # signature lists, and takes SHA-256 from the cryptography crate;
+        # pure, with no input or output, so that the updater on the target,
+        # the command line and a verifier ask it alike.
+        "atomos-attestation: atomos-cryptography atomos-image"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -10385,6 +10393,14 @@ CORE_PATHS=(
     # 0284).
     "crates/atomos-reflect/src/mdns.rs"
     "crates/atomos-reflect/src/ssdp.rs"
+    # Readers of what comes from outside (M0.17): a firmware's event log,
+    # which a verifier is handed by anyone, replayed, and the one prediction
+    # of PCR 7 every secret sealed to it is sealed again by (archreview-r28
+    # R28-3).
+    "crates/atomos-attestation/src/event_log/mod.rs"
+    "crates/atomos-attestation/src/event_log/variable.rs"
+    "crates/atomos-attestation/src/event_log/replay.rs"
+    "crates/atomos-attestation/src/event_log/prediction.rs"
     # Readers of what comes from outside (M0.17): a disk image in any of the
     # formats the hypervisors write, and what the firmware and the kernel
     # leave on a booted machine for the early init to read.
