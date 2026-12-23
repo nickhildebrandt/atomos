@@ -642,7 +642,6 @@ fn compiled(
         laid.map_err(|error| Error::tree(ID, format!("laying {name} down"), error))?;
     }
     facility
-        .environment()
         .run(&mut environment, &commands(), &variables())
         .map_err(|refusal| Error::sandboxed(ID, "compiling the XDP program", refusal))?;
     let Some(object) = environment.read(&format!("{WORK}/{COMPILED}")) else {
@@ -703,7 +702,7 @@ mod tests {
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::Rootfs;
-    use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
@@ -765,12 +764,8 @@ mod tests {
     }
 
     impl Sandbox for Compiler {
-        fn run(
-            &self,
-            image: &mut Rootfs,
-            commands: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
             let first = commands.first().and_then(|command| command.first());
             if first.map(String::as_str) != Some("env") {
                 return Ok(());
@@ -865,12 +860,7 @@ mod tests {
     struct Machine<'a>(Option<&'a Workshop>);
 
     impl Sandbox for Machine<'_> {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
 
@@ -1253,12 +1243,7 @@ mod tests {
         }
         struct Beside(Emptied);
         impl Sandbox for Beside {
-            fn run(
-                &self,
-                _: &mut Rootfs,
-                _: &[Vec<String>],
-                _: &BTreeMap<String, String>,
-            ) -> Result<(), Refusal> {
+            fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
                 Ok(())
             }
             fn facility(&self) -> Option<&dyn Facility> {
@@ -1281,9 +1266,10 @@ mod tests {
             .expect_err("nothing fetched");
         assert!(source.0.contains("atomos's own"));
         assert!(emptied.packages().is_none());
+        let sandbox: &dyn Sandbox = &emptied;
         assert!(
-            emptied
-                .run(&mut Rootfs::new(), &[], &BTreeMap::new())
+            sandbox
+                .dpkg(&mut Rootfs::new(), &[], &BTreeMap::new())
                 .is_ok()
         );
         let mut image = Rootfs::new();

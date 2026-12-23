@@ -16,7 +16,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Module as _;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 use atomos_modules::services::Services;
@@ -131,12 +131,8 @@ impl Sandbox for Enabling {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         if common::sandboxes::handed(commands)
             .iter()
             .any(|name| name == "nginx")
