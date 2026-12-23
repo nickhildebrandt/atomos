@@ -106,9 +106,10 @@
 //! machine's state and changes nothing. An administrator whose rights do not
 //! reach this machine has no key here at all, and a machine nobody holds
 //! the right on has no such account. Its keys are its account's file of
-//! [`SSH_AUTHORISED_KEYS`], as every account's are; a `Match` block at the
-//! end of `/etc/ssh/sshd_config.d/10-atomos.conf` takes the terminal away;
-//! the account is allowed beside `ssh.users`.
+//! [`SSH_AUTHORISED_KEYS`](atomos_config::expectations::SSH_AUTHORISED_KEYS),
+//! as every account's are; a `Match` block at the end of
+//! `/etc/ssh/sshd_config.d/10-atomos.conf` takes the terminal away; the
+//! account is allowed beside `ssh.users`.
 //!
 //! [decision 0096]: ../../../docs/decisions/0096-the-administrators-rights.md
 //!
@@ -119,10 +120,10 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_CLIENT_CONFIGURATION, SSH_DIAGNOSTICS_PROGRAM,
-    SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET,
-    SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
-    SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_REVOKED_HOSTS, authorised_keys,
+    SSH_CLIENT_CONFIGURATION, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_CERTIFICATE, SSH_HOST_KEY,
+    SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
+    SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY,
+    SSH_REVOKED_HOSTS, SshDirective, authorised_keys,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -250,108 +251,6 @@ fn host_key(config: &Config) -> &'static str {
 /// What separates the accounts in a step's inputs. An account name cannot
 /// contain one.
 const SEPARATOR: char = ' ';
-
-/// The configuration nobody gets to argue with.
-///
-/// Each line is a decision from the master prompt rather than a default worth
-/// having: keys only, no root, no legacy, nothing forwarded. A field for any of
-/// them would be a field for turning it off (§12). Cut to atomos (§12e) as the
-/// module's page says, against CIS Debian 13 §5.1, ssh-audit's hardened
-/// Debian 13 policy and the BSI's TR-02102-4: where a line follows one of them
-/// it says which.
-const DECIDED: &[(&str, &str)] = &[
-    // Keys, and only keys. `AuthenticationMethods` is the one that means it:
-    // the others each close a door that PAM could otherwise open.
-    ("PubkeyAuthentication", "yes"),
-    ("AuthenticationMethods", "publickey"),
-    ("PasswordAuthentication", "no"),
-    ("KbdInteractiveAuthentication", "no"),
-    ("PermitEmptyPasswords", "no"),
-    // The doors other than keys, shut by name rather than by default: a
-    // Kerberos ticket, a trusted host, a `.rhosts` file (CIS 5.1.9 to 5.1.11).
-    ("GSSAPIAuthentication", "no"),
-    ("HostbasedAuthentication", "no"),
-    ("IgnoreRhosts", "yes"),
-    // PAM's account and session halves still run for a key's login -- an
-    // expired account stays out (CIS 5.1.23); `AuthenticationMethods` keeps
-    // its authentication half closed.
-    ("UsePAM", "yes"),
-    // An RSA key shorter than the BSI's 3000 bits is refused: the check step
-    // refuses it first, with the line it is on.
-    ("RequiredRSASize", "3072"),
-    // The one file the keys are in, which `users` writes: root's, in the
-    // image, never the account's home -- which the person, a program of
-    // theirs, or a filesystem mounted over it could add a key to, past every
-    // check on them. OpenSSH's own default reads two in the home, the second
-    // `authorized_keys2`, which nothing here writes and a copy could.
-    ("AuthorizedKeysFile", SSH_AUTHORISED_KEYS),
-    // Nothing is carried through this connection but the session itself. A
-    // forwarded port is a way into a network for something that was only
-    // allowed a shell.
-    ("DisableForwarding", "yes"),
-    ("AllowTcpForwarding", "no"),
-    ("AllowAgentForwarding", "no"),
-    ("AllowStreamLocalForwarding", "no"),
-    ("GatewayPorts", "no"),
-    ("PermitTunnel", "no"),
-    ("X11Forwarding", "no"),
-    // The environment a client brings is the client's, and a system that reads
-    // it is a system somebody else configures.
-    ("PermitUserEnvironment", "no"),
-    // Written out rather than left to the distribution, because "whatever
-    // this build of OpenSSH defaults to" is not a thing anybody can check.
-    //
-    // Key exchange that a quantum computer cannot read back later: ML-KEM and
-    // NTRU Prime, each in a hybrid with X25519 -- ssh-audit's hardened Debian
-    // 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has the second.
-    ("KexAlgorithms", SSH_KEX),
-    // AES in GCM, which carries its own MAC and which every processor atomos
-    // runs on does in hardware: the BSI's two, and not ChaCha20-Poly1305, which
-    // CIS 5.1.6 takes away for a client too old to have the strict key
-    // exchange that answers the Terrapin attack.
-    ("Ciphers", SSH_CIPHERS),
-    // Never used beside an AEAD cipher; the BSI's, encrypt-then-MAC, for a
-    // client that would otherwise find none.
-    ("MACs", SSH_MACS),
-    // The one host key there is (Q-128).
-    (
-        "HostKeyAlgorithms",
-        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com",
-    ),
-    // New session keys after a gibibyte or an hour, whichever comes first
-    // (BSI TR-02102-4, 3.3.1).
-    ("RekeyLimit", "1G 1h"),
-    // No compression: zlib in the server is more code a client can feed, and
-    // on the networks a server sits on it costs more processor time than it
-    // saves; ssh-audit warns of it.
-    ("Compression", "no"),
-    (
-        "PubkeyAcceptedAlgorithms",
-        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
-         sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256",
-    ),
-    // A security key signs only when it is touched, whatever an
-    // authorized_keys line could say: written out, because the guarantee is
-    // the reason such a key is accepted (Q-087).
-    ("PubkeyAuthOptions", "touch-required"),
-    // A connection that is not a session yet costs the machine something, and
-    // a machine on a network anybody can reach gets a lot of them.
-    ("MaxAuthTries", "3"),
-    ("LoginGraceTime", "20"),
-    ("MaxSessions", "4"),
-    // Ten connections that have not logged in, then one in three refused,
-    // then all of them from sixty (CIS 5.1.19) -- and an address that keeps
-    // failing is refused for a while, which OpenSSH does by default and is
-    // said here so that it is checked (`PerSourcePenalties`, since 9.8).
-    ("MaxStartups", "10:30:60"),
-    ("PerSourcePenalties", "yes"),
-    // Which key logged in, by its fingerprint, in the journal (CIS 5.1.15):
-    // what an account that holds several keys was used with.
-    ("LogLevel", "VERBOSE"),
-    // A client that has gone away is disconnected rather than held open.
-    ("ClientAliveInterval", "300"),
-    ("ClientAliveCountMax", "2"),
-];
 
 /// The module.
 #[derive(Debug)]
@@ -486,8 +385,8 @@ impl Module for Ssh {
             return install_the_server(build, step, kept);
         };
 
-        let mut contents = String::with_capacity(DECIDED.len() * 48);
-        for (keyword, value) in DECIDED {
+        let mut contents = String::with_capacity(SSH_POLICY.len() * 48);
+        for SshDirective { keyword, value, .. } in SSH_POLICY {
             let _ = writeln!(contents, "{keyword} {value}");
         }
         // Root only where `ssh.users` names it, and then by key alone

@@ -1369,26 +1369,25 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
         for line in [
             "allowusers nick",
-            "passwordauthentication no",
             "permitrootlogin no",
-            // Each line the cut to atomos added, as this OpenSSH reads it.
-            &format!("kexalgorithms {}", atomos_config::expectations::SSH_KEX),
-            &format!("ciphers {}", atomos_config::expectations::SSH_CIPHERS),
-            &format!("macs {}", atomos_config::expectations::SSH_MACS),
-            "hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com",
-            "disableforwarding yes",
-            "gssapiauthentication no",
-            "hostbasedauthentication no",
-            "ignorerhosts yes",
-            "usepam yes",
-            "maxstartups 10:30:60",
-            "loglevel verbose",
-            "requiredrsasize 3072",
-            "rekeylimit 1073741824 3600",
-            "compression no",
             "hostkeyagent /run/atomos-ssh-host-key-agent/socket",
         ] {
             assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
+        }
+        // Verifies: STD-SEC-57
+        // Class: P.
+        // Every line of the policy as the policy says sshd reports it, the
+        // line `ssh:policy` holds the running server to (oracle: Debian's own
+        // sshd reading the file this build wrote).
+        let read = String::from_utf8_lossy(&effective.stdout);
+        for directive in atomos_config::expectations::SSH_POLICY {
+            let reported = directive.reported();
+            assert!(
+                read.lines().any(|line| line == reported),
+                "sshd does not report {reported:?} of {} {}:\n{read}",
+                directive.keyword,
+                directive.value
+            );
         }
         // The one the file names, beside the one this test gave it to start.
         let keys: Vec<&str> = said

@@ -144,9 +144,9 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
         return Ok(());
     };
     let Some(sender) = openings.iter().find(|opening| {
-        matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
-            && opening.protocol == port.protocol
-            && opening.port == port.number
+        matches!(opening.of(), Of::WireGuard(_) | Of::Link(_))
+            && opening.protocol() == port.protocol
+            && opening.port() == port.number
     }) else {
         return Ok(());
     };
@@ -158,7 +158,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
              from itself: the narrowing is asked before the connection tracker, and would drop \
              the answers of a peer outside the countries",
             port.written(),
-            sender.because
+            sender.because()
         ),
         primary: Anchor {
             location: location(first),
@@ -207,11 +207,11 @@ fn a_port_is_one_thing_s(
             }),
         )
     } else if let Some(opening) = openings.iter().find(|opening| {
-        !matches!(opening.of, Of::Service(_))
-            && opening.protocol == port.protocol
-            && opening.port == port.number
+        !matches!(opening.of(), Of::Service(_))
+            && opening.protocol() == port.protocol
+            && opening.port() == port.number
     }) {
-        (opening.because.clone(), whose(config, opening))
+        (opening.because().to_owned(), whose(config, opening))
     } else {
         return Ok(());
     };
@@ -242,9 +242,9 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
         config
             .networks
             .iter()
-            .find(|network| network.name.value == opening.from)
+            .find(|network| network.name.value == opening.network())
     };
-    match &opening.of {
+    match opening.of() {
         Of::Resolver | Of::ResolverOverTcp | Of::Dhcp | Of::Clock | Of::ClockKeys => {
             network().map(|network| Anchor {
                 location: location(&network.role),
@@ -259,7 +259,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
             ssh.reachable_from
                 .value
                 .iter()
-                .find(|wanted| wanted.value == opening.from)
+                .find(|wanted| wanted.value == opening.network())
                 .map(|wanted| Anchor {
                     location: location(wanted),
                     field: "ssh.reachable_from".to_owned(),
@@ -277,7 +277,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 .reachable_from()?
                 .value
                 .iter()
-                .find(|wanted| wanted.value == opening.from)
+                .find(|wanted| wanted.value == opening.network())
                 .map(|wanted| Anchor {
                     location: location(wanted),
                     field: "updates.reachable_from".to_owned(),
@@ -313,7 +313,9 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
         Of::Reflector => crate::reflection::pairs(config)
             .iter()
             .filter(|pair| pair.announcer != pair.listener)
-            .filter(|pair| pair.announcer == opening.from || pair.listener == opening.from)
+            .filter(|pair| {
+                pair.announcer == opening.network() || pair.listener == opening.network()
+            })
             .find_map(|pair| {
                 config.firewall.routes.iter().find(|route| {
                     route.from.value == pair.listener && route.to.value == pair.announcer
@@ -327,8 +329,8 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                      {}/{}",
                     route.to.value,
                     route.from.value,
-                    opening.protocol.word(),
-                    opening.port
+                    opening.protocol().word(),
+                    opening.port()
                 ),
             }),
         // A link is the project's, a machine's backup the project derives,

@@ -36,6 +36,159 @@ pub const SSH_CIPHERS: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
 /// The MACs it offers, which an AEAD cipher never uses.
 pub const SSH_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
 
+/// One directive of the SSH server's policy: as `sshd_config` says it, and
+/// as `sshd -T` reports it once it has read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SshDirective {
+    /// Its keyword, as OpenSSH spells it: `MaxStartups`.
+    pub keyword: &'static str,
+    /// Its value, as written.
+    pub value: &'static str,
+    /// The line `sshd -T` prints of it where that is not the keyword in
+    /// lower case and the value as written: a size or a time in its own
+    /// units, a default spelt out.
+    pub read_as: Option<&'static str>,
+}
+
+impl SshDirective {
+    /// A directive `sshd -T` reports as written, its keyword in lower case.
+    const fn same(keyword: &'static str, value: &'static str) -> Self {
+        Self {
+            keyword,
+            value,
+            read_as: None,
+        }
+    }
+
+    /// A directive `sshd -T` reports as `read`.
+    const fn read_as(keyword: &'static str, value: &'static str, read: &'static str) -> Self {
+        Self {
+            keyword,
+            value,
+            read_as: Some(read),
+        }
+    }
+
+    /// The line `sshd -T` prints of it.
+    #[must_use]
+    pub fn reported(&self) -> String {
+        self.read_as.map_or_else(
+            || format!("{} {}", self.keyword.to_ascii_lowercase(), self.value),
+            str::to_owned,
+        )
+    }
+}
+
+/// The configuration nobody gets to argue with: the SSH server's policy
+/// (STD-SEC-57), which the ssh module writes into `sshd_config` and
+/// `ssh:policy` holds the running server's own reading to.
+///
+/// Each line is a decision from the master prompt rather than a default worth
+/// having: keys only, no root, no legacy, nothing forwarded. A field for any of
+/// them would be a field for turning it off (§12). Cut to atomos (§12e) as the
+/// module's page says, against CIS Debian 13 §5.1, ssh-audit's hardened
+/// Debian 13 policy and the BSI's TR-02102-4: where a line follows one of them
+/// it says which.
+pub const SSH_POLICY: &[SshDirective] = &[
+    // Keys, and only keys. `AuthenticationMethods` is the one that means it:
+    // the others each close a door that PAM could otherwise open.
+    SshDirective::same("PubkeyAuthentication", "yes"),
+    SshDirective::same("AuthenticationMethods", "publickey"),
+    SshDirective::same("PasswordAuthentication", "no"),
+    SshDirective::same("KbdInteractiveAuthentication", "no"),
+    SshDirective::same("PermitEmptyPasswords", "no"),
+    // The doors other than keys, shut by name rather than by default: a
+    // Kerberos ticket, a trusted host, a `.rhosts` file (CIS 5.1.9 to 5.1.11).
+    SshDirective::same("GSSAPIAuthentication", "no"),
+    SshDirective::same("HostbasedAuthentication", "no"),
+    SshDirective::same("IgnoreRhosts", "yes"),
+    // PAM's account and session halves still run for a key's login -- an
+    // expired account stays out (CIS 5.1.23); `AuthenticationMethods` keeps
+    // its authentication half closed.
+    SshDirective::same("UsePAM", "yes"),
+    // An RSA key shorter than the BSI's 3000 bits is refused: the check step
+    // refuses it first, with the line it is on.
+    SshDirective::same("RequiredRSASize", "3072"),
+    // The one file the keys are in, which `users` writes: root's, in the
+    // image, never the account's home -- which the person, a program of
+    // theirs, or a filesystem mounted over it could add a key to, past every
+    // check on them. OpenSSH's own default reads two in the home, the second
+    // `authorized_keys2`, which nothing here writes and a copy could.
+    SshDirective::same("AuthorizedKeysFile", SSH_AUTHORISED_KEYS),
+    // Nothing is carried through this connection but the session itself. A
+    // forwarded port is a way into a network for something that was only
+    // allowed a shell.
+    SshDirective::same("DisableForwarding", "yes"),
+    SshDirective::same("AllowTcpForwarding", "no"),
+    SshDirective::same("AllowAgentForwarding", "no"),
+    SshDirective::same("AllowStreamLocalForwarding", "no"),
+    SshDirective::same("GatewayPorts", "no"),
+    SshDirective::same("PermitTunnel", "no"),
+    SshDirective::same("X11Forwarding", "no"),
+    // The environment a client brings is the client's, and a system that reads
+    // it is a system somebody else configures.
+    SshDirective::same("PermitUserEnvironment", "no"),
+    // Written out rather than left to the distribution, because "whatever
+    // this build of OpenSSH defaults to" is not a thing anybody can check.
+    //
+    // Key exchange that a quantum computer cannot read back later: ML-KEM and
+    // NTRU Prime, each in a hybrid with X25519 -- ssh-audit's hardened Debian
+    // 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has the second.
+    SshDirective::same("KexAlgorithms", SSH_KEX),
+    // AES in GCM, which carries its own MAC and which every processor atomos
+    // runs on does in hardware: the BSI's two, and not ChaCha20-Poly1305, which
+    // CIS 5.1.6 takes away for a client too old to have the strict key
+    // exchange that answers the Terrapin attack.
+    SshDirective::same("Ciphers", SSH_CIPHERS),
+    // Never used beside an AEAD cipher; the BSI's, encrypt-then-MAC, for a
+    // client that would otherwise find none.
+    SshDirective::same("MACs", SSH_MACS),
+    // The one host key there is (Q-128).
+    SshDirective::same(
+        "HostKeyAlgorithms",
+        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com",
+    ),
+    // New session keys after a gibibyte or an hour, whichever comes first
+    // (BSI TR-02102-4, 3.3.1).
+    SshDirective::read_as("RekeyLimit", "1G 1h", "rekeylimit 1073741824 3600"),
+    // No compression: zlib in the server is more code a client can feed, and
+    // on the networks a server sits on it costs more processor time than it
+    // saves; ssh-audit warns of it.
+    SshDirective::same("Compression", "no"),
+    SshDirective::same(
+        "PubkeyAcceptedAlgorithms",
+        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+         sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    ),
+    // A security key signs only when it is touched, whatever an
+    // authorized_keys line could say: written out, because the guarantee is
+    // the reason such a key is accepted (Q-087).
+    SshDirective::same("PubkeyAuthOptions", "touch-required"),
+    // A connection that is not a session yet costs the machine something, and
+    // a machine on a network anybody can reach gets a lot of them.
+    SshDirective::same("MaxAuthTries", "3"),
+    SshDirective::same("LoginGraceTime", "20"),
+    SshDirective::same("MaxSessions", "4"),
+    // Ten connections that have not logged in, then one in three refused,
+    // then all of them from sixty (CIS 5.1.19) -- and an address that keeps
+    // failing is refused for a while, which OpenSSH does by default and is
+    // said here so that it is checked (`PerSourcePenalties`, since 9.8).
+    SshDirective::same("MaxStartups", "10:30:60"),
+    SshDirective::read_as(
+        "PerSourcePenalties",
+        "yes",
+        "persourcepenalties crash:90 authfail:5 noauth:1 grace-exceeded:10 \
+             refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 \
+             overflow:permissive overflow6:permissive",
+    ),
+    // Which key logged in, by its fingerprint, in the journal (CIS 5.1.15):
+    // what an account that holds several keys was used with.
+    SshDirective::same("LogLevel", "VERBOSE"),
+    // A client that has gone away is disconnected rather than held open.
+    SshDirective::same("ClientAliveInterval", "300"),
+    SshDirective::same("ClientAliveCountMax", "2"),
+];
+
 /// The unit that holds the machine's SSH host key in an `ssh-agent` of its
 /// own, and the name of its directory under `/run`: `sshd` signs through it
 /// and never holds the key (OpenSSH's `HostKeyAgent`). One name for the
@@ -164,7 +317,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(root(ssh));
     out.extend(host_key(config));
     out.extend(certified(config));
-    out.push(algorithms());
+    out.push(policy());
     out.extend(principals(config));
     out
 }
@@ -432,14 +585,24 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
     }
 }
 
-/// The server offers what it was cut to offer and nothing else -- asked of
-/// `sshd` itself, which prints the lists it would offer, as it has read them.
-fn algorithms() -> Expectation {
+/// The server reads its policy as it was written: every line of
+/// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
+/// ciphers and MACs it offers and nothing else among them, keys alone, no
+/// forwarding, the limits on connections that have not logged in.
+///
+/// Verifies: STD-SEC-57
+/// Class: P.
+fn policy() -> Expectation {
+    let lines: Vec<String> = SSH_POLICY
+        .iter()
+        .map(|directive| super::quoted(&directive.reported()))
+        .collect();
     Expectation {
         breaker: first_said(
-            "KexAlgorithms curve25519-sha256\nCiphers aes128-ctr\nMACs hmac-sha2-256\n",
+            "KexAlgorithms curve25519-sha256\nCiphers aes128-ctr\nMACs hmac-sha2-256\n\
+             MaxStartups 100\n",
         ),
-        id: "ssh:algorithms".to_owned(),
+        id: "ssh:policy".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
         check: Check::CommandSucceeds {
@@ -447,10 +610,10 @@ fn algorithms() -> Expectation {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "read=$(sshd -T) && \
-                     printf '%s\\n' \"$read\" | grep -qx 'kexalgorithms {SSH_KEX}' && \
-                     printf '%s\\n' \"$read\" | grep -qx 'ciphers {SSH_CIPHERS}' && \
-                     printf '%s\\n' \"$read\" | grep -qx 'macs {SSH_MACS}'"
+                    "read=$(sshd -T) && for line in {}; do printf '%s\\n' \"$read\" | \
+                     grep -qxF -- \"$line\" || {{ echo \"sshd -T does not say: $line\"; exit 1; }}; \
+                     done",
+                    lines.join(" ")
                 ),
             ],
         },
@@ -1003,4 +1166,26 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
             },
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SshDirective;
+
+    #[test]
+    fn a_directive_is_reported_as_sshd_reads_it_back() {
+        // Verifies: STD-SEC-57
+        // Class: C.
+        // Technique: one case for each way
+        // sshd reads a directive back -- as written, its keyword in lower
+        // case, or expanded (oracle: `sshd -T` of OpenSSH 10.0p2).
+        assert_eq!(
+            SshDirective::same("MaxAuthTries", "3").reported(),
+            "maxauthtries 3"
+        );
+        assert_eq!(
+            SshDirective::read_as("RekeyLimit", "1G 1h", "rekeylimit 1073741824 3600").reported(),
+            "rekeylimit 1073741824 3600"
+        );
+    }
 }

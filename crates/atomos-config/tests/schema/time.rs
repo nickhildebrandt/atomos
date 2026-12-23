@@ -72,11 +72,11 @@ fn a_clock_is_served_over_ntp_and_nts_on_each_network_the_machine_serves() {
         .into_iter()
         .filter(|opening| {
             matches!(
-                opening.of,
+                opening.of(),
                 atomos_config::openings::Of::Clock | atomos_config::openings::Of::ClockKeys
             )
         })
-        .map(|opening| (opening.from, opening.port))
+        .map(|opening| (opening.network().to_owned(), opening.port()))
         .collect();
     assert_eq!(
         opened,

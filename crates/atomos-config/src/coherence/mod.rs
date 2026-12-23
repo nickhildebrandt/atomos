@@ -400,7 +400,7 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
         }
         let Some(opening) = openings
             .iter()
-            .find(|opening| opening.from == network.name.value)
+            .find(|opening| opening.network() == network.name.value)
         else {
             continue;
         };
@@ -410,9 +410,9 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
                 "{:?}, which the internet is behind, opens {}/{} -- {} -- and nothing says the \
                  subnet it is accepted from",
                 network.name.value,
-                opening.protocol.word(),
-                opening.port,
-                opening.because
+                opening.protocol().word(),
+                opening.port(),
+                opening.because()
             ),
             primary: Anchor {
                 location: location(internet),

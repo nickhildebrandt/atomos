@@ -517,3 +517,24 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
         );
     }
 }
+
+#[test]
+fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // Technique: equivalence partitioning of a machine's networks by role:
+    // one it provides, with the address it has there, and one it joins by
+    // PPPoE. Oracle: decision 0284 and the coordinator's reading of
+    // 2026-12-22 -- the reflector's discovery reaches the links the machine
+    // provides alone, never one it is a client of.
+    let Check::WiresEncrypted(declared) = super::check_of(
+        &claims_on(super::HOME, super::COHERENT),
+        atomos_config::expectations::traffic::CLAIM,
+    ) else {
+        panic!("traffic:encrypted is the wires' claim");
+    };
+    assert_eq!(
+        declared.provides,
+        [(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)]
+    );
+}

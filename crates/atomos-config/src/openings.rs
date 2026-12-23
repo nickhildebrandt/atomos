@@ -8,6 +8,9 @@
 //! address on a network, asked from that network, is this and nothing else.
 //! Two writers of one list would be two lists.
 
+use std::fmt::Write as _;
+use std::num::NonZeroU32;
+
 use crate::schema::Config;
 use crate::schema::firewall::{Protocol, Route, parse_port};
 use crate::schema::networks::{Internet, Network, Role};
@@ -51,21 +54,628 @@ pub enum Of {
     Reflector,
 }
 
-/// One port, on one network, for one reason.
+/// One port, on one network, for one reason, and how much of it one source
+/// may have: made by this module alone, its limit decided by what it is
+/// for, so that no crate writes an opening with a limit of its own.
+///
+/// ```compile_fail
+/// use atomos_config::openings::{Of, Opening, WIREGUARD};
+/// use atomos_config::schema::firewall::Protocol;
+/// // STD-SEC-53: an SSH opening with a tunnel's limit is no opening.
+/// let _ = Opening {
+///     from: "uplink".to_owned(),
+///     protocol: Protocol::Tcp,
+///     port: 22,
+///     because: String::new(),
+///     of: Of::Ssh,
+///     limit: WIREGUARD,
+/// };
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Opening {
     /// The logical network it may be reached from, which is also the
     /// interface name once the hardware is assigned.
-    pub from: String,
+    from: String,
     /// TCP or UDP.
-    pub protocol: Protocol,
+    protocol: Protocol,
     /// The port.
-    pub port: u16,
+    port: u16,
     /// Why it is open, in a few words, for whoever reads the ruleset on a
     /// running machine.
-    pub because: String,
+    because: String,
     /// What it is for.
-    pub of: Of,
+    of: Of,
+    /// How much of it one source may have: part of the opening, so that no
+    /// opening exists without one (§12, Q-036; STD-SEC-53) -- decided by
+    /// what it is for ([`Limit::of`]), never by a field.
+    limit: Limit,
+}
+
+impl Opening {
+    /// The logical network it may be reached from.
+    #[must_use]
+    pub fn network(&self) -> &str {
+        &self.from
+    }
+
+    /// TCP or UDP.
+    #[must_use]
+    pub const fn protocol(&self) -> Protocol {
+        self.protocol
+    }
+
+    /// The port.
+    #[must_use]
+    pub const fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Why it is open, in a few words.
+    #[must_use]
+    pub fn because(&self) -> &str {
+        &self.because
+    }
+
+    /// What it is for.
+    #[must_use]
+    pub const fn of(&self) -> &Of {
+        &self.of
+    }
+
+    /// How much of it one source may have.
+    #[must_use]
+    pub const fn limit(&self) -> &Limit {
+        &self.limit
+    }
+
+    /// Whether a scanner on the opening's network sees it answer, which the
+    /// scan of every network (`firewall:answers/<network>`) holds it to: every
+    /// opening but
+    ///
+    /// - one that answers its one peer alone, never a scanner's address --
+    ///   a `WireGuard` access or link, which answers no packet without the
+    ///   peer's key, the backup's endpoint and a pair's failover;
+    /// - the DHCP of a router pair's standby, which answers no client while
+    ///   its partner serves (hot standby, decision 0128);
+    /// - a service of the operator's over UDP, which answers in its own
+    ///   protocol, one a scanner does not speak;
+    /// - a service narrowed to countries, which answers no address outside
+    ///   them, the prober's among them (decision 0092): `services:narrowed/`
+    ///   asks it refused;
+    /// - the reflector's, whose sockets are bound to their groups' addresses,
+    ///   224.0.0.251:5353 and 239.255.255.250:1900, and hear nothing sent to
+    ///   the machine's own -- asked there, the ports are closed -- and whose
+    ///   search port answers nothing it did not ask for first.
+    #[must_use]
+    pub fn answers_a_scanner(&self, config: &Config) -> bool {
+        let one_peer = matches!(
+            self.of,
+            Of::WireGuard(_) | Of::Link(_) | Of::Backup(_) | Of::Failover(_)
+        );
+        let reflector = self.of == Of::Reflector;
+        let standby = self.of == Of::Dhcp && standby(config);
+        let own_protocol = matches!(self.of, Of::Service(_)) && self.protocol == Protocol::Udp;
+        let narrowed =
+            crate::threats::narrowed_on(config, &self.from, self.protocol, self.port).is_some();
+        !(one_peer || standby || own_protocol || narrowed || reflector)
+    }
+
+    /// `of`, on `protocol`/`port`, reached from `from` because of
+    /// `because`, with the limit what it is for has ([`Limit::of`]): the one
+    /// way an opening is made.
+    fn new(from: String, protocol: Protocol, port: u16, because: String, of: Of) -> Self {
+        let limit = Limit::of(&of, protocol);
+        Self {
+            from,
+            protocol,
+            port,
+            because,
+            of,
+            limit,
+        }
+    }
+}
+
+/// What counts as one source of a limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source {
+    /// Its address. What almost everything is counted by.
+    Address,
+    /// Its hardware address: for a service a client reaches **before it has
+    /// an address**. A DHCP discover comes from `0.0.0.0`, so counting by
+    /// address would put every client of the network into one bucket, and
+    /// the first machine to misbehave would take the address service away
+    /// from the whole network.
+    Hardware,
+}
+
+/// Whether a limit counts packets, conversations or handshakes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Counting {
+    /// Every packet: a service with no connections, where a packet *is* a
+    /// request.
+    EveryPacket,
+    /// The first packet of each new conversation, as the connection tracker
+    /// tells it: anything over TCP. It is what a flood looks like, and it
+    /// puts no ceiling on a transfer somebody wanted.
+    NewConnection,
+    /// Each handshake begun, by the first word of what the datagram carries:
+    /// a `WireGuard` handshake initiation (message type 1, three reserved
+    /// zeros; the protocol's whitepaper, section 5.4.2). A `WireGuard` port
+    /// is kept from the connection tracker where the internet reaches it
+    /// (`filtering::is_untracked`), so no conversation could be told; the
+    /// tunnel's own data, every other message, is never counted.
+    HandshakeBegun,
+}
+
+impl Source {
+    /// The key nftables counts a source by, over IPv4.
+    #[must_use]
+    pub const fn nft(self) -> &'static str {
+        match self {
+            Self::Address => "ip saddr",
+            Self::Hardware => "ether saddr",
+        }
+    }
+}
+
+impl Counting {
+    /// What nftables matches of a packet for it to be counted, after the
+    /// port, as `nft list ruleset` prints it back: nothing for every packet,
+    /// the tracker's word for a new conversation, the first 32 bits after
+    /// the UDP header for a handshake begun.
+    #[must_use]
+    pub const fn nft(self) -> &'static str {
+        match self {
+            Self::EveryPacket => "",
+            Self::NewConnection => " ct state new",
+            Self::HandshakeBegun => " @th,64,32 0x1000000",
+        }
+    }
+}
+
+/// The interval a limit's rate is counted over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Interval {
+    /// A second.
+    Second,
+    /// A minute.
+    Minute,
+}
+
+impl Interval {
+    /// The word nftables and a person say it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Second => "second",
+            Self::Minute => "minute",
+        }
+    }
+
+    /// Its length in seconds.
+    #[must_use]
+    pub const fn seconds(self) -> u32 {
+        match self {
+            Self::Second => 1,
+            Self::Minute => 60,
+        }
+    }
+}
+
+/// How much one source may have of an opening, a token bucket per source
+/// (§12: "a single client must never be able to trigger a limit for
+/// everybody else"): `burst` at once, refilled at `rate` a `per`.
+///
+/// Neither number can be zero, and there is no "none": a limit is the one
+/// thing every opening has (Q-036, "a limit always exists"). The numbers sit
+/// high, so that nothing in ordinary use meets them, and each says why in
+/// [`Limit::reason`], which the manual's table of limits is generated from
+/// ([`table`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Limit {
+    /// What counts as one source.
+    pub by: Source,
+    /// What is counted.
+    pub counting: Counting,
+    /// How many it refills by over `per`.
+    pub rate: NonZeroU32,
+    /// The interval `rate` is counted over.
+    pub per: Interval,
+    /// How many one source may have at once, before the rate holds it.
+    pub burst: NonZeroU32,
+    /// What is counted, in a few words, for whoever reads the ruleset:
+    /// `queries from one client`.
+    pub counts: &'static str,
+    /// Why this number and not another, in a sentence, for the manual.
+    pub reason: &'static str,
+}
+
+/// A non-zero count, at compile time: a zero is a defect of this file, and
+/// stops its build.
+const fn count(number: u32) -> NonZeroU32 {
+    match NonZeroU32::new(number) {
+        Some(count) => count,
+        None => panic!("a limit counts at least one"),
+    }
+}
+
+impl Limit {
+    /// How much one source may have of an opening of `of` on `protocol`:
+    /// decided here once, by what the opening is for, for the firewall that
+    /// writes it, the claims that hold the machine to it and the manual that
+    /// says it.
+    #[must_use]
+    pub const fn of(of: &Of, protocol: Protocol) -> Self {
+        match of {
+            Of::Resolver => RESOLVER,
+            Of::ResolverOverTcp => RESOLVER_OVER_TCP,
+            Of::Dhcp => DHCP,
+            Of::Clock => CLOCK,
+            Of::ClockKeys => CLOCK_KEYS,
+            Of::Ssh => SSH,
+            Of::Receiver => RECEIVER,
+            Of::Backup(_) => BACKUP,
+            Of::Failover(_) => FAILOVER,
+            Of::WireGuard(_) | Of::Link(_) => WIREGUARD,
+            Of::Service(_) => match protocol {
+                Protocol::Tcp => SERVICE_OVER_TCP,
+                Protocol::Udp => SERVICE_OVER_UDP,
+            },
+            Of::Reflector => REFLECTOR,
+        }
+    }
+
+    /// The ceiling as nftables' `limit rate over` says it:
+    /// `200/second burst 100 packets`.
+    #[must_use]
+    pub fn nft(&self) -> String {
+        format!(
+            "{}/{} burst {} packets",
+            self.rate,
+            self.per.word(),
+            self.burst
+        )
+    }
+
+    /// The ceiling as a person says it: `200 a second, 100 at once`.
+    #[must_use]
+    pub fn said(&self) -> String {
+        format!(
+            "{} a {}, {} at once",
+            self.rate,
+            self.per.word(),
+            self.burst
+        )
+    }
+}
+
+/// How many queries one client may make of the resolver.
+///
+/// A machine at work makes a handful a second; a browser opening a page with
+/// fifty hosts on it makes a burst of perhaps a hundred -- an address of each
+/// family for every host, at once. Two hundred a second is several times that,
+/// and still two orders of magnitude below what a reflection attack needs to
+/// be useful; and the burst is said, because nftables' own is five packets,
+/// which drops a page's questions and leaves the browser waiting five seconds
+/// to ask again.
+pub const RESOLVER: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::EveryPacket,
+    rate: count(200),
+    per: Interval::Second,
+    burst: count(100),
+    counts: "queries from one client",
+    reason: "several times a browser opening a page of fifty hosts, two orders of magnitude \
+             below what a reflection attack needs",
+};
+
+/// The same over TCP, for an answer too long for one packet: a connection
+/// each, counted as [`RESOLVER`]'s queries are.
+pub const RESOLVER_OVER_TCP: Limit = Limit {
+    counting: Counting::NewConnection,
+    counts: "the same, over TCP",
+    reason: "the resolver's own ceiling, counted by connection: a question over TCP is a \
+             handshake and several packets",
+    ..RESOLVER
+};
+
+/// How often one piece of hardware may ask for an address.
+///
+/// A client asks when it arrives and then twice per lease. Sixty a minute is a
+/// machine rebooting in a loop and still being served; it is nowhere near what
+/// it takes to exhaust a pool. The XDP program in front of the stack holds a
+/// known client to the same (decision 0086); what bounds a flood of made-up
+/// clients is its budget for newcomers, which no rule per address can be.
+pub const DHCP: Limit = Limit {
+    by: Source::Hardware,
+    counting: Counting::EveryPacket,
+    rate: count(60),
+    per: Interval::Minute,
+    burst: count(5),
+    counts: "requests from one piece of hardware, which is what a client has before it has an \
+             address",
+    reason: "a machine rebooting in a loop is still served, and nowhere near what exhausting a \
+             pool takes",
+};
+
+/// How often one client may ask what time it is.
+///
+/// A client polls every sixty-four seconds at its most eager. Sixty a minute is
+/// sixty times that -- and a client starting up asks several times at once
+/// (chrony's `iburst`), which the burst lets through.
+pub const CLOCK: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::EveryPacket,
+    rate: count(60),
+    per: Interval::Minute,
+    burst: count(8),
+    counts: "questions about the time from one client",
+    reason: "sixty times a client's most eager poll, with the burst of a client starting up \
+             (iburst)",
+};
+
+/// How often one client may agree the keys of its clock with this machine
+/// (Q-263).
+///
+/// A client agrees them when it starts, and again when it has used up the
+/// cookies they gave it -- eight, one an exchange, most of a day at its most
+/// eager. Thirty a minute is a machine restarting chrony in a loop and still
+/// being served, and a handshake of TLS each is a cost a flood would pay.
+pub const CLOCK_KEYS: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::NewConnection,
+    rate: count(30),
+    per: Interval::Minute,
+    burst: count(5),
+    counts: "key exchanges for the clock from one client",
+    reason: "a machine restarting its clock in a loop is still served; each exchange is a TLS \
+             handshake a flood pays for",
+};
+
+/// How often one client may start an SSH connection, and how many at once.
+///
+/// A person makes one, or a few if they are careless with a terminal. Thirty a
+/// minute leaves that untouched and makes a password-guessing run -- which
+/// cannot succeed here anyway, since there are no passwords -- pointless as well
+/// as slow. The burst is said rather than left to nftables' own five: the
+/// prober waits on it after an SSH audit, which opens four connections
+/// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
+/// numbers.
+pub const SSH: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::NewConnection,
+    rate: count(30),
+    per: Interval::Minute,
+    burst: count(5),
+    counts: "attempts from one client",
+    reason: "a person's few terminals untouched, a guessing run pointless",
+};
+
+/// How often an administrator's `atomos publish` may connect to the
+/// receiver of pushed versions (decision 0098): a report every quarter of a
+/// minute while it waits, and a push, never a flood -- SSH's numbers.
+pub const RECEIVER: Limit = Limit {
+    counts: "connections from one client",
+    reason: "a report every quarter of a minute while a push waits, never a flood",
+    ..SSH
+};
+
+/// How often the backup's hub, or a machine fetching back, may connect to
+/// the backup's endpoint: a pull is a connection, a dataset and a few
+/// listings, never a flood -- SSH's numbers.
+pub const BACKUP: Limit = Limit {
+    counts: "connections from one client",
+    reason: "a pull is a connection, a dataset and a few listings",
+    ..SSH
+};
+
+/// How often a router pair's partner may begin a connection to this
+/// member's failover (decision 0128), the one address its port admits.
+///
+/// The partner keeps a connection open for each of its threads that asks
+/// (four), and sends a heartbeat every two seconds; while this member's Kea
+/// is down -- stopped, restarted, or between renewals of its certificate --
+/// each heartbeat begins a connection anew, thirty a minute, which SSH's
+/// ceiling would spend whole. Twice that, and a burst that lets every
+/// thread's connection through with its SYN sent again a few times, once
+/// this Kea is back and its partner syncs with it: measured with each
+/// member's own ruleset loaded (measurement 0114).
+pub const FAILOVER: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::NewConnection,
+    rate: count(120),
+    per: Interval::Minute,
+    burst: count(30),
+    counts: "connections from one client",
+    reason: "twice the partner's heartbeats while this member's server is down, and every \
+             thread's connection at once when it is back (measurement 0114)",
+};
+
+/// How many handshakes one address may begin with a `WireGuard` access or
+/// a link between sites, counted by the ruleset on the first word of each
+/// datagram ([`Counting::HandshakeBegun`]) -- always, whatever the device's
+/// load (Q-036: a limit per client, always). `WireGuard`'s own limiter
+/// stays behind it: twenty initiations a second from one address, five at
+/// once, but only once the device counts itself under load, with 512
+/// handshakes queued (Linux's `ratelimiter.c` and `receive.c`), so that
+/// under ordinary load one source had no ceiling at all.
+///
+/// Sized for a hub whose peers sit behind one translated address -- the
+/// branch offices of a carrier's NAT, a company's laptops behind its one
+/// public address -- up to 256 of them. A peer begins a handshake every two
+/// minutes while it sends (`REKEY_AFTER_TIME`), about two a second for all
+/// 256; unanswered -- the hub restarted, its line back -- each tries again
+/// every five seconds (`REKEY_TIMEOUT`, with up to a third of a second of
+/// jitter) for a minute and a half, 51 a second for all of them, and all
+/// 256 begin at once when the line comes back. Sixty a second and 256 at
+/// once carry that storm with room to spare; a flood beyond it is dropped
+/// before the device spends a key agreement or a cookie on it. A source
+/// that does not know the server's public key cannot make an initiation's
+/// MAC, and `WireGuard` drops it unanswered.
+pub const WIREGUARD: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::HandshakeBegun,
+    rate: count(60),
+    per: Interval::Second,
+    burst: count(256),
+    counts: "handshakes begun from one address",
+    reason: "a hub's 256 peers behind one translated address, each trying again every five \
+             seconds when the hub is back, all at once when the line returns; the tunnel's own \
+             data is never counted, and WireGuard's own limiter stays behind it",
+};
+
+/// How often one client may reach a service of the operator's own over TCP
+/// (M3.22).
+///
+/// This project does not know what the program does, so the number is the
+/// one ordinary use cannot reach: a browser opens six connections to a host
+/// at once, and a page of a hundred files a few dozen; three hundred new
+/// connections a second from one address, fifty at once, is not a person.
+/// It counts connections, never what is inside one.
+pub const SERVICE_OVER_TCP: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::NewConnection,
+    rate: count(300),
+    per: Interval::Second,
+    burst: count(50),
+    counts: "connections from one client",
+    reason: "far beyond a browser's six connections to a host, or a page of a hundred files",
+};
+
+/// The same over UDP, counted by the packet: a service that streams over UDP
+/// may find it too few, which its own slice says, with a field of its own if
+/// one is needed.
+pub const SERVICE_OVER_UDP: Limit = Limit {
+    counting: Counting::EveryPacket,
+    counts: "packets from one client",
+    reason: "the operator's service is not known to atomos: the ceiling of one that ordinary \
+             use cannot reach",
+    ..SERVICE_OVER_TCP
+};
+
+/// How many packets one client may send the reflector of multicast DNS and
+/// SSDP (roadmap M5.68), on each of its ports: a set for each, as a
+/// service's -- multicast DNS, SSDP and the answers to the reflector's
+/// searches are three rules.
+///
+/// The reflector holds each sender to its own budget, 20 packets a second
+/// and 50 at once (`atomos_reflect::limit::PER_SENDER`), and drops and
+/// counts what is over it, where a person reading its journal sees who.
+/// This ceiling is the kernel's, deliberately above that one -- five times
+/// the rate, and twice the burst -- so that the reflector's own budget is
+/// what an ordinary chatty device meets, and this one a flood that should
+/// never reach the program at all: a device announcing its services as it
+/// joins a network sends a few dozen packets at once, a phone browsing
+/// asks a few a second.
+pub const REFLECTOR: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::EveryPacket,
+    rate: count(100),
+    per: Interval::Second,
+    burst: count(100),
+    counts: "packets from one client",
+    reason: "five times the reflector's own budget for one sender, so that the reflector's \
+             budget is what a chatty device meets and this one a flood",
+};
+
+/// How many echoes one client may send this machine on a network it serves
+/// (Q-255).
+///
+/// `ping` sends one a second; a monitor that watches a few addresses sends a
+/// few. Ten a second, and twenty at once, leaves both untouched and makes
+/// this machine no use to somebody who would have it answer a flood.
+pub const ECHO: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::EveryPacket,
+    rate: count(10),
+    per: Interval::Second,
+    burst: count(20),
+    counts: "echoes from one client",
+    reason: "ping's one a second and a monitor's few untouched; no use as a reflector",
+};
+
+/// One opening of every kind there is -- each variant of [`Of`], over each
+/// protocol it is opened on -- with no network: what the table of limits
+/// and the flood oracles walk, held to every variant by this module's tests.
+#[must_use]
+pub fn kinds() -> Vec<(Of, Protocol)> {
+    vec![
+        (Of::Resolver, Protocol::Udp),
+        (Of::ResolverOverTcp, Protocol::Tcp),
+        (Of::Dhcp, Protocol::Udp),
+        (Of::Clock, Protocol::Udp),
+        (Of::ClockKeys, Protocol::Tcp),
+        (Of::Ssh, Protocol::Tcp),
+        (Of::Receiver, Protocol::Tcp),
+        (Of::Backup(String::new()), Protocol::Tcp),
+        (Of::Failover(String::new()), Protocol::Tcp),
+        (Of::WireGuard(String::new()), Protocol::Udp),
+        (Of::Link(String::new()), Protocol::Udp),
+        (Of::Service(String::new()), Protocol::Tcp),
+        (Of::Service(String::new()), Protocol::Udp),
+        (Of::Reflector, Protocol::Udp),
+    ]
+}
+
+impl Of {
+    /// What an opening of this kind is for, as a person names it, over
+    /// `protocol`.
+    #[must_use]
+    pub const fn named(&self, protocol: Protocol) -> &'static str {
+        match (self, protocol) {
+            (Self::Resolver, _) => "DNS, the resolver",
+            (Self::ResolverOverTcp, _) => "DNS over TCP",
+            (Self::Dhcp, _) => "DHCP",
+            (Self::Clock, _) => "NTP, the clock",
+            (Self::ClockKeys, _) => "NTS key exchange",
+            (Self::Ssh, _) => "SSH",
+            (Self::Receiver, _) => "Pushed versions",
+            (Self::Backup(_), _) => "Backup endpoint",
+            (Self::Failover(_), _) => "DHCP failover of a router pair",
+            (Self::WireGuard(_), _) => "WireGuard access",
+            (Self::Link(_), _) => "WireGuard link between sites",
+            (Self::Service(_), Protocol::Tcp) => "An operator's service over TCP",
+            (Self::Service(_), Protocol::Udp) => "An operator's service over UDP",
+            (Self::Reflector, _) => "The reflector of multicast DNS and SSDP",
+        }
+    }
+}
+
+/// Every limit a machine can have, with what it guards as a person names
+/// it, in the order the manual lists them: one row for each kind of opening
+/// ([`kinds`]) and the echo.
+#[must_use]
+pub fn table() -> Vec<(&'static str, Limit)> {
+    kinds()
+        .iter()
+        .map(|(of, protocol)| (of.named(*protocol), Limit::of(of, *protocol)))
+        .chain([("Echo (ping)", ECHO)])
+        .collect()
+}
+
+/// [`table`] as the manual's Markdown table: what is guarded, what counts as
+/// one source, the ceiling and why.
+#[must_use]
+pub fn table_markdown() -> String {
+    let mut out = String::from(
+        "| Service | Counted per | Ceiling per source | Why this number |\n| --- | --- | --- | --- |\n",
+    );
+    for (service, limit) in table() {
+        let by = match (limit.by, limit.counting) {
+            (Source::Hardware, _) => "hardware address, every request",
+            (Source::Address, Counting::EveryPacket) => "address, every packet",
+            (Source::Address, Counting::HandshakeBegun) => "address, every handshake begun",
+            (Source::Address, Counting::NewConnection) => "address, every new connection",
+        };
+        let _ = writeln!(
+            out,
+            "| {service} | {by} | {} | {} |",
+            limit.said(),
+            limit.reason
+        );
+    }
+    out
 }
 
 /// The port SSH answers on. Not configurable: a non-standard port is
@@ -150,13 +760,13 @@ fn served(config: &Config) -> Vec<Opening> {
             if of == Of::Dhcp && network.dhcp.is_none() {
                 continue;
             }
-            out.push(Opening {
-                from: network.name.value.clone(),
+            out.push(Opening::new(
+                network.name.value.clone(),
                 protocol,
                 port,
-                because: because.to_owned(),
+                because.to_owned(),
                 of,
-            });
+            ));
         }
     }
     out
@@ -197,25 +807,25 @@ pub fn openings(config: &Config) -> Vec<Opening> {
 
     if let Some(ssh) = &config.ssh {
         for network in &ssh.reachable_from.value {
-            out.push(Opening {
-                from: network.value.clone(),
-                protocol: Protocol::Tcp,
-                port: SSH_PORT,
-                because: "ssh, which this file asked for".to_owned(),
-                of: Of::Ssh,
-            });
+            out.push(Opening::new(
+                network.value.clone(),
+                Protocol::Tcp,
+                SSH_PORT,
+                "ssh, which this file asked for".to_owned(),
+                Of::Ssh,
+            ));
         }
     }
 
     // The receiver of pushed versions, on each network that reaches it.
     for network in pushed_from(config) {
-        out.push(Opening {
-            from: network.to_owned(),
-            protocol: Protocol::Tcp,
-            port: RECEIVE_PORT,
-            because: "the versions an administrator pushes, over mutual TLS".to_owned(),
-            of: Of::Receiver,
-        });
+        out.push(Opening::new(
+            network.to_owned(),
+            Protocol::Tcp,
+            RECEIVE_PORT,
+            "the versions an administrator pushes, over mutual TLS".to_owned(),
+            Of::Receiver,
+        ));
     }
 
     // Each service of the operator's own, once for every port on every
@@ -224,13 +834,13 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     for service in &config.services {
         for (port, _) in service.ports() {
             for network in &service.reachable_from {
-                out.push(Opening {
-                    from: network.value.clone(),
-                    protocol: port.protocol,
-                    port: port.number,
-                    because: format!("service {}, which this file asked for", service.name.value),
-                    of: Of::Service(service.name.value.clone()),
-                });
+                out.push(Opening::new(
+                    network.value.clone(),
+                    port.protocol,
+                    port.number,
+                    format!("service {}, which this file asked for", service.name.value),
+                    Of::Service(service.name.value.clone()),
+                ));
             }
         }
     }
@@ -251,13 +861,13 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                     .map(|source| (source.network.clone(), source.address.clone()))
             }));
         for (network, address) in reached {
-            out.push(Opening {
-                from: network,
-                protocol: Protocol::Tcp,
-                port: crate::schema::backup::PORT,
-                because: format!("the backup's endpoint, for {address} alone"),
-                of: Of::Backup(address),
-            });
+            out.push(Opening::new(
+                network,
+                Protocol::Tcp,
+                crate::schema::backup::PORT,
+                format!("the backup's endpoint, for {address} alone"),
+                Of::Backup(address),
+            ));
         }
     }
 
@@ -267,16 +877,16 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     // listener.
     if let Some(pair) = &config.pair {
         for shared in config.failovers() {
-            out.push(Opening {
-                from: shared.network.clone(),
-                protocol: Protocol::Tcp,
-                port: crate::project::FAILOVER_PORT,
-                because: format!(
+            out.push(Opening::new(
+                shared.network.clone(),
+                Protocol::Tcp,
+                crate::project::FAILOVER_PORT,
+                format!(
                     "DHCP failover, for {} at {} alone",
                     pair.partner, shared.partner
                 ),
-                of: Of::Failover(shared.partner.clone()),
-            });
+                Of::Failover(shared.partner.clone()),
+            ));
         }
     }
 
@@ -290,24 +900,24 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         .filter(|network| network.marked_exposed().is_some())
     {
         for access in &config.wireguard {
-            out.push(Opening {
-                from: public.name.value.clone(),
-                protocol: Protocol::Udp,
-                port: access.port_or_default(),
-                because: format!("WireGuard into {}", access.network.value),
-                of: Of::WireGuard(access.network.value.clone()),
-            });
+            out.push(Opening::new(
+                public.name.value.clone(),
+                Protocol::Udp,
+                access.port_or_default(),
+                format!("WireGuard into {}", access.network.value),
+                Of::WireGuard(access.network.value.clone()),
+            ));
         }
         // And each link's, which its other end reaches it on -- or answers
         // on, where this end is the one that dials (Q-274).
         for link in &config.links {
-            out.push(Opening {
-                from: public.name.value.clone(),
-                protocol: Protocol::Udp,
-                port: link.port,
-                because: format!("WireGuard link {} to {}", link.name, link.peer.name),
-                of: Of::Link(link.name.clone()),
-            });
+            out.push(Opening::new(
+                public.name.value.clone(),
+                Protocol::Udp,
+                link.port,
+                format!("WireGuard link {} to {}", link.name, link.peer.name),
+                Of::Link(link.name.clone()),
+            ));
         }
     }
 
@@ -330,22 +940,22 @@ fn reflected(config: &Config) -> Vec<Opening> {
             (MDNS_PORT, "the reflector's multicast DNS"),
             (SSDP_PORT, "the reflector's SSDP"),
         ] {
-            out.push(Opening {
-                from: network.name.clone(),
-                protocol: Protocol::Udp,
+            out.push(Opening::new(
+                network.name.clone(),
+                Protocol::Udp,
                 port,
-                because: because.to_owned(),
-                of: Of::Reflector,
-            });
+                because.to_owned(),
+                Of::Reflector,
+            ));
         }
         if pairs.iter().any(|pair| pair.announcer == network.name) {
-            out.push(Opening {
-                from: network.name,
-                protocol: Protocol::Udp,
-                port: REFLECTOR_SEARCH_PORT,
-                because: "the answers to the SSDP searches the reflector sends".to_owned(),
-                of: Of::Reflector,
-            });
+            out.push(Opening::new(
+                network.name,
+                Protocol::Udp,
+                REFLECTOR_SEARCH_PORT,
+                "the answers to the SSDP searches the reflector sends".to_owned(),
+                Of::Reflector,
+            ));
         }
     }
     out
@@ -459,10 +1069,33 @@ pub fn hairpins(config: &Config) -> Vec<Hairpin> {
     out
 }
 
+/// Whether this machine is the standby of a router pair: member B, which
+/// serves no client while its partner does (decision 0128).
+pub(crate) fn standby(config: &Config) -> bool {
+    config
+        .pair
+        .as_ref()
+        .is_some_and(|pair| pair.member == crate::project::Member::B)
+}
+
+/// What the internet reaches on this machine (Q-336, STD-SEC-52): every
+/// opening on a network the internet reaches into, and nothing else -- the
+/// one list the build's summary says (`exposure`), the risk analysis weighs
+/// and the scan from outside holds the running machine to: open exactly
+/// those of it a scanner sees answer ([`Opening::answers_a_scanner`]),
+/// `firewall:answers/<network>` of each such network.
+#[must_use]
+pub fn internet_reachable(config: &Config) -> Vec<Opening> {
+    openings(config)
+        .into_iter()
+        .filter(|opening| config.is_exposed(&opening.from))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::carried;
-    use crate::schema::firewall::{Protocol, Route};
+    use super::{Counting, Limit, Of, Protocol, carried, kinds, table, table_markdown};
+    use crate::schema::firewall::Route;
 
     #[test]
     fn a_port_a_route_names_twice_is_carried_once_in_the_order_written() {
@@ -482,5 +1115,117 @@ mod tests {
             Some(vec![(Protocol::Tcp, 631), (Protocol::Udp, 5353)])
         );
         assert_eq!(carried(&route("from: a\nto: c\n")), None);
+    }
+
+    /// The variant `of` is, by position: an exhaustive match, so that a new
+    /// kind of opening stops this test's build until it is placed here.
+    const fn ordinal(of: &Of) -> usize {
+        match of {
+            Of::Resolver => 0,
+            Of::ResolverOverTcp => 1,
+            Of::Dhcp => 2,
+            Of::Clock => 3,
+            Of::ClockKeys => 4,
+            Of::Ssh => 5,
+            Of::Receiver => 6,
+            Of::WireGuard(_) => 7,
+            Of::Link(_) => 8,
+            Of::Service(_) => 9,
+            Of::Backup(_) => 10,
+            Of::Failover(_) => 11,
+            Of::Reflector => 12,
+        }
+    }
+
+    #[test]
+    fn every_kind_of_opening_is_walked_and_has_a_limit_of_its_own_kind() {
+        // Verifies: STD-SEC-53
+        // Class: C.
+        // Every service limited (Q-036).
+        // Technique: exhaustive enumeration over the kinds (oracle: the compiler's
+        // exhaustive match in `ordinal`).
+        let mut seen: Vec<usize> = kinds().iter().map(|(of, _)| ordinal(of)).collect();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen, (0..=ordinal(&Of::Reflector)).collect::<Vec<_>>());
+        // A service opened on both protocols is walked on both.
+        for protocol in [Protocol::Tcp, Protocol::Udp] {
+            assert!(
+                kinds()
+                    .iter()
+                    .any(|(of, on)| matches!(of, Of::Service(_)) && *on == protocol)
+            );
+        }
+        // Every row of the manual's table is a kind's, and the echo.
+        assert_eq!(table().len(), kinds().len() + 1);
+    }
+
+    #[test]
+    fn a_count_is_one_at_the_least() {
+        // Verifies: STD-SEC-53
+        // Class: C.
+        // Technique: boundary values, one
+        // and zero (oracle: a limit of no packet is none).
+        assert_eq!(super::count(1).get(), 1);
+        assert!(std::panic::catch_unwind(|| super::count(0)).is_err());
+    }
+
+    #[test]
+    fn a_limit_is_counted_per_source_and_said_as_nftables_and_a_person_say_it() {
+        // Verifies: STD-SEC-53
+        // Class: C.
+        // Technique: boundary values of
+        // the bucket (oracle: nftables' grammar for `limit rate over`,
+        // nft(8)).
+        let ssh = Limit::of(&Of::Ssh, Protocol::Tcp);
+        assert_eq!(ssh.nft(), "30/minute burst 5 packets");
+        assert_eq!(ssh.said(), "30 a minute, 5 at once");
+        let resolver = Limit::of(&Of::Resolver, Protocol::Udp);
+        assert_eq!(resolver.nft(), "200/second burst 100 packets");
+        assert_eq!(super::Interval::Minute.seconds(), 60);
+        assert_eq!(super::Interval::Second.seconds(), 1);
+        // A tunnel's handshakes are counted by what they carry, nothing
+        // else is.
+        for (of, protocol) in kinds() {
+            let limit = Limit::of(&of, protocol);
+            assert_eq!(
+                limit.counting == Counting::HandshakeBegun,
+                matches!(of, Of::WireGuard(_) | Of::Link(_)),
+                "{of:?}"
+            );
+            assert!(
+                !limit.counts.is_empty() && !limit.reason.is_empty(),
+                "{of:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_manual_s_table_says_each_limit_by_what_keeps_and_counts_it() {
+        // Verifies: STD-SEC-53
+        // Class: C.
+        // Each limit documented with its
+        // reason (§12). Technique: one row per kind and the echo, and a
+        // partition of the ways a source is counted -- hardware address,
+        // new connection, packet, WireGuard's own (oracle: each protocol's
+        // unit of a request: RFC 2131's client before its address, TCP's
+        // handshake, NTP's datagram).
+        let table = table_markdown();
+        let rows: Vec<&str> = table.lines().collect();
+        assert_eq!(rows.len(), 2 + kinds().len() + 1, "{table}");
+        assert!(rows[0].starts_with("| Service | Counted per |"), "{table}");
+        for (service, counted) in [
+            ("| DHCP |", "| hardware address, every request |"),
+            ("| SSH |", "| address, every new connection |"),
+            ("| NTP, the clock |", "| address, every packet |"),
+            ("| WireGuard access |", "| address, every handshake begun |"),
+        ] {
+            let row = rows
+                .iter()
+                .find(|row| row.starts_with(service))
+                .copied()
+                .unwrap_or_default();
+            assert!(row.contains(counted), "{service}: {row}\n{table}");
+        }
     }
 }

@@ -1,0 +1,1360 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What crossed the wires of a run, classified frame by frame and flow by
+//! flow (STD-SEC-59, the owner's "everything leaving a machine is
+//! encrypted"; round 14's security scan by default): every frame of the
+//! image's cards, captured by QEMU from its first boot to its last round,
+//! and of them what the machine itself said.
+//!
+//! A positive classification, not a search for plaintext: each frame and
+//! flow of the machine's own is one of
+//!
+//! - an **encrypted or authenticated protocol** -- TLS (DNS over TLS, HTTPS,
+//!   NTS's key exchange, mutual TLS), SSH, `WireGuard`, NTP carrying NTS's
+//!   extension fields -- told by what the machine said, never by its port;
+//! - a row of [`Clear::LINK`], the link's own protocols that cannot be
+//!   encrypted, each with its reason;
+//! - a row of [`Clear::EXEMPT`], the protocols §12 exempts by decision
+//!   (Q-183, Q-220), each with its reason -- or, where a row carries a
+//!   [`Debt`], until the day it names;
+//! - a declared service the operator answers on in its own protocol;
+//!
+//! and anything else is a finding. A resolver upstream the configuration
+//! declares is asked over TLS and nothing else (STD-SEC-59, Q-634): no row
+//! lets a question to it pass in the clear. The two tables are
+//! classification data: a row states what a protocol is and why it is not
+//! encrypted, the classification names the row of each frame it lets pass
+//! in the clear ([`Verdict::Clear`]), and a run keeps the verdicts it came
+//! to beside its capture.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::net::Ipv4Addr;
+
+use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
+use crate::schema::firewall::{Port, Protocol, parse_port};
+
+/// The claim the classification answers: the run answers it itself, as
+/// neither daemon sees the wires.
+pub const CLAIM: &str = "traffic:encrypted";
+
+/// How much of each frame QEMU keeps: a datagram of 576 bytes whole -- the
+/// least a DHCP client must take (RFC 2131, section 2), so every option of a
+/// DHCP message, the resolvers it names among them -- behind Ethernet's
+/// header and a VLAN's tag. Enough, too, to tell a TLS record, an SSH
+/// banner, a `WireGuard` message and NTS's first extension field apart.
+pub const KEPT: usize = 14 + 4 + 576;
+
+/// Multicast DNS's group (RFC 6762, section 3).
+const MDNS_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(224, 0, 0, 251), MDNS_PORT);
+
+/// SSDP's group (the `UPnP` Device Architecture 2.0, section 1.1.2).
+const SSDP_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(239, 255, 255, 250), SSDP_PORT);
+
+/// What one class of protocol is, and why it goes in the clear: the row of
+/// a [`Clear`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Row {
+    /// Its stable name, which the classification's record of a run says.
+    pub id: &'static str,
+    /// The protocol, as its standard names it.
+    pub protocol: &'static str,
+    /// Why it is not encrypted.
+    pub reason: &'static str,
+    /// Where the row is a debt rather than a fact of the protocol: what
+    /// ends it, and when it lapses.
+    pub debt: Option<Debt>,
+}
+
+/// A row that stands until a question is answered and built: the question,
+/// the roadmap's row that builds the answer, and the day the row lapses --
+/// a run after it is a failure of the row's own test, not a finding of the
+/// machine's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Debt {
+    /// The question that decides it, where it is asked.
+    pub question: &'static str,
+    /// The roadmap's row that ends it: `M<milestone>.<item>`.
+    pub row: &'static str,
+    /// The last day it stands: `YYYY-MM-DD`.
+    pub until: &'static str,
+}
+
+/// A protocol the machine may say in the clear, by its row: the link's own,
+/// which cannot be encrypted ([`Clear::LINK`]), or one §12 exempts by
+/// decision ([`Clear::EXEMPT`]). The classification names the one each
+/// frame it lets pass in the clear is, so a row is the reason a frame
+/// passes, never an exception to the rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Clear {
+    /// ARP.
+    Arp,
+    /// DHCP, between its two ports.
+    Dhcp,
+    /// PPPoE's discovery.
+    PppoeDiscovery,
+    /// A PPP session's control of its link and its network protocols.
+    PppControl,
+    /// A PPP session's login.
+    PppAuthentication,
+    /// ICMP's word about another packet.
+    IcmpError,
+    /// ICMP's answer to an echo.
+    EchoReply,
+    /// Multicast DNS to its group.
+    Mdns,
+    /// SSDP, the reflector's: to its group, and to a device that asked.
+    Ssdp,
+    /// IGMP's word of the link-local groups a machine listens to.
+    Igmp,
+    /// DNS answered by the machine's resolver.
+    DnsServed,
+    /// DNS asked of a resolver a joined network names, by DHCP or by its
+    /// provider: a debt ([`Debt`]).
+    DnsJoined,
+    /// NTP answered without NTS.
+    NtpServed,
+}
+
+impl Clear {
+    /// The link's own protocols, which cannot be encrypted: each is how a
+    /// machine finds its neighbours, gets an address or a session, or is
+    /// told a packet of its could not be delivered.
+    pub const LINK: [Self; 10] = [
+        Self::Arp,
+        Self::Dhcp,
+        Self::PppoeDiscovery,
+        Self::PppControl,
+        Self::PppAuthentication,
+        Self::IcmpError,
+        Self::EchoReply,
+        Self::Mdns,
+        Self::Ssdp,
+        Self::Igmp,
+    ];
+
+    /// The protocols §12 exempts by decision (Q-183, Q-220: "exempt by
+    /// protocol: DHCP, DNS with DNSSEC, NTP with NTS"), as a machine
+    /// answers them where an opening names their port, or asks them of the
+    /// network it joins.
+    pub const EXEMPT: [Self; 3] = [Self::DnsServed, Self::DnsJoined, Self::NtpServed];
+
+    /// Its row.
+    #[must_use]
+    pub const fn row(self) -> Row {
+        match self {
+            Self::Arp => Row {
+                id: "arp",
+                protocol: "ARP (RFC 826)",
+                reason: "how a machine finds the hardware address of an IPv4 neighbour: below \
+                         IP, before any key could be agreed",
+                debt: None,
+            },
+            Self::Dhcp => Row {
+                id: "dhcp",
+                protocol: "DHCP (RFC 2131)",
+                reason: "how a machine without an address gets one: there is no address yet to \
+                         agree a key from",
+                debt: None,
+            },
+            Self::PppoeDiscovery => Row {
+                id: "pppoe-discovery",
+                protocol: "PPPoE discovery (RFC 2516)",
+                reason: "how a machine finds its provider's access concentrator and opens a \
+                         session, before PPP exists",
+                debt: None,
+            },
+            Self::PppControl => Row {
+                id: "ppp-control",
+                protocol: "PPP link and network control (LCP, IPCP, IPv6CP, CCP; RFC 1661, RFC \
+                           1332, RFC 5072, RFC 1962)",
+                reason: "the session's own negotiation of its link, its address and what it may \
+                         compress, in the provider's protocol, carried only to its access \
+                         concentrator",
+                debt: None,
+            },
+            Self::PppAuthentication => Row {
+                id: "ppp-authentication",
+                protocol: "PPP authentication (PAP, CHAP; RFC 1334, RFC 1994)",
+                reason: "the provider's own login, in the protocol the provider dictates, \
+                         carried only to its access concentrator on the line",
+                debt: None,
+            },
+            Self::IcmpError => Row {
+                id: "icmp-error",
+                protocol: "ICMP error messages (RFC 792: unreachable, time exceeded, parameter \
+                           problem)",
+                reason: "a router's or a host's word about another packet, carrying that \
+                         packet's header, which path MTU discovery and every error a client \
+                         sees depend on",
+                debt: None,
+            },
+            Self::EchoReply => Row {
+                id: "echo-reply",
+                protocol: "ICMP echo reply (RFC 792)",
+                reason: "the answer to an echo the firewall lets in (Q-255), carrying back the \
+                         asker's own bytes",
+                debt: None,
+            },
+            Self::Mdns => Row {
+                id: "mdns",
+                protocol: "Multicast DNS (RFC 6762), to 224.0.0.251",
+                reason: "discovery of the link's own devices, link-local and never routed",
+                debt: None,
+            },
+            Self::Ssdp => SSDP,
+            Self::Igmp => Row {
+                id: "igmp",
+                protocol: "IGMP membership reports (RFC 3376, RFC 2236), to a group of \
+                           224.0.0.0/24",
+                reason: "how a machine tells the link's switches which link-local groups it \
+                         listens to -- multicast DNS's among them -- sent with a time to live \
+                         of one and never routed",
+                debt: None,
+            },
+            Self::DnsServed => Row {
+                id: "dns-served",
+                protocol: "DNS (RFC 1035), answered on a port an opening of the resolver names",
+                reason: "the resolver a client is handed by DHCP, every answer validated by \
+                         DNSSEC before it is passed on (§12, Q-183)",
+                debt: None,
+            },
+            Self::DnsJoined => DNS_JOINED,
+            Self::NtpServed => Row {
+                id: "ntp-served",
+                protocol: "NTP (RFC 5905), answered on a port an opening of the clock names",
+                reason: "a client that asks the time without NTS is answered the time alone; \
+                         the machine's own clock is never set by it (§12, Q-263)",
+                debt: None,
+            },
+        }
+    }
+}
+
+/// The row of DNS asked of a joined network's resolver: a debt
+/// ([`Clear::DnsJoined`]).
+const DNS_JOINED: Row = Row {
+    id: "dns-joined",
+    protocol: "DNS (RFC 1035), asked of a resolver the capture shows DHCP (option \
+               6) or the provider's IPCP (options 129 and 131) naming",
+    reason: "a machine running no resolver of its own asks the one the network it \
+             joins hands it (Q-053), which usually speaks no TLS; the owner's answer \
+             asks it over TLS where it offers that, by DNR, then DDR, and plain only \
+             with a finding, once that is built",
+    debt: Some(Debt {
+        question: "the owner's answer of 2026-12-22 to item 11.8 (archreview-r18 \
+                   R18-13): a resolver handed by DHCP or PPPoE asked by DNR, then \
+                   DDR, then plain with a finding",
+        row: "M3.196",
+        until: "2027-01-31",
+    }),
+};
+
+/// SSDP's row: the reflector's discovery ([`Clear::Ssdp`]).
+const SSDP: Row = Row {
+    id: "ssdp",
+    protocol: "SSDP (UPnP Device Architecture 2.0), to 239.255.255.250:1900, and \
+                   the reflector's multicast DNS and SSDP to a device that asked",
+    reason: "discovery of the link's own devices, which the reflector passes on one \
+                 way between the networks a router provides and which has no \
+                 encrypted form (Q-492, decision 0284)",
+    debt: None,
+};
+
+/// What one frame or conversation of the machine's own is, as the
+/// classification reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// An encrypted or authenticated protocol, told by its bytes and named:
+    /// TLS, SSH, `WireGuard`, NTP with NTS.
+    Encrypted(&'static str),
+    /// A protocol that goes in the clear by its row.
+    Clear(Clear),
+    /// What the configuration declares: the operator's own service in its
+    /// own protocol.
+    Declared,
+    /// None of these: why, in a line.
+    Finding(String),
+}
+
+impl Verdict {
+    /// The finding it is, where it is one.
+    #[must_use]
+    pub fn finding(&self) -> Option<&str> {
+        match self {
+            Self::Finding(why) => Some(why),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Verdict {
+    /// The verdict in a line of the run's record: `encrypted TLS`, `clear
+    /// arp`, `declared`, or the finding.
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Encrypted(name) => write!(out, "encrypted {name}"),
+            Self::Clear(clear) => write!(out, "clear {}", clear.row().id),
+            Self::Declared => out.write_str("declared"),
+            Self::Finding(why) => write!(out, "finding: {why}"),
+        }
+    }
+}
+
+/// The protocol a machine answers in on a port it opens, by what the
+/// opening is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Speaks {
+    /// SSH: its own access, the backup's endpoint.
+    Ssh,
+    /// TLS: NTS's key exchange, the receiver of pushed versions, a pair's
+    /// DHCP failover.
+    Tls,
+    /// The resolver it serves ([`Clear::DnsServed`]).
+    Dns,
+    /// The clock it serves: NTS where the client asks it so, else
+    /// [`Clear::NtpServed`].
+    Ntp,
+    /// The addresses it hands out ([`Clear::Dhcp`]).
+    Dhcp,
+    /// A `WireGuard` access or link.
+    WireGuard,
+    /// A service of the operator's own, in its own protocol: declared, and
+    /// warned of where the internet reaches it (Q-200).
+    Service,
+    /// The reflector's multicast DNS and SSDP ([`Clear::Mdns`],
+    /// [`Clear::Ssdp`]): to their groups, and to a device that asked.
+    Discovery,
+}
+
+impl Speaks {
+    /// The word the claim's line says it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ssh => "ssh",
+            Self::Tls => "tls",
+            Self::Dns => "dns",
+            Self::Ntp => "ntp",
+            Self::Dhcp => "dhcp",
+            Self::WireGuard => "wireguard",
+            Self::Service => "service",
+            Self::Discovery => "discovery",
+        }
+    }
+
+    /// The protocol an opening of `of` answers in.
+    #[must_use]
+    pub const fn of(of: &crate::openings::Of) -> Self {
+        use crate::openings::Of;
+        match of {
+            Of::Resolver | Of::ResolverOverTcp => Self::Dns,
+            Of::Dhcp => Self::Dhcp,
+            Of::Clock => Self::Ntp,
+            Of::ClockKeys | Of::Receiver | Of::Failover(_) => Self::Tls,
+            Of::Ssh | Of::Backup(_) => Self::Ssh,
+            Of::WireGuard(_) | Of::Link(_) => Self::WireGuard,
+            Of::Service(_) => Self::Service,
+            Of::Reflector => Self::Discovery,
+        }
+    }
+}
+
+impl std::str::FromStr for Speaks {
+    type Err = Error;
+
+    /// The protocol `word` names, as [`Speaks::word`] says it.
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        [
+            Self::Ssh,
+            Self::Tls,
+            Self::Dns,
+            Self::Ntp,
+            Self::Dhcp,
+            Self::WireGuard,
+            Self::Service,
+            Self::Discovery,
+        ]
+        .into_iter()
+        .find(|speaks| speaks.word() == word)
+        .ok_or_else(|| Error::Declared(format!("{word:?} is no protocol")))
+    }
+}
+
+/// How the machine asks for names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamesAsked {
+    /// Its own resolver asks the upstreams over TLS (RFC 7858): a question
+    /// of its own in the clear is a finding, to a resolver it declares as to
+    /// any other.
+    OverTls,
+    /// It runs no resolver and asks one a network it joins names
+    /// ([`Clear::DnsJoined`]): a question to any other is a finding.
+    OfTheNetwork,
+}
+
+impl NamesAsked {
+    /// The word the claim's line says it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::OverTls => "over-tls",
+            Self::OfTheNetwork => "of-the-network",
+        }
+    }
+}
+
+impl std::str::FromStr for NamesAsked {
+    type Err = Error;
+
+    /// The way `word` names, as [`NamesAsked::word`] says it.
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        [Self::OverTls, Self::OfTheNetwork]
+            .into_iter()
+            .find(|asked| asked.word() == word)
+            .ok_or_else(|| Error::Declared(format!("{word:?} is no way of asking")))
+    }
+}
+
+/// What the configuration declares of the machine's traffic: what it
+/// answers on each port it opens, how it asks for names, and the links it
+/// provides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// Each port the machine answers on, and the protocol it answers in.
+    pub answers: Vec<(Port, Speaks)>,
+    /// How it asks for names.
+    pub names: NamesAsked,
+    /// The links it provides: its own address on each network it is the
+    /// provider of, with the network's prefix. A network it is a client
+    /// of, or whose address it takes by DHCP or a session, is none -- the
+    /// reflector's discovery reaches no further than these (decision 0284).
+    pub provides: Vec<(Ipv4Addr, u8)>,
+}
+
+impl Declared {
+    /// The declaration as the claim's line says it, one field: the answers
+    /// as `tcp/22=ssh,udp/53=dns` (`-` for none), a semicolon, the way
+    /// names are asked, a semicolon, and the links provided as
+    /// `192.168.10.1/24` (`-` for none) -- `tcp/22=ssh;over-tls;-`.
+    #[must_use]
+    pub fn written(&self) -> String {
+        let answers: Vec<String> = self
+            .answers
+            .iter()
+            .map(|(port, speaks)| format!("{}={}", port.written(), speaks.word()))
+            .collect();
+        let answers = if answers.is_empty() {
+            "-".to_owned()
+        } else {
+            answers.join(",")
+        };
+        let provides: Vec<String> = self
+            .provides
+            .iter()
+            .map(|(address, prefix)| format!("{address}/{prefix}"))
+            .collect();
+        let provides = if provides.is_empty() {
+            "-".to_owned()
+        } else {
+            provides.join(",")
+        };
+        format!("{answers};{};{provides}", self.names.word())
+    }
+
+    /// The declaration as [`Declared::written`] says it, read back.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Declared`]: a port, a protocol, a way of asking or a link
+    /// that is none of those written, or not three fields.
+    pub fn read(text: &str) -> Result<Self, Error> {
+        let (answers, rest) = text
+            .split_once(';')
+            .ok_or_else(|| Error::Declared(format!("{text:?} says no way of asking")))?;
+        let (names, provides) = rest
+            .split_once(';')
+            .ok_or_else(|| Error::Declared(format!("{text:?} says no links provided")))?;
+        let names: NamesAsked = names.parse()?;
+        let mut out = Vec::new();
+        if answers != "-" {
+            for entry in answers.split(',') {
+                let (port, speaks) = entry
+                    .split_once('=')
+                    .ok_or_else(|| Error::Declared(format!("{entry:?} says no protocol")))?;
+                let speaks: Speaks = speaks.parse()?;
+                let port = parse_port(port)
+                    .ok_or_else(|| Error::Declared(format!("{port:?} is no port")))?;
+                out.push((port, speaks));
+            }
+        }
+        let mut links = Vec::new();
+        if provides != "-" {
+            for link in provides.split(',') {
+                links.push(
+                    link.split_once('/')
+                        .and_then(|(address, prefix)| {
+                            let prefix =
+                                prefix.parse::<u8>().ok().filter(|prefix| *prefix <= 32)?;
+                            Some((address.parse::<Ipv4Addr>().ok()?, prefix))
+                        })
+                        // Only as written: `/+24` or `/024` is no link of
+                        // the form, though a number reads it.
+                        .filter(|(address, prefix)| format!("{address}/{prefix}") == link)
+                        .ok_or_else(|| Error::Declared(format!("{link:?} is no link")))?,
+                );
+            }
+        }
+        Ok(Self {
+            answers: out,
+            names,
+            provides: links,
+        })
+    }
+}
+
+/// A card's hardware address, as QEMU and the plan write one:
+/// `52:54:00:a0:00:00`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Card(pub [u8; 6]);
+
+impl std::str::FromStr for Card {
+    type Err = Error;
+
+    /// Six hexadecimal pairs, colons between them.
+    fn from_str(written: &str) -> Result<Self, Self::Err> {
+        let octets: Vec<u8> = written
+            .split(':')
+            .map(|pair| {
+                if pair.len() == 2 {
+                    u8::from_str_radix(pair, 16).ok()
+                } else {
+                    None
+                }
+            })
+            .collect::<Option<_>>()
+            .ok_or_else(|| Error::Hardware(written.to_owned()))?;
+        octets
+            .try_into()
+            .map(Self)
+            .map_err(|_| Error::Hardware(written.to_owned()))
+    }
+}
+
+/// What reading a capture, or the claim's line, can fail with.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Shorter than pcap's header.
+    #[error("a capture shorter than its header")]
+    Short,
+    /// Not pcap's magic number.
+    #[error("not a pcap capture")]
+    NotPcap,
+    /// A link type other than Ethernet's.
+    #[error("a capture of something other than Ethernet")]
+    NotEthernet,
+    /// A hardware address that is not six hexadecimal pairs.
+    #[error("{0:?} is no hardware address")]
+    Hardware(String),
+    /// The claim's line, unread.
+    #[error("the claim's declaration: {0}")]
+    Declared(String),
+    /// The capture of one card, unread.
+    #[error("the capture of the card {card}")]
+    Of {
+        /// The card's hardware address, as the plan writes it.
+        card: String,
+        /// Why its capture is unread.
+        #[source]
+        why: Box<Error>,
+    },
+}
+
+/// What a run's captures came to, against the image's claims: the record of
+/// every verdict, a line each, which the run keeps beside its captures, and
+/// the findings among them.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Answered {
+    /// Every verdict, a line each, as [`Verdict`] says it.
+    pub record: String,
+    /// The findings among them: the claim holds where there is none.
+    pub findings: Vec<String>,
+}
+
+/// What the captures of a machine's cards -- each card's hardware address,
+/// as the plan writes it, with its capture in pcap's format -- come to,
+/// against what the image's claims, in the format the daemon reads them
+/// ([`super::wire::write`]), declare of its traffic.
+///
+/// # Errors
+///
+/// A card's address or its capture unread ([`Error::Of`]), or claims that
+/// declare nothing of the machine's traffic ([`declared_in`]).
+pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Error> {
+    let mut machine = Vec::with_capacity(cards.len());
+    let mut captured = Capture::default();
+    for (card, capture) in cards {
+        let of = |why| Error::Of {
+            card: (*card).to_owned(),
+            why: Box::new(why),
+        };
+        machine.push(card.parse::<Card>().map_err(of)?);
+        captured.extend(read(capture).map_err(of)?);
+    }
+    let verdicts = classified(&captured, &machine, &declared_in(claims)?);
+    let record = verdicts.iter().fold(String::new(), |mut out, verdict| {
+        let _ = writeln!(out, "{verdict}");
+        out
+    });
+    Ok(Answered {
+        record,
+        findings: verdicts
+            .iter()
+            .filter_map(Verdict::finding)
+            .map(str::to_owned)
+            .collect(),
+    })
+}
+
+/// What the image's claim of its wires, among `claims` in the format the
+/// daemon reads them, declares of its traffic: its line's field after the
+/// kind, `wires-encrypted`.
+///
+/// # Errors
+///
+/// [`Error::Declared`]: no line of [`CLAIM`], one of another kind, or a
+/// declaration unread.
+pub fn declared_in(claims: &str) -> Result<Declared, Error> {
+    let line = claims
+        .lines()
+        .find(|line| line.split('\t').next() == Some(CLAIM))
+        .ok_or_else(|| Error::Declared("the image claims nothing of its wires".to_owned()))?;
+    match line.split('\t').collect::<Vec<_>>().as_slice() {
+        [_, _, _, "wires-encrypted", declared] => Declared::read(declared),
+        _ => Err(Error::Declared(format!(
+            "the image's claim of its wires is not one this program reads: {line}"
+        ))),
+    }
+}
+
+/// What a capture holds of use: each frame read as far as the
+/// classification needs, and the address each card says it has.
+#[derive(Debug, Default)]
+pub struct Capture {
+    frames: Vec<Frame>,
+    /// Each card's address, as ARP's sender says it: what a machine answers
+    /// who has, and asks with.
+    claimed: Vec<([u8; 6], Ipv4Addr)>,
+    /// Each resolver a network named, with the card that named it: a DHCP
+    /// server's reply, or a provider's IPCP agreeing to it.
+    named: Vec<([u8; 6], Ipv4Addr)>,
+}
+
+/// One frame, as far as it is read.
+#[derive(Debug, Clone, PartialEq)]
+struct Frame {
+    /// When it crossed, in seconds since 1970: the same clock for every
+    /// card's capture, which a routed flow is told apart by.
+    at: f64,
+    /// The hardware address it came from.
+    from_card: [u8; 6],
+    /// What it carries.
+    carries: Carries,
+}
+
+/// What a frame carries.
+#[derive(Debug, Clone, PartialEq)]
+enum Carries {
+    /// An IPv4 packet, plain, tagged or in a PPPoE session.
+    Ip(Packet),
+    /// Something below IP.
+    Below(Below),
+}
+
+/// What a frame carries below IP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Below {
+    /// ARP.
+    Arp,
+    /// PPPoE's discovery.
+    PppoeDiscovery,
+    /// A PPP session's own protocol, by its number: anything but IPv4.
+    Ppp(u16),
+    /// Anything else, by its `EtherType`.
+    Other(u16),
+}
+
+/// An IPv4 packet, read as far as the classification needs.
+#[derive(Debug, Clone, PartialEq)]
+struct Packet {
+    source: Ipv4Addr,
+    destination: Ipv4Addr,
+    /// Whether it crossed in a PPPoE session, whose address its source's is.
+    in_session: bool,
+    transport: Transport,
+}
+
+/// What an IPv4 packet carries.
+#[derive(Debug, Clone, PartialEq)]
+enum Transport {
+    /// TCP or UDP.
+    Ports(Segment),
+    /// ICMP, by its type, and the identifier of an echo (RFC 792), which
+    /// translation keeps where it is free.
+    Icmp { kind: u8, id: u16 },
+    /// Another IP protocol, by its number.
+    Other(u8),
+}
+
+/// A TCP segment or a UDP datagram.
+#[derive(Debug, Clone, PartialEq)]
+struct Segment {
+    protocol: Protocol,
+    ports: (u16, u16),
+    /// Whether it opens a TCP conversation: SYN without ACK.
+    opens: bool,
+    said: Said,
+}
+
+/// What a segment carries: its first bytes, as many as were kept, and how
+/// many it carried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Said {
+    bytes: Vec<u8>,
+    length: usize,
+}
+
+impl Capture {
+    /// `other`'s frames after this one's: the captures of a machine's
+    /// several cards, read one by one, as one.
+    pub fn extend(&mut self, other: Self) {
+        self.frames.extend(other.frames);
+        self.claimed.extend(other.claimed);
+        self.named.extend(other.named);
+    }
+}
+
+/// The frames of a capture in pcap's format.
+///
+/// # Errors
+///
+/// A capture that is not pcap's: its first four bytes, or its link type.
+pub fn read(capture: &[u8]) -> Result<Capture, Error> {
+    let mut into = Capture::default();
+    let header = capture.get(..24).ok_or(Error::Short)?;
+    let little = match header[..4] {
+        [0xd4, 0xc3, 0xb2, 0xa1] => true,
+        [0xa1, 0xb2, 0xc3, 0xd4] => false,
+        _ => return Err(Error::NotPcap),
+    };
+    let word = |bytes: &[u8]| {
+        let bytes: [u8; 4] = bytes.try_into().unwrap_or_default();
+        if little {
+            u32::from_le_bytes(bytes)
+        } else {
+            u32::from_be_bytes(bytes)
+        }
+    };
+    if word(&header[20..24]) != 1 {
+        return Err(Error::NotEthernet);
+    }
+    let mut rest = &capture[24..];
+    while rest.len() >= 16 {
+        let (seconds, micros, kept) = (
+            f64::from(word(&rest[..4])),
+            f64::from(word(&rest[4..8])),
+            word(&rest[8..12]) as usize,
+        );
+        let Some(bytes) = rest.get(16..16 + kept) else {
+            break;
+        };
+        if let Some(frame) = frame(seconds + micros / 1e6, bytes, &mut into) {
+            into.frames.push(frame);
+        }
+        rest = &rest[16 + kept..];
+    }
+    Ok(into)
+}
+
+/// A big-endian word of `bytes` at `at`.
+fn word16(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?))
+}
+
+/// One Ethernet frame, read; an ARP frame's sender noted in `into`, and the
+/// resolvers a DHCP reply or an IPCP agreement names.
+fn frame(at: f64, bytes: &[u8], into: &mut Capture) -> Option<Frame> {
+    let from_card: [u8; 6] = bytes.get(6..12)?.try_into().ok()?;
+    let mut kind = word16(bytes, 12)?;
+    let mut at_payload = 14;
+    // A VLAN's tag.
+    if kind == 0x8100 {
+        kind = word16(bytes, 16)?;
+        at_payload = 18;
+    }
+    let carries = match kind {
+        0x0806 => {
+            let arp = bytes.get(at_payload..)?;
+            let card: [u8; 6] = arp.get(8..14)?.try_into().ok()?;
+            let address: [u8; 4] = arp.get(14..18)?.try_into().ok()?;
+            into.claimed.push((card, address.into()));
+            Carries::Below(Below::Arp)
+        }
+        0x8863 => Carries::Below(Below::PppoeDiscovery),
+        0x8864 => match word16(bytes, at_payload + 6)? {
+            0x0021 => Carries::Ip(packet(bytes.get(at_payload + 8..)?, true)?),
+            ppp => {
+                if ppp == 0x8021 {
+                    let named = handed_by_ipcp(bytes.get(at_payload + 8..)?);
+                    into.named.extend(named.map(|address| (from_card, address)));
+                }
+                Carries::Below(Below::Ppp(ppp))
+            }
+        },
+        0x0800 => {
+            let packet = packet(bytes.get(at_payload..)?, false)?;
+            let named = handed_by_dhcp(&packet);
+            into.named.extend(named.map(|address| (from_card, address)));
+            Carries::Ip(packet)
+        }
+        other => Carries::Below(Below::Other(other)),
+    };
+    Some(Frame {
+        at,
+        from_card,
+        carries,
+    })
+}
+
+/// One IPv4 packet.
+fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
+    if ip.first()? >> 4 != 4 {
+        return None;
+    }
+    let header = usize::from(ip.first()? & 0x0f) * 4;
+    let total = usize::from(word16(ip, 2)?);
+    let addresses: [u8; 8] = ip.get(12..20)?.try_into().ok()?;
+    let segment = ip.get(header..)?;
+    let transport = match ip.get(9)? {
+        1 => Transport::Icmp {
+            kind: *segment.first()?,
+            id: word16(segment, 4).unwrap_or_default(),
+        },
+        protocol @ (6 | 17) => {
+            let ports = (word16(segment, 0)?, word16(segment, 2)?);
+            let (protocol, opens, after) = if *protocol == 6 {
+                let flags = segment.get(13)?;
+                (
+                    Protocol::Tcp,
+                    flags & 0x02 != 0 && flags & 0x10 == 0,
+                    usize::from(segment.get(12)? >> 4) * 4,
+                )
+            } else {
+                (Protocol::Udp, false, 8)
+            };
+            let length = total.checked_sub(header + after)?;
+            let bytes = segment.get(after..).unwrap_or_default();
+            Transport::Ports(Segment {
+                protocol,
+                ports,
+                opens,
+                said: Said {
+                    bytes: bytes[..bytes.len().min(length)].to_vec(),
+                    length,
+                },
+            })
+        }
+        other => Transport::Other(*other),
+    };
+    Some(Packet {
+        source: Ipv4Addr::new(addresses[0], addresses[1], addresses[2], addresses[3]),
+        destination: Ipv4Addr::new(addresses[4], addresses[5], addresses[6], addresses[7]),
+        in_session,
+        transport,
+    })
+}
+
+/// The resolvers a DHCP server's reply in `packet` names (RFC 2132, option
+/// 6), where it is one: BOOTP's reply from port 67 to 68, its magic cookie,
+/// then its options, each a code, a length and as many bytes -- but the pad,
+/// a code alone, and the end.
+fn handed_by_dhcp(packet: &Packet) -> impl Iterator<Item = Ipv4Addr> {
+    let options = match &packet.transport {
+        Transport::Ports(Segment {
+            protocol: Protocol::Udp,
+            ports: (67, 68),
+            said,
+            ..
+        }) if said.bytes.first() == Some(&2) && said.bytes.get(236..240) == Some(&COOKIE[..]) => {
+            &said.bytes[240..]
+        }
+        _ => &[],
+    };
+    let mut rest = options;
+    let mut out = Vec::new();
+    while let [code, length, ..] = *rest {
+        if code == 0 {
+            rest = &rest[1..];
+            continue;
+        }
+        let Some(value) = rest.get(2..2 + usize::from(length)).filter(|_| code != 255) else {
+            break;
+        };
+        if code == 6 {
+            out.extend(
+                value
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|bytes| Ipv4Addr::from(*bytes)),
+            );
+        }
+        rest = &rest[2 + value.len()..];
+    }
+    out.into_iter()
+}
+
+/// DHCP's magic cookie, which BOOTP's options begin with (RFC 2131, section
+/// 3).
+const COOKIE: [u8; 4] = [99, 130, 83, 99];
+
+/// The resolvers an IPCP Configure-Ack in `ipcp` agrees to (RFC 1877: the
+/// primary's option 129, the secondary's 131), where it is one: its code,
+/// an identifier, its length, then its options, each a type, a length that
+/// counts both, and its value.
+fn handed_by_ipcp(ipcp: &[u8]) -> impl Iterator<Item = Ipv4Addr> {
+    let end = match (ipcp.first(), word16(ipcp, 2)) {
+        (Some(2), Some(length)) => usize::from(length).min(ipcp.len()),
+        _ => 0,
+    };
+    let mut rest = ipcp.get(4..end).unwrap_or_default();
+    let mut out = Vec::new();
+    while let [kind, length, ..] = *rest {
+        let Some(value) = rest.get(2..usize::from(length)) else {
+            break;
+        };
+        if let (129 | 131, Ok(bytes)) = (kind, <[u8; 4]>::try_from(value)) {
+            out.push(Ipv4Addr::from(bytes));
+        }
+        rest = &rest[2 + value.len()..];
+    }
+    out.into_iter()
+}
+
+/// How long before or after a flow out of the machine a frame of the same
+/// flow may have come into it on another wire, for the flow to be routed
+/// rather than the machine's own.
+const ROUTED_WITHIN: f64 = 2.0;
+
+/// A conversation's protocol and its two ends, the lower first.
+type Flow = (Protocol, ((Ipv4Addr, u16), (Ipv4Addr, u16)));
+
+/// What a capture says of one conversation.
+struct Conversation {
+    /// The end that opened it: the first to send.
+    opened_by: (Ipv4Addr, u16),
+    opened_at: f64,
+    /// What the machine's end said first, and which end that is.
+    first_said: Option<((Ipv4Addr, u16), Said)>,
+}
+
+/// What the machine said that is none of what it may say, in `capture` --
+/// every frame of every card of its, `machine` their hardware addresses --
+/// against what `declared` says of it: a line each, the same said once.
+#[must_use]
+pub fn findings(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<String> {
+    classified(capture, machine, declared)
+        .iter()
+        .filter_map(Verdict::finding)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Each verdict the frames and conversations of the machine's own in
+/// `capture` come to, against what `declared` says of it: each once, in the
+/// order first met.
+///
+/// The machine's own are those one end of which is its own address -- what
+/// it says it has, to ARP, or in a PPPoE session -- and not those it only
+/// forwards between two others, nor what it masquerades for a client, from
+/// the client's port or with the client's echo identifier.
+#[must_use]
+pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<Verdict> {
+    let ours = |frame: &Frame| machine.contains(&Card(frame.from_card));
+    let mut own: Vec<Ipv4Addr> = capture
+        .claimed
+        .iter()
+        .filter(|(card, _)| machine.contains(&Card(*card)))
+        .map(|(_, address)| *address)
+        .chain(
+            capture
+                .frames
+                .iter()
+                .filter_map(|frame| match &frame.carries {
+                    Carries::Ip(packet) if packet.in_session && ours(frame) => Some(packet.source),
+                    _ => None,
+                }),
+        )
+        .collect();
+    own.sort_unstable();
+    own.dedup();
+    // The resolvers the networks the machine joins named to it: by another
+    // card than its own, which names none to itself.
+    let named: Vec<Ipv4Addr> = capture
+        .named
+        .iter()
+        .filter(|(card, _)| !machine.contains(&Card(*card)))
+        .map(|(_, address)| *address)
+        .collect();
+    let mut out: Vec<Verdict> = Vec::new();
+    let mut said = |verdict: Verdict| {
+        if !out.contains(&verdict) {
+            out.push(verdict);
+        }
+    };
+    let mut flows: BTreeMap<Flow, Conversation> = BTreeMap::new();
+    for frame in &capture.frames {
+        let card = ours(frame);
+        match &frame.carries {
+            Carries::Ip(packet) => {
+                let mine = card
+                    && (own.contains(&packet.source) || packet.source == Ipv4Addr::UNSPECIFIED);
+                match &packet.transport {
+                    Transport::Ports(segment) => noted(&mut flows, frame.at, packet, segment, mine),
+                    _ if !mine => {}
+                    Transport::Icmp { kind, id } => {
+                        if let Some(verdict) =
+                            icmp(&capture.frames, (frame.at, packet), (*kind, *id), &ours)
+                        {
+                            said(verdict);
+                        }
+                    }
+                    // IGMP to a group of the local network control block
+                    // (RFC 5771), which no router forwards.
+                    Transport::Other(2) if packet.destination.octets()[..3] == [224, 0, 0] => {
+                        said(Verdict::Clear(Clear::Igmp));
+                    }
+                    Transport::Other(number) => said(Verdict::Finding(format!(
+                        "IP protocol {number} to {}, which no row names",
+                        packet.destination
+                    ))),
+                }
+            }
+            Carries::Below(below) if card => said(unrouted(*below)),
+            Carries::Below(_) => {}
+        }
+    }
+    for ((protocol, ends), flow) in &flows {
+        let Some((end, first)) = &flow.first_said else {
+            continue;
+        };
+        let peer = if *end == ends.0 { ends.1 } else { ends.0 };
+        let answering = *end != flow.opened_by;
+        if !answering && masqueraded(&capture.frames, *protocol, (*end, peer), flow, &ours) {
+            continue;
+        }
+        said(judged(
+            *protocol,
+            answering,
+            (*end, peer),
+            first,
+            (declared, &named),
+        ));
+    }
+    out
+}
+
+/// What a frame of the machine's own below IP is: ARP and PPPoE's discovery
+/// are rows, and of a PPP session its control and its authentication;
+/// anything else is a finding.
+fn unrouted(below: Below) -> Verdict {
+    match below {
+        Below::Arp => Verdict::Clear(Clear::Arp),
+        Below::PppoeDiscovery => Verdict::Clear(Clear::PppoeDiscovery),
+        // LCP, IPCP, IPv6CP and CCP.
+        Below::Ppp(0xc021 | 0x8021 | 0x8057 | 0x80fd) => Verdict::Clear(Clear::PppControl),
+        // PAP and CHAP.
+        Below::Ppp(0xc023 | 0xc223) => Verdict::Clear(Clear::PppAuthentication),
+        Below::Ppp(protocol) => {
+            Verdict::Finding(format!("PPP protocol {protocol:#06x}, which no row names"))
+        }
+        Below::Other(kind) => Verdict::Finding(format!(
+            "a frame of EtherType {kind:#06x}, which no row names"
+        )),
+    }
+}
+
+/// `segment` of `packet`, at `at`, noted in its conversation of `flows`:
+/// what the machine said first in it, where `mine`.
+fn noted(
+    flows: &mut BTreeMap<Flow, Conversation>,
+    at: f64,
+    packet: &Packet,
+    segment: &Segment,
+    mine: bool,
+) {
+    let (source, destination) = (
+        (packet.source, segment.ports.0),
+        (packet.destination, segment.ports.1),
+    );
+    let ends = if source <= destination {
+        (source, destination)
+    } else {
+        (destination, source)
+    };
+    let flow = flows
+        .entry((segment.protocol, ends))
+        .or_insert_with(|| Conversation {
+            opened_by: source,
+            opened_at: at,
+            first_said: None,
+        });
+    if segment.opens {
+        flow.opened_by = source;
+        flow.opened_at = at;
+    }
+    if mine && !segment.said.bytes.is_empty() && flow.first_said.is_none() {
+        flow.first_said = Some((source, segment.said.clone()));
+    }
+}
+
+/// What an ICMP message of `kind` the machine sent is: an echo reply and
+/// the errors (unreachable, time exceeded, parameter problem) are rows, an
+/// echo it masquerades for a client is the client's, and anything else is
+/// a finding.
+fn icmp(
+    frames: &[Frame],
+    (at, packet): (f64, &Packet),
+    (kind, id): (u8, u16),
+    ours: &impl Fn(&Frame) -> bool,
+) -> Option<Verdict> {
+    let echoed = |frame: &Frame| {
+        matches!(
+            &frame.carries,
+            Carries::Ip(Packet {
+                destination,
+                transport: Transport::Icmp { kind: 8, id: theirs },
+                ..
+            }) if *destination == packet.destination && *theirs == id
+        ) && !ours(frame)
+            && (at - frame.at).abs() <= ROUTED_WITHIN
+    };
+    match kind {
+        0 => Some(Verdict::Clear(Clear::EchoReply)),
+        3 | 11 | 12 => Some(Verdict::Clear(Clear::IcmpError)),
+        8 if frames.iter().any(echoed) => None,
+        _ => Some(Verdict::Finding(format!(
+            "ICMP type {kind} to {}, which no row names",
+            packet.destination
+        ))),
+    }
+}
+
+/// Whether a conversation the machine opened from `from` to `to` is a
+/// client's it masquerades: the same destination asked from the same port by
+/// somebody else's card, a moment before -- masquerading keeps a client's
+/// port where it is free.
+fn masqueraded(
+    frames: &[Frame],
+    protocol: Protocol,
+    (from, to): ((Ipv4Addr, u16), (Ipv4Addr, u16)),
+    flow: &Conversation,
+    ours: &impl Fn(&Frame) -> bool,
+) -> bool {
+    frames.iter().any(|frame| {
+        matches!(
+            &frame.carries,
+            Carries::Ip(Packet {
+                destination,
+                transport: Transport::Ports(Segment { protocol: carried, ports, .. }),
+                ..
+            }) if *carried == protocol && (*destination, ports.1) == to && ports.0 == from.1
+        ) && !ours(frame)
+            && (flow.opened_at - frame.at).abs() <= ROUTED_WITHIN
+    })
+}
+
+/// What an encrypted or authenticated protocol `said` is, by its bytes:
+/// `Some` naming it, `None` for anything else.
+fn encrypted(protocol: Protocol, said: &Said) -> Option<&'static str> {
+    let bytes = said.bytes.as_slice();
+    // A TLS record of any kind: a handshake, an alert -- a server refusing
+    // what an auditor offers it says so in one -- a change of cipher spec,
+    // or application data.
+    let tls = bytes.len() >= 2 && (0x14..=0x17).contains(&bytes[0]) && bytes[1] == 0x03;
+    match protocol {
+        Protocol::Tcp if tls => Some("TLS"),
+        Protocol::Tcp if bytes.starts_with(b"SSH-") => Some("SSH"),
+        Protocol::Udp if wireguard(said) => Some("WireGuard"),
+        Protocol::Udp if nts(bytes) => Some("NTP with NTS"),
+        _ => None,
+    }
+}
+
+/// Whether `said` is a `WireGuard` message: its type and three reserved
+/// zeros, at the length of its type -- an initiation 148 bytes, a response
+/// 92, a cookie reply 64, data a header of 16 and a sealed packet padded to
+/// 16 with its tag of 16.
+fn wireguard(said: &Said) -> bool {
+    said.bytes.len() >= 4
+        && said.bytes[1..4] == [0, 0, 0]
+        && match said.bytes[0] {
+            1 => said.length == 148,
+            2 => said.length == 92,
+            3 => said.length == 64,
+            4 => said.length >= 32 && said.length.is_multiple_of(16),
+            _ => false,
+        }
+}
+
+/// Whether `said` is NTP carrying NTS (RFC 8915): a version-4 header of 48
+/// bytes, then an extension field of NTS's own -- the unique identifier,
+/// a cookie, a cookie placeholder or the authenticator.
+fn nts(said: &[u8]) -> bool {
+    said.first().is_some_and(|first| (first >> 3) & 0x07 == 4)
+        && word16(said, 48).is_some_and(|field| matches!(field, 0x0104 | 0x0204 | 0x0304 | 0x0404))
+}
+
+/// Whether `said` is DHCP's: BOOTP's request or reply over Ethernet.
+fn dhcp(said: &[u8]) -> bool {
+    said.len() >= 2 && matches!(said[0], 1 | 2) && said[1] == 1
+}
+
+/// Whether a datagram from the machine's port `ours` to `peer` is the
+/// link's discovery the reflector passes on (decision 0284): from multicast
+/// DNS's port to its group, from SSDP's or the reflector's search port to
+/// SSDP's, or from any of the three to a peer on one of the links the
+/// machine `provides` -- an answer to an asker, a question to a host it
+/// reaches. The same ports toward anywhere else are judged as any datagram
+/// is.
+fn discovery(ours: u16, peer: (Ipv4Addr, u16), provides: &[(Ipv4Addr, u8)]) -> bool {
+    let group = match ours {
+        MDNS_PORT => MDNS_GROUP,
+        SSDP_PORT | REFLECTOR_SEARCH_PORT => SSDP_GROUP,
+        _ => return false,
+    };
+    peer == group
+        || provides.iter().any(|(address, prefix)| {
+            // A prefix past 32 is no link: it holds nobody.
+            let Some(shift) = 32u32.checked_sub(u32::from(*prefix)) else {
+                return false;
+            };
+            let mask = u32::MAX.checked_shl(shift).unwrap_or(0);
+            u32::from(peer.0) & mask == u32::from(*address) & mask
+        })
+}
+
+/// What the machine said first in a conversation, at `end` to `peer` --
+/// `answering` where the other end opened it -- is, against what `declared`
+/// says of it and the resolvers the networks it joins `named`.
+fn judged(
+    protocol: Protocol,
+    answering: bool,
+    (end, peer): ((Ipv4Addr, u16), (Ipv4Addr, u16)),
+    said: &Said,
+    (declared, named): (&Declared, &[Ipv4Addr]),
+) -> Verdict {
+    let bytes = said.bytes.as_slice();
+    // The link's own, whichever end began: DHCP between its two ports, and
+    // multicast DNS to its group.
+    if protocol == Protocol::Udp {
+        if matches!((end.1, peer.1), (67, 68) | (68, 67)) && dhcp(bytes) {
+            return Verdict::Clear(Clear::Dhcp);
+        }
+        if peer == MDNS_GROUP {
+            return Verdict::Clear(Clear::Mdns);
+        }
+        // The reflector's, from a port it declares, whichever end began:
+        // toward its group or a link the machine provides alone.
+        let reflects = declared.answers.iter().any(|(port, speaks)| {
+            *speaks == Speaks::Discovery && port.protocol == protocol && port.number == end.1
+        });
+        // The groups' own rows: multicast DNS's to its group passed above;
+        // what the reflector sends a device that asked is SSDP's row, which
+        // names it.
+        if reflects && discovery(end.1, peer, &declared.provides) {
+            return Verdict::Clear(if peer == MDNS_GROUP {
+                Clear::Mdns
+            } else {
+                Clear::Ssdp
+            });
+        }
+    }
+    let (word, line) = (protocol.word(), first_line(bytes));
+    if !answering {
+        // What the machine asks itself: encrypted, or names of a resolver a
+        // network it joins named, where it runs none of its own.
+        return match (encrypted(protocol, said), peer.1, declared.names) {
+            (Some(name), ..) => Verdict::Encrypted(name),
+            (None, 53, NamesAsked::OfTheNetwork) if named.contains(&peer.0) => {
+                Verdict::Clear(Clear::DnsJoined)
+            }
+            _ => Verdict::Finding(format!(
+                "{word}/{} at {} asked in the clear: {line}",
+                peer.1, peer.0
+            )),
+        };
+    }
+    // What it answers: in the protocol the opening of the port declares.
+    let speaks = declared
+        .answers
+        .iter()
+        .find(|(port, _)| port.protocol == protocol && port.number == end.1)
+        .map(|(_, speaks)| *speaks);
+    let held = match speaks {
+        // The reflector's port, answering a peer beyond the links the
+        // machine provides: what reaches it there is no discovery of its.
+        None | Some(Speaks::Discovery) => None,
+        Some(Speaks::Ssh) => answered_in(protocol, said, "SSH"),
+        Some(Speaks::Tls) => answered_in(protocol, said, "TLS"),
+        Some(Speaks::WireGuard) => answered_in(protocol, said, "WireGuard"),
+        Some(Speaks::Dhcp) => dhcp(bytes).then_some(Verdict::Clear(Clear::Dhcp)),
+        Some(Speaks::Dns) => Some(Verdict::Clear(Clear::DnsServed)),
+        // The clock: NTS where asked so, the time alone where not.
+        Some(Speaks::Ntp) => Some(if nts(bytes) {
+            Verdict::Encrypted("NTP with NTS")
+        } else {
+            Verdict::Clear(Clear::NtpServed)
+        }),
+        Some(Speaks::Service) => Some(Verdict::Declared),
+    };
+    held.unwrap_or_else(|| {
+        Verdict::Finding(match speaks {
+            None => format!(
+                "{word}/{} answered {} on a port no opening names: {line}",
+                end.1, peer.0
+            ),
+            Some(Speaks::Discovery) => format!(
+                "{word}/{} answered {} in the clear, beyond the links it provides: {line}",
+                end.1, peer.0
+            ),
+            Some(speaks) => format!(
+                "{word}/{} answered {} other than in {}: {line}",
+                end.1,
+                peer.0,
+                speaks.word()
+            ),
+        })
+    })
+}
+
+/// `said` as the encrypted protocol `name`, where it is that one.
+fn answered_in(protocol: Protocol, said: &Said, name: &'static str) -> Option<Verdict> {
+    (encrypted(protocol, said) == Some(name)).then_some(Verdict::Encrypted(name))
+}
+
+/// The first line of `said`, as far as forty printable bytes go, what is
+/// not printable a dot.
+fn first_line(said: &[u8]) -> String {
+    said.iter()
+        .take_while(|byte| **byte != b'\r' && **byte != b'\n')
+        .take(40)
+        .map(|byte| {
+            if byte.is_ascii_graphic() || *byte == b' ' {
+                char::from(*byte)
+            } else {
+                '.'
+            }
+        })
+        .collect()
+}

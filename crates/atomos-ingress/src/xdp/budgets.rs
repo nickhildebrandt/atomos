@@ -185,10 +185,10 @@ impl fmt::Display for Rate {
 ///
 /// - **DHCP from a client that holds a lease, per source**: the ruleset's
 ///   own limit on a client, 60 a minute and nftables' burst of five
-///   (atomos-modules' `DHCP_RATE`, which a test holds to this), so that the
-///   program gives Kea the limit the ruleset meant to: a client asks four
-///   times in a whole exchange, and RFC 2131 has it retransmit no sooner
-///   than after four seconds.
+///   (`atomos_config::openings::DHCP`, which atomos-modules' firewall test
+///   holds to this), so that the program gives Kea the limit the ruleset
+///   meant to: a client asks four times in a whole exchange, and RFC 2131
+///   has it retransmit no sooner than after four seconds.
 /// - **DHCP from clients that hold a lease, per port and in total**: 64 and
 ///   256 a second, 256 and 1,024 at once -- every client of a full /24
 ///   coming back at once after an outage, through one port, within a few

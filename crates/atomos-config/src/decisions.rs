@@ -970,15 +970,14 @@ fn ways_out(config: &Config) -> Option<Decision> {
 /// many words, nothing else.
 fn exposure(config: &Config) -> Option<Decision> {
     config.exposed_network()?;
-    let reached: Vec<String> = crate::openings::openings(config)
+    let reached: Vec<String> = crate::openings::internet_reachable(config)
         .iter()
-        .filter(|opening| config.is_exposed(&opening.from))
         .map(|opening| {
             format!(
                 "{} on {}/{}",
-                opening.because,
-                opening.protocol.word(),
-                opening.port
+                opening.because(),
+                opening.protocol().word(),
+                opening.port()
             )
         })
         .fold(Vec::new(), |mut once, said| {

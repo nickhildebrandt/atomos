@@ -510,3 +510,45 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         claim.id.contains("headquarters-wg") && claim.id != "firewall:reverse_path/headquarters-wg"
     }));
 }
+
+#[test]
+fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // Technique: equivalence partitioning of a provided network: a
+    // tunnel's, no wire carrying it. Oracle: the networks file an image
+    // carries leaves a tunnel out ([`atomos_config::expectations::wire::networks`]),
+    // its peers reached over the network the internet reaches into -- so the
+    // reflector's discovery toward one is judged (decision 0284).
+    let claims = claims_on(
+        indoc! {"
+            domain: office.example.com
+            networks:
+              - name: uplink
+                internet: exposed
+              - name: vpn
+                range: 10.99.0.0/24
+                wireguard:
+                  peers:
+                    - name: camera
+                      address: 10.99.0.4
+                      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+        "},
+        indoc! {"
+            networks:
+              - network: uplink
+              - network: vpn
+                role: provider
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
+    let Check::WiresEncrypted(declared) =
+        check_of(&claims, atomos_config::expectations::traffic::CLAIM)
+    else {
+        panic!("traffic:encrypted is the wires' claim");
+    };
+    assert_eq!(declared.provides, []);
+}

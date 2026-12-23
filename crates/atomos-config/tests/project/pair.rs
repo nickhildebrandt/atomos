@@ -535,7 +535,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
     let openings = atomos_config::openings::openings(&machines[0]);
     let failover: Vec<&atomos_config::openings::Opening> = openings
         .iter()
-        .filter(|opening| opening.port == project::FAILOVER_PORT)
+        .filter(|opening| opening.port() == project::FAILOVER_PORT)
         .collect();
     assert_eq!(failover.len(), 2, "{failover:?}");
     let partner = &machines[1]
@@ -548,7 +548,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
     assert!(
         failover
             .iter()
-            .any(|opening| opening.of == atomos_config::openings::Of::Failover(partner.clone())),
+            .any(|opening| *opening.of() == atomos_config::openings::Of::Failover(partner.clone())),
         "{failover:?}"
     );
 }
