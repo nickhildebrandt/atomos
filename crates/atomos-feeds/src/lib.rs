@@ -26,7 +26,8 @@
 //! - [`fetch`] and [`program`]: one run of the fetcher; [`loading`]: one
 //!   run of the firewall's loader; [`settling`]: what follows its
 //!   transaction, the connections to what the sets hold forgotten through
-//!   [`conntrack`], the reader of the kernel's tracker pure and fuzzed.
+//!   [`conntrack`], the reader of the kernel's tracker pure and fuzzed;
+//!   [`reloading`]: one run of the resolver's loader.
 //! - [`asked`]: a question put to a resolver, and its answer read -- what
 //!   `atomos dns why` asks the machine and the resolvers it asks upstream
 //!   with; the reader pure and fuzzed.
@@ -46,6 +47,7 @@ pub mod loading;
 pub mod name;
 pub mod networks;
 pub mod program;
+pub mod reloading;
 pub mod rpz;
 pub mod sets;
 pub mod settings;

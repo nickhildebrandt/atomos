@@ -4,7 +4,9 @@
 //! unit starts at boot and its timer every quarter of an hour (decision
 //! 0089); `atomos-feeds load`, the firewall's loader, and `atomos-feeds
 //! settle`, what follows its transaction once `nft` committed it
-//! ([`crate::loading`], [`crate::settling`], decision 0092).
+//! ([`crate::loading`], [`crate::settling`], decision 0092); and
+//! `atomos-feeds reload <zone>...`, the resolver's loader, which tells
+//! Unbound to read each zone again ([`crate::reloading`]).
 //!
 //! A fetch asks every feed the settings name whether it changed -- each no
 //! sooner than its [`Feed::interval`] after it last answered -- and reads,
@@ -49,8 +51,9 @@
 //! exits 0, as a unit that failed would hold the boot back from being
 //! counted good and a new version of the machine would fall back for an
 //! outage at abuse.ch. It exits 2 where it was asked for anything but a
-//! fetch, a load or a settling, its settings do not read, or the resolver
-//! or the firewall could not be told of a changed zone or list.
+//! fetch, a load, a settling or a reload of zones it can name, its settings
+//! do not read, or the resolver or the firewall could not be told of a
+//! changed zone or list.
 //!
 //! Each run resolves the names the machine never refuses, and keeps what
 //! they resolve to ([`kept::RESOLVED`]) for the firewall's loader: an
@@ -75,6 +78,7 @@ use std::io::Write;
 use std::net::{IpAddr, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 
+use atomos_dns::name::Name;
 use atomos_journal::Priority;
 use atomos_secret::SecretString;
 
@@ -167,6 +171,9 @@ pub struct Context {
     pub metrics: PathBuf,
     /// Where the image's floors are.
     pub floor: PathBuf,
+    /// The resolver's control socket, which the resolver's loader tells it
+    /// over.
+    pub control: PathBuf,
     /// The connections tracked to and from networks, forgotten.
     pub forgetting: Forgetting,
     /// What the feeds are fetched with.
@@ -191,6 +198,7 @@ impl std::fmt::Debug for Context {
             .field("transaction", &self.transaction)
             .field("metrics", &self.metrics)
             .field("floor", &self.floor)
+            .field("control", &self.control)
             .field("now", &self.now)
             .finish_non_exhaustive()
     }
@@ -210,6 +218,7 @@ impl Context {
             transaction: PathBuf::from(TRANSACTION),
             metrics: PathBuf::from(METRICS),
             floor: PathBuf::from(crate::floor::DIRECTORY),
+            control: PathBuf::from(atomos_unbound_control::SOCKET),
             forgetting: Box::new(crate::conntrack::forget),
             agent: fetch::agent(),
             now: std::time::SystemTime::now()
@@ -351,14 +360,17 @@ pub fn run(
             Priority::Error,
             format_args!(
                 "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `take \
-                 {CHANGED}` or `take {LISTED}` by its units"
+                 {CHANGED}`, `take {LISTED}` or `reload` and the zones it names by its units"
             ),
         );
         return 2;
     };
-    // A request is taken before anything is read, and needs no settings.
-    if let Command::Take(request) = run {
-        return taken(&context.requests.join(request), journal);
+    // A request is taken before anything is read, and needs no settings;
+    // nor does telling the resolver the zones its unit names.
+    match run {
+        Command::Take(request) => return taken(&context.requests.join(request), journal),
+        Command::Reload(zones) => return crate::reloading::run(&zones, context, journal),
+        Command::Fetch | Command::Load | Command::Settle => {}
     }
     let settings = match std::fs::read_to_string(&context.settings)
         .map_err(|error| atomos_error::said(&error))
@@ -377,7 +389,7 @@ pub fn run(
     match run {
         Command::Load => return crate::loading::run(&settings, context, journal),
         Command::Settle => return crate::settling::run(&settings, context, journal),
-        Command::Fetch | Command::Take(_) => {}
+        Command::Fetch | Command::Take(_) | Command::Reload(_) => {}
     }
     let (needed, resolved) = needed(&settings, context, journal);
     let mut changes = Changes::default();
@@ -455,12 +467,17 @@ fn command(rest: &[OsString]) -> Option<Command> {
             .into_iter()
             .find(|name| request == name)
             .map(Command::Take),
+        [asked, zones @ ..] if asked == "reload" && !zones.is_empty() => zones
+            .iter()
+            .map(|zone| zone.to_str().and_then(|zone| zone.parse().ok()))
+            .collect::<Option<_>>()
+            .map(Command::Reload),
         _ => None,
     }
 }
 
 /// What a run was asked to do: its command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Command {
     /// Fetch every feed.
     Fetch,
@@ -470,6 +487,8 @@ enum Command {
     Settle,
     /// Take a request away, by its name: [`CHANGED`] or [`LISTED`].
     Take(&'static str),
+    /// Tell the resolver to read these zones again, in this order.
+    Reload(Vec<Name>),
 }
 
 /// The request at `place` taken away, as a loader's first step: its exit
@@ -1211,6 +1230,7 @@ mod tests {
                 transaction: self.directory.path().join("sets.nft"),
                 metrics: self.directory.path().join("sets.prom"),
                 floor: self.directory.path().join("floor"),
+                control: self.directory.path().join("control"),
                 forgetting: Box::new(|_| Ok(0)),
                 agent: atomos_https::agent_trusting_only(
                     crate::fetch::configuration(),
@@ -1889,7 +1909,7 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&journal),
             "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load`, `settle`, \
-             `take changed` or `take listed` by its units\n"
+             `take changed`, `take listed` or `reload` and the zones it names by its units\n"
         );
         // A request it does not know of is no request to take.
         let mut journal = Vec::new();
