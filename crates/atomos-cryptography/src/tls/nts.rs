@@ -508,8 +508,8 @@ fn builder() -> Result<SslConnectorBuilder, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
-    use std::net::{TcpListener, TcpStream};
+    use std::io::Read;
+    use std::net::TcpListener;
     use std::sync::mpsc;
 
     use atomos_openssl::asn1::Asn1Time;
@@ -528,7 +528,7 @@ mod tests {
 
     use super::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, OFFERED, Validity, Window, now};
     use crate::tls::tests::connected;
-    use crate::tls::{Error, Uninterrupted, hello, trust};
+    use crate::tls::{Error, Uninterrupted, trust};
 
     /// A day, in seconds.
     const DAY: i64 = 86_400;
@@ -1268,31 +1268,6 @@ mod tests {
         assert!(now() > 1_700_000_000);
     }
 
-    /// A stream whose every byte read is kept: what the server sent, from
-    /// its hello on, for [`hello::read`] to say the group it agreed.
-    struct Recorded {
-        stream: Uninterrupted<TcpStream>,
-        heard: Vec<u8>,
-    }
-
-    impl Read for Recorded {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            let read = self.stream.read(buffer)?;
-            self.heard.extend_from_slice(&buffer[..read]);
-            Ok(read)
-        }
-    }
-
-    impl Write for Recorded {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.stream.write(bytes)
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            self.stream.flush()
-        }
-    }
-
     /// A root, and a certificate for `time.test` an intermediate authority
     /// under it issued: the root's PEM, the server's chain -- its own, then
     /// the intermediate's -- and its key's.
@@ -1347,7 +1322,7 @@ mod tests {
     }
 
     /// OpenSSL's own client of TLS 1.3, `configure`d, asking the NTS server
-    /// of [`chain`]: the group the server's hello agreed, or why the client
+    /// of [`chain`]: the group the session agreed, or why the client
     /// was refused -- and the server's word on it.
     fn asked_by_openssl(
         configure: impl FnOnce(&mut SslConnectorBuilder),
@@ -1358,20 +1333,14 @@ mod tests {
         let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
         builder.set_verify(SslVerifyMode::NONE);
         configure(&mut builder);
-        let recorded = Recorded {
-            stream: connected(port),
-            heard: Vec::new(),
-        };
         let client = builder
             .build()
-            .connect("time.test", recorded)
+            .connect("time.test", connected(port))
             .map_err(crate::tls::unmet)
             .map(|mut tls| {
                 // The server's close, or its refusal after the handshake.
                 let _ = tls.read(&mut [0; 1]);
-                hello::read(&tls.get_ref().heard)
-                    .expect("a server's hello")
-                    .map_or_else(String::new, |group| group.to_string())
+                tls.ssl().group_name().unwrap_or_default().to_owned()
             });
         (client, heard(&server))
     }
@@ -1382,13 +1351,9 @@ mod tests {
         let server = NtsServer::presenting(&presented, &key).expect("a server");
         assert_eq!(format!("{server:?}"), "NtsServer { .. }");
         let (port, listening) = serving_nts(server);
-        let recorded = Recorded {
-            stream: connected(port),
-            heard: Vec::new(),
-        };
         let (stream, validity) = NtsClient::trusting_only(&root)
             .expect("a client")
-            .connect("time.test", recorded, dates(0, false))
+            .connect("time.test", connected(port), dates(0, false))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The chain was shown whole: the client trusts the root alone.
         assert_eq!(validity, Validity::Current);
@@ -1396,11 +1361,8 @@ mod tests {
         let ours = stream
             .exported("EXPORTER-network-time-security", &[0, 0, 0, 15, 0], 32)
             .expect("exported");
-        let group = hello::read(&stream.0.get_ref().heard).expect("a server's hello");
-        assert_eq!(
-            group.map(|group| group.to_string()).as_deref(),
-            Some("X25519MLKEM768")
-        );
+        // The group the session agreed, as OpenSSL names it.
+        assert_eq!(stream.0.ssl().group_name(), Some("X25519MLKEM768"));
         stream.close();
         assert_eq!(heard(&listening).expect("handshaken"), ours.expose_secret());
     }

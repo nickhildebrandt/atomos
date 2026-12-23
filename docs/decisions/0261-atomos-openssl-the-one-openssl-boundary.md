@@ -10,7 +10,10 @@ requirements beyond it -- "The grant" below) · **Paragraphs:** §3, §4, §5, �
 [0074](0074-the-cryptography-crate.md) (the checker's handshake, and who
 may link OpenSSL), roadmap M4.17 · **Exception:** OS (CONTRIBUTING §3,
 §15.1) · **Amended by:** the coordinator's ruling of 2026-12-23 15:51,
-D-20261223-1551: the end of a TLS stream -- see the amendment at the end
+D-20261223-1551: the end of a TLS stream; and archreview-r32 R32-7 and
+r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
+key was agreed in read through OpenSSL -- see the two amendments at the
+end
 
 ## Context
 
@@ -417,9 +420,59 @@ end; the one place an atomos server's missing closure would pass is after
 a response whole by its framing, which the authenticated records and the
 framing together prove whole. Whether atomos's own HTTPS servers are to be
 held to the closure even there -- a strict agent beside the lenient one --
-is left to the coordinator's ruling (block tlsboundary's report). Tests: a boundary table through a server of
-`atomos-cryptography`'s (a body exactly at its `Content-Length` and one
+is left to the coordinator's ruling (block tlsboundary's report).
+Tests: a boundary table through a server of `atomos-cryptography`'s (a body exactly at its `Content-Length` and one
 byte short, chunked with and without its last chunk, the trailer cut, a
 body without a length with and without the closure, a trailer cut inside
 a line; and over one connection, a response after one read whole and
 after a `HEAD`'s), oracle RFC 9112 section 9.8.
+
+## Amendment (2026-12-23, block tlsboundary): the fences as rules, and the group through OpenSSL
+
+Two findings of the architecture reviews (archreview-r32 R32-7, r35
+R35-5), built with the end of a TLS stream above.
+
+**The two fences are positive rules of `atomos-conformance`** (the `deps`
+stage, decision 0279's ids), and `ci/cryptography.py` no longer holds
+them. Points 6 and 7 stand as rules; what holds them is:
+
+- **C-CRYPTO-1** (class P): the packages that depend on `atomos-openssl`
+  are exactly `{atomos-cryptography}` -- one row of data, compared as a set
+  with every table of dependencies of every member's manifest and the fuzz
+  targets', a target's included, under whatever key. A second dependent is
+  found, and so is the policy without its binding.
+- **C-CRYPTO-2** (class S): no package but `atomos-testd` enables the
+  feature `audit` -- in its dependency's features, the workspace's entry or
+  a feature of its own under the dependency's key -- no feature of the
+  policy's but `audit` itself turns it on (`default` among them), and no
+  Rust but the policy's and the test daemon's names `tls::audit`: by its
+  path, in a group at any depth, by a glob or a macro's metavariable, or
+  through `tls` imported under another name; a raw identifier is read by
+  its word, and a macro's body is read too. An absence held as an absence because it is
+  the security property itself: the handshake offers what the policy
+  refuses, and a second crate that reaches it could speak below the
+  policy.
+
+Each has its breakers in the rule's source, found for the reason its
+row of the crate's table of expected findings names. The rules read
+manifests rather than what Cargo resolved: a dependency on a path crate
+of the workspace is declared in a manifest of the workspace, and §5's
+rule (every crate under `crates/` a member) leaves no other place it
+could be declared.
+
+**The group a key was agreed in is OpenSSL's to name.** Decision 0066
+read it from the wire with a parser of atomos's own (`tls::hello::read`,
+fuzzed as `read_server_hello`) because the `openssl` crate had no safe
+accessor for `SSL_get0_group_name` and its C function was out of reach
+without `unsafe`. The binding is atomos's now: `SslRef::group_name` calls
+it -- after `SSL_get_session` says the session has begun, since OpenSSL
+reads the session's `SSL_SESSION` there without asking whether there is
+one -- and `tls::audit`'s `Met::group`, the receiver's and the server's
+tests read it through that. The hand-made reader, its 64 KiB recording of
+what a server sent and its fuzz target are gone: one parser fewer, and no
+second reading of a handshake OpenSSL has already read. TLS 1.2's
+ephemeral exchange is named too (`x25519`, `secp256r1`), and a key agreed
+by RSA's key transport in none, which the checker says as "agreed in no
+group". No ClientHello of atomos's own making was taken for decision
+0066's checks (block recipeeffective had not started at the time), so no
+strict wire reader is kept.

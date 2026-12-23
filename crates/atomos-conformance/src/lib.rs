@@ -70,6 +70,11 @@
 //!   and no lint level but §3's ([`form`](self));
 //! - **C-ERROR-1** (§5d rule 22), every `Result` in a signature names its
 //!   error ([`errors`](self));
+//! - **C-CRYPTO-1** (§4, "The one cryptography crate"), the packages that
+//!   depend on `atomos-openssl` are exactly `atomos-cryptography`; and
+//!   **C-CRYPTO-2**, a class-S invariant, `atomos-testd` alone enables and
+//!   names the TLS checker's handshake, `tls::audit` behind the feature
+//!   `audit` ([`cryptography`](self));
 //! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
 //!   a running test ([`preconditions`](self));
 //! - **§10**, the slowdowns the bench accepts: every line of
@@ -133,6 +138,7 @@ pub mod accepted;
 mod catalogue;
 mod change;
 pub mod commits;
+mod cryptography;
 mod day;
 pub mod documents;
 mod errors;
@@ -402,6 +408,8 @@ pub const RULES: &[Rule] = &[
     pauses::POLLS_RULE,
     pages::RULE,
     generated::RULE,
+    cryptography::OPENSSL,
+    cryptography::AUDIT,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -535,7 +543,15 @@ mod tests {
         );
         assert_eq!(
             paragraphs(Set::Deps),
-            ["\u{a7}4", "\u{a7}5", "\u{a7}5d.1", "\u{a7}5d.2", "\u{a7}11"]
+            [
+                "\u{a7}4",
+                "\u{a7}5",
+                "\u{a7}5d.1",
+                "\u{a7}5d.2",
+                "\u{a7}11",
+                "C-CRYPTO-1",
+                "C-CRYPTO-2"
+            ]
         );
         // Every rule the registry holds is run by one stage: the sets
         // together are the list, each rule once.

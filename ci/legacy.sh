@@ -2069,8 +2069,8 @@ check_dependency_direction() {
         # atomos-openssl, the binding -- atomos-init stays free of OpenSSL.
         # The binding is rust-openssl adopted, the unsafe exception crate
         # whose module is every call into OpenSSL (§3, decision 0261): a
-        # leaf, which atomos-cryptography alone depends on (the contract
-        # stage's cryptography audit holds that no other member does).
+        # leaf, which atomos-cryptography alone depends on (the deps
+        # stage's rule C-CRYPTO-1 holds that no other package does).
         "atomos-cryptography: atomos-error atomos-openssl atomos-secret"
         "atomos-openssl:"
         # A secret in memory, the one way (decision 0156, amended

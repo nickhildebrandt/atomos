@@ -274,33 +274,8 @@ mod tests {
     };
     use atomos_testkit::timeout::Timeout;
 
-    use super::super::{Certified, Client, Error, Uninterrupted, hello, unmet};
+    use super::super::{Certified, Client, Error, Uninterrupted, unmet};
     use super::Server;
-
-    /// A stream whose every byte read is kept: what the server sent, from
-    /// its hello on, for [`hello::read`] to say the group it agreed.
-    struct Recorded {
-        stream: Uninterrupted<TcpStream>,
-        heard: Vec<u8>,
-    }
-
-    impl Read for Recorded {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            let read = self.stream.read(buffer)?;
-            self.heard.extend_from_slice(&buffer[..read]);
-            Ok(read)
-        }
-    }
-
-    impl Write for Recorded {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.stream.write(bytes)
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            self.stream.flush()
-        }
-    }
 
     /// `server` on a port of the loopback's, bound to port 0 and held by
     /// the listener (§5d rule 37), taking one connection: what it read up
@@ -486,13 +461,9 @@ mod tests {
         let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
         builder.set_verify(SslVerifyMode::NONE);
         configure(&mut builder);
-        let recorded = Recorded {
-            stream: connected(port),
-            heard: Vec::new(),
-        };
         let client = builder
             .build()
-            .connect("localhost", recorded)
+            .connect("localhost", connected(port))
             .map_err(unmet)
             .and_then(|mut tls| {
                 tls.write_all(b"?\n")
@@ -505,11 +476,8 @@ mod tests {
                     .ssl()
                     .current_cipher()
                     .map(|cipher| cipher.name().to_owned());
-                let group = hello::read(&tls.get_ref().heard).expect("a server's hello");
-                Ok((
-                    group.map_or_else(String::new, |group| group.to_string()),
-                    suite.unwrap_or_default(),
-                ))
+                let group = tls.ssl().group_name().map(str::to_owned);
+                Ok((group.unwrap_or_default(), suite.unwrap_or_default()))
             });
         (client, serving.join().expect("the server's thread"))
     }

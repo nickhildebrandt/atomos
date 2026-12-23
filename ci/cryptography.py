@@ -44,6 +44,11 @@ renamed, in the member's manifest or the workspace's.
   row that is not at the base the `affected` stage compares against, or a
   scope wider than the base's, fails; a row that matches nothing fails.
 
+The two fences around the policy are not this script's but the `deps`
+stage's rules of atomos-conformance: C-CRYPTO-1, the dependents of
+atomos-openssl, OpenSSL's binding, are exactly atomos-cryptography; and
+C-CRYPTO-2, atomos-testd alone enables and names the TLS checker's handshake.
+
     python3 -I ci/cryptography.py dependents <repository> <metadata.json> \
         <fuzz-metadata.json> [<base dependents.tsv>]
 
@@ -55,18 +60,6 @@ import json
 import re
 import sys
 from pathlib import Path
-
-# The one crate that binds OpenSSL (decision 0261): rust-openssl adopted,
-# where every `unsafe` that touches the library is. It is cryptographic by
-# its name, and no member but the policy may depend on it at all -- not by a
-# row of the list, which admits nothing here: a crate asks the policy.
-BOUNDARY = "atomos-openssl"
-
-# The TLS checker's handshake, which offers what the policy refuses (Q-249,
-# decisions 0074 and 0261): the policy's module `tls::audit`, compiled with
-# its feature `audit`, which one member alone enables and names.
-AUDIT_FEATURE = "audit"
-AUDITOR = "atomos-testd"
 
 # The lexicon: crates that do cryptography by their names -- OpenSSL and its
 # bindings, the RustCrypto family, the other libraries of cryptography in
@@ -95,7 +88,7 @@ LEXICON = frozenset(
         "ssh-key", "streebog", "tiger", "twofish", "universal-hash",
         "webpki", "webpki-roots", "whirlpool", "x25519-dalek", "x448",
         "x509-cert", "x509-parser", "yescrypt", "zeroize", "secrecy", "subtle",
-        BOUNDARY,
+        "atomos-openssl",
     }
 )
 
@@ -547,13 +540,6 @@ def dependents(root, metadata, fuzz, base=None):
                     "listed: list it with its kind and why, or drop what pulls it in",
                 )
         for dependent, package, name, kind in edges(graph):
-            if package == BOUNDARY and dependent != POLICY:
-                yield (
-                    f"{dependent}/{package}",
-                    f"depends on {BOUNDARY} ({kind}): {POLICY} alone binds OpenSSL "
-                    "(decision 0261); ask it for what the crate needs",
-                )
-                continue
             if dependent == POLICY or not cryptographic(packages[package]):
                 continue
             if kinds.get(package) == "memory":
@@ -566,13 +552,10 @@ def dependents(root, metadata, fuzz, base=None):
                 holding.setdefault(dependent, set()).add(name)
 
     for graph, _top in graphs:
-        yield from audit_enabled(graph)
         for crate, directory in members(graph):
             if crate == POLICY:
                 yield from policy_api(root, directory, graph, kinds)
                 continue
-            if crate != AUDITOR:
-                yield from audit_named(root, directory)
             names = holding.get(crate)
             if not names:
                 continue
@@ -701,71 +684,6 @@ def files(root, directory, names, crate):
             yield shown, "test" if all_test or test[at] else "code", lines[at]
         for at in exposed:
             yield shown, "public", lines[at]
-
-
-def audit_enabled(graph):
-    """Each package but the auditor that enables the policy's feature
-    `audit`: by a dependency of its on the policy, or by a feature of its
-    own that names it (`atomos-cryptography/audit`, `?/audit`, under the
-    name the dependency is given)."""
-    for package in graph["packages"]:
-        if package["name"] == AUDITOR:
-            continue
-        names = set()
-        enabling = False
-        for dependency in package.get("dependencies", []):
-            if dependency["name"] != POLICY:
-                continue
-            names.add(dependency.get("rename") or POLICY)
-            enabling = enabling or AUDIT_FEATURE in dependency.get("features", [])
-        wanted = {f"{name}{mark}/{AUDIT_FEATURE}" for name in names for mark in ("", "?")}
-        enabling = enabling or any(
-            value in wanted for values in package.get("features", {}).values() for value in values
-        )
-        if enabling:
-            yield (
-                f"{package['name']}/{POLICY}",
-                f"enables `{AUDIT_FEATURE}`, the TLS checker's handshake that offers what "
-                f"the policy refuses: {AUDITOR} alone may (decisions 0074 and 0261)",
-            )
-
-
-def audit_named(root, directory):
-    """Each place a member's Rust names the policy's `tls::audit`, read as
-    tokens: a path `tls::audit`, or `audit` in a group under `tls`."""
-    for relative, path in sources(directory):
-        read = tokens(path.read_text(encoding="utf-8"))
-        words = [word for word, _ in read]
-        for at in audit_paths(words):
-            yield (
-                f"{(directory / relative).relative_to(root)}:{read[at][1]}",
-                f"names {POLICY}'s tls::audit, the TLS checker's handshake: {AUDITOR} "
-                "alone may (decisions 0074 and 0261)",
-            )
-
-
-def audit_paths(words):
-    """The indices of `audit` named under `tls` in `words`: `tls::audit`,
-    or inside a `tls::{..}` group -- and of every way `tls` could be named
-    so that this reading would not see it: `tls` imported under another
-    name (`tls as t`, `tls::{self as t}`) or by a glob (`tls::*`)."""
-    found = []
-    for at, word in enumerate(words):
-        if word == "tls" and words[at + 1 : at + 2] == ["as"]:
-            found.append(at)
-        if word != "tls" or words[at + 1 : at + 2] != ["::"]:
-            continue
-        if words[at + 2 : at + 3] in (["audit"], ["*"]):
-            found.append(at + 2)
-        elif words[at + 2 : at + 3] == ["{"]:
-            end = closing(words, at + 2)
-            found += [
-                inner
-                for inner in range(at + 3, end)
-                if (words[inner] in ("audit", "*") and words[inner - 1] in ("{", ","))
-                or (words[inner] == "self" and words[inner + 1 : inner + 2] == ["as"])
-            ]
-    return found
 
 
 def policy_api(root, directory, graph, kinds):
@@ -932,28 +850,6 @@ def checked():
     got = list(edges(GRAPH))
     if got != EDGES:
         wrong.append(f"FAIL\tcryptography.py reads the edges {got} where {EDGES}")
-    for text, want in [
-        ("use atomos_cryptography::tls::audit::Met;", True),
-        ("let met = atomos_cryptography::tls::audit::handshake(x);", True),
-        ("use atomos_cryptography::tls::{self, audit};", True),
-        ("use atomos_cryptography::tls::{Client, audit::Met};", True),
-        ("use atomos_cryptography::tls::{Client, Server};", False),
-        ("use atomos_cryptography::tls as t;", True),
-        ("use atomos_cryptography::tls::{self as t, Client};", True),
-        ("use atomos_cryptography::tls::*;", True),
-        ("use atomos_cryptography::tls::{Client, *};", True),
-        ("use atomos_cryptography::tls::{self, Client};", False),
-        ("let tls = 1;", False),
-        ("let audit = tls::Client::machine();", False),
-        ('let words = "tls::audit";', False),
-        ("// tls::audit in a comment", False),
-    ]:
-        words = [word for word, _ in tokens(text)]
-        if bool(audit_paths(words)) != want:
-            wrong.append(
-                f"FAIL\tcryptography.py says {text!r} {'names' if not want else 'does not name'} "
-                "tls::audit"
-            )
     for ends, scope, want in [
         ("phase 2, items 2 to 5 and 18", "code", None),
         ("phase 2, item 29", "code", "phase 2 has no item 29"),
@@ -1127,50 +1023,6 @@ def breakers():
             None,
             ["hands a type of openssl"],
         ),
-        # The binding depended on by a member, even with a row admitting it.
-        (
-            "a dependency on the binding",
-            {"crates/atomos-x/src/lib.rs": ""},
-            [*LISTED, f"{BOUNDARY}\tpolicy\tthe binding"],
-            [f"dependency\tatomos-x/{BOUNDARY}\tnormal\taudit\twhy"],
-            [("atomos-x", BOUNDARY, "atomos_openssl", None, None)],
-            [{"name": BOUNDARY}],
-            None,
-            [f"atomos-x/{BOUNDARY} depends on {BOUNDARY}"],
-        ),
-        # The checker's handshake switched on by a member not the auditor.
-        (
-            "the audit feature enabled",
-            {"crates/atomos-x/src/lib.rs": ""},
-            LISTED,
-            [],
-            [("atomos-x", POLICY, "atomos_cryptography", None, None)],
-            [],
-            None,
-            [f"atomos-x/{POLICY} enables `audit`"],
-        ),
-        # The same, by a feature of the member's own that names it.
-        (
-            "the audit feature enabled by a feature of its own",
-            {"crates/atomos-x/src/lib.rs": ""},
-            LISTED,
-            [],
-            [("atomos-x", POLICY, "atomos_cryptography", None, None)],
-            [],
-            None,
-            [f"atomos-x/{POLICY} enables `audit`"],
-        ),
-        # The checker's handshake named by a member not the auditor.
-        (
-            "the audit module named",
-            {"crates/atomos-x/src/lib.rs": "use atomos_cryptography::tls::{self, audit};\n"},
-            LISTED,
-            [],
-            [],
-            [],
-            None,
-            ["crates/atomos-x/src/lib.rs:1 names atomos-cryptography's tls::audit"],
-        ),
         # A row whose end is no item of the plan.
         (
             "an end that is none",
@@ -1200,14 +1052,6 @@ def breakers():
             metadata = graph(at, [POLICY_EDGE, *edges_of], packages)
             for package in metadata["packages"]:
                 package.setdefault("version", "1")
-                if name == "the audit feature enabled" and package["name"] == "atomos-x":
-                    package["dependencies"] = [{"name": POLICY, "features": [AUDIT_FEATURE]}]
-                if (
-                    name == "the audit feature enabled by a feature of its own"
-                    and package["name"] == "atomos-x"
-                ):
-                    package["dependencies"] = [{"name": POLICY, "rename": "c"}]
-                    package["features"] = {"checks": [f"c?/{AUDIT_FEATURE}"]}
             empty = {"packages": [], "workspace_members": [], "resolve": {"nodes": []}}
             said = " | ".join(
                 f"{where} {why}" for where, why in dependents(at, metadata, empty, base)

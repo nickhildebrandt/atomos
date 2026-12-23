@@ -1053,7 +1053,7 @@ What it holds a server to is deliberately narrow:
 | Asked | Holds where |
 | --- | --- |
 | TLS 1.3, in OpenSSL's suites and the groups atomos's clients offer -- `*X25519MLKEM768:*X25519:secp384r1:secp256r1` | it is agreed, as OpenSSL alone says -- nothing more is asked of a server that does not speak it |
-| The group that key is agreed in, read from the server's hello as it came off the wire, past what OpenSSL passes over before it ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) | it is the hybrid X25519MLKEM768, for every server -- the clock's key exchange among them, OpenSSL's as every other server of atomos's is. A hello the checker cannot read is a finding of its own -- `TLS 1.3 is agreed, but the server's hello is not read` -- never a handshake refused |
+| The group that key is agreed in, as OpenSSL names the group the session agreed ([decision 0066](../decisions/0066-post-quantum-key-exchange.md); [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md)'s second amendment) | it is the hybrid X25519MLKEM768, for every server -- the clock's key exchange among them, OpenSSL's as every other server of atomos's is. A key agreed in another group, or in none, is said so -- `the key is agreed in no group, where X25519MLKEM768 is asked of it` |
 | The hybrid listed and a share of X25519 alone sent | the hybrid is agreed all the same, after the server asks again: a server whose hybrid shares one choice with X25519 takes the classical share instead |
 | X25519 offered alone | it is agreed: a client without the hybrid is still served |
 | TLS 1.2, 1.1 and 1.0, each offered alone, with OpenSSL's own groups | each is refused: forward secrecy and an AEAD come with 1.3, and no client atomos serves needs less |
