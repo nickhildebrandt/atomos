@@ -18,6 +18,22 @@ default, the integrated GPU excepted; the owner's order · **Paragraphs:** §3, 
 > disks enter the requirements (research `storage-design.md` §3.2, §14;
 > roadmap M19.31). The text below stays for its reasons.
 
+> **Amended 2026-12-23** (roadmap M9.56, Q-513, Q-622): **a sixth
+> dimension, the least `NVMe` disk** -- the bytes of the largest disk a
+> machine must have on `NVMe`, 0 where it needs none. It is a floor the
+> owner set for the Management Plane's machine (16 GiB of memory, an `NVMe`
+> disk of 256 GB), raised to and never added to. It holds from the day it
+> is written: the rule for a part not built yet is for a number a part is
+> measured to need, and a floor the owner sets is no part's measured need,
+> so it waits for nothing (the coordinator's ruling of 2026-12-23 on the
+> block's review). The manifest lines carry it after the disks --
+> `... disks <bytes,...> nvme <bytes> ports <n> ...` -- and the hardware
+> record marks a disk on `NVMe` by its controller (`disk <name> <bytes>
+> nvme`). Only a controller on PCI Express counts, every one of them under
+> native multipath: the plane's disk is a local disk of its own machine,
+> and a namespace reached over a fabric (`tcp`, `rdma`, `fc`, `loop`) is
+> another machine's disk lent over the network.
+
 ## Context
 
 Until now a build said one requirement, the memory to boot and run

@@ -52,6 +52,12 @@ use atomos_secret::SecretBox;
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
 
+/// The serial number of the `NVMe` disk a machine's floor asks for
+/// ([`Beside::nvme`]), which QEMU needs of every `NVMe` disk: a name of
+/// the test's own, which no machine's settings name a disk of its own by,
+/// and each machine is given one such disk at most.
+const NVME_SERIAL: &str = "atomos-test-nvme";
+
 /// How long a TPM's manufacture is given: about 50 ms, and 0.35 s for the
 /// first of a run, which makes the run's certificate authority -- the rest
 /// is for a host under load. The host's clock is the one it keeps,
@@ -205,9 +211,23 @@ pub(crate) struct Machine<'a> {
     pub(crate) credentials: Vec<PathBuf>,
     /// Its lines to the harness: ports of QEMU's virtio console.
     pub(crate) lines: Lines,
-    /// The blank disks the test stands in for the file systems it mounts by
-    /// label or UUID (M3.24): raw files of the run's own, which it writes.
+    /// The blank disks it is started with beside its own.
+    pub(crate) beside: Beside,
+}
+
+/// The blank disks a machine is started with beside its own: raw files of
+/// the run's own, which it writes.
+#[derive(Debug, Default)]
+pub(crate) struct Beside {
+    /// The disks the test stands in for the file systems it mounts by label
+    /// or UUID (M3.24).
     pub(crate) stood_in: Vec<PathBuf>,
+    /// The `NVMe` disk the floor its image is held to asks for, where it
+    /// asks for one (Q-513): after every other disk -- in the first slot
+    /// free, as they are, so that it moves none of them and no card bound
+    /// to a slot -- which nothing of the machine's mounts or makes a pool
+    /// on.
+    pub(crate) nvme: Option<PathBuf>,
 }
 
 /// A machine's lines to the harness: ports of QEMU's virtio console, none
@@ -399,8 +419,9 @@ impl Machine<'_> {
 
     /// What it is, started in `directory`, its files in `at`, on the
     /// `variables` and the `tpm` it was readied with: started from its one
-    /// disk, never written, first in its firmware's order, and the disks the
-    /// test stands in for its mounts after it; its cards; a reboot it asks
+    /// disk, never written, first in its firmware's order, the disks the
+    /// test stands in for its mounts after it, and the `NVMe` disk its floor
+    /// asks for after them; its cards; a reboot it asks
     /// for ending QEMU (a disturbance starts it again in place); its serial
     /// line a socket as well where its passphrase is typed at it.
     pub(super) fn described(
@@ -432,10 +453,19 @@ impl Machine<'_> {
             ..disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))
         }];
         disks.extend(
-            self.stood_in
+            self.beside
+                .stood_in
                 .iter()
                 .map(|stood_in| disk(stood_in, Format::Raw, Written::Kept, None)),
         );
+        disks.extend(self.beside.nvme.iter().map(|nvme| Disk {
+            bus: Bus::Nvme,
+            // The one number it is ever given, which reads as one: without
+            // it, [`machine::Machine::slots`] refuses the machine, naming
+            // the disk, so no machine starts without it.
+            serial: NVME_SERIAL.parse().ok(),
+            ..disk(nvme, Format::Raw, Written::Kept, None)
+        }));
         machine::Machine {
             accelerator: self.clock.accelerator(),
             processors: NonZeroU32::MIN,
@@ -1034,8 +1064,67 @@ mod tests {
             vault: None,
             credentials: Vec::new(),
             lines: Lines::default(),
-            stood_in: Vec::new(),
+            beside: super::Beside::default(),
         }
+    }
+
+    /// Verifies: REQ-PLANE-20. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_nvme_disk_a_floor_asks_for_is_numbered_and_after_every_other_disk_and_bound_card() {
+        // Q-513: the Management Plane's machine boots with an NVMe disk of
+        // its own, which QEMU gives none without a serial; in the first slot
+        // free after the other disks, so that neither they nor a card bound
+        // to a slot moves -- here the one after the stand-in's.
+        let machine = Machine {
+            cards: vec![
+                card("52:54:00:00:30:01", None, "/run/wire0.sock"),
+                card("52:54:00:a0:00:00", Some(0x04), "/run/wire1.sock"),
+            ],
+            beside: super::Beside {
+                stood_in: vec![PathBuf::from("/run/standin0.raw")],
+                nvme: Some(PathBuf::from("/run/gw.nvme.raw")),
+            },
+            ..gateway(&FIRMWARE)
+        };
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let described = machine.described(
+            Path::new("/run"),
+            Path::new("/run"),
+            Path::new("/run/gw.vars.fd"),
+            &tpm,
+        );
+        assert_eq!(
+            described.disks.last(),
+            Some(&Disk {
+                file: PathBuf::from("/run/gw.nvme.raw"),
+                format: Format::Raw,
+                bus: Bus::Nvme,
+                slot: None,
+                serial: Some(super::NVME_SERIAL.parse().expect("a serial number")),
+                written: Written::Kept,
+                boot_order: None,
+                block: BLOCK,
+            })
+        );
+        let slots = described.slots().expect("placed");
+        assert_eq!(
+            slots.disks,
+            [Place::Virtio(0x02), Place::Virtio(0x03), Place::Nvme(0x05)]
+        );
+        assert_eq!(slots.cards, [0x06, 0x04]);
+        let told = described.arguments().expect("told").join(" ");
+        assert!(
+            told.contains("nvme,drive=disk2,addr=0x05,serial=atomos-test-nvme"),
+            "{told}"
+        );
+        // Without a floor's disk, nothing but the machine's own.
+        let plain = gateway(&FIRMWARE).described(
+            Path::new("/run"),
+            Path::new("/run"),
+            Path::new("/run/gw.vars.fd"),
+            &tpm,
+        );
+        assert!(plain.disks.iter().all(|disk| disk.bus == Bus::Virtio));
     }
 
     #[test]
@@ -1044,7 +1133,10 @@ mod tests {
         // sectors put it; a disk stood in for a mount is QEMU's usual.
         let machine = Machine {
             sector: atomos_image::sector::Size::Bytes4096,
-            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            beside: super::Beside {
+                stood_in: vec![PathBuf::from("/run/standin0.raw")],
+                nvme: None,
+            },
             ..gateway(&FIRMWARE)
         };
         let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
@@ -1071,7 +1163,10 @@ mod tests {
                 card("52:54:00:a0:00:00", Some(0x10), "/run/wire1.sock"),
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
-            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            beside: super::Beside {
+                stood_in: vec![PathBuf::from("/run/standin0.raw")],
+                nvme: None,
+            },
             lines: Lines {
                 asked: true,
                 timekeeping: None,

@@ -177,8 +177,13 @@ struct Carried {
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
     system: Option<crate::slot::Slot>,
-    /// The memory it boots and runs in, by its UKI ([`plan::memory`]).
+    /// The memory it boots and runs in, by its UKI, or the floor its
+    /// machine is held to where that is more ([`plan::memory`]).
     memory: NonZeroU64,
+    /// The least bytes of the `NVMe` disk the floor its machine is held to
+    /// asks for (Q-513), `0` where it asks for none: a blank disk of exactly
+    /// that, which every machine booted from it is given ([`Self::floored`]).
+    nvme: u64,
     claims: String,
     networks: String,
     world: String,
@@ -283,6 +288,39 @@ impl Carried {
     fn stood_in(&self, run: &Path, machine: &str, display: &str) -> Result<Vec<PathBuf>> {
         stand_in::made(run, machine, &self.mounts, &self.members)
             .with_context(|| format!("{display}: the disks of its mounts and pools"))
+    }
+
+    /// The disks the machine `machine` is started with beside its own, made
+    /// in `run`: the stand-ins of its mounts and pools ([`Self::stood_in`])
+    /// and the `NVMe` disk its floor asks for ([`Self::floored`]).
+    fn disks(&self, run: &Path, machine: &str, display: &str) -> Result<qemu::Beside> {
+        Ok(qemu::Beside {
+            stood_in: self.stood_in(run, machine, display)?,
+            nvme: self.floored(run, machine, display)?,
+        })
+    }
+
+    /// The blank `NVMe` disk the floor of this machine asks for, where it
+    /// asks for one (Q-513): a sparse file of exactly the bytes it asks for
+    /// in `run`, named after `machine`, the one it is started as, as its
+    /// other disks are -- `display` in what is said where it cannot be made
+    /// -- so that it boots on what its running version holds it to
+    /// (`updates:hardware`). Never one stood in for a mount or a pool: it
+    /// holds nothing, and is found by nothing the machine mounts.
+    fn floored(&self, run: &Path, machine: &str, display: &str) -> Result<Option<PathBuf>> {
+        if self.nvme == 0 {
+            return Ok(None);
+        }
+        let disk = run.join(format!("{machine}.nvme.raw"));
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(self.nvme))
+            .with_context(|| {
+                format!(
+                    "{display}: making {}, the NVMe disk its floor asks for",
+                    disk.display()
+                )
+            })?;
+        Ok(Some(disk))
     }
 
     /// The boot loader the image is started by, which the firmware has to
@@ -865,11 +903,14 @@ fn carried(path: &Path) -> Result<Carried> {
     // does: none is stood in for them, and the list the machine starts from
     // keeps only theirs of the image's (Q-370).
     let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
-    let memory = plan::memory(image.uki.len() as u64);
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
         .map_err(|why| anyhow!("{display}: its world, {why}"))?;
+    let (floor, nvme) = stood_in
+        .floor
+        .map_or((0, 0), |floor| (floor.memory, floor.nvme));
+    let memory = plan::memory(image.uki.len() as u64, floor);
     let (on_radios, on_wires): (Vec<_>, Vec<_>) = bindings.into_iter().partition(|binding| {
         stood_in
             .radios
@@ -890,6 +931,7 @@ fn carried(path: &Path) -> Result<Carried> {
         image,
         system,
         memory,
+        nvme,
         claims,
         networks,
         world,
@@ -1016,7 +1058,8 @@ mod tests {
                 entry: None,
             },
             system: None,
-            memory: super::plan::memory(0),
+            memory: super::plan::memory(0, 0),
+            nvme: 0,
             claims: claims.to_owned(),
             networks: networks.to_owned(),
             world: String::new(),
@@ -1507,7 +1550,14 @@ mod tests {
         // Its command line names its slot, whose system is read from beside
         // it; and a disk, which carries its own slots, is handed no system
         // beside it (decision 0061).
-        assert_eq!(carried.memory, super::plan::memory(uki.len() as u64));
+        assert_eq!(carried.memory, super::plan::memory(uki.len() as u64, 0));
+        assert_eq!(carried.nvme, 0);
+        assert_eq!(
+            carried
+                .floored(directory.path(), "image", "image")
+                .expect("nothing"),
+            None
+        );
         assert_eq!(
             carried
                 .system
@@ -1539,6 +1589,66 @@ mod tests {
         assert!(disk.image.started.is_some(), "started by systemd-boot");
         assert_eq!(read.started, disk.image.started);
         assert_eq!(read.uki, b"MZ, the test's UKI");
+    }
+
+    /// Verifies: REQ-PLANE-20. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_image_held_to_a_floor_boots_in_its_memory_with_a_blank_nvme_disk_of_its_bytes() {
+        // Q-513: the Management Plane's machine is held to 16 GiB and an
+        // NVMe disk of 256 GB, which `updates:hardware` holds it to once it
+        // runs; a test boots it on exactly that, and every other machine as
+        // before.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let (uki_of, _) = an_image_carrying(at);
+        let path = at.join("image.efi");
+        let uki = uki_of("floor\t17179869184\t256000000000\n");
+        std::fs::write(&path, &uki).expect("written");
+        let carried = super::carried(&path).expect("carried");
+        assert_eq!(carried.memory.get(), 16_384);
+        assert_eq!(carried.nvme, 256_000_000_000);
+        let super::qemu::Beside {
+            stood_in: image_s_stood_in,
+            nvme: image,
+        } = carried.disks(at, "image", "gw01").expect("made");
+        let neighbour = carried.floored(at, "files", "files").expect("made");
+        assert_eq!(image, Some(at.join("image.nvme.raw")));
+        assert_eq!(neighbour, Some(at.join("files.nvme.raw")));
+        for disk in [image, neighbour].into_iter().flatten() {
+            let made = std::fs::metadata(&disk).expect("there");
+            assert_eq!(made.len(), 256_000_000_000, "{}", disk.display());
+        }
+        // Never one stood in for a mount or a pool.
+        assert_eq!(image_s_stood_in, Vec::<std::path::PathBuf>::new());
+        // Where it cannot be made, the file is named.
+        let refused = carried
+            .floored(&at.join("absent"), "image", "gw01")
+            .expect_err("no directory");
+        let said = refused.to_string();
+        assert!(
+            said.starts_with("gw01: making ") && said.contains("absent/image.nvme.raw"),
+            "{said}"
+        );
+        // A floor of memory alone is booted in, and no disk made for it.
+        std::fs::write(&path, uki_of("floor\t17179869184\t0\n")).expect("written");
+        let memory_alone = super::carried(&path).expect("carried");
+        assert_eq!(memory_alone.memory.get(), 16_384);
+        assert_eq!(
+            memory_alone.floored(at, "alone", "alone").expect("nothing"),
+            None
+        );
+        // Without a floor, the UKI's own; with one that is no number, no
+        // world.
+        let plain = uki_of("");
+        std::fs::write(&path, &plain).expect("written");
+        let carried = super::carried(&path).expect("carried");
+        assert_eq!(carried.memory, super::plan::memory(plain.len() as u64, 0));
+        assert_eq!(
+            carried.floored(at, "plain", "plain").expect("nothing"),
+            None
+        );
+        std::fs::write(&path, uki_of("floor\tmuch\t0\n")).expect("written");
+        assert!(super::carried(&path).is_err());
     }
 
     /// What the disk at `start`, an overlay of the disk at `image`, holds.

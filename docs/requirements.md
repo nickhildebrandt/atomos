@@ -66,7 +66,7 @@ project's ([decision 0102](decisions/0102-the-image-s-own-command-line.md)).
 
 ## What each part of a machine needs
 
-Every build derives what its image needs of a machine from the machine's configuration and from what it built, records it beside the image and signs it into every update's manifest: a **minimum**, below which the installer refuses the machine before it writes anything and the machine refuses an update that asks more than the version it runs, and a **recommended** level, below which each dimension is a finding (`below-recommended-*`) the installer holds the machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or that is not built yet, adds nothing, and names the roadmap row that brings its number.
+Every build derives what its image needs of a machine from the machine's configuration and from what it built, records it beside the image and signs it into every update's manifest: a **minimum**, below which the installer refuses the machine before it writes anything and the machine refuses an update that asks more than the version it runs, and a **recommended** level, below which each dimension is a finding (`below-recommended-*`) the installer holds the machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or that is not built yet, adds nothing, and names the roadmap row that brings its number; a floor, below, is what a machine carrying something is held to at least, whatever its parts add.
 
 | Part | What it adds, and where each number comes from | Known |
 | --- | --- | --- |
@@ -82,3 +82,11 @@ Every build derives what its image needs of a machine from the machine's configu
 | virtual machines | VT-x or AMD-V and an IOMMU the kernel uses at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
 | Ceph | Three machines, each OSD's disk and memory: measured when Rook/Ceph is built | not built yet: roadmap M5.10 |
 | monitoring | VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: measured when they are built | not built yet: roadmap M7.6 |
+
+## What a machine is held to at least
+
+A floor is raised to, never added to: a machine it applies to has at least this in each dimension it names, its system's share among it, from the day the floor is written.
+
+| Floor | What it holds a machine to, and why |
+| --- | --- |
+| the Management Plane | The machine the project's plane runs on (`plane`): 16 GiB of memory and a local NVMe disk, on PCI Express, of 256 GB or more, the owner's floor of 2026-12-17 (Q-513) -- a router that runs the plane held to it as any machine (Q-622) -- from the estimate of the plane, k3s, its build and Suricata on three networks, until roadmap M9.57 measures it; below it, the plane runs on another machine |

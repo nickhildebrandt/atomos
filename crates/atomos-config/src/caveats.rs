@@ -63,6 +63,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .and_then(crate::schema::passwords::below_standard),
     );
     out.extend(single_administrator(config));
+    out.extend(plane_on_the_perimeter(config));
     // The project's machines trust its own root, and it is not made: an
     // operational finding, which the build of a machine of it ends.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
@@ -605,6 +606,38 @@ fn single_administrator(config: &Config) -> Option<Warning> {
     )
 }
 
+/// The project's Management Plane on this machine, which stands on the
+/// perimeter -- the internet reaches it, or it serves networks to others --
+/// while the placement model finds another single machine of the project
+/// that does not (Q-345's precedent, read without kinds of machine,
+/// D-20261223-0828): an attack on the perimeter reaches the project's keys,
+/// its directory and its CA at once. Q-622 lets a machine there carry it,
+/// the home router of 16 GB among them: acknowledged, then, with why.
+fn plane_on_the_perimeter(config: &Config) -> Option<Warning> {
+    let crate::project::plane::Management::Plane {
+        perimeter: Some(perimeter),
+    } = &config.management
+    else {
+        return None;
+    };
+    Some(
+        Warning::new(
+            &warnings::PLANE_ON_THE_PERIMETER,
+            format!(
+                "the project's Management Plane runs on {} (plane, line {}), and {}: \
+                 what attacks the perimeter reaches the project's signing key, its directory and \
+                 its CA with it -- {} stands off the perimeter, and is where the placement model \
+                 puts the plane",
+                config.name.value,
+                perimeter.at.line,
+                perimeter.why.join(", "),
+                perimeter.instead
+            ),
+        )
+        .at("plane", perimeter.at),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     /// The project's blocks of a gateway: a network it provides, and the
@@ -875,5 +908,53 @@ mod tests {
             let said = derived(&rooted(&format!("    - user: root\n      keys: {keys}\n")));
             assert!(said[0].text.contains(by), "{keys}: {}", said[0].text);
         }
+    }
+
+    /// Verifies: REQ-PLANE-13. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_plane_on_the_perimeter_is_held_at_its_line_on_its_machine_alone() {
+        // The plane written on the machine the internet reaches and that
+        // serves `hall`, while `desk` stands off the perimeter: held at the
+        // project's `plane`, on the plane's machine and on no other,
+        // naming why and where the model would put it.
+        let project = "name: office\ndomain: home.arpa\nnetworks:\n  - name: hall\n    range: \
+                       192.168.40.0/24\n    vlan: 40\n  - name: wan\n    internet: \
+                       exposed\nmachines:\n  - name: gw\n    instances: one\n  - name: desk\n    \
+                       instances: one\nplane: gw\n";
+        let gw = "vault:\n  unlock: passphrase\nnetworks:\n  - network: hall\n    role: \
+                  provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let assembled = crate::recommended::by_name(
+            project,
+            &[("gw", gw), ("desk", "networks:\n  - network: hall\n")],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let held = |name: &str| -> Vec<super::Warning> {
+            let config = assembled
+                .iter()
+                .find(|config| config.name.value == name)
+                .expect("assembled");
+            super::derive(config)
+                .into_iter()
+                .filter(|warning| warning.entry.id == "plane-on-the-perimeter")
+                .collect()
+        };
+        let [on_gw] = <[super::Warning; 1]>::try_from(held("gw")).expect("one on gw");
+        assert_eq!(
+            on_gw.entry.kind,
+            crate::warnings::Kind::Held,
+            "{:?}",
+            on_gw.entry
+        );
+        let (field, location) = on_gw.at.as_ref().expect("at its line");
+        assert_eq!((field.as_str(), location.line), ("plane", 14));
+        assert!(
+            on_gw.text.contains("runs on gw (plane, line 14)")
+                && on_gw.text.contains("it serves hall")
+                && on_gw.text.contains("the internet reaches it on wan")
+                && on_gw.text.contains("desk stands off the perimeter"),
+            "{}",
+            on_gw.text
+        );
+        assert_eq!(held("desk"), Vec::new());
     }
 }

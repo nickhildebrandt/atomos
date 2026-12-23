@@ -260,7 +260,7 @@ named for what a field does:
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every`, `backup.keep` and, with a desktop, `location.lookup` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |

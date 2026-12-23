@@ -89,6 +89,14 @@ impl Pool {
             .is_some_and(|encrypted| encrypted.value)
     }
 
+    /// Whether the pool holds its site's backups (`holds: backups`).
+    #[must_use]
+    pub fn holds_backups(&self) -> bool {
+        self.holds
+            .as_ref()
+            .is_some_and(|holds| holds.value == super::backup::Holds::Backups)
+    }
+
     /// Whether the pool's members may be on a disk anybody can take out,
     /// written or defaulted.
     #[must_use]

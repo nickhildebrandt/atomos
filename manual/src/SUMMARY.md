@@ -147,6 +147,7 @@
 - [The model](concepts/the-model.md)
   - [Image-based and stateless](concepts/image-based-and-stateless.md)
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
+  - [Image projects and the atomos Management Plane](concepts/the-management-plane.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [Power profiles](concepts/power-profiles.md)

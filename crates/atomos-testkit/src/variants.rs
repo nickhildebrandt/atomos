@@ -789,6 +789,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "taken from the project's tests as it is assembled, never written",
     ),
     (
+        "management",
+        "derived from the project's kind and its `plane` as it is assembled, never written by a \
+         machine's file (Q-511, roadmap M9.56)",
+    ),
+    (
         "links",
         "derived from the project's links as it is assembled, never written",
     ),

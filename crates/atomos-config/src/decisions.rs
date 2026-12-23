@@ -34,6 +34,7 @@ pub struct Decision {
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = vec![host_name(config), timezone(config)];
+    out.extend(plane(config));
     out.extend(resolver_and_forwarding(config));
     out.extend(upstream(config));
     out.extend(threats(config));
@@ -126,6 +127,28 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
         }
         .to_owned(),
     })
+}
+
+/// Where the project's atomos Management Plane runs, as this machine is to
+/// it (Q-511, roadmap M9.56): said on every machine of a managed project,
+/// and on none of an image project's, which has no plane.
+fn plane(config: &Config) -> Option<Decision> {
+    use crate::project::plane::Management;
+    let because =
+        "the project's `plane`, the one place a managed project writes (Q-511, Q-621)".to_owned();
+    match &config.management {
+        Management::Image => None,
+        Management::Plane { .. } => Some(Decision {
+            about: "plane",
+            decided: "the project's Management Plane runs here, whole".to_owned(),
+            because,
+        }),
+        Management::Consumer { plane } => Some(Decision {
+            about: "plane",
+            decided: format!("the project's Management Plane runs on {plane}"),
+            because,
+        }),
+    }
 }
 
 /// The machine's host name, which no file writes: its name in the project,

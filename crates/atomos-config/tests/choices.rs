@@ -180,6 +180,7 @@ fn every_choice_missing_is_refused_at_once() {
             "atomos.project.yaml: threats",
             "atomos.project.yaml: networks.wireguard.peers.tunnel",
             "atomos.project.yaml: backup",
+            "atomos.project.yaml: plane",
             "gw.atomos.yaml: target",
             "gw.atomos.yaml: keyboard",
             "gw.atomos.yaml: locale",
@@ -270,11 +271,16 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         "   | backup:",
         "   |   every: 1d  # the most data a loss may cost",
         "   |   keep: 90d  # how far back a restore reaches",
+        // The plane on the machine the placement model puts it on: not the
+        // router on the perimeter, not the laptop someone works at.
+        "error[choice-not-written] atomos.project.yaml: `plane` is not written",
+        "   | plane: files  # where the atomos Management Plane runs, whole",
+        "   = or run, once the assistant is built (M3.61): atomos project set plane=files",
     ] {
         assert!(said.contains(line), "{line:?} not in:\n{said}");
     }
     // Each one once, apart by a blank line.
-    assert_eq!(said.matches(NOT_WRITTEN).count(), 22, "{said}");
+    assert_eq!(said.matches(NOT_WRITTEN).count(), 23, "{said}");
     // A file with nothing in it takes its lines at its start.
     let empty = missing_of(
         "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nmachines:\n  - name: solo\n    instances: one\n",
@@ -616,8 +622,10 @@ fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
     // Of several pools, each holding the backups, none is left to hold the
     // state: nothing is asked of them, and a second pool of one site's
     // backups is refused where it says so.
+    // A machine that holds its site's backups is a hub, which makes the
+    // project managed: the plane is written, on it.
     let solo = "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nbackup: { every: 1d, keep: \
-                90d }\nmachines:\n  - name: solo\n    instances: one\n";
+                90d }\nmachines:\n  - name: solo\n    instances: one\nplane: solo\n";
     let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\ntarget: \
                   installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";
     let pools = "pools:\n  - name: a\n    disks: 2\n    holds: backups\n  - name: b\n    disks: \

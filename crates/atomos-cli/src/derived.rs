@@ -1210,9 +1210,17 @@ mod tests {
             "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
              Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
              range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
-             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n",
+             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - \
+             name: files\n    instances: one\nplane: files\n",
         )
         .expect("a project");
+        // The plane on a single machine of its own: a pair runs none
+        // (Q-511).
+        std::fs::write(
+            temporary.path().join("files.atomos.yaml"),
+            "networks:\n  - network: lan\n",
+        )
+        .expect("a machine");
         let file = temporary.path().join("gw.atomos.yaml");
         std::fs::write(
             &file,
@@ -1245,12 +1253,16 @@ mod tests {
                       timezone: Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: \
                       exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    \
                       subdomain: lan\n    dhcp: 192.168.10.100-192.168.10.200\nmachines:\n  - \
-                      name: gw\n    instances: pair\n";
+                      name: gw\n    instances: pair\n  - name: files\n    instances: one\nplane: files\n";
         let pair = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    \
                     role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
                     unlock: passphrase\n";
-        let members = atomos_config::recommended::every(source, &[pair, pair]).expect("assembled");
-        for member in &members {
+        let members = atomos_config::recommended::every(
+            source,
+            &[pair, pair, "networks:\n  - network: lan\n"],
+        )
+        .expect("assembled");
+        for member in &members[..2] {
             let keys = super::needed(member);
             assert!(keys.contains(&Key::pair_authority("gw")), "{keys:?}");
         }

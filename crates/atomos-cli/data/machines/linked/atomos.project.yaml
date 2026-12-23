@@ -39,6 +39,7 @@ machines:
   - name: gw-hamburg
     site: hamburg
     instances: one
+plane: gw-berlin  # where the atomos Management Plane runs, whole
 
 links:
   - name: ber-ham

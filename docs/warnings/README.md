@@ -64,7 +64,9 @@ where the analysis requires what it misses
 depend on the machine (`pool-without-integrity`; a single office machine
 needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), one administrator where the project is large or
-a machine of it serves others (`single-administrator`). The hardware is
+a machine of it serves others (`single-administrator`), the Management
+Plane off the perimeter where a machine of the project stands off it
+(`plane-on-the-perimeter`). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -182,6 +184,7 @@ rather than left to answer nothing:
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |
+| [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | security | The Management Plane runs on the perimeter, where another machine could carry it | held until acknowledged | -- |
 | [`single-administrator`](single-administrator.md) | security | The project has one administrator, and no four eyes approve its brake's releases | held until acknowledged | -- |
 | [`administrator-key-expiring`](administrator-key-expiring.md) | security | An administrator's key expires within a month | operational | -- |
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |

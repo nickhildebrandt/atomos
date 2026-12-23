@@ -415,7 +415,7 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        image.stood_in = carried.stood_in(at, "image", self.display)?;
+        image.beside = carried.disks(at, "image", self.display)?;
         let dialled: Vec<(&str, &atomos_provider_simulator::Concentrator)> = carried
             .providers
             .iter()
@@ -521,9 +521,10 @@ impl Boot<'_> {
                 vault,
                 credentials: Vec::new(),
                 // The disks its mounts and pools look for, as the image
-                // under test is given them: its pools wait a minute at boot
-                // for the members its ESP lists, where none come.
-                stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
+                // under test is given them -- its pools wait a minute at
+                // boot for the members its ESP lists, where none come --
+                // and the NVMe disk its floor asks for (Q-513).
+                beside: carried.disks(at, &neighbour.name, &neighbour.name)?,
                 lines: qemu::Lines::default(),
             };
             running.push(
@@ -732,7 +733,7 @@ fn machines<'a>(
         handed: Vec::new(),
         vault,
         credentials,
-        stood_in: Vec::new(),
+        beside: qemu::Beside::default(),
         lines: qemu::Lines {
             asked,
             timekeeping: None,
@@ -754,7 +755,7 @@ fn machines<'a>(
             // Always: the operator's tests are asked on it once the image
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
-            stood_in: Vec::new(),
+            beside: qemu::Beside::default(),
             lines: qemu::Lines {
                 asked: true,
                 // The world's clock the image's, where no clock outside the
@@ -1295,9 +1296,9 @@ mod tests {
         .expect("both machines");
         let mut image = image;
         image.clock = super::qemu::Clock::Real;
-        image.stood_in = carried
-            .stood_in(run, "image", "the image")
-            .expect("its stand-in");
+        image.beside = carried
+            .disks(run, "image", "the image")
+            .expect("its stand-in, and no floor");
         // Started in the run's directory, its files in `at`: the run's own,
         // or the directory beside it of the project's other machines.
         let described = |machine: &super::qemu::Machine<'_>, at: &Path| {
