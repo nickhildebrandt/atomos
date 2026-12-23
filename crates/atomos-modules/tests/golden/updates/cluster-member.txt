@@ -1,0 +1,13 @@
+== /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
+== /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct

@@ -412,12 +412,17 @@ pub enum Error {
     )]
     Dyndns(bool),
 
-    /// The configuration ships its journal to the project's telemetry
-    /// receiver and the build was handed no `atomos-node` to ship it with,
-    /// or the build was handed one for a configuration that does not.
+    /// The configuration runs `atomos-node` -- it ships its journal to the
+    /// project's telemetry receiver, or is a member of a cluster -- and the
+    /// build was handed none, or the build was handed one for a
+    /// configuration that does not run it.
     #[error(
         "the configuration {}, and the build was handed {}",
-        if *.0 { "ships its journal" } else { "ships no journal" },
+        if *.0 {
+            "ships its journal or is a member of a cluster"
+        } else {
+            "neither ships its journal nor is a member of a cluster"
+        },
         if *.0 { "no atomos-node for it" } else { "an atomos-node for it" }
     )]
     Node(bool),
@@ -633,7 +638,7 @@ impl Prepared {
             (
                 config.vault.is_some(),
                 config.keeps_its_domain(),
-                config.ships_its_journal(),
+                config.runs_node(),
             ),
         )
     }
@@ -1421,9 +1426,9 @@ fn fit_the_vault(
         (None, false) => {}
         (_, keeps) => return Err(Error::Dyndns(keeps)),
     }
-    // The program that ships the journal, whose certificate the keyring
-    // gives it.
-    match (vaulted.node, config.ships_its_journal()) {
+    // The agent that ships the journal, whose certificate the keyring
+    // gives it, and lays a cluster's authorities down (decision 0148).
+    match (vaulted.node, config.runs_node()) {
         (Some(program), true) => {
             deliver::loadable(rootfs, program, "atomos-node")?;
             rootfs
@@ -2157,8 +2162,8 @@ mod tests {
             assert!(matches!(missing, Error::Node(true)), "{missing:?}");
             assert_eq!(
                 missing.to_string(),
-                "the configuration ships its journal, and the build was handed no atomos-node \
-                 for it"
+                "the configuration ships its journal or is a member of a cluster, and the build \
+                 was handed no atomos-node for it"
             );
             // A vault that opens for a PPPoE password, and no receiver named.
             let shipping_nothing = "networks:\n  - network: wan\n    pppoe:\n      \
@@ -2170,8 +2175,8 @@ mod tests {
             assert!(matches!(handed, Error::Node(false)), "{handed:?}");
             assert_eq!(
                 handed.to_string(),
-                "the configuration ships no journal, and the build was handed an atomos-node \
-                 for it"
+                "the configuration neither ships its journal nor is a member of a cluster, and \
+                 the build was handed an atomos-node for it"
             );
             assert!(fitted_with(blocks, shipping_nothing, (None, None)).is_ok());
             // One the image cannot run is refused before the machine starts.

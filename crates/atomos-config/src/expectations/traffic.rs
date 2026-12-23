@@ -394,9 +394,11 @@ impl Speaks {
         }
     }
 
-    /// The protocol an opening of `of` answers in.
+    /// The protocol an opening of `of` over `protocol` answers in: another
+    /// member of a cluster's ports by TLS -- the API server, etcd's two,
+    /// the kubelet -- and its pods' tunnel by `WireGuard` (decision 0148).
     #[must_use]
-    pub const fn of(of: &crate::openings::Of) -> Self {
+    pub const fn of(of: &crate::openings::Of, protocol: Protocol) -> Self {
         use crate::openings::Of;
         match of {
             Of::Resolver | Of::ResolverOverTcp => Self::Dns,
@@ -407,6 +409,10 @@ impl Speaks {
             Of::WireGuard(_) | Of::Link(_) => Self::WireGuard,
             Of::Service(_) => Self::Service,
             Of::Reflector => Self::Discovery,
+            Of::Cluster(_) => match protocol {
+                Protocol::Tcp => Self::Tls,
+                Protocol::Udp => Self::WireGuard,
+            },
         }
     }
 }

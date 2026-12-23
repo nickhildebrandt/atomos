@@ -312,7 +312,7 @@ impl Carried {
                 .map(|_| crate::program::shipped_program(asked.dyndns, crate::program::DYNDNS))
                 .transpose()?,
             node: config
-                .ships_its_journal()
+                .runs_node()
                 .then(|| crate::program::shipped_program(asked.node, crate::program::NODE))
                 .transpose()?,
         }))
@@ -2077,7 +2077,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_ships_its_journal_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
+    fn a_machine_that_ships_its_journal_or_runs_k3s_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
      {
         let program = std::path::PathBuf::from("/bin/true");
         let asked = crate::program::Where {
@@ -2121,6 +2121,26 @@ mod tests {
             .expect("nothing of it read")
             .expect("a vault opened at boot");
         assert_eq!(carried.node, None);
+        // A member of a site's cluster carries it, shipping nothing: it
+        // lays the cluster's authorities down (decision 0148).
+        let mut members = atomos_config::recommended::by_name(
+            "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
+             machines: [node1]\nnetworks:\n  - name: lab\n    range: 10.9.1.0/24\n    \
+             internet: none\nmachines:\n  - name: node1\n    instances: one\n",
+            &[(
+                "node1",
+                "target: vm\nnetworks:\n  - network: lab\n    address: \
+                 10.9.1.11\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
+                 mirrored: false\n    encrypted: true\nvault:\n  unlock: hypervisor\n",
+            )],
+        )
+        .expect("it reads");
+        let member = members.remove(0);
+        assert!(!member.ships_its_journal() && member.runs_node());
+        let carried = super::Carried::programs(&member, &asked)
+            .expect("read")
+            .expect("a vault opened at boot");
+        assert_eq!(carried.node.as_ref(), Some(&read));
     }
 
     #[test]

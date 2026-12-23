@@ -8,8 +8,10 @@
 //! name). [`issue`] is the one way atomos makes a certificate: version 3,
 //! a subject named by its common name alone, its key's use said by a
 //! [`Role`] -- an authority's `keyCertSign` and `cRLSign` under a critical
-//! `basicConstraints` with a path length, or a leaf's `digitalSignature`
-//! under a critical one that is no authority -- its handshakes by a
+//! `basicConstraints` with a path length, `digitalSignature` beside them
+//! for an authority that signs in its own name too, or a leaf's
+//! `digitalSignature` under a critical one that is no authority -- its
+//! handshakes by a
 //! [`Purpose`], its names, a permitted DNS subtree where one is given --
 //! and with it every address excluded -- a
 //! `subjectKeyIdentifier` always and an `authorityKeyIdentifier` where an
@@ -292,6 +294,15 @@ pub enum Role {
         /// How many authorities may stand between it and a leaf.
         path_length: u32,
     },
+    /// Signs certificates and handshakes of its own as well
+    /// (`digitalSignature` beside `keyCertSign` and `cRLSign`;
+    /// `basicConstraints` an authority, critical), with at most
+    /// `path_length` authorities below it: an authority as k3s makes its
+    /// own, whose key signs in its own name too.
+    AuthorityAndSigner {
+        /// How many authorities may stand between it and a leaf.
+        path_length: u32,
+    },
     /// Signs handshakes (`digitalSignature`; `basicConstraints` no
     /// authority, critical).
     Leaf,
@@ -421,6 +432,19 @@ pub fn issue(
         Role::Authority { path_length } => (
             KeyUsage::new()
                 .critical()
+                .key_cert_sign()
+                .crl_sign()
+                .build()?,
+            BasicConstraints::new()
+                .critical()
+                .ca()
+                .pathlen(path_length)
+                .build()?,
+        ),
+        Role::AuthorityAndSigner { path_length } => (
+            KeyUsage::new()
+                .critical()
+                .digital_signature()
                 .key_cert_sign()
                 .crl_sign()
                 .build()?,
@@ -661,6 +685,33 @@ mod tests {
         .expect("issued");
         let leaf = served(&["a.example.test"], &middle, &middle_key);
         (root, middle, middle_key, leaf)
+    }
+
+    #[test]
+    fn an_authority_that_signs_too_has_each_use_of_its_key_and_is_an_authority() {
+        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let certificate = issue(
+            &request(
+                "a signing root",
+                Role::AuthorityAndSigner { path_length: 0 },
+            ),
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .expect("issued");
+        assert!(certificate.signed_itself().expect("checked"));
+        let directory = tempfile::tempdir().expect("a directory");
+        kept(directory.path(), "root.pem", &certificate);
+        let text = openssl(
+            directory.path(),
+            &["x509", "-noout", "-text", "-in", "root.pem"],
+        );
+        for meant in [
+            "X509v3 Key Usage: critical\n                Digital Signature, Certificate Sign, CRL Sign",
+            "X509v3 Basic Constraints: critical\n                CA:TRUE, pathlen:0",
+        ] {
+            assert!(text.contains(meant), "{meant}: {text}");
+        }
     }
 
     #[test]
