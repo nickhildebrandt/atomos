@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
-//! `cargo xtask manual`, `desktop`, `site`, `oracles` and `wayland`, which
-//! `cargo xtask` hands to this program, built in the product's own debug
+//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland` and
+//! `generate`, which `cargo xtask` hands to this program, built in the product's own debug
 //! profile beside the crates it links, so that the CI's driver links none
 //! of them.
 //!
-//! Five tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Six tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
 //! the website, built from `site/` with the manual (roadmap M14.47); the
 //! Debian programs the oracle tests ask, pinned and laid out (decision
-//! 0077); and the Wayland protocols' checked-in code, generated again,
-//! checked and updated to upstream's newest releases (roadmap M22.74).
+//! 0077); the Wayland protocols' checked-in code, updated to upstream's
+//! newest releases (roadmap M22.74); and every file of the repository
+//! generated from the tree, written again or compared with what its
+//! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -26,6 +28,7 @@
 #![forbid(unsafe_code)]
 
 mod desktop;
+mod generated;
 mod manual;
 mod oracles;
 mod site;
@@ -86,28 +89,33 @@ enum Task {
         #[command(subcommand)]
         what: WaylandTask,
     },
+    /// Every file of the repository generated from the tree, as
+    /// `ci/generated.tsv` names it, written again where it differs from
+    /// what its generator writes.
+    Generate {
+        /// Write nothing: name each file that differs, and fail where any
+        /// does.
+        #[arg(long)]
+        check: bool,
+        /// The generators to run, by their names: `requirements`,
+        /// `vocabulary`, `wayland`, `every-construct`. Every one where none
+        /// is named.
+        names: Vec<String>,
+        /// A generator `cargo xtask generate` runs itself, whose rows of
+        /// the registry are its own: named by the driver as it hands over.
+        #[arg(long = "driver", value_name = "NAME")]
+        driver: Vec<String>,
+    },
 }
 
-/// What can be done with the Wayland protocols' code.
+/// What can be done with the Wayland protocols' code, besides generating
+/// it again (`cargo xtask generate`).
 #[derive(Debug, Subcommand)]
 enum WaylandTask {
-    /// Generate the code again from the XML `protocols/pins.yaml` pins,
-    /// each file held to its SHA-256: the files that differ written, the
-    /// ones no longer generated removed.
-    Regenerate,
     /// Pin each upstream release's newest version -- its tarball fetched
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
-    /// Compare the checked-in code with what the pins generate, byte for
-    /// byte, and write nothing: each file that differs named, and a failure
-    /// where any does.
-    Check {
-        /// The protocols' crate to compare: the workspace's own where none
-        /// is given.
-        #[arg(long = "crate")]
-        protocols: Option<PathBuf>,
-    },
 }
 
 /// What can be done with the oracles' packages.
@@ -212,6 +220,9 @@ enum Error {
     /// The Wayland protocols' code's.
     #[error(transparent)]
     Wayland(#[from] wayland::Error),
+    /// The generated files'.
+    #[error(transparent)]
+    Generated(#[from] generated::Error),
 }
 
 /// What can be done with the manual.
@@ -226,13 +237,10 @@ enum ManualTask {
         into: Option<PathBuf>,
     },
     /// Check the manual as stage 2 does: every page's front matter and
-    /// shape, every transcript's mark, the vocabulary Vale reads current,
-    /// the command reference complete, every link and anchor of the built
-    /// pages, and two builds the same to the byte.
+    /// shape, every transcript's mark, the command reference complete,
+    /// every link and anchor of the built pages, and two builds the same to
+    /// the byte.
     Check,
-    /// Write what Vale reads of the terminology -- its vocabulary and the
-    /// words it replaces -- from `manual/terminology.yaml`.
-    Vocabulary,
     /// Follow every link and anchor of a manual built elsewhere -- the
     /// Debian package's, unpacked -- as `check` follows its own build's:
     /// every file a page loads or links to there, every fragment to an id,
@@ -350,7 +358,6 @@ fn run(
             ManualTask::Check => {
                 manual::check(source, &target.join("manual/check"), target, output)
             }
-            ManualTask::Vocabulary => manual::vocabulary(source, output),
             ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
@@ -429,7 +436,40 @@ fn run(
             output,
             download,
         ),
+        Task::Generate {
+            check,
+            names,
+            driver,
+        } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
+}
+
+/// The generated files of the workspace at `workspace` that the generators
+/// `named` write -- every one's where none is named, the rows of the
+/// `driver`'s own generators its -- checked against their generators when
+/// `check`, else written again where they differ.
+fn generate_task(
+    (check, named, driver): (bool, &[String], &[String]),
+    workspace: &Path,
+    output: &Output,
+) -> Result<(), Error> {
+    let asked = generated::Asked { named, driver };
+    if check {
+        let generators = generated::check(workspace, asked)?;
+        output.note(&format!(
+            "every file of {} the {generators} generator(s) write is as they write it",
+            generated::REGISTRY
+        ));
+    } else {
+        let written = generated::generate(workspace, asked)?;
+        for path in &written {
+            output.note(&format!("{path} written"));
+        }
+        if written.is_empty() {
+            output.note("every generated file is as its generator writes it");
+        }
+    }
+    Ok(())
 }
 
 /// `what` done with the Wayland protocols' code of the crate at `root`,
@@ -441,22 +481,6 @@ fn wayland_task(
     download: oracles::Download<'_>,
 ) -> Result<(), Error> {
     match what {
-        WaylandTask::Check { protocols } => {
-            let root = protocols.as_deref().unwrap_or(root);
-            wayland::check(root)?;
-            output.note(&format!(
-                "{} is what the pins generate, byte for byte",
-                root.join(atomos_wayland_scanner::pins::GENERATED).display()
-            ));
-        }
-        WaylandTask::Regenerate => {
-            let differences = wayland::regenerate(root)?;
-            output.note(&format!(
-                "{} files of {} changed",
-                differences.len(),
-                root.join(atomos_wayland_scanner::pins::GENERATED).display()
-            ));
-        }
         WaylandTask::Update => {
             let updated = wayland::update(root, download, std::time::SystemTime::now())?;
             for release in &updated {
@@ -608,25 +632,6 @@ mod tests {
             (&registry, &nothing),
         )
         .expect("checked");
-
-        let terms = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::copy(
-            source.join("terminology.yaml"),
-            terms.path().join("terminology.yaml"),
-        )
-        .expect("copied");
-        run(
-            &task(ManualTask::Vocabulary),
-            (terms.path(), target.path()),
-            &output,
-            (&registry, &nothing),
-        )
-        .expect("written");
-        assert_eq!(
-            std::fs::read_to_string(terms.path().join(manual::terminology::ACCEPTED))
-                .expect("written"),
-            std::fs::read_to_string(source.join(manual::terminology::ACCEPTED)).expect("committed"),
-        );
     }
 
     /// What a page says of atomos to a search engine, a preview card and the
@@ -851,7 +856,7 @@ mod tests {
     }
 
     #[test]
-    fn the_wayland_code_is_regenerated_and_updated_in_the_workspace_above_the_manual() {
+    fn the_wayland_code_is_updated_in_the_workspace_above_the_manual() {
         let workspace = tempfile::tempdir().expect("a directory of the test's own");
         let source = workspace.path().join("manual");
         let root = workspace.path().join(wayland::CRATE);
@@ -861,29 +866,6 @@ mod tests {
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
         let task = |what| Task::Wayland { what };
-        run(
-            &task(WaylandTask::Regenerate),
-            places,
-            &output,
-            (&registry, &nothing),
-        )
-        .expect("regenerated");
-        assert!(root.join("src/generated/mod.rs").is_file());
-        let checked = |protocols: Option<PathBuf>| {
-            run(
-                &task(WaylandTask::Check { protocols }),
-                places,
-                &output,
-                (&registry, &nothing),
-            )
-        };
-        checked(None).expect("the workspace's own, as generated");
-        checked(Some(root.clone())).expect("the crate named, as generated");
-        std::fs::write(root.join("src/generated/mod.rs"), "").expect("written");
-        assert!(matches!(
-            checked(None),
-            Err(Error::Wayland(wayland::Error::Differs { .. }))
-        ));
         let download = wayland::tests::serving(wayland::tests::LISTING);
         for _ in 0..2 {
             // Once to the newest release, and once finding it pinned.
@@ -900,16 +882,64 @@ mod tests {
                 .expect("written")
                 .contains("version: 9.1.0\n")
         );
+        assert!(root.join("src/generated/mod.rs").is_file());
         std::fs::remove_file(root.join("protocols/pins.yaml")).expect("removed");
         assert!(matches!(
             run(
-                &task(WaylandTask::Regenerate),
+                &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &nothing)
+                (&registry, &download)
             ),
             Err(Error::Wayland(_))
         ));
+    }
+
+    #[test]
+    fn the_generated_files_are_written_and_checked_in_the_workspace_above_the_manual() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        crate::generated::tests::workspace(workspace.path());
+        let source = workspace.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
+        let places = (source.as_path(), target.path());
+        let generate = |check, driver: &[&str]| {
+            run(
+                &Task::Generate {
+                    check,
+                    names: Vec::new(),
+                    driver: driver.iter().map(|name| (*name).to_owned()).collect(),
+                },
+                places,
+                &output,
+                (&registry, &nothing),
+            )
+        };
+        // Without the driver's names, its row is of no generator.
+        let alone = generate(true, &[]);
+        assert!(
+            matches!(
+                &alone,
+                Err(Error::Generated(crate::generated::Error::Registry(wrong)))
+                    if wrong == &["docs/host-tools.md names `cargo xtask generate host-tools`, \
+                                   which is no generator"]
+            ),
+            "{alone:?}"
+        );
+        let generate = |check| generate(check, &["host-tools"]);
+        let checked = generate(true);
+        assert!(
+            matches!(
+                checked,
+                Err(Error::Generated(crate::generated::Error::Differs(_)))
+            ),
+            "{checked:?}"
+        );
+        generate(false).expect("written");
+        generate(false).expect("nothing left to write");
+        generate(true).expect("as generated");
+        assert!(workspace.path().join("docs/requirements.md").is_file());
     }
 
     /// A program as cargo leaves it at `path`: the program and cargo's lock

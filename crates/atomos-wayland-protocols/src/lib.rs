@@ -4,14 +4,14 @@
 //! their XML and checked in (roadmap M22.74, the owner's decision of
 //! 2026-12-21).
 //!
-//! Everything under `src/generated/` is written by `cargo xtask wayland
-//! regenerate` from the XML in `protocols/`, each file pinned by its
+//! Everything under `src/generated/` is written by `cargo xtask generate`
+//! from the XML in `protocols/`, each file pinned by its
 //! SHA-256 in `protocols/pins.yaml`, and is never edited by hand: a
 //! change the atomos Desktop needs is made in a thin layer of its own above
 //! it -- `atomos-wayland`'s modules for a compositor -- or in the generator,
-//! `atomos-wayland-scanner`. The contract stage generates the code again
-//! from the pinned XML and holds every file to it byte for byte
-//! (`cargo xtask wayland check`).
+//! `atomos-wayland-scanner`. Stage 2 generates the code again from the
+//! pinned XML and holds every file to it byte for byte (`cargo xtask
+//! generate --check`).
 //!
 //! Each protocol is a module of the name its pin gives it -- `wayland`,
 //! `xdg_shell`, `ext_idle_notify`, `atomos_shell` for atomos's own

@@ -38,6 +38,8 @@ pub(super) enum Class {
     Joining,
 }
 
+// @generated: the table below, from GLib 2.84's `g_unichar_type`, by a program
+// run by hand; ci/generated.tsv names it.
 /// The characters of each class, as ranges of code points, in order; a
 /// character in none is of no class, and ends a word.
 const CLASSES: &[(u32, u32, Class)] = &[

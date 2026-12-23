@@ -280,6 +280,20 @@ mod tests {
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
         );
+        // What the repository's rules ask of every tree besides: the
+        // registry of generated files and the documentation's two entries,
+        // the questions linked from the brain's.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+        staged(
+            root,
+            "docs/README.md",
+            "# The brain\n\n[The questions](QUESTIONS.md)\n",
+        );
+        staged(root, "manual/src/SUMMARY.md", "# Summary\n");
         // A rule of its own that reads nothing fails the stage, though the
         // others read.
         assert_eq!(
@@ -296,7 +310,7 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
             said.iter()
-                .any(|line| line.contains("over 3 file(s) of the index: 0 finding(s)")),
+                .any(|line| line.contains("over 6 file(s) of the index: 0 finding(s)")),
             "{said:?}"
         );
         assert!(
@@ -317,7 +331,7 @@ mod tests {
         );
         assert!(
             said.contains(
-                &"        2 rule(s) over the change: 2 file(s) of the index against 0 of HEAD"
+                &"        2 rule(s) over the change: 3 file(s) of the index against 0 of HEAD"
                     .to_owned()
             ),
             "{said:?}"
@@ -407,6 +421,19 @@ mod tests {
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "ci/a.tsv", LIST);
         staged(root, "docs/planning/roadmap.md", ROADMAP);
+        // The registry of generated files and the documentation's two
+        // entries, the roadmap linked from the brain's.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+        staged(
+            root,
+            "docs/README.md",
+            "# The brain\n\n[The roadmap](planning/roadmap.md)\n",
+        );
+        staged(root, "manual/src/SUMMARY.md", "# Summary\n");
         git(
             root,
             &[

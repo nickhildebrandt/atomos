@@ -9,6 +9,8 @@
 //! test `every_character_reference_unescapes_as_jinja2_reads_it` holds them
 //! to that Python through `striptags`, every name with its `;` and without.
 
+// @generated: the three tables below, from Python 3.13.5's `html.entities`, by a
+// program run by hand; ci/generated.tsv names it.
 /// Every name HTML gives a character, with its `;` where the standard writes
 /// one and a few without, as `html.entities.html5` holds them: in the order
 /// of their bytes, to be found by halving.

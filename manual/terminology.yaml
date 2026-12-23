@@ -6,7 +6,7 @@
 # `explained`, the page beneath src/ that explains it from the ground up,
 # which the glossary links the term to.
 #
-# From this file `cargo xtask manual vocabulary` writes what Vale reads, and
+# From this file `cargo xtask generate vocabulary` writes what Vale reads, and
 # the build writes the glossary's entries. The words are the schema's and the
 # command line's, so that the manual cannot name a thing other than atomos
 # does.

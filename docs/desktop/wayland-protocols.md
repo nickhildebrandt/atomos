@@ -21,8 +21,8 @@ crates/atomos-wayland-protocols/
   src/generated/               the code: never edited by hand
 
 crates/atomos-wayland-scanner/  the generator: wayland-scanner 0.31.11, adopted
-crates/atomos-manual-build/src/wayland.rs  cargo xtask wayland regenerate | check | update
-ci/legacy.sh                   check_protocol_code_generated: the code == the pins', byte for byte
+crates/atomos-manual-build/src/wayland.rs  cargo xtask generate [--check] wayland | wayland update
+ci/generated.tsv               its row: the code, the generator and the XML it is generated from
 ```
 
 ```text
@@ -31,7 +31,7 @@ ci/legacy.sh                   check_protocol_code_generated: the code == the pi
                              generate (both sides) + prettyplease v
                                                        src/generated/**
                                                                  |
-  cargo xtask wayland check (contract stage): generated again == checked in
+  cargo xtask generate --check (stage 2): generated again == checked in
 ```
 
 A protocol of atomos's own -- `atomos_shell_v1`, between the compositor
@@ -109,14 +109,15 @@ differs from upstream, and why:
 
 ## Regenerating and updating
 
-`cargo xtask wayland regenerate` writes the code from the pinned XML,
-each file first held to its SHA-256: the files that differ are written,
+`cargo xtask generate` writes the code from the pinned XML, as it writes
+every generated file of the repository (`ci/generated.tsv`), each file of
+the XML first held to its SHA-256: the files that differ are written,
 the ones no longer generated removed -- those first: a symbolic link
 where generated code belongs is such a file, and goes before anything is
 written, so nothing is written through it; a file is replaced, never
 written through; and the directory itself may be no link. A change of the
 generator is made together with the code it regenerates. `cargo xtask
-wayland check` compares the same way and writes nothing.
+generate --check` compares the same way and writes nothing.
 
 `cargo xtask wayland update` pins each project's newest release. It
 knows where each publishes: wayland and wayland-protocols under GitLab's
@@ -148,21 +149,25 @@ diff is landed.
 
 ## What holds it
 
-- The contract stage's `check_protocol_code_generated` runs `cargo xtask
-  wayland check` -- the program `cargo xtask` hands the task to,
-  `atomos-manual-build`, as it hands every task that links the product --
-  and fails on a file edited, added or left behind, or XML
-  that is not the file pinned; its breakers make each happen to a copy of
-  the crate. It fails too on a `src/generated/` in any other crate.
+- Stage 2 runs `atomos-manual-build`'s test
+  `every_generated_file_of_the_repository_is_what_its_generator_writes`,
+  the product's part of `cargo xtask generate --check`, on the repository,
+  which fails on a file edited, added or left behind, or XML that is not
+  the file pinned; its test of a workspace of its own makes each happen.
+- Every file the scanner writes opens with the mark `@generated`, and
+  stage 1's conformance rule C-GENERATED-1 holds the marked files and the
+  rows of `ci/generated.tsv` to each other.
 - `tests/every_construct.rs` compiles and lints the code of a protocol of
   the tests' own that says everything a protocol can, so that a construct
-  no protocol atomos speaks uses yet still builds.
+  no protocol atomos speaks uses yet still builds. Its code is generated
+  like the crate's own, `cargo xtask generate every-construct`, and held
+  to its generator by the same comparison in stage 2.
 - The contract stage fails on a call of wayland-scanner's macros or a
   dependency on `wayland-scanner` or `wayland-protocols`
   (`check_protocol_code_checked_in`, with its breakers).
 - Coverage does not measure this crate's `src/generated/` (CONTRIBUTING.md
-  §7), and no other crate's: its generator is measured, and the code is
-  held byte for byte to it.
+  §7): its generator is measured, and the code is held byte for byte to
+  it.
 
 ## Caveats
 

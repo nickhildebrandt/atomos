@@ -50,6 +50,7 @@ pub mod control_groups;
 pub mod deadline;
 pub mod fold;
 pub mod frametrace;
+pub mod generate;
 pub mod hardware;
 pub mod history;
 pub mod judge;

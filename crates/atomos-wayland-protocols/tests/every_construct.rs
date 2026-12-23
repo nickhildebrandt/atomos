@@ -10,9 +10,9 @@
 //! is generated, compiled and linted all the same, so that a protocol that
 //! says it later finds code that builds.
 //!
-//! The files are held to the generator by tests/generated.rs, which
-//! compiles without them: `ATOMOS_BLESS=1 cargo test --test generated`
-//! writes them anew where a change of the generator changes them.
+//! The files are held to the generator by `cargo xtask generate --check`
+//! in stage 2, and `cargo xtask generate every-construct` writes them anew
+//! where a change of the generator changes them.
 
 /// The core protocol, as the generated code names it: `crate::wayland`.
 pub use atomos_wayland_protocols::wayland;

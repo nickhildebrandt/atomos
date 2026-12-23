@@ -59,6 +59,9 @@
 //!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
 //!   that is not is said with the index that should link it
 //!   ([`pages`](self));
+//! - **C-GENERATED-1**, every generated file marked and registered: the
+//!   files marked `@generated` and the rows of `ci/generated.tsv` are one
+//!   set, each row held to its source or a debt ([`generated`](self)).
 //!
 //! Beside them, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
@@ -74,6 +77,7 @@ mod change;
 mod day;
 mod errors;
 mod form;
+pub mod generated;
 mod ids;
 pub mod lists;
 mod markers;
@@ -362,6 +366,7 @@ pub const RULES: &[Rule] = &[
     pauses::RULE,
     pauses::POLLS_RULE,
     pages::RULE,
+    generated::RULE,
 ];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of

@@ -273,7 +273,7 @@ fn listable(call: SystemCall) -> bool {
 }
 
 /// The first lines a list is written with.
-const HEADING: &str = "# The system calls this helper makes once it is confined, from its trace (decision 0139).\n# A call with a reason after it is the margin, allowed though the trace need not show it.\n";
+const HEADING: &str = "# The system calls this helper makes once it is confined, @generated from its trace (decision 0139).\n# A call with a reason after it is the margin, allowed though the trace need not show it.\n";
 
 impl AllowList {
     /// The list of `entries`, each call once: where one is given twice, the

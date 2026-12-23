@@ -131,6 +131,18 @@ impl Fixture {
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
+            // What the repository's rules ask of every tree besides: the
+            // registry of generated files and the documentation's two
+            // entries, the questions linked from the brain's.
+            (
+                "ci/generated.tsv",
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+            ),
+            (
+                "docs/README.md",
+                "# The brain\n\n[The questions](QUESTIONS.md)\n",
+            ),
+            ("manual/src/SUMMARY.md", "# Summary\n"),
         ] {
             fixture.write(path, text);
         }
@@ -378,7 +390,7 @@ fn a_whole_tier_sweeps_first_runs_the_rules_and_keeps_its_own_time() {
     let all = said.all();
     assert!(all.contains("swept the build directories"), "{all}");
     assert!(
-        all.contains("rule(s) over 6 file(s) of the index: 0 finding(s)"),
+        all.contains("rule(s) over 9 file(s) of the index: 0 finding(s)"),
         "{all}"
     );
     let kept = fixture.kept();

@@ -68,3 +68,12 @@ and fails where the Vale found is another version.**
   `--strict` makes a failure.
 - Raising Vale is changing two lines in `ci/install-vale.sh`, with the
   hash read three ways again.
+
+**Amended 2026-12-22** (roadmap M0.172, the block standardsdocs;
+STD-STRUCT-15): Vale's vocabulary and substitution rule are written by
+`cargo xtask generate vocabulary`, one of the generators of
+`ci/generated.tsv`, each file opening with the mark `@generated`;
+the stage-2 test of the product's part of `cargo xtask generate --check`
+holds them to the terminology,
+in place of `cargo xtask manual vocabulary` and the vocabulary step of
+`cargo xtask manual check`.

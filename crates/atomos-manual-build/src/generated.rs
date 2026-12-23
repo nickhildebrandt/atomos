@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The product's part of `cargo xtask generate` (STD-STRUCT-15, STD-UNI-05):
+//! the files generated from the tree by what links the product, written
+//! again, or with `--check` compared and nothing written. The driver
+//! (`atomos_ci::generate`) runs the rest -- its own generator, and every
+//! test that writes its files -- and hands this program the names of its
+//! own generators with `--driver`. Generators named run alone: `cargo
+//! xtask generate vocabulary`.
+//!
+//! The files are the rows of `ci/generated.tsv` whose generator is
+//! `cargo xtask generate <name>`; each name is a generator here or the
+//! driver's, and each generator writes exactly the files its rows name -- the one held to the
+//! other in both directions before anything is written or compared, so
+//! that a file is never written by a generator the registry does not name,
+//! nor named by a row no generator writes. Each file opens with the mark
+//! `@generated` its generator writes, which the conformance rule
+//! C-GENERATED-1 holds to the registry in stage 1; `atomos-manual-build`'s
+//! test of this module runs `--check` on the repository in stage 2.
+//!
+//! - `requirements`: `docs/requirements.md` from its mark to its end, from
+//!   `atomos_config::requirements::CONTRIBUTORS`;
+//! - `vocabulary`: what Vale reads of `manual/terminology.yaml`;
+//! - `wayland`: the protocols' code, from the XML its pins name;
+//! - `every-construct`: the code of the protocols' crate's own protocol of
+//!   every construct, which its test `tests/every_construct.rs` compiles.
+//!
+//! Verifies: STD-STRUCT-15, STD-UNI-05.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+/// The registry of generated files, from the workspace's root.
+pub(crate) const REGISTRY: &str = "ci/generated.tsv";
+
+/// The command a row of the registry names for a generator of this
+/// module, before the generator's name.
+const COMMAND: &str = "cargo xtask generate ";
+
+/// Why the generated files were not written or compared.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    /// The registry could not be read.
+    #[error("{REGISTRY} could not be read")]
+    Unread(#[source] std::io::Error),
+    /// The registry and the generators disagree.
+    #[error("{REGISTRY} and the generators of `cargo xtask generate` disagree: {}", .0.join("; "))]
+    Registry(Vec<String>),
+    /// Files are not what their generators write.
+    #[error(
+        "{} file(s) are not what their generators write: {}; run `cargo xtask generate`",
+        .0.len(),
+        .0.join(", ")
+    )]
+    Differs(Vec<String>),
+    /// A generator named that is none.
+    #[error("`{0}` is no generator of `cargo xtask generate`: {known}", known = names())]
+    Unknown(String),
+    /// The manual's terminology.
+    #[error(transparent)]
+    Manual(#[from] crate::manual::Error),
+    /// The protocols' code.
+    #[error(transparent)]
+    Wayland(#[from] crate::wayland::Error),
+    /// The requirements page holds no mark where its generated part
+    /// begins.
+    #[error("{0} holds no line `{1}` its generated part begins with")]
+    Unmarked(&'static str, &'static str),
+    /// A file could not be read or written.
+    #[error("{doing} {path} failed")]
+    File {
+        /// What was being done.
+        doing: &'static str,
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// Whole files, each by its path from the workspace's root, made from the
+/// workspace at the root given.
+type Files = fn(&Path) -> Result<Vec<(String, Vec<u8>)>, Error>;
+
+/// Code made from the protocols' crate at the root given.
+type Code = fn(&Path) -> Result<atomos_wayland_scanner::Tree, crate::wayland::Error>;
+
+/// What a generator writes.
+#[derive(Clone, Copy)]
+enum Writes {
+    /// Whole files, as [`Files`] makes them.
+    Files(Files),
+    /// Code: a directory of the protocols' crate written whole, a file it
+    /// holds that is no longer generated removed.
+    Code {
+        /// The code.
+        made: Code,
+        /// Its directory, from the protocols' crate.
+        directory: &'static str,
+    },
+}
+
+/// What is asked of the generators.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Asked<'a> {
+    /// The generators named; every one where none is.
+    pub(crate) named: &'a [String],
+    /// The names of the driver's own generators, whose rows are its.
+    pub(crate) driver: &'a [String],
+}
+
+/// A generator.
+struct Generator {
+    /// Its name, as `cargo xtask generate <name>` names it.
+    name: &'static str,
+    /// What it writes.
+    writes: Writes,
+}
+
+/// Every generator, by its name.
+const GENERATORS: &[Generator] = &[
+    Generator {
+        name: "requirements",
+        writes: Writes::Files(requirements),
+    },
+    Generator {
+        name: "vocabulary",
+        writes: Writes::Files(vocabulary),
+    },
+    Generator {
+        name: "wayland",
+        writes: Writes::Code {
+            made: protocols_code,
+            directory: atomos_wayland_scanner::pins::GENERATED,
+        },
+    },
+    Generator {
+        name: "every-construct",
+        writes: Writes::Code {
+            made: crate::wayland::every_construct,
+            directory: crate::wayland::EVERY_CONSTRUCT_CODE,
+        },
+    },
+];
+
+/// The protocols' code, from the XML the pins of the crate at `root` name.
+fn protocols_code(root: &Path) -> Result<atomos_wayland_scanner::Tree, crate::wayland::Error> {
+    Ok(atomos_wayland_scanner::pins::regenerated(root)?)
+}
+
+/// The generators' names, as an error lists them.
+fn names() -> String {
+    GENERATORS
+        .iter()
+        .map(|generator| generator.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The requirements page, its part before the mark as it is.
+const REQUIREMENTS: &str = "docs/requirements.md";
+
+/// `docs/requirements.md`, its generated part from what every contributor
+/// adds.
+fn requirements(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let path = root.join(REQUIREMENTS);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::File {
+        doing: "reading",
+        path,
+        source,
+    })?;
+    let page = atomos_config::requirements::page(&text).ok_or(Error::Unmarked(
+        REQUIREMENTS,
+        atomos_config::requirements::GENERATED,
+    ))?;
+    Ok(vec![(REQUIREMENTS.to_owned(), page.into_bytes())])
+}
+
+/// What Vale reads of the manual's terminology.
+fn vocabulary(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    Ok(crate::manual::vocabulary(&root.join(MANUAL))?
+        .into_iter()
+        .map(|(path, text)| (format!("{MANUAL}/{path}"), text.into_bytes()))
+        .collect())
+}
+
+/// The manual's sources, from the workspace's root.
+const MANUAL: &str = "manual";
+
+/// The code's `directory` of the protocols' crate, from the workspace's
+/// root.
+fn code(directory: &str) -> String {
+    format!("{}/{directory}/", crate::wayland::CRATE)
+}
+
+/// The generators `named` -- every one where none is -- of those the
+/// registry of the workspace at `root` names, in its order: the registry
+/// held to [`GENERATORS`] in both directions, and each generator's files
+/// to its rows, whichever are named.
+fn chosen(root: &Path, asked: Asked<'_>) -> Result<Vec<&'static Generator>, Error> {
+    if let Some(unknown) = asked
+        .named
+        .iter()
+        .find(|name| !GENERATORS.iter().any(|known| known.name == name.as_str()))
+    {
+        return Err(Error::Unknown(unknown.clone()));
+    }
+    Ok(registered(root, asked.driver)?
+        .into_iter()
+        .map(|(generator, _)| generator)
+        .filter(|generator| {
+            asked.named.is_empty() || asked.named.iter().any(|name| name == generator.name)
+        })
+        .collect())
+}
+
+/// The generators the registry of the workspace at `root` names, in its
+/// order, each with the paths its rows name -- held to [`GENERATORS`] and
+/// the `driver`'s in both directions, and each generator's files to its
+/// rows.
+///
+/// The registry's two first columns alone are read here, as this program
+/// may not link the conformance rules' reader (CONTRIBUTING.md §5): a row
+/// out of form is the rule C-GENERATED-1's finding in stage 1, before any
+/// generator runs.
+fn registered(
+    root: &Path,
+    driver: &[String],
+) -> Result<Vec<(&'static Generator, BTreeSet<String>)>, Error> {
+    let text = std::fs::read_to_string(root.join(REGISTRY)).map_err(Error::Unread)?;
+    let mut rows: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut wrong = Vec::new();
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        let mut columns = line.split('\t');
+        let (Some(path), Some(generator)) = (columns.next(), columns.next()) else {
+            continue;
+        };
+        let Some(name) = generator.strip_prefix(COMMAND) else {
+            continue;
+        };
+        if GENERATORS.iter().any(|known| known.name == name) {
+            rows.entry(name).or_default().insert(path.to_owned());
+        } else if !driver.iter().any(|known| known == name) {
+            wrong.push(format!("{path} names `{generator}`, which is no generator"));
+        }
+    }
+    let mut found = Vec::new();
+    for generator in GENERATORS {
+        let Some(paths) = rows.remove(generator.name) else {
+            wrong.push(format!("the generator `{}` has no row", generator.name));
+            continue;
+        };
+        let writes: BTreeSet<String> = match generator.writes {
+            Writes::Files(made) => made(root)?.into_iter().map(|(path, _)| path).collect(),
+            Writes::Code { directory, .. } => BTreeSet::from([code(directory)]),
+        };
+        for path in writes.symmetric_difference(&paths) {
+            wrong.push(if writes.contains(path) {
+                format!(
+                    "`{COMMAND}{}` writes {path}, which no row names",
+                    generator.name
+                )
+            } else {
+                format!("{path}: `{COMMAND}{}` does not write it", generator.name)
+            });
+        }
+        found.push((generator, paths));
+    }
+    if wrong.is_empty() {
+        Ok(found)
+    } else {
+        Err(Error::Registry(wrong))
+    }
+}
+
+/// Every file the generators `named` -- every one where none is -- write
+/// in the workspace at `root` that is not what its generator writes, by
+/// its path from the root -- the protocols' code by each file of it -- in
+/// the order of the generators.
+///
+/// # Errors
+///
+/// [`Error`]: a name of no generator, a registry that does not agree with
+/// the generators, or a generator that fails.
+pub(crate) fn differences(root: &Path, asked: Asked<'_>) -> Result<Vec<String>, Error> {
+    let mut differing = Vec::new();
+    for generator in chosen(root, asked)? {
+        match generator.writes {
+            Writes::Files(made) => {
+                for (path, bytes) in made(root)? {
+                    if !is_written(&root.join(&path), &bytes) {
+                        differing.push(path);
+                    }
+                }
+            }
+            Writes::Code { made, directory } => {
+                let crate_root = root.join(crate::wayland::CRATE);
+                differing.extend(
+                    crate::wayland::differing(&made(&crate_root)?, &crate_root.join(directory))?
+                        .iter()
+                        .map(|path| format!("{}{}", code(directory), path.display())),
+                );
+            }
+        }
+    }
+    Ok(differing)
+}
+
+/// Whether `path` holds `bytes`: a file, never a link to one.
+fn is_written(path: &Path, bytes: &[u8]) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_file())
+        && std::fs::read(path).ok().as_deref() == Some(bytes)
+}
+
+/// `cargo xtask generate --check`: every file the generators `named` --
+/// every one where none is -- write in the workspace at `root` as its
+/// generator writes it, nothing written. How many generators were asked.
+///
+/// # Errors
+///
+/// [`Error::Differs`] naming each file that is not; [`Error`] for a name
+/// of no generator, a registry that does not agree with the generators,
+/// or a generator that fails.
+pub(crate) fn check(root: &Path, asked: Asked<'_>) -> Result<usize, Error> {
+    let differing = differences(root, asked)?;
+    if differing.is_empty() {
+        Ok(chosen(root, asked)?.len())
+    } else {
+        Err(Error::Differs(differing))
+    }
+}
+
+/// `cargo xtask generate`: every file the generators `named` -- every one
+/// where none is -- write in the workspace at `root` written again where it
+/// is not what its generator writes, each in place of what was there -- a
+/// link replaced, never written through. The files written, by their
+/// paths from the root.
+///
+/// # Errors
+///
+/// [`Error`]: a name of no generator, a registry that does not agree with
+/// the generators, a generator that fails, or a file not written.
+pub(crate) fn generate(root: &Path, asked: Asked<'_>) -> Result<Vec<String>, Error> {
+    let mut written = Vec::new();
+    for generator in chosen(root, asked)? {
+        match generator.writes {
+            Writes::Files(made) => {
+                for (path, bytes) in made(root)? {
+                    let at = root.join(&path);
+                    if !is_written(&at, &bytes) {
+                        replaced(&at, &bytes)?;
+                        written.push(path);
+                    }
+                }
+            }
+            Writes::Code { made, directory } => {
+                let crate_root = root.join(crate::wayland::CRATE);
+                let tree = made(&crate_root)?;
+                let changed = crate::wayland::written_whole(&tree, &crate_root.join(directory))?;
+                written.extend(changed.iter().map(|difference| {
+                    format!(
+                        "{}{}",
+                        code(directory),
+                        crate::wayland::path_of(difference).display()
+                    )
+                }));
+            }
+        }
+    }
+    Ok(written)
+}
+
+/// `bytes` written to `path`, in place of what is there: a link is
+/// removed, never written through, and a directory missing on the way
+/// made.
+fn replaced(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let failed = |doing| {
+        let path = path.to_owned();
+        move |source| Error::File {
+            doing,
+            path,
+            source,
+        }
+    };
+    if std::fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
+        std::fs::remove_file(path).map_err(failed("replacing"))?;
+    }
+    let directory = path.parent().unwrap_or(Path::new(""));
+    std::fs::create_dir_all(directory).map_err(failed("making the directory of"))?;
+    std::fs::write(path, bytes).map_err(failed("writing"))
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::Path;
+
+    use super::{Asked, Error, REGISTRY, check, differences, generate};
+
+    /// What the check of the repository reads, each by its path from the
+    /// repository's root and the path to it: named rather than the root,
+    /// so that a change to any of them runs the check (M0.27).
+    const READS: [(&str, &str); 5] = [
+        (
+            REGISTRY,
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
+        ),
+        (
+            "docs/requirements.md",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/requirements.md"),
+        ),
+        (
+            "manual/terminology.yaml",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual/terminology.yaml"),
+        ),
+        (
+            "manual/styles/",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual/styles/"),
+        ),
+        (
+            "crates/atomos-wayland-protocols/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-wayland-protocols/"
+            ),
+        ),
+    ];
+
+    /// The repository's root: the registry's path, its own name taken off
+    /// its end.
+    fn repository() -> &'static Path {
+        let (name, path) = READS[0];
+        Path::new(
+            path.strip_suffix(name)
+                .expect("the registry's path ends with its name"),
+        )
+    }
+
+    /// The driver's own generators, as `cargo xtask generate` names them
+    /// to this program: its page of the host's tools.
+    static DRIVER: std::sync::LazyLock<Vec<String>> =
+        std::sync::LazyLock::new(|| vec!["host-tools".to_owned()]);
+
+    /// No generator named: every one, the driver's rows its own.
+    fn every() -> Asked<'static> {
+        Asked {
+            named: &[],
+            driver: &DRIVER,
+        }
+    }
+
+    /// The generators `named` alone, the driver's rows its own.
+    fn alone(named: &[String]) -> Asked<'_> {
+        Asked {
+            named,
+            driver: &DRIVER,
+        }
+    }
+
+    /// The registry's rows for every generator, as a workspace of a test's
+    /// own writes them.
+    const ROWS: &str = "# kind: data\n\
+        docs/requirements.md\tcargo xtask generate requirements\tcrates/atomos-config/src/requirements.rs\tpart: tail\tthe table\n\
+        manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
+        manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
+        crates/atomos-wayland-protocols/src/generated/\tcargo xtask generate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
+        crates/atomos-wayland-protocols/tests/golden/every-construct/\tcargo xtask generate every-construct\tcrates/atomos-wayland-protocols/tests/fixtures/\tthe tests' code\n\
+        docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
+        crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n";
+
+    /// A workspace of a test's own at `root`: every generator's inputs,
+    /// and its registry.
+    pub(crate) fn workspace(root: &Path) {
+        for (name, path) in &READS[1..3] {
+            let to = root.join(name);
+            std::fs::create_dir_all(to.parent().expect("a directory")).expect("made");
+            std::fs::copy(path, to).expect("copied");
+        }
+        crate::wayland::tests::protocols_crate(&root.join(crate::wayland::CRATE), "9.0.0");
+        let registry = root.join(REGISTRY);
+        std::fs::create_dir_all(registry.parent().expect("a directory")).expect("made");
+        std::fs::write(registry, ROWS).expect("written");
+    }
+
+    /// The repository's own generated files are what their generators
+    /// write: the stage-2 comparison of every row of ci/generated.tsv a
+    /// generator of `cargo xtask generate` writes (class P, its oracle the
+    /// generator run now on the inputs the tree holds).
+    ///
+    /// Verifies: STD-STRUCT-15, STD-UNI-05.
+    #[test]
+    fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
+        let checked = check(repository(), every());
+        let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(generators, 4);
+    }
+
+    /// State transition: a workspace's files missing, written, then each
+    /// changed by hand, a link put in a file's place, and a file the code's
+    /// directory holds that is no longer generated -- each found, and
+    /// each written back.
+    #[test]
+    fn a_file_missing_or_changed_is_found_and_written_back_and_then_nothing_is() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let first = generate(root, every()).expect("generated");
+        assert!(
+            first.contains(&"manual/styles/atomos/Terminology.yml".to_owned()),
+            "{first:?}"
+        );
+        assert!(
+            first
+                .iter()
+                .any(|path| path.starts_with("crates/atomos-wayland-protocols/src/generated/")),
+            "{first:?}"
+        );
+        assert_eq!(check(root, every()).expect("as generated"), 4);
+        assert_eq!(
+            generate(root, every()).expect("nothing to do"),
+            Vec::<String>::new()
+        );
+
+        let requirements = root.join("docs/requirements.md");
+        let mut page = std::fs::read_to_string(&requirements).expect("read");
+        page.push_str("| by hand |\n");
+        std::fs::write(&requirements, page).expect("written");
+        let elsewhere = root.join("elsewhere");
+        std::fs::write(&elsewhere, "outside").expect("written");
+        let accepted = root.join("manual/styles/config/vocabularies/atomos/accept.txt");
+        std::fs::remove_file(&accepted).expect("removed");
+        std::os::unix::fs::symlink(&elsewhere, &accepted).expect("linked");
+        let extra = root.join("crates/atomos-wayland-protocols/src/generated/extra.rs");
+        std::fs::write(&extra, "// not generated\n").expect("written");
+        let differing = differences(root, every()).expect("compared");
+        assert_eq!(
+            differing,
+            [
+                "docs/requirements.md",
+                "manual/styles/config/vocabularies/atomos/accept.txt",
+                "crates/atomos-wayland-protocols/src/generated/extra.rs",
+            ]
+        );
+        assert!(matches!(check(root, every()), Err(Error::Differs(found)) if found == differing));
+        assert_eq!(generate(root, every()).expect("written back"), differing);
+        assert_eq!(
+            std::fs::read_to_string(&elsewhere).expect("read"),
+            "outside"
+        );
+        assert!(!extra.exists());
+        assert_eq!(check(root, every()).expect("as generated"), 4);
+    }
+
+    /// Generators named run alone, and a name of none is refused before
+    /// anything is written (partition: one generator named, two, a name
+    /// of none).
+    #[test]
+    fn the_generators_named_run_alone_and_a_name_of_none_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let vocabulary = ["vocabulary".to_owned()];
+        assert_eq!(
+            generate(root, alone(&vocabulary)).expect("generated"),
+            [
+                "manual/styles/config/vocabularies/atomos/accept.txt",
+                "manual/styles/atomos/Terminology.yml",
+            ]
+        );
+        assert_eq!(check(root, alone(&vocabulary)).expect("as generated"), 1);
+        assert!(matches!(check(root, every()), Err(Error::Differs(_))));
+        let both = ["wayland".to_owned(), "requirements".to_owned()];
+        assert!(
+            matches!(check(root, alone(&both)), Err(Error::Differs(found)) if !found.is_empty())
+        );
+        generate(root, alone(&both)).expect("generated");
+        assert_eq!(check(root, alone(&both)).expect("as generated"), 2);
+        let refused = generate(root, alone(&["tools".to_owned()])).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "`tools` is no generator of `cargo xtask generate`: requirements, vocabulary, wayland, \
+             every-construct"
+        );
+    }
+
+    /// The registry and the generators, held to each other (partition: a
+    /// row of no generator, a generator with no row, a file a generator
+    /// writes that no row names, a row of a file it does not write).
+    #[test]
+    fn a_registry_that_disagrees_with_the_generators_is_refused_before_anything_is_written() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        let rows = super::tests::ROWS
+            .replace(
+                "cargo xtask generate requirements",
+                "cargo xtask generate needs",
+            )
+            .replace(
+                "manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary",
+                "manual/styles/atomos/Other.yml\tcargo xtask generate vocabulary",
+            );
+        std::fs::write(root.join(REGISTRY), rows).expect("written");
+        let refused = generate(root, every()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "ci/generated.tsv and the generators of `cargo xtask generate` disagree: \
+             docs/requirements.md names `cargo xtask generate needs`, which is no generator; \
+             the generator `requirements` has no row; \
+             manual/styles/atomos/Other.yml: `cargo xtask generate vocabulary` does not write it; \
+             `cargo xtask generate vocabulary` writes manual/styles/atomos/Terminology.yml, which \
+             no row names"
+        );
+        assert!(!root.join("manual/styles").exists(), "nothing written");
+        std::fs::remove_file(root.join(REGISTRY)).expect("removed");
+        assert!(matches!(check(root, every()), Err(Error::Unread(_))));
+    }
+
+    /// A generator's failure is the command's: inputs that are gone, and a
+    /// requirements page without its mark.
+    #[test]
+    fn a_generator_that_cannot_read_its_inputs_fails_the_command() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        std::fs::write(root.join("docs/requirements.md"), "# Requirements\n").expect("written");
+        assert!(matches!(
+            check(root, every()),
+            Err(Error::Unmarked("docs/requirements.md", _))
+        ));
+        std::fs::remove_file(root.join("docs/requirements.md")).expect("removed");
+        assert!(matches!(
+            check(root, every()),
+            Err(Error::File {
+                doing: "reading",
+                ..
+            })
+        ));
+        workspace(root);
+        std::fs::remove_file(root.join("manual/terminology.yaml")).expect("removed");
+        assert!(matches!(check(root, every()), Err(Error::Manual(_))));
+        workspace(root);
+        std::fs::remove_file(
+            root.join(crate::wayland::CRATE)
+                .join(atomos_wayland_scanner::pins::PINS),
+        )
+        .expect("removed");
+        assert!(matches!(check(root, every()), Err(Error::Wayland(_))));
+        let generated = generate(root, every());
+        assert!(matches!(generated, Err(Error::Wayland(_))), "{generated:?}");
+    }
+
+    /// A file that cannot be written fails the command, saying which.
+    #[test]
+    fn a_file_that_cannot_be_written_is_said() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root);
+        // A file where the vocabulary's directory goes: no directory is
+        // made through it.
+        std::fs::write(root.join("manual/styles"), "").expect("written");
+        let refused = generate(root, every()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "making the directory of {} failed",
+                root.join("manual/styles/config/vocabularies/atomos/accept.txt")
+                    .display()
+            )
+        );
+        // A directory where the vocabulary goes: no file is written over
+        // it.
+        std::fs::remove_file(root.join("manual/styles")).expect("removed");
+        std::fs::create_dir_all(root.join("manual/styles/config/vocabularies/atomos/accept.txt"))
+            .expect("made");
+        let refused = generate(root, every()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "writing {} failed",
+                root.join("manual/styles/config/vocabularies/atomos/accept.txt")
+                    .display()
+            )
+        );
+    }
+}
