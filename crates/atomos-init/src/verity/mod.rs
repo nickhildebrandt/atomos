@@ -384,7 +384,9 @@ impl Root {
 /// The slots `entries` of `size` bytes each hold, by the partition numbers
 /// the kernel gives them: each a root partition and the verity partition
 /// that begins where it ends -- as every disk atomos writes lays them out --
-/// in the order they lie. A table of another system's has none.
+/// in the order they lie. A table of another system's has none, and an
+/// entry whose last sector is before its first is no partition (the UEFI
+/// Specification 2.10, 5.3.3), of a slot or any other.
 #[must_use]
 pub fn slots(entries: &[u8], size: usize) -> Vec<(u32, u32)> {
     let (root, verity) = (ROOT_TYPE, ROOT_VERITY_TYPE);
@@ -403,6 +405,7 @@ pub fn slots(entries: &[u8], size: usize) -> Vec<(u32, u32)> {
         .filter_map(|(entry, number)| {
             Some((number, entry.get(..16)?, lba(entry, 32)?, lba(entry, 40)?))
         })
+        .filter(|(_, _, first, last)| first <= last)
         .collect();
     let mut found: Vec<(u64, u32, u32)> = held
         .iter()
@@ -718,6 +721,27 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
             implementations(HASH),
             ["crypto-sha256", "crypto-sha256-all"]
         );
+    }
+
+    #[test]
+    fn an_entry_that_ends_before_it_begins_is_no_part_of_a_slot() {
+        // Boundary (the UEFI Specification 2.10, 5.3.3: a partition from
+        // its first sector to its last): one sector, first = last, is a
+        // partition; first = last + 1 is none, whichever of the pair it is.
+        let (root, verity) = (
+            "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709",
+            "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5",
+        );
+        let one = [entry(root, 100, 100, 128), entry(verity, 101, 101, 128)].concat();
+        assert_eq!(slots(&one, 128), [(1, 2)], "a sector each");
+        let reversed_root = [entry(root, 100, 99, 128), entry(verity, 100, 109, 128)].concat();
+        assert_eq!(slots(&reversed_root, 128), []);
+        let reversed_verity = [entry(root, 100, 109, 128), entry(verity, 110, 109, 128)].concat();
+        assert_eq!(slots(&reversed_verity, 128), []);
+        // The last sector a number counts: no successor, so no verity
+        // partition after it, and no overflow looking for one.
+        let last = [entry(root, 100, u64::MAX, 128), entry(verity, 0, 0, 128)].concat();
+        assert_eq!(slots(&last, 128), []);
     }
 
     #[test]
