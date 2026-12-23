@@ -64,8 +64,8 @@ msgstr "剪下(_T)"
 msgid "_Copy"
 msgstr "複製(_C)"
 
-msgid "Rena_me…"
-msgstr "重新命名(_M)…"
+msgid "Rena_me"
+msgstr "重新命名(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "丟進垃圾桶(_V)"
@@ -73,8 +73,8 @@ msgstr "丟進垃圾桶(_V)"
 msgid "_Restore From Trash"
 msgstr "從垃圾桶還原(_U)"
 
-msgid "_Delete Permanently…"
-msgstr "永久刪除(_D)…"
+msgid "_Delete Permanently"
+msgstr "永久刪除(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "新增資料夾(_F)…"
+msgid "New _Folder"
+msgstr "新增資料夾(_F)"
 
 msgid "_Paste"
 msgstr "貼上(_P)"
@@ -97,8 +97,8 @@ msgstr "貼上(_P)"
 msgid "Select _All"
 msgstr "全選(_A)"
 
-msgid "Empty _Trash…"
-msgstr "清空回收筒(_T)…"
+msgid "Empty _Trash"
+msgstr "清空垃圾桶(_T)"
 
 msgid "Files"
 msgstr "檔案"
@@ -124,8 +124,8 @@ msgstr "列表檢視"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "清空垃圾桶(_E)…"
+msgid "_Empty Trash"
+msgstr "清空垃圾桶(_E)"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -467,9 +467,6 @@ msgstr "清空垃圾桶？"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "所有垃圾桶中的項目將永久刪除"
-
-msgid "Empty _Trash"
-msgstr "清空垃圾桶(_T)"
 
 msgid "Emptying Trash"
 msgstr "正在清空垃圾桶"

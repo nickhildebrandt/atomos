@@ -20,7 +20,10 @@
 //! as a developer's step), as the shell's are; `untranslated.tsv` lists,
 //! one row each, `context`, `identifier` and why, the messages neither
 //! has; and a language is complete, and listed in `LINGUAS`, when it
-//! translates every message the list does not name.
+//! translates every message the list does not name. The greeter's labels,
+//! [`atomos_greeter::messages::LABELS`], end in no ellipsis in any
+//! language, as every command's label (the desktop's rulebook, R23.6):
+//! gnome-shell's "Power Off…" and "Restart…" are taken over without it.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-greeter --test translations` writes
 //! the template, merges every catalogue with it -- a translation kept by
@@ -34,7 +37,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use atomos_desktop_kit::label::Label;
 use atomos_gettext::{Catalogue, Entry, Message, read};
+use atomos_greeter::messages;
 
 /// The translation domain, and the name of the template.
 const DOMAIN: &str = "atomos-greeter";
@@ -209,6 +214,48 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
         "a language that ships translates every message po/untranslated.tsv does not list:\n{}",
         failures.join("\n")
     );
+}
+
+/// Every label of the greeter's -- a button, a menu's entry, a dialog's
+/// response, [`messages::LABELS`] -- is in the template, and translated in
+/// no language with an ellipsis at its end, as every command's label (the
+/// desktop's rulebook, R23.6).
+#[test]
+fn a_label_ends_in_no_ellipsis_in_any_language() {
+    let same = |entry: &Entry, label: Label| {
+        let message = label.message();
+        entry.context.as_deref() == message.context && entry.identifier == message.identifier
+    };
+    let mut found = Vec::new();
+    for label in messages::LABELS {
+        if !template().entries.iter().any(|entry| same(entry, label)) {
+            found.push(format!(
+                "the template lacks the label {}",
+                named(label.message().context, label.message().identifier)
+            ));
+        }
+        for language in languages() {
+            for entry in language
+                .catalogue
+                .entries
+                .iter()
+                .filter(|entry| same(entry, label))
+            {
+                for translation in entry
+                    .translations
+                    .iter()
+                    .filter(|said| !Label::admits(said))
+                {
+                    found.push(format!(
+                        "{}: {} is translated as {translation:?}",
+                        language.name,
+                        named(label.message().context, label.message().identifier)
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The crate's `po/` directory.

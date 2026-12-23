@@ -14,6 +14,7 @@
 //! texts upstream showed, and whose translations apply -- or libgweather's
 //! places ([`atomos_weather_model::text::Domain`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 use atomos_places::Name;
@@ -30,7 +31,7 @@ pub const WEATHER: Message = Message::new("Weather");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Show weather conditions and forecast");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Weather");
+pub const ABOUT: Label = Label::new("_About Weather");
 
 /// The desktop entry's keywords, which the search provider matches as
 /// well, each ended by a semicolon, as the entry writes them.
@@ -44,9 +45,9 @@ pub const SOURCE_NOTICE: Message = Message::new(
 );
 
 /// Refreshing's shortcut: upstream's Refresh button's tooltip.
-pub const REFRESH: Message = Message::new("Refresh");
+pub const REFRESH: Label = Label::new("Refresh");
 /// The places search's shortcut: upstream's search entry's placeholder.
-pub const SEARCH_CITY: Message = Message::new("Search for a city");
+pub const SEARCH_CITY: Label = Label::new("Search for a city");
 
 /// The banner where the forecast service cannot be reached.
 pub const NO_SERVICE: Message =
@@ -143,6 +144,13 @@ pub fn failure(error: &forecasts::Error) -> Message {
     }
 }
 
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 1] = [ABOUT];
+
 /// Every message of the program's own code, in the order the template
 /// lists them.
 #[must_use]
@@ -150,11 +158,11 @@ pub fn all() -> Vec<Message> {
     vec![
         WEATHER,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         KEYWORDS,
         SOURCE_NOTICE,
-        REFRESH,
-        SEARCH_CITY,
+        REFRESH.message(),
+        SEARCH_CITY.message(),
         NO_SERVICE,
         NO_ANSWER,
         NO_NETWORK,

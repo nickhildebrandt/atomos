@@ -143,24 +143,24 @@ msgstr "_Χάρτες μνήμης"
 msgid "_Open Files"
 msgstr "Ά_νοιγμα αρχείων"
 
-msgid "_Pause…"
-msgstr "_Παύση…"
+msgid "_Pause"
+msgstr "_Παύση"
 
 msgid "_Resume"
 msgstr "_Συνέχιση"
 
-msgid "_End…"
-msgstr "_Τερματισμός…"
+msgid "_End"
+msgstr "_Τερματισμός"
 
-msgid "_Force Stop…"
-msgstr "_Εξαναγκασμός διακοπής…"
+msgid "_Force Stop"
+msgstr "_Εξαναγκασμός διακοπής"
 
 msgid "Search processes and users"
 msgstr "Αναζήτηση διεργασιών και χρηστών"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Τερματισμός διεργασίας…"
+msgid "_End Process"
+msgstr "_Τερματισμός διεργασίας"
 
 msgid "More Actions"
 msgstr "Περισσότερες ενέργειες"
@@ -282,23 +282,14 @@ msgstr[1] "Προσωρινή διακοπή %d επιλεγμένων διερ�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Ο εξαναγκασμός διακοπής διεργασιών μπορεί να προκαλέσει απώλεια δεδομένων, σφάλματα και αποτυχίες συστήματος"
 
-msgid "_Force Stop"
-msgstr "_Εξαναγκασμός διακοπής"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Ο τερματισμός διεργασιών μπορεί να προκαλέσει απώλεια δεδομένων, σφάλματα και αποτυχίες συστήματος"
-
-msgid "_End"
-msgstr "_Τερματισμός"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Η διακοπή (παύση) διεργασιών μπορεί να προκαλέσει απώλεια δεδομένων, καταρρεύσεις και αποτυχίες συστήματος"
-
-msgid "_Pause"
-msgstr "_Παύση"
 
 msgid "Name"
 msgstr "Όνομα"

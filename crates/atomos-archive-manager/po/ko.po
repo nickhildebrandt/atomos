@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "새 압축 파일(_N)…"
+msgid "_New Archive"
+msgstr "새 압축 파일(_N)"
 
-msgid "_Open…"
-msgstr "열기(_O)…"
+msgid "_Open"
+msgstr "열기(_O)"
 
-msgid "_Save As…"
-msgstr "다른 이름으로 저장(_S)…"
+msgid "_Save As"
+msgstr "다른 이름으로 저장(_S)"
 
 msgid "_Test Integrity"
 msgstr "올바른지 테스트(_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "열기"
 
-msgid "_Open With…"
-msgstr "다른 프로그램으로 열기(_O)…"
+msgid "_Open With"
+msgstr "다른 프로그램으로 열기(_O)"
 
 msgid "Open _Item Location"
 msgstr "항목 위치 열기(_I)"
 
-msgid "_Extract…"
-msgstr "풀기(_E)…"
-
-msgid "_Rename…"
-msgstr "이름 바꾸기(_R)…"
+msgid "_Rename"
+msgstr "이름 바꾸기(_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -579,9 +576,6 @@ msgstr "새 파일 이름(_N):"
 
 msgid "_New folder name:"
 msgstr "새 폴더 이름(_N):"
-
-msgid "_Rename"
-msgstr "이름 바꾸기(_R)"
 
 msgid "Save"
 msgstr "저장"

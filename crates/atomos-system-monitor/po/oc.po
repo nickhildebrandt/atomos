@@ -144,24 +144,24 @@ msgstr "_Mapas de la memòria"
 msgid "_Open Files"
 msgstr "_Dobrir fichièrs"
 
-msgid "_Pause…"
-msgstr "_Pausa…"
+msgid "_Pause"
+msgstr "_Pausa"
 
 msgid "_Resume"
 msgstr "_Reprendre"
 
-msgid "_End…"
-msgstr "_Acabar…"
+msgid "_End"
+msgstr "_Acabar"
 
-msgid "_Force Stop…"
-msgstr "_Forçar l’arrèst…"
+msgid "_Force Stop"
+msgstr "_Forçar l’arrèst"
 
 msgid "Search processes and users"
 msgstr "Recercar de processús e utilizaires"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Terminar lo procèssus…"
+msgid "_End Process"
+msgstr "_Terminar lo procèssus"
 
 msgid "More Actions"
 msgstr "Mai d’opcions"
@@ -283,23 +283,14 @@ msgstr[1] "Arrestar temporàriament los %d procèssus seleccionats ?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Un arrèst forçat de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma"
 
-msgid "_Force Stop"
-msgstr "_Forçar l’arrèst"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Terminar de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma"
-
-msgid "_End"
-msgstr "_Acabar"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Arrestar (metre en pausa) de procèssus pòt menar a de pèrda de donadas, de plantatges e de fracàs sistèma"
-
-msgid "_Pause"
-msgstr "_Pausa"
 
 msgid "Name"
 msgstr "Nom"

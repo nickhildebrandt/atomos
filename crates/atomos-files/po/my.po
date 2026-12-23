@@ -64,8 +64,8 @@ msgstr "ဖြ_တ်ယူ"
 msgid "_Copy"
 msgstr "_ကူးယူ"
 
-msgid "Rena_me…"
-msgstr "အမ_ည်ပြောင်း…"
+msgid "Rena_me"
+msgstr "အမ_ည်ပြောင်း"
 
 msgid "Mo_ve to Trash"
 msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
@@ -73,8 +73,8 @@ msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
 msgid "_Restore From Trash"
 msgstr "အမှိုက်ပုံးမှပြ_န်ကောက်"
 
-msgid "_Delete Permanently…"
-msgstr "အပြီး_ဖျက်မည်…"
+msgid "_Delete Permanently"
+msgstr "အပြီး_ဖျက်မည်"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "ဖိုင်_တွဲအသစ်…"
+msgid "New _Folder"
+msgstr "ဖိုင်_တွဲအသစ်"
 
 msgid "_Paste"
 msgstr "_ပွားထည့်"
@@ -97,8 +97,8 @@ msgstr "_ပွားထည့်"
 msgid "Select _All"
 msgstr "_A အားလုံး ရွေးချယ်"
 
-msgid "Empty _Trash…"
-msgstr "အ_မှိုက်ပုံးရှင်းမည်"
+msgid "Empty _Trash"
+msgstr "အမှိုက်_ပုံးရှင်းမည်"
 
 msgid "Files"
 msgstr "ဖိုင်"
@@ -124,8 +124,8 @@ msgstr "စာစဉ်မြင်ကွင်း"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "အမှိုက်ပုံး_ရှင်းမည်…"
+msgid "_Empty Trash"
+msgstr "အမှိုက်ပုံး_ရှင်းမည်"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -461,9 +461,6 @@ msgstr "အမှိုက်ပုံးရှင်းမှာလား"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "အမှိုက်ပုံးထဲကဖိုင်များအားလုံး အပြီးဖျက်ပစ်မည်"
-
-msgid "Empty _Trash"
-msgstr "အမှိုက်_ပုံးရှင်းမည်"
 
 msgid "Emptying Trash"
 msgstr "အမှိုက်ပုံးရှင်းနေသည်"

@@ -79,8 +79,8 @@ msgstr "Karakter Tidak Valid Terdeteksi"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Terdapat kesalahan konversi pengkodean, sehingga karakter fallback digunakan."
 
-msgid "Change _Encoding…"
-msgstr "Ubah P_engkodean…"
+msgid "Change _Encoding"
+msgstr "Ubah P_engkodean"
 
 msgid "File Has Changed on Disk"
 msgstr "Berkas Telah Berubah pada Disk"
@@ -97,8 +97,8 @@ msgstr "Dokumen Dipulihkan"
 msgid "Unsaved document has been restored."
 msgstr "Dokumen yang belum disimpan telah dipulihkan."
 
-msgid "Save _As…"
-msgstr "Simp_an Sebagai…"
+msgid "Save _As"
+msgstr "Simp_an Sebagai"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Perubahan Draf Dipulihkan"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Perubahan yang belum disimpan ke dokumen telah dipulihkan."
 
-msgid "_Discard…"
-msgstr "_Buang…"
+msgid "_Discard"
+msgstr "_Buang"
 
-msgid "_Save…"
-msgstr "_Simpan…"
+msgid "_Save"
+msgstr "_Simpan"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Je_ndela Baru"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Simpan"
+msgid "_Discard Changes"
+msgstr "_Buang Perubahan"
 
-msgid "_Discard Changes…"
-msgstr "_Buang Perubahan…"
+msgid "_Find/Replace"
+msgstr "_Cari/Ganti"
 
-msgid "_Find/Replace…"
-msgstr "_Cari/Ganti…"
-
-msgid "_Print…"
-msgstr "_Cetak…"
+msgid "_Print"
+msgstr "_Cetak"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -697,9 +694,6 @@ msgstr "_Batal"
 
 msgid "_Clear All"
 msgstr "_Bersihkan Semua"
-
-msgid "_Discard"
-msgstr "_Buang"
 
 msgid "_Discard All"
 msgstr "_Buang Semua"

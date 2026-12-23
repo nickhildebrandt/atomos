@@ -64,8 +64,8 @@ msgstr "_Ausschneiden"
 msgid "_Copy"
 msgstr "_Kopieren"
 
-msgid "Rena_me…"
-msgstr "_Umbenennen …"
+msgid "Rena_me"
+msgstr "_Umbenennen"
 
 msgid "Mo_ve to Trash"
 msgstr "In den _Papierkorb verschieben"
@@ -73,8 +73,8 @@ msgstr "In den _Papierkorb verschieben"
 msgid "_Restore From Trash"
 msgstr "Aus dem Papierkorb _wiederherstellen"
 
-msgid "_Delete Permanently…"
-msgstr "_Dauerhaft löschen …"
+msgid "_Delete Permanently"
+msgstr "_Dauerhaft löschen"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
-msgstr "Frühere _Versionen …"
+msgid "_Earlier Versions"
+msgstr "Frühere _Versionen"
 
 msgid "Restore to Current _Folder"
 msgstr "In den aktuellen _Ordner wiederherstellen"
 
-msgid "New _Folder…"
-msgstr "Neuer _Ordner …"
+msgid "New _Folder"
+msgstr "Neuer _Ordner"
 
 msgid "_Paste"
 msgstr "_Einfügen"
@@ -97,8 +97,8 @@ msgstr "_Einfügen"
 msgid "Select _All"
 msgstr "Alles au_swählen"
 
-msgid "Empty _Trash…"
-msgstr "_Papierkorb leeren …"
+msgid "Empty _Trash"
+msgstr "_Papierkorb leeren"
 
 msgid "Files"
 msgstr "Dateien"
@@ -124,8 +124,8 @@ msgstr "Listenansicht"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Papierkorb _leeren …"
+msgid "_Empty Trash"
+msgstr "Papierkorb _leeren"
 
 msgid "_Show Current Folder"
 msgstr "Aktuellen Ordner _anzeigen"
@@ -486,9 +486,6 @@ msgstr "Papierkorb leeren?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alle Objekte im Papierkorb werden dauerhaft gelöscht"
-
-msgid "Empty _Trash"
-msgstr "_Papierkorb leeren"
 
 msgid "Emptying Trash"
 msgstr "Papierkorb wird geleert"

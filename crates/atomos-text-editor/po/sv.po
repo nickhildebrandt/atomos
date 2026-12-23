@@ -79,8 +79,8 @@ msgstr "Ogiltiga tecken upptäcktes"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Ett kodningskonverteringsfel uppstod, så ett tecken att falla tillbaka på användes."
 
-msgid "Change _Encoding…"
-msgstr "Ändra _kodning…"
+msgid "Change _Encoding"
+msgstr "Ändra _kodning"
 
 msgid "File Has Changed on Disk"
 msgstr "Filen har ändrats på disk"
@@ -97,8 +97,8 @@ msgstr "Dokument återställt"
 msgid "Unsaved document has been restored."
 msgstr "Ett osparat dokument har återställts."
 
-msgid "Save _As…"
-msgstr "Spara s_om…"
+msgid "Save _As"
+msgstr "Spara s_om"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Utkastsändringar återställda"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Osparade ändringar till dokumentet har återställts."
 
-msgid "_Discard…"
-msgstr "_Förkasta…"
+msgid "_Discard"
+msgstr "_Förkasta"
 
-msgid "_Save…"
-msgstr "_Spara…"
+msgid "_Save"
+msgstr "_Spara"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nytt fönster"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Spara"
+msgid "_Discard Changes"
+msgstr "_Förkasta ändringar"
 
-msgid "_Discard Changes…"
-msgstr "_Förkasta ändringar…"
+msgid "_Find/Replace"
+msgstr "_Sök/ersätt"
 
-msgid "_Find/Replace…"
-msgstr "_Sök/ersätt…"
-
-msgid "_Print…"
-msgstr "S_kriv ut…"
+msgid "_Print"
+msgstr "S_kriv ut"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -704,9 +701,6 @@ msgstr "A_vbryt"
 
 msgid "_Clear All"
 msgstr "_Töm allt"
-
-msgid "_Discard"
-msgstr "_Förkasta"
 
 msgid "_Discard All"
 msgstr "_Förkasta alla"

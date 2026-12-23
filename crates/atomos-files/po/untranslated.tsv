@@ -5,7 +5,7 @@
 	_Grid View	new in the port: the View Options' item of the grid view where the window is too narrow for the view button (the rulebook, R23.4), with an access key; upstream's "Grid View" is the button's tooltip alone
 	_Star	new in the port: the item menu's Star, which upstream offers only as the star button's tooltip "Star" (context "Verb"), without an access key
 	Un_star	new in the port: the item menu's Unstar with an access key, where upstream's says "Unstar"
-	_Earlier Versions…	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the context menus' item
+	_Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the context menus' item
 	Restore to Current _Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the item that copies what is chosen in a folder's version back where the folder is now
 	Only the first results are shown. Search a smaller folder to see every match.	new in the port: the banner over a search that stopped at its limit of results, where upstream gave no sign of it
 	_Show Current Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the version banner's button

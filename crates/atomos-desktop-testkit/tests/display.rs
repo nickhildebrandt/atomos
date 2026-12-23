@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
@@ -743,7 +744,7 @@ fn presented_dialog() -> (adw::Window, adw::Dialog) {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let dialog = adw::Dialog::builder()
         .title("atomos")
-        .child(&gtk::Button::with_label("atomos"))
+        .child(&labelled_button("atomos"))
         .build();
     dialog.present(Some(&window));
     (window, dialog)
@@ -862,11 +863,11 @@ fn tree() {
     column.append(&gtk::Label::new(Some("Result")));
     // A direction mark nobody sees and a letter outside ASCII, escaped.
     column.append(&gtk::Label::new(Some("\u{200e}\u{3c0}")));
-    column.append(&gtk::Button::with_label("Solve"));
+    column.append(&labelled_button("Solve"));
     let entry = gtk::Entry::new();
     entry.set_text("1+1");
     column.append(&entry);
-    let described = gtk::Button::with_label("Clear");
+    let described = labelled_button("Clear");
     described.update_property(&[gtk::accessible::Property::Description("Clears the display")]);
     column.append(&described);
     let pages = gtk::Stack::new();
@@ -879,7 +880,7 @@ fn tree() {
         "Advanced",
     );
     column.append(&pages);
-    let hidden = gtk::Button::with_label("Hidden");
+    let hidden = labelled_button("Hidden");
     hidden.set_visible(false);
     column.append(&hidden);
     let window = shown(&column);
@@ -911,7 +912,7 @@ fn unnamed() {
     let labelled = gtk::Button::from_icon_name("edit-undo-symbolic");
     labelled.update_property(&[gtk::accessible::Property::Label("Undo")]);
     row.append(&labelled);
-    row.append(&gtk::Button::with_label("Solve"));
+    row.append(&labelled_button("Solve"));
     let texted = gtk::Button::new();
     texted.set_child(Some(&gtk::Label::new(Some("Bit 3"))));
     row.append(&texted);
@@ -1007,6 +1008,10 @@ fn unnamed_parts() {
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the split buttons whose arrows it reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn split_arrows() {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let split = |tooltip: Option<&str>, named: bool| {
@@ -1588,4 +1593,13 @@ fn accents() {
         let drawn = colour::channels(&colour::libadwaita(accent).to_rgba()).map(f64::round);
         assert_eq!(drawn, accent.srgb().map(f64::from), "{accent:?}");
     }
+}
+
+/// A button labelled `text`, untranslated: the tests read no catalogue.
+fn labelled_button(text: &'static str) -> gtk::Button {
+    let button = gtk::Button::new();
+    label::set_button(&button, Label::new(text), |message| {
+        message.identifier.to_owned()
+    });
+    button
 }

@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Количество файлов"
 
-msgid "_New Archive…"
-msgstr "_Создать архив…"
+msgid "_New Archive"
+msgstr "_Создать архив"
 
-msgid "_Open…"
-msgstr "_Открыть…"
+msgid "_Open"
+msgstr "_Открыть"
 
-msgid "_Save As…"
-msgstr "Сохранить _как…"
+msgid "_Save As"
+msgstr "Сохранить _как"
 
 msgid "_Test Integrity"
 msgstr "_Проверить целостность"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Открыть"
 
-msgid "_Open With…"
-msgstr "_Открыть с помощью…"
+msgid "_Open With"
+msgstr "_Открыть с помощью"
 
 msgid "Open _Item Location"
 msgstr "Открыть расположение _объекта"
 
-msgid "_Extract…"
-msgstr "_Извлечь…"
-
-msgid "_Rename…"
-msgstr "Пере_именовать…"
+msgid "_Rename"
+msgstr "Пере_именовать"
 
 msgid "Main Menu"
 msgstr "Главное меню"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Извлечь файлы"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Извлечь…"
+msgid "_Extract"
+msgstr "_Извлечь"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -585,9 +582,6 @@ msgstr "Имя нового _файла:"
 
 msgid "_New folder name:"
 msgstr "Имя новой _папки:"
-
-msgid "_Rename"
-msgstr "Пере_именовать"
 
 msgid "Save"
 msgstr "Сохранить"

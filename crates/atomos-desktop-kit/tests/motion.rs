@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::motion::{
     self, DIM, DURATION, FadeOut, Move, PULSE, Pulse, Reload, Transition,
 };
@@ -60,12 +61,12 @@ fn main() -> ExitCode {
 }
 
 /// A button filling a page, named `name`.
-fn page(name: &str) -> gtk::Button {
-    gtk::Button::builder()
-        .label(name)
-        .hexpand(true)
-        .vexpand(true)
-        .build()
+fn page(name: &'static str) -> gtk::Button {
+    let button = gtk::Button::builder().hexpand(true).vexpand(true).build();
+    label::set_button(&button, Label::new(name), |message| {
+        message.identifier.to_owned()
+    });
+    button
 }
 
 /// A shown window of 400 by 300 holding `child`.

@@ -41,11 +41,11 @@ msgstr "Vialiki tekst"
 msgid "High Contrast"
 msgstr "Vysokaja kantrasnasć"
 
-msgid "Power Off…"
-msgstr "Vyklučyć…"
+msgid "Power Off"
+msgstr "Vyklučyć"
 
-msgid "Restart…"
-msgstr "Pierazapusk…"
+msgid "Restart"
+msgstr "Pierazapusk"
 
 msgctxt "title"
 msgid "Power Off"
