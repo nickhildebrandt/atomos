@@ -55,6 +55,7 @@ source that owes them named in the inventory.
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
+| REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
@@ -72,6 +73,7 @@ source that owes them named in the inventory.
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
 | FILE | A file's content replaced and a name moved, the one way, and a program's temporary directory | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement.rs`, `crates/atomos-syscall-process/src/temporary.rs` |
 | TEST | The test tooling | `REQ-TEST-<n>` | -- | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
+| SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
@@ -1770,6 +1772,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
+| crates/atomos-testkit/src/simulation.rs | critical | M0.139; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
 | crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
