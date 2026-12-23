@@ -1403,6 +1403,7 @@ name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
@@ -1410,6 +1411,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

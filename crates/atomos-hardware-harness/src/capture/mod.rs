@@ -19,9 +19,14 @@
 //!
 //! The topics, each a module: [`firmware`], [`display`], [`frames`],
 //! [`input`] and [`power`] (tier 1), [`kms`] and [`suspend`] (tier 2), and
-//! [`gestures`] (tier 3, a person at the machine).
+//! [`gestures`] (tier 3, a person at the machine); [`tpm`], [`variables`],
+//! [`sound`], [`camera`], [`wifi`], [`bluetooth`] and [`devices`] (tier 2's
+//! #13 to #19, 2026-12-23); [`kdf`], M19.28's key derivation timed.
 
 pub mod archive;
+pub mod bluetooth;
+pub mod camera;
+pub mod devices;
 pub mod display;
 pub mod edid;
 pub mod firmware;
@@ -29,13 +34,17 @@ pub mod frames;
 pub mod gestures;
 pub mod identifiers;
 pub mod input;
+pub mod kdf;
 pub mod kms;
 pub mod power;
 pub mod privacy;
 pub mod recording;
+pub mod sound;
 pub mod suspend;
 pub mod timeline;
 pub mod tpm;
+pub mod variables;
+pub mod wifi;
 
 use std::io::Write as _;
 use std::str::FromStr;
@@ -77,11 +86,27 @@ pub enum Topic {
     Suspend,
     /// The touchpad's and the keyboard's reports of a script's gestures.
     Gestures,
+    /// The TPM's measurements: its event logs, PCRs and fixed properties.
+    Tpm,
+    /// The firmware's Secure Boot and boot variables.
+    Variables,
+    /// The sound cards, their codecs and their use cases.
+    Sound,
+    /// The cameras' descriptors and formats.
+    Camera,
+    /// The Wi-Fi radios' capabilities.
+    Wifi,
+    /// The Bluetooth adapters.
+    Bluetooth,
+    /// The PCI and USB trees.
+    Devices,
+    /// Argon2id's time.
+    Kdf,
 }
 
 impl Topic {
     /// Every topic, in the order `list` says them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 16] = [
         Self::Firmware,
         Self::Display,
         Self::Frames,
@@ -90,6 +115,14 @@ impl Topic {
         Self::Kms,
         Self::Suspend,
         Self::Gestures,
+        Self::Tpm,
+        Self::Variables,
+        Self::Sound,
+        Self::Camera,
+        Self::Wifi,
+        Self::Bluetooth,
+        Self::Devices,
+        Self::Kdf,
     ];
 
     /// The word the topic is asked by.
@@ -104,7 +137,24 @@ impl Topic {
             Self::Kms => "kms",
             Self::Suspend => "suspend",
             Self::Gestures => "gestures",
+            Self::Tpm => "tpm",
+            Self::Variables => "variables",
+            Self::Sound => "sound",
+            Self::Camera => "camera",
+            Self::Wifi => "wifi",
+            Self::Bluetooth => "bluetooth",
+            Self::Devices => "devices",
+            Self::Kdf => "kdf",
         }
+    }
+
+    /// Every topic's word, the last after an "or": what a command line
+    /// that names none, or another, is told it may name.
+    #[must_use]
+    pub fn listed() -> String {
+        let [rest @ .., last] = Self::ALL;
+        let rest: Vec<&str> = rest.iter().map(|topic| topic.word()).collect();
+        format!("{} or {}", rest.join(", "), last.word())
     }
 
     /// The claim's word in its record: `capture-<topic>`.
@@ -122,9 +172,7 @@ impl Topic {
 
 /// A word that names no topic.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend or gestures)"
-)]
+#[error("no capture is called {0:?} ({listed})", listed = Topic::listed())]
 pub struct Unknown(String);
 
 impl FromStr for Topic {
@@ -220,6 +268,14 @@ fn recorded(
         Topic::Kms => kms::captured(machine),
         Topic::Suspend => suspend::captured(machine, settings),
         Topic::Gestures => gestures::captured(machine, settings),
+        Topic::Tpm => tpm::captured(machine, &check),
+        Topic::Variables => variables::captured(machine, &check),
+        Topic::Sound => sound::captured(machine),
+        Topic::Camera => camera::captured(machine),
+        Topic::Wifi => wifi::captured(machine, &check),
+        Topic::Bluetooth => bluetooth::captured(machine),
+        Topic::Devices => devices::captured(machine),
+        Topic::Kdf => kdf::captured(machine),
     };
     record.evidence.extend(captured.evidence.iter().cloned());
     if let Some(unmet) = captured.unmet {
@@ -568,7 +624,7 @@ mod tests {
 
     #[test]
     fn the_tpm_s_key_refuses_the_archive_by_any_piece_of_it() {
-        let mut public = tpm::Template::Rsa.public();
+        let mut public = tpm::command::Template::Rsa.public();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index)
@@ -584,7 +640,7 @@ mod tests {
         // A piece from the middle of the modulus, as a certificate holds it.
         let piece = public[length - 200..length - 150].to_vec();
         refused(
-            &[(tpm::STORAGE_ROOT_KEY, &sized)],
+            &[(tpm::command::STORAGE_ROOT_KEY, &sized)],
             &piece,
             Kind::EndorsementKey,
         );
@@ -671,7 +727,22 @@ mod tests {
         assert_eq!(
             words,
             [
-                "firmware", "display", "frames", "input", "power", "kms", "suspend", "gestures"
+                "firmware",
+                "display",
+                "frames",
+                "input",
+                "power",
+                "kms",
+                "suspend",
+                "gestures",
+                "tpm",
+                "variables",
+                "sound",
+                "camera",
+                "wifi",
+                "bluetooth",
+                "devices",
+                "kdf"
             ]
         );
         for topic in Topic::ALL {
@@ -683,9 +754,9 @@ mod tests {
             "/run/atomos-hardware-harness/capture-power.tar"
         );
         assert_eq!(
-            "camera".parse::<Topic>().map_err(|error| error.to_string()),
+            "weather".parse::<Topic>().map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"camera\" (firmware, display, frames, input, power, kms, suspend or gestures)"
+                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
                     .to_owned()
             )
         );
@@ -850,6 +921,59 @@ mod tests {
                 .is_some_and(|said| said.starts_with("/sys/power/mem_sleep could not be read")),
             "{record:?}"
         );
+    }
+
+    #[test]
+    fn the_kdf_topic_derives_for_real_and_says_a_machine_without_a_supply() {
+        // Argon2id derived for real, 31 times a cost: some ten seconds.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), &[]);
+        let record = run(Topic::Kdf, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(record.claim, "capture-kdf");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|said| said == "no mains supply said"),
+            "{record:?}"
+        );
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|said| said.starts_with("Argon2id at m=64 MiB, t=3, p=4, 30 times")),
+            "{record:?}"
+        );
+    }
+
+    #[test]
+    fn each_topic_of_tier_two_runs_on_a_machine_and_says_what_it_lacks() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), &[]);
+        for (topic, lacked) in [
+            (Topic::Tpm, "the machine has no TPM"),
+            (
+                Topic::Variables,
+                "the machine has no EFI variables (/sys/firmware/efi/efivars is not there)",
+            ),
+            (Topic::Sound, "the machine has no sound card"),
+            (Topic::Camera, "the machine has no V4L2 node"),
+            (Topic::Wifi, "the machine has no Wi-Fi radio"),
+            (Topic::Bluetooth, "the machine has no Bluetooth adapter"),
+        ] {
+            let record = run(topic, &machine, &Settings::default());
+            assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+            assert_eq!(
+                record.evidence.last().map(String::as_str),
+                Some(lacked),
+                "{record:?}"
+            );
+        }
+        // The trees are there on every machine, if empty: recorded.
+        let record = run(Topic::Devices, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(record.claim, "capture-devices");
     }
 
     #[test]
