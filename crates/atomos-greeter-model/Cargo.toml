@@ -8,6 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages"
 
+[package.metadata.atomos]
+# The login screen's model, in the login component beside its daemon.
+domain = "desktop/session/login"
+
 [dependencies]
 # The desktop's one message type, which the greeter's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of

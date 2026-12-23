@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240)"
 
+[package.metadata.atomos]
+domain = "machine"
+
 [dependencies]
 # The wire: every message read and checked, written anew with its sender,
 # names, match rules and SASL's server side (decision 0150).
