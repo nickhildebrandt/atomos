@@ -2108,8 +2108,9 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
   gives it there; a tunnel's is none. The same ports toward anywhere else, a
   peer beyond the machine's links or on a network it is only a client of,
   are judged as any datagram is, and a machine that declares no reflector
-  sends none of it. Multicast DNS to its own group is the link's, from any
-  port.
+  sends none of it. Multicast DNS to its own group and port is the link's
+  on any machine as RFC 6762 has it: a query from any port (section 5.1), a
+  response from port 5353 alone (section 6).
 - **What it only passes on** is not its own: a conversation is the machine's
   where one end is an address it says it has — to ARP, or in a PPPoE session
   — and what it masquerades for a client, from the client's port, is the

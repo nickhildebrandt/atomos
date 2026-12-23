@@ -198,7 +198,8 @@ impl Clear {
             },
             Self::Mdns => Row {
                 id: "mdns",
-                protocol: "Multicast DNS (RFC 6762), to 224.0.0.251",
+                protocol: "Multicast DNS (RFC 6762), to 224.0.0.251:5353: a query from any \
+                           port (section 5.1), a response from 5353 alone (section 6)",
                 reason: "discovery of the link's own devices, link-local and never routed",
                 debt: None,
             },
@@ -1244,6 +1245,21 @@ fn discovery(ours: u16, peer: (Ipv4Addr, u16), provides: &[(Ipv4Addr, u8)]) -> b
         })
 }
 
+/// Whether a datagram from the machine's port `ours` to multicast DNS's
+/// group and port, saying `said`, is multicast DNS as RFC 6762 has it: a
+/// query from any port -- a one-shot query (section 5.1) -- and a response
+/// from port 5353 alone, as every response is sent and as a receiver
+/// silently ignores any other (section 6). The DNS header's flags say which
+/// (RFC 1035 section 4.1.1: QR, the third byte's top bit); a datagram too
+/// short to say is none.
+fn multicast_dns(ours: u16, said: &[u8]) -> bool {
+    match said.get(2) {
+        Some(flags) if flags & 0x80 == 0 => true,
+        Some(_) => ours == MDNS_PORT,
+        None => false,
+    }
+}
+
 /// What the machine said first in a conversation, at `end` to `peer` --
 /// `answering` where the other end opened it -- is, against what `declared`
 /// says of it and the resolvers the networks it joins `named`.
@@ -1261,7 +1277,7 @@ fn judged(
         if matches!((end.1, peer.1), (67, 68) | (68, 67)) && dhcp(bytes) {
             return Verdict::Clear(Clear::Dhcp);
         }
-        if peer == MDNS_GROUP {
+        if peer == MDNS_GROUP && multicast_dns(end.1, bytes) {
             return Verdict::Clear(Clear::Mdns);
         }
         // The reflector's, from a port it declares, whichever end began:
@@ -1269,15 +1285,11 @@ fn judged(
         let reflects = declared.answers.iter().any(|(port, speaks)| {
             *speaks == Speaks::Discovery && port.protocol == protocol && port.number == end.1
         });
-        // The groups' own rows: multicast DNS's to its group passed above;
-        // what the reflector sends a device that asked is SSDP's row, which
-        // names it.
+        // Multicast DNS's to its group passed above; the rest the reflector
+        // sends, to SSDP's group or a device that asked, is SSDP's row,
+        // which names it.
         if reflects && discovery(end.1, peer, &declared.provides) {
-            return Verdict::Clear(if peer == MDNS_GROUP {
-                Clear::Mdns
-            } else {
-                Clear::Ssdp
-            });
+            return Verdict::Clear(Clear::Ssdp);
         }
     }
     let (word, line) = (protocol.word(), first_line(bytes));
