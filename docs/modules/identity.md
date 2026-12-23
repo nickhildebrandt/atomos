@@ -91,8 +91,9 @@ and a system file is `0644` with no argument to say otherwise.
 | `target:root/hash` | L2 | SHA-256 of the salt and the top block of the tree on the verity partition the command line names equals its `roothash=` | The root hash the kernel holds every block to is the signed command line's: a block read is one held to it. Broken by a copy of the command line with another root hash, bound over `/proc/cmdline` for the moment |
 | `target:root/parity` | L2 | The command line's verity options name the parity on the verity partition at two roots, and the kernel keeps `dm_verity_fec_buffers`, which dm-verity makes only for a table with forward error correction | A damaged block is repaired, not refused. Unbreakable: the table loaded at the start |
 | `target:root/slot` | L2 | The device `root` stands on exactly the two partitions the command line names, by their GUIDs | The slot the machine read is the one its boot entry's UKI names. Broken by a copy of the command line naming another partition |
+| `target:root/hash_driver` | L2 | The driver of the command line's hash that the kernel said dm-verity took when its table was loaded (`device-mapper: verity: sha256 using shash "<driver>"`) is the one of the highest priority `/proc/crypto` lists for that hash among the drivers of the kernel's synchronous message-digest interface (`shash`), self-tested and not internal | Every block read is hashed by the processor's own instructions where it has them -- SHA-NI's driver, not the kernel's generic one, which dm-verity would keep for as long as the root is mounted had `atomos-init` not loaded the faster one first (roadmap M15.87). An offload engine's asynchronous driver (`ahash`), which the running system loads later, is no instruction of the processor's and not compared. Broken by a copy of `/proc/crypto` listing a better driver, bound over it for the moment |
 
-The four of the root are claimed by every machine -- `vm` and
+The five of the root are claimed by every machine -- `vm` and
 `installation` -- since every one reads its system from its slot (decision
 0063).
 

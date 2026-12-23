@@ -455,6 +455,7 @@ impl Machine<'_> {
         );
         machine::Machine {
             accelerator: self.clock.accelerator(),
+            withheld: Vec::new(),
             processors: NonZeroU32::MIN,
             memory: self.memory,
             identity: Identity::Virtual,
@@ -1174,6 +1175,7 @@ mod tests {
             described,
             atomos_qemu::machine::Machine {
                 accelerator: Accelerator::Kvm,
+                withheld: Vec::new(),
                 processors: NonZeroU32::MIN,
                 memory: mebibytes(1536),
                 identity: Identity::Virtual,

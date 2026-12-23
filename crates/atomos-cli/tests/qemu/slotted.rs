@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The system in its slot (decisions 0061, 0067, 0098, 0133, 0141): a bit
-//! flipped and repaired by the parity, a system spoiled past it and
+//! The system in its slot (decisions 0061, 0067, 0098, 0133, 0141; roadmap
+//! M15.87): a bit flipped and repaired by the parity, a system read through
+//! the best hash its processor has, a system spoiled past the parity and
 //! refused, and a newer version pushed into the other slot -- started and
 //! marked good on every disk layout, or fallen back from.
 
@@ -9,11 +10,14 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use crate::acceptance::booted::{
+    every_claim_it_makes_about_itself, hashed_by, it_handed_over, tail, the_best_sha256_of,
+    the_host_s_flags_without,
+};
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
-    Laying, Started, Update, fell_back_after_three_tries, pushed_started_and_marked_good,
-    until_said, updated, with_its_system_spoiled,
+    Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
+    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
 };
 
 #[test]
@@ -41,6 +45,53 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
         tail(&said)
     );
     every_claim_it_makes_about_itself(&said, &[], 10);
+}
+
+#[test]
+fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has() {
+    // Roadmap M15.87, stage 3: the machine's processor without SHA-NI, on
+    // a host that has it. `sha256_ssse3` loads and registers what the
+    // processor runs -- on the build machines AVX2 -- and the kernel hands
+    // dm-verity the best of it. VIA's hash engine's driver (`padlock_sha`),
+    // carried beside it, refuses to load on this processor as on every one
+    // but VIA's and Zhaoxin's, and the boot goes on: the machine starts,
+    // and every claim holds, the root's hash driver among them.
+    let withheld = [machine::Extension::Sha];
+    let at = workspace();
+    let disk = in_its_slot(&at);
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            withheld: withheld.to_vec(),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    let best = the_best_sha256_of(&the_host_s_flags_without(&withheld));
+    hashed_by(&said, best);
+    every_claim_it_makes_about_itself(&said, &[], 10);
+}
+
+#[test]
+fn the_best_sha256_is_the_one_linux_registers_first_for_each_processor_atomos_runs_on() {
+    // The oracle of the machines hashed by the processor's instructions --
+    // the flagship's and the one above -- held to the order of Linux 6.12's
+    // `sha256_ssse3` at each step from the x86-64-v2 baseline up -- what
+    // each processor's `/proc/crypto` lists of the highest priority.
+    for (flags, best) in [
+        ("fpu sse2 ssse3 sse4_1 sse4_2 popcnt", "sha256-ssse3"),
+        ("fpu sse2 ssse3 sse4_2 avx", "sha256-avx"),
+        ("fpu ssse3 avx avx2", "sha256-avx"),
+        ("fpu ssse3 avx avx2 bmi2", "sha256-avx2"),
+        ("fpu ssse3 avx avx2 bmi2 sha_ni", "sha256-ni"),
+        ("fpu ssse3 sha_ni", "sha256-ni"),
+        ("fpu sse2", "sha256-generic"),
+    ] {
+        assert_eq!(the_best_sha256_of(flags), best, "{flags}");
+    }
 }
 
 #[test]

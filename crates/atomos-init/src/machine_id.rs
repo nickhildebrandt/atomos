@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use atomos_init::esp;
 use atomos_init::slot;
+use atomos_journal::Priority;
 
 use crate::sys;
 
@@ -152,13 +153,18 @@ pub(crate) enum Error {
         why: std::io::Error,
     },
     /// A module could not be loaded.
-    #[error("loading {file}: {why}")]
-    Unloaded {
-        /// The module's file.
-        file: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
+    #[error(transparent)]
+    Unloaded(#[from] Unloaded),
+}
+
+/// A module the kernel did not load.
+#[derive(Debug, thiserror::Error)]
+#[error("loading {file}: {why}")]
+pub(crate) struct Unloaded {
+    /// The module's file.
+    file: String,
+    /// What the system said, its error number kept.
+    why: std::io::Error,
 }
 
 /// How the ID came to be.
@@ -906,9 +912,19 @@ impl Modules {
             .collect()
     }
 
+    /// Every implementation of `hash` the modules hold, loaded before
+    /// dm-verity takes its table, and what `atomos-init` says of them:
+    /// [`atomos_init::verity::load_implementations`] over these modules'
+    /// aliases.
+    pub(crate) fn load_implementations(&self, hash: &str) -> (Priority, String) {
+        atomos_init::verity::load_implementations(hash, &self.aliases, |module| {
+            self.load(module).map_err(|unloaded| unloaded.why)
+        })
+    }
+
     /// Load a module and what it needs. One built into the kernel is not in
     /// `modules.dep`, and is there already; one loaded already is too.
-    pub(crate) fn load(&self, module: &str) -> Result<(), Error> {
+    pub(crate) fn load(&self, module: &str) -> Result<(), Unloaded> {
         let Some(order) = esp::load_order(&self.dependencies, module) else {
             return Ok(());
         };
@@ -916,7 +932,7 @@ impl Modules {
             match sys::load_module(&self.directory.join(&file)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(why) => return Err(Error::Unloaded { file, why }),
+                Err(why) => return Err(Unloaded { file, why }),
             }
         }
         Ok(())
@@ -932,7 +948,7 @@ mod tests {
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
 
-    use super::{each_forgotten, esp, read_variable, repairs};
+    use super::{Modules, Priority, each_forgotten, esp, read_variable, repairs};
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
@@ -1141,5 +1157,39 @@ mod tests {
             "{refused}"
         );
         assert!(!refused.contains(esp::LOADER_DEVICE_PART_UUID), "{refused}");
+    }
+
+    #[test]
+    fn the_implementations_of_the_hash_are_loaded_from_the_modules_the_initramfs_carries() {
+        // The lines of Debian's 6.12 for the module that implements SHA-256
+        // with the processor's instructions beside the generic one, built
+        // in: its file is not there, so the kernel is never asked, and the
+        // refusal is said, as one the kernel made would be.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-implementations-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
+        std::fs::write(
+            directory.join("modules.dep"),
+            "kernel/arch/x86/crypto/sha256-ssse3.ko.xz:\n",
+        )
+        .expect("modules.dep");
+        std::fs::write(
+            directory.join("modules.alias"),
+            "alias crypto-sha256 sha256_ssse3\n\
+             alias cpu:type:x86,ven*fam*mod*:feature:*013D* sha256_ssse3\n",
+        )
+        .expect("modules.alias");
+        let modules = Modules::of(directory).expect("read");
+        let (priority, said) = modules.load_implementations(atomos_init::verity::HASH);
+        assert_eq!(priority, Priority::Warning);
+        assert!(
+            said.ends_with(&format!(
+                "sha256_ssse3: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::NOENT)
+            )),
+            "{said}"
+        );
     }
 }

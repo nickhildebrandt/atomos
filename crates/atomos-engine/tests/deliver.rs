@@ -6,67 +6,18 @@
 //! A UKI that is wrong boots into a message somebody has to interpret at four
 //! in the morning, with no shell and no journal — so what this file is mostly
 //! about is the questions asked while there is still somebody at a terminal.
+//! The drivers the initrd carries are `initrd.rs`'s; the image both build
+//! from, `common::bootable`.
 
 mod common;
 
-use atomos_engine::deliver::{self, Kernel};
+use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
-/// A kernel configuration with everything this system needs in it.
-const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
-                       CONFIG_OVERLAY_FS=m\n\
-                       CONFIG_SQUASHFS_ZSTD=y\n\
-                       # CONFIG_SOMETHING_ELSE is not set\n";
-
-const VERSION: &str = "6.12.0-atomos-amd64";
-
-/// The kernel, as the delivery step takes it out of an image.
-fn kernel() -> Kernel {
-    Kernel {
-        version: VERSION.to_owned(),
-        image: b"a kernel".to_vec(),
-    }
-}
-
-/// Both halves of delivery, one after the other, as a build does them: the
-/// UKI of a machine whose system `squashfs` is in its slot.
-fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
-    uki_of(image, squashfs, virtual_machine, "the world\n")
-}
-
-/// The same, for a machine that expects `world` of the world beyond it.
-fn uki_of(
-    image: &Rootfs,
-    squashfs: &[u8],
-    virtual_machine: bool,
-    world: &str,
-) -> Result<Vec<u8>, deliver::Error> {
-    let named = held(squashfs).verity.cmdline();
-    let ingredients = deliver::ingredients(image, &kernel(), &common::init(), true)?;
-    deliver::bootable(
-        ingredients,
-        &kernel(),
-        &common::init(),
-        Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
-        deliver::Testable {
-            claims: "the claims\n",
-            networks: "the networks\n",
-            world,
-            breakers: "the breakers\n",
-        },
-        common::policy_key(),
-    )
-}
-
-/// The verity partition of `system`, padded to whole blocks, as a build
-/// holds the system image to one.
-fn held(system: &[u8]) -> atomos_image::verity::Written {
-    let mut image = system.to_vec();
-    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
-}
+use common::bootable::{
+    CAPABLE, VERSION, bootable, entries_of, held, initrd_of, kernel, moded_entries_of, uki, uki_of,
+};
 
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
@@ -102,74 +53,6 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
         assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
         assert_ne!(root, held(b"another system").verity.root_hash());
     }
-}
-
-/// An image with a kernel in it, its configuration beside it, the stub, the
-/// two drivers and an os-release.
-fn bootable(settings: &str) -> Rootfs {
-    let mut image = Rootfs::new();
-    image
-        .write(&format!("/boot/vmlinuz-{VERSION}"), b"a kernel", 0o644)
-        .expect("a kernel");
-    image
-        .write(
-            &format!("/boot/config-{VERSION}"),
-            settings.as_bytes(),
-            0o644,
-        )
-        .expect("its configuration");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
-            &common::stub(),
-            0o644,
-        )
-        .expect("the stub");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/systemd-bootx64.efi",
-            b"MZ, systemd-boot",
-            0o644,
-        )
-        .expect("the boot loader");
-    image
-        .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
-        .expect("what it says it is");
-
-    for (driver, where_it_lives) in [
-        ("squashfs", "kernel/fs/squashfs"),
-        ("overlay", "kernel/fs/overlayfs"),
-    ] {
-        image
-            .write(
-                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
-                driver.as_bytes(),
-                0o644,
-            )
-            .expect("a driver");
-    }
-
-    // The microcode both packages ship, in the shape Debian ships it: one file
-    // per processor signature for Intel, one container per family for AMD, and
-    // a README beside them that is not microcode.
-    for (path, contents) in [
-        ("/usr/lib/firmware/intel-ucode/06-8e-0a", "intel-a|"),
-        ("/usr/lib/firmware/intel-ucode/06-9e-0d", "intel-b|"),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
-            "amd-17|",
-        ),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
-            "amd-19|",
-        ),
-        ("/usr/lib/firmware/amd-ucode/README", "not microcode"),
-    ] {
-        image
-            .write(path, contents.as_bytes(), 0o644)
-            .expect("microcode");
-    }
-    image
 }
 
 #[test]
@@ -1377,160 +1260,6 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
 }
 
 #[test]
-fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_need() {
-    // Decision 0061: atomos-init finds the system's slot on whatever disk it
-    // is and reads it through dm-verity, with drivers the initramfs carries
-    // -- those and what they need, as modules.dep says, and nothing else.
-    let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    for (path, bytes) in [
-        ("kernel/drivers/md/dm-verity.ko.xz", "verity"),
-        ("kernel/drivers/md/dm-mod.ko.xz", "device-mapper"),
-        ("kernel/drivers/nvme/host/nvme.ko.xz", "nvme"),
-        ("kernel/crypto/algif_hash.ko.xz", "hash"),
-        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
-        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
-        ("kernel/sound/core/snd.ko.xz", "sound"),
-    ] {
-        image
-            .write(&format!("{under}/{path}"), bytes.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz\n\
-              kernel/drivers/md/dm-mod.ko.xz:\n\
-              kernel/drivers/nvme/host/nvme.ko.xz:\n\
-              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n\
-              kernel/crypto/af_alg.ko.xz:\n\
-              kernel/fs/efivarfs/efivarfs.ko.xz:\n\
-              kernel/sound/core/snd.ko.xz:\n\
-              a line that names no module\n",
-            0o644,
-        )
-        .expect("modules.dep");
-    image
-        .write(
-            &format!("{under}/modules.alias"),
-            b"alias pci:v*d*sv*sd*bc01sc08i02* nvme\nalias snd-card-* snd\nalias dm-verity dm_verity\n",
-            0o644,
-        )
-        .expect("modules.alias");
-    let made = uki(&image, b"x", false).expect("an image");
-    let entries = entries_of(initrd_of(&made));
-    let carried = |name: &str| {
-        entries
-            .iter()
-            .find(|(path, _)| path == &format!("modules/disks/{name}"))
-            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
-    };
-    assert_eq!(
-        carried("kernel/drivers/md/dm-verity.ko.xz").as_deref(),
-        Some("verity")
-    );
-    assert_eq!(
-        carried("kernel/drivers/md/dm-mod.ko.xz").as_deref(),
-        Some("device-mapper"),
-        "what it needs"
-    );
-    assert_eq!(
-        carried("kernel/drivers/nvme/host/nvme.ko.xz").as_deref(),
-        Some("nvme")
-    );
-    // The kernel's hash, which the slot is told by, and the EFI variables,
-    // which say the version.
-    for (module, bytes) in [
-        ("kernel/crypto/algif_hash.ko.xz", "hash"),
-        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
-        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
-    ] {
-        assert_eq!(carried(module).as_deref(), Some(bytes), "{module}");
-    }
-    assert_eq!(
-        carried("kernel/sound/core/snd.ko.xz"),
-        None,
-        "and nothing else"
-    );
-    let dependencies = carried("modules.dep").expect("modules.dep");
-    assert!(dependencies.contains("dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz"));
-    assert!(!dependencies.contains("snd"), "{dependencies}");
-    // A line that is no module's is passed over, not carried.
-    assert!(!dependencies.contains("names no module"), "{dependencies}");
-    let aliases = carried("modules.alias").expect("modules.alias");
-    assert!(
-        aliases.contains(" nvme\n") && aliases.contains(" dm_verity\n"),
-        "{aliases}"
-    );
-    assert!(!aliases.contains("snd"), "{aliases}");
-
-    // A kernel depmod never ran for carries none, and says nothing it
-    // cannot know.
-    let bare = uki(&bootable(CAPABLE), b"x", false).expect("an image");
-    assert!(
-        !entries_of(initrd_of(&bare))
-            .iter()
-            .any(|(path, _)| path.starts_with("modules/disks/"))
-    );
-}
-
-#[test]
-fn every_driver_atomos_init_loads_for_the_slot_goes_into_the_initrd() {
-    // atomos-init loads `verity::MODULES` from the initramfs, and passes
-    // over one `modules.dep` does not name: a driver missing from it is a
-    // slot it cannot hash or read, found only at a boot. Each, where
-    // Debian's kernel builds it, with what modules.dep says it needs: the
-    // list a build carries holds every one, the one list `atomos-init`
-    // loads from.
-    const BUILT_AS: [(&str, &str); 6] = [
-        ("dm-mod", "kernel/drivers/md/dm-mod.ko.xz"),
-        ("dm-bufio", "kernel/drivers/md/dm-bufio.ko.xz"),
-        ("reed_solomon", "kernel/lib/reed_solomon/reed_solomon.ko.xz"),
-        ("dm-verity", "kernel/drivers/md/dm-verity.ko.xz"),
-        ("af_alg", "kernel/crypto/af_alg.ko.xz"),
-        ("algif_hash", "kernel/crypto/algif_hash.ko.xz"),
-    ];
-    let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    for (_, path) in BUILT_AS {
-        image
-            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    // As Debian's depmod writes it for the 6.12 kernel.
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/drivers/md/dm-mod.ko.xz:\n\
-              kernel/drivers/md/dm-bufio.ko.xz:\n\
-              kernel/lib/reed_solomon/reed_solomon.ko.xz:\n\
-              kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-bufio.ko.xz \
-              kernel/lib/reed_solomon/reed_solomon.ko.xz kernel/drivers/md/dm-mod.ko.xz\n\
-              kernel/crypto/af_alg.ko.xz:\n\
-              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n",
-            0o644,
-        )
-        .expect("modules.dep");
-    let made = uki(&image, b"x", false).expect("an image");
-    let entries = entries_of(initrd_of(&made));
-    for module in atomos_init::verity::MODULES {
-        let (_, path) = BUILT_AS
-            .iter()
-            .find(|(name, _)| name == module)
-            .unwrap_or_else(|| {
-                panic!("atomos-init loads {module}: name the file Debian's kernel builds it as")
-            });
-        assert!(
-            entries.iter().any(
-                |(carried, bytes)| carried == &format!("modules/disks/{path}")
-                    && bytes == path.as_bytes()
-            ),
-            "atomos-init loads {module}, and the initrd does not carry {path}"
-        );
-    }
-}
-
-#[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
     // copy under /boot is twelve megabytes of memory for the life of the
@@ -1638,50 +1367,6 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
 }
 
 #[test]
-fn a_kernel_without_the_drivers_at_all_is_refused() {
-    let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
-        panic!("a kernel that cannot stack an overlay cannot boot this");
-    };
-    let said = error.to_string();
-    assert!(said.contains("CONFIG_OVERLAY_FS"), "{said}");
-    assert!(said.contains("mount its own root filesystem"), "{said}");
-}
-
-#[test]
-fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
-    let mut image = bootable(CAPABLE);
-    image
-        .remove(&format!(
-            "/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz"
-        ))
-        .expect("taking it out");
-
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
-        panic!("a driver that is neither built in nor present is not a boot");
-    };
-    assert!(
-        error.to_string().contains("squashfs.ko"),
-        "{}",
-        atomos_error::said(&error)
-    );
-}
-
-#[test]
-fn a_driver_built_into_the_kernel_needs_no_file() {
-    // "Not there" and "not needed" are different answers, and the kernel's own
-    // configuration is what tells them apart.
-    let mut image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS=m", "CONFIG_SQUASHFS=y"));
-    image
-        .remove(&format!(
-            "/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz"
-        ))
-        .expect("taking it out");
-
-    uki(&image, b"x", false).expect("nothing to carry, and fine");
-}
-
-#[test]
 fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     let mut image = bootable(CAPABLE);
     image
@@ -1744,47 +1429,6 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 }
 
 // --- the microcode --------------------------------------------------------
-
-/// Where a named file's bytes are in an uncompressed newc archive, and its name
-/// position among the entries.
-fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
-    moded_entries_of(archive)
-        .into_iter()
-        .map(|(name, _, bytes)| (name, bytes))
-        .collect()
-}
-
-/// Every entry of an uncompressed newc archive, read as the format's
-/// specification lays one out (`cpio(5)`, "New ASCII Format"): its name, its
-/// mode -- the type's bits and the permissions -- and its bytes.
-fn moded_entries_of(archive: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut at = 0;
-    while at + 110 <= archive.len() && &archive[at..at + 6] == b"070701" {
-        let field = |index: usize| {
-            let start = at + 6 + index * 8;
-            usize::from_str_radix(
-                std::str::from_utf8(&archive[start..start + 8]).expect("hex"),
-                16,
-            )
-            .expect("a number")
-        };
-        let (mode, size, name_size) = (field(1), field(6), field(11));
-        let name_at = at + 110;
-        let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
-        let data_at = (name_at + name_size).div_ceil(4) * 4;
-        if name == "TRAILER!!!" {
-            break;
-        }
-        out.push((
-            name,
-            u32::try_from(mode).expect("a mode"),
-            archive[data_at..data_at + size].to_vec(),
-        ));
-        at = (data_at + size).div_ceil(4) * 4;
-    }
-    out
-}
 
 #[test]
 fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
@@ -1904,16 +1548,6 @@ proptest::proptest! {
             );
         }
     }
-}
-
-/// The initrd section's bytes, out of an assembled image: the archive starts
-/// with the newc magic, and it is the only thing in the file that does.
-fn initrd_of(uki: &[u8]) -> &[u8] {
-    let start = uki
-        .windows(6)
-        .position(|window| window == b"070701")
-        .expect("an archive in the image");
-    &uki[start..]
 }
 
 #[test]

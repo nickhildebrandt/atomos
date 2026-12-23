@@ -33,6 +33,73 @@ pub(crate) fn it_handed_over(said: &str) {
     );
 }
 
+/// The driver of SHA-256 the kernel registers as the best of a processor
+/// whose flags, as `/proc/cpuinfo` lists them, are `flags`: the order of
+/// Linux's `sha256_ssse3` -- SHA-NI's where the processor has the SHA
+/// extensions, AVX2's where it has AVX2 and BMI2, AVX's, SSSE3's -- and the
+/// generic implementation, built in, where it has none. atomos's baseline
+/// is x86-64-v2, which has SSSE3 and neither AVX nor anything later, so
+/// each step is a processor atomos runs on (roadmap M15.87).
+pub(crate) fn the_best_sha256_of(flags: &str) -> &'static str {
+    let has = |wanted: &str| flags.split_whitespace().any(|flag| flag == wanted);
+    if has("sha_ni") {
+        "sha256-ni"
+    } else if has("avx2") && has("bmi2") {
+        "sha256-avx2"
+    } else if has("avx") {
+        "sha256-avx"
+    } else if has("ssse3") {
+        "sha256-ssse3"
+    } else {
+        "sha256-generic"
+    }
+}
+
+/// The flags of a machine on KVM with this host's processor given without
+/// the extensions `withheld`, as its `/proc/cpuinfo` would list them.
+pub(crate) fn the_host_s_flags_without(withheld: &[atomos_qemu::machine::Extension]) -> String {
+    let processor = std::fs::read_to_string("/proc/cpuinfo").expect("the host's processor");
+    let flags = processor
+        .lines()
+        .find_map(|line| line.strip_prefix("flags"))
+        .and_then(|rest| rest.split_once(':'))
+        .map(|(_, flags)| flags)
+        .expect("the processor's flags");
+    let named: Vec<&str> = withheld
+        .iter()
+        .map(|extension| match extension {
+            atomos_qemu::machine::Extension::Sha => "sha_ni",
+        })
+        .collect();
+    flags
+        .split_whitespace()
+        .filter(|flag| !named.contains(flag))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// That dm-verity hashes the system with `driver`, as the kernel said when
+/// `atomos-init` loaded its table: the processor's own instructions, whose
+/// module `atomos-init` loaded before it, as it said -- VIA's hash engine's
+/// driver, which every other processor refuses, left unsaid (roadmap
+/// M15.87).
+pub(crate) fn hashed_by(said: &str, driver: &str) {
+    assert!(
+        said.lines().any(|line| line.trim_end().ends_with(
+            "atomos-init: the implementations of sha256 in sha256_ssse3 loaded for dm-verity"
+        )),
+        "atomos-init did not load the processor's implementations of SHA-256:\n{}",
+        tail(said)
+    );
+    assert!(
+        said.contains(&format!(
+            "device-mapper: verity: sha256 using shash \"{driver}\""
+        )),
+        "dm-verity does not hash with {driver}:\n{}",
+        tail(said)
+    );
+}
+
 /// And then the system the configuration describes.
 pub(crate) fn the_system_came_up(said: &str) {
     assert!(
