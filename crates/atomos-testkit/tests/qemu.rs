@@ -91,6 +91,10 @@ mod blocked;
 // same module as a driver's need (roadmap M15.71): a seam of its own.
 #[path = "qemu/soft_dependencies.rs"]
 mod soft_dependencies;
+// The kernel's PPP driven through atomos-syscall, as root in a guest whose
+// kernel has it (roadmap M21.7): a seam of its own.
+#[path = "qemu/ppp.rs"]
+mod ppp;
 
 // A described machine's devices, and QEMU's word for where they are: the
 // slot property's helpers, a seam of their own.
@@ -162,10 +166,11 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// slot and read it, and the system's own two; FAT and the character sets
 /// Debian's kernel mounts it with by default, for the guest that writes an
 /// ESP through a mount of its own; efivarfs, through which that guest
-/// writes and reads the firmware's variables; and minix, a module every
-/// image blocks and none ships, which the guest that asks the kernel to
-/// load it is refused ([`blocked`]).
-const MODULES: [&str; 26] = [
+/// writes and reads the firmware's variables; minix, a module every image
+/// blocks and none ships, which the guest that asks the kernel to load it
+/// is refused ([`blocked`]); and PPP's, for the guest that drives it
+/// ([`ppp::FOR_PPP`]).
+const MODULES: [&str; 30] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -192,6 +197,10 @@ const MODULES: [&str; 26] = [
     "lib/crc16.ko.xz",
     "fs/ext4/ext4.ko.xz",
     "fs/minix/minix.ko.xz",
+    "drivers/net/slip/slhc.ko.xz",
+    "drivers/net/ppp/ppp_generic.ko.xz",
+    "drivers/net/ppp/pppox.ko.xz",
+    "drivers/net/ppp/pppoe.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index

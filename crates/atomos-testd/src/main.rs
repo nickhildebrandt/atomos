@@ -305,6 +305,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // The kernel's PPP driven as a PPPoE client drives it, every
+        // refusal on the way, in a QEMU test's guest (roadmap M21.7).
+        Some("attach-ppp") => probe::ppp::attach_ppp(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -785,6 +788,7 @@ mod tests {
             "watch-segments",
             "flood-syns",
             "flood-discoveries",
+            "attach-ppp",
             "xdp-stopped",
             "horizon",
             "read-cost",
