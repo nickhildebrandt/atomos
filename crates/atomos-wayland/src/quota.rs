@@ -25,6 +25,22 @@
 //! client sends and no message consumes are not bounded (the porting
 //! record's D-1); that waits for the backend to become atomos's own
 //! (roadmap M22.5).
+//!
+//! **What bounds the compositor's descriptors.** Each descriptor a client
+//! has the compositor keep counts against one bound, [`DESCRIPTORS`]
+//! ([`crate::descriptors`]); the connections are bounded per process, per
+//! sandboxed app's instance and over all ([`CONNECTIONS_PER_PROCESS`],
+//! [`CONNECTIONS`]), with a reserve for the shell's roles
+//! ([`ROLE_CONNECTIONS`], [`crate::clients`]). Together with what the
+//! compositor holds of each connection itself and of each security context,
+//! they bound every descriptor it holds for its clients,
+//! [`HELD_DESCRIPTORS`], which its unit's `LimitNOFILE` is made of
+//! (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that no client can
+//! fill the compositor's table of descriptors by these roads and keep
+//! another client's from arriving. The road still open is the backend's
+//! own, above: the descriptors it queues beside messages that take none.
+
+use atomos_wayland_protocols::role::ShellRole;
 
 /// Damage rectangles one surface may gather before a commit; past it, the
 /// damage is the whole surface.
@@ -204,11 +220,17 @@ pub const ACTIVATION_TOKENS_PER_CLIENT: usize = 32;
 pub const ACTIVATION_TOKENS: usize = 256;
 
 /// Security contexts accepting at once, over all clients: one is made per
-/// sandboxed app's instance, and each holds two of the compositor's
-/// descriptors -- the listening socket and the close end -- so that 128 hold
-/// a quarter of the 1024 a process may open by default (`RLIMIT_NOFILE`'s
-/// soft limit), the rest left to the clients' connections and the screen.
+/// sandboxed app's instance, and each holds
+/// [`SECURITY_CONTEXT_DESCRIPTORS`] of the compositor's descriptors, which
+/// [`HELD_DESCRIPTORS`] counts. A context outlives the client that made it,
+/// as the protocol asks, so its descriptors are no connection's and are
+/// bounded here, over all, rather than by [`DESCRIPTORS`].
 pub const SECURITY_CONTEXTS: usize = 128;
+
+/// Descriptors the compositor holds for one security context: the
+/// listening socket the sandbox handed over, and the end that hangs up
+/// when it is to stop accepting.
+pub const SECURITY_CONTEXT_DESCRIPTORS: usize = 2;
 
 /// Security contexts accepting at once that one client made: the launcher
 /// makes one per app instance it starts, and 64 instances running at once
@@ -220,20 +242,291 @@ pub const SECURITY_CONTEXTS_PER_CLIENT: usize = 64;
 /// the protocol's `invalid_metadata`.
 pub const SANDBOX_METADATA_BYTES: usize = 255;
 
-/// DMA-BUF planes one client may have the compositor hold, added to a
-/// `zwp_linux_buffer_params_v1` or in a buffer made of them; past it, the
-/// client is ended with `wl_display.no_memory`. Each is a descriptor the
-/// compositor keeps open. GTK holds a few buffers a window, of one to four
-/// planes each. The compositor's unit may hold the planes of 256 clients
-/// at this quota open (`atomos_modules::desktop`'s `COMPOSITOR_FILES`).
-pub const DMABUF_PLANES: usize = 256;
+/// Descriptors of its own one client may have the compositor keep, of
+/// every kind together -- a `wl_shm` pool's file, a DMA-BUF plane added to
+/// a `zwp_linux_buffer_params_v1` or in a buffer made of them
+/// ([`crate::descriptors`]); past it, the client is ended with
+/// `wl_display.no_memory`. One counter for the one resource: a client
+/// cannot take twice the bound by mixing kinds. GTK holds a few buffers a
+/// window, of one to four planes each, or a pool a buffer where it draws
+/// in software; a video player a few dozen planes.
+pub const DESCRIPTORS: usize = 256;
+
+/// Connections the compositor serves at once, over all: a desktop's apps,
+/// each one connection or a few, its sandboxed apps' and the shell's. Past
+/// it, a connection is accepted and closed at once ([`crate::clients`]).
+/// With [`DESCRIPTORS`], it bounds what the compositor holds for its
+/// clients ([`HELD_DESCRIPTORS`]).
+pub const CONNECTIONS: usize = 256;
+
+/// The sockets the shell's supervisor hands each role's process: the
+/// private protocol's and GTK's, each served as one of the role's
+/// connections (`atomos_compositor::shell::supervisor`, whose list of them
+/// is this long by its type).
+pub const SOCKETS_PER_ROLE: usize = 2;
+
+/// Of [`CONNECTIONS`], those only the shell's roles may take -- a client
+/// of the public socket or of a sandbox's never does: every role's
+/// [`SOCKETS_PER_ROLE`], and each again while its process is started anew
+/// and its old connections are not yet gone, so that the lock screen, the
+/// login screen and the shell's parts connect whatever the apps hold. A
+/// role added raises it.
+pub const ROLE_CONNECTIONS: usize = ShellRole::ALL.len() * SOCKETS_PER_ROLE * 2;
+
+/// Connections one process may have open at once, or, on a sandbox's
+/// socket, one sandboxed app's instance, whose processes all count
+/// together ([`crate::clients`]): an app opens one, a browser one a process
+/// of a few, a sandboxed browser's processes a few together. Past it, the
+/// connection is accepted and closed at once; an app's refusal is said at
+/// most once in `clients::connections::REFUSALS_SAID_EVERY`, with how many
+/// were refused unsaid since, by bound, and those unsaid are said once that
+/// interval has passed though no refusal follows.
+pub const CONNECTIONS_PER_PROCESS: usize = 16;
+
+/// Descriptors the compositor holds of each connection itself: its socket,
+/// which the protocol's backend reads, and the duplicate the dispatch polls
+/// and shuts ([`crate::clients`]).
+pub const CONNECTION_DESCRIPTORS: usize = 2;
+
+/// Bytes the protocol's backend may hold queued for one client, not yet
+/// sent: the bound of its buffer of what it sends, which
+/// [`crate::clients::Clients`] sets on every client it serves, whatever the
+/// display's default -- past it, the client is disconnected. A power of
+/// two, as the backend rounds it up to one, and no less than its own
+/// 4,096.
+pub const OUTGOING_BYTES: usize = 4096;
+
+// The bound the backend keeps is the one set: it rounds a bound up to a
+// power of two, and to its own `DEFAULT_MAX_BUFFER_SIZE`, 4,096 bytes.
+const _: () = assert!(OUTGOING_BYTES.is_power_of_two() && OUTGOING_BYTES >= 4096);
+
+/// The fewest bytes an event of the protocols served takes on the wire
+/// for each descriptor it carries: `zwp_linux_dmabuf_feedback_v1`'s
+/// `format_table`, its header and its size, 12 bytes for one;
+/// `wl_keyboard.keymap` and `wl_data_source.send` take 16.
+pub const FEWEST_BYTES_PER_DESCRIPTOR: usize = 12;
+
+/// Descriptors of the compositor's own the protocol's backend may hold
+/// queued for one client, not yet sent: as many as [`OUTGOING_BYTES`] holds
+/// of events at [`FEWEST_BYTES_PER_DESCRIPTOR`]. Each is a duplicate in the
+/// compositor's table until it is sent.
+pub const OUTGOING_DESCRIPTORS: usize = OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRIPTOR;
+
+/// Every descriptor the compositor may hold for its clients at once: for
+/// each of [`CONNECTIONS`], the [`DESCRIPTORS`] it keeps, the
+/// [`CONNECTION_DESCRIPTORS`] of the connection and the
+/// [`OUTGOING_DESCRIPTORS`] queued for it; and for each of
+/// [`SECURITY_CONTEXTS`], its [`SECURITY_CONTEXT_DESCRIPTORS`]. The
+/// compositor's unit may open this many and its own besides
+/// (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that the
+/// inequality its clients' descriptors plus its own never exceeding its
+/// limit holds by construction for every descriptor these bounds count.
+/// It does not hold for the descriptors a client sends beside messages
+/// that take none, which `wayland-backend` queues uncounted (the porting
+/// record's D-1): 300 such messages of 28 each leave 8,401 held, and a
+/// client can fill the table that way until the backend of roadmap M22.5
+/// counts them against [`DESCRIPTORS`].
+pub const HELD_DESCRIPTORS: usize = CONNECTIONS
+    * (DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS)
+    + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS;
 
 #[cfg(test)]
 mod tests {
-    use super::{DISPATCH_TIME, JUDGED_TIME};
+    use atomos_wayland_protocols::{
+        atomos_shell, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
+        linux_dmabuf, presentation_time, primary_selection, security_context, text_input,
+        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+    };
+    use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
+
+    use super::{
+        CONNECTION_DESCRIPTORS, CONNECTIONS, DESCRIPTORS, DISPATCH_TIME,
+        FEWEST_BYTES_PER_DESCRIPTOR, HELD_DESCRIPTORS, JUDGED_TIME, OUTGOING_BYTES,
+        OUTGOING_DESCRIPTORS, SECURITY_CONTEXT_DESCRIPTORS, SECURITY_CONTEXTS,
+    };
+
+    /// Every interface of every protocol atomos generates, the compositor's
+    /// among them: every one their XML declares, which
+    /// [`every_interface_of_the_protocols_is_judged`] holds it to.
+    const INTERFACES: [&Interface; 59] = [
+        &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
+        &ext_idle_notify::interfaces::EXT_IDLE_NOTIFIER_V1_INTERFACE,
+        &ext_idle_notify::interfaces::EXT_IDLE_NOTIFICATION_V1_INTERFACE,
+        &ext_session_lock::interfaces::EXT_SESSION_LOCK_MANAGER_V1_INTERFACE,
+        &ext_session_lock::interfaces::EXT_SESSION_LOCK_V1_INTERFACE,
+        &ext_session_lock::interfaces::EXT_SESSION_LOCK_SURFACE_V1_INTERFACE,
+        &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_MANAGER_V1_INTERFACE,
+        &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_V1_INTERFACE,
+        &input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE,
+        &input_method::interfaces::ZWP_INPUT_POPUP_SURFACE_V2_INTERFACE,
+        &input_method::interfaces::ZWP_INPUT_METHOD_KEYBOARD_GRAB_V2_INTERFACE,
+        &input_method::interfaces::ZWP_INPUT_METHOD_MANAGER_V2_INTERFACE,
+        &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE,
+        &linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
+        &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
+        &presentation_time::interfaces::WP_PRESENTATION_INTERFACE,
+        &presentation_time::interfaces::WP_PRESENTATION_FEEDBACK_INTERFACE,
+        &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1_INTERFACE,
+        &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_DEVICE_V1_INTERFACE,
+        &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_OFFER_V1_INTERFACE,
+        &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
+        &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
+        &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
+        &text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE,
+        &text_input::interfaces::ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE,
+        &viewporter::interfaces::WP_VIEWPORTER_INTERFACE,
+        &viewporter::interfaces::WP_VIEWPORT_INTERFACE,
+        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_V1_INTERFACE,
+        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_MANAGER_V1_INTERFACE,
+        &wayland::interfaces::WL_DISPLAY_INTERFACE,
+        &wayland::interfaces::WL_REGISTRY_INTERFACE,
+        &wayland::interfaces::WL_CALLBACK_INTERFACE,
+        &wayland::interfaces::WL_COMPOSITOR_INTERFACE,
+        &wayland::interfaces::WL_SHM_POOL_INTERFACE,
+        &wayland::interfaces::WL_SHM_INTERFACE,
+        &wayland::interfaces::WL_BUFFER_INTERFACE,
+        &wayland::interfaces::WL_DATA_OFFER_INTERFACE,
+        &wayland::interfaces::WL_DATA_SOURCE_INTERFACE,
+        &wayland::interfaces::WL_DATA_DEVICE_INTERFACE,
+        &wayland::interfaces::WL_DATA_DEVICE_MANAGER_INTERFACE,
+        &wayland::interfaces::WL_SHELL_INTERFACE,
+        &wayland::interfaces::WL_SHELL_SURFACE_INTERFACE,
+        &wayland::interfaces::WL_SURFACE_INTERFACE,
+        &wayland::interfaces::WL_SEAT_INTERFACE,
+        &wayland::interfaces::WL_POINTER_INTERFACE,
+        &wayland::interfaces::WL_KEYBOARD_INTERFACE,
+        &wayland::interfaces::WL_TOUCH_INTERFACE,
+        &wayland::interfaces::WL_OUTPUT_INTERFACE,
+        &wayland::interfaces::WL_REGION_INTERFACE,
+        &wayland::interfaces::WL_SUBCOMPOSITOR_INTERFACE,
+        &wayland::interfaces::WL_SUBSURFACE_INTERFACE,
+        &wayland::interfaces::WL_FIXES_INTERFACE,
+        &xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE,
+        &xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE,
+        &xdg_shell::interfaces::XDG_WM_BASE_INTERFACE,
+        &xdg_shell::interfaces::XDG_POSITIONER_INTERFACE,
+        &xdg_shell::interfaces::XDG_SURFACE_INTERFACE,
+        &xdg_shell::interfaces::XDG_TOPLEVEL_INTERFACE,
+        &xdg_shell::interfaces::XDG_POPUP_INTERFACE,
+    ];
+
+    /// The fewest bytes `signature` takes on the wire, after the message's
+    /// header of 8: a number or an id 4; a string its length and at least
+    /// its NUL, padded to 4, or the length alone where it may be null; an
+    /// array its length; a descriptor none, as it travels beside the bytes.
+    fn fewest_bytes(signature: &[ArgumentType]) -> usize {
+        8 + signature
+            .iter()
+            .map(|argument| match argument {
+                ArgumentType::Int
+                | ArgumentType::Uint
+                | ArgumentType::Fixed
+                | ArgumentType::Object(_)
+                | ArgumentType::NewId
+                | ArgumentType::Array
+                | ArgumentType::Str(AllowNull::Yes) => 4,
+                ArgumentType::Str(AllowNull::No) => 8,
+                ArgumentType::Fd => 0,
+            })
+            .sum::<usize>()
+    }
 
     #[test]
     fn a_client_is_judged_on_the_last_quarter_of_its_budget() {
         assert_eq!(JUDGED_TIME * 4, DISPATCH_TIME);
+    }
+
+    /// Verifies: R22.33. Technique: review of the protocols served. Oracle:
+    /// specification -- the protocols' XML, which the code is generated
+    /// from.
+    #[test]
+    fn every_interface_of_the_protocols_is_judged() {
+        let protocols = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../atomos-wayland-protocols/protocols");
+        let mut declared = Vec::new();
+        for entry in std::fs::read_dir(&protocols).expect("the protocols") {
+            let path = entry.expect("a protocol").path();
+            if path.extension().is_none_or(|extension| extension != "xml") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("its XML");
+            declared.extend(text.split("<interface name=\"").skip(1).map(|rest| {
+                rest.split_once('"')
+                    .map_or(rest, |(name, _)| name)
+                    .to_owned()
+            }));
+        }
+        let mut judged: Vec<String> = INTERFACES
+            .iter()
+            .map(|interface| interface.name.to_owned())
+            .collect();
+        declared.sort();
+        judged.sort();
+        assert_eq!(judged, declared);
+    }
+
+    /// Verifies: R22.33. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_backend_queues_no_more_descriptors_for_a_client_than_its_bound() {
+        // Oracle: the protocols' own tables. Each event takes at least its
+        // bytes per descriptor; one takes no more, so the bound is tight.
+        let per_descriptor: Vec<(usize, usize, &str)> = INTERFACES
+            .iter()
+            .flat_map(|interface| interface.events)
+            .map(|event| {
+                let descriptors = event
+                    .signature
+                    .iter()
+                    .filter(|argument| **argument == ArgumentType::Fd)
+                    .count();
+                (fewest_bytes(event.signature), descriptors, event.name)
+            })
+            .filter(|(_, descriptors, _)| *descriptors > 0)
+            .collect();
+        for (bytes, descriptors, name) in &per_descriptor {
+            assert!(
+                *bytes >= FEWEST_BYTES_PER_DESCRIPTOR * descriptors,
+                "{name}: {bytes} bytes for {descriptors}"
+            );
+        }
+        assert!(
+            per_descriptor
+                .iter()
+                .any(|(bytes, descriptors, _)| *bytes == FEWEST_BYTES_PER_DESCRIPTOR * descriptors),
+            "zwp_linux_dmabuf_feedback_v1.format_table"
+        );
+        assert_eq!(
+            OUTGOING_DESCRIPTORS,
+            OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRIPTOR
+        );
+        // An event with two descriptors counts twice against its bytes.
+        assert_eq!(
+            fewest_bytes(&[ArgumentType::Fd, ArgumentType::Fd, ArgumentType::Uint]),
+            12
+        );
+        // The fewest bytes of a signature, checked by hand: a string that
+        // may not be null is at least its length and its padded NUL.
+        assert_eq!(
+            fewest_bytes(&[ArgumentType::Str(AllowNull::No), ArgumentType::Fd]),
+            16
+        );
+        assert_eq!(
+            fewest_bytes(&[ArgumentType::Str(AllowNull::Yes), ArgumentType::Array]),
+            16
+        );
+    }
+
+    /// Verifies: R22.33. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_descriptors_held_for_the_clients_are_every_connection_s_at_its_most_and_every_context_s()
+    {
+        // Oracle: the sum the bounds make, term by term.
+        let connection = DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS;
+        assert_eq!(connection, 256 + 2 + 341);
+        assert_eq!(
+            HELD_DESCRIPTORS,
+            CONNECTIONS * connection + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS
+        );
+        assert_eq!(HELD_DESCRIPTORS, 153_600);
     }
 }
