@@ -286,7 +286,8 @@ the workspace's, of those `affected` runs.
   new tree's run costs its cold builds, not a run one program at a time;
   a machine's first run of a stage is no quicker than before, nor, by the
   same rule and not measured, the first after its history is lost
-  (addendum).
+  (addendum) -- until the addendum of 2026-12-23, which gives a program
+  never measured its share of the machine.
 
 ## What is not measured here
 
@@ -349,3 +350,66 @@ shared with the other lanes' gates. Seconds; "every crate" is
   it, whoever takes the cores; side by side, the gate's own programs are
   among them.
 
+
+## Addendum (2026-12-23): a machine that measured none of a step's programs
+
+QA's feature tier of line E2 (ee493af5d, `atomos-build9`, 2026-12-22
+22:46) ended in `coverage` at its bound of 1,800 s, "still in" the program
+test of `atomos-wake`, and was taken for a hang of that program (roadmap
+M0.232). It was none.
+
+- **The signature of the ends at the bound.** Of the five kept logs of
+  coverage runs that ended so (lanes adoptedwatch twice, motionstandard,
+  oneunitbuilder twice, 2026-12-22) and of QA's excerpt, each shows the
+  programs not started as the tail of cargo's order (55 to 116 of 755 to
+  832), the one program before it cut short with no libtest warning of a
+  minute pending -- it had run for less than a minute -- and the finished
+  programs' own times adding up to 1,708 to 1,725 s: one program at a time,
+  in cargo's order. That is decision 0144's point 3 where the history holds
+  none of them: each needed the whole machine, and the order had nothing to
+  sort by. The step's bound named the program the order had reached.
+- **Whose history.** The history is the machine's for the user who gates
+  and for the tier: since 2026-12-22 each lane is a user of its own on the
+  build VMs. One lane's user had coverage's programs measured in the
+  feature tier on 3 of 11 VMs, 4 of them on a fourth, and none on the
+  other 7. That each user has a history of its own is a departure of the
+  coordination's VM tools, which are to share each VM's history between
+  its users (roadmap M0.181; decision 0144's history "shared by every
+  tree"), and half the cause; it is reported to the coordinator, whose
+  tools they are. The share of decision 0144's amendment stays where they
+  share it: a new VM, or a history lost, still has none.
+- **One at a time costs past the bound.** That user's history on
+  `atomos-build10` holds 841 coverage programs; their median times add up
+  to 2,443 s, against 1,800 s for a step never measured.
+- **The wake program does not hang.** Built as coverage builds it
+  (continuous counters, `-runtime-counter-relocation`, the deep build
+  directory), its test program ran 341,007 times on `atomos-build10`, 48 at
+  once, at loads up to 143 on 64 vCPUs: every run passed, in 0.16 s at the
+  median, 0.22 s at the 99th percentile and 0.86 s at the most. In the 11
+  coverage logs it finished in, it took 0.15 to 0.17 s.
+- **The share of the machine.** Since then a program never measured needs
+  the cores over the most programs at once (`shared_out`, 4 of 64 at 16
+  at once), and starts once the one never measured before it has ended or
+  run for half a second (`settled`). Coverage in the feature tier, by a
+  user with no feature-tier history of its programs on the VM, on the tree
+  of 0442d3ba5 with the runner of each row, its build included:
+
+| Run | VM | A program never measured | Coverage | Programs | Their time | CPU time | Slowest |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| a | `atomos-build13` | the whole machine | 2,204 s | 854 | 2,105 s | 11,567 s | 164 s |
+| b | `atomos-build3` | its share | 601 s | 854 | 2,627 s | 10,229 s | 259 s |
+| c | `atomos-build5` | its share, once the last settled | 594 s | 854 | 2,238 s | 10,682 s | 209 s |
+
+  Run a's programs ran one at a time, seen so from outside every 25 s for
+  four minutes; its step's bound there came from that user's earlier runs
+  of the step (1,964 to 2,850 s, one of them ended at 1,799.6 s), so it was
+  not ended, and its tests all passed. In run b and run c too every test
+  passed; runs a and c each failed on one line that coverage reaches in
+  some runs and not in others (`atomos-ci`'s `reaper.rs`, the Secret
+  Service's `unlock.rs`), both known since 2026-12-22 to vary so.
+  Settling costs nothing to be seen: what run b started at once, run c
+  started as the machine's threads showed room. A model of the admission
+  over build10's 841 programs, their threads seen half a second after
+  their start and without settling, had the busy cores above 64 for some
+  95 s at a share of 4, at most 102; settling is what keeps a first run
+  within what the machine has, as a measured one is.
