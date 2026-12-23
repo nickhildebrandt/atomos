@@ -409,8 +409,10 @@ hold is explained by the record of the build before, beside the image:
 | the archive moved | the keys are the same, and the archive is in another state |
 | the same step, its result let go from the cache | the key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
 
-Every build's summary says what the machine needs of its hardware, at the
-**minimum** and the **recommended** level, as the build's record and the
+Every build ends with a table of what the machine needs of its hardware,
+**what the image needs**, at the **minimum** and the **recommended** level --
+`atomos doctor` shows the same table beside what a machine has -- as the
+build's record and the
 signed update manifest carry it ([the requirements](requirements.md),
 [decision 0099](decisions/0099-hardware-requirements-per-image.md)): the
 **memory** to boot and run (Q-289), rounded up to a quarter of a gibibyte --
@@ -1043,11 +1045,6 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
 │ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
 │ Boot image       46.6 MiB (48822936 bytes)                                                       │
-│ Memory           1280 MiB to boot and run, 140 MiB of it the boot's at its peak                  │
-│ Processors       1                                                                               │
-│ Capabilities     x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                │
-│ Disks            2 of at least 20.0 GB each                                                      │
-│ Network ports    1                                                                               │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -1101,6 +1098,13 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
+│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Processors     1                                                                                 │
+│ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
+│ Disks          2 of at least 20.0 GB each                                                        │
+│ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
