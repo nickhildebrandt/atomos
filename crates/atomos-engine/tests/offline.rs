@@ -534,7 +534,10 @@ fn installs_and_says(work: &Path) {
     // Every step ran, and said so in its order.
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert!(built.report.reused.is_empty(), "{:?}", built.report);
-    assert_eq!(built.report.from_cache, [false, false, false]);
+    let from_the_cache: Vec<bool> = (built.report.outcomes.iter())
+        .map(atomos_engine::miss::Outcome::from_the_cache)
+        .collect();
+    assert_eq!(from_the_cache, [false, false, false]);
     assert!(
         built.report.unstored.is_empty(),
         "a cache that keeps everything: {:?}",
@@ -666,7 +669,11 @@ fn from_the_cache(work: &Path) {
     assert!(built.report.ran.is_empty(), "{:?}", built.report);
     assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
     assert!(
-        built.manifest.steps.iter().all(|step| step.from_cache),
+        built
+            .manifest
+            .steps
+            .iter()
+            .all(|step| step.outcome.from_the_cache()),
         "{:?}",
         built.manifest.steps
     );
@@ -725,7 +732,11 @@ fn fresh_from_the_cache(work: &Path) {
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert!(built.report.reused.is_empty(), "{:?}", built.report);
     assert!(
-        built.manifest.steps.iter().all(|step| !step.from_cache),
+        built
+            .manifest
+            .steps
+            .iter()
+            .all(|step| !step.outcome.from_the_cache()),
         "{:?}",
         built.manifest.steps
     );
