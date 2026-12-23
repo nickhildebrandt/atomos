@@ -22,7 +22,7 @@ use super::service::{
     PAPER_DPI, ScanService, Script, Step, capabilities, key_shown, refusal, source,
 };
 use super::{
-    act, advice_text, alert, dialog_of, dismissed, idle, opened, registered, respond, text, until,
+    act, advice_text, alert, dialog_of, dismissed, idle, made, opened, respond, text, until,
 };
 
 /// The tests of this module.
@@ -213,7 +213,7 @@ fn capabilities_refused() {
     );
     let service = ScanService::serving(script);
     let window = Window::new(
-        &registered(),
+        &made(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
     );
@@ -305,7 +305,7 @@ fn changed_key() {
     )];
     let service = ScanService::serving(script);
     let window = Window::new(
-        &registered(),
+        &made(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
     );
@@ -351,7 +351,7 @@ fn confirmation_refused() {
         .push_back(refusal("KeysUnavailable", json!({ "scanner": "office" })));
     let service = ScanService::serving(script);
     let window = Window::new(
-        &registered(),
+        &made(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
     );

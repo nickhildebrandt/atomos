@@ -28,6 +28,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_files_model::location::Location;
@@ -155,7 +156,7 @@ pub fn application(machine: &Machine) -> adw::Application {
     let launch = Rc::new(RefCell::new(Launch::default()));
     let history = History::new();
     let machine = machine.clone();
-    options(&application);
+    options(application.upcast_ref());
     application.connect_handle_local_options(glib::clone!(
         #[strong]
         launch,
@@ -165,7 +166,7 @@ pub fn application(machine: &Machine) -> adw::Application {
         let launch = Rc::clone(&launch);
         let history = history.clone();
         let machine = machine.clone();
-        move |application: &adw::Application, places: Vec<Location>| {
+        move |application: &Application, places: Vec<Location>| {
             let launch = launch.borrow();
             let Some(settings) = launch.settings.as_ref() else {
                 return Vec::new();
@@ -189,7 +190,7 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
-            move |application: &adw::Application, _, _| {
+            move |application: &Application, _, _| {
                 let launch = launch.borrow();
                 let Some(settings) = launch.settings.as_ref() else {
                     return;
@@ -214,7 +215,7 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
-            move |application: &adw::Application, _, parameter| {
+            move |application: &Application, _, parameter| {
                 let launch = launch.borrow();
                 let (Some(settings), Some(text)) = (
                     launch.settings.as_ref(),
@@ -236,19 +237,19 @@ pub fn application(machine: &Machine) -> adw::Application {
         .build();
     application.add_action_entries([new_window, search, open_file()]);
     application.connect_shutdown(|_| gio::Settings::sync());
-    application
+    application.upcast()
 }
 
 /// The action [`OPEN_FILE`]: the file its URI names opened beneath the
 /// home folder ([`launcher::open_uri`]). The application holds itself
 /// while it opens, so that an instance the bus started for the action
 /// alone does not end in the middle.
-fn open_file() -> gio::ActionEntry<adw::Application> {
+fn open_file() -> gio::ActionEntry<Application> {
     gio::ActionEntry::builder(OPEN_FILE)
         .parameter_type(Some(glib::VariantTy::STRING))
-        .activate(|application: &adw::Application, _, parameter| {
+        .activate(|application: &Application, _, parameter| {
             let held = application.hold();
-            let application = application.clone();
+            let application: adw::Application = application.clone().upcast();
             let uri = parameter
                 .and_then(glib::Variant::str)
                 .unwrap_or_default()
@@ -266,8 +267,8 @@ fn open_file() -> gio::ActionEntry<adw::Application> {
 /// activation made where none was shown, and when, takes the first folder
 /// an Open asks within a launcher's wait while it has gone nowhere.
 fn starts(
-    application: &adw::Application,
-    opened: impl Fn(&adw::Application, Vec<Location>) -> Vec<Window> + Clone + 'static,
+    application: &Application,
+    opened: impl Fn(&Application, Vec<Location>) -> Vec<Window> + Clone + 'static,
 ) {
     let started: Rc<RefCell<Option<Started>>> = Rc::default();
     let activated = opened.clone();

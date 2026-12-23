@@ -118,8 +118,8 @@ msgstr "Тізім көрінісі"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Қоқыс шелегін та_зарту…"
+msgid "_Empty Trash"
+msgstr "Қоқыс шелегін та_зарту"
 
 msgid "Content View"
 msgstr "Құрама көрінісі"
@@ -315,6 +315,9 @@ msgstr "Жүктеу…"
 
 msgid "Searching…"
 msgstr "Іздеу…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

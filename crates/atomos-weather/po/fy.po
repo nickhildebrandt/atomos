@@ -69,14 +69,11 @@ msgstr "Ferfarskje"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Welcome to Weather!"
-msgstr "Wolkom by Waar!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Om te begjinne selektearje jo in lokaasje."
-
-msgid "Search for a city or country"
-msgstr "Sykje om in stêd of lân"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -537,6 +534,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

@@ -118,8 +118,8 @@ msgstr "Zerrenda-ikuspegia"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Hustu _zakarrontzia…"
+msgid "_Empty Trash"
+msgstr "Hustu _zakarrontzia"
 
 msgid "Content View"
 msgstr "Eduki-ikuspegia"
@@ -319,6 +319,9 @@ msgstr "Kargatzen…"
 
 msgid "Searching…"
 msgstr "Bilatzen…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

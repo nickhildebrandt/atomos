@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Iskanje opravil in uporabnikov"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Končaj opravilo …"
+msgid "_End Process"
+msgstr "_Končaj opravilo"
 
 msgid "More Actions"
 msgstr "Več dejanj"

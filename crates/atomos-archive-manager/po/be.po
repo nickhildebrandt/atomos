@@ -155,8 +155,8 @@ msgstr "Няма адкрытых архіваў"
 msgid "Open an archive or create a new one."
 msgstr "Адкрыйце архіў або стварыце новы."
 
-msgid "New Archive"
-msgstr "Новы архіў"
+msgid "_Open"
+msgstr "_Адкрыць"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Выняць файлы"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Выняць змесціва…"
+msgid "_Extract"
+msgstr "_Выняць змесціва"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -659,6 +659,9 @@ msgstr "Узнікла памылка."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Дадаць"
+
+msgid "New Archive"
+msgstr "Новы архіў"
 
 msgid "_Open the Archive"
 msgstr "_Адкрыць архіў"

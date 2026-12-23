@@ -53,7 +53,11 @@
 //!   curves;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
-//! - [`toast`]: a toast in the window's own overlay;
+//! - [`selection`]: a list's selection, GNOME's selection mode -- each
+//!   row's check, the count the header shows, Select All, and the items
+//!   selected taken out and put back by Undo;
+//! - [`toast`]: a toast in the window's own overlay, and the Undo toast of
+//!   what was deleted at once;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
@@ -72,6 +76,7 @@
 
 pub mod about;
 pub mod accessible;
+pub mod application;
 pub mod calendar;
 pub mod choice_row;
 pub mod colour;
@@ -87,6 +92,7 @@ pub mod numbers;
 pub mod operations;
 pub mod program;
 pub mod search;
+pub mod selection;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
@@ -95,6 +101,5 @@ pub mod translation;
 pub mod window_state;
 pub mod worker;
 
-mod application;
 mod conventions;
 mod widgets;

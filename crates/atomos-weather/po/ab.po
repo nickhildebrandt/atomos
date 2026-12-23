@@ -61,14 +61,11 @@ msgstr "Арҿыцра"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Welcome to Weather!"
-msgstr "Бзиала шәаабеит аԥшьы Амш зеиԥшрахо ахь!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Шәалгарц азы иалшәх аангыларҭа ҭыԥ."
-
-msgid "Search for a city or country"
-msgstr "Ақалақь, мамазара аҳәынҭқарра аҟны аԥшаара"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -529,6 +526,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

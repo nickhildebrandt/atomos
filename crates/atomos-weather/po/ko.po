@@ -64,14 +64,11 @@ msgstr "새로 고침"
 msgid "Main Menu"
 msgstr "주 메뉴"
 
-msgid "Welcome to Weather!"
-msgstr "날씨를 시작합니다!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "시작하려면 먼저 위치를 선택하십시오."
-
-msgid "Search for a city or country"
-msgstr "도시 또는 국가로 검색"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -525,6 +522,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

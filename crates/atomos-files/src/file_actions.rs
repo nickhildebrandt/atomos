@@ -158,10 +158,7 @@ pub fn run(window: &Window, app: &str) {
         {
             journal::failed(Priority::Warning, "a file action did not run", &error);
             if let Some(window) = window.upgrade() {
-                window.toast(
-                    &filled(messages::COULD_NOT_RUN, &[chosen.action.name()]),
-                    None,
-                );
+                window.toast(&filled(messages::COULD_NOT_RUN, &[chosen.action.name()]));
             }
         }
     });

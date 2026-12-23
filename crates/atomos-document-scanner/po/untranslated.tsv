@@ -4,6 +4,7 @@
 	Front	new in the port: the preferences' scan side as a combo row's item, without upstream's mnemonic "_Front" of a toggle button
 	Both	new in the port: the preferences' scan side as a combo row's item, without upstream's mnemonic "B_oth" of a toggle button
 	_New Document	new in the port: upstream's "New Document" with an access key, which every menu item and labelled button of the desktop has (the kit's conformance check); upstream's has none
+	_Refresh Device List	new in the port: the button of the startup page where no scanner is found (the rulebook, R23.6), with an access key; upstream's "Refresh Device List" is the refresh button's tooltip alone
 	Scanner	new in the port: the accessible name of the list of scanners on the status page; upstream's combo box had none
 	Pages	new in the port: the accessible name of the document's list of pages; upstream's book view drew them with no name
 	The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service.	new in the port: the sentence under a failure's heading that says what to do (the rulebook, R22.23; SC-21); upstream shows SANE's error or nothing there

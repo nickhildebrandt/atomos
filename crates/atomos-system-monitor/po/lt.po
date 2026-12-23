@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Ieškoti procesų ir naudotojų"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Baigti proc_esą…"
+msgid "_End Process"
+msgstr "Baigti proc_esą"
 
 msgid "More Actions"
 msgstr "Daugiau veiksmų"

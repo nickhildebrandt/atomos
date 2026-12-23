@@ -1,0 +1,18 @@
+Generic GtkBox
+  SearchBox GtkSearchEntry "Berl" [named]
+    Presentation GtkImage
+    None GtkText "Berl"
+    Presentation GtkImage
+  Group AdwViewStack
+    TabPanel AdwViewStackPage
+    TabPanel AdwViewStackPage
+    TabPanel AdwViewStackPage
+      Generic AtomosKitEmptyState
+        Group AdwStatusPage [named] [described]
+          Generic GtkScrolledWindow
+            Generic GtkViewport
+              Generic GtkBox
+                Group AdwClamp
+                  Generic GtkBox
+                    Presentation GtkImage
+                    Label GtkLabel "No Results" [named]

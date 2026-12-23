@@ -30,8 +30,7 @@ use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
     act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, settled, text,
-    until,
+    fresh_settings, idle, made, opened, respond, said, scanned, scratch, settled, text, until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -203,7 +202,7 @@ fn changed_while_saving() {
     let root = scratch("draft-saving-");
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(&made(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -661,7 +660,7 @@ fn drafted() {
     let root = scratch("draft-");
     let directory = root.path().join("draft");
     let scanning = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(&made(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -680,7 +679,7 @@ fn drafted() {
     window.destroy();
     scanning.finish();
     let again = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), again.clone());
+    let window = Window::new(&made(), &fresh_settings(), again.clone());
     window.present();
     idle(&window);
     assert_eq!(window.pages(), before);
@@ -706,7 +705,7 @@ fn draft_unreadable() {
     std::fs::write(root.path().join(draft::INDEX), b"no draft at all\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().to_owned());
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(&made(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -730,7 +729,7 @@ fn draft_unwritable() {
     std::fs::write(&blocking, b"not a directory\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scanning = Scanning::at(service.socket()).drafting_in(blocking.join("draft"));
-    let window = Window::new(&registered(), &fresh_settings(), scanning.clone());
+    let window = Window::new(&made(), &fresh_settings(), scanning.clone());
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -751,7 +750,7 @@ fn changed_while_restoring() {
     let root = scratch("draft-restoring-");
     let directory = root.path().join("draft");
     let first = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), first.clone());
+    let window = Window::new(&made(), &fresh_settings(), first.clone());
     window.present();
     idle(&window);
     scanned(&window, "single");
@@ -761,7 +760,7 @@ fn changed_while_restoring() {
     window.destroy();
     first.finish();
     let again = Scanning::at(service.socket()).drafting_in(directory.clone());
-    let window = Window::new(&registered(), &fresh_settings(), again.clone());
+    let window = Window::new(&made(), &fresh_settings(), again.clone());
     assert!(window.is_busy());
     window.reorder("reverse");
     window.present();
@@ -779,7 +778,7 @@ fn draft_ended() {
     let root = scratch("draft-ended-");
     let scanning = Scanning::at(service.socket()).drafting_in(root.path().join("draft"));
     scanning.finish();
-    let window = Window::new(&registered(), &fresh_settings(), scanning);
+    let window = Window::new(&made(), &fresh_settings(), scanning);
     window.present();
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -798,7 +797,7 @@ fn remembered() {
     settings
         .set_int("window-height", 480)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
+    let window = Window::new(&made(), &settings, Scanning::at(service.socket()));
     window::remembered(&window, &settings);
     assert_eq!(window.default_size(), (640, 480));
     let other = gio::Settings::new("org.gnome.desktop.a11y.interface");

@@ -118,8 +118,8 @@ msgstr "Изглед като списък"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Изчистване на кошчето…"
+msgid "_Empty Trash"
+msgstr "_Изчистване на кошчето"
 
 msgid "Content View"
 msgstr "Преглед на съдържанието"
@@ -331,6 +331,9 @@ msgstr "Зареждане…"
 
 msgid "Searching…"
 msgstr "Търсене…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

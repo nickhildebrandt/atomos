@@ -155,8 +155,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Nova arĥivo"
+msgid "_Open"
+msgstr "_Malfermi"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,7 +171,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -657,6 +657,9 @@ msgstr "Eraro okazis."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Nova arĥivo"
 
 msgid "_Open the Archive"
 msgstr "_Malfermi la arĥivon"

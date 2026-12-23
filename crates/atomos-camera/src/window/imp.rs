@@ -14,6 +14,7 @@ use adw::subclass::prelude::*;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::code::Content;
 use atomos_camera_model::mode::Wanted;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_encoding::recording::Chosen;
 use atomos_encoding::unit::Unit;
@@ -42,9 +43,10 @@ pub struct Window {
     /// The pages: `asking`, `refused`, `absent`, `failed` and `camera`.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
-    /// The failure's page, whose description says why.
+    /// The failure's page, the kit's state of a view that cannot be shown,
+    /// whose description says why.
     #[template_child]
-    pub(super) failed_page: TemplateChild<adw::StatusPage>,
+    pub(super) failed_page: TemplateChild<EmptyState>,
     /// The sheet of a code read, over the camera's page.
     #[template_child]
     pub(super) code_sheet: TemplateChild<adw::BottomSheet>,
@@ -185,6 +187,7 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
         class.install_action("win.shutter", None, |window, _, _| window.shutter());
         class.install_action("win.switch-camera", None, |window, _, _| {

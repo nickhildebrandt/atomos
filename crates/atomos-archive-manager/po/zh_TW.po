@@ -155,8 +155,8 @@ msgstr "未開啟封存檔"
 msgid "Open an archive or create a new one."
 msgstr "開啟封存檔或建立新的封存檔。"
 
-msgid "New Archive"
-msgstr "新封存檔"
+msgid "_Open"
+msgstr "開啟(_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "取出檔案"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "取出(_E)…"
+msgid "_Extract"
+msgstr "取出(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -647,6 +647,9 @@ msgstr "發生錯誤。"
 msgctxt "Window title"
 msgid "Add"
 msgstr "加入"
+
+msgid "New Archive"
+msgstr "新封存檔"
 
 msgid "_Open the Archive"
 msgstr "開啟封存檔(_O)"

@@ -221,7 +221,7 @@ thread_local! {
     /// The test app: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
+        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE).upcast();
 }
 
 /// The test app, registered: its startup has run.
@@ -1065,6 +1065,24 @@ fn toastless() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         until(|| toasted(&window, "Tom & Jerry <here>")),
+        "{:#?}",
+        labels(window.upcast_ref())
+    );
+    window.destroy();
+    // A part of the window with an overlay of its own -- a dialog's page
+    // -- shows the toast over itself: the overlay sought at and below the
+    // widget given, not the window's.
+    let window = gtk::Window::new();
+    let outer = adw::ToastOverlay::new();
+    let page = adw::Bin::new();
+    let inner = adw::ToastOverlay::new();
+    page.set_child(Some(&inner));
+    outer.set_child(Some(&page));
+    window.set_child(Some(&outer));
+    assert!(toast::show(&page, "Over the page"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        until(|| toasted(&inner, "Over the page")),
         "{:#?}",
         labels(window.upcast_ref())
     );

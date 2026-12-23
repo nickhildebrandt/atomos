@@ -155,8 +155,8 @@ msgstr "Nu s-a deschis nicio arhivă"
 msgid "Open an archive or create a new one."
 msgstr "Deschide o arhivă sau creează una nouă."
 
-msgid "New Archive"
-msgstr "Arhivă nouă"
+msgid "_Open"
+msgstr "D_eschide"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Extrage fișierele"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrage…"
+msgid "_Extract"
+msgstr "_Extrage"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -666,6 +666,9 @@ msgstr "S-a produs o eroare."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Adaugă"
+
+msgid "New Archive"
+msgstr "Arhivă nouă"
 
 msgid "_Open the Archive"
 msgstr "Deschide ar_hiva"

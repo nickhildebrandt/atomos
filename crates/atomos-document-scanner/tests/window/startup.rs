@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The status page: the scanners searched for, none found, one or two
-//! found and one chosen, the choice remembered and chosen again, the list
-//! refreshed, a listing refused, no service at all; and the banner of a
-//! source that loses detail.
+//! The startup page, the kit's empty state: the scanners searched for, as
+//! an operation it follows, none found, one or two found and one chosen,
+//! the choice remembered and chosen again, the list refreshed, a listing
+//! refused, no service at all; and the banner of a source that loses
+//! detail.
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
+use atomos_desktop_kit::operations::{Scope, State as OperationState};
 use atomos_desktop_testkit::harness::Test;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::scanning::Scanning;
@@ -17,7 +20,7 @@ use serde_json::json;
 use super::service::{PAPER_DPI, ScanService, Script, capabilities, listing, refusal, source};
 use super::{
     act, alert, closed_whole, dialog_of, dismissed, enabled, first, fresh_settings, idle, labels,
-    opened, opened_with, registered, scratch, settled, text, until,
+    made, opened, opened_with, scratch, settled, text, until,
 };
 
 /// The tests of this module.
@@ -44,6 +47,18 @@ pub(crate) fn startup_tests() -> Vec<Test> {
             names_shown,
         ),
         Test::new("a_refused_listing_is_said_as_advice", listing_refused),
+        Test::new(
+            "a_search_cancelled_says_so_and_offers_the_search_again",
+            search_cancelled,
+        ),
+        Test::new(
+            "a_listing_the_service_cancelled_ends_the_search_as_cancelled",
+            listing_cancelled,
+        ),
+        Test::new(
+            "a_window_closed_while_it_searches_ends_the_search_as_cancelled",
+            closed_searching,
+        ),
         Test::new("without_a_scan_service_the_window_says_so", serviceless),
         Test::new(
             "the_lossy_banner_follows_the_source_scanned_from",
@@ -91,27 +106,50 @@ fn choice_shown(window: &Window) -> bool {
         .is_some_and(|choice| choice.is_visible())
 }
 
-/// The status page's title.
-fn status_title(window: &Window) -> String {
-    first::<adw::StatusPage>(window).title().to_string()
+/// The startup page's state: the kit's empty state (R23.6).
+fn status_state(window: &Window) -> EmptyState {
+    first::<EmptyState>(window)
 }
 
-/// While the scanners are searched for, the status page says so; none
-/// found, it says so and what to check, and nothing can be scanned.
+/// The startup page's title.
+fn status_title(window: &Window) -> String {
+    status_state(window).status_page().title().to_string()
+}
+
+/// While the scanners are searched for, the startup page follows the
+/// search, an operation for the view (R23.5); none found, it says so as a
+/// failure, what to check, and offers the search again, and nothing can be
+/// scanned.
 fn nothing_found() {
     let service = ScanService::serving(Script::no_scanner());
-    let window = Window::new(
-        &registered(),
-        &fresh_settings(),
-        Scanning::at(service.socket()),
-    );
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
     window.present();
+    let state = status_state(&window);
+    assert!(
+        state
+            .status_page()
+            .paintable()
+            .is_some_and(|paintable| paintable.is::<adw::SpinnerPaintable>()),
+        "a spinner while the search runs"
+    );
     assert_eq!(status_title(&window), text(messages::SEARCHING));
+    let search = state
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    assert_eq!(search.title(), text(messages::SEARCHING));
+    assert_eq!(search.scope(), Scope::View);
+    assert_eq!(search.state(), OperationState::Running);
     assert!(!choice_shown(&window));
     idle(&window);
+    assert_eq!(search.state(), OperationState::Finished);
     assert_eq!(window.stack_page(), "startup");
+    assert_eq!(state.kind(), Kind::Failed);
     assert_eq!(status_title(&window), text(messages::NO_SCANNERS));
+    assert_eq!(state.description(), text(messages::CHECK_SCANNER));
     assert!(labels(&window).contains(&text(messages::CHECK_SCANNER)));
+    assert_eq!(state.label(), "_Refresh Device List");
+    assert_eq!(state.action_name().as_deref(), Some("win.refresh-devices"));
+    assert!(state.button().is_visible());
     assert!(!choice_shown(&window));
     assert!(!enabled(&window, "win.scan"));
     assert!(!enabled(&window, "win.save"));
@@ -125,6 +163,7 @@ fn nothing_found() {
 fn one_found() {
     let service = ScanService::serving(Script::one_scanner());
     let window = opened(&service);
+    assert_eq!(status_state(&window).kind(), Kind::Empty);
     assert_eq!(status_title(&window), text(messages::READY));
     assert!(!labels(&window).contains(&text(messages::CHECK_SCANNER)));
     assert!(choice_shown(&window));
@@ -225,11 +264,7 @@ fn listing_refused() {
         listing: refusal("KeysUnavailable", json!({ "scanner": "" })),
         ..Script::default()
     });
-    let window = Window::new(
-        &registered(),
-        &fresh_settings(),
-        Scanning::at(service.socket()),
-    );
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
     window.present();
     let advised =
         advice::of_refusal(&atomos_document_scanner_model::scanner::Refusal::KeysUnavailable)
@@ -249,12 +284,104 @@ fn listing_refused() {
     closed_whole(window, &[shown]);
 }
 
+/// A search for scanners the person cancels in the operations indicator
+/// (R23.5) says so on the startup page -- the kit's failed state,
+/// "Cancelled" as the indicator says it -- and offers the search again
+/// (R23.6); its late answer is dropped, and a Cancel that comes after a
+/// search ended changes nothing. Oracle: the rulebook's R23.5 and R23.6;
+/// technique: state-transition testing.
+fn search_cancelled() {
+    let service = ScanService::serving(Script::one_scanner());
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
+    window.present();
+    let state = status_state(&window);
+    let search = state
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    // The Cancel comes before the service's answer is taken.
+    search.cancel();
+    assert_eq!(search.state(), OperationState::Cancelled);
+    assert_eq!(state.kind(), Kind::Failed);
+    assert_eq!(status_title(&window), "Cancelled");
+    assert_eq!(state.description(), "");
+    assert_eq!(state.action_name().as_deref(), Some("win.refresh-devices"));
+    assert!(state.button().is_visible());
+    // The window waits for nothing once cancelled, but the search it sent
+    // is still on its way: its late answer is the one dropped.
+    until("the cancelled search reached the service", || {
+        service.calls("ListScanners").len() == 1
+    });
+    assert_eq!(
+        status_title(&window),
+        "Cancelled",
+        "the late answer dropped"
+    );
+    assert!(!choice_shown(&window));
+    // Searched again, found: the search's operation read as it starts,
+    // before its answer is taken.
+    WidgetExt::activate_action(&window, "win.refresh-devices", None)
+        .unwrap_or_else(|error| panic!("win.refresh-devices: {}", atomos_error::said(&error)));
+    let again = state
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    idle(&window);
+    assert_eq!(again.state(), OperationState::Finished);
+    assert_eq!(status_title(&window), text(messages::READY));
+    // A Cancel after the search ended is nobody's.
+    again.cancel();
+    assert_eq!(again.state(), OperationState::Finished);
+    assert_eq!(status_title(&window), text(messages::READY));
+    window.destroy();
+}
+
+/// A listing the service answers as cancelled -- a refusal with no advice,
+/// as a scan the person stopped -- ends the search as cancelled, not as
+/// failed; no scanner is offered. Oracle: the scan
+/// service's protocol (`Cancelled` has no advice); technique: equivalence
+/// partitioning over the listing's answers.
+fn listing_cancelled() {
+    let service = ScanService::serving(Script {
+        listing: refusal("Cancelled", json!({})),
+        ..Script::default()
+    });
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
+    window.present();
+    let search = status_state(&window)
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    idle(&window);
+    assert_eq!(search.state(), OperationState::Cancelled);
+    assert_eq!(status_title(&window), text(messages::NO_SCANNERS));
+    window.destroy();
+}
+
+/// A window closed while its search for scanners runs ends the search
+/// as cancelled, so that the operations indicator lists it no longer
+/// (R23.5), while another window of the app stays shown -- the kit
+/// cancels a view's work itself only as the app's last window goes; the
+/// window is freed whole. Oracle: the rulebook's R23.5; technique:
+/// state-transition testing (running, then the window gone).
+fn closed_searching() {
+    let service = ScanService::serving(Script::one_scanner());
+    let other = opened_with(&service, &fresh_settings());
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
+    window.present();
+    let search = status_state(&window)
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    assert_eq!(search.state(), OperationState::Running);
+    closed_whole(window, &[]);
+    assert_eq!(search.state(), OperationState::Cancelled);
+    assert!(other.is_visible());
+    other.destroy();
+}
+
 /// Where no scan service listens, the window says it cannot connect and
 /// that the service is not running.
 fn serviceless() {
     let directory = scratch("serviceless-");
     let window = Window::new(
-        &registered(),
+        &made(),
         &fresh_settings(),
         Scanning::at(&directory.path().join("absent")),
     );
@@ -349,11 +476,7 @@ fn stale_answer() {
     );
     script.withheld.push("office".to_owned());
     let service = ScanService::serving(script);
-    let window = Window::new(
-        &registered(),
-        &fresh_settings(),
-        Scanning::at(service.socket()),
-    );
+    let window = Window::new(&made(), &fresh_settings(), Scanning::at(service.socket()));
     window.present();
     until("the office scanner is asked", || {
         service.calls("GetCapabilities").len() == 1

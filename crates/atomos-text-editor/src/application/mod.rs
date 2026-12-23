@@ -128,10 +128,11 @@ pub fn translate_from(directory: &Path) {
 /// Its session and drafts are kept under `directory`.
 #[must_use]
 pub fn application(directory: PathBuf) -> adw::Application {
-    let application = program::application(
+    let application: adw::Application = program::application(
         &PROGRAM,
         gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN,
-    );
+    )
+    .upcast();
     options(&application);
     application.connect_handle_local_options(move |application, options| {
         local_options(application, options, &directory)
@@ -158,7 +159,7 @@ pub fn prepared(
     let flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE
         | gio::ApplicationFlags::HANDLES_OPEN
         | gio::ApplicationFlags::NON_UNIQUE;
-    let application = program::application(&PROGRAM, flags);
+    let application: adw::Application = program::application(&PROGRAM, flags).upcast();
     served(&application, &windows);
     (application, windows)
 }

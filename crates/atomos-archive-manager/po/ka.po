@@ -155,8 +155,8 @@ msgstr "არქივი არ გახსნილა"
 msgid "Open an archive or create a new one."
 msgstr "გახსენით არქივი ან ახალი შექმენით."
 
-msgid "New Archive"
-msgstr "ახალი არქივი"
+msgid "_Open"
+msgstr "_გახსნა"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "ფაილების გაშლა"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_გაშლა…"
+msgid "_Extract"
+msgstr "_გაშლა"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -646,6 +646,9 @@ msgstr "შეცდომა."
 msgctxt "Window title"
 msgid "Add"
 msgstr "დამატება"
+
+msgid "New Archive"
+msgstr "ახალი არქივი"
 
 msgid "_Open the Archive"
 msgstr "არქივის _გახსნა"

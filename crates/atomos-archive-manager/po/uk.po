@@ -155,8 +155,8 @@ msgstr "Не відкрито жодного архіву"
 msgid "Open an archive or create a new one."
 msgstr "Відкрийте архів або створіть його."
 
-msgid "New Archive"
-msgstr "Створити архів"
+msgid "_Open"
+msgstr "_Відкрити"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Розпакувати файли"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Розпакувати…"
+msgid "_Extract"
+msgstr "_Розпакувати"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -658,6 +658,9 @@ msgstr "Помилка."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Додати"
+
+msgid "New Archive"
+msgstr "Створити архів"
 
 msgid "_Open the Archive"
 msgstr "_Відкрити архів"

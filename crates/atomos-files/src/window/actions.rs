@@ -59,11 +59,7 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.star", None, |window, _, _| window.star(true));
     class.install_action("win.unstar", None, |window, _, _| window.star(false));
     // Enabled while the history offers one.
-    class.install_action("win.undo", None, |window, _, _| {
-        if let Some(record) = window.history().take_undo() {
-            window.undo(record);
-        }
-    });
+    class.install_action("win.undo", None, |window, _, _| window.undo_last());
     class.install_action("win.redo", None, |window, _, _| {
         if let Some(record) = window.history().take_redo() {
             window.redo(record);

@@ -70,15 +70,14 @@ glib::wrapper! {
 }
 
 impl Operations {
-    /// The operations of `application`, made of `program`.
-    pub(crate) fn new(application: &Application, program: &'static Program) -> Self {
-        let operations: Self = glib::Object::new();
-        let imp = operations.imp();
+    /// Makes them the operations of `application`, made of `program`, as
+    /// the application is made.
+    pub(crate) fn made_for(&self, application: &Application, program: &'static Program) {
+        let imp = self.imp();
         imp.application.set(Some(application));
         imp.domain.set(program.domain);
         imp.name.set(program.name);
         imp.identifier.set(program.identifier);
-        operations
     }
 
     /// The operations of `application`, where the kit made it
@@ -88,13 +87,13 @@ impl Operations {
         application
             .as_ref()
             .downcast_ref::<Application>()
-            .and_then(Application::operations)
+            .map(Application::operations)
     }
 
     /// The operations of the app `widget` is shown in.
     #[must_use]
     pub fn shown_by(widget: &impl IsA<gtk::Widget>) -> Option<Self> {
-        application::of(widget).and_then(|application| application.operations())
+        application::of(widget).map(|application| application.operations())
     }
 
     /// Starts an operation named `title` -- `Extracting “photos.zip”` --
@@ -136,15 +135,13 @@ impl Operations {
 
     /// Cancels every operation that runs: the application quits.
     pub fn cancel_all(&self) {
-        let running = self.imp().running.borrow().clone();
-        running.iter().for_each(Operation::cancel);
+        self.running().iter().for_each(Operation::cancel);
     }
 
     /// Cancels the work for views: what an app with no window shown has
     /// nobody left to see.
     fn cancel_views(&self) {
-        let running = self.imp().running.borrow().clone();
-        running
+        self.running()
             .iter()
             .filter(|operation| !operation.writes())
             .for_each(Operation::cancel);
@@ -163,16 +160,20 @@ impl Operations {
         self.imp().inhibitor.borrow().is_some()
     }
 
+    /// The operations that run, in the order started: the work for views
+    /// and the work that writes.
+    #[must_use]
+    pub fn running(&self) -> Vec<Operation> {
+        self.imp().running.borrow().clone()
+    }
+
     /// The operations that run and write, in the order started: what
     /// closing the app's last window asks about.
     #[must_use]
     pub fn writing(&self) -> Vec<Operation> {
-        self.imp()
-            .running
-            .borrow()
-            .iter()
-            .filter(|operation| operation.writes())
-            .cloned()
+        self.running()
+            .into_iter()
+            .filter(Operation::writes)
             .collect()
     }
 

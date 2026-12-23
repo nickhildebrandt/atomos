@@ -90,15 +90,16 @@ Window AtomosSystemSettingsWindow
                           Group AdwViewStack
                             TabPanel AdwViewStackPage
                             TabPanel AdwViewStackPage
-                              Group AdwStatusPage [named] [described]
-                                Generic GtkScrolledWindow
-                                  Generic GtkViewport
-                                    Generic GtkBox
-                                      Group AdwClamp
-                                        Generic GtkBox
-                                          Presentation GtkImage
-                                          Label GtkLabel "Power" [named]
-                                          Label GtkLabel "The service that owns this setting does not answer." [named]
+                              Generic AtomosKitEmptyState
+                                Group AdwStatusPage [named] [described]
+                                  Generic GtkScrolledWindow
+                                    Generic GtkViewport
+                                      Generic GtkBox
+                                        Group AdwClamp
+                                          Generic GtkBox
+                                            Presentation GtkImage
+                                            Label GtkLabel "Power" [named]
+                                            Label GtkLabel "The service that owns this setting does not answer." [named]
                           Group GtkRevealer
                             Generic GtkWindowHandle
                               Generic GtkBox

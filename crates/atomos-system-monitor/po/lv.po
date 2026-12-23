@@ -159,8 +159,8 @@ msgid "Search processes and users"
 msgstr "Meklēt procesus un lietotājus"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "B_eigt procesu…"
+msgid "_End Process"
+msgstr "B_eigt procesu"
 
 msgid "More Actions"
 msgstr "Vairāk darbību"

@@ -118,8 +118,8 @@ msgstr "Vue en liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Vider la corbeille…"
+msgid "_Empty Trash"
+msgstr "_Vider la corbeille"
 
 msgid "Content View"
 msgstr "Vue du contenu"
@@ -341,6 +341,9 @@ msgstr "Chargement…"
 
 msgid "Searching…"
 msgstr "Recherche…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

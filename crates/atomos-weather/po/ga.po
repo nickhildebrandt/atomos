@@ -63,13 +63,10 @@ msgstr "Athnuaigh"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Welcome to Weather!"
+msgid "No Places"
 msgstr ""
 
-msgid "To get started, select a location."
-msgstr ""
-
-msgid "Search for a city or country"
+msgid "_Add Place"
 msgstr ""
 
 msgid "Trends"
@@ -558,6 +555,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

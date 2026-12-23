@@ -6,23 +6,20 @@ Window AtomosWeatherWindow [named]
           Group AdwToolbarView
             Group AdwViewStack
               TabPanel AdwViewStackPage
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
+                Generic GtkBox
+                  Generic AtomosKitEmptyState
+                    Group AdwStatusPage [named] [described]
+                      Generic GtkScrolledWindow
+                        Generic GtkViewport
                           Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "Willkommen bei Wetter!" [named]
-                            Label GtkLabel "W\u{e4}hlen Sie einen Ort aus, um zu beginnen." [named]
-                        Generic GtkBox
-                          Button GtkMenuButton
-                            ToggleButton GtkToggleButton
+                            Group AdwClamp
                               Generic GtkBox
-                                Label GtkLabel "Nach einer Stadt oder einem Land suchen" [named]
-                                Generic GtkBuiltinIcon
-                          Button GtkButton "Show Weather for Oslo, Norway" [named]
-                            Label GtkLabel "Show Weather for Oslo, Norway" [named]
+                                Presentation GtkImage
+                                Label GtkLabel "No Places" [named]
+                            Button GtkButton "_Add Place" [named]
+                              Label GtkLabel "_Add Place" [named]
+                  Button GtkButton "Show Weather for Oslo, Norway" [named]
+                    Label GtkLabel "Show Weather for Oslo, Norway" [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
             Group GtkRevealer

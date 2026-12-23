@@ -118,8 +118,8 @@ msgstr "စာစဉ်မြင်ကွင်း"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "အမှိုက်ပုံး_ရှင်းမည်…"
+msgid "_Empty Trash"
+msgstr "အမှိုက်ပုံး_ရှင်းမည်"
 
 msgid "Content View"
 msgstr "အကြောင်းအရာမြင်ကွင်း"
@@ -315,6 +315,9 @@ msgstr "တွန်းတင်နေသည်…"
 
 msgid "Searching…"
 msgstr "ရှာနေသည်…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

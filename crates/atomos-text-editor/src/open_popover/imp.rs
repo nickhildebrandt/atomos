@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::sync::LazyLock;
 
+use atomos_desktop_kit::empty_state::EmptyState;
 use glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -65,6 +66,7 @@ impl ObjectSubclass for OpenPopover {
     type ParentType = gtk::Popover;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         RecentRow::ensure_type();
         class.bind_template();
         // Up on the list's first row goes back to the search: the list

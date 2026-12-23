@@ -155,8 +155,8 @@ msgstr "Nav atvērtu arhīvu"
 msgid "Open an archive or create a new one."
 msgstr "Atvērt arhīvu vai izveidot jaunu."
 
-msgid "New Archive"
-msgstr "Jauns arhīvs"
+msgid "_Open"
+msgstr "_Atvērt"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Atspiest datnes"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Atspiest..."
+msgid "_Extract"
+msgstr "_Atspiest"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -659,6 +659,9 @@ msgstr "Gadījās kļūda."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Pievienot"
+
+msgid "New Archive"
+msgstr "Jauns arhīvs"
 
 msgid "_Open the Archive"
 msgstr "_Atvērt arhīvu"

@@ -15,8 +15,8 @@ the source and links the licence's text installed on the machine.
 
 ## Find a place
 
-The first time, Weather welcomes you and offers the city of your
-computer's time zone. **Search for a city or country**, or Ctrl+F at any
+The first time, Weather shows that it keeps no places yet and offers
+the city of your computer's time zone. **Add Place**, or Ctrl+F at any
 time, opens the places: type a city's name, or its state's or its
 country's, and the places that match are listed, in your language where
 it names them; Enter keeps the first one,

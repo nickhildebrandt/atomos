@@ -64,14 +64,11 @@ msgstr "Actualitza"
 msgid "Main Menu"
 msgstr "Menú principal"
 
-msgid "Welcome to Weather!"
-msgstr "Vos donem la benvinguda al Meteorologia!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Per a començar, seleccioneu una ubicació."
-
-msgid "Search for a city or country"
-msgstr "Cerqueu una ciutat o país"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -537,6 +534,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

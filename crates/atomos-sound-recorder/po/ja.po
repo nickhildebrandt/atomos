@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "録音してください"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "<b>録音</b>ボタンを押すと音声を録音します"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

@@ -118,7 +118,7 @@ msgstr "Pogled popisa"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "Content View"
@@ -341,6 +341,9 @@ msgstr "Učitavanje…"
 
 msgid "Searching…"
 msgstr "Pretraživanje…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

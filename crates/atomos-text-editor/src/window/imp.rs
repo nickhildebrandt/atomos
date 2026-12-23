@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 
 use crate::application::Windows;
 use crate::folder_pane::FolderPane;
@@ -154,6 +155,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         FolderPane::ensure_type();
+        EmptyState::ensure_type();
         class.bind_template();
         super::actions::install(class);
     }

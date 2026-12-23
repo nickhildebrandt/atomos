@@ -123,10 +123,7 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr ""
-
-msgid "Use the <b>Record</b> button to make sound recordings"
+msgid "No Recordings"
 msgstr ""
 
 msgid "No Results Found"

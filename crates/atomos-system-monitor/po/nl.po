@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Zoek naar processen en gebruikers"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Proces b_eëindigen…"
+msgid "_End Process"
+msgstr "Proces b_eëindigen"
 
 msgid "More Actions"
 msgstr "Meer acties"

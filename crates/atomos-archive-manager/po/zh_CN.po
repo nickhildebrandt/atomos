@@ -155,8 +155,8 @@ msgstr "无打开的归档文件"
 msgid "Open an archive or create a new one."
 msgstr "打开归档文件或创建新归档。"
 
-msgid "New Archive"
-msgstr "新建归档文件"
+msgid "_Open"
+msgstr "打开(_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "提取文件"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "提取(_E)…"
+msgid "_Extract"
+msgstr "提取(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -652,6 +652,9 @@ msgstr "出现了一个错误。"
 msgctxt "Window title"
 msgid "Add"
 msgstr "添加"
+
+msgid "New Archive"
+msgstr "新建归档文件"
 
 msgid "_Open the Archive"
 msgstr "打开归档文件(_O)"

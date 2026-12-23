@@ -118,8 +118,8 @@ msgstr "תצוגת רשימה"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_פינוי האשפה…"
+msgid "_Empty Trash"
+msgstr "_פינוי האשפה"
 
 msgid "Content View"
 msgstr "תצוגה נוכחית"
@@ -333,6 +333,9 @@ msgstr "בטעינה…"
 
 msgid "Searching…"
 msgstr "מתבצע חיפוש…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

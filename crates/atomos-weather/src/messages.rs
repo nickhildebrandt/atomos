@@ -92,6 +92,10 @@ pub const NOT_WORKING: Message =
 pub const STALE: Message =
     Message::new("This forecast is out of date: no newer one could be fetched");
 
+/// The forecast's load: the title of its operation, which the loading page
+/// and the operations indicator show (R23.5, R23.6).
+pub const LOADING_FORECAST: Message = Message::new("Loading the Forecast");
+
 /// The sunrise and the sunset on a day the sun does not set.
 pub const POLAR_DAY: Message = Message::new("Polar day");
 /// The sunrise and the sunset on a day the sun does not rise.
@@ -185,6 +189,7 @@ pub fn all() -> Vec<Message> {
         TOO_MANY,
         NOT_WORKING,
         STALE,
+        LOADING_FORECAST,
         POLAR_DAY,
         POLAR_NIGHT,
         DAY_DESCRIPTION,

@@ -131,7 +131,8 @@ pub fn translate_from(directory: &Path) {
 /// process apart for a batch, which ends with its work.
 #[must_use]
 pub fn application(reader: &Reader) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
+    let application: adw::Application =
+        program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN).upcast();
     let launch = Rc::new(RefCell::new(Launch::default()));
     let reader = reader.clone();
     options(&application);

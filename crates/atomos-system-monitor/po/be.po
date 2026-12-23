@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Пошук працэсаў і карыстальнікаў"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Закончыць працу працэсу…"
+msgid "_End Process"
+msgstr "_Закончыць працу працэсу"
 
 msgid "More Actions"
 msgstr "Дадатковыя дзеянні"

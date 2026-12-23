@@ -143,6 +143,9 @@ msgstr "Головне меню"
 msgid "Export"
 msgstr "Експортувати"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

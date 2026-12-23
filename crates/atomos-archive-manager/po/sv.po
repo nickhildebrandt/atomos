@@ -155,8 +155,8 @@ msgstr "Inget arkiv öppnat"
 msgid "Open an archive or create a new one."
 msgstr "Öppna ett arkiv eller skapa ett nytt."
 
-msgid "New Archive"
-msgstr "Nytt arkiv"
+msgid "_Open"
+msgstr "Ö_ppna"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Extrahera filer"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrahera…"
+msgid "_Extract"
+msgstr "_Extrahera"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -657,6 +657,9 @@ msgstr "Ett fel inträffade."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Lägg till"
+
+msgid "New Archive"
+msgstr "Nytt arkiv"
 
 msgid "_Open the Archive"
 msgstr "_Öppna arkivet"

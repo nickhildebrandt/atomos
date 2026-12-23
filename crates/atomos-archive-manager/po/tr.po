@@ -155,8 +155,8 @@ msgstr "Arşiv Açılmadı"
 msgid "Open an archive or create a new one."
 msgstr "Arşiv aç ya da yenisini oluştur."
 
-msgid "New Archive"
-msgstr "Yeni Arşiv"
+msgid "_Open"
+msgstr "_Aç"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Dosyaları Çıkar"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Çıkar…"
+msgid "_Extract"
+msgstr "_Çıkar"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -647,6 +647,9 @@ msgstr "Hata oluştu."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Ekle"
+
+msgid "New Archive"
+msgstr "Yeni Arşiv"
 
 msgid "_Open the Archive"
 msgstr "Arşivi _Aç"

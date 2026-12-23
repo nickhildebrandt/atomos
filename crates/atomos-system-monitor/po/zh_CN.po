@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "搜索进程和用户"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "结束进程(_E)…"
+msgid "_End Process"
+msgstr "结束进程(_E)"
 
 msgid "More Actions"
 msgstr "更多操作"

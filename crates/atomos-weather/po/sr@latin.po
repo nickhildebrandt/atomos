@@ -65,14 +65,11 @@ msgstr "Osveži"
 msgid "Main Menu"
 msgstr "Glavni meni"
 
-msgid "Welcome to Weather!"
-msgstr "Dobro došli u Vreme!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Za početak, izaberite mesto."
-
-msgid "Search for a city or country"
-msgstr "Potražite grad ili državu"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -555,6 +552,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

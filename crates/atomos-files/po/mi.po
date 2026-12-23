@@ -118,8 +118,8 @@ msgstr "Tiro Rārangi"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Whakapiako I_pupara…"
+msgid "_Empty Trash"
+msgstr "Whakapiako I_pupara"
 
 msgid "Content View"
 msgstr ""
@@ -321,6 +321,9 @@ msgstr "Uta ana…"
 
 msgid "Searching…"
 msgstr "Rapu ana…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

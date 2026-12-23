@@ -8,11 +8,11 @@ use std::sync::LazyLock;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::motion;
+use atomos_desktop_kit::selection::Selection;
 use glib::prelude::*;
 use glib::subclass::Signal;
 
 use crate::clock::Clock;
-use crate::selection::Selection;
 use crate::world_item::WorldItem;
 
 /// The world face's subclass.

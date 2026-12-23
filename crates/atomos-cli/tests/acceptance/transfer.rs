@@ -44,10 +44,12 @@ const RESTORE_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -r
 
 /// An empty part of the Text Editor's header bar, its window centred as it
 /// opens in the work area beneath the top bar (its header bar from row
-/// 269 down), and where it is moved to: off the Calculator, to the lower
-/// left.
-const HEADER: (u32, u32) = (500, 292);
-const MOVED_TO: (u32, u32) = (200, 500);
+/// 204 down, the window 424 rows high: as high as its page without a
+/// document, the kit's empty state, asks), and where it is moved to: off
+/// the Calculator, to the lower left, whole on the screen (rows 374 to
+/// 798).
+const HEADER: (u32, u32) = (500, 226);
+const MOVED_TO: (u32, u32) = (200, 396);
 
 /// Points in the Text Editor's text, once moved: the middle button pastes
 /// at one, the drag drops at the other.

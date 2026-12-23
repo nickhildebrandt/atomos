@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use glib::subclass::Signal;
 
 use super::directory::{Directory, Folder};
@@ -32,7 +33,7 @@ pub struct FolderPane {
     pub(super) list_view: TemplateChild<gtk::ListView>,
     /// Why the folder could not be read.
     #[template_child]
-    pub(super) failure: TemplateChild<adw::StatusPage>,
+    pub(super) failure: TemplateChild<EmptyState>,
     /// The folder shown.
     #[property(get, set = Self::set_folder, nullable, explicit_notify)]
     pub(super) folder: RefCell<Option<gio::File>>,
@@ -55,6 +56,7 @@ impl ObjectSubclass for FolderPane {
     type ParentType = gtk::Widget;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
         class.set_css_name("folder-pane");
         class.set_accessible_role(gtk::AccessibleRole::Group);

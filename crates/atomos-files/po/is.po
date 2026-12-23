@@ -118,8 +118,8 @@ msgstr "Listasýn"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Tæma ruslið…"
+msgid "_Empty Trash"
+msgstr "_Tæma ruslið"
 
 msgid "Content View"
 msgstr "Innihaldssýn"
@@ -322,6 +322,9 @@ msgstr "Hleð..."
 
 msgid "Searching…"
 msgstr "Leita..."
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

@@ -155,8 +155,8 @@ msgstr "Ешбір архив ашылмаған"
 msgid "Open an archive or create a new one."
 msgstr "Архивті ашу немесе жаңа архивті жасау."
 
-msgid "New Archive"
-msgstr "Жаңа архив"
+msgid "_Open"
+msgstr "_Ашу"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Файлдарды тарқату"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Тарқату…"
+msgid "_Extract"
+msgstr "_Тарқату"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -643,6 +643,9 @@ msgstr "Қате кетті."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Қосу"
+
+msgid "New Archive"
+msgstr "Жаңа архив"
 
 msgid "_Open the Archive"
 msgstr "_Архивті ашу"

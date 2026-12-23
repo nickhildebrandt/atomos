@@ -143,6 +143,9 @@ msgstr "Päävalikko"
 msgid "Export"
 msgstr "Vie"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

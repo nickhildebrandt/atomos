@@ -155,8 +155,8 @@ msgstr "Nije otvorena arhiva"
 msgid "Open an archive or create a new one."
 msgstr "Otvorite postojeću ili napravite novu arhivu."
 
-msgid "New Archive"
-msgstr "Nova arhiva"
+msgid "_Open"
+msgstr "_Otvori"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Raspakuj datoteke"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Raspakuj…"
+msgid "_Extract"
+msgstr "_Raspakuj"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -669,6 +669,9 @@ msgstr "Javila se greška."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Dodaj"
+
+msgid "New Archive"
+msgstr "Nova arhiva"
 
 msgid "_Open the Archive"
 msgstr "_Otvori arhivu"

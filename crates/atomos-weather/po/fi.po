@@ -64,14 +64,11 @@ msgstr "Päivitä"
 msgid "Main Menu"
 msgstr "Päävalikko"
 
-msgid "Welcome to Weather!"
-msgstr "Tervetuloa säätietojen pariin!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Aloita valitsemalla sijainti."
-
-msgid "Search for a city or country"
-msgstr "Etsi kaupunkia tai maata"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -532,6 +529,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

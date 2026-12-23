@@ -155,8 +155,8 @@ msgstr "アーカイブが開かれていません"
 msgid "Open an archive or create a new one."
 msgstr "アーカイブを開くか、新しいものを作成してください。"
 
-msgid "New Archive"
-msgstr "新しいアーカイブ"
+msgid "_Open"
+msgstr "開く(_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "ファイルを展開"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "展開(_E)…"
+msgid "_Extract"
+msgstr "展開(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -655,6 +655,9 @@ msgstr "エラーが発生しました。"
 msgctxt "Window title"
 msgid "Add"
 msgstr "追加"
+
+msgid "New Archive"
+msgstr "新しいアーカイブ"
 
 msgid "_Open the Archive"
 msgstr "アーカイブを開く(_O)"

@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "प्रक्रियाएं और उपयोक्ता खोजें"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "प्रक्रिया समाप्त करें (_E)…"
+msgid "_End Process"
+msgstr "प्रक्रिया समाप्त करें (_E)"
 
 msgid "More Actions"
 msgstr "अधिक कार्रवाई"

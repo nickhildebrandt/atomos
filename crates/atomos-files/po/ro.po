@@ -118,8 +118,8 @@ msgstr "Afișare tip listă"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Goleșt_e coșul…"
+msgid "_Empty Trash"
+msgstr "Goleșt_e coșul"
 
 msgid "Content View"
 msgstr "Afișare conținut"
@@ -330,6 +330,9 @@ msgstr "Se încarcă…"
 
 msgid "Searching…"
 msgstr "Se caută…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

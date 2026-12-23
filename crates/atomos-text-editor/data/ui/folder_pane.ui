@@ -73,12 +73,13 @@
               <object class="AdwViewStackPage">
                 <property name="name">failed</property>
                 <property name="child">
-                  <object class="AdwStatusPage" id="failure">
+                  <!-- The kit's empty state, failed (the rulebook, R23.6): -->
+                  <!-- its hint is GIO's reason, set in code. -->
+                  <object class="AtomosKitEmptyState" id="failure">
+                    <property name="kind">failed</property>
                     <property name="icon-name">folder-symbolic</property>
                     <property name="title" translatable="yes">Folder Could Not Be Read</property>
-                    <style>
-                      <class name="compact"/>
-                    </style>
+                    <property name="compact">true</property>
                   </object>
                 </property>
               </object>

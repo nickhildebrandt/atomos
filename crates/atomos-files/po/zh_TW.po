@@ -118,8 +118,8 @@ msgstr "列表檢視"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "清空垃圾桶(_E)…"
+msgid "_Empty Trash"
+msgstr "清空垃圾桶(_E)"
 
 msgid "Content View"
 msgstr "內容檢視模式"
@@ -321,6 +321,9 @@ msgstr "正在載入…"
 
 msgid "Searching…"
 msgstr "正在搜尋…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

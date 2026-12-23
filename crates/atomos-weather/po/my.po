@@ -64,14 +64,11 @@ msgstr "အသစ်တင်ရန်"
 msgid "Main Menu"
 msgstr "ပင်မမီနူး"
 
-msgid "Welcome to Weather!"
-msgstr "မိုးလေဝသမှ ကြိုဆိုပါ၏"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "စတင်ရန် တည်နေရာ ရွေးချယ်ပါ"
-
-msgid "Search for a city or country"
-msgstr "မြို့ သို့ နိုင်ငံ ရှာရန်"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -523,6 +520,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

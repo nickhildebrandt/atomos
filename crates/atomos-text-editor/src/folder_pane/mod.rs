@@ -126,11 +126,10 @@ impl FolderPane {
     }
 
     /// The folder could not be listed: the pane says why, in place of the
-    /// tree.
+    /// tree, as text (the kit's empty state reads no markup).
     fn failed(&self, error: &glib::Error) {
         let imp = self.imp();
-        imp.failure
-            .set_description(Some(&glib::markup_escape_text(&atomos_error::said(error))));
+        imp.failure.set_description(atomos_error::said(error));
         imp.stack.set_visible_child_name("failed");
     }
 

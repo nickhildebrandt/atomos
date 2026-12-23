@@ -155,8 +155,8 @@ msgstr "Aucune archive ouverte"
 msgid "Open an archive or create a new one."
 msgstr "Ouvrir une archive ou en créer une nouvelle."
 
-msgid "New Archive"
-msgstr "Nouvelle archive"
+msgid "_Open"
+msgstr "_Ouvrir"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Extraire les fichiers"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "E_xtraire…"
+msgid "_Extract"
+msgstr "E_xtraire"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -661,6 +661,9 @@ msgstr "Une erreur s’est produite."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Ajouter"
+
+msgid "New Archive"
+msgstr "Nouvelle archive"
 
 msgid "_Open the Archive"
 msgstr "_Ouvrir l’archive"

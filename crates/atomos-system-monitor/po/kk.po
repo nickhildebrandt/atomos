@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Үрдістер мен пайдаланушылар ішінен іздеу"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Үрдісті а_яқтау…"
+msgid "_End Process"
+msgstr "Үрдісті а_яқтау"
 
 msgid "More Actions"
 msgstr "Қосымша әрекеттер"

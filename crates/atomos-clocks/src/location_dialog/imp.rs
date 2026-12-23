@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::motion;
 use glib::subclass::Signal;
 
@@ -47,6 +48,7 @@ impl ObjectSubclass for LocationDialog {
     type ParentType = adw::Dialog;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

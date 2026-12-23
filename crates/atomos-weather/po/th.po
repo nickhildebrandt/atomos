@@ -64,14 +64,11 @@ msgstr "เรียกใหม่"
 msgid "Main Menu"
 msgstr "เมนูหลัก"
 
-msgid "Welcome to Weather!"
-msgstr "ยินดีต้อนรับสู่รายงานอากาศ!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "เลือกที่ตั้งเพื่อเริ่มใช้งาน"
-
-msgid "Search for a city or country"
-msgstr "ค้นหาเมืองหรือประเทศ"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -523,6 +520,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

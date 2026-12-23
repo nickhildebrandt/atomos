@@ -155,8 +155,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "కొత్త ఆర్కైవ్"
+msgid "_Open"
+msgstr "తెరువుము (_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,7 +171,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -644,6 +644,9 @@ msgstr "ఒక దోషము సంభవించింది."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "కొత్త ఆర్కైవ్"
 
 msgid "_Open the Archive"
 msgstr "సంగ్రహమును తెరువు (_O)"

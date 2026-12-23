@@ -220,10 +220,17 @@ is touched.
   "This scanner sends compressed pages only: fine detail may be lost" where
   the source the Scan button takes from has no lossless format (SC-11).
   The window is 360 by 294 at the smallest.
-- **The status page** (`startup`): "Searching for Scanners…", then "Ready
-  to Scan" with a `GtkDropDown` of the scanners and **Refresh Device List**
-  (`win.refresh-devices`), or "No Scanners Detected" with upstream's
-  sentence under it.
+- **The startup page** (`startup`), the kit's empty state (R23.6,
+  decision 0267) with the scanners' choice under it: while the scanners
+  are searched for, the kit's loading state following the search, an
+  operation for the view (`Scope::View`, R23.5) titled "Searching for
+  Scanners…", which ends as the answer comes or fails, and as cancelled
+  where its Cancel stops it or the window goes; then "Ready to Scan" with
+  a `GtkDropDown` of the scanners and **Refresh Device List**
+  (`win.refresh-devices`); or, none found, "No Scanners Detected" as a
+  failure, with upstream's sentence under it and **Refresh Device List**
+  as its button. The empty state carries one button, so the scanners'
+  choice is set under it rather than in it.
 - **The document** (`document`): the pages side by side in a horizontal
   `GtkListView`, a page selected by a click; under them a `GtkActionBar`
   with **New Document** (`win.new-document`, Ctrl+N), **Rotate Left**
@@ -523,3 +530,4 @@ close before the row is done:
 | Help (R23.11) | `help:simple-scan`, upstream's help pages | F1 opens `desktop/document-scanner` | upstream's pages for the atomos Manual with M22.142 |
 | About (R23.12) | an `AdwAboutDialog` of its own | the kit's dialog, upstream's developer and copyright named | |
 | Window state (R23.13) | a key file in the state directory | the kit's keys | |
+| Empty states (R23.6, decision 0267) | a status page of a label, a spinner and the scanners' choice | the kit's empty state: loading while the scanners are searched for, following the search's operation (R23.5); "No Scanners Detected" as a failure with **Refresh Device List** as its button; "Ready to Scan" with the scanners' choice under it | the choice is a drop-down and a button the empty state does not carry; "Ready to Scan" has no Scan button of its own, as the header's Scan takes a target the state's button cannot carry |

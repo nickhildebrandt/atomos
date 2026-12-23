@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Søk i prosessar og brukarar"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Avslutt prosess …"
+msgid "_End Process"
+msgstr "_Avslutt prosess"
 
 msgid "More Actions"
 msgstr "Fleire handlingar"

@@ -28,8 +28,9 @@ encrypted archives or archives split into volumes.
 
 ## The window
 
-With no archive open, the window shows **Open** and **New Archive**, and a
-header bar with the main menu.
+With no archive open, the window says **No Archive Opened** and shows
+**Open**, and a header bar with the main menu, which holds **New Archive**
+too.
 
 With an archive open, the window has two parts, as a file manager has:
 
@@ -153,9 +154,10 @@ Manager could not remove is removed the next time it starts.
 
 ## Make and change an archive
 
-Press **New Archive**, or Ctrl+N, and give its name, its type by its
-extension and its folder. Then add files with **Add Files** or Ctrl++, or
-folders with **Add Folders**, from the add button in the header bar.
+Choose **New Archive** in the main menu, or press Ctrl+N, and give its
+name, its type by its extension and its folder. Then add files with **Add
+Files** or Ctrl++, or folders with **Add Folders**, from the add button in
+the header bar.
 
 Where Archive Manager can change the archive, you can also:
 

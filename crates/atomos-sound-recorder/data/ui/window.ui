@@ -7,9 +7,11 @@
      as its icon alone, its words kept in its tooltip and accessible name, so that the
      title is whole; the window works down to the HIG's smallest size (the rulebook,
      R23.7); a search bar filters the recordings by name, opened by the toggle, Ctrl+F or
-     typing, with a status page where nothing matches (R23.4); Record is disabled where no
-     microphone is connected or no sound server answers, the reason said in a banner and
-     in Record's tooltip (#33). -->
+     typing, with the kit's no-results state where nothing matches (R23.4); the empty
+     page is the kit's empty state in the owner's pattern (decision 0267): the app's
+     icon, "No Recordings" and a button that records, as the header's Record does;
+     Record is disabled where no microphone is connected or no sound server answers, the
+     reason said in a banner and in Record's tooltip (#33). -->
 <interface domain="atomos-sound-recorder">
   <template class="AtomosSoundRecorderWindow" parent="AdwApplicationWindow">
     <property name="width-request">360</property>
@@ -131,10 +133,11 @@
                   <object class="AdwViewStackPage">
                     <property name="name">empty</property>
                     <property name="child">
-                      <object class="AdwStatusPage" id="empty_page">
+                      <object class="AtomosKitEmptyState" id="empty_page">
                         <property name="icon-name">de.ts13.atomos.SoundRecorder-symbolic</property>
-                        <property name="title" translatable="yes">Add Recordings</property>
-                        <property name="description" translatable="yes">Use the &lt;b&gt;Record&lt;/b&gt; button to make sound recordings</property>
+                        <property name="title" translatable="yes">No Recordings</property>
+                        <property name="label" translatable="yes">Record</property>
+                        <property name="action-name">recorder.start</property>
                       </object>
                     </property>
                   </object>
@@ -179,8 +182,8 @@
                   <object class="AdwViewStackPage">
                     <property name="name">no-results</property>
                     <property name="child">
-                      <object class="AdwStatusPage">
-                        <property name="icon-name">edit-find-symbolic</property>
+                      <object class="AtomosKitEmptyState">
+                        <property name="kind">no-results</property>
                         <property name="title" translatable="yes">No Results Found</property>
                         <property name="description" translatable="yes">Try a different search</property>
                       </object>

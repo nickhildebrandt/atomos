@@ -105,7 +105,7 @@ impl Asked {
 /// The app of `program`, with `flags`, registered, recording what it is
 /// asked; its action `zoom` takes an `i`.
 fn app(program: &'static Program, flags: gio::ApplicationFlags) -> (adw::Application, Asked) {
-    let application = program::application(program, flags);
+    let application: adw::Application = program::application(program, flags).upcast();
     let asked = Asked::default();
     application.connect_activate({
         let asked = asked.clone();

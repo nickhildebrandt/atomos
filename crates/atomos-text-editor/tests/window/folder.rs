@@ -19,6 +19,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::layout;
@@ -785,18 +786,34 @@ fn narrow_folder() {
     window.destroy();
 }
 
-/// A folder that cannot be listed shows why in the pane, in GIO's words
-/// (requirement: a failure is said, R13; technique: error guessing;
-/// oracle: the error GIO gives for a missing directory).
+/// A folder that cannot be listed shows why in the pane, in GIO's words,
+/// as the kit's failed empty state (requirement: a failure is said, R13,
+/// in the one empty state, R23.6; technique: error guessing; oracle: the
+/// error GIO gives for a missing directory).
 fn unreadable_folder() {
     let root = scratch();
     let missing = root.path().join("missing");
     let (window, pane) = folder_opened(&missing);
+    let why = atomos_error::said(
+        &gio::File::for_path(&missing)
+            .enumerate_children(
+                "standard::name",
+                gio::FileQueryInfoFlags::NONE,
+                gio::Cancellable::NONE,
+            )
+            .err()
+            .unwrap_or_else(|| panic!("a missing folder was listed")),
+    );
     until("the failure said", || {
         descendants(pane.upcast_ref())
             .into_iter()
-            .filter_map(|widget| widget.downcast::<adw::StatusPage>().ok())
-            .any(|status| status.is_mapped() && status.description().is_some())
+            .filter_map(|widget| widget.downcast::<EmptyState>().ok())
+            .any(|state| {
+                state.is_mapped()
+                    && state.kind() == Kind::Failed
+                    && state.title() == "Folder Could Not Be Read"
+                    && state.description() == why
+            })
     });
     window.destroy();
 }

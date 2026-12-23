@@ -971,7 +971,8 @@ fn app_window(
     content: &gtk::Widget,
 ) -> (adw::Application, adw::ApplicationWindow) {
     // Registered under its identifier, as a launcher reaches it.
-    let application = program::application(program, gtk::gio::ApplicationFlags::empty());
+    let application: adw::Application =
+        program::application(program, gtk::gio::ApplicationFlags::empty()).upcast();
     application.connect_activate(|application| {
         if let Some(window) = application.active_window() {
             window.present();

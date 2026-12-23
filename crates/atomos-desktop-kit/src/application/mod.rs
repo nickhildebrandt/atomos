@@ -33,7 +33,7 @@ impl Application {
             .build();
         let imp = application.imp();
         let _ = imp.program.set(program);
-        let _ = imp.operations.set(Operations::new(&application, program));
+        imp.operations.made_for(&application, program);
         application
     }
 
@@ -42,9 +42,11 @@ impl Application {
         self.imp().program.get().copied()
     }
 
-    /// The work its windows show.
-    pub(crate) fn operations(&self) -> Option<Operations> {
-        self.imp().operations.get().cloned()
+    /// The work its windows show, which a window that loads or writes is
+    /// given as it is made.
+    #[must_use]
+    pub fn operations(&self) -> Operations {
+        self.imp().operations.clone()
     }
 
     /// The session bus connection and the object path it is exported at,

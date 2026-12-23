@@ -118,8 +118,8 @@ msgstr "सूची दृश्य"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "रद्दी खाली करें (_E)…"
+msgid "_Empty Trash"
+msgstr "रद्दी खाली करें (_E)"
 
 msgid "Content View"
 msgstr "विषयवस्तु दृश्य"
@@ -322,6 +322,9 @@ msgstr "लोड किया जा रहा है…"
 
 msgid "Searching…"
 msgstr "खोज रहे हैं…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

@@ -118,8 +118,8 @@ msgstr "Luettelonäkymä"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Tyhjennä _roskakori…"
+msgid "_Empty Trash"
+msgstr "Tyhjennä _roskakori"
 
 msgid "Content View"
 msgstr "Sisältönäkymä"
@@ -336,6 +336,9 @@ msgstr "Ladataan…"
 
 msgid "Searching…"
 msgstr "Etsitään…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

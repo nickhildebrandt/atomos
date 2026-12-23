@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Dodaj posnetke"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Snemanje je mogoče začeti s pritiskom na gumb <b>Posnemi</b>."
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

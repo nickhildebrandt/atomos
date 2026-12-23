@@ -155,8 +155,8 @@ msgstr "Nincs archívum megnyitva"
 msgid "Open an archive or create a new one."
 msgstr "Nyisson meg egy archívumot vagy hozzon létre egy újat."
 
-msgid "New Archive"
-msgstr "Új archívum"
+msgid "_Open"
+msgstr "_Megnyitás"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Fájlok kibontása"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Kibontás…"
+msgid "_Extract"
+msgstr "_Kibontás"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -655,6 +655,9 @@ msgstr "Hiba történt."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Hozzáadás"
+
+msgid "New Archive"
+msgstr "Új archívum"
 
 msgid "_Open the Archive"
 msgstr "Archívum _megnyitása"
