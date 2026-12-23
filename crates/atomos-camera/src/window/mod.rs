@@ -291,7 +291,8 @@ impl Window {
         self.ask(connection);
     }
 
-    /// The portal could not be asked: said, and the failure's page shown.
+    /// The portal could not be asked: said, and the failure's page shown,
+    /// its sentence the missing bus's where there is none to ask it on.
     fn unreachable(&self, error: &portal::Error) {
         journal::failed(
             error.priority(),
@@ -300,7 +301,10 @@ impl Window {
         );
         self.imp()
             .failed_page
-            .set_description(Some(&translated(messages::PORTAL_FAILED)));
+            .set_description(Some(&translated(match error {
+                portal::Error::Disconnected => messages::NO_SESSION_BUS,
+                _ => messages::PORTAL_FAILED,
+            })));
         self.happen(Event::Failure);
     }
 

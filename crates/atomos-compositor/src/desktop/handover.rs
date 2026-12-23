@@ -35,11 +35,14 @@
 //! one frame, where the screen's whole frames are slower than the passage
 //! ([`Pace`]): the median of the last [`Pace::SAMPLES`] frames that
 //! repainted a whole output, so that one slow frame -- a shader compiled,
-//! a page fault -- does not turn a fast screen's fade into a cut; and at
-//! once too where fewer than [`Pace::SEVERAL`] were timed yet, as nothing
-//! says a fade could be seen. A frame of the handover frame alone is not
-//! timed: it hides what it covers and draws little. Either way the content is never shown unconcealed once
-//! the frame that conceals it is drawn.
+//! a page fault -- does not turn a fast screen's fade into a cut. Where
+//! fewer than [`Pace::SEVERAL`] were timed yet, the pace is not known and
+//! the passage fades as it would on a fast screen, so that no fast screen
+//! is cut for want of a measurement; on a slow one that costs a frame,
+//! within the stop's bound. A frame of the handover frame alone is not
+//! timed: it hides what it covers and draws little. Either way the
+//! content is never shown unconcealed once the frame that conceals it is
+//! drawn.
 
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
@@ -105,7 +108,7 @@ impl Pace {
     }
 
     /// The fewest whole frames the pace is judged by: fewer say too little
-    /// of the screen, and a passage on it is drawn at once.
+    /// of the screen, and its pace is not known.
     pub const SEVERAL: usize = 3;
 
     /// The median of the times recorded, the higher of the two middle ones
@@ -122,12 +125,14 @@ impl Pace {
         sorted.get(sorted.len() / 2).copied()
     }
 
-    /// Whether a passage of `duration_us` is seen as a fade on this
-    /// screen: its whole frames are, by their median, faster than the
-    /// passage. Not before several were timed.
+    /// The median whole frame where it is known to take `duration_us` or
+    /// longer: a passage of that long cannot be seen as a fade on this
+    /// screen, and is drawn at once. `None` where it is faster, and where
+    /// fewer than [`Pace::SEVERAL`] were timed -- a pace not known never
+    /// cuts a passage.
     #[must_use]
-    pub fn fades(&self, duration_us: i64) -> bool {
-        self.median_us().is_some_and(|median| median < duration_us)
+    pub fn too_slow_for(&self, duration_us: i64) -> Option<i64> {
+        self.median_us().filter(|median| *median >= duration_us)
     }
 }
 
@@ -360,34 +365,23 @@ impl Desktop {
 
     /// Conceals the content behind the handover frame: the compositor is
     /// to give the screen up. A screen never handed over is given up as it
-    /// is. Through the passage where the screen draws whole frames faster
-    /// than it, by `pace`; at once, in the next frame, where it does not,
-    /// or where no whole frame was timed yet -- said, with why.
+    /// is. Through the passage, except where the screen's whole frames are
+    /// known, by `pace`, to take the passage or longer: there at once, in
+    /// the next frame -- said, with why. A pace not yet known fades.
     pub fn conceal(&mut self, pace: &Pace) {
         if !self.handover.handed {
             return;
         }
         let mut duration_us = self.animated(PASSAGE_US);
-        if duration_us > 0 && !pace.fades(duration_us) {
-            let why = pace.median_us().map_or_else(
-                || {
-                    format!(
-                        "fewer than {} frames of the whole screen were timed yet",
-                        Pace::SEVERAL
-                    )
-                },
-                |median| {
-                    format!(
-                        "a frame of the whole screen takes {} ms to draw, longer than the \
-                         passage's {} ms",
-                        median / 1000,
-                        duration_us / 1000
-                    )
-                },
-            );
+        if let Some(median) = pace.too_slow_for(duration_us).filter(|_| duration_us > 0) {
             self.said.push((
                 Priority::Info,
-                format!("the content is concealed at once: {why}"),
+                format!(
+                    "the content is concealed at once: a frame of the whole screen takes {} ms \
+                     to draw, longer than the passage's {} ms",
+                    median / 1000,
+                    duration_us / 1000
+                ),
             ));
             duration_us = 0;
         }
@@ -740,15 +734,28 @@ mod tests {
     }
 
     #[test]
-    fn a_passage_fades_only_where_the_whole_frames_are_faster_than_it() {
-        // Not timed yet, or too little: no fade is known to be seen.
-        assert!(!Pace::default().fades(PASSAGE_US));
-        assert!(!paced(&[16_000, 16_000]).fades(PASSAGE_US));
+    fn a_passage_is_cut_only_where_the_whole_frames_are_known_to_be_slower_than_it() {
+        // Not timed yet, or too little: the pace is not known, and a pace
+        // not known never cuts.
+        assert_eq!(Pace::default().too_slow_for(PASSAGE_US), None);
+        assert_eq!(paced(&[900_000, 900_000]).too_slow_for(PASSAGE_US), None);
         // A fast screen with one slow frame -- a shader compiled -- fades.
-        assert!(paced(&[16_000, 900_000, 15_000, 17_000, 16_000]).fades(PASSAGE_US));
-        // A screen whose frames take the passage or longer does not.
-        assert!(!paced(&[PASSAGE_US, PASSAGE_US, 1]).fades(PASSAGE_US));
-        assert!(!paced(&[1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000]).fades(PASSAGE_US));
-        assert!(paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).fades(PASSAGE_US));
+        assert_eq!(
+            paced(&[16_000, 900_000, 15_000, 17_000, 16_000]).too_slow_for(PASSAGE_US),
+            None
+        );
+        // A screen whose frames take the passage or longer is cut.
+        assert_eq!(
+            paced(&[PASSAGE_US, PASSAGE_US, 1]).too_slow_for(PASSAGE_US),
+            Some(PASSAGE_US)
+        );
+        assert_eq!(
+            paced(&[1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000]).too_slow_for(PASSAGE_US),
+            Some(1_300_000)
+        );
+        assert_eq!(
+            paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).too_slow_for(PASSAGE_US),
+            None
+        );
     }
 }

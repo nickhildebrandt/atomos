@@ -691,28 +691,24 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
 }
 
 #[test]
-fn the_concealing_fades_on_a_fast_screen_and_is_drawn_in_one_frame_on_a_slow_or_untimed_one() {
+fn the_concealing_fades_on_a_fast_or_untimed_screen_and_is_drawn_in_one_frame_on_a_slow_one() {
     // The screen's pace given, the frames' presentations injected: a fast
     // screen with one slow frame among its last five fades through the
-    // passage; one whose whole frames take longer than the passage, and one
-    // timed too little yet, draw the concealing at once, in the next frame
-    // alone.
+    // passage, and so does a session that timed no whole frame, or too few
+    // to know -- a pace not known never cuts, even where the few were
+    // slow; one whose whole frames are known to take longer than the
+    // passage draws the concealing at once, in the next frame alone.
     let fast = [16_000, 900_000, 15_000, 17_000, 16_000];
     let slow = [1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000];
-    let rows: [(&[i64], Option<&str>); 3] = [
+    let rows: [(&[i64], Option<&str>); 4] = [
         (&fast, None),
+        (&[], None),
+        (&[900_000, 900_000], None),
         (
             &slow,
             Some(
                 "the content is concealed at once: a frame of the whole screen takes 1300 ms \
                  to draw, longer than the passage's 200 ms",
-            ),
-        ),
-        (
-            &[16_000, 15_000],
-            Some(
-                "the content is concealed at once: fewer than 3 frames of the whole screen were \
-                 timed yet",
             ),
         ),
     ];
@@ -776,6 +772,43 @@ fn the_concealing_fades_on_a_fast_screen_and_is_drawn_in_one_frame_on_a_slow_or_
             );
         }
     }
+}
+
+#[test]
+fn under_reduced_motion_the_concealing_is_drawn_at_once_with_no_reason_of_the_pace() {
+    // A passage of no time is drawn in the next frame on any screen: a slow
+    // pace adds no line of its own to it.
+    let (mut world, _frames) = handed_over(Some(logo()));
+    let _window = world.shown(100, 80, 0xffff_ffff);
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    world.session.take_said();
+    let mut pace = Pace::default();
+    for time in [1_300_000, 1_250_000, 1_400_000] {
+        pace.record(time);
+    }
+    let desktop = world.session.desktop_mut();
+    desktop.set_reduced_motion(true);
+    desktop.conceal(&pace);
+    let area = Rectangle::<Logical>::new(
+        atomos_wayland::geometry::Point::new(0, 0),
+        atomos_wayland::geometry::Size::new(
+            i32::try_from(WIDTH).expect("a width"),
+            i32::try_from(HEIGHT).expect("a height"),
+        ),
+    );
+    desktop.set_frame_time(desktop.frame_time_us() + 1_000_000, area);
+    assert!(desktop.is_concealed());
+    let said = desktop.take_said();
+    assert_eq!(
+        said.iter()
+            .map(|(_, line)| line.as_str())
+            .collect::<Vec<_>>(),
+        ["the content was concealed over 0 ms in 1 frames"]
+    );
 }
 
 #[test]

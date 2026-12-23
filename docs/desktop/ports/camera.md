@@ -191,6 +191,9 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
   shown (decision 0223, point 9). GIO's watch of a name is not used: as the
   connection closes, at the session's end, it hands its callback no
   connection, which gio-rs takes for one, and the program would abort.
+  An app with no session bus at all asks no portal: its failure page says
+  so -- "The camera portal could not be reached: there is no session bus"
+  -- rather than that a portal failed.
 - **V4L2 or libcamera** is PipeWire's choice, not the program's: a USB
   camera is a node of PipeWire's V4L2 plugin, a sensor behind an image
   signal processor one of `pipewire-libcamera` (Debian 13: libcamera 0.4.0,
