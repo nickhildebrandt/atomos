@@ -1,0 +1,1349 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! PCR 7 predicted after a change of PK, KEK, db or dbx. Oracle: the next
+//! start's own log, built as the firmware measures it (PFP section
+//! 3.3.4.8) with the new contents, and replayed -- a metamorphic relation:
+//! changing a variable and predicting commutes with measuring the changed
+//! variable and replaying. The firmware's own measurement is the oracle of
+//! the recorded update in `recorded.rs`. Then every refusal, by its
+//! partition: a change the log cannot place, a change of mode, an authority
+//! that leaves db, one a new certificate may precede, and a component dbx
+//! revokes -- and where the same change is no refusal (Secure Boot off, an
+//! authority of another vendor's). Last, forged logs, whose digests replay
+//! to the TPM's values and whose types lie: an event of PCR 7 relabelled,
+//! Secure Boot unproven, a component relabelled.
+
+mod common;
+
+use atomos_attestation::event_log::Kind;
+use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
+use atomos_attestation::event_log::replay;
+use atomos_attestation::event_log::variable::Variable;
+use atomos_cryptography::digest::sha256;
+use atomos_image::gpt::Guid;
+use atomos_image::signature_list::{
+    self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
+};
+use proptest::prelude::*;
+
+use common::{
+    EMBEDDED, HeldToItself, LOADER, OPTION_ROM, Start, certificate, configuration, database, event,
+    log, measuring, pcr_7, relabelled,
+};
+
+/// The project's key every start below trusts.
+fn project() -> Vec<u8> {
+    certificate("project")
+}
+
+/// `database` changed to `content`.
+fn change(database: Database, content: Vec<u8>) -> Change {
+    Change { database, content }
+}
+
+#[test]
+fn no_change_predicts_the_pcr_7_this_start_yields() {
+    let start = Start::of(&project()).log();
+    assert_eq!(start.predicted(&[], Components::Unknown), Ok(pcr_7(&start)));
+}
+
+#[test]
+fn a_new_kek_predicts_the_pcr_7_of_the_start_that_measures_it() {
+    let before = Start::of(&project());
+    let kek = database(&[(X509, &project()), (X509, &certificate("KEK 2K CA 2023"))]);
+    let after = Start {
+        key_exchange_keys: kek.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before.log().predicted(
+            &[change(Database::KeyExchangeKeys, kek)],
+            Components::Vouched
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn db_and_kek_appended_as_the_2023_update_appends_predict_the_next_start_s_pcr_7() {
+    let before = Start::of(&project());
+    let kek = database(&[(X509, &project()), (X509, &certificate("KEK 2K CA 2023"))]);
+    let db = database(&[
+        (X509, &project()),
+        (X509, &certificate("Windows UEFI CA 2023")),
+        (X509, &certificate("UEFI CA 2023")),
+        (SHA256, &[0x11; 32]),
+    ]);
+    let after = Start {
+        key_exchange_keys: kek.clone(),
+        allowed: db.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before.log().predicted(
+            &[
+                change(Database::Allowed, db),
+                change(Database::KeyExchangeKeys, kek)
+            ],
+            Components::Vouched
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn a_dbx_entry_appended_that_revokes_nothing_started_predicts_the_next_start_s_pcr_7() {
+    let before = Start::of(&project());
+    let dbx = database(&[(SHA256, &[0xdd; 32]), (SHA256, &[0xde; 32])]);
+    let after = Start {
+        forbidden: dbx.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before
+            .log()
+            .predicted(&[change(Database::Forbidden, dbx)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn a_new_pk_where_one_was_predicts_the_pcr_7_of_the_start_that_measures_it() {
+    let before = Start::of(&project());
+    let pk = database(&[(X509, &certificate("another platform key"))]);
+    let after = Start {
+        platform_key: pk.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before
+            .log()
+            .predicted(&[change(Database::PlatformKey, pk)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn dbx_emptied_is_measured_as_a_variable_of_no_bytes() {
+    let before = Start::of(&project());
+    let after = Start {
+        forbidden: Vec::new(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before.log().predicted(
+            &[change(Database::Forbidden, Vec::new())],
+            Components::Vouched
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+/// Certificates, of which a db is made: each list one entry.
+fn any_certificates() -> impl Strategy<Value = Vec<Vec<u8>>> {
+    prop::collection::vec(prop::collection::vec(any::<u8>(), 1..24), 0..4)
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    #[test]
+    fn certificates_appended_to_db_and_kek_predict_what_the_next_start_measures(
+        kek in any_certificates(),
+        db in any_certificates(),
+    ) {
+        let entries = |added: &[Vec<u8>]| {
+            let project = project();
+            let mut entries: Vec<(Guid, &[u8])> = vec![(X509, &project[..])];
+            entries.extend(added.iter().map(|certificate| (X509, &certificate[..])));
+            database(&entries)
+        };
+        let after = Start {
+            key_exchange_keys: entries(&kek),
+            allowed: entries(&db),
+            ..Start::of(&project())
+        };
+        prop_assert_eq!(
+            Start::of(&project()).log().predicted(&[
+                change(Database::KeyExchangeKeys, entries(&kek)),
+                change(Database::Allowed, entries(&db)),
+            ], Components::Vouched),
+            Ok(pcr_7(&after.log()))
+        );
+    }
+}
+
+#[test]
+fn a_variable_named_twice_in_one_change_is_refused() {
+    let start = Start::of(&project()).log();
+    assert_eq!(
+        start.predicted(
+            &[
+                change(Database::Allowed, Vec::new()),
+                change(Database::Allowed, Vec::new())
+            ],
+            Components::Vouched
+        ),
+        Err(Error::Repeated {
+            database: Database::Allowed
+        })
+    );
+}
+
+#[test]
+fn a_change_of_a_variable_the_log_never_measured_in_pcr_7_is_refused() {
+    let without_dbx = log(vec![
+        configuration(GLOBAL_VARIABLE, "SecureBoot", &[1]),
+        // dbx measured into PCR 1 is no policy's measurement.
+        event(
+            1,
+            Kind::VariableDriverConfiguration,
+            &Variable::new(IMAGE_SECURITY_DATABASE, "dbx", Vec::new()).bytes(),
+        ),
+        configuration(GLOBAL_VARIABLE, "Boot0000", b"an entry"),
+    ]);
+    assert_eq!(
+        without_dbx.predicted(
+            &[change(Database::Forbidden, Vec::new())],
+            Components::Vouched
+        ),
+        Err(Error::Unmeasured {
+            database: Database::Forbidden
+        })
+    );
+}
+
+#[test]
+fn a_variable_measured_twice_in_pcr_7_is_refused() {
+    let twice = log(vec![
+        configuration(IMAGE_SECURITY_DATABASE, "db", &[]),
+        configuration(IMAGE_SECURITY_DATABASE, "db", &[]),
+    ]);
+    assert_eq!(
+        twice.predicted(&[], Components::Unknown),
+        Err(Error::Remeasured {
+            database: Database::Allowed,
+            event: 1
+        })
+    );
+}
+
+#[test]
+fn a_measurement_of_pcr_7_that_cannot_be_measured_anew_is_refused() {
+    // One whose digest is not of its data is no verified log's.
+    let variable = Variable::new(GLOBAL_VARIABLE, "KEK", Vec::new()).bytes();
+    let forged = log(vec![measuring(
+        7,
+        Kind::VariableDriverConfiguration,
+        &variable,
+        [0; 32],
+    )]);
+    let pcr_7 = forged
+        .replay()
+        .expect("one bank")
+        .value(7)
+        .expect("allotted");
+    assert_eq!(
+        forged.verify(&[(7, pcr_7)]),
+        Err(replay::Disagreement::Digest {
+            event: 0,
+            kind: "EV_EFI_VARIABLE_DRIVER_CONFIG"
+        })
+    );
+    assert_eq!(
+        log(vec![event(
+            7,
+            Kind::VariableDriverConfiguration,
+            b"no variable"
+        )])
+        .predicted(&[], Components::Unknown),
+        Err(Error::Unrecomputable { event: 0 })
+    );
+    let mut start = Start::of(&project()).log().events().to_vec();
+    start.push(event(7, Kind::VariableAuthority, b"no variable"));
+    assert_eq!(
+        log(start.clone()).predicted(
+            &[change(Database::Allowed, database(&[(X509, &project())]))],
+            Components::Vouched
+        ),
+        Err(Error::Unrecomputable {
+            event: start.len() - 1
+        })
+    );
+}
+
+#[test]
+fn a_change_whose_content_is_no_signature_lists_is_refused() {
+    assert_eq!(
+        Start::of(&project()).log().predicted(
+            &[change(Database::KeyExchangeKeys, vec![1, 2, 3])],
+            Components::Vouched
+        ),
+        Err(Error::Unreadable {
+            database: Database::KeyExchangeKeys,
+            measured: false
+        })
+    );
+}
+
+#[test]
+fn a_db_or_dbx_the_log_measured_as_no_signature_lists_is_refused_where_db_changes() {
+    let broken_db = Start {
+        allowed: vec![1, 2, 3],
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        broken_db.log().predicted(
+            &[change(Database::Allowed, database(&[(X509, &project())]))],
+            Components::Vouched
+        ),
+        Err(Error::Unreadable {
+            database: Database::Allowed,
+            measured: true
+        })
+    );
+    let broken_dbx = Start {
+        forbidden: vec![1, 2, 3],
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        broken_dbx.log().predicted(
+            &[change(Database::Allowed, database(&[(X509, &project())]))],
+            Components::Vouched
+        ),
+        Err(Error::Unreadable {
+            database: Database::Forbidden,
+            measured: true
+        })
+    );
+}
+
+#[test]
+fn a_pk_set_where_none_was_or_taken_away_changes_the_mode_and_is_refused() {
+    let in_setup_mode = Start {
+        platform_key: Vec::new(),
+        secure_boot: 0,
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        in_setup_mode.log().predicted(
+            &[change(
+                Database::PlatformKey,
+                database(&[(X509, &project())])
+            )],
+            Components::Vouched
+        ),
+        Err(Error::ModeChange { set: true })
+    );
+    assert_eq!(
+        Start::of(&project()).log().predicted(
+            &[change(Database::PlatformKey, Vec::new())],
+            Components::Vouched
+        ),
+        Err(Error::ModeChange { set: false })
+    );
+}
+
+#[test]
+fn an_authority_db_does_not_hold_as_the_log_measured_it_is_refused() {
+    let start = Start {
+        authorities: vec![certificate("nobody's")],
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        start.log().predicted(
+            &[change(Database::Forbidden, Vec::new())],
+            Components::Vouched
+        ),
+        Err(Error::AuthorityUnknown { event: 15 })
+    );
+}
+
+#[test]
+fn db_without_the_entry_that_verified_the_loader_is_refused() {
+    let db = database(&[(X509, &certificate("another"))]);
+    assert_eq!(
+        Start::of(&project())
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Err(Error::AuthorityLeaves { event: 15 })
+    );
+}
+
+#[test]
+fn a_certificate_put_before_the_one_that_verified_may_verify_instead_and_is_refused() {
+    let db = database(&[(X509, &certificate("in front")), (X509, &project())]);
+    assert_eq!(
+        Start::of(&project())
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Err(Error::AuthorityPreceded { event: 15 })
+    );
+    // One that was in front before, and verified nothing, may stay there.
+    let before = Start {
+        allowed: database(&[(X509, &certificate("in front")), (X509, &project())]),
+        ..Start::of(&project())
+    };
+    let db = database(&[
+        (X509, &certificate("in front")),
+        (X509, &project()),
+        (X509, &certificate("behind")),
+    ]);
+    let after = Start {
+        allowed: db.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn where_a_digest_of_db_verified_any_certificate_added_may_verify_first() {
+    let hash = [0x4c; 32];
+    let by_hash = Start {
+        allowed: database(&[(SHA256, &hash)]),
+        authorities: vec![hash.to_vec()],
+        ..Start::of(&project())
+    };
+    let behind = database(&[(SHA256, &hash), (X509, &certificate("behind"))]);
+    assert_eq!(
+        by_hash
+            .log()
+            .predicted(&[change(Database::Allowed, behind)], Components::Vouched),
+        Err(Error::AuthorityPreceded { event: 15 })
+    );
+    // The same digest put in front under another owner is found first.
+    let in_front = signature_list::bytes(&[List {
+        kind: SHA256,
+        header: Vec::new(),
+        size: 48,
+        signatures: vec![Signature {
+            owner: Guid::stored([0x0b; 16]),
+            data: hash.to_vec(),
+        }],
+    }]);
+    let mut duplicated = in_front;
+    duplicated.extend(database(&[(SHA256, &hash)]));
+    assert_eq!(
+        by_hash.log().predicted(
+            &[change(Database::Allowed, duplicated)],
+            Components::Vouched
+        ),
+        Err(Error::AuthorityPreceded { event: 15 })
+    );
+    let hashes = database(&[(SHA256, &hash), (SHA256, &[0x12; 32])]);
+    let after = Start {
+        allowed: hashes.clone(),
+        authorities: vec![hash.to_vec()],
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        by_hash
+            .log()
+            .predicted(&[change(Database::Allowed, hashes)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn another_digest_put_before_a_digest_that_verified_changes_nothing() {
+    // edk2's IsSignatureFoundInDatabase stops only at an entry of the
+    // digest sought: another digest in front of it is passed over.
+    let hash = [0x4c; 32];
+    let by_hash = Start {
+        allowed: database(&[(SHA256, &hash)]),
+        authorities: vec![hash.to_vec()],
+        ..Start::of(&project())
+    };
+    let in_front = database(&[(SHA256, &[0x12; 32]), (SHA256, &hash)]);
+    let after = Start {
+        allowed: in_front.clone(),
+        ..by_hash
+    };
+    assert_eq!(
+        Start {
+            allowed: database(&[(SHA256, &hash)]),
+            authorities: vec![hash.to_vec()],
+            ..Start::of(&project())
+        }
+        .log()
+        .predicted(&[change(Database::Allowed, in_front)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn dbx_that_revokes_the_authority_or_a_component_started_is_refused() {
+    let start = Start::of(&project()).log();
+    for (name, dbx, at) in [
+        (
+            "the project's certificate",
+            database(&[(X509, &project())]),
+            15,
+        ),
+        ("the loader's digest", database(&[(SHA256, &LOADER)]), 16),
+        (
+            "the option ROM's digest",
+            database(&[(SHA256, &OPTION_ROM)]),
+            6,
+        ),
+    ] {
+        assert_eq!(
+            start.predicted(&[change(Database::Forbidden, dbx)], Components::Vouched),
+            Err(Error::Revoked { event: at }),
+            "{name}"
+        );
+    }
+    // The firmware's own driver is verified by no db: dbx cannot revoke it.
+    let embedded = database(&[(SHA256, &EMBEDDED)]);
+    let after = Start {
+        forbidden: embedded.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        start.predicted(
+            &[change(Database::Forbidden, embedded)],
+            Components::Vouched
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn without_secure_boot_dbx_revokes_nothing_the_firmware_starts() {
+    let off = || Start {
+        secure_boot: 0,
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    let dbx = database(&[(SHA256, &LOADER)]);
+    let after = Start {
+        forbidden: dbx.clone(),
+        ..off()
+    };
+    assert_eq!(
+        off()
+            .log()
+            .predicted(&[change(Database::Forbidden, dbx)], Components::Vouched),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn an_authority_of_another_verifier_or_one_measured_twice_is_refused_where_db_changes() {
+    // shim measures the certificate it verified by under its own vendor
+    // and name, and searches in an order of its own; edk2 measures each
+    // entry of db once.
+    let shim = event(
+        7,
+        Kind::VariableAuthority,
+        &Variable::new(
+            Guid::stored([0x50; 16]),
+            "Shim",
+            b"vendor certificate".to_vec(),
+        )
+        .bytes(),
+    );
+    let db = database(&[(X509, &project()), (X509, &certificate("behind"))]);
+    let mut events = Start::of(&project()).log().events().to_vec();
+    events.push(shim);
+    let with_shim = log(events.clone());
+    assert_eq!(
+        with_shim.predicted(
+            &[change(Database::Allowed, db.clone())],
+            Components::Vouched
+        ),
+        Err(Error::Foreign { event: 17 })
+    );
+    // A change of KEK alone reaches no authority: kept as measured.
+    let kek = database(&[(X509, &project()), (X509, &certificate("2023"))]);
+    let mut next = Start {
+        key_exchange_keys: kek.clone(),
+        ..Start::of(&project())
+    }
+    .log()
+    .events()
+    .to_vec();
+    next.push(events[17].clone());
+    assert_eq!(
+        with_shim.predicted(
+            &[change(Database::KeyExchangeKeys, kek)],
+            Components::Unknown
+        ),
+        Ok(pcr_7(&log(next)))
+    );
+    let twice = Start {
+        authorities: vec![project(), project()],
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        twice
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Err(Error::AuthorityRepeated { event: 16 })
+    );
+}
+
+#[test]
+fn an_authority_in_pfp_1_05_s_form_is_judged_by_the_entry_it_names() {
+    // PFP table 27: the digest is of the event's data, or in PFP 1.05's
+    // form of the entry alone; one of neither names an entry the TPM was
+    // not told of, and is no verified log's.
+    let mut events = Start::of(&project()).log().events().to_vec();
+    let data = events[15].data.clone();
+    events[15] = measuring(7, Kind::VariableAuthority, &data, [0x15; 32]);
+    let forged = log(events.clone());
+    let read_7 = forged
+        .replay()
+        .expect("one bank")
+        .value(7)
+        .expect("allotted");
+    assert_eq!(
+        forged.verify(&[(7, read_7)]),
+        Err(replay::Disagreement::Digest {
+            event: 15,
+            kind: "EV_EFI_VARIABLE_AUTHORITY"
+        })
+    );
+    let db = database(&[(X509, &project()), (X509, &certificate("behind"))]);
+    let variable = atomos_attestation::event_log::variable::read(&data).expect("a variable");
+    events[15] = measuring(7, Kind::VariableAuthority, &data, sha256(&variable.data));
+    let mut next = Start {
+        allowed: db.clone(),
+        ..Start::of(&project())
+    }
+    .log()
+    .events()
+    .to_vec();
+    next[15] = events[15].clone();
+    assert_eq!(
+        log(events).predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Ok(pcr_7(&log(next)))
+    );
+}
+
+#[test]
+fn where_a_digest_verified_a_certificate_taken_out_of_db_may_have_ended_the_search_and_is_refused()
+{
+    // edk2's IsAllowedByDb ends at the first certificate that verifies,
+    // and measures nothing where dbx revokes it by its to-be-signed part:
+    // the digest after it verified. Without it, a later one may verify.
+    let hash = [0x4c; 32];
+    let by_hash = Start {
+        allowed: database(&[
+            (X509, &certificate("revoked")),
+            (X509, &project()),
+            (SHA256, &hash),
+        ]),
+        authorities: vec![hash.to_vec()],
+        ..Start::of(&project())
+    };
+    for db in [
+        database(&[(X509, &project()), (SHA256, &hash)]),
+        database(&[
+            (X509, &project()),
+            (X509, &certificate("revoked")),
+            (SHA256, &hash),
+        ]),
+    ] {
+        assert_eq!(
+            by_hash
+                .log()
+                .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+            Err(Error::AuthorityPreceded { event: 15 })
+        );
+    }
+    // Where a certificate verified, nothing before it did: one taken out
+    // from before it changes nothing.
+    let behind = Start {
+        allowed: database(&[(X509, &certificate("in front")), (X509, &project())]),
+        ..Start::of(&project())
+    };
+    let db = database(&[(X509, &project())]);
+    let after = Start {
+        allowed: db.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        behind
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Unknown),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn the_digest_of_a_component_loaded_put_into_db_may_be_measured_as_well_and_is_refused() {
+    // An unsigned image is measured by every entry of db of its digest,
+    // whatever the algorithm: a SHA-256 entry added beside the authority
+    // that verified it is one more authority.
+    let by_384 = Start {
+        allowed: database(&[(X509, &project()), (Guid::stored([0x38; 16]), &[0x4c; 48])]),
+        ..Start::of(&project())
+    };
+    let db = database(&[
+        (X509, &project()),
+        (Guid::stored([0x38; 16]), &[0x4c; 48]),
+        (SHA256, &LOADER),
+    ]);
+    assert_eq!(
+        by_384
+            .log()
+            .predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Err(Error::AuthorityAdded { event: 16 })
+    );
+    assert_eq!(
+        Error::AuthorityAdded { event: 16 }.to_string(),
+        "the change puts into db the digest of the component of event 16: the firmware may \
+         measure it as an authority as well"
+    );
+}
+
+#[test]
+fn a_digest_of_another_algorithm_put_into_db_or_any_but_an_image_s_sha_256_out_of_dbx_is_refused() {
+    // edk2 holds an unsigned image to db under SHA-512, SHA-384, SHA-256
+    // and SHA-1 alike, and measures each that matches.
+    let sha384 = Guid::stored([0x38; 16]);
+    let start = Start::of(&project()).log();
+    let db = database(&[(X509, &project()), (sha384, &[0x4c; 48])]);
+    assert_eq!(
+        start.predicted(&[change(Database::Allowed, db)], Components::Vouched),
+        Err(Error::Unjudged {
+            database: Database::Allowed
+        })
+    );
+    let before = Start {
+        forbidden: database(&[(SHA256, &[0xdd; 32]), (X509, &certificate("intermediate"))]),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before.log().predicted(
+            &[change(
+                Database::Forbidden,
+                database(&[(SHA256, &[0xdd; 32])])
+            )],
+            Components::Vouched
+        ),
+        Err(Error::Unjudged {
+            database: Database::Forbidden
+        })
+    );
+}
+
+#[test]
+fn a_log_not_held_to_the_tpm_s_pcrs_2_4_and_7_predicts_nothing() {
+    // A log whose firmware extended a PCR without recording it, or one
+    // forged, is known only once the TPM's values are held to it: a
+    // prediction needs PCR 7, whose events it folds, and PCRs 2 and 4,
+    // whose components dbx may revoke.
+    let start = Start::of(&project()).log();
+    let pcrs = start.replay().expect("one bank");
+    let read = |held: &[u32]| -> Vec<(u32, [u8; 32])> {
+        held.iter()
+            .map(|pcr| (*pcr, pcrs.value(*pcr).expect("allotted")))
+            .collect()
+    };
+    for (held, missing) in [(&[4, 7][..], 2), (&[2, 7][..], 4), (&[2, 4][..], 7)] {
+        let verified = start.verify(&read(held)).expect("held");
+        assert_eq!(
+            verified.predicted(&[], Components::Unknown),
+            Err(Error::Unverified { pcr: missing })
+        );
+        assert!(verified.held(held[0]) && !verified.held(missing));
+    }
+    assert_eq!(
+        start.verify(&read(&[7])).expect("held").loaded(),
+        Err(Error::Unverified { pcr: 2 })
+    );
+    let verified = start.verify(&read(&[2, 4, 7])).expect("held");
+    assert_eq!(
+        verified.predicted(&[], Components::Unknown),
+        Ok(pcr_7(&start))
+    );
+    assert_eq!(verified.pcrs(), &pcrs);
+    assert_eq!(verified.log(), &start);
+    assert_eq!(
+        Error::Unverified { pcr: 7 }.to_string(),
+        "PCR 7 was not held to the TPM's value: the log's events of it are its word alone"
+    );
+    // And a log that yields no values is not verified at all.
+    let without = atomos_attestation::event_log::Event {
+        digests: Vec::new(),
+        ..event(7, Kind::Separator, &[0; 4])
+    };
+    assert_eq!(
+        log(vec![without]).verify(&[]),
+        Err(replay::Disagreement::Unreplayable(
+            replay::Error::Unmeasured { event: 0, pcr: 7 }
+        ))
+    );
+}
+
+#[test]
+fn what_the_firmware_loaded_from_outside_itself_is_listed_with_its_authenticode_digest() {
+    let start = Start::of(&project()).log();
+    assert_eq!(
+        start.loaded(),
+        Ok(vec![
+            Loaded {
+                event: 6,
+                pcr: 2,
+                kind: Kind::BootServicesDriver,
+                authenticode: OPTION_ROM,
+            },
+            Loaded {
+                event: 16,
+                pcr: 4,
+                kind: Kind::BootServicesApplication,
+                authenticode: LOADER,
+            },
+        ])
+    );
+    let runtime = log(vec![measuring(
+        2,
+        Kind::RuntimeServicesDriver,
+        b"runtime",
+        [0x22; 32],
+    )]);
+    assert_eq!(
+        runtime.loaded(),
+        Ok(vec![Loaded {
+            event: 0,
+            pcr: 2,
+            kind: Kind::RuntimeServicesDriver,
+            authenticode: [0x22; 32],
+        }])
+    );
+}
+
+#[test]
+fn the_databases_are_the_uefi_variables_by_their_names_and_vendors() {
+    // Oracle: UEFI 2.10, section 3.3 (PK, KEK) and 32.6.1 (db, dbx).
+    for (database, word, vendor) in [
+        (Database::PlatformKey, "PK", GLOBAL_VARIABLE),
+        (Database::KeyExchangeKeys, "KEK", GLOBAL_VARIABLE),
+        (Database::Allowed, "db", IMAGE_SECURITY_DATABASE),
+        (Database::Forbidden, "dbx", IMAGE_SECURITY_DATABASE),
+    ] {
+        assert_eq!(database.word(), word);
+        assert_eq!(database.vendor(), vendor);
+    }
+}
+
+#[test]
+fn a_refusal_says_what_and_where() {
+    assert_eq!(
+        Error::Unreadable {
+            database: Database::Allowed,
+            measured: true
+        }
+        .to_string(),
+        "db is no run of EFI_SIGNATURE_LISTs: as the log measured it"
+    );
+    assert_eq!(
+        Error::Unreadable {
+            database: Database::KeyExchangeKeys,
+            measured: false
+        }
+        .to_string(),
+        "KEK is no run of EFI_SIGNATURE_LISTs: as the change gives it"
+    );
+    assert!(
+        Error::ModeChange { set: true }
+            .to_string()
+            .starts_with("the change sets a PK")
+    );
+    assert!(
+        Error::ModeChange { set: false }
+            .to_string()
+            .starts_with("the change takes away the PK")
+    );
+}
+
+#[test]
+fn a_db_that_allows_more_is_refused_unless_the_components_are_vouched_for() {
+    // A component the firmware refused at this start is in no log of it:
+    // what more db allows, or less dbx forbids, may start at the next.
+    let before = Start::of(&project());
+    let gained = database(&[(X509, &project()), (X509, &certificate("behind"))]);
+    assert_eq!(
+        before.log().predicted(
+            &[change(Database::Allowed, gained.clone())],
+            Components::Unknown
+        ),
+        Err(Error::Widened {
+            database: Database::Allowed
+        })
+    );
+    let after = Start {
+        allowed: gained.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before.log().predicted(
+            &[change(Database::Allowed, gained.clone())],
+            Components::Vouched
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+    assert_eq!(
+        before.log().predicted(
+            &[change(Database::Forbidden, Vec::new())],
+            Components::Unknown
+        ),
+        Err(Error::Widened {
+            database: Database::Forbidden
+        })
+    );
+    // What db gives up and dbx takes on allows less: nothing to vouch for.
+    let revoked = database(&[(SHA256, &[0xdd; 32]), (SHA256, &[0xde; 32])]);
+    let after = Start {
+        forbidden: revoked.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before
+            .log()
+            .predicted(&[change(Database::Forbidden, revoked)], Components::Unknown),
+        Ok(pcr_7(&after.log()))
+    );
+    // Without Secure Boot the firmware starts what it is given, whatever
+    // db and dbx hold.
+    let off = Start {
+        secure_boot: 0,
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    let after = Start {
+        allowed: gained.clone(),
+        ..off
+    };
+    assert_eq!(
+        Start {
+            secure_boot: 0,
+            authorities: Vec::new(),
+            ..Start::of(&project())
+        }
+        .log()
+        .predicted(&[change(Database::Allowed, gained)], Components::Unknown),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn a_certificate_put_into_dbx_may_revoke_a_chain_the_log_does_not_hold_and_is_refused() {
+    // edk2's IsForbiddenByDbx holds every certificate of the chain that
+    // signed against dbx's certificates and their digests; the log
+    // measures the entry of db at the chain's end alone.
+    let start = Start::of(&project()).log();
+    for kind in [X509, Guid::stored([0x3b; 16])] {
+        let dbx = database(&[(SHA256, &[0xdd; 32]), (kind, &certificate("intermediate"))]);
+        assert_eq!(
+            start.predicted(&[change(Database::Forbidden, dbx)], Components::Vouched),
+            Err(Error::Unjudged {
+                database: Database::Forbidden
+            })
+        );
+    }
+    // One dbx held already is no change of what it revokes.
+    let held = database(&[(X509, &certificate("intermediate"))]);
+    let before = Start {
+        forbidden: held.clone(),
+        ..Start::of(&project())
+    };
+    let mut more = held.clone();
+    more.extend(database(&[(SHA256, &[0xde; 32])]));
+    let after = Start {
+        forbidden: more.clone(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        before
+            .log()
+            .predicted(&[change(Database::Forbidden, more)], Components::Unknown),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn a_component_verified_without_an_authority_of_db_is_no_pfp_firmware_s_log_and_is_refused() {
+    let without = Start {
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        without.log().predicted(
+            &[change(Database::Forbidden, Vec::new())],
+            Components::Vouched
+        ),
+        Err(Error::Unauthorized { event: 6 })
+    );
+    // A change of PK or KEK leaves the authorities alone.
+    let kek = database(&[(X509, &project()), (X509, &certificate("2023"))]);
+    let after = Start {
+        key_exchange_keys: kek.clone(),
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    assert_eq!(
+        without.log().predicted(
+            &[change(Database::KeyExchangeKeys, kek)],
+            Components::Unknown
+        ),
+        Ok(pcr_7(&after.log()))
+    );
+}
+
+#[test]
+fn an_event_of_pcr_7_relabelled_where_its_digest_still_holds_predicts_nothing() {
+    // Forged logs, by the partitions of the type a forger gives
+    // SecureBoot's event (event 1): one whose digest is of something else,
+    // where its data become the forger's too; an action, whose digest
+    // binds its data, which stay a variable's; an authority, of its data
+    // as they were or wrapped as the entry, the PFP's two forms.
+    let events = Start::of(&project()).log().events().to_vec();
+    let start = log(events.clone());
+    for kind in [
+        Kind::SpdmDevicePolicy,
+        Kind::SpdmDeviceAuthority,
+        Kind::PlatformFirmwareBlob,
+        Kind::Separator,
+        Kind::Other(0x8000_00ff),
+    ] {
+        let forged = relabelled(&events, 1, kind, Some(b"anything"));
+        assert_eq!(pcr_7(&forged), pcr_7(&start), "{kind:?}: the replay holds");
+        assert_eq!(
+            forged.predicted(&[], Components::Unknown),
+            Err(Error::Unbelieved { event: 1 }),
+            "{kind:?}"
+        );
+    }
+    let action = relabelled(&events, 1, Kind::EfiAction, None);
+    assert_eq!(
+        action.predicted(&[], Components::Unknown),
+        Err(Error::Unbelieved { event: 1 })
+    );
+    // An action's text in their place is no longer its digest's.
+    let text = relabelled(&events, 1, Kind::EfiAction, Some(b"UEFI Debug Mode"));
+    assert_eq!(
+        text.verify(&[(7, pcr_7(&start))]),
+        Err(replay::Disagreement::Digest {
+            event: 1,
+            kind: "EV_EFI_ACTION"
+        })
+    );
+    let wrapped = Variable::new(IMAGE_SECURITY_DATABASE, "db", events[1].data.clone()).bytes();
+    for data in [None, Some(&wrapped[..])] {
+        let forged = relabelled(&events, 1, Kind::VariableAuthority, data);
+        assert_eq!(pcr_7(&forged), pcr_7(&start));
+        assert_eq!(
+            forged.predicted(&[], Components::Unknown),
+            Err(Error::SecureBootUnmeasured),
+            "{data:?}"
+        );
+    }
+    // A separator of 0 or all ones and an action of text are what they
+    // say: their digests are of their data.
+    let mut kept = events;
+    kept.insert(14, event(7, Kind::EfiAction, b"DMA Protection Disabled"));
+    kept.insert(14, event(7, Kind::Separator, &[0xff; 4]));
+    let kept = log(kept);
+    assert_eq!(kept.predicted(&[], Components::Unknown), Ok(pcr_7(&kept)));
+}
+
+#[test]
+fn secure_boot_unproven_is_never_taken_as_on_and_predicts_nothing() {
+    let events = Start::of(&project()).log().events().to_vec();
+    let mut without = events.clone();
+    without.remove(1);
+    assert_eq!(
+        log(without).predicted(&[], Components::Unknown),
+        Err(Error::SecureBootUnmeasured)
+    );
+    let mut twice = events.clone();
+    twice.insert(2, configuration(GLOBAL_VARIABLE, "SecureBoot", &[1]));
+    assert_eq!(
+        log(twice).predicted(&[], Components::Unknown),
+        Err(Error::SecureBootUnproven { event: 2 })
+    );
+    for value in [&[2][..], &[1, 0], &[0, 1]] {
+        let mut other = events.clone();
+        other[1] = configuration(GLOBAL_VARIABLE, "SecureBoot", value);
+        assert_eq!(
+            log(other).predicted(&[], Components::Unknown),
+            Err(Error::SecureBootUnproven { event: 1 }),
+            "{value:?}"
+        );
+    }
+    // An action relabelled an authority holds its digest as an authority
+    // of its data; where SecureBoot is 0, it made Secure Boot seem on.
+    let off = Start {
+        secure_boot: 0,
+        authorities: Vec::new(),
+        ..Start::of(&project())
+    };
+    let mut forged = off.log().events().to_vec();
+    forged.push(event(
+        7,
+        Kind::VariableAuthority,
+        b"Exit Boot Services Invocation",
+    ));
+    assert_eq!(
+        log(forged.clone()).predicted(
+            &[change(Database::Forbidden, database(&[(SHA256, &LOADER)]))],
+            Components::Vouched
+        ),
+        Err(Error::SecureBootUnproven {
+            event: forged.len() - 1
+        })
+    );
+    // A SecureBoot the firmware did not find, measured as no bytes, is 0.
+    let mut missing = off.log().events().to_vec();
+    missing[1] = configuration(GLOBAL_VARIABLE, "SecureBoot", &[]);
+    let missing = log(missing);
+    assert_eq!(
+        missing.predicted(&[], Components::Unknown),
+        Ok(pcr_7(&missing))
+    );
+    for (error, said) in [
+        (
+            Error::Unbelieved { event: 1 },
+            "event 1 of PCR 7 is of a type its digest does not bind to its data: it may be a \
+             variable of the policy, relabelled",
+        ),
+        (
+            Error::SecureBootUnmeasured,
+            "the log measures no SecureBoot in PCR 7: whether the firmware verified what it \
+             started is not proven",
+        ),
+        (
+            Error::SecureBootUnproven { event: 2 },
+            "event 2 leaves SecureBoot unproven: a second measurement of it, a value other than 0 \
+             or 1, or an authority where it was 0",
+        ),
+    ] {
+        assert_eq!(error.to_string(), said);
+    }
+}
+
+#[test]
+fn a_component_relabelled_is_still_held_to_dbx() {
+    // The digests of PCRs 2 and 4 are of images and blobs, never of an
+    // event's data: the option ROM's driver as a firmware blob and the
+    // loader as the error separator, each of the forger's data, replay as
+    // they did.
+    let events = Start::of(&project()).log().events().to_vec();
+    let mut forged = events.clone();
+    forged[6].kind = Kind::PlatformFirmwareBlob;
+    forged[6].data = vec![0; 16];
+    forged[16].kind = Kind::Separator;
+    let forged = log(forged);
+    assert_eq!(
+        forged.loaded(),
+        Ok(vec![
+            Loaded {
+                event: 6,
+                pcr: 2,
+                kind: Kind::PlatformFirmwareBlob,
+                authenticode: OPTION_ROM,
+            },
+            Loaded {
+                event: 16,
+                pcr: 4,
+                kind: Kind::Separator,
+                authenticode: LOADER,
+            },
+        ])
+    );
+    for (dbx, at) in [(OPTION_ROM, 6), (LOADER, 16)] {
+        assert_eq!(
+            forged.predicted(
+                &[change(Database::Forbidden, database(&[(SHA256, &dbx)]))],
+                Components::Vouched
+            ),
+            Err(Error::Revoked { event: at })
+        );
+    }
+    // An action of text is none: its digest is of its text.
+    let mut acted = events;
+    acted.push(event(
+        4,
+        Kind::EfiAction,
+        b"Calling EFI Application from Boot Option",
+    ));
+    assert_eq!(log(acted).loaded().map(|loaded| loaded.len()), Ok(2));
+}
+
+#[test]
+fn the_further_refusals_say_why() {
+    assert_eq!(
+        Error::Widened {
+            database: Database::Forbidden
+        }
+        .to_string(),
+        "the change lets dbx allow more than it did: what the next start loads beyond what this \
+         one loaded is not known"
+    );
+    assert_eq!(
+        Error::Unauthorized { event: 6 }.to_string(),
+        "event 6 measured a component the firmware verified, and the log measures no entry of db \
+         that verified one"
+    );
+    assert!(
+        Error::Unjudged {
+            database: Database::Allowed
+        }
+        .to_string()
+        .starts_with("the change alters db by an entry other than")
+    );
+    assert_eq!(
+        Error::Foreign { event: 17 }.to_string(),
+        "event 17 measures an authority of another verifier than the firmware's db, whose search a \
+         change of db or dbx may alter"
+    );
+    assert_eq!(
+        Error::AuthorityRepeated { event: 16 }.to_string(),
+        "event 16 measures an entry of db a second time as an authority"
+    );
+    assert_eq!(
+        Error::Repeated {
+            database: Database::PlatformKey
+        }
+        .to_string(),
+        "the change replaces PK twice"
+    );
+}
+
+/// `EFI_CERT_SHA384_GUID`'s stand-in: a list of SHA-384 digests.
+const SHA384: Guid = Guid::stored([0x38; 16]);
+
+/// The loader's Authenticode SHA-384 digest in the model below.
+const LOADER_384: [u8; 48] = [0x4c; 48];
+
+/// The entries a db of the model below is made of: certificates the
+/// loader's signature may chain to, and digests, the loader's among them,
+/// of SHA-256 and of SHA-384.
+fn any_entry() -> impl Strategy<Value = (Guid, Vec<u8>)> {
+    prop_oneof![
+        (0..4u8).prop_map(|name| (X509, certificate(&format!("{name}")))),
+        Just((SHA256, LOADER.to_vec())),
+        Just((SHA256, vec![0x12; 32])),
+        Just((SHA384, LOADER_384.to_vec())),
+    ]
+}
+
+/// The entries edk2 measures as the loader's authorities from `db`, as its
+/// `DxeImageVerificationLib` reads db, written apart from the crate's own
+/// reading of it: for a loader of one signature, which the certificates
+/// of `verifying` verify, the first certificate of db that verifies, else
+/// db's first entry of the loader's SHA-256 digest (`IsAllowedByDb`); for
+/// one without, db's first entry of each algorithm's digest of it, SHA-384
+/// before SHA-256 (`DxeImageVerificationHandler`). None where db allows
+/// nothing.
+fn authorities_of(db: &[(Guid, Vec<u8>)], signed: bool, verifying: &[u8]) -> Vec<Vec<u8>> {
+    let first = |kind: Guid, digest: &[u8]| {
+        db.iter()
+            .find(|held| held.0 == kind && held.1 == digest)
+            .map(|held| held.1.clone())
+    };
+    if !signed {
+        return [first(SHA384, &LOADER_384), first(SHA256, &LOADER)]
+            .into_iter()
+            .flatten()
+            .collect();
+    }
+    db.iter()
+        .find(|(kind, data)| {
+            *kind == X509
+                && verifying
+                    .iter()
+                    .any(|name| *data == certificate(&format!("{name}")))
+        })
+        .map(|held| held.1.clone())
+        .or_else(|| first(SHA256, &LOADER))
+        .into_iter()
+        .collect()
+}
+
+/// A start under Secure Boot of `db`, which verified the loader by
+/// `authorities`, and loaded nothing else.
+fn start_of(db: &[(Guid, Vec<u8>)], authorities: &[Vec<u8>]) -> atomos_attestation::event_log::Log {
+    let project = project();
+    let held: Vec<(Guid, &[u8])> = db.iter().map(|(kind, data)| (*kind, &data[..])).collect();
+    let mut events = vec![
+        configuration(GLOBAL_VARIABLE, "SecureBoot", &[1]),
+        configuration(GLOBAL_VARIABLE, "PK", &database(&[(X509, &project)])),
+        configuration(GLOBAL_VARIABLE, "KEK", &database(&[(X509, &project)])),
+        configuration(IMAGE_SECURITY_DATABASE, "db", &database(&held)),
+        configuration(IMAGE_SECURITY_DATABASE, "dbx", &[]),
+    ];
+    events.extend((0..8).map(|pcr| event(pcr, Kind::Separator, &[0; 4])));
+    events.extend(authorities.iter().map(|data| common::authority(data)));
+    events.push(measuring(
+        4,
+        Kind::BootServicesApplication,
+        b"loader",
+        LOADER,
+    ));
+    log(events)
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    #[test]
+    fn where_db_changes_a_prediction_given_is_the_pcr_7_edk2_s_choice_of_authority_yields(
+        before in prop::collection::vec(any_entry(), 1..6),
+        changed in prop::collection::vec(any_entry(), 0..6),
+        appended in any::<bool>(),
+        signed in any::<bool>(),
+        verifying in prop::collection::vec(0..4u8, 0..3),
+    ) {
+        // Oracle: the model above picks the next start's authorities on
+        // its own; where the crate predicts, it predicts that start's
+        // PCR 7, whichever certificates a chain the log never shows runs
+        // through. Half the changes append, as an update of db does; half
+        // replace db.
+        let was = authorities_of(&before, signed, &verifying);
+        if was.is_empty() {
+            return Ok(());
+        }
+        let after: Vec<(Guid, Vec<u8>)> = if appended {
+            before.iter().chain(&changed).cloned().collect()
+        } else {
+            changed.clone()
+        };
+        let held: Vec<(Guid, &[u8])> =
+            after.iter().map(|(kind, data)| (*kind, &data[..])).collect();
+        let predicted = start_of(&before, &was).predicted(
+            &[change(Database::Allowed, database(&held))],
+            Components::Vouched,
+        );
+        if let Ok(predicted) = predicted {
+            let is = authorities_of(&after, signed, &verifying);
+            prop_assert!(!is.is_empty(), "predicted a start that verifies nothing");
+            prop_assert_eq!(predicted, pcr_7(&start_of(&after, &is)));
+        }
+        // And it is no refusal of everything: certificates and SHA-256
+        // digests of nothing loaded, appended behind a certificate that
+        // verified, each once and not that certificate again, are
+        // predicted.
+        let behind_a_certificate = signed
+            && before.iter().any(|held| held.0 == X509 && held.1 == was[0])
+            && changed.iter().all(|held| {
+                held.0 != SHA384 && held.1[..] != LOADER && !before.contains(held)
+            })
+            && changed
+                .iter()
+                .enumerate()
+                .all(|(at, held)| !changed[..at].contains(held));
+        if appended && behind_a_certificate {
+            prop_assert!(predicted.is_ok(), "{:?}", predicted);
+        }
+    }
+}

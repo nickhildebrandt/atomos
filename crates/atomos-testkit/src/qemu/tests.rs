@@ -1124,6 +1124,24 @@ fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once
 }
 
 #[test]
+fn the_variable_store_s_vendors_are_the_signature_databases_vendors() {
+    // Two crates spell the two vendor GUIDs, each in its own type: the
+    // store's writer, and the reader of what a firmware measured. A
+    // store written with one and a log read with the other must name
+    // the same variables.
+    use atomos_image::signature_list;
+    use atomos_qemu::variables;
+    assert_eq!(
+        variables::GLOBAL_VARIABLE.bytes(),
+        signature_list::GLOBAL_VARIABLE.bytes()
+    );
+    assert_eq!(
+        variables::IMAGE_SECURITY_DATABASE.bytes(),
+        signature_list::IMAGE_SECURITY_DATABASE.bytes()
+    );
+}
+
+#[test]
 fn enrolled_firmware_starts_from_a_store_holding_the_certificate_given() {
     use atomos_qemu::variables::{IMAGE_SECURITY_DATABASE, read};
     let temporary = tempfile::Builder::new()

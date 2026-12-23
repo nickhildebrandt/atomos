@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! PCR 7 across Secure Boot's certificate update of 2023 (archreview-r28,
+//! R28-3): a machine whose firmware holds Microsoft's certificates of 2011
+//! alone beside the run's own key, started under Secure Boot; the same
+//! firmware after Microsoft's update of KEK and db, written by atomos's own
+//! writer of the variable store (decision 0062), started again. Each start's
+//! event log and PCRs are read by a probe the UKI's initramfs starts, and
+//! held to `atomos_attestation::event_log`: each log replays to the PCRs
+//! its start read, and PCR 7 predicted from the first start's log and the
+//! update's new KEK and db is the PCR 7 the second start reads.
+//!
+//! What the two starts give is the oracle of the attestation crate's own
+//! tests of the update case: run with `--nocapture`, the test prints each
+//! start's PCRs and log, which its fixtures `tests/fixtures/ovmf/2011.log`
+//! and `2023.log`, each with its `.pcrs`, were recorded from.
+//!
+//! Microsoft's certificates are those Debian's `python3-virt-firmware`
+//! carries, which its `virt-fw-vars --enroll-microsoft` enrols into a
+//! guest's store: KEK CA 2011, the Windows Production PCA 2011 and the UEFI
+//! CA 2011, then the KEK 2K CA 2023, the Windows UEFI CA 2023 and the
+//! Microsoft UEFI CA 2023 the update adds.
+
+use std::path::Path;
+
+use atomos_attestation::event_log::prediction::{Change, Components, Database};
+use atomos_attestation::event_log::replay::Verified;
+use atomos_attestation::event_log::{Log, variable};
+use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_image::signature_list::{self, List, Signature, X509};
+use atomos_qemu::machine;
+use atomos_qemu::variables::{AUTHENTICATED_KEYS, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
+use atomos_testkit::qemu::{Firmware, Machine, described, esp, plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use super::{Parts, firmware, reported, uki_of};
+
+/// Where Debian's `python3-virt-firmware` keeps the certificates it enrols.
+const CERTIFICATES: &str = "/usr/lib/python3/dist-packages/virt/firmware/certs";
+
+/// Microsoft's owner of every entry it publishes for KEK and db,
+/// `77fa9abd-0359-4d32-bd60-28f4e78f784b`, as stored.
+const MICROSOFT: [u8; 16] = [
+    0xbd, 0x9a, 0xfa, 0x77, 0x59, 0x03, 0x32, 0x4d, 0xbd, 0x60, 0x28, 0xf4, 0xe7, 0x8f, 0x78, 0x4b,
+];
+
+/// The PCRs the probe reads: every one the PFP allots the firmware and the
+/// boot (its table 1), but PCR 10, which the kernel's IMA extends without a
+/// firmware's log.
+const READ: [u32; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 23];
+
+/// What the probe does: the PCRs of the SHA-256 bank as the kernel reads
+/// them, and the firmware's event log, whole, as hexadecimal.
+const PROBE: &str = r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t securityfs securityfs /sys/kernel/security
+for n in 0 1 2 3 4 5 6 7 8 9 11 12 13 14 15 16 23; do
+  echo "PROBE pcr$n $($B cat /sys/class/tpm/tpm0/pcr-sha256/$n)"
+done
+echo "PROBE events $($B hexdump -v -e '1/1 "%02x"' /sys/kernel/security/tpm0/binary_bios_measurements)"
+echo PROBE done
+$B poweroff -f
+"#;
+
+/// The certificate `file` of [`CERTIFICATES`], from its PEM into DER.
+fn certificate(file: &str) -> Vec<u8> {
+    let path = Path::new(CERTIFICATES).join(file);
+    let pem = std::fs::read_to_string(&path).unwrap_or_else(|why| {
+        panic!(
+            "{}: {why}; python3-virt-firmware is a host tool of the effect stage (ci/tools.tsv)",
+            path.display()
+        )
+    });
+    // The file says the certificate as text before its PEM, as `openssl
+    // x509 -text` writes it: the base64 between the markers is what counts.
+    let base64: String = pem
+        .lines()
+        .skip_while(|line| *line != "-----BEGIN CERTIFICATE-----")
+        .skip(1)
+        .take_while(|line| *line != "-----END CERTIFICATE-----")
+        .collect();
+    atomos_cryptography::base64::decode(&base64).expect("a certificate in PEM")
+}
+
+/// `certificates`, each a list of one, owned by Microsoft: as Microsoft
+/// publishes its entries of KEK and db.
+fn microsoft_s(certificates: &[&str]) -> Vec<u8> {
+    let lists: Vec<List> = certificates
+        .iter()
+        .map(|file| {
+            let data = certificate(file);
+            List {
+                kind: X509,
+                header: Vec::new(),
+                size: 16 + data.len(),
+                signatures: vec![Signature {
+                    owner: atomos_image::gpt::Guid::stored(MICROSOFT),
+                    data,
+                }],
+            }
+        })
+        .collect();
+    signature_list::bytes(&lists)
+}
+
+/// `firmware` with KEK and db each its own content followed by `kek` and
+/// `db`, written into `at` as `name`, and the two contents written: as a
+/// machine's KEK and db are after an update appends to them.
+fn appended(
+    firmware: &Firmware,
+    at: &Path,
+    name: &str,
+    kek: &[u8],
+    db: &[u8],
+) -> (Firmware, [Vec<u8>; 2]) {
+    let mut written = [Vec::new(), Vec::new()];
+    let changed = firmware.changed(at, name, |store| {
+        for ((variable, vendor, added), written) in [
+            ("KEK", GLOBAL_VARIABLE, kek),
+            ("db", IMAGE_SECURITY_DATABASE, db),
+        ]
+        .into_iter()
+        .zip(&mut written)
+        {
+            let mut content = store
+                .find(variable, vendor)
+                .expect("an enrolled store holds KEK and db")
+                .data
+                .clone();
+            content.extend(added);
+            store
+                .set(variable, vendor, AUTHENTICATED_KEYS, &content)
+                .expect("room");
+            *written = content;
+        }
+    });
+    (changed, written)
+}
+
+/// What a start of `firmware` in `at`, from the ESP there, read: its PCRs
+/// and its event log.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn read_at_its_start(
+    firmware: &Firmware,
+    at: &Path,
+    name: &str,
+) -> (Vec<(u32, [u8; 32])>, Vec<u8>) {
+    let mut machine = Machine::start(
+        firmware,
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![esp(&at.join("esp"))],
+            ..described(at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let probe = reported(&said);
+    assert!(
+        probe.contains_key("done"),
+        "the {name} start did not reach the probe's end:\n{said}"
+    );
+    let pcrs: Vec<(u32, [u8; 32])> = READ
+        .iter()
+        .map(|pcr| {
+            let value = probe
+                .get(format!("pcr{pcr}").as_str())
+                .unwrap_or_else(|| panic!("the {name} start read no PCR {pcr}:\n{said}"));
+            let mut bytes = [0; 32];
+            hex::decode_to_slice(value.trim(), &mut bytes)
+                .unwrap_or_else(|why| panic!("PCR {pcr} of the {name} start, {value}: {why}"));
+            (*pcr, bytes)
+        })
+        .collect();
+    let events = hex::decode(probe["events"].trim()).expect("the log as hexadecimal");
+    for (pcr, value) in &pcrs {
+        println!("RECORDED {name} pcr{pcr} {}", hex::encode(value));
+    }
+    println!("RECORDED {name} events {}", hex::encode(&events));
+    (pcrs, events)
+}
+
+/// That `log`'s start loaded `image` alone, by its Authenticode digest:
+/// what a prediction is vouched for (`Components::Vouched`), as `image` is
+/// signed once, by the run's key, and the next start loads it again.
+fn loaded_alone(log: &Verified<'_>, image: &[u8]) {
+    let (covered, _) = atomos_image::authenticode::signed(image).expect("a signed UKI");
+    let mut authenticode = atomos_cryptography::digest::Sha256::new();
+    for range in covered.covered() {
+        authenticode.update(range);
+    }
+    let loaded: Vec<[u8; 32]> = log
+        .loaded()
+        .expect("PCRs 2 and 4 held")
+        .iter()
+        .map(|component| component.authenticode)
+        .collect();
+    assert_eq!(
+        loaded,
+        [authenticode.finish()],
+        "the start loaded another component than the UKI alone"
+    );
+}
+
+/// `log` held to `read`, the PCRs its start, `name`, read.
+fn verified_against<'a>(log: &'a Log, read: &[(u32, [u8; 32])], name: &str) -> Verified<'a> {
+    log.verify(read).unwrap_or_else(|error| {
+        panic!(
+            "the {name} start's log and its PCRs part: {}",
+            atomos_error::said(&error)
+        )
+    })
+}
+
+#[test]
+fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_before_predicts() {
+    let at = workspace();
+    let parts = Parts::fetched();
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Entry::File(PROBE.as_bytes().to_vec()))
+        .unwrap();
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    for directory in ["proc", "sys", "dev"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    let image = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
+
+    let before = at.directory("2011");
+    let after = at.directory("2023");
+    for start in [&before, &after] {
+        let boot = start.join("esp/EFI/BOOT");
+        std::fs::create_dir_all(&boot).expect("a writable workspace");
+        std::fs::write(boot.join("BOOTX64.EFI"), &image).expect("a writable ESP");
+    }
+    let (of_2011, _) = appended(
+        &firmware(&before),
+        &before,
+        "2011.vars.fd",
+        &microsoft_s(&["MicrosoftCorporationKEKCA2011.pem"]),
+        &microsoft_s(&[
+            "MicrosoftWindowsProductionPCA2011.pem",
+            "MicrosoftCorporationUEFICA2011.pem",
+        ]),
+    );
+    let (of_2023, [kek, db]) = appended(
+        &of_2011,
+        &after,
+        "2023.vars.fd",
+        &microsoft_s(&["MicrosoftCorporationKEK2KCA2023.pem"]),
+        &microsoft_s(&["WindowsUEFICA2023.pem", "MicrosoftUEFICA2023.pem"]),
+    );
+
+    let (read_2011, log_2011) = read_at_its_start(&of_2011, &before, "2011");
+    let (read_2023, log_2023) = read_at_its_start(&of_2023, &after, "2023");
+    let log_2011 = atomos_attestation::event_log::read(&log_2011)
+        .unwrap_or_else(|error| panic!("the 2011 start's log: {}", atomos_error::said(&error)));
+    let log_2023 = atomos_attestation::event_log::read(&log_2023)
+        .unwrap_or_else(|error| panic!("the 2023 start's log: {}", atomos_error::said(&error)));
+
+    // Oracle: the TPM. Each start's log replays to the PCRs it read.
+    let verified_2011 = verified_against(&log_2011, &read_2011, "2011");
+    verified_against(&log_2023, &read_2023, "2023");
+    // The second start measured the KEK and db written: the firmware took
+    // the update.
+    for (name, written) in [("KEK", &kek), ("db", &db)] {
+        assert!(
+            log_2023.events().iter().any(|event| {
+                event.pcr == 7
+                    && variable::read(&event.data).is_ok_and(|held| {
+                        held.name.iter().copied().eq(name.encode_utf16()) && held.data == *written
+                    })
+            }),
+            "the 2023 start measured no {name} as written into its store"
+        );
+    }
+
+    // Oracle: the second start. Its PCR 7 is what the first start's log
+    // predicts for the KEK and db written.
+    let pcr_7 = |read: &[(u32, [u8; 32])]| {
+        read.iter()
+            .find(|(pcr, _)| *pcr == 7)
+            .map(|(_, value)| *value)
+            .expect("PCR 7 read")
+    };
+    let changes = [
+        Change {
+            database: Database::KeyExchangeKeys,
+            content: kek,
+        },
+        Change {
+            database: Database::Allowed,
+            content: db,
+        },
+    ];
+    loaded_alone(&verified_2011, &image);
+    let predicted = verified_2011
+        .predicted(&changes, Components::Vouched)
+        .unwrap_or_else(|error| panic!("no prediction: {}", atomos_error::said(&error)));
+    assert_eq!(
+        hex::encode(predicted),
+        hex::encode(pcr_7(&read_2023)),
+        "PCR 7 predicted from the 2011 start's log is not what the 2023 start read"
+    );
+}

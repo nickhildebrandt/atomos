@@ -149,6 +149,14 @@ crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- re
 crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
 crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
 
+# Readers of what comes from outside (M0.17): a firmware's event log, which
+# a verifier is handed by anyone, replayed, and the one prediction of PCR 7
+# every secret sealed to it is sealed again by (archreview-r28 R28-3).
+crates/atomos-attestation/src/event_log/mod.rs	The firmware's event log in its crypto-agile form (TCG PC Client Platform Firmware Profile 1.06) -- read from outside (M0.17)
+crates/atomos-attestation/src/event_log/variable.rs	A UEFI variable as an event measures it, `UEFI_VARIABLE_DATA` (PFP section 10.2.6) -- read from outside (M0.17)
+crates/atomos-attestation/src/event_log/replay.rs	A log replayed into the PCRs of its SHA-256 bank, and held to the values a TPM reads -- read from outside (M0.17)
+crates/atomos-attestation/src/event_log/prediction.rs	PCR 7 predicted after a change of PK, KEK, db or dbx, from this start's log -- read from outside (M0.17)
+
 # Readers of what comes from outside (M0.17): a disk image in any of the
 # formats the hypervisors write, and what the firmware and the kernel
 # leave on a booted machine for the early init to read.

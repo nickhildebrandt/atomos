@@ -1217,7 +1217,14 @@ and the owner's decision of 2026-12-23 that atomos reads options one way,
 GNU's (D-20261223-0659-4, [decision
 0071](docs/decisions/0071-the-command-reference-from-the-grammar.md) as
 amended), which made the one reader of command lines a leaf every program
-reaches.
+reaches;
+and the coordinator's intake of archreview-r22 (R22-3), given its carrier
+by archreview-r28 (R28-3), which made the one computation of PCR 7 -- the
+firmware's event log read, replayed into the PCRs it yields and PCR 7
+predicted after a change of PK, KEK, db or dbx -- the first module of a
+crate of its own, `atomos-attestation`, which every sealer and verifier of
+atomos's asks in place of the four readers four blocks would otherwise
+each have written.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1439,6 +1446,7 @@ can test.
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
+| `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1493,6 +1501,12 @@ inherited from the workspace, each by the crate it is:
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
   functions and data -- so that the units the `updates` module writes and
   the program they run are one description.
+- `atomos-attestation` depends on `atomos-image` -- the one extend of a
+  PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
+  databases' signature lists -- and on `atomos-cryptography`, and on
+  nothing else of the workspace: a pure computation, which the updater on
+  the target, the command line and a verifier ask alike. `atomos-image`
+  never depends on it.
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
   table udev's `slot-of` reads the boot disk's with, the slots' names, and
   the reader of a UKI's command line, pure functions with no process and no
@@ -3230,7 +3244,7 @@ and a test of it to compare every row with the source (class T).
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: access, accounts, archive, authority-model, config, confinement,
+    only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
