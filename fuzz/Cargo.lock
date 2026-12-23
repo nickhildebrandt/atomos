@@ -503,6 +503,7 @@ version = "0.1.0"
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
+ "atomos-https",
  "atomos-xml",
  "thiserror",
  "ureq",
