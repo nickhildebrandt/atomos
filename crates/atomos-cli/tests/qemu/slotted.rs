@@ -6,6 +6,7 @@
 //! refused, and a newer version pushed into the other slot -- started and
 //! marked good on every disk layout, or fallen back from.
 
+use atomos_image::fat::State;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -204,5 +205,120 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     assert!(
         publication.contains(&format!("flipped fell back to {}", update.before)),
         "{publication}"
+    );
+}
+
+#[test]
+fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
+    // Decision 0061, the ESP at /efi: what the volume records of how it was
+    // let go, read off the disk after each stop (fatgen103's boot-sector
+    // state byte and FAT[1]), and what the kernel says of it at the next
+    // start. Two clean stops -- each the power button, and systemd's
+    // shutdown after it, the path `systemctl reboot` takes too, which
+    // unmounts /efi -- leave it let go, and the starts after them hear
+    // nothing of it. Its breaker: the power cut while the ESP is mounted
+    // leaves it held for writing; the next start's kernel warns once -- one
+    // mount, atomos-init's -- and Linux keeps the mark through that start's
+    // clean stop, which is why a machine cut off once warned at every start
+    // after (espdirty, the test laptop, 2026-12-22). Linux never clears the
+    // mark itself: atomos's healing of its boot partition will (roadmap
+    // M7.60-M7.67, 64-bootheal), and turns the last assertion into a clean
+    // volume.
+    let at = workspace();
+    // Nothing spoiled: the system as built, in slot A.
+    let disk = with_its_system_spoiled(&at, |_| {});
+    let state = || {
+        atomos_image::read::esp(&disk)
+            .expect("the disk's ESP")
+            .state
+    };
+    assert_eq!(state(), State::CLEAN, "as built");
+    let start = || {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), &at),
+            &at,
+            &machine::Machine {
+                disks: vec![booted_from(&disk)],
+                ..described(&at)
+            },
+        )
+    };
+    // What the kernel says of the ESP's volume, a line each time.
+    let of_the_volume = |said: &str| -> Vec<String> {
+        said.lines()
+            .filter_map(|line| line.split_once("FAT-fs (vda1): "))
+            .map(|(_, what)| what.to_owned())
+            .collect()
+    };
+    for which in ["first", "second"] {
+        let mut machine = start();
+        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        it_handed_over(&said);
+        assert_eq!(
+            of_the_volume(&said),
+            Vec::<String>::new(),
+            "the {which} start:\n{}",
+            tail(&said)
+        );
+        let stopped = plain(
+            &machine
+                .power_off(Timeout::Boot.duration())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        );
+        assert!(
+            stopped.contains("Unmounted efi.mount"),
+            "the {which} stop did not let the ESP go:\n{}",
+            tail(&stopped)
+        );
+        assert_eq!(state(), State::CLEAN, "after the {which} stop");
+    }
+
+    // The power cut, once the ESP is mounted -- by a start that heard
+    // nothing of it either, so that the one warning after comes of the cut.
+    let machine = start();
+    let said = plain(&machine.until(
+        &["which is at /efi for the machine"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    assert_eq!(
+        of_the_volume(&said),
+        Vec::<String>::new(),
+        "the start before the cut:\n{}",
+        tail(&said)
+    );
+    drop(machine);
+    assert_eq!(
+        state(),
+        State {
+            held_for_writing: true,
+            ..State::CLEAN
+        },
+        "after the power cut"
+    );
+
+    let mut machine = start();
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    assert_eq!(
+        of_the_volume(&said),
+        [
+            "Volume was not properly unmounted. Some data may be corrupt. Please run fsck."
+                .to_owned()
+        ],
+        "{}",
+        tail(&said)
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        state(),
+        State {
+            held_for_writing: true,
+            ..State::CLEAN
+        },
+        "Linux let the mark go at a clean stop, or something healed it: 64-bootheal turns \
+         this into a clean volume"
     );
 }
