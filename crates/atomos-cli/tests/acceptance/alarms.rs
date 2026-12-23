@@ -26,11 +26,12 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
+use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as, ssh_as, written_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
@@ -201,12 +202,11 @@ impl Desktop {
 /// A machine with a desktop session for `ada`, who logs in over SSH with a
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
+/// On the desktop machine's own hardware: a desktop's session opens on a
+/// screen, and the claims of it (its session manager running) hold only
+/// where there is one.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, |network| machine::Machine {
-        memory: machine::mebibytes(2048),
-        cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-        ..described(at)
-    })
+    a_desktop_with(at, |network| its_hardware(at, network))
 }
 
 /// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with

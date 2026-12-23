@@ -524,6 +524,20 @@ pub const SECRET_SERVICE: Program = Program {
     profile: "release",
 };
 
+/// `atomos-session-manager`, built by `crates/atomos-session-manager`.
+pub const SESSION_MANAGER: Program = Program {
+    name: "atomos-session-manager",
+    package: "atomos-session-manager",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-session-manager",
+    identifier: None,
+    data: &[],
+    session: true,
+    needs: &[],
+    carried: true,
+    profile: "release",
+};
+
 /// `atomos-settingsd`, built by `crates/atomos-settingsd`.
 pub const SETTINGSD: Program = Program {
     name: "atomos-settingsd",
@@ -731,6 +745,7 @@ pub const PROGRAMS: &[Program] = &[
     SCAND,
     SEARCH_FEED,
     SECRET_SERVICE,
+    SESSION_MANAGER,
     SETTINGSD,
     SHELL,
     SOUND_RECORDER,

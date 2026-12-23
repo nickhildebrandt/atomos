@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos-session-manager` does run as a program: says its version,
+//! as every atomos program does (decision 0068); finds its buses where the
+//! environment names them; tells systemd it is ready once it holds its
+//! name, which the session's unit waits for; ends, said at error priority,
+//! when it cannot start or a bus is gone, for systemd to start it again.
+
+mod common;
+
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::net::UnixDatagram;
+use std::process::{Child, ExitStatus, Stdio};
+use std::sync::mpsc;
+
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+use atomos_testkit::bus::{Bus, Configuration};
+use atomos_testkit::changed::Changed;
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+use common::{Inhibitors, Said, logind};
+
+/// The program as built.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-session-manager");
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = Run::new(PROGRAM)
+        .args(["--version"])
+        .output()
+        .expect("the program runs");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!(
+            "{}\n",
+            atomos_version::Identity::of("atomos-session-manager")
+        )
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
+#[test]
+fn the_program_without_its_session_bus_says_so_and_ends() {
+    let out = Run::new(PROGRAM)
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "<3>atomos-session-manager: the service could not start: DBUS_SESSION_BUS_ADDRESS names no session bus\n"
+    );
+}
+
+/// The program started for the test to drive while it runs: its end waited
+/// for within a bound, however the test ends -- killed where it has not
+/// ended by then -- and reaped.
+struct Driven(Option<Child>);
+
+impl Driven {
+    /// Its status, where it ended within `within`; none where it did not,
+    /// and it is killed.
+    fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
+        let mut child = self.0.take()?;
+        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let status = child.wait().ok();
+        status.filter(|_| ended)
+    }
+}
+
+impl Drop for Driven {
+    fn drop(&mut self) {
+        let _ = self.ended(Timeout::Answer);
+    }
+}
+
+/// Waits for the first line of `said` that starts with `prefix`, within
+/// [`Timeout::Answer`].
+fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
+    loop {
+        let line = said
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|_| panic!("{prefix} said in time"));
+        if line.starts_with(prefix) {
+            return line;
+        }
+    }
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
+#[test]
+fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
+    let mut system = Bus::configured(
+        "session-manager-program",
+        Configuration::system().owning("org.freedesktop.login1"),
+    );
+    let session = Bus::configured("session-manager-program-session", Configuration::session());
+    let _logind = logind(
+        &system,
+        &Changed::new(),
+        &Said::desktop(),
+        Inhibitors::default(),
+    );
+    // The program reaches systemd's socket by the path NOTIFY_SOCKET names,
+    // so the directory is a shallow one, with room for the socket's name
+    // (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("session-manager-notify")
+        .expect("a directory of the test's own");
+    let notify = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
+    let mut command = atomos_testkit::run::command(PROGRAM);
+    command
+        .env("DBUS_SYSTEM_BUS_ADDRESS", system.address())
+        .env("DBUS_SESSION_BUS_ADDRESS", session.address())
+        .env("NOTIFY_SOCKET", &notify)
+        .env_remove("WATCHDOG_USEC");
+    let mut child = command.stderr(Stdio::piped()).spawn().expect("started");
+    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+    let mut child = Driven(Some(child));
+    let (lines, said) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in journal.lines().map_while(Result::ok) {
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    seen(
+        &said,
+        "<6>atomos-session-manager: serving org.gnome.SessionManager for the person ",
+    );
+    // Waited for as the datagram comes, within one deadline: read once the
+    // kernel says the socket has one, and not waited for after.
+    let mut watched = [PollFd::new(&systemd, PollFlags::IN)];
+    atomos_syscall::event::poll(
+        &mut watched,
+        Some(&Timespec::from(Timeout::Answer.duration())),
+    )
+    .expect("systemd's socket polled");
+    systemd.set_nonblocking(true).expect("not waiting");
+    let mut heard = [0_u8; 16];
+    let length = systemd.recv(&mut heard).unwrap_or_else(|error| {
+        panic!(
+            "systemd told it is ready, in time: {}",
+            atomos_error::said(&error)
+        )
+    });
+    assert_eq!(&heard[..length], b"READY=1");
+    system.stop();
+    seen(
+        &said,
+        "<3>atomos-session-manager: the service ends: the system bus failed",
+    );
+    assert_eq!(
+        child
+            .ended(Timeout::Answer)
+            .and_then(|status| status.code()),
+        Some(1)
+    );
+}
