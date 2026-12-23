@@ -6,15 +6,36 @@
 //! (M5.27's processor part) --
 //! and then a loop that waits for the kernel's announcement of a power
 //! supply's change, a call on its socket, the firmware's switch of its
-//! platform profile, or, on battery alone, a minute.
+//! platform profile, or, on battery, a minute; and that tells systemd's
+//! watchdog it is alive each round.
 //!
-//! **No timer on mains.** A machine on mains whose settings all took is
-//! woken by nothing but the kernel's announcements and marks and its
-//! callers, and reads its supplies again only for an announcement of a
-//! power supply's; on battery they are read again each [`Pace::look`] too,
-//! since not every battery's firmware announces every percent. Each wakeup
-//! decides the profile, and writes its row only where it differs from the
-//! row in force, each value read back.
+//! **The empty battery powers the machine off** (roadmap M22.73,
+//! [`crate::critical`]): on battery at 2 % or less, held 20 seconds, said
+//! in the journal before, and then asked of systemd
+//! ([`crate::poweroff`]), whether anyone is signed in or not. Its state
+//! says so meanwhile (`poweringOff`), for the session's warning.
+//!
+//! **Its time is the boot clock's**, which counts the time the machine was
+//! suspended: the look on battery and the write again are moments of it,
+//! and every wait a timer of it (`CLOCK_BOOTTIME`), so that a machine that
+//! wakes from a suspend reads its supplies at once where a wait ran out
+//! while it slept -- a battery emptied in its sleep announces nothing when
+//! the machine wakes. The empty battery's hold alone counts the time awake
+//! ([`crate::critical`]), and begins again after a sleep.
+//!
+//! **On mains, the watchdog's timer alone.** The service is the machine's
+//! one guard against an empty battery, so systemd watches it
+//! (`WatchdogSec=` of its unit): the loop that reads the battery tells
+//! systemd `WATCHDOG=1` each round, and waits no longer than half the
+//! watchdog's time, so that a hang of that loop -- a read of sysfs that
+//! never returns, a manager that never answers -- is a restart. A machine
+//! on mains whose settings all took is woken by nothing else but the
+//! kernel's announcements and marks and its callers -- once a minute, with
+//! the unit's two minutes -- and reads its supplies again only for an
+//! announcement of a power supply's; on battery they are read again each
+//! [`Pace::look`] too, since not every battery's firmware announces every
+//! percent. Each wakeup decides the profile, and writes its row only where
+//! it differs from the row in force, each value read back.
 //!
 //! **A machine's defaults stand until someone acts.** Where no profile was
 //! kept and the machine has no battery -- a server, a desktop never
@@ -32,14 +53,18 @@
 //! What it says goes to the journal, each line with its priority: what
 //! the machine offers, once; each row written, at `info`, and each value
 //! the hardware did not take, at `warning`; the low battery's hold placed,
-//! at `notice`, and ended, at `info`.
+//! at `notice`, and ended, at `info`; the empty battery's hold, at `crit`,
+//! and called off, at `notice`; the power-off asked, at `crit`, once a
+//! hold, and asked again while the battery stays empty, each answer said
+//! once for as long as it stays the same: taken, at `info`, and refused,
+//! at `crit`.
 
 use std::fmt::Display;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -47,12 +72,16 @@ use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting as Blocking};
-use atomos_syscall::time::Timespec;
+use atomos_syscall::time::{
+    ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
+};
 use atomos_syscall_process::Errno;
 
+use crate::critical::{self, Critical, Moment};
 use crate::interface::State;
 use crate::machine::{self, Machine};
 use crate::policy::{Battery, Policy, Turn};
+use crate::poweroff;
 use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
 use crate::seat::{SEAT, Seat};
@@ -66,6 +95,9 @@ pub const SOCKET: &str = "/run/atomos-power/org.atomos.Power";
 /// service's state directory.
 pub const REMEMBERED: &str = "/var/lib/atomos-power/profile";
 
+/// The service's systemd unit, which the image lays (roadmap M12.50).
+pub const UNIT: &str = include_str!("../data/atomos-power.service");
+
 /// How the service paces what it does again by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pace {
@@ -77,15 +109,25 @@ pub struct Pace {
     /// The longest the wait before writing again grows to, doubled each
     /// time.
     pub patience: Duration,
+    /// How long an empty battery is held before the machine is powered
+    /// off.
+    pub hold: Duration,
+    /// How long after the power-off was asked it is asked again, while the
+    /// battery stays empty.
+    pub again: Duration,
 }
 
 impl Pace {
     /// A machine's pace: a minute's look on battery, a write again after a
-    /// second, then two, four, up to an hour.
+    /// second, then two, four, up to an hour; an empty battery held
+    /// [`critical::HOLD`], the power-off asked again after
+    /// [`critical::AGAIN`].
     pub const MACHINE: Self = Self {
         look: Duration::from_mins(1),
         retry: Duration::from_secs(1),
         patience: Duration::from_hours(1),
+        hold: critical::HOLD,
+        again: critical::AGAIN,
     };
 }
 
@@ -108,6 +150,9 @@ pub struct Places {
     pub seat: PathBuf,
     /// The profile the person chose, kept.
     pub remembered: PathBuf,
+    /// systemd's manager, which powers the machine off, as a D-Bus
+    /// address.
+    pub manager: String,
 }
 
 impl Places {
@@ -119,6 +164,7 @@ impl Places {
             socket: PathBuf::from(SOCKET),
             seat: PathBuf::from(SEAT),
             remembered: PathBuf::from(REMEMBERED),
+            manager: poweroff::MANAGER.to_owned(),
         }
     }
 }
@@ -129,6 +175,9 @@ pub enum Error {
     /// The kernel's announcements could not be listened to.
     #[error("the kernel's announcements of power supplies could not be listened to")]
     Listen(#[source] Errno),
+    /// The boot clock's timer could not be made.
+    #[error("a timer of the boot clock could not be made")]
+    Timer(#[source] Errno),
     /// They could not be waited for.
     #[error("the kernel's announcements could not be waited for")]
     Wait(#[source] Errno),
@@ -165,12 +214,16 @@ pub fn names_a_supply(announcement: &[u8]) -> bool {
 }
 
 /// The kernel's announcements of its devices -- a power supply plugged,
-/// unplugged, charged -- on a socket of their own. What they say is not
-/// read: an announcement says only that the supplies are to be read
-/// again, from sysfs, where the kernel says them whole.
+/// unplugged, charged -- on a socket of their own, and a timer of its boot
+/// clock. What they say is not read: an announcement says only that the
+/// supplies are to be read again, from sysfs, where the kernel says them
+/// whole.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
+    /// What a wait for a time waits on: the boot clock counts the time
+    /// suspended, which `poll(2)`'s own timeout does not.
+    timer: OwnedFd,
 }
 
 impl Kernel {
@@ -186,13 +239,24 @@ impl Kernel {
             netlink::socket(netlink::KOBJECT_UEVENT, Blocking::Returns).map_err(Error::Listen)?;
         atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, KERNEL_GROUP))
             .map_err(Error::Listen)?;
-        Ok(Self::over(socket))
+        Self::over(socket)
     }
 
     /// Announcements that come on `announcements`, which does not wait.
-    #[must_use]
-    pub fn over(announcements: OwnedFd) -> Self {
-        Self { announcements }
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Timer`], where the kernel makes no timer.
+    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
+        let timer = atomos_syscall::time::timerfd_create(
+            TimerfdClockId::Boottime,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .map_err(Error::Timer)?;
+        Ok(Self {
+            announcements,
+            timer,
+        })
     }
 
     /// Every announcement waiting, read and passed over; whether one was
@@ -238,12 +302,27 @@ impl Waiting for Kernel {
         watched: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
     ) -> Result<bool, Error> {
-        let timeout = longest.map(|longest| Timespec {
-            tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        });
-        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(watched.len() + 1);
+        // A wait of nought is a look at what is ready, and no timer: a
+        // timer set to nought is disarmed. Setting it clears what it
+        // counted before.
+        let nought = Timespec::from(Duration::ZERO);
+        let (timeout, until) = match longest {
+            Some(Duration::ZERO) => (Some(nought), nought),
+            Some(longest) => (None, Timespec::from(longest)),
+            None => (None, nought),
+        };
+        atomos_syscall::time::timerfd_settime(
+            &self.timer,
+            TimerfdTimerFlags::empty(),
+            &Itimerspec {
+                it_interval: nought,
+                it_value: until,
+            },
+        )
+        .map_err(Error::Wait)?;
+        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(watched.len() + 2);
         asked.push(PollFd::new(&self.announcements, PollFlags::IN));
+        asked.push(PollFd::new(&self.timer, PollFlags::IN));
         asked.extend(
             watched
                 .iter()
@@ -413,6 +492,65 @@ fn turned(turn: Turn, supply: Supply, journal: &mut dyn Write) {
     }
 }
 
+/// The kernel's two clocks now: the boot clock, which counts the time
+/// the machine was suspended, and the monotonic clock, which counts the
+/// time it was awake. A clock the kernel does not say reads as the boot's
+/// first moment, which makes nothing due.
+fn moment() -> Moment {
+    let read = |clock| {
+        atomos_syscall::time::clock_gettime(clock).map_or(Duration::ZERO, |now| {
+            Duration::new(
+                u64::try_from(now.tv_sec).unwrap_or(0),
+                u32::try_from(now.tv_nsec).unwrap_or(0),
+            )
+        })
+    };
+    Moment {
+        awake: read(ClockId::Monotonic),
+        boot: read(ClockId::Boottime),
+    }
+}
+
+/// `length` in seconds, as the journal says it.
+fn seconds(length: Duration) -> String {
+    format!("{} s", length.as_secs_f64())
+}
+
+/// What the journal is told of the empty battery's `turn`, the machine
+/// read as `supply` and an empty battery held `hold`.
+fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priority, String)> {
+    match turn {
+        critical::Turn::Held => Some((
+            Priority::Critical,
+            format!(
+                "{supply}: the battery is empty, and the machine is powered off in {} unless \
+                 power is connected",
+                seconds(hold)
+            ),
+        )),
+        critical::Turn::Woke => Some((
+            Priority::Critical,
+            format!(
+                "{supply}: awake again, the battery still empty, and the machine is powered off \
+                 in {} unless power is connected",
+                seconds(hold)
+            ),
+        )),
+        critical::Turn::CalledOff { asked: false } => Some((
+            Priority::Notice,
+            format!("{supply}: the power-off is called off"),
+        )),
+        critical::Turn::CalledOff { asked: true } => Some((
+            Priority::Notice,
+            format!(
+                "{supply}: the power-off is called off and asked no more; one systemd has begun \
+                 goes on"
+            ),
+        )),
+        critical::Turn::None => None,
+    }
+}
+
 /// The service's state between its wakeups.
 struct Service<'a> {
     places: &'a Places,
@@ -429,11 +567,20 @@ struct Service<'a> {
     chose: bool,
     /// The firmware's platform profile, followed.
     platform: Option<Platform>,
-    /// When the supplies are looked at again on battery.
-    look: Instant,
+    /// When the supplies are looked at again on battery, on the boot
+    /// clock.
+    look: Duration,
     /// How long the last wait before writing again was, and when the row
     /// is written again: while a setting does not read back as written.
-    retry: Option<(Duration, Instant)>,
+    retry: Option<(Duration, Duration)>,
+    /// The empty battery's action.
+    critical: Critical,
+    /// The manager's last answer said in this hold, so that the same one
+    /// asked again is not said again.
+    answered: Option<String>,
+    /// How long the machine had been suspended at the last round: more
+    /// since is a wake, after which the supplies are read at once.
+    asleep: Duration,
 }
 
 impl<'a> Service<'a> {
@@ -463,9 +610,13 @@ impl<'a> Service<'a> {
             kept,
             chose: false,
             platform,
-            look: Instant::now() + pace.look,
+            look: moment().boot + pace.look,
             retry: None,
+            critical: Critical::new(pace.hold, pace.again),
+            answered: None,
+            asleep: moment().asleep(),
         };
+        service.emptied(supply, moment(), journal);
         service.enforce(journal);
         service
     }
@@ -489,20 +640,68 @@ impl<'a> Service<'a> {
                 .as_ref()
                 .map_or(&[][..], |written| written.applied.as_slice()),
             !self.acting(),
+            self.critical.powering_off(),
         )
     }
 
     /// The supplies read again, where the kernel announced a change or
     /// the look on battery is due.
     fn looked(&mut self, announced: bool, journal: &mut dyn Write) {
-        let now = Instant::now();
-        let due = self.policy.supply().on_battery() && now >= self.look;
-        if !(announced || due) {
+        let now = moment();
+        let due = self.policy.supply().on_battery() && now.boot >= self.look;
+        let woke = now.asleep() >= self.asleep.saturating_add(critical::SLEEP);
+        self.asleep = now.asleep();
+        if !(announced || due || woke || self.critical.due(now)) {
             return;
         }
-        self.look = now + self.pace.look;
-        let turn = self.policy.supplied(supplied(&self.places.sysfs, journal));
-        turned(turn, self.policy.supply(), journal);
+        self.look = now.boot + self.pace.look;
+        let supply = supplied(&self.places.sysfs, journal);
+        let turn = self.policy.supplied(supply);
+        turned(turn, supply, journal);
+        self.emptied(supply, now, journal);
+    }
+
+    /// The empty battery's action at `now`, the machine read as `supply`
+    /// just before: its hold begun or called off and said, and where the
+    /// hold or the pause after an answer is over, the machine powered off
+    /// -- said before, once a hold -- and the manager's answer said where
+    /// it is another than the last.
+    fn emptied(&mut self, supply: Supply, now: Moment, journal: &mut dyn Write) {
+        let turn = self.critical.read(supply, now);
+        if let Some((priority, text)) = told(turn, supply, self.critical.hold()) {
+            self.answered = None;
+            say(journal, priority, text);
+        }
+        if !self.critical.due(now) {
+            return;
+        }
+        if matches!(self.critical.phase(), critical::Phase::Held { .. }) {
+            say(
+                journal,
+                Priority::Critical,
+                format!("{supply}, the battery empty: the machine is powered off now"),
+            );
+        }
+        let (priority, answer) = match poweroff::power_off(&self.places.manager, poweroff::ANSWER) {
+            Ok(job) => (
+                Priority::Info,
+                format!("systemd took the power-off as {job}"),
+            ),
+            Err(error) => (
+                Priority::Critical,
+                format!(
+                    "the machine could not be powered off, and is asked again in {} while the \
+                     battery stays empty: {}",
+                    seconds(self.critical.again()),
+                    said(&error)
+                ),
+            ),
+        };
+        self.critical.asked(moment());
+        if self.answered.as_ref() != Some(&answer) {
+            say(journal, priority, &answer);
+            self.answered = Some(answer);
+        }
     }
 
     /// The firmware's platform profile read again: where it was switched
@@ -584,7 +783,7 @@ impl<'a> Service<'a> {
         } else {
             return;
         };
-        let due = self.retry.is_some_and(|(_, at)| Instant::now() >= at);
+        let due = self.retry.is_some_and(|(_, at)| moment().boot >= at);
         if due
             || self
                 .written
@@ -631,20 +830,25 @@ impl<'a> Service<'a> {
             (Some(_), Some((waited, _))) => (waited * 2).min(self.pace.patience),
             _ => self.pace.retry,
         };
-        self.retry = (!missed.is_empty()).then(|| (waited, Instant::now() + waited));
+        self.retry = (!missed.is_empty()).then(|| (waited, moment().boot + waited));
         self.written = Some(Written { row, applied });
     }
 
-    /// How long the next wait may last: until the look on battery or the
-    /// next write again, whichever comes first; on mains with every
-    /// setting taken, nothing.
+    /// How long the next wait may last: until the look on battery, the
+    /// next write again or the end of an empty battery's hold or pause,
+    /// whichever comes first; on mains with every setting taken, nothing.
     fn longest(&self) -> Option<Duration> {
-        let look = self.policy.supply().on_battery().then_some(self.look);
-        let next = match (look, self.retry.map(|(_, at)| at)) {
-            (Some(look), Some(retry)) => Some(look.min(retry)),
-            (look, retry) => look.or(retry),
-        };
-        next.map(|next| next.saturating_duration_since(Instant::now()))
+        let now = moment();
+        let look = self
+            .policy
+            .supply()
+            .on_battery()
+            .then(|| self.look.saturating_sub(now.boot));
+        let retry = self.retry.map(|(_, at)| at.saturating_sub(now.boot));
+        [look, retry, self.critical.left(now)]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// What the service waits on besides its socket: the platform profile,
@@ -658,10 +862,12 @@ impl<'a> Service<'a> {
 
 /// The service run until it cannot go on: the machine under
 /// `places.sysfs` read, its kept profile's row written where it acts,
-/// `supervisor` told it is ready once the socket listens, and every wakeup
-/// `waiting` brings served. The exit status: 1 where the kernel's
-/// announcements could not be listened to or fail, or the socket cannot be
-/// bound -- the boot's row written all the same.
+/// `supervisor` told it is ready once the socket listens, every wakeup
+/// `waiting` brings served, and `supervisor` told it is alive each round,
+/// at least each half of its watchdog's time, where it watches. The exit
+/// status: 1 where the kernel's announcements could not be listened to or
+/// fail, or the socket cannot be bound -- the boot's row written all the
+/// same.
 pub fn serve(
     places: &Places,
     supervisor: &mut dyn Supervisor,
@@ -694,6 +900,7 @@ pub fn serve(
         }
     };
     supervisor.tell("READY=1");
+    let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
     let seat = Seat::at(&places.seat);
     let mut announced = false;
     loop {
@@ -718,8 +925,12 @@ pub fn serve(
         let longest = if released || server.ready() {
             Some(Duration::ZERO)
         } else {
-            service.longest()
+            [service.longest(), beat].into_iter().flatten().min()
         };
+        // The round that read the battery went round.
+        if beat.is_some() {
+            supervisor.tell("WATCHDOG=1");
+        }
         let mut watched = server.watched();
         watched.extend(service.watched());
         announced = match waiting.wait(&watched, longest) {
@@ -734,9 +945,12 @@ pub fn serve(
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::Priority;
     use atomos_syscall_process::Errno;
 
-    use super::{Error, heard};
+    use super::{Error, heard, told};
+    use crate::critical::{HOLD, Turn};
+    use crate::supply::{Battery, Supply};
 
     #[test]
     fn a_lost_announcement_makes_the_supplies_be_read_and_an_end_ends() {
@@ -751,5 +965,26 @@ mod tests {
             heard(Err(Errno::BADF)),
             Err(Error::Wait(Errno::BADF))
         ));
+    }
+
+    #[test]
+    fn a_wake_during_the_hold_is_said_as_the_hold_begun_again() {
+        let empty = Supply {
+            mains: false,
+            battery: Some(Battery {
+                percent: Some(1),
+                charging: false,
+            }),
+        };
+        assert_eq!(
+            told(Turn::Woke, empty, HOLD),
+            Some((
+                Priority::Critical,
+                "on battery, the battery at 1 %: awake again, the battery still empty, and the \
+                 machine is powered off in 20 s unless power is connected"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(told(Turn::None, empty, HOLD), None);
     }
 }

@@ -275,13 +275,21 @@ impl State {
     /// The state of `policy`, with what holds performance back and the
     /// settings last written, `applied`, that did not read back as
     /// written; `defaults` where the machine's own settings stand, as the
-    /// service found them, nothing kept or held.
+    /// service found them, nothing kept or held; `powering_off` where the
+    /// empty battery's action is under way ([`crate::critical`]), which
+    /// the session warns of.
     ///
     /// A hold is told by its profile, application and reason, not by its
     /// holder's user: anyone may read the state, as anyone may read
     /// power-profiles-daemon's, which tells no user either.
     #[must_use]
-    pub fn of(policy: &Policy, degraded: &[Degraded], applied: &[Applied], defaults: bool) -> Self {
+    pub fn of(
+        policy: &Policy,
+        degraded: &[Degraded],
+        applied: &[Applied],
+        defaults: bool,
+        powering_off: bool,
+    ) -> Self {
         let supply = policy.supply();
         let unmet: Vec<Value> = applied
             .iter()
@@ -308,6 +316,7 @@ impl State {
                 "reason": hold.reason,
             })).collect::<Vec<_>>(),
             "lowBattery": policy.battery() == Held::Held,
+            "poweringOff": powering_off,
             "degraded": degraded.iter().map(|degraded| degraded.word()).collect::<Vec<_>>(),
             "mains": supply.mains,
             "unmet": unmet,

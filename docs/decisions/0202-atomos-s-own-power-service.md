@@ -119,3 +119,96 @@ How the rows are made:
 - The platform profile is written through the legacy file, which kernels from 6.14 apply to every handler offering the choice. Class devices with disjoint choices (ppd master) wait for Debian 14's kernel.
 - Intel hybrid processors without SMT could use EAS with `schedutil` in passive mode instead of EPP. That is measured on hardware before a row changes (research L-1), not decided here.
 - Reversal costs a crate and a unit. The interface's consumers (M12.51) would then need another source.
+
+## Amended 2026-12-22: the empty battery powers the machine off (roadmap M22.73)
+
+The service now also does what `UPower`'s critical action did for GNOME
+(`PercentageAction` 2, `CriticalPowerAction` `PowerOff`; atomos has no
+hibernation): on battery at 2 % or less, the machine is powered off,
+whether anyone is signed in or not. The settings daemon (decision 0215)
+only warns; the action has to happen without a session too.
+
+- **Held for a moment, then done** (`critical.rs`, decided and nothing
+  done, as `policy.rs` is). The first reading of an empty battery on
+  battery starts a hold of 20 seconds, `UPower`'s own
+  `UP_DAEMON_ACTION_DELAY`. Every reading during it must be empty too,
+  and the batteries are read again as it ends: power connected,
+  announced or not, a charge above 2 % or a charge no longer known calls
+  it off. A gauge that flaps near empty, or a charger plugged in at the
+  last moment, powers nothing off. A charge never known is never empty.
+  The charge is the service's whole percent, rounded to the nearest
+  (UPower compares its unrounded one): 2.4 % is empty.
+- **Said before it is done.** The hold is said in the journal at `crit`,
+  with the reading and the time left; the power-off at `crit` again just
+  before it is first asked, once a hold; what came of it after, each
+  answer once for as long as it stays the same. The state says
+  `poweringOff` from the hold's first moment, so that the session warns
+  (the settings daemon's "Battery is Empty -- This device is about to
+  shutdown", GNOME's words, shown exactly while it is true).
+- **Done by systemd's manager.** The service asks systemd, on its private
+  socket `/run/systemd/private`, to start `poweroff.target` with the job
+  mode `replace-irreversibly`: the call logind makes at the end of its
+  own `PowerOff` (systemd 257, `execute_shutdown_or_sleep`). Not logind's
+  `PowerOff` itself: in systemd 257 a block inhibitor of `shutdown`
+  refuses it to root too, even with `SD_LOGIND_SKIP_INHIBITORS`, unless
+  polkit lets its caller pass over it, and no atomos image runs polkit.
+  The rulebook has a critical battery power off through a held block
+  inhibitor (R21.4): the battery ends every program anyway, and an
+  orderly end is the better one. The private socket is the one
+  `systemctl` speaks to as root; it needs no bus broker. The service
+  stays root without a capability, which is all the manager asks.
+  The tests play the manager on a socket of their own; that systemd's
+  own manager takes the call is a claim of the running machine, in
+  QEMU, with the unit's claims (no test asks the build machine's
+  systemd, CONTRIBUTING's rule of 2026-12-21).
+- **Asked again while the battery stays empty.** Whatever the manager
+  answered, the service asks again after 5 seconds for as long as the
+  battery reads empty: a job it took may be cancelled (`systemctl
+  cancel`) or fail, and a job under way it names again (`StartUnit` of
+  a target whose job is pending merges into it), so asking again costs
+  nothing and leaves no empty battery unasked. Each answer -- the job,
+  or why it was refused or could not be asked -- is said once for as
+  long as it stays the same. A reading that is not empty calls it off as
+  during the hold, so `poweringOff` is false again as soon as power is
+  connected, and nobody reads "about to shut down" on mains; a
+  `poweroff.target` job already under way is systemd's, and goes on, and
+  the journal's call-off says so ("asked no more; one systemd has begun
+  goes on"). Following the job itself (`JobRemoved`) to tell the two
+  apart on the screen is not done: a power-off once begun ends the
+  session within seconds. The
+  call is made in the service's loop, and the manager is reached and
+  answers within one wait of 25 seconds.
+- **Watched by systemd.** The service is the machine's one guard against
+  an empty battery, and `Restart=on-failure` restarts a crash but not a
+  hang: its unit sets `WatchdogSec=120s`, and the loop that reads the
+  battery tells systemd it is alive each round, waking at least each
+  minute for it, on mains too -- 60 wakeups an hour, SP-11's budget, and
+  the settings daemon's 120 seconds (R22.39). A read of sysfs that never
+  returns, or a manager that never answers, is a restart.
+- **The hold counts the time awake, and a sleep begins it again.** What
+  the hold is for -- empty readings seen, a warning read -- happens only
+  awake, so it counts on the monotonic clock; the first reading after a
+  suspend of a second or more (the boot clock gone further than the
+  monotonic one) begins it again. A machine whose lid closed during the
+  hold is held its whole 20 seconds after it wakes, as one that wakes
+  empty is, and is powered off only on readings taken awake. (UPower's
+  delay, on GLib's monotonic timeout, runs on with what was left.)
+- **Every other wait on the boot clock.** The service's look on battery
+  and its write again are moments of `CLOCK_BOOTTIME`, which counts the
+  time suspended, and every wait is a timer of it, where `poll(2)`'s own
+  timeout counted the monotonic clock: a look that fell due while the
+  machine slept is taken as it wakes -- a battery emptied in a suspend
+  announces nothing -- and a wake of a second or more reads the batteries
+  at the next round.
+- **A lid closed** changes nothing else: a machine kept running with its
+  lid closed (docked, or held awake) is powered off as any other.
+
+**What remains.** A machine that suspends on an empty battery and stays
+asleep until the battery is spent loses its session as a power cut
+does: only a wake set before the suspend could power it off, which the
+login daemon's standby power-off (M22.16) is to bring. The unit is
+`data/atomos-power.service` (M12.50's form); laying it into the image, and
+its QEMU claims, are the session's composition (sessioncompose, M12.50).
+Debian's kernel builds no `test_power`, so a QEMU claim uses a supply
+tree laid over `/sys/class/power_supply`, as M12.50 plans for the low
+battery.

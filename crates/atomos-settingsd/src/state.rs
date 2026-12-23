@@ -350,13 +350,19 @@ impl State {
         }
         let warning = power.warning();
         let percent = power.percent.unwrap_or_default();
-        if warning > self.warned {
+        // Higher than the last; or a level's, after the power-off's that
+        // the power service called off: its notice no longer true, the
+        // level's said in its place.
+        let called_off =
+            self.warned == Warning::Action && !matches!(warning, Warning::Action | Warning::None);
+        if warning > self.warned || called_off {
             let saver = power.saver == Saver::ForTheBattery;
             self.saver_said = saver;
             effects.push(Effect::Notify(match warning {
                 Warning::Low => Notice::Low { percent, saver },
                 Warning::Critical => Notice::Critical,
-                // Higher than the last, which was at least none.
+                // The action's, higher than the last: none is never higher
+                // than another, and a call-off is a level's.
                 Warning::Action | Warning::None => Notice::Empty,
             }));
         } else if warning == Warning::Low && power.saver == Saver::ForTheBattery && !self.saver_said

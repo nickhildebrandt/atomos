@@ -31,6 +31,10 @@ pub const CLASS: &str = "class/power_supply";
 /// The percentage at or below which a battery is low (P-5, Q-631).
 pub const LOW: u8 = 20;
 
+/// The percentage at or below which a battery is empty and the machine is
+/// powered off (roadmap M22.73): `UPower`'s `PercentageAction`.
+pub const EMPTY: u8 = 2;
+
 /// What a supply is, of what the policy tells apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -302,11 +306,23 @@ impl Supply {
     /// Whether it runs on batteries at [`LOW`] percent or less.
     #[must_use]
     pub fn low(&self) -> bool {
+        self.at_most(LOW)
+    }
+
+    /// Whether it runs on batteries at [`EMPTY`] percent or less: a
+    /// battery whose charge is not known is never empty.
+    #[must_use]
+    pub fn empty(&self) -> bool {
+        self.at_most(EMPTY)
+    }
+
+    /// Whether it runs on batteries that say `percent` or less.
+    fn at_most(self, percent: u8) -> bool {
         self.on_battery()
             && self
                 .battery
                 .and_then(|battery| battery.percent)
-                .is_some_and(|percent| percent <= LOW)
+                .is_some_and(|charge| charge <= percent)
     }
 }
 

@@ -6,6 +6,7 @@
 //! from the service's own policy -- no copy of its schema -- and read by
 //! `Power::of`, so that a field the service renames or retypes fails here.
 
+use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
 use atomos_power::interface::{State, refusal};
 use atomos_power::machine::Degraded;
 use atomos_power::policy::{Hold, Policy, Refused};
@@ -26,7 +27,7 @@ fn supply(mains: bool, percent: Option<u8>, charging: bool) -> Supply {
 /// The parameters of the reply the service sends of `policy`, as
 /// `GetState` and `Subscribe` both carry it.
 fn replied(policy: &Policy) -> Map<String, Value> {
-    State::of(policy, &[], &[], false).wire().parameters
+    State::of(policy, &[], &[], false, false).wire().parameters
 }
 
 /// What the daemon reads of the reply the service sends of `policy`.
@@ -48,6 +49,7 @@ fn a_laptop_on_its_battery_is_read_with_its_charge_and_its_warning() {
             percent: Some(64),
             charging: false,
             saver: Saver::Off,
+            powering_off: false,
         }
     );
     assert!(power.on_battery());
@@ -76,6 +78,7 @@ fn mains_charging_and_a_desktop_without_a_battery_warn_of_nothing() {
             percent: None,
             charging: false,
             saver: Saver::Off,
+            powering_off: false,
         }
     );
 }
@@ -146,6 +149,35 @@ fn power_saver_is_read_as_chosen_held_or_placed_for_the_battery() {
 }
 
 #[test]
+fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none() {
+    // The service's own action on its own readings: an empty battery held,
+    // and power connected calling it off.
+    let mut critical = Critical::new(HOLD, AGAIN);
+    let empty = supply(false, Some(2), false);
+    critical.read(empty, Moment::BOOT);
+    let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), empty);
+    let held = Power::of(
+        &State::of(&policy, &[], &[], false, critical.powering_off())
+            .wire()
+            .parameters,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(held.powering_off);
+    assert_eq!(held.warning(), Warning::Action);
+    let plugged = supply(true, Some(2), true);
+    critical.read(plugged, Moment::BOOT);
+    let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), plugged);
+    let called_off = Power::of(
+        &State::of(&policy, &[], &[], false, critical.powering_off())
+            .wire()
+            .parameters,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!called_off.powering_off);
+    assert_eq!(called_off.warning(), Warning::None);
+}
+
+#[test]
 fn the_rest_of_the_state_is_passed_over() {
     // Degraded, defaults and the settings not met are the service's own
     // to show; the daemon reads past them.
@@ -154,7 +186,7 @@ fn the_rest_of_the_state_is_passed_over() {
         Profile::ALL.to_vec(),
         supply(false, Some(30), false),
     );
-    let parameters = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true)
+    let parameters = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true, false)
         .wire()
         .parameters;
     let power =
@@ -195,7 +227,7 @@ fn a_state_of_another_shape_is_refused_by_its_field() {
         };
         Power::of(&parameters)
     };
-    for field in ["mains", "profile", "lowBattery"] {
+    for field in ["mains", "profile", "lowBattery", "poweringOff"] {
         assert_eq!(broken(field, None), Err(Malformed::Field(field)), "{field}");
         assert_eq!(
             broken(field, Some(Value::from(7))),

@@ -15,11 +15,15 @@
 //!
 //! **The levels** are `UPower`'s defaults, as GNOME shows them
 //! (`engine_device_warning_changed_cb` in gnome-settings-daemon; `UPower`'s
-//! `PercentageLow`, `PercentageCritical` and `PercentageAction`): low at
-//! 20 % and below, critical at 5 %, the action's at 2 %, and none while the
-//! machine is on mains, a battery charges, or its charge is not known. The
-//! action itself -- the machine powered off -- is the power service's, as
-//! it was `UPower`'s (roadmap M22.73): it has to happen with no session too.
+//! `PercentageLow` and `PercentageCritical`): low at 20 % and below,
+//! critical at 5 %, and none while the machine is on mains, a battery
+//! charges, or its charge is not known. **The action's** -- the machine
+//! powered off at 2 % -- is the power service's, as it was `UPower`'s
+//! (roadmap M22.73): it has to happen with no session too. The daemon warns
+//! of it while the service says it powers the machine off
+//! (`poweringOff`), and not by a level of its own: the warning that the
+//! machine is about to shut down is shown exactly while it is, held and
+//! called off as the service holds and calls it off.
 
 use serde_json::{Map, Value};
 
@@ -37,9 +41,6 @@ pub const LOW: u8 = 20;
 
 /// The charge at and below which a battery is critically low.
 pub const CRITICAL: u8 = 5;
-
-/// The charge at and below which the machine is powered off.
-pub const ACTION: u8 = 2;
 
 /// Why the power service's state could not be read.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -61,6 +62,9 @@ pub struct Power {
     pub charging: bool,
     /// Whether the power-saver profile is in force, and why.
     pub saver: Saver,
+    /// Whether the power service powers the machine off, its battery
+    /// empty.
+    pub powering_off: bool,
 }
 
 /// Whether the power-saver profile is in force, and why.
@@ -107,6 +111,10 @@ impl Power {
             .get("lowBattery")
             .and_then(Value::as_bool)
             .ok_or(Malformed::Field("lowBattery"))?;
+        let powering_off = state
+            .get("poweringOff")
+            .and_then(Value::as_bool)
+            .ok_or(Malformed::Field("poweringOff"))?;
         let (percent, charging) = match state.get("battery") {
             None | Some(Value::Null) => (None, false),
             Some(Value::Object(battery)) => {
@@ -137,6 +145,7 @@ impl Power {
                 (true, false) => Saver::On,
                 (true, true) => Saver::ForTheBattery,
             },
+            powering_off,
         })
     }
 
@@ -146,11 +155,14 @@ impl Power {
         !self.mains && self.percent.is_some() && !self.charging
     }
 
-    /// How low the battery is.
+    /// How low the battery is: the action's warning while the power
+    /// service powers the machine off, whatever the charge it read last.
     #[must_use]
     pub fn warning(&self) -> Warning {
+        if self.powering_off {
+            return Warning::Action;
+        }
         match self.percent.filter(|_| self.on_battery()) {
-            Some(percent) if percent <= ACTION => Warning::Action,
             Some(percent) if percent <= CRITICAL => Warning::Critical,
             Some(percent) if percent <= LOW => Warning::Low,
             _ => Warning::None,
@@ -168,7 +180,7 @@ pub enum Warning {
     Low,
     /// Critically low.
     Critical,
-    /// Low enough that the machine is powered off.
+    /// Empty: the power service powers the machine off.
     Action,
 }
 
@@ -211,10 +223,25 @@ mod tests {
         assert_eq!(at(6, false, false), Warning::Low);
         assert_eq!(at(5, false, false), Warning::Critical);
         assert_eq!(at(3, false, false), Warning::Critical);
-        assert_eq!(at(2, false, false), Warning::Action);
-        assert_eq!(at(0, false, false), Warning::Action);
+        // Empty by the charge alone is critical: the action's warning is
+        // the power service's word that it powers the machine off.
+        assert_eq!(at(1, false, false), Warning::Critical);
         assert_eq!(at(1, true, false), Warning::None);
         assert_eq!(at(1, false, true), Warning::None);
+        let powering_off = |mains: bool, percent: Option<u8>| {
+            Power {
+                mains,
+                percent,
+                powering_off: true,
+                ..Power::default()
+            }
+            .warning()
+        };
+        assert_eq!(powering_off(false, Some(1)), Warning::Action);
+        // Under way after power was connected, or with the charge gone
+        // unknown: still going down.
+        assert_eq!(powering_off(true, Some(1)), Warning::Action);
+        assert_eq!(powering_off(false, None), Warning::Action);
         let words: Vec<&str> = [
             Warning::None,
             Warning::Low,
