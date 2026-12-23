@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-session-manager`: the atomos Desktop's session manager, a
+//! service of the person's session (decision 0209, roadmap M22.94).
+
+#![forbid(unsafe_code)]
+
+use std::convert::Infallible;
+
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_session_manager::program::{Error, Places, Service, say};
+
+/// Why the service ended: it ends no other way.
+#[derive(Debug, thiserror::Error)]
+enum Ended {
+    /// It could not start.
+    #[error("the service could not start")]
+    Start(#[source] Error),
+    /// It served until this failed.
+    #[error("the service ends")]
+    Serving(#[source] Error),
+}
+
+fn main() -> std::process::ExitCode {
+    // Which atomos made it, its one argument `--version` (decision 0068).
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return std::process::ExitCode::from(status);
+    }
+    let journal = &mut atomos_journal::Process;
+    let Err(ended) = served(journal);
+    say(journal, Priority::Error, said(&ended));
+    std::process::ExitCode::FAILURE
+}
+
+/// The service started and served, saying what it does to `journal`,
+/// until it ends.
+fn served(journal: &mut dyn atomos_journal::Journal) -> Result<Infallible, Ended> {
+    let mut service = Places::of(atomos_syscall::process::getuid().as_raw(), |name| {
+        std::env::var(name).ok()
+    })
+    .and_then(|places| Service::start(&places, journal))
+    .map_err(Ended::Start)?;
+    // Ready once its name is held: the session's unit starts after it, so
+    // that GTK finds the name as each app starts up.
+    let mut systemd = Systemd::of_the_process();
+    systemd.tell("READY=1");
+    loop {
+        service
+            .serve_once(journal, &mut systemd)
+            .map_err(Ended::Serving)?;
+    }
+}
