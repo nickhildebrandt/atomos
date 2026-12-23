@@ -13,10 +13,10 @@ crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	9
-crates/atomos-cli/src/testing/booting.rs	407
+crates/atomos-cli/src/testing/booting.rs	405
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	54
-crates/atomos-cli/src/testing/disturbing.rs	196
+crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	131
 crates/atomos-cli/src/testing/mod.rs	161
 crates/atomos-cli/src/testing/plan.rs	3

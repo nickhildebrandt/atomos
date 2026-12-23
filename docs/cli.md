@@ -1968,7 +1968,11 @@ the links of all of them at once, in the switch -- no `tc netem`, no program
 of the host's -- and every claim of both machines, the operator's tests
 among them, is asked **while** they are degraded, as after any other
 disturbance; then the links are cleared, and every claim asked again. A
-claim that held before has to hold meanwhile and again. A WLAN the machine
+claim that held before has to hold meanwhile and again. Both machines are
+asked beside each other, as in the first round: the image's daemon answers
+what it reads of the machine while the prober asks across its wires, so a
+round lasts as long as the longer of the two, the prober's (roadmap M3.197,
+[measurement 0199](measurements/0199-the-switch-holds-a-degraded-link.md), its amendment). A WLAN the machine
 joins is not degraded: its air runs through no switch of the test's, so
 what the machine says of its WLANs was asked over a clear link (roadmap
 M3.187 degrades the air through the access point the test stands for).

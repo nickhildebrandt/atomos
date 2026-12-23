@@ -108,27 +108,31 @@ fn scan_verdict(
 /// answer is scanned at the rate given, and each port asked twice.
 const SCANNING: Duration = Duration::from_mins(6);
 
-/// How nmap is asked which ports answer: TCP's -- on the real clock by
-/// connecting -- and UDP's too where `udp`, of the ports `spec` names at `target`, each asked twice,
-/// its findings in the form a line each that the prober reads. Fifteen
-/// thousand a second: a machine that drops what it does not answer leaves
-/// nearly every port to be asked again, and the rate is the scan's time --
-/// 14 s a network rather than 28 at 5,000, finding the same (measurement
-/// 0060).
+/// How nmap is asked which ports answer: TCP's by SYNs it sends and hears
+/// itself (`-sS`), and UDP's too where `udp`, of the ports `spec` names at
+/// `target`, each asked twice, its findings in the form a line each that the
+/// prober reads. Fifteen thousand a second: a machine that drops what it does
+/// not answer leaves nearly every port to be asked again, and the rate is the
+/// scan's time -- 14 s a network rather than 28 at 5,000, finding the same
+/// (measurement 0060).
 ///
-/// Where the machine's processor is `emulated` -- the virtual clock -- each
-/// probe is waited for as [`waits`] says, and TCP's are SYNs nmap sends and
-/// hears itself (`-sS`): a probe by connecting holds a socket until it is
-/// answered or given up, and nmap watches at most 1,014 (`FD_SETSIZE` less
-/// ten), so that at two seconds each the scan ran at a thousand ports a
-/// second, three minutes a network (measurement 0120).
+/// By SYNs on either clock, because a probe by connecting (`-sT`) holds a
+/// socket until it is answered or given up, and nmap watches at most 1,014
+/// (`FD_SETSIZE` less ten): the scan's rate is then those sockets over the
+/// time a probe waits, not the rate asked for. Where an answer comes slowly
+/// -- an emulated machine's, each probe waited for as [`waits`] says
+/// (measurement 0120), or across a link the `delay` disturbance holds every
+/// frame on (M3.175) -- a scan by connecting ran at a thousand ports a
+/// second: 124 to 140 s for a desk's network under the delay against 13 s on
+/// a clear link (measurement 0199, its amendment of 2026-12-23). A SYN nmap
+/// sends holds no socket, and the scan keeps its rate.
 pub(super) fn nmap_scanning<'a>(
     udp: bool,
     spec: &'a str,
     target: &'a str,
     emulated: bool,
 ) -> Vec<&'a str> {
-    let mut argv = vec!["nmap", "-n", "-Pn", if emulated { "-sS" } else { "-sT" }];
+    let mut argv = vec!["nmap", "-n", "-Pn", "-sS"];
     argv.extend(waits(emulated));
     if udp {
         argv.push("-sU");
@@ -183,7 +187,7 @@ fn waits(emulated: bool) -> &'static [&'static str] {
 /// holds one socket -- and given up on after twenty seconds of nmap's
 /// clock, which hold three waits of two seconds on the virtual clock and the
 /// backing off between them.
-fn reaching(
+pub(super) fn reaching(
     protocol: &str,
     number: u16,
     target: Ipv4Addr,
@@ -383,7 +387,11 @@ mod tests {
     }
 
     #[test]
-    fn an_emulated_machine_is_given_two_seconds_for_each_answer_and_sent_syns() {
+    fn every_port_is_scanned_by_syns_and_an_emulated_machine_given_two_seconds_for_each_answer() {
+        // Requirement: a scan keeps its rate however long an answer takes
+        // (decision 0132 item 6, amended 2026-12-23). Technique:
+        // example-based over both clocks and both protocols; oracle: nmap's
+        // documented options.
         let real = nmap_scanning(false, "T:22", "192.168.10.1", false);
         assert_eq!(
             real,
@@ -391,7 +399,7 @@ mod tests {
                 "nmap",
                 "-n",
                 "-Pn",
-                "-sT",
+                "-sS",
                 "-p",
                 "T:22",
                 "--max-retries",
@@ -411,7 +419,7 @@ mod tests {
         // And UDP's beside, on either clock.
         assert_eq!(
             nmap_scanning(true, "T:22", "192.168.10.1", false)[3..5],
-            ["-sT", "-sU"]
+            ["-sS", "-sU"]
         );
         assert_eq!(nmap_scanning(true, "T:22", "192.168.10.1", true)[6], "-sU");
     }

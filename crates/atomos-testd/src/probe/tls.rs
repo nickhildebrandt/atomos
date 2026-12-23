@@ -260,7 +260,7 @@ mod tests {
 
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
     use crate::answer::Answer;
-    use crate::probe::ports::{nmap_scanning, open_ports};
+    use crate::probe::ports::{open_in, reaching};
 
     #[test]
     fn openssl_s_client_offers_the_groups_every_client_of_atomos_s_offers() {
@@ -375,12 +375,19 @@ mod tests {
             server
         });
         let mut servers = [busybox, openssl, by_name];
-        let spec = format!("T:{clear},{nothing}");
-        let argv = nmap_scanning(false, &spec, "127.0.0.1", false);
-        let scanned = atomos_testkit::run::command(argv[0])
-            .args(&argv[1..])
-            .output()
-            .expect("nmap runs");
+        // Each port as the prober reaches one, by connecting: the scan of
+        // every port sends SYNs of its own, which only a privileged nmap
+        // may, and is held to its options by its own unit test.
+        let open = |port: u16| {
+            let argv = reaching("tcp", port, std::net::Ipv4Addr::LOCALHOST, false)
+                .expect("TCP's arguments");
+            let reached = atomos_testkit::run::command(&argv[0])
+                .args(&argv[1..])
+                .output()
+                .expect("nmap runs");
+            open_in(&String::from_utf8_lossy(&reached.stdout), port, "tcp")
+        };
+        let found = [open(clear), open(nothing)];
         let heard = [
             spoken_on(tls),
             spoken_on(named),
@@ -391,10 +398,7 @@ mod tests {
             let _ = server.kill();
             let _ = server.wait();
         }
-        assert_eq!(
-            open_ports(&String::from_utf8_lossy(&scanned.stdout)),
-            [format!("tcp/{clear}")]
-        );
+        assert_eq!(found, [Ok(true), Ok(false)]);
         assert_eq!(
             heard,
             [Spoke::Tls, Spoke::Tls, Spoke::Clear, Spoke::Nothing]

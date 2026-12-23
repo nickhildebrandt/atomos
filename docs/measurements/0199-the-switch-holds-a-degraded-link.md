@@ -113,3 +113,83 @@ failed.
   first run's model is gone.
 - docs/cli.md, "A degraded link", says the profiles, their sources, the
   course, and these figures.
+
+## Amendment of 2026-12-23: what the rounds cost (roadmap M3.197)
+
+**Question:** QA's bisection found the rounds of M3.175 adding 81 % to the
+two project tests (1,021.4 s before, 1,847.1 s after, on `atomos-build11`),
+and every person's own `atomos test` pays the same. Where does the time go,
+and what of it buys nothing?
+
+**Method:** both acceptance tests,
+`atomos_test_boots_a_project_s_machines_beside_each_other` and
+`a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way`, through
+`vm-qemu.sh`, with a temporary time line in the run: every line a daemon said
+and every line told to it, stamped from the run's start (removed after).
+
+**Where it went** (the time line on `atomos-build8`, 2026-12-23):
+
+| Round | Desk, project | Router |
+| --- | ---: | ---: |
+| The image's daemon's round, clear | 8 s | 21 to 31 s |
+| The prober's round, clear | 13 s | 58 to 60 s |
+| The prober's round, delayed | **124 s** | 90 s |
+| The prober's round, lossy | 13 s | 59 s |
+
+Each of the two disturbances was four rounds: the image's and the prober's
+while degraded, the image's and the prober's again once clear. Two things
+cost: (1) the image's daemon was asked four times what it reads of the
+machine itself -- files, units, settings -- which no frame crosses a link
+for; (2) under the delay the prober's scan of every TCP port, nmap by
+connecting, ran at its sockets over a probe's wait: nmap watches at most
+1,014 sockets, and with every dropped port's probe waited for as long as
+the slowest answers took, a desk's 65,535 ports took 124 to 140 s against
+13 s on a clear link -- the mechanism decision 0132 (item 6) had found on
+the virtual clock.
+
+**What changed:** both machines are asked beside each other in a degraded
+link's rounds, as in the first round: the image is told to answer its round,
+and while its daemon reads the machine the prober asks its round and the
+operator's tests it asks; the round lasts the longer of the two. The scan
+sends SYNs of its own on either clock (decision 0132, amended). The
+acceptance tests other than the project's leave `delay` and `loss` out, each
+saying why.
+
+Every claim of both machines is still asked meanwhile and again. A first
+version asked the prober's claims alone -- those the image's daemon leaves to
+it, `elsewhere` -- and let the daemon's keep their verdict; its review found
+claims the daemon answers by sending frames itself (`dns:reaches/`, a `dig`
+to the upstream resolver; `networks:named/`, a lookup at another machine's
+resolver; a link's ping through its tunnel; a project's test asked by one
+machine of another), so who answers a claim does not say whether it crosses
+a link, and the claims file carries nothing that does. Beside each other the
+daemon's round costs no time while the prober's is the longer, which it was
+on every machine measured.
+
+**After** (`atomos-build3`, the same VM as the first run before; the
+first version, the image's daemon not asked -- the time beside each other is
+the prober's round, as long or longer):
+
+| Step | Before | After |
+| --- | ---: | ---: |
+| Router, `delay` | 208 s | 122 s |
+| Router, `loss` | 173 s | 115 s |
+| Desk of the project, `delay` | 180 s | 19.8 s |
+| Desk of the project, `loss` | 54 s | 19.0 s |
+| Desk of the class, `delay` and `loss` | 206 s | left out |
+| Both tests | 2,189 s | 1,343 s |
+
+Every claim asked held meanwhile and again on both machines; the router's
+quick test was said apart under the delay as before; the links held 331,793
+frames 75 to 124 ms (100 ms on average) and lost 3,397 of 331,788 (1.02 %) on
+the router's segment.
+
+**Reading:** the desk's rounds now cost a prober's round each, its scan
+13 s however the link is degraded. The router's four rounds cost 58 s
+each -- its prober's round, delayed or not: what it asks across its network
+is what it asks. The project test is some 275 s, a little under two fifths,
+slower with the rounds than without, not the fifth the brief asked for;
+what the rest buys is four rounds of every claim of the router, two under
+each profile, of which the prober's 16 across its network set the time.
+Asking delay and loss as one round would halve it, and is left as a
+question (M3.197).
