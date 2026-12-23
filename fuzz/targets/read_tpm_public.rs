@@ -6,7 +6,7 @@
 //! unique part or refused, never a panic; what reads is shorter than the
 //! area, by its size's two bytes at least.
 
-use atomos_hardware_harness::capture::tpm::read;
+use atomos_hardware_harness::capture::tpm::command::read;
 
 /// One run: read the input as a public area.
 fn exercise(data: &[u8]) {

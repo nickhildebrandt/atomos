@@ -660,6 +660,29 @@ mod tests {
     use super::{ACTIVE, Error, HardDrive, LOADER, LoadOption, Node, read};
     use crate::gpt::Guid;
 
+    /// The test laptop's boot entries and boot order, as `capture
+    /// variables` scrubbed them into the fuzzer's seeds (efivarfs's data
+    /// after its attributes): each still reads, so that a scrub that broke
+    /// one's structure is no seed that stops at the reader's first check.
+    #[test]
+    fn the_test_laptop_s_scrubbed_boot_entries_and_order_still_read() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/read_load_option/hp-elitebook-650-g10-{name}.bin",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("a seed")
+        };
+        for number in 1..=6 {
+            let entry = read(&seed(&format!("Boot{number:04X}")))
+                .unwrap_or_else(|error| panic!("Boot{number:04X}: {}", atomos_error::said(&error)));
+            assert!(!entry.description.is_empty(), "Boot{number:04X}");
+            assert!(!entry.path.is_empty(), "Boot{number:04X}");
+        }
+        let order = crate::boot_order::read(&seed("BootOrder")).expect("a boot order");
+        assert_eq!(order.len(), 6, "{order:?}");
+    }
+
     /// The partition GUID of the entries below:
     /// `736c0f49-8adb-480f-b014-2b56550c5219`, as a table stores it.
     const SIGNATURE: [u8; 16] = [
