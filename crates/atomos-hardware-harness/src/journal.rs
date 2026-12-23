@@ -26,13 +26,17 @@
 //! measurement, not a service, and its record must not be lost unseen.
 //! The record goes whole, as every field of a program's own does; a record
 //! too large for the socket is refused, and said so.
+//!
+//! A step of a run said as it happens -- a recording's start and its end --
+//! is an entry of the catalogue's message [`HARDWARE_STEP`] of its own: its
+//! sentence, said as information under the program's name ([`note`]).
 
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::HARDWARE_CLAIM;
+use atomos_journal::message::{HARDWARE_CLAIM, HARDWARE_STEP};
 
 use crate::record::{Record, Verdict};
 
@@ -113,6 +117,25 @@ pub fn entry(record: &Record) -> Vec<u8> {
         .native(IDENTIFIER)
 }
 
+/// The entry that says the step `message` as it happens.
+#[must_use]
+pub fn step_entry(message: &str) -> Vec<u8> {
+    Entry::new(Priority::Info, message)
+        .of(&HARDWARE_STEP)
+        .native(IDENTIFIER)
+}
+
+/// The step `message` said to the journal listening at `socket`.
+///
+/// # Errors
+///
+/// Where the socket cannot be reached, or the journal refused the
+/// datagram.
+pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
+    let sender = UnixDatagram::unbound()?;
+    sender.send_to(&step_entry(message), socket).map(drop)
+}
+
 /// `record` said to the journal listening at `socket`.
 ///
 /// # Errors
@@ -130,7 +153,7 @@ mod tests {
 
     use atomos_journal::Priority;
 
-    use super::{HARDWARE_CLAIM, entry, message, priority, say};
+    use super::{HARDWARE_CLAIM, HARDWARE_STEP, entry, message, note, priority, say, step_entry};
     use crate::record::{Measure, Record, Unit, Verdict};
 
     fn record() -> Record {
@@ -244,5 +267,25 @@ mod tests {
         assert_eq!(&received[..length], entry(&record()).as_slice());
         let missing = directory.path().join("none");
         assert!(say(&missing, &record()).is_err());
+        // A step: its own message, its sentence, said as information.
+        note(&socket, "recording").expect("said");
+        let length = journal.recv(&mut received).expect("received");
+        let written = fields(&received[..length]);
+        let value = |name: &str| {
+            written
+                .iter()
+                .find(|(field, _)| field == name)
+                .map(|(_, value)| value.clone())
+        };
+        assert_eq!(value("MESSAGE").as_deref(), Some("recording"));
+        assert_eq!(value("MESSAGE_ID"), Some(HARDWARE_STEP.id()));
+        assert_eq!(HARDWARE_STEP.id(), "45442b8452934b0ba8f91088937db3d3");
+        assert_eq!(value("PRIORITY").as_deref(), Some("6"));
+        assert_eq!(
+            value("SYSLOG_IDENTIFIER").as_deref(),
+            Some("atomos-hardware-harness")
+        );
+        assert_eq!(&received[..length], step_entry("recording").as_slice());
+        assert!(note(&missing, "recording").is_err());
     }
 }
