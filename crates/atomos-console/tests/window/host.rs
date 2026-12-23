@@ -25,13 +25,14 @@ use atomos_console_host::inspect::Inspection;
 use atomos_console_host::shell::Request;
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
-use atomos_console_model::unit::{self, Unit};
+use atomos_console_model::unit;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_peer::unit::Unit;
 use atomos_testkit::timeout::Timeout;
 
 /// The person's service manager's name.

@@ -13,12 +13,12 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use atomos_console_model::unit::Unit;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_peer::unit::Unit;
 
 /// systemd's name on the bus.
 pub const SYSTEMD: &str = "org.freedesktop.systemd1";

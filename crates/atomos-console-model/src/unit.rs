@@ -5,10 +5,12 @@
 //! the unit a process runs in -- the service by the control group of the
 //! process a descriptor names (`atomos-peer`, decision 0216), the Console
 //! by the person's service manager's answer for it (`GetUnitByPIDFD`) --,
-//! not transient, its unit file and every drop-in under `/usr`.
+//! not transient, its unit file and every drop-in under `/usr`, as
+//! `atomos_peer::unit::Unit::installed` judges it, the one judgement of
+//! that (decision 0274 holds a person's grant to an app's unit by it).
 //!
 //! Both directions are checked. The service starts a shell only for the
-//! Console's app unit ([`console`]); the Console hands the
+//! Console's own unit ([`console`]); the Console hands the
 //! keys a person types only to the process that owns the service's name
 //! and runs in the service's own unit ([`host`]) -- a name alone is no
 //! identity: the service ends when idle, and whatever takes its name then
@@ -18,32 +20,16 @@
 //! and drop-ins (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd`),
 //! and a drop-in there could set another `ExecStart=` on the image's unit.
 
+use atomos_peer::unit::Unit;
+
 /// The host service's unit, which the image installs.
 pub const HOST: &str = "atomos-console-host.service";
 
-/// The Console's app unit, which the image installs and the session bus
-/// starts the Console by, as it starts every app for a launcher (decision
-/// 0239): `app-<identifier>.service`.
-pub const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
-
-/// Where a unit's file and its drop-ins must be: the image's, which only
-/// root writes.
-pub const UNIT_FILES: &str = "/usr/";
-
-/// A unit as the person's service manager describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Unit {
-    /// Its name (`Id`).
-    pub id: String,
-    /// Whether it was made at run time rather than read from a file
-    /// (`Transient`).
-    pub transient: bool,
-    /// The file it was read from (`FragmentPath`): its template's, for an
-    /// instance.
-    pub fragment: String,
-    /// The drop-ins that change it (`DropInPaths`).
-    pub drop_ins: Vec<String>,
-}
+/// The Console's app ID: its desktop file ID without `.desktop` (decision
+/// 0239), by which its own unit is named -- by the one function every
+/// app's unit is named by, `atomos_peer::unit::app_unit`, which the host
+/// service hands [`console`] its name from.
+pub const CONSOLE_ID: &str = "de.ts13.atomos.Console";
 
 /// Why a unit is not the one asked for.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -61,13 +47,16 @@ pub enum Refusal {
     NotInstalled(String),
 }
 
-/// Whether `unit` is the Console's app unit, as the image installed it.
+/// Whether `unit` is the Console's own unit, named `own`, which the image
+/// installs and the session bus starts the Console by, as it starts every
+/// app for a launcher (decision 0239) -- `app-<CONSOLE_ID>.service`, as the
+/// host service names it by [`CONSOLE_ID`] --, as the image installed it.
 ///
 /// # Errors
 ///
 /// [`Refusal`] where it is another unit, or not the image's.
-pub fn console(unit: &Unit) -> Result<(), Refusal> {
-    if unit.id != CONSOLE {
+pub fn console(unit: &Unit, own: &str) -> Result<(), Refusal> {
+    if unit.id != own {
         return Err(Refusal::Other {
             found: unit.id.clone(),
             expected: "the Console's app unit",
@@ -91,24 +80,12 @@ pub fn host(unit: &Unit) -> Result<(), Refusal> {
     installed(unit)
 }
 
-/// Whether `unit` is not transient, and its file and every drop-in are the
-/// image's.
+/// Whether `unit` is as the image installed it, by the one judgement
+/// of that ([`Unit::installed`]).
 fn installed(unit: &Unit) -> Result<(), Refusal> {
-    let image = !unit.transient
-        && the_image_s(&unit.fragment)
-        && unit.drop_ins.iter().all(|drop_in| the_image_s(drop_in));
-    if image {
+    if unit.installed() {
         Ok(())
     } else {
         Err(Refusal::NotInstalled(unit.id.clone()))
     }
-}
-
-/// Whether `path` is under [`UNIT_FILES`], with no part that climbs or
-/// stays.
-fn the_image_s(path: &str) -> bool {
-    path.strip_prefix(UNIT_FILES).is_some_and(|rest| {
-        rest.split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-    })
 }

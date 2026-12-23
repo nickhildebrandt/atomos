@@ -74,7 +74,9 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unit {
     /// An app of the person's graphical session, `app-<identifier>.service`
-    /// in `app.slice`, as the freedesktop naming has an app's unit: a D-Bus
+    /// in `app.slice`, named by systemd's convention for an app's unit
+    /// through the one function every service that tells an app by its
+    /// unit reads the name back with (`atomos_peer::unit::app_unit`): a D-Bus
     /// service that owns its identifier on the session bus (`Type=dbus`),
     /// which the bus starts by the unit for a launcher's call (decision
     /// 0239); stopped with the graphical session, and started again
@@ -130,7 +132,7 @@ impl Unit {
     #[must_use]
     pub fn file(&self) -> String {
         match self {
-            Self::App { identifier, .. } => format!("app-{identifier}.service"),
+            Self::App { identifier, .. } => atomos_peer::unit::app_unit(identifier),
             Self::Infrastructure { name, .. } => format!("{name}.service"),
             Self::Session { name, .. } => format!("{name}.target"),
         }
