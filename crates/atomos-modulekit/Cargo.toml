@@ -22,6 +22,8 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The migrations' rules over generated declarations (CONTRIBUTING §7).
+proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

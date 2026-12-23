@@ -25,6 +25,7 @@ pub mod drivers;
 pub mod dyndns;
 pub mod files;
 pub mod firewall;
+pub mod generations;
 pub mod hardening;
 pub mod health;
 pub mod hostname;
@@ -56,6 +57,7 @@ pub mod storage;
 pub mod systemd;
 pub mod systemfile;
 pub mod telemetry;
+pub mod test_generation;
 pub mod threats;
 pub mod time;
 pub mod timezone;
@@ -140,6 +142,33 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
 mod tests {
     //! The generated epoch table, which is the one thing here that is not
     //! written by hand -- and that every module answers from it.
+
+    /// Verifies: REQ-MIGRATIONS-9. Technique: scenario. Oracle: specification.
+    #[test]
+    fn the_modules_declarations_of_their_state_hold_together_and_name_their_owners() {
+        // The registry is refused whole where they do not
+        // (atomos_modulekit::migration::check); the standard library's
+        // own declare atomos's release (updates) and OpenZFS (zfs).
+        let registry = super::registry().expect("the modules");
+        let owned: Vec<(&str, String)> = registry
+            .ordered()
+            .flat_map(|module| {
+                module
+                    .migrations()
+                    .components()
+                    .iter()
+                    .map(|component| (module.id(), component.name().to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            owned,
+            [
+                ("updates", "atomos-release".to_owned()),
+                ("zfs", "openzfs".to_owned())
+            ]
+        );
+    }
 
     #[test]
     fn every_module_s_epoch_and_whether_it_installs_are_the_table_s() {
