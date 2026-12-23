@@ -12,9 +12,6 @@ description = "The one place atomos talks to Mesa: EGL displays and contexts, GL
 # A client's DMA-BUF asked what it is, and how long, before it is imported
 # (atomos_syscall::dmabuf::length).
 atomos-syscall = { workspace = true }
-# Mesa's buffer manager: the device a display on a DRM node is made on, and
-# the surfaces whose buffers are scanned out (decision 0113).
-gbm = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
