@@ -281,3 +281,14 @@ firmware under consent -- an Intel GPU's GuC, without which it is wedged
 - Reversing it: the field gone, the module's lists back on every image;
   nothing outside `atomos-config`, the `kernel` and `drivers` modules and
   the build's guard would change.
+
+## Noted 2026-12-23: a licence a program asks to be accepted
+
+The owner, 2026-12-22 (voice, 22:36): atomos has no mechanism of its own
+for accepting a licence. Accepting one is that program's own setting -- a
+file or a variable -- which the person writes like any other
+configuration; there is no acceptance key and no build check, and atomos
+never accepts for anybody, as [the
+manual](../../manual/src/concepts/what-is-not-free.md#a-licence-a-program-asks-to-be-accepted)
+says. `proprietary` is unchanged ([decision
+0326](0326-a-project-s-build-time-commands.md#not-taken)).
