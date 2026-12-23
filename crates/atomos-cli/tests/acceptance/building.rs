@@ -334,7 +334,7 @@ pub(crate) fn build_for_with_its_compositor(
 
 /// The atomos Desktop as the effect stage lays it beside the programs it
 /// builds ([`atomos_testkit::measured::programs`]), its compositor there.
-fn the_desktop() -> PathBuf {
+pub(crate) fn the_desktop() -> PathBuf {
     let desktop = atomos_testkit::measured::programs().join("desktop");
     assert!(
         desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
