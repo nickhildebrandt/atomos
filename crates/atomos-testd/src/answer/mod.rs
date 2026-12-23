@@ -338,9 +338,11 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
         return Some(match output_of(argv) {
             Ok(Ran { worked: true, .. }) => Answer::Ok,
+            // The command whole: it is the evidence, and its end -- a
+            // script's last test -- is often what failed.
             Ok(Ran { status, said, .. }) => Answer::Failed(format!(
                 "{} exited with {status}: {}",
-                shorten(&argv.join(" ")),
+                argv.join(" "),
                 complaint(said.trim())
             )),
             Err(why) => Answer::Failed(why),
@@ -1329,9 +1331,9 @@ fn heard(said: &str) -> String {
 
 /// What a command a claim runs complained of, as its failure says it: the
 /// claim's own words -- a script's, written to say why -- kept to a few
-/// lines of a report, where the command itself is [`shorten`]ed, since the
-/// claims file says it whole; each of its lines after the one before, `; `
-/// between them, as the line the daemon says it on is one.
+/// lines of a report, beside the command, which is said whole; each of its
+/// lines after the one before, `; ` between them, as the line the daemon
+/// says it on is one.
 fn complaint(said: &str) -> String {
     let lines: Vec<&str> = said
         .lines()
@@ -1918,21 +1920,21 @@ mod tests {
             panic!("it did not succeed");
         };
         assert!(why.contains("exited with") && why.contains("no"), "{why}");
-        // A long script said by its beginning, and its own words at length:
-        // what tells one failure from another.
+        // A long script said whole, to the test at its end that failed, and
+        // its own words at length: what tells one failure from another.
         let script = format!(
-            "{}; echo {} >&2; exit 1",
+            "{}; echo {} >&2; [ \"$(echo 1)\" -ge 2 ]",
             ": ".repeat(40),
             "why ".repeat(70)
         );
         let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", &script])) else {
             panic!("it did not succeed");
         };
-        assert!(why.starts_with("sh -c : : "), "{why}");
         let (command, said) = why
             .split_once(" exited with exit status: 1: ")
             .expect("both");
-        assert_eq!(command.chars().count(), 61, "{why}");
+        assert_eq!(command, format!("sh -c {script}"), "the command whole");
+        assert!(command.ends_with("-ge 2 ]"), "{why}");
         assert!(said.starts_with(&"why ".repeat(60)), "{why}");
         assert_eq!(said.chars().count(), 241, "{why}");
         // What it said over several lines, said on the one line of the
