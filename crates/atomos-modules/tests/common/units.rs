@@ -31,9 +31,9 @@ pub(crate) fn plain() -> Service {
     Service::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
 
-/// Unbound's hardening drop-in, as the build writes it.
-pub(crate) const UNBOUND_HARDENING: &str =
-    "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
+/// Unbound's unit, atomos's own, as the build writes it and the running
+/// machine's claim asks systemd for it.
+pub(crate) const UNBOUND_UNIT: &str = atomos_config::expectations::RESOLVER_UNIT;
 
 /// The words that start a daemon an oracle starts in the sandbox of `unit`
 /// as far as the address families it may open: the last

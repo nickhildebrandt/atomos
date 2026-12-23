@@ -64,6 +64,15 @@ name = "package_units"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 
+[[test]]
+# A whole build of a router, whose resolver's one unit is atomos's own and
+# whose image carries nothing of Debian's units or their helper: both halves
+# in one binary, as the apt test.
+harness = false
+name = "resolver_unit"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
 [dependencies]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).

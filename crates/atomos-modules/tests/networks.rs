@@ -21,7 +21,7 @@ use atomos_testkit::timeout::Timeout;
 use common::files::text;
 use common::oracle::{contained, laid_out, scratch};
 use common::sandboxes::Nothing;
-use common::units::{UNBOUND_HARDENING, confined};
+use common::units::{UNBOUND_UNIT, confined};
 
 /// The gateway's project: the private network it runs, with a pool, under
 /// a subdomain of its own, and the uplink the internet reaches into.
@@ -803,19 +803,11 @@ fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
 #[test]
 fn nothing_else_is_asked() {
     // `forward-first: no`: a forwarder that does not answer is not a reason to
-    // ask the root's servers, which the operator did not name. And Debian's
-    // helper neither tracks the root's keys nor hands the resolver to
-    // resolvconf.
+    // ask the root's servers, which the operator did not name.
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let upstream = text(&image, RESOLVER);
     assert!(upstream.contains("\n    forward-first: no\n"), "{upstream}");
     assert!(!upstream.contains("auto-trust-anchor-file"), "{upstream}");
-    let defaults = text(&image, "/etc/default/unbound");
-    assert!(
-        defaults.contains("\nROOT_TRUST_ANCHOR_UPDATE=false\n"),
-        "{defaults}"
-    );
-    assert!(defaults.contains("\nRESOLVCONF=false\n"), "{defaults}");
 }
 
 #[test]
@@ -860,7 +852,8 @@ fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
         "\n    interface: 127.0.0.1\n",
         "\n    ip-freebind: yes\n",
         "\n    do-ip6: no\n",
-        "\n    username: \"unbound\"\n",
+        // Its unit starts it as its own account: nobody to become.
+        "\n    username: \"\"\n",
         "\n    hide-identity: yes\n",
         "\n    hide-version: yes\n",
         "\n    edns-buffer-size: 1232\n",
@@ -1081,10 +1074,7 @@ fn the_groups_unbound_s_tls_offers_are_said_through_openssl() {
         assert!(policy.contains(line), "{line:?} in:\n{policy}");
     }
     assert!(policy.starts_with("# Written by atomos"), "{policy}");
-    let unit = text(
-        &image,
-        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
-    );
+    let unit = text(&image, UNBOUND_UNIT);
     assert!(
         unit.contains("\nEnvironment=OPENSSL_CONF=/etc/unbound/openssl.cnf\n"),
         "{unit}"
@@ -1144,12 +1134,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
-    for path in [
-        "/etc/default/unbound",
-        "/etc/unbound/openssl.cnf",
-        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
-        RESOLVER,
-    ] {
+    for path in [UNBOUND_UNIT, "/etc/unbound/openssl.cnf", RESOLVER] {
         let mut image = common::image();
         image
             .directory(path, 0o755, Owner::ROOT)
@@ -1770,7 +1755,7 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// it, and the naming service still running would see what it is to find
 /// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
-    let unbound = confined(image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let unbound = confined(image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let kea = confined(
         image,
         "/etc/systemd/system/atomos-kea@lan.service",
@@ -1852,13 +1837,6 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     let temporary = scratch("atomos-leases-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
-    // Root of the namespace already, which the kernel refuses the user it
-    // would become.
-    std::fs::write(
-        at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n",
-    )
-    .expect("written");
     // Released: Kea's last line for the address -- its first field the
     // address itself, compared whole -- says the lease is no longer held
     // -- no lifetime, or a state but the default's --, as the naming
@@ -1981,11 +1959,6 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
     let temporary = scratch("atomos-broken-names-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
-    std::fs::write(
-        at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n",
-    )
-    .expect("written");
     let mut script = serving_router_script(&built.image, at);
     for (id, label, name, asking) in [
         (
@@ -2360,21 +2333,18 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
     let temporary = scratch("atomos-tls-");
     let at = temporary.path();
     laid_out(&image, &["etc/"], at);
-    let unit = text(
-        &image,
-        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
-    );
+    let unit = text(&image, UNBOUND_UNIT);
     let policy = unit
         .lines()
         .find_map(|line| line.strip_prefix("Environment="))
         .expect("the unit names the policy");
-    let unbound = confined(&image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let unbound = confined(&image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     // Root of the namespace already, and the world's name under no
     // signature: a name of the test's own, which nothing above it proves
     // absent or present.
     std::fs::write(
         at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n    domain-insecure: \"example.net\"\n",
+        "server:\n    domain-insecure: \"example.net\"\n",
     )
     .expect("written");
     let script = format!(
@@ -2449,11 +2419,6 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     let temporary = scratch("atomos-named-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
-    std::fs::write(
-        at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n",
-    )
-    .expect("written");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     // The machine's resolvers, which are some other network's: the claim
     // asks the network's own, the router's address on it, past them.
@@ -2480,7 +2445,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     };
     // The router across the pair, in a network namespace a process of its
     // own holds, sharing this one's mounts.
-    let unbound = confined(&built.image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let router = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
          && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \
@@ -2528,12 +2493,7 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     let temporary = scratch("atomos-answered-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
-    std::fs::write(
-        at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n",
-    )
-    .expect("written");
-    let unbound = confined(&built.image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let serving = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
          && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \

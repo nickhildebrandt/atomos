@@ -269,7 +269,7 @@ that is where the thing they are about is decided:
 | [The kernel's command line](#the-kernels-command-line): only signed modules load, memory is wiped, and the rest | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
 | No daily `apt` run and no daily `dpkg` backup | The [package module](apt.md), after every install ([what a package arranges](../build/modules.md#what-a-package-arranges-that-this-machine-cannot-do)) |
 | No private key material in the image | The look through the finished tree before anything is packed ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)) |
-| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [Unbound](unbound.md#hardening), [Kea](kea.md#hardening), [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening), and `wpa_supplicant`, which [`drivers`](drivers.md#hardening) brings with `wifi` |
+| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes -- [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening), and `wpa_supplicant`, which [`drivers`](drivers.md#hardening) brings with `wifi` -- or with a unit of atomos's own in place of the package's: [Kea](kea.md#hardening), and [Unbound](unbound.md#hardening) (amended 2026-12-23: its own account from its first instruction, Debian's unit not unpacked) |
 
 ## Declared ports
 

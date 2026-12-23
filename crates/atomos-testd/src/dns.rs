@@ -1306,7 +1306,7 @@ mod tests {
         std::fs::write(
             configuration.join("atomos.d/90-contained.conf"),
             format!(
-                "{told}server:\n    port: {port}\n    username: \"\"\n    pidfile: \"\"\n    \
+                "{told}server:\n    port: {port}\n    pidfile: \"\"\n    \
                  use-syslog: no\n    do-not-query-localhost: no\n    so-reuseport: no\n"
             ),
         )
