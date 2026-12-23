@@ -62,7 +62,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let cap = crate::cache::operator_cap(arguments.cache_size)?;
     // Held while the feeds are taken, as a build holds what it uses.
     let anchor = anchored(arguments.feeds.as_deref());
-    let _lease = Lease::taken(&root, Some(&anchor)).context("opening the cache")?;
+    let _lease = Lease::taken(&root, Some(&anchor), None).context("opening the cache")?;
     let usage = Usage::new();
     let keeper = Keeper::open(
         &root.join(atomos_engine::store::SCAN),

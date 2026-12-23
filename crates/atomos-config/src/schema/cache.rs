@@ -10,9 +10,9 @@
 //!
 //! Optional, and so is the block. Without a size, reachability alone
 //! decides what the cache keeps: whatever an image, a project or a record
-//! still uses stays, and what none of them does goes at the end of the
-//! next build. With one, what the project's roots -- the records of its
-//! machines' builds -- reach and no other root does goes too, longest
+//! still uses stays, and what none of them does goes once the next command
+//! that builds ends. With one, what the project's roots -- the records of
+//! its machines' builds -- reach and no other root does goes too, longest
 //! unused first, once it takes more than the size: never an entry another
 //! project or a configuration of no project reaches as well, and never what
 //! a running build holds

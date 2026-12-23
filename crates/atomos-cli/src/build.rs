@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Result};
-use atomos_cache::collection::Collected;
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
@@ -466,7 +465,7 @@ fn key_material(
 /// The steps before the route is known.
 fn ready(
     place: &Place,
-    asked: &Where<'_>,
+    (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (route, output, asking): (&Route, &Output, &crate::vault::Asking),
@@ -554,15 +553,10 @@ fn ready(
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
-    let root = crate::cache_root(asked.cache)?;
-    let caps = crate::cache::Caps {
-        machine: crate::cache::operator_cap(asked.cache_size)?,
-        project: reading::project_of(place),
-        project_size: reading::cache_size(place)?,
-    };
+    let root = command.root();
     let (cache, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
-        let cache = Caching::opened(&root, fresh, &named.record(), caps)?;
-        Ok::<_, anyhow::Error>((cache, sandbox_for(&root, fresh)?))
+        let cache = Caching::opened(command, fresh, &named.record())?;
+        Ok::<_, anyhow::Error>((cache, sandbox_for(root, fresh)?))
     })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
@@ -742,8 +736,6 @@ struct Steps<'a> {
     recording: usize,
     /// Moving the outputs into place.
     placing: usize,
-    /// Collecting the cache.
-    collecting: usize,
 }
 
 impl<'a> Steps<'a> {
@@ -763,7 +755,6 @@ impl<'a> Steps<'a> {
             locking: crate::lock::planned(route, taking),
             recording: route.add("Write build record and SBOM"),
             placing: route.add("Move outputs into place"),
-            collecting: route.add("Collect the cache"),
         };
         route.plan();
         steps
@@ -811,10 +802,11 @@ fn delivery<'a>(
     }
 }
 
-/// Build the image a configuration describes.
+/// Build the image a configuration describes, in the cache `command` holds
+/// -- which the command collects once it ends ([`crate::cache::Commanding`]).
 pub(crate) fn build(
     place: &Place,
-    asked: &Where<'_>,
+    (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (output, asking): (&Output, &crate::vault::Asking),
@@ -842,7 +834,13 @@ pub(crate) fn build(
         sources,
         prepared,
         taking,
-    } = ready(place, asked, inputs, wanted, (&route, output, asking))?;
+    } = ready(
+        place,
+        (asked, command),
+        inputs,
+        wanted,
+        (&route, output, asking),
+    )?;
     let config = &read.config;
 
     let steps = Steps::planned(
@@ -898,7 +896,7 @@ pub(crate) fn build(
         (placing, &cache),
         (&named, &built.manifest, &built.system),
     )?;
-    let (collected, cached) = route.run(steps.collecting, || anyhow::Ok(cache.collected()))?;
+    let cached = cache.used();
     if afterwards == Afterwards::Told {
         told(
             output,
@@ -913,7 +911,6 @@ pub(crate) fn build(
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
-                collected: collected.as_ref(),
             },
             &route,
         );
@@ -987,8 +984,6 @@ struct Done<'a> {
     why: Option<Summary>,
     /// What the build changed in the project's lock list, when it did.
     lock: Option<Summary>,
-    /// What collecting the cache took, where it was collected.
-    collected: Option<&'a Collected>,
 }
 
 /// The files [`beside_the_images`] names, written whole before the images
@@ -1090,9 +1085,8 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         written,
         why,
         lock,
-        collected,
     } = done;
-    let mut said = summary(display, named, read, (built, *collected), kept_in, route);
+    let mut said = summary(display, named, read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
     output.summary(&said);
     // Why its steps ran, and what it changed in the lock list.
@@ -1241,7 +1235,7 @@ fn summary(
     display: &str,
     named: &placing::Named,
     read: &Read,
-    (built, collected): (&atomos_engine::build::Built, Option<&Collected>),
+    built: &atomos_engine::build::Built,
     kept_in: &Path,
     route: &Route,
 ) -> Summary {
@@ -1264,7 +1258,6 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
-    summary.row(["Cache", &crate::cache::said(collected)]);
     summary.row(["Packages", &packages_said(built)]);
     summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
     summary.row([
@@ -1977,7 +1970,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_s_summary_says_what_it_stood_on_did_collected_and_wrote() {
+    fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         let directory = tempfile::Builder::new()
             .prefix("atomos-summary-")
             .tempdir()
@@ -1991,20 +1984,13 @@ mod tests {
             crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
                 .expect("it reads");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
-        let collected = atomos_cache::collection::Collected {
-            unreached: atomos_cache::collection::Amount {
-                entries: 3,
-                bytes: 3 << 20,
-            },
-            ..atomos_cache::collection::Collected::default()
-        };
         let said = format!(
             "{:?}",
             super::summary(
                 &display,
                 &named,
                 &read,
-                (&built(), Some(&collected)),
+                &built(),
                 std::path::Path::new("keys"),
                 &route,
             )
@@ -2013,7 +1999,6 @@ mod tests {
             "Build complete",
             "trixie, the one this atomos builds on",
             "1 run, 1 from the cache",
-            "3.0 MiB freed: 3 entries nothing uses; 0 B kept",
             "signed with the db key in keys",
             "Files",
         ] {
@@ -2119,13 +2104,10 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("out")).expect("made");
         let named = placing::Named::new(Some(&output), &config);
         let cache = directory.path().join("cache");
-        let caching = crate::cache::Caching::opened(
-            &cache,
-            false,
-            &named.record(),
-            crate::cache::Caps::default(),
-        )
-        .expect("opened");
+        let command = crate::cache::Commanding::taken(Some(&cache), crate::cache::Caps::default())
+            .expect("taken");
+        let caching =
+            crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
         let route = atomos_output::Output::new(false).route("Build gw");
         let steps = (
             route.add("Write build record and SBOM"),
@@ -2164,13 +2146,13 @@ mod tests {
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
         let output = directory.path().join("gw.efi");
         let named = placing::Named::new(Some(&output), &config);
-        let caching = crate::cache::Caching::opened(
-            &directory.path().join("cache"),
-            false,
-            &named.record(),
+        let command = crate::cache::Commanding::taken(
+            Some(&directory.path().join("cache")),
             crate::cache::Caps::default(),
         )
-        .expect("opened");
+        .expect("taken");
+        let caching =
+            crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
         let built = built();
         let placed = |system: &atomos_engine::build::System| {
             let route = atomos_output::Output::new(false).route("Build gw");

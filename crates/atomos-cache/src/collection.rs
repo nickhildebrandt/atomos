@@ -275,7 +275,7 @@ pub struct RootStanding {
     pub anchor: Anchor,
     /// Whether it is still anchored.
     pub live: bool,
-    /// The project whose it is, where it is one's.
+    /// The file of the project whose it is, where it is one's.
     pub project: Option<PathBuf>,
     /// How many entries it reaches.
     pub references: usize,
@@ -385,12 +385,13 @@ struct Rooted {
     unreadable: usize,
 }
 
-/// What running builds hold: since when, and what the roots of their
-/// anchors reach.
+/// What running builds hold: since when, what the roots of their anchors
+/// reach, and what every root of the projects their commands build does.
 #[derive(Debug, Default)]
 struct Holds {
     since: Option<SystemTime>,
     anchors: BTreeSet<Anchor>,
+    projects: BTreeSet<String>,
 }
 
 impl Holds {
@@ -402,6 +403,10 @@ impl Holds {
                 .min()
                 .map(|since| since.checked_sub(SLACK).unwrap_or(SystemTime::UNIX_EPOCH)),
             anchors: held.iter().filter_map(|held| held.anchor.clone()).collect(),
+            projects: held
+                .iter()
+                .filter_map(|held| held.project.clone())
+                .collect(),
         }
     }
 
@@ -413,9 +418,18 @@ impl Holds {
     /// anchor it builds, which it is likely to ask for again -- unless the
     /// anchor has a live root beside it, the record the build just put in
     /// place, which supersedes it. A record deleted before its build
-    /// began, or not yet written anew, is wanted whole.
+    /// began, or not yet written anew, is wanted whole. And any root of a
+    /// project a running command builds, wherever its record was: what an
+    /// earlier checkout of the project reached is what the command's
+    /// machines are about to ask for (measurement 0204).
     fn wants(&self, root: &Root, live: bool, live_anchors: &BTreeSet<Anchor>) -> bool {
-        self.anchors.contains(&root.anchor) && (live || !live_anchors.contains(&root.anchor))
+        let anchored =
+            self.anchors.contains(&root.anchor) && (live || !live_anchors.contains(&root.anchor));
+        let of_the_project = root
+            .project
+            .as_ref()
+            .is_some_and(|project| self.projects.contains(&project.name));
+        anchored || of_the_project
     }
 }
 
@@ -648,10 +662,12 @@ impl Domain {
                 rooted.needed.extend(root.references.iter().cloned());
             }
             let index = rooted.standings.len();
+            // A project's cap bounds what the roots of its file reach.
+            let file = root.project.as_ref().map(|project| project.file.clone());
             rooted.standings.push(RootStanding {
                 anchor: root.anchor.clone(),
                 live,
-                project: root.project.clone(),
+                project: file.clone(),
                 references: root.references.len(),
                 exclusive: Amount::default(),
             });
@@ -659,9 +675,9 @@ impl Domain {
                 let owner = rooted
                     .owners
                     .iter()
-                    .position(|owner| *owner == root.project)
+                    .position(|owner| *owner == file)
                     .unwrap_or_else(|| {
-                        rooted.owners.push(root.project.clone());
+                        rooted.owners.push(file);
                         rooted.owners.len() - 1
                     });
                 for reference in root.references {

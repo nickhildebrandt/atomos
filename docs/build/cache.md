@@ -301,10 +301,41 @@ entry's modification time is set when it is served, which a cache on a disk
 mounted `noatime` keeps as well, and which costs nothing to find. Nothing
 used within a minute of a collection is taken, whatever its cap.
 
-**Never by a timer**: at the end of every build, of every scan, and of
-`atomos cache collect`. A cache nobody builds with is left as it is, and a
-build service that builds all day is collected all day. One collection runs
-at a time; one that finds another leaves the cache to it.
+**Never by a timer**: at the end of every command that builds, of every
+scan, and of `atomos cache collect`. A cache nobody builds with is left as
+it is, and a build service that builds all day is collected all day. One
+collection runs at a time; one that finds another leaves the cache to it.
+
+**Once a command, never between two of its builds.** `atomos build`,
+`atomos test` and `atomos lock update` of a project build its machines one
+after another, and `atomos install` and `atomos publish` build one. Each
+holds the cache for all of its builds, and collects it once, when it ends
+-- whether its builds went through or not, since nothing of it runs any
+more, and never in place of what stopped them -- and, where a cap is set,
+makes room once, as its first build opens the cache. The command's summary
+says what the collection freed and kept. A command refused before any build
+opened the cache -- a lock list that is not there, a vault that does not
+open -- leaves it as it was, and makes none. A collection after the first
+machine would take what only a later one reaches where its root is gone:
+its record taken away, as in a fresh checkout, or written anew by a build
+into another cache. More than an hour after its last use, that is
+everything the later machine is about to ask for: the office's file server
+then ran 19 of its 21 steps again, warm, where built twice in one cache,
+every root alive, it runs none
+([measurement 0204](../measurements/0204-a-warm-build-collected-once-a-command.md),
+decision 0091 as amended).
+
+**A project's roots are held while it is built.** A command of a project's
+machines takes one lease as its first build opens the cache, before any
+collection, as a running build does, which names the project: every root of that project, dead or alive, wherever
+its checkout was, is then wanted, and nothing it reaches is taken -- not by
+the room the command makes under a cap, nor by another command's collection
+beside it. A root says the project by its file and by the name the file
+gives it; the name outlives the checkout, so that a fresh checkout of the
+project elsewhere, as a CI job makes, finds what the last one reached,
+however long ago. Once the command ends its lease goes first, and its
+collection takes the roots of checkouts that are gone. Two projects of one
+name hold each other's roots while either is built, never longer.
 
 **Two caps, each of its own, both optional** ([Q-213](../QUESTIONS.md)):
 
@@ -321,10 +352,13 @@ at a time; one that finds another leaves the cache to it.
   entries, and never with another's.
 
 Without either, reachability alone decides, and the cache is what the kept
-records need. With one, a build is collected at its start as well as at its
-end. Neither takes what a running build holds, so a cache can stay above a
-cap by what the builds running now need -- and the build's summary says so,
-as it says what each collection freed and under which cap. Until 2026-12-15
+records need. With one, room is made as a command's first build begins, and
+the cache is collected as the command ends. Neither takes what a running
+build holds, nor what a root of a project being built reaches, so a cache
+can stay above a cap by what the builds running now need, and a command
+that builds several machines can pass it by what they add until it ends --
+and the command's summary says so, as it says what each collection freed
+and under which cap. Until 2026-12-15
 the cache kept fifty gibibytes, all of it together, and took the oldest
 first ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
 
@@ -365,9 +399,9 @@ root's file a crash left half-written.
 | | |
 | --- | --- |
 | `sandbox/` | Each running build's working area, locked while it runs: every build clears what a killed one left as it begins |
-| `prober/` | The test's prober: a cache of its own, which its builds collect as every build does, and one set of images each build of it replaces |
-| `lock/<project>/<machine>/` | The images `atomos lock update` built, under a digest of the project's path, so that two projects with a machine of one name never build over each other: a machine that left the project goes at the next raise, a project that is gone at the end of the next build |
-| `test/` | The files of a test run that failed, kept for a person to read: until the same test next passes, or two weeks at most -- taken away at the end of a build or a test, never by a timer. A run under way holds its own, locked |
+| `prober/` | The test's prober: a cache of its own, which its builds collect as every build does, the lock list `prober.atomos.lock` it is built from, and one set of images each build of it replaces |
+| `lock/<project>/<machine>/` | The images `atomos lock update` built, under a digest of the project's path, so that two projects with a machine of one name never build over each other: a machine that left the project goes at the next raise, a project that is gone once the next build command is done |
+| `test/` | The files of a test run that failed, kept for a person to read: until the same test next passes, or two weeks at most -- taken away once a build or a test command is done, never by a timer. A run under way holds its own, locked |
 
 ## Related
 
