@@ -352,6 +352,7 @@ crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	until: 2027-01-31	row: M
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/run.rs	Duration::from_millis(100)	the bound handed to the watchdog under test, which a child that never stops is to pass, and the least the wait then lasted
+crates/atomos-testkit/src/said_lines.rs	Duration::from_millis(100)	the deadline of the search under test, which lines that keep coming and do not match are not to stretch; its verdict is only that the search ended while the sender still sent
 crates/atomos-testkit/src/changed.rs	Duration::from_millis(100)	the deadline of the wait under test, which no change is told within; its verdict is only that the wait ended there and said what it waited for
 crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
 crates/atomos-testkit/tests/scripted.rs	Duration::from_millis(200)	the deadline under test, which a scripted bus that never answers the client outlasts, and the error to name

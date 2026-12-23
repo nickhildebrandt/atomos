@@ -16,9 +16,11 @@ use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
+use std::time::Instant;
 
 use atomos_syscall::io::FdFlags;
 use atomos_testkit::run::Run;
+use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
 
 use common::bus::{self, Bus};
@@ -120,16 +122,11 @@ fn lines(child: &mut Child) -> mpsc::Receiver<String> {
 }
 
 /// Waits for the first line of `said` that starts with `prefix`, within
-/// [`Timeout::Answer`].
+/// [`Timeout::Answer`] for the whole search.
 fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
-    loop {
-        let line = said
-            .recv_timeout(Timeout::Answer.duration())
-            .unwrap_or_else(|_| panic!("{prefix} said in time"));
-        if line.starts_with(prefix) {
-            return line;
-        }
-    }
+    let until = Instant::now() + Timeout::Answer.duration();
+    said_lines::first_matching(said, |line| line.starts_with(prefix), until)
+        .unwrap_or_else(|| panic!("{prefix} said in time"))
 }
 
 #[test]
