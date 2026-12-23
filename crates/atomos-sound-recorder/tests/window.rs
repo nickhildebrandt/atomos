@@ -51,6 +51,8 @@ mod recording;
 mod rows;
 #[path = "window/search.rs"]
 mod search;
+#[path = "window/sound_server.rs"]
+mod sound_server;
 
 fn main() -> ExitCode {
     let mut tests = vec![
@@ -69,6 +71,7 @@ fn main() -> ExitCode {
     tests.extend(interaction::interaction_tests());
     tests.extend(preferences_dialog::preferences_tests());
     tests.extend(search::search_tests());
+    tests.extend(sound_server::sound_server_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
         .schemas(fixture("settings"))

@@ -12,7 +12,7 @@
 //! is plugged in for the next test.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use gstreamer::prelude::*;
 
@@ -69,9 +69,20 @@ static PLUGGED: Mutex<Vec<Plugged>> = Mutex::new(Vec::new());
 /// reach does.
 static REFUSING: AtomicBool = AtomicBool::new(false);
 
+/// How often the provider was asked to start, refused or not, in this
+/// process.
+static STARTS: AtomicUsize = AtomicUsize::new(0);
+
 /// Makes the provider refuse to start, or start again.
 pub(crate) fn refuse(refusing: bool) {
     REFUSING.store(refusing, Ordering::SeqCst);
+}
+
+/// How often the provider was asked to start so far, refused or not: each
+/// start `GStreamer` makes of a provider not started, by any test of the
+/// process.
+pub(crate) fn starts() -> usize {
+    STARTS.load(Ordering::SeqCst)
 }
 
 /// Whether the provider is started -- by a test before, whose
@@ -218,6 +229,7 @@ mod imp {
         /// it stops the provider, under the provider's lock, which a
         /// `stop` of its own could not take again.
         fn start(&self) -> Result<(), gstreamer::LoggableError> {
+            super::STARTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if super::REFUSING.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err(gstreamer::loggable_error!(
                     gstreamer::CAT_RUST,
