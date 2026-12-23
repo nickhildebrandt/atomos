@@ -37,6 +37,9 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
+# CBOR, read once for the project (decision 0322): any item read, written
+# again in either form and read back (`read_cbor`).
+atomos-cbor = { path = "../crates/atomos-cbor" }
 # The CI's driver (decision 0200): a run's times judged against a machine's
 # history (`judge_ci_times`), the list of the host's tools
 # (`read_tool_list`), what Git answers when the index is read
@@ -688,6 +691,10 @@ path = "targets/read_dns_name.rs"
 [[bin]]
 name = "read_ruleset"
 path = "targets/read_ruleset.rs"
+
+[[bin]]
+name = "read_cbor"
+path = "targets/read_cbor.rs"
 
 [[bin]]
 name = "read_cmdline"
