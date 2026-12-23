@@ -4,7 +4,9 @@
 **Questions:** Q-115, Q-120, Q-123 · **Plan:** [the vault at
 boot](../planning/the-vault-at-boot.md), piece 1 · **Superseded in part
 by:** [0063](0063-one-machine-type.md); Q-499 (2026-12-16: its halt; the
-image runs on without secrets, with an alarm)
+image runs on without secrets, with an alarm) · **Amended by:**
+[0152](0152-layer-isolation.md) (2026-12-20: the halt goes on every machine,
+not only one that serves networks)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual
@@ -22,6 +24,15 @@ image runs on without secrets, with an alarm)
 > alarm; this replaces the `FailureAction=halt` below, and the degraded
 > mode is held stable by claims and breakers in QEMU. The unit and its
 > confinement stand.
+>
+> **Superseded in part 2026-12-20** ([decision 0152](0152-layer-isolation.md),
+> roadmap M7.34, Q-499): the halt goes, on every machine. A vault that does
+> not open fails its unit, what needs a secret does not start, and the rest
+> of the machine runs on; where an administrator signs its versions, a
+> version on trial falls back. Nothing the network is up by waits for the
+> keyring: it is ordered before the console's logins and the agent that
+> would stop the console's, where it asks a person there, and before
+> nothing else.
 
 ## Context
 

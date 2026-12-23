@@ -25,6 +25,7 @@
 //! ships for the target, beside the keyring, and the build puts it into
 //! the image with the vault it needs.
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, Protocol, SETTINGS, UNIT};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
@@ -256,6 +257,7 @@ impl Module for Dyndns {
                     unit,
                     "Keep the instance's domain pointing at this machine's public address",
                 )
+                .in_layer(Layer::Agent)
                 .running(&[PROGRAM])
                 .reaching(Network::Internet)
                 .wanted_by("multi-user.target")

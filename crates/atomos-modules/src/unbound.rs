@@ -41,6 +41,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -194,6 +195,7 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
             UNIT.trim_end_matches(".service"),
             "Answer names for this machine and the networks it serves",
         )
+        .in_layer(Layer::Network)
         .running(&[PROGRAM, "-d", "-p"])
         .reaching(systemd::Network::Ipv4)
         .wanted_by("multi-user.target")

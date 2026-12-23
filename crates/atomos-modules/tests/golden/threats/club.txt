@@ -107,6 +107,7 @@ After=unbound.service
 
 [Service]
 Type=oneshot
+Slice=base-network.slice
 ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
 ExecStart=/usr/lib/atomos/atomos-feeds reload feodo.threats.atomos.ts13.de urlhaus.threats.atomos.ts13.de threatfox.threats.atomos.ts13.de versions.threats.atomos.ts13.de
 Restart=on-failure
@@ -154,6 +155,7 @@ After=network-online.target nss-lookup.target unbound.service atomos-keyring.ser
 
 [Service]
 Type=exec
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-feeds fetch
 Restart=no
 RestartForceExitStatus=75

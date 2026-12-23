@@ -174,9 +174,9 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
-    FIREWALL_ANSWERS, atomos_test_run, atomos_test_told, broken_and_mended, every_report,
-    held_through_a_degraded_link, held_when_first_told, left_unbroken, not_asked, release_tier,
-    reported_alike, the_prober_held_its_own_claims,
+    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
+    broken_and_mended, every_report, held_through_a_degraded_link, held_when_first_told,
+    left_unbroken, not_asked, release_tier, reported_alike, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
@@ -716,6 +716,10 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
             "loss",
             "--unbroken",
             FIREWALL_ANSWERS,
+            "--unbroken",
+            THE_FLAGSHIP_BREAKS,
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
         ],
         &[PASSPHRASE],
     );

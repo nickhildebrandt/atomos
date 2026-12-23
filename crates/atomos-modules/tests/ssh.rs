@@ -1099,9 +1099,15 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         asked.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
         "{asked}"
     );
-    // Asked only once the keyring has said what it holds.
+    // Asked only once the keyring has said what it holds, and never where it
+    // did not start: a keyring whose vault did not open says nothing of the
+    // key it keeps (decision 0152 §7).
     let made = text(&image, MAKES);
     assert!(made.contains("\nAfter=atomos-keyring.service\n"), "{made}");
+    assert!(
+        made.contains("\nRequires=atomos-keyring.service\n"),
+        "{made}"
+    );
     assert!(
         made.contains("\nDescription=Make this machine's SSH host key, which its vault keeps\n"),
         "{made}"
