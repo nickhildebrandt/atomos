@@ -98,7 +98,8 @@ claims: suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overvie
         window-switcher, lid, camera, sound, wifi, and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
-        --cycles: each animation's runs), input, power
+        --cycles: each animation's runs), input, power, tpm, variables, sound,
+        camera, wifi, bluetooth, devices, kdf
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
 
@@ -345,7 +346,9 @@ pub enum Error {
     )]
     Claim(String),
     /// A topic the harness does not capture.
-    #[error("no capture is called {0:?} (firmware, display, frames, input or power)")]
+    #[error(
+        "no capture is called {0:?} (firmware, display, frames, input, power, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+    )]
     Topic(String),
     /// A number a capture's topic does not take: `frames` alone runs
     /// claims, and takes their numbers.

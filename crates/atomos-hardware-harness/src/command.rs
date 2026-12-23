@@ -211,7 +211,7 @@ pub enum Error {
     #[error(transparent)]
     Unknown(#[from] Unknown),
     /// `capture` was given no topic.
-    #[error("capture names no topic (firmware, display, frames, input or power)")]
+    #[error("capture names no topic ({listed})", listed = Topic::listed())]
     NoTopic,
     /// The topic is unknown.
     #[error(transparent)]
@@ -490,9 +490,9 @@ mod tests {
              for the claims it runs)"
         );
         assert_eq!(
-            read(&words("capture camera")).map_err(|error| error.to_string()),
+            read(&words("capture weather")).map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"camera\" (firmware, display, frames, input or power)"
+                "no capture is called \"weather\" (firmware, display, frames, input, power, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
                     .to_owned()
             )
         );
@@ -506,7 +506,7 @@ mod tests {
         );
         assert_eq!(
             Error::NoTopic.to_string(),
-            "capture names no topic (firmware, display, frames, input or power)"
+            "capture names no topic (firmware, display, frames, input, power, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
         );
     }
 

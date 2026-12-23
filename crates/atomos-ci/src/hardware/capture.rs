@@ -33,7 +33,21 @@ use super::{
 };
 
 /// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 5] = ["firmware", "display", FRAMES, "input", "power"];
+pub const TOPICS: [&str; 13] = [
+    "firmware",
+    "display",
+    FRAMES,
+    "input",
+    "power",
+    "tpm",
+    "variables",
+    "sound",
+    "camera",
+    "wifi",
+    "bluetooth",
+    "devices",
+    "kdf",
+];
 
 /// The topic that runs claims, and so the one that takes their numbers,
 /// `--samples` and `--cycles`.
@@ -439,8 +453,8 @@ mod tests {
             }
         );
         assert_eq!(
-            refused("--machine m --program /p camera"),
-            Error::Topic("camera".to_owned())
+            refused("--machine m --program /p weather"),
+            Error::Topic("weather".to_owned())
         );
         assert_eq!(
             refused("--machine m --program /p power input"),
