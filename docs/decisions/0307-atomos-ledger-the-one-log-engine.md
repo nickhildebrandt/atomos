@@ -100,7 +100,17 @@ signed into a fork. An append writes every bundle and tile the grown
 tree adds, each synced, and only then swaps the head; taking away the
 partial tiles it made needless comes after the swap, and a failure there
 says that the entries were appended (`Untidied`), so a caller never
-appends them twice. A writer cut off before the swap leaves the head it found and tiles
+appends them twice. **Nothing a cut leaves outlives the next step**: the
+writer ends an unfinished tidy before it appends or prunes again, and
+its opening finds what a writer cut off between swap and tidy left --
+the partial forms of a tile the head holds full -- at a bounded cost:
+one append takes at most 256,000 entries (`MOST`, a thousand tiles, one
+group of tlog-tiles' paths), so they lie in the group directory of each
+level's last full tile or the one a thousand tiles before, two listings
+a level of at most three thousand names each, whatever the log's size.
+One function takes everything of a tile away -- its partial forms,
+their directory and, for a prune, the tile -- for the tidy and the prune
+alike. A writer cut off before the swap leaves the head it found and tiles
 beyond it, which are no part of the log and which the next append
 replaces where it writes ("files beyond the head are garbage, never
 truth", ms-refinement §1.3). Many entries are one append and one
@@ -147,7 +157,12 @@ a bundle or leaf tile gone below it as pruned -- a leaf tile left still
 held to the tile above, so that a power cut inside a prune reads as
 pruned, never as lost -- and refuses any gone above it as lost, so that
 nothing an administrator's act recorded vanishes without an error. A
-lower minimum asked later changes nothing.
+lower minimum asked later changes nothing, and every prune takes away
+everything of every tile below its minimum again -- the partial forms a
+cut left included -- so that a prune cut off is ended by the next, and
+no byte of a pruned entry stays in the store. A file staged and never
+linked -- a power cut inside the store -- is taken away by the store's
+next opening, which every writer goes through before it writes.
 
 **Every entry handed out is proven.** `Reader::entry` holds the entry to
 the head's root by its inclusion proof, made from the stored tiles; a
