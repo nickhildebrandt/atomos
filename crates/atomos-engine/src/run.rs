@@ -1434,8 +1434,9 @@ mod tests {
     fn a_step_of_a_build_that_gives_nothing_to_build_from_source_with_is_refused_its_recipe() {
         // Technique: error guessing -- the facility's recipe asked of a
         // build that gives none, which `facility` never hands a step: the
-        // refusal names the recipe, and nothing is built for it. Oracle:
-        // `Watched::recipes`, its one refusal.
+        // refusal names the recipe and the module that asked -- the step's,
+        // or the build's own where its programs asked -- and nothing is
+        // built for it. Oracle: `Supplied::made`, its one refusal.
         use atomos_modulekit::facility::Facility as _;
         let answering = Answering::default();
         let watched = Watched {
@@ -1460,6 +1461,16 @@ mod tests {
         assert_eq!(
             atomos_error::said(&refused),
             "zfs: the test's recipe: this build gives no step anything to build from source with"
+        );
+        let refused = watched
+            .supplied
+            .recipe(("the test's recipe", &[1; 32]), &mut || {
+                panic!("built for a build that gives nothing to build with")
+            })
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "build: the test's recipe: this build gives no step anything to build from source with"
         );
     }
 
