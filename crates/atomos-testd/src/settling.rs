@@ -194,7 +194,7 @@ pub(crate) mod tests {
     /// rest settled: as the daemon's round stands each of its live claims.
     fn failed(answer: &Answer) -> Standing {
         match answer {
-            Answer::Failed(_) => Standing::Awaited,
+            _ if answer.fails() => Standing::Awaited,
             Answer::Unbuilt(_) => Standing::Provisional,
             _ => Standing::Settled,
         }
