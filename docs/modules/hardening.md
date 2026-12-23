@@ -212,6 +212,35 @@ confined reader and is never a kernel mount (Q-594, M4.84), so a stick
 Windows formatted as UDF goes that way, once that is built. Decision 0203 is
 about optical discs and ISO files alone.
 
+### No person holds a graphics card
+
+`/etc/udev/rules.d/72-atomos-graphics-device.rules`, on every machine
+([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md), rule 1):
+
+```
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
+```
+
+Debian's `70-uaccess.rules` tags every graphics card's primary node,
+`/dev/dri/card*`, for `uaccess`, and the person in front of the seat is
+given an ACL entry on it -- by udev's builtin in `73-seat-late.rules` when
+the device comes, and by logind whenever the seat's active session changes;
+both find the nodes by the tag as it is now (udev's *current* tags, which a
+rule's `TAG-=` takes back; udev's index of every tag a device ever had
+keeps it). Whoever opens a card while no session holds
+DRM's master becomes its master, may take it again later, and as master is
+handed a handle to every framebuffer on the card, whoever made it
+(`DRM_IOCTL_MODE_GETFB2`) -- the picture of every other session among them.
+The rule takes the tag back between the two, so no person's process opens a
+card at all: a session's compositor is handed its card by logind, which
+opens it as root. The GPUs' render nodes keep their tag: a render node draws
+and sets no mode, and every app draws on one. A person at a text console is
+the seat's active session as much as one at a desktop, so the rule is on
+every machine; where there is no card it matches nothing.
+
+A copy into a directory udev reads rules from is refused (`files`), as one
+into `sysctl.d` is: a rule after atomos's would grant the card again.
+
 ### The generators no atomos machine runs
 
 One of systemd's own generators is masked on every image, by a link to
@@ -370,6 +399,7 @@ Not taken, each with its reason:
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by UDF blocked again and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
+| `hardening:graphics_device/cards_for_no_person` | L2 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` is the module's text, whole: the `uaccess` tag taken off every `card[0-9]*` of the `drm` subsystem | No person's process is granted a graphics card's primary node (decision 0293, rule 1); that one is refused it is the desktop machine's QEMU test's, with a person in front |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |

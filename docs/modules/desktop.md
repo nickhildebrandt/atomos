@@ -321,11 +321,24 @@ bound open (`LimitNOFILE=66560`).
 
 **Its devices come from logind alone**
 (`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
-pseudo devices and the console and nothing of the seat's -- no `/dev/dri`,
-no `/dev/input` -- so the one descriptor it holds of the graphics card or a
-keyboard is the one logind's `TakeDevice` hands over and takes back while
-another session is in front, never one it opened itself with the rights a
-person in front of the seat has to the nodes. It reads each device's
+pseudo devices and the GPUs' render nodes and nothing else of the seat's --
+no card, no `/dev/input`, nothing but its console -- so the one descriptor it holds of
+the graphics card or a keyboard is the one logind's `TakeDevice` hands over
+and takes back while another session is in front, never one it opened
+itself. No person is granted a card's node anyway: the `hardening` module's
+udev rule takes Debian's `uaccess` tag off every `/dev/dri/card*`, which a
+process that becomes DRM's master would otherwise read every session's
+framebuffers through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+rule 1). It keeps its console as its controlling terminal, so that no
+other process of the person's can take it, and the first thing it does is
+put itself under a seccomp filter that ends it at any request of the
+console's own kind (`VT_ACTIVATE` among them): the kernel lets the process
+whose terminal a console is switch the consoles, and a session behind
+another could otherwise bring itself to the front (rule 2). Its switches
+are logind's `SwitchTo`. As the session leaves the front it removes every
+framebuffer it made and lets go of every buffer that held its picture, and
+as the screen locks it draws into new ones (rules 3 and 4); it gives no
+buffer a global name (rule 5). It reads each device's
 numbers from `/sys` instead of from the node. It reaches no network: its
 clients reach it by its socket, and udev's word that a screen or a keyboard
 came or went arrives over netlink in the machine's own network namespace

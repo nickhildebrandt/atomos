@@ -49,7 +49,6 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod console;
 pub mod device_mapper;
 pub mod dmabuf;
 pub mod drm;

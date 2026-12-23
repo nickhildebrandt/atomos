@@ -138,6 +138,18 @@ Three questions had to be answered by atomos's rules, not by habit:
    greeter's hand-over to the person's session (roadmap M22.17) is no such
    chord: the login daemon has logind activate the person's session, and
    each session's compositor switches only from the console it holds.
+   **Amended again 2026-12-23** (decision 0293; the coordinator, 2026-12-23,
+   replacing the amendment of 2026-12-22 above): a key chord asks logind's
+   `SwitchTo` again, for every profile -- the desktop's Control+Alt+F1 to
+   F12, the kiosk's administrator's chord and the greeter's alike -- and
+   never the kernel's `VT_ACTIVATE`: the kernel lets every holder of a
+   console switch it, in front or behind, so the compositor puts itself
+   under a filter that ends it at any request of the console's kind
+   (decision 0293, rule 2). The compositor asks logind first and lets go of
+   its picture only after the yes; refused, it leaves the screen as it is
+   and says why. logind refuses until atomos's authority answers its
+   question for the switch (roadmap M4.125; polkit 128 was withdrawn on
+   2026-12-22 22:33), and the kiosk is not releasable before it.
    Control+Alt+Delete is no binding (the owner, 2026-12-20): GNOME's
    `logout` asks first, with a 60-second countdown, and ending the session
    at once would lose every unsaved document to a habitual chord; it stays
@@ -170,12 +182,13 @@ Three questions had to be answered by atomos's rules, not by habit:
   devices of the tests' own, whose descriptor never signals.
 - New parsers, each fuzzed: the layout file (`read_keyboard_layout`) and
   the cursor file (`read_cursor`).
-- A compositor switches virtual terminals only where its standard input
-  is its session's console, a virtual terminal it holds as its
-  controlling terminal (`TTYPath=` with `StandardInput=tty-fail`, as the
-  desktop's and the kiosk's units have it): elsewhere it says that it
-  cannot, and switches none (amendment of 2026-12-22,
-  `atomos_compositor::console`).
+- A compositor switches virtual terminals only through logind's
+  `SwitchTo`, where it has a seat and a terminal of its own: elsewhere it
+  says that it cannot, and asks none (amendment of 2026-12-23). It holds
+  its console as its controlling terminal (`TTYPath=` with
+  `StandardInput=tty-fail`, as the desktop's and the kiosk's units have
+  it), so that no other process takes it, under a filter against the
+  console's requests (`atomos_compositor::console`, decision 0293).
 - Not yet: text-input-v3, which needs an input method in the image
   (served since decision 0222, fcitx5 the input method);
   switching layouts with Super+Space, as there is one; touch screens and

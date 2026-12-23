@@ -1,13 +1,15 @@
 # 0139 -- The desktop's helpers: started by one primitive with an explicit map of descriptors, confined by themselves, their system calls traced
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner's decision of
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner's decision of
 2026-12-20 on the archive reader, Q8: the new formats wait for the
 mechanism, built early; roadmap M12.24) · **Paragraphs:** §3, §5, §7 ·
 **Amends:** [0125](0125-atomos-syscall.md) (the preconditions SC-12 and
 SC-13, and the crate's first calls of its own beyond rustix's) · **Settled:**
 [Q-541](../QUESTIONS.md), by the coordinator under the owner's standing
 rules (2026-12-20) · **Amended by:** [0247](0247-the-decode-helper.md)
-(`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds)
+(`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds),
+[0293](0293-the-graphics-device-s-five-rules.md) (SC-12's load of the low
+half of a call's second argument)
 
 ## Context
 
@@ -273,7 +275,10 @@ SC-9:
   number. The reason holds as it was: a fixed, nonzero error is a call
   failing as one the kernel lacks, which no caller takes for success, and
   the C library answers it by its older call; no value a filter computed
-  is ever returned.
+  is ever returned. Decision 0293 (2026-12-22) adds a load of the low half
+  of the call's second argument, for `ioctl`'s request, which the kernel
+  reads as an `unsigned int`: the compositor's filter against switching
+  the consoles.
 - **SC-13**: an object of the C library's that an `_init` function
   initialises is owned by one value from then on and destroyed once by its
   `Drop`; its error is the number the function returns, never `errno`.

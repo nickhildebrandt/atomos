@@ -387,6 +387,23 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
+        // udev's search path, `/run` aside, which no image carries: a rule
+        // read after atomos's can grant a graphics card to the person in
+        // front again (decision 0293, rule 1).
+        &[
+            "/etc/udev/rules.d",
+            "/usr/local/lib/udev/rules.d",
+            "/usr/lib/udev/rules.d",
+            "/lib/udev/rules.d",
+        ],
+        HardeningPlace {
+            place: "a directory udev reads rules from",
+            read_by: "udev reads every file there in name order, so a rule after atomos's \
+                      grants a graphics card to the person in front again",
+            instead: None,
+        },
+    ),
+    (
         UNIT_DIRECTORIES,
         HardeningPlace {
             place: "a directory systemd reads units from",

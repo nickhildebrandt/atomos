@@ -222,10 +222,6 @@ mod tests {
             // udev's monitor group heard through a socket filter (decision
             // 0112's amendment on hot plug);
             "attach_filter",
-            // a virtual terminal switched to, on the session's console, where
-            // logind's switch asks polkit, which no image ships until polkit
-            // 128 ships (roadmap M22.15, decision 0244);
-            "vt_activate",
             // a socket bound to its card, `SO_BINDTODEVICE`: the card's
             // name as the option's value, zeroed and read back (decision
             // 0284);

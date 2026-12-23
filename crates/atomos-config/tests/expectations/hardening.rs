@@ -5,11 +5,12 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, udisks_mount_options,
+    Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES,
+    graphics_device_rules, udisks_mount_options,
 };
 use indoc::indoc;
 
-use super::common::claims::{claims, claims_on};
+use super::common::claims::{claim, claims, claims_on};
 
 #[test]
 fn every_image_claims_the_standing_hardening() {
@@ -731,5 +732,36 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
             false,
             "root in the machine's PID namespace: a.service b.service c.service\n".to_owned()
         )
+    );
+}
+
+#[test]
+fn every_machine_holds_the_graphics_cards_to_no_person() {
+    // Decision 0293, rule 1: udev's rule laid whole on every machine, and
+    // broken by the file changed.
+    let expectations = claims("");
+    let claim = claim(
+        &expectations,
+        "hardening:graphics_device/cards_for_no_person",
+    );
+    assert_eq!(
+        claim.check,
+        Check::FileEquals {
+            path: GRAPHICS_DEVICE_RULES.to_owned(),
+            content: graphics_device_rules().trim().to_owned(),
+        }
+    );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
+    assert_eq!(claim.level, Level::Two);
+    assert_eq!(
+        GRAPHICS_DEVICE_RULES,
+        "/etc/udev/rules.d/72-atomos-graphics-device.rules"
+    );
+    assert!(
+        graphics_device_rules()
+            .lines()
+            .any(|line| line == r#"SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess""#),
+        "{}",
+        graphics_device_rules()
     );
 }
