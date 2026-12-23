@@ -306,7 +306,7 @@ fn a_machine_s_openings_on_an_isolated_network_join_into_one_reach_of_its_addres
     // every port it opens there, in order.
     let files = format!(
         "{}services:\n  - name: echo\n    command: [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \
-         \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/7000]\n    reachable_from: [a]\n",
+         \"EXEC:/usr/bin/cat\"]\n    speaks: [tcp/7000]\n    reachable_from: [a]\n",
         server("a", "10.0.1.20")
     );
     let config = router_among(&[("files", &files)], "");
@@ -329,7 +329,7 @@ fn a_service_on_the_reflector_s_port_is_refused_naming_the_route_that_makes_it()
     // other side of the conflict, the route the reflector answers for, at
     // its line. A project's assembly refuses it.
     let services = "services:\n  - name: echo\n    command: [/usr/bin/socat, \
-                    \"UDP-LISTEN:5353,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: [udp/5353]\n    \
+                    \"UDP-LISTEN:5353,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: [udp/5353]\n    \
                     reachable_from: [a]\n";
     let routing = format!("{}{services}", router_routing(&route_entry("a", "c", &[])));
     let Err(atomos_config::error::Error::Contradiction(refused)) =

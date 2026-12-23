@@ -37,7 +37,7 @@ const ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: priv
      service: false\nssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        \
      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\nservices:\n  - name: page\n    \
      package: nginx\n    command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    \
-     ports: [tcp/8080, udp/8081]\n    reachable_from: [private]\n";
+     speaks: [http/8080, udp/8081]\n    reachable_from: [private]\n";
 
 /// A project of two `WireGuard` networks the internet reaches through
 /// `uplink` (the wireguard test's).

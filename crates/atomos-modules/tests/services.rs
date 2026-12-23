@@ -29,7 +29,7 @@ const RELEASES: &str = "/etc/systemd/system/releases.service";
 const UNPRIVILEGED: common::Case<'static> = (
     common::RELEASE_PAGE.0,
     "networks:\n  - network: home\nservices:\n  - name: echo\n    command: [/usr/bin/socat, \
-     \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/7000]\n    \
+     \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: [tcp/7000]\n    \
      reachable_from: [home]\n",
 );
 
@@ -93,7 +93,7 @@ fn what_it_reads_it_cannot_start_without_and_waits_for() {
 fn its_package_is_installed_once_however_many_services_run_it() {
     let two = format!(
         "{}  - name: mirror\n    package: nginx\n    command: [/usr/sbin/nginx, -c, \
-         /etc/mirror/nginx.conf, -g, \"daemon off;\"]\n    ports: [tcp/8080]\n    \
+         /etc/mirror/nginx.conf, -g, \"daemon off;\"]\n    speaks: [http/8080]\n    \
          reachable_from: [home]\n",
         common::RELEASE_PAGE.1
     );
@@ -275,14 +275,14 @@ fn a_step_with_nothing_in_it_says_so() {
 fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_client() {
     let both = UNPRIVILEGED
         .1
-        .replace("ports: [tcp/7000]", "ports: [tcp/7000, udp/7001]");
+        .replace("speaks: [tcp/7000]", "speaks: [tcp/7000, udp/7001]");
     let rules = common::built_on(UNPRIVILEGED.0, &both).text("/etc/nftables.conf");
     for line in [
         "\t# On home: connections from one client, counted per new connection at 300/second \
          burst 50 packets.\n\tset service.echo.tcp7000.home {\n",
         "\t# On home: packets from one client, counted per packet at 300/second burst 50 \
          packets.\n\tset service.echo.udp7001.home {\n",
-        "service echo, which this file asked for",
+        "service echo (unlisted), which this file asked for",
     ] {
         assert!(rules.contains(line), "{line}\nin\n{rules}");
     }

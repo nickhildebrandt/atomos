@@ -615,7 +615,7 @@ const GW: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\
 /// The file server's file in [`OFFICE`].
 const NAS: &str = "networks:\n  - network: private\n    address: 192.168.10.20\nservices:\n  - \
                    name: files\n    package: samba\n    command: [/usr/sbin/smbd, --foreground]\n    \
-                   ports: [tcp/445]\n    reachable_from: [private]\n";
+                   speaks: [smb]\n    reachable_from: [private]\n";
 
 /// The router of [`OFFICE`], assembled with its file server.
 fn hairpinned() -> atomos_config::schema::Config {

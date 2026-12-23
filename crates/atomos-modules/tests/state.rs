@@ -113,7 +113,7 @@ kiosk:
 services:
   - name: echo
     command: [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]
-    ports: [tcp/7000]
+    speaks: [tcp/7000]
     reachable_from: [staff]
 files:
   - from: ./motd

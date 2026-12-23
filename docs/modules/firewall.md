@@ -295,7 +295,7 @@ chain holds, for each such network, after the ceilings:
 
 ```
 # private's clients are kept apart.
-# nas at 192.168.10.20: service files, which this file asked for.
+# nas at 192.168.10.20: service files (smb), which this file asked for.
 iifname "private" oifname "private" ip daddr 192.168.10.20 tcp dport 445 accept
 # Anything else from one client to another: dropped, its sender counted.
 iifname "private" oifname "private" update @network.private.peer_attempts { ip saddr counter } drop

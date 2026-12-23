@@ -127,7 +127,7 @@ table inet atomos {
 		# it; the checked handshake reaches the service over the loopback.
 		# Its segment size is one the narrowest common path holds, as it
 		# answers before it knows the path.
-		iifname "home" meta nfproto ipv4 tcp dport 80 fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm	# service releases, which this file asked for
+		iifname "home" meta nfproto ipv4 tcp dport 80 fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm	# service releases (http), which this file asked for
 
 		# How much one client may have of each of these, before what may be
 		# reached at all is decided below. A ceiling one machine can exhaust
@@ -164,7 +164,7 @@ table inet atomos {
 		# covered above.
 
 		# What may be reached from home, and nothing else.
-		iifname "home" tcp dport 80 accept	# service releases, which this file asked for
+		iifname "home" tcp dport 80 accept	# service releases (http), which this file asked for
 	}
 
 	chain forward {

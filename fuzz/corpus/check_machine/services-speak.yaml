@@ -1,0 +1,7 @@
+networks:
+  - network: home
+services:
+  - name: web
+    command: [/usr/sbin/nginx, -g, "daemon off;"]
+    speaks: [http, https/8443, dns/5353, administration/9090, tcp/7777, udp/27015]
+    reachable_from: [home]

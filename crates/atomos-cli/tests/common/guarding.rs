@@ -20,15 +20,31 @@ pub(crate) const ALLOWANCE: &str = "  allowances:
 /// December 2026 -- so that every start and reload of the ruleset loads the
 /// most a narrowing asks: socat, Debian's, accepting on the port and
 /// answering nothing -- the set of its countries filled from the database
-/// the image carries, which the world does not serve a version of.
+/// the image carries, which the world does not serve a version of. It
+/// speaks no protocol of atomos's catalogue, and says so, `tcp/8443`:
+/// what the internet reaches of it is held until acknowledged
+/// ([`NARROWED_ACKNOWLEDGED`]).
 pub(crate) const NARROWED: &str = "
 services:
   - name: page
     package: socat
     command: [/usr/bin/socat, \"TCP-LISTEN:8443,fork,reuseaddr\", \"OPEN:/dev/null\"]
-    ports: [tcp/8443]
+    speaks: [tcp/8443]
     reachable_from: [uplink]
     countries: [AU, BR, CA, DE, ES, FR, GB, HK, IN, JP, NL, PL, RU, SG, US]
+";
+
+/// [`NARROWED`]'s page acknowledged where the internet reaches it: software
+/// the catalogue does not describe, judged by nobody (Q-336, Q-479), and
+/// what it is said. The digest of its facts: the framed digest
+/// (`digest::framed`, domain "atomos finding facts") of
+/// "reached-from-the-internet", "service page", "speaks: tcp/8443", as an
+/// independent implementation (Python's hashlib over the length-prefixed
+/// fields) computes it.
+pub(crate) const NARROWED_ACKNOWLEDGED: &str = "  - warning: reached-from-the-internet
+    subject: service page
+    digest: cca2a4a036f0729fba4152c390ad0e818307d6f599615399f2578b0d29bc3ac0
+    because: a stand-in that accepts and answers nothing, for the narrowing to countries alone
 ";
 
 /// The set of [`NARROWED`]'s countries.

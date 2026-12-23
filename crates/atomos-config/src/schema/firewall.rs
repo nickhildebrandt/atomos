@@ -286,7 +286,7 @@ impl Protocol {
 impl Port {
     /// A TCP port.
     #[must_use]
-    pub fn tcp(number: u16) -> Self {
+    pub const fn tcp(number: u16) -> Self {
         Self {
             protocol: Protocol::Tcp,
             number,
@@ -295,7 +295,7 @@ impl Port {
 
     /// A UDP port.
     #[must_use]
-    pub fn udp(number: u16) -> Self {
+    pub const fn udp(number: u16) -> Self {
         Self {
             protocol: Protocol::Udp,
             number,

@@ -37,6 +37,7 @@ pub mod openings;
 pub mod project;
 pub mod proprietary;
 pub mod protection;
+pub mod protocols;
 #[cfg(any(test, feature = "recommended"))]
 pub mod recommended;
 pub mod reflection;

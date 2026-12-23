@@ -35,8 +35,15 @@ every rule below serves:
   without the documentation.
 - **One thing, one spelling, everywhere.** The same property is written the
   same way in every block -- `reachable_from` for who may reach a thing,
-  `ports` as `tcp/<n>`, a network by its name -- and a block that needs it
+  a port as `tcp/<n>`, a network by its name -- and a block that needs it
   takes the word that exists rather than a new one.
+- **Services, never ports** (Q-336). A configuration says which service is
+  reachable, how and from where, and the firewall follows: a service says
+  the application protocol it `speaks`, from [atomos's catalogue](protocols.md),
+  whose standard gives its ports and whose judgement the risk analysis
+  reads. A port number is written only where the software listens elsewhere
+  than its protocol's standard, a difference of the environment, as
+  WireGuard's `port` is.
 - **Guards stay fixed, and are checked across the project.** Above all for
   networks and the firewall: `validate` names a dangerous combination over
   every machine of the project, says why it is dangerous and what is right.
@@ -172,6 +179,7 @@ added there.
 | **A network's range** | its first address and prefix length: `192.168.10.0/24` | a host bit set |
 | **A run of addresses** | first and last, joined by `-`: `192.168.10.100-192.168.10.200` | a count |
 | **A port with its protocol** | `tcp/22`, `udp/53` | `22/tcp`, `ssh` |
+| **What a service speaks** | an application protocol of [the catalogue](protocols.md), `https`; where the software listens elsewhere than its standard, `/` and the port, `postgresql/15432`; for software the catalogue does not describe, its transport and port, `tcp/7777` | a port alone where a protocol of the catalogue is meant; the standard port written, `https/443`; `80` |
 | **A port whose protocol the field says** | the number: WireGuard's `port: 51820` (UDP) | `udp/51820` |
 | **A path on the machine** | absolute: `/srv/backup` | relative, `~` |
 | **A path on the build machine** | relative to the file that names it, or absolute | `~`, a variable of the shell |
@@ -264,7 +272,7 @@ named for what a field does:
 | **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every`, `backup.keep` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
-| **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
+| **opening** | Nothing | `reachable_from`, a service's `speaks`, an account's `groups`, a kiosk's `allow` |
 | **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
 | **tool** | the tool's own | a test's `timeout`, `status`, `method` and `network`, a variable's `timeout` and `working_directory` |
 
@@ -285,15 +293,17 @@ standard (Q-518) -- is *removed*: never written, so its absence is nothing,
 and written it is refused at its line, naming the decision that took it
 and what follows it. A key whose meaning went to another key is no such
 row: it is a key nobody knows, refused with the keys its block takes, its
-successor among them (Q-331).
+successor among them (Q-331). A key whose successor says something of
+another kind, which no renaming carries over, is a removal again: a
+service's `ports`, numbers, where `speaks` names the protocol (Q-336).
 
 **One word, one kind** (N1): a leaf name is of one kind wherever a file
 writes it -- `reachable_from` an opening on SSH as on a service,
 `address` a fact. A word that holds others in one place does so
 everywhere: `users` is a list wherever it is written. An opening and its
-narrowing count as one, the two sides of who reaches what (a service's
-`ports` open, a route's narrow). A field that is a choice or a fact where
-it applies and a consequence elsewhere is of the first kind, and where it
+narrowing count as one, the two sides of who reaches what. A field that is
+a choice or a fact where it applies and a consequence elsewhere is of the
+first kind, and where it
 applies is part of its row: `sleep`, free on a machine that provides
 nothing and following from `role: provider` on one that does, is a choice. Apart are a record, as no
 person writes one; a removed key, which names nothing there is; a test's
@@ -602,6 +612,7 @@ involves.
 | `address` | An IPv4 address: a machine's on a network, a client's, a service's | `ip`, `host` |
 | `network` | A network the project declares, by its name | `net`, `lan` |
 | `port` | A TCP or UDP port: `tcp/22`, WireGuard's `51820` | a machine's connector, which is a `socket` |
+| `speaks` | The application protocols a service answers in, by [the catalogue's](protocols.md) names: `https`, `postgresql/15432` | `ports`, `protocols`, `listens` |
 | `socket` | Where a network reaches the machine: a card's hardware address, its PCI slot, or a bond | `port`, `interface`, `nic` |
 | `dataset` | A ZFS dataset of a pool, mounted at its `path` | `subvolume` (but a btrfs filesystem's, which `mounts` names) |
 | `url` | Where something is, as a URL with its scheme: a kiosk's page | `to`, `address` |

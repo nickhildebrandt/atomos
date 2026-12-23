@@ -37,7 +37,7 @@ const PUBLIC: &str = indoc! {"
     services:
       - name: web
         command: [/usr/sbin/nginx]
-        ports: [tcp/443]
+        speaks: [https]
         reachable_from: [uplink]
 "};
 
@@ -269,7 +269,7 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
 
 #[test]
 fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_init_derives_them() {
-    let claims = public(&PUBLIC.replace("ports: [tcp/443]", "ports: [tcp/443, tcp/8443]"));
+    let claims = public(&PUBLIC.replace("speaks: [https]", "speaks: [https, https/8443]"));
     let thresholds = claim(&claims, "firewall:handshake_thresholds");
     assert_eq!(thresholds.level, Level::Three);
     let Check::CommandSucceeds { argv } = &thresholds.check else {

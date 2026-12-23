@@ -5,10 +5,18 @@
 A program run as a native service of the operator's own (M3.22,
 [Q-314](../QUESTIONS.md#settled)): a general building block, not a module per
 kind of application. A service says what it is -- its program, the Debian
-package that brings it, the ports it answers on and the networks that reach
+package that brings it, the protocols it speaks and the networks that reach
 them, what it reads -- and atomos writes its unit, under the baseline every
-unit of atomos's carries, opens its ports on the networks it names and on no
-other, and claims all of it on the running machine.
+unit of atomos's carries, opens the ports of what it speaks on the networks
+it names and on no other, and claims all of it on the running machine.
+
+A service says what it speaks, never which port (Q-336): an application
+protocol of [atomos's catalogue](../schema/protocols.md) -- `https`,
+`smtp`, `postgresql` -- whose standard gives its ports, so that the
+documentation and the risk analysis understand what is meant. Whether the
+internet has any business reaching it is the protocol's judgement, wherever
+it listens: PostgreSQL moved to 15432 is a database, and a web application
+on 5432 is none.
 
 This is M3.22's first slice: enough for the test laptop to serve its release
 page over plain HTTP to its home network with Debian's nginx
@@ -49,8 +57,8 @@ the operator ships does.
 | `services[].name` | name | — | yes | What the operator calls it, by [the one grammar](../schema/rules.md#names): its unit is `<name>.service`, its directories `/run/<name>` and `/var/lib/<name>`, and the user systemd makes up for it is called so. Not beginning with `atomos-`, which every unit of atomos's own does; each name once; and no account's the machine has -- one the file declares, or one Debian or a package makes -- which systemd would run the service as instead of a user of its own |
 | `services[].package` | Debian package name | absent | no | The package that brings the program, installed as `packages` are; absent, the program is one the image has already. Said here and not in `packages` as well: one thing in one place, and here is where it says what the package is for |
 | `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's. Refused: a PostgreSQL server -- `postgres`, `postmaster`, or `pg_ctl`, `pg_ctlcluster` or `pg_createcluster`, which start one -- by its file name wherever it lies, as PostgreSQL runs only through CloudNativePG in k3s (Q-362, [M5.9](../planning/roadmap.md)); a PostgreSQL package nothing starts stays a package |
-| `services[].ports` | list of `tcp/<port>` or `udp/<port>` | absent | with `reachable_from` | The ports the program answers on. A port opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a port with no network is refused. Each port once, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
-| `services[].reachable_from` | list of network names | absent | with `ports` | The networks that reach its ports, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
+| `services[].speaks` | list of [protocols](../schema/protocols.md) | absent | with `reachable_from` | The application protocols the program answers in, each on the ports its standard gives it: `https`. Where the software listens elsewhere, the port after a slash, `postgresql/15432`, over the protocol's own transports; a protocol with no port of its own, an `administration` interface, always with its port; software the catalogue does not describe by its transport and port, `tcp/7777`. What it speaks opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a protocol with no network is refused. Each entry once, no port twice, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
+| `services[].reachable_from` | list of network names | absent | with `speaks` | The networks that reach what it speaks, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
 | `services[].reads` | list of absolute paths | absent | no | The paths it reads beyond the system's own files: each has to be there for the service to start, and is waited for where a mount brings it. Read-only, as everything is to it. Refused: `/`; anything under `/etc`, `/usr` -- every service reads those already, read-only, so naming one does nothing -- `/boot`, `/home` and `/root` -- hidden from every service -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` and `/var/tmp` -- the kernel's or the boot's, made anew, or a service's own already; a path with whitespace; and each path twice |
 
 ### Why the block is shaped so
@@ -59,10 +67,18 @@ By [the configuration's rules](../schema/rules.md) (Q-331):
 
 - **`command`, not `run` or `exec`**: a program to run is `command`
   everywhere, as on a kiosk, a variable and a test.
-- **`ports`, not `listens`**: one word for one thing, and a port is `port`,
-  written `tcp/80` as a route's are. atomos knows the ports of what it runs
-  itself -- SSH's, the resolver's -- and cannot know a program's, so a service
-  says them; what opens them is `reachable_from` alone.
+- **`speaks`, never `ports`** (Q-336): a configuration says which service
+  is reachable, how and from where, and the firewall follows. A port number
+  says nothing of what answers on it -- 5432 may be a database or not -- so
+  the service names its protocol, whose standard gives the port and whose
+  judgement the risk analysis reads. A port is written only where the
+  software listens elsewhere, a difference of its environment as
+  WireGuard's `port` is; and what the catalogue does not describe is said as
+  such, by transport and port, judged by nobody until the configuration
+  acknowledges what it is. What opens any of it is `reachable_from` alone.
+  A service's `ports` is refused at its line, naming Q-336 and
+  [decision 0082](../decisions/0082-no-compatibility-before-1-0.md):
+  nothing is translated before 1.0.
 - **`package` on the service**: where the program comes from is a property
   of the service, and the slices that bring software with a checksum or a
   signature add their sources beside it, exactly one of them written.
@@ -88,9 +104,11 @@ By [the configuration's rules](../schema/rules.md) (Q-331):
 
 ## Declared ports
 
-Exactly the ones `ports` lists, on exactly the networks `reachable_from`
-names, each in [the one list of openings](firewall.md) with its reason --
-`service releases, which this file asked for` -- and a ceiling of its own per
+Exactly the ports of what `speaks` names, on exactly the networks
+`reachable_from` names, each in [the one list of openings](firewall.md) with
+its reason and its protocol -- `service releases (http), which this file
+asked for`, `(unlisted)` for software the catalogue does not describe -- and
+a ceiling of its own per
 client: 300 new connections a second over TCP, 50 at once, which no person
 reaches and a flood does; over UDP, 300 packets a second, which a program
 that streams over UDP may find too few (the slice that needs more brings a
@@ -249,16 +267,21 @@ contract says so).
 
 **A network the internet reaches into makes the service public** (Q-336). It
 is named like any other network, and the build says nothing for a service
-that belongs there -- HTTPS, mail. For one that does not -- a resolver, DHCP,
-a clock, a database, an administration port such as SSH's -- it warns, with
-the reason ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)),
-and the configuration may acknowledge it with its own.
+that speaks what belongs there -- HTTPS, mail. For one that speaks what does
+not -- DNS, DHCP, a clock, a database, an administration interface such as
+SSH -- or what nobody has judged, software the catalogue does not describe,
+it says so, once for the service with each such protocol and its ports in
+it ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)),
+and the configuration acknowledges it by the service and those protocols,
+`web redis`, with its own reason. The judgement is the protocol's, and so
+is the acknowledgement's subject: moving a database to another port
+changes nothing of either.
 
 **A port is the machine's for one thing.** One program binds a port on every
 address the machine has, whichever network it is opened on, so a service on
 SSH's 22 is refused even where SSH answers on another network:
 
-```yaml refused services.ports
+```yaml refused services.speaks
 # laptop.atomos.yaml
 networks:
   - network: home
@@ -275,7 +298,7 @@ ssh:
 services:
   - name: tunnel
     command: [/usr/bin/socat, "TCP-LISTEN:22,fork", "TCP:10.99.0.1:22"]
-    ports: [tcp/22]
+    speaks: [ssh]
     reachable_from: [home]
 ```
 
@@ -346,7 +369,7 @@ services:
   - name: releases
     package: nginx
     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
-    ports: [tcp/80]
+    speaks: [http]
     reachable_from: [home]
     reads: [/srv/work/releases]
 ```
@@ -396,7 +419,8 @@ what it keeps for a moment -- and reads its pages from the one path the
 service says it reads, every file of which has to be readable by everybody.
 
 A program the image has already, on a port above 1024, reading nothing,
-needs no capability and no package:
+needs no capability and no package -- and, speaking nothing the catalogue
+describes, it is written by its transport and port:
 
 ```yaml
 # laptop.atomos.yaml
@@ -406,7 +430,7 @@ networks:
 services:
   - name: echo
     command: [/usr/bin/socat, "TCP-LISTEN:7000,fork", "EXEC:/usr/bin/cat"]
-    ports: [tcp/7000]
+    speaks: [tcp/7000]
     reachable_from: [home]
 ```
 
@@ -416,5 +440,7 @@ services:
   baseline.
 - [`firewall`](firewall.md), which opens the ports from the one list of
   openings.
+- [The application protocols](../schema/protocols.md), what a service
+  speaks and how the risk analysis judges it.
 - [`files`](files.md), which brings the service's own configuration.
 - [`ssh`](ssh.md), the other service reached by `reachable_from`.

@@ -6,7 +6,10 @@
 //! refuses it as a key nobody knows and offers the keys its block has, the
 //! successor among them. A key whose function left the language altogether
 //! has no successor to offer, so its refusal names the decision that took
-//! it and what follows it: the key stays a field of its block, of a type
+//! it and what follows it -- as does a key whose successor says something
+//! of another kind, which no renaming carries over: a service's `ports`,
+//! numbers, where `speaks` names the protocol (Q-336). Either way the key
+//! stays a field of its block, of a type
 //! that is never read. Absent, it is nothing; written, with a value or with
 //! none, it is refused where its value begins. A refusal of a key nobody
 //! knows offers the keys its block takes, and a removed key is none of them;
@@ -51,6 +54,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<FeedsKey>(),
     Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
+    Refusal::of::<ServicePorts>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -273,4 +277,24 @@ impl Removal for ProjectFirewall {
          acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out";
     const BESIDE: &'static [&'static str] = &["machines"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("project", "firewall")];
+}
+
+/// A service's `ports`, the port numbers it answered on: removed on
+/// 2026-12-23 (Q-336, decision 0082). A service says what it speaks, never
+/// which port, so that the documentation and the risk analysis understand
+/// what is meant; its ports follow from its protocol's standard
+/// ([`crate::protocols`]).
+#[derive(Debug, Clone, Copy)]
+pub enum ServicePorts {}
+
+impl Removal for ServicePorts {
+    const KEY: &'static str = "ports";
+    const WHY: &'static str = "a service's ports is no key any more: a service says what it \
+         speaks, never which port (Q-336, the owner's decision of 2026-12-10) -- `speaks: \
+         [https]`, its ports following from the protocol's standard, a port written only where \
+         the software listens elsewhere, `postgresql/15432`, and software atomos's catalogue \
+         does not describe by its transport and port, `tcp/7777`; nothing is translated before \
+         1.0 (decision 0082). Write `speaks`";
+    const BESIDE: &'static [&'static str] = &["speaks"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
 }
