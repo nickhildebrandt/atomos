@@ -35,13 +35,15 @@
 //! the link is cleared, one that comes while others are still held leaves
 //! behind them.
 //!
-//! The draws are `SplitMix64`'s (Steele, Lea and Flood, 2014), seeded per
-//! port from the system's randomness: no frame stream's fate is guessable
-//! by a machine under test, and a property test seeds its own.
+//! The draws are the workspace's one seeded generator's, [`Seeded`], seeded
+//! per port from the system's randomness: no frame stream's fate is
+//! guessable by a machine under test, and a property test seeds its own.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+use atomos_cryptography::random::Seeded;
 
 /// What a degraded link does to each frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,31 +118,6 @@ impl std::fmt::Display for Impairment {
     }
 }
 
-/// `SplitMix64` (Steele, Lea and Flood, 2014): a generator of 64 bits a
-/// draw, which passes `BigCrush` and is seeded by any word.
-#[derive(Debug, Clone)]
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    /// The next draw.
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut value = self.0;
-        value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        value ^ (value >> 31)
-    }
-
-    /// A draw of `0..=most`, by the multiply-shift reduction (Lemire, 2019)
-    /// with no division: its bias, below 2^-32 for any `most` here, is far
-    /// beneath what a run of frames can show.
-    fn up_to(&mut self, most: u64) -> u64 {
-        let span = u128::from(most) + 1;
-        // At most `most`, as the product's high word is below `span`.
-        u64::try_from((u128::from(self.next()) * span) >> 64).unwrap_or(most)
-    }
-}
-
 /// The delay's course from one draw to the next: from `start`, drawn for
 /// the moment `from`, to `end`, drawn for a spread later.
 #[derive(Debug, Clone, Copy)]
@@ -154,7 +131,7 @@ struct Course {
 /// frame sent down it leaves.
 #[derive(Debug, Clone)]
 pub(crate) struct Line {
-    random: SplitMix64,
+    random: Seeded,
     course: Option<Course>,
     last: Option<Instant>,
 }
@@ -163,7 +140,7 @@ impl Line {
     /// A line whose draws begin at `seed`.
     pub(crate) fn seeded(seed: u64) -> Self {
         Self {
-            random: SplitMix64(seed),
+            random: Seeded::new(seed),
             course: None,
             last: None,
         }
@@ -426,7 +403,7 @@ mod tests {
 
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Conditions, Counted, Impairment, Line, MILLION, SplitMix64, beyond_the_link};
+    use super::{Conditions, Counted, Impairment, Line, MILLION, beyond_the_link};
 
     /// The arrivals of a stream of `gaps` -- each frame that many
     /// microseconds after the one before -- from `start`.
@@ -561,29 +538,6 @@ mod tests {
                 prop_assert_eq!(leaves, at.max(held));
             }
         }
-    }
-
-    #[test]
-    fn a_generator_draws_splitmix64_s_published_sequence() {
-        // Requirement: the line's draws are SplitMix64's, reduced to a range
-        // without passing it. Technique: known-answer test; oracle: Vigna's
-        // reference implementation's output for seed 0.
-        // The reference sequence of seed 0 (Vigna's splitmix64.c).
-        let mut random = SplitMix64(0);
-        assert_eq!(
-            [random.next(), random.next(), random.next()],
-            [
-                0xe220_a839_7b1d_cdaf,
-                0x6e78_9e6a_a1b9_65f4,
-                0x06c4_5d18_8009_454f
-            ]
-        );
-        // A draw up to a bound never passes it, and reaches both ends.
-        let mut random = SplitMix64(7);
-        let draws: Vec<u64> = (0..1_000).map(|_| random.up_to(3)).collect();
-        assert!(draws.iter().all(|draw| *draw <= 3));
-        assert!(draws.contains(&0) && draws.contains(&3), "{draws:?}");
-        assert_eq!(SplitMix64(9).up_to(0), 0);
     }
 
     #[test]
