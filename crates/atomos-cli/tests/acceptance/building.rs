@@ -367,8 +367,8 @@ pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8>
 }
 
 /// [`atomos_build`] of `configuration` into `at`, typed what [`built`]
-/// types: the build a person runs again, as they ran it the first time.
-pub(crate) fn atomos_build_again(at: &Path, configuration: &str) -> Run {
+/// types: the build a person runs, answered as they answer it.
+pub(crate) fn atomos_build_answered(at: &Path, configuration: &str) -> Run {
     answering(
         atomos_build(at, configuration, None),
         passphrase_typed(configuration, &[]),
@@ -956,15 +956,14 @@ pub(crate) const SIGNING_KEYS: [&str; 3] =
 
 /// The keys directory the build in `first` kept, for the build in `second`,
 /// as one project keeps one machine's: a directory of the builder's alone,
-/// every file of it, each its own. Everything a build keeps there is an
-/// input of the image's bytes. Two builds of one machine sign with one db
-/// key and one PCR policy key -- what a build signs is part of its bytes
-/// (the UKI, the loader, the modules it builds) -- and carry one vault of
-/// the machine's own, `vault`, whose master key the machine's state on its
-/// pool is wrapped with, and which a build seals again only where what it
-/// holds changed: two keys, or two vaults, are two images.
+/// every file of it, each its own. What a build reads there is an input of
+/// the image's bytes. Two builds of one machine sign with one db key and one
+/// PCR policy key -- what a build signs is part of its bytes (the UKI, the
+/// loader, the modules it builds) -- and carry one vault of the machine's
+/// own, `vault`, from whose master key the key of the machine's state on its
+/// pool is derived, and which a build seals again only where what it holds
+/// changed: two keys, or two vaults, are two images.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
-    // A copy keeps each file's mode: a key stays the builder's alone.
     crate::common::copied(&first.join("keys"), &second.join("keys"));
 }
 
