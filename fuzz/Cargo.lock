@@ -361,6 +361,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-peer",
  "hex",
  "thiserror",
 ]
