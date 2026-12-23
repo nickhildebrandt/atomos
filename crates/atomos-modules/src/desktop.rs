@@ -1167,20 +1167,14 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         .directories
         .runtime
         .push(RUNTIME.trim_start_matches("/run/").to_owned());
+    // How Mesa draws is the session's confinement's to say
+    // (`systemd::MESA_ENVIRONMENT`).
     service.environment = [
         // A person's session on the seat, which logind starts the person's
         // own service manager beside.
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_SESSION_DESKTOP", "atomos"),
-        // Where the machine's graphics has no driver of its own, Mesa draws
-        // in software: by softpipe, which interprets, never by llvmpipe,
-        // which compiles each shader into machine code while it runs and so
-        // needs memory both writable and executable -- what
-        // `MemoryDenyWriteExecute` forbids, and llvmpipe dies of (measured,
-        // the block's report). A graphics card's own driver compiles for the
-        // card, and is not touched by this.
-        ("GALLIUM_DRIVER", "softpipe"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
