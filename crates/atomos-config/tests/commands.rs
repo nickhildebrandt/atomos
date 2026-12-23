@@ -42,6 +42,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nmcli", "network-manager"),
     ("passwd", "passwd"),
     ("ping", "iputils-ping"),
+    // A command run as another, to be refused as that other is.
+    ("setpriv", "util-linux"),
     ("sh", "dash"),
     ("su", "util-linux"),
     ("sysctl", "procps"),
@@ -65,7 +67,8 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
         for claim in derive(&config) {
             let (Check::CommandOutputContains { argv, .. }
             | Check::CommandOutputExcludes { argv, .. }
-            | Check::CommandSucceeds { argv }) = &claim.check
+            | Check::CommandSucceeds { argv }
+            | Check::CommandRefused { argv, .. }) = &claim.check
             else {
                 continue;
             };
@@ -77,7 +80,17 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
                 .then(|| argv.get(2).map(String::as_str))
                 .flatten()
                 .filter(|bounded| !bounded.starts_with('/'));
-            for program in std::iter::once(program).chain(bounded) {
+            // And what `setpriv` runs as another, the first word after its
+            // options, which the claims write as `--option=value` -- none
+            // at all a program no machine has.
+            let as_another = (program == "setpriv").then(|| {
+                argv.iter()
+                    .skip(1)
+                    .map(String::as_str)
+                    .find(|word| !word.starts_with('-'))
+                    .unwrap_or_default()
+            });
+            for program in std::iter::once(program).chain(bounded).chain(as_another) {
                 if known.contains(program) {
                     asked.insert(program.to_owned());
                 } else {
