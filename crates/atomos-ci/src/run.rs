@@ -148,6 +148,11 @@ pub struct Setting<'a> {
     pub directory: &'a Path,
     /// What every job's environment holds besides the caller's.
     pub environment: &'a [(String, String)],
+    /// The base the run was given to compare with
+    /// ([`crate::repository::BASE`]), read once where the run starts, and
+    /// handed to the jobs of the driver's own that judge a block; none for
+    /// the repository's own ([`crate::repository::base`]).
+    pub base: Option<&'a str>,
     /// The jobserver every job's cargo draws its cores from.
     pub jobserver: &'a jobserver::Client,
     /// Where the driver shows what it does.
@@ -173,6 +178,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("root", &self.root)
             .field("directory", &self.directory)
             .field("environment", &self.environment)
+            .field("base", &self.base)
             .field("jobserver", &self.jobserver)
             .field("output", &self.output)
             .field("interrupted", &self.interrupted)
@@ -406,8 +412,9 @@ fn start(
         }
         Work::Commits { arguments } => {
             let arguments = arguments.clone();
+            let base = setting.base.map(str::to_owned);
             thread(
-                Box::new(move || crate::commits::run(&root, log, &arguments)),
+                Box::new(move || crate::commits::run(&root, log, &arguments, base.as_deref())),
                 stop,
             )
         }
@@ -416,8 +423,9 @@ fn start(
             // The findings' texts, for the one sha256sum over them, in the
             // run's own directory.
             let digests = setting.directory.join("secrets-digests");
+            let base = setting.base.map(str::to_owned);
             thread(
-                Box::new(move || crate::secrets::run(&root, &digests, log, tier)),
+                Box::new(move || crate::secrets::run(&root, &digests, log, tier, base.as_deref())),
                 stop,
             )
         }
@@ -979,6 +987,7 @@ mod tests {
                 root: Path::new("/repository"),
                 directory: Path::new("/run"),
                 environment: &[],
+                base: None,
                 jobserver: &jobserver,
                 output: &output,
                 interrupted: &Arc::new(AtomicI32::new(0)),

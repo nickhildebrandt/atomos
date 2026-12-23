@@ -7,6 +7,7 @@
 #
 #   bash ci/legacy.sh <stage> [arguments]   one stage, as the driver plans it
 #   bash ci/legacy.sh --sweep               the build directories swept
+#   bash ci/legacy.sh --breakers <check>    one check's breakers asked (§10)
 #
 # and hands it, in its environment, the tier the run behaves as
 # (ATOMOS_CI_TIER), the tier its times are kept under (ATOMOS_CI_KEPT),
@@ -17,7 +18,7 @@
 # times, the deadline of each test step and acceptance test and the tests
 # a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
-# §7), which every program a stage starts inherits. Run by itself it
+# §7), which every program a stage starts inherits. Run by itself a stage
 # refuses: `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
 #
 # Exit codes, a stage's: 0 it passed, 2 it passed but something was
@@ -28,6 +29,22 @@
 # last of them (decision 0200's slice CI-8).
 
 set -uo pipefail
+
+# The environment the run was started in, each variable's name and its value
+# as it came, read before this script assigns a variable of its own: a
+# breaker is handed none of it but what BREAKER_ENVIRONMENT names
+# (close_breaker_environment), and where the run exported a name the script
+# assigns too, with another value, the breaker keeps the script's value,
+# hidden from its programs (the limits: close_breaker_environment).
+declare -A RUN_ENVIRONMENT=()
+run_environment_read() {
+    while [ $# -gt 0 ]; do
+        RUN_ENVIRONMENT["$1"]="${!1}"
+        shift
+    done
+}
+# shellcheck disable=SC2046 # one name a word, as compgen says them
+run_environment_read $(compgen -e)
 
 # A note about a shape that is not used anywhere below, deliberately:
 #
@@ -402,12 +419,13 @@ cargo_step() {
 # Each tree is a directory of its own under the system's temporary one, a
 # Git repository with nothing committed -- what tracked_files lists is what
 # was laid -- and is the check's REPO_ROOT while it runs, in a subshell, in
-# the environment its row names. Removed when the breaker is done.
+# a closed environment (BREAKER_ENVIRONMENT) and what its row sets. Removed
+# when the breaker is done.
 # ---------------------------------------------------------------------------
 
 # The breaker list: one row a breaker -- the check that asks it, the function
 # that lays its tree (its first argument) and runs the check there, the
-# environment it runs under ("-": the run's own), and what the check's
+# variable its row sets ("-": none), and what the check's
 # failure says. A check asks its rows first (ask_breakers); a row whose check
 # never asks is a breaker nothing runs, which check_breaker_list refuses.
 BREAKERS=(
@@ -482,33 +500,102 @@ BREAKERS=(
     "check_one_power_writer|breaker_power_writer_beside|-|crates/atomos-powertop/src/lib.rs:1 names a power setting's file"
 )
 
+# The environment a breaker runs in: of the run's, these names alone, where
+# the run sets them -- what finds and runs a program at all, the locale its
+# text is read in, the toolchain's settings and the driver's jobserver for
+# the breakers that build, the buses the driver closes for every program of
+# a stage (§7), and the driver itself, which the test steps' checks ask for
+# their deadlines -- and then what its row sets. A breaker lays a tree of its
+# own, and a variable that points a check at the run's -- ATOMOS_AFFECTED_BASE,
+# a commit the breaker's repository does not hold; Git's GIT_DIR and index,
+# set where a hook runs -- stops the check before the fault planted for it,
+# and reads as a check that cannot fail (2026-12-23: check_machine_figures,
+# in the contract stage of seven lanes' gates). So nothing is taken out by
+# name: what is not named here is not handed on.
+BREAKER_ENVIRONMENT=(
+    PATH HOME TMPDIR XDG_RUNTIME_DIR
+    LANG LC_ALL LC_COLLATE LC_CTYPE LC_MESSAGES LC_NUMERIC LC_TIME
+    CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN CARGO_TARGET_DIR CARGO_BUILD_JOBS
+    RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
+    DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS
+    ATOMOS_CI_DRIVER
+)
+
+# The breaker's environment closed to BREAKER_ENVIRONMENT, in the subshell
+# it runs in: every other variable kept from the programs it starts, and
+# unset for the shell's own reads too where it holds the run's value, which
+# the script never assigned (RUN_ENVIRONMENT); every function the run
+# exported kept from those programs. No variable of its own: a name of the
+# run's could be any. What it cannot close, as bash keeps it: an entry of
+# the environment whose name is no identifier, which bash hands on to every
+# program untouched; a function the run exported, which bash defined in the
+# script's shell as it started -- kept from the programs, still defined; and
+# a name the script assigns that the run exported with the very value the
+# script gave it, which reads as the run's and is unset (a run that exports
+# STRICT=0 leaves skip() without its STRICT).
+close_breaker_environment() {
+    # shellcheck disable=SC2046 # one name a word, as compgen says them
+    set -- $(compgen -e)
+    while [ $# -gt 0 ]; do
+        if ! in_list "$1" "${BREAKER_ENVIRONMENT[@]}"; then
+            export -n "${1?}"
+            if [ -n "${RUN_ENVIRONMENT[$1]+set}" ] && [ "${!1-}" = "${RUN_ENVIRONMENT[$1]}" ]; then
+                unset -v "${1?}" 2>/dev/null
+            fi
+        fi
+        shift
+    done
+    # shellcheck disable=SC2046 # `declare -fx <name>` a function
+    set -- $(declare -Fx)
+    while [ $# -ge 3 ]; do
+        export -fn "${3?}"
+        shift 3
+    done
+}
+
+# What the breaker `lay` said, run as its row has it: in a tree of its own,
+# the check's REPO_ROOT, a Git repository with nothing committed, in a
+# subshell whose environment is BREAKER_ENVIRONMENT's
+# (close_breaker_environment) and `environment`'s assignment, `-` for
+# none. Its errors, and a last line `findings <count>`.
+said_by_breaker() {
+    local lay="$1" environment="$2" tree
+    tree="$(mktemp -d)" || return 1
+    # shellcheck disable=SC2030 # the subshell's own, on purpose
+    (
+        close_breaker_environment
+        ASKING_BREAKER=1
+        REPO_ROOT="$tree"
+        FINDINGS=0
+        cd "$tree" && git init -q . || exit 1
+        [ "$environment" = - ] || export "${environment?}"
+        "$lay" "$tree" 2>&1 >/dev/null
+        printf '\nfindings %d\n' "$FINDINGS"
+    )
+    rm -rf -- "$tree"
+    return 0
+}
+
+# Set in a breaker's subshell alone, never taken from the run.
+declare +x ASKING_BREAKER=""
+
+# The breakers asked in this shell, counted: what `--breakers` holds to the
+# rows of the check it names.
+BREAKERS_ASKED=0
+
 ask_breakers() {
     # A breaker's own run of the check asks none: the check is what is asked.
     [ -n "${ASKING_BREAKER:-}" ] && return 0
-    local check="$1" row asks lay environment expected tree said status=0
+    local check="$1" row asks lay environment expected said status=0
     for row in "${BREAKERS[@]}"; do
         IFS='|' read -r asks lay environment expected <<<"$row"
         [ "$asks" = "$check" ] || continue
-        if ! tree="$(mktemp -d)"; then
+        BREAKERS_ASKED=$((BREAKERS_ASKED + 1))
+        if ! said="$(said_by_breaker "$lay" "$environment")"; then
             fail "$check's breaker $lay could not lay its tree: mktemp failed (§10)"
             status=1
             continue
         fi
-        # shellcheck disable=SC2030 # the subshell's own, on purpose
-        said="$(
-            ASKING_BREAKER=1
-            REPO_ROOT="$tree"
-            FINDINGS=0
-            # Git's hooks run with the repository's own GIT_DIR, index and
-            # the like set: the tree's Git is the tree's alone.
-            # shellcheck disable=SC2046 # one name a word, as git says them
-            unset $(git rev-parse --local-env-vars)
-            cd "$tree" && git init -q . || exit 1
-            [ "$environment" = - ] || export "${environment?}"
-            "$lay" "$tree" 2>&1 >/dev/null
-            printf '\nfindings %d\n' "$FINDINGS"
-        )"
-        rm -rf -- "$tree"
         if [[ "$said" != *$'\nfindings '[1-9]* ]] || [[ "$said" != *"$expected"* ]]; then
             fail "$check cannot fail: its breaker $lay went unseen$([ "$environment" = - ] || printf ' under %s' "$environment") (§10)"
             note "its failure was to say: $expected"
@@ -8745,6 +8832,34 @@ is_stage() {
 
 if [ "${1:-}" = --sweep ]; then
     sweep_build_directories
+    exit 0
+fi
+
+# One check's breakers, as its stage asks them first, and nothing of the
+# check over the tree: what a check's mender runs, and what the driver's
+# tests run (atomos-xtask's tests/breakers.rs) -- the one entry besides the
+# stages and the sweep, until CI-5 ports the runner (decision 0200's
+# amendment of 2026-12-23). Under the driver alone, as a stage: the test
+# steps' breakers ask it, and without it would say their check cannot fail.
+if [ "${1:-}" = --breakers ]; then
+    if [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
+        printf 'ci/legacy.sh --breakers: ATOMOS_CI_DRIVER names no driver, which the test steps'"'"' breakers ask; name its program there (cargo xtask'"'"'s)\n' >&2
+        exit 3
+    fi
+    listed=0
+    for row in "${BREAKERS[@]}"; do
+        [ "${row%%|*}" = "${2:-}" ] && listed=$((listed + 1))
+    done
+    if [ "$listed" -eq 0 ]; then
+        printf 'ci/legacy.sh --breakers: no row of the breaker list is a breaker of %s\n' "${2:-}" >&2
+        exit 3
+    fi
+    ask_breakers "$2" || exit 1
+    if [ "$BREAKERS_ASKED" -ne "$listed" ]; then
+        fail "$2: $BREAKERS_ASKED of its $listed breaker(s) asked (§10)"
+        exit 1
+    fi
+    note "$2: its $listed breaker(s) asked, each seen"
     exit 0
 fi
 

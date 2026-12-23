@@ -54,12 +54,12 @@ const DIGEST_DEADLINE: Duration = Duration::from_mins(1);
 /// The secrets scan of the repository at `root` for a run of `tier`, what
 /// it found written to `log`, and how the job came out; `digests` the
 /// directory, of the run's own and not yet there, the findings' texts are
-/// written to for `sha256sum`, and removed from after.
+/// written to for `sha256sum`, and removed from after; `named` the base the
+/// run was given ([`repository::BASE`]), none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, digests: &Path, log: File, tier: Tier) -> Outcome {
-    let named = std::env::var(repository::BASE).ok();
+pub fn run(root: &Path, digests: &Path, log: File, tier: Tier, named: Option<&str>) -> Outcome {
     let digest = |texts: &[String]| sha256sum(texts, digests);
-    let (lines, outcome) = scanned(root, tier, named.as_deref(), &digest);
+    let (lines, outcome) = scanned(root, tier, named, &digest);
     crate::run::written(log, &lines);
     outcome
 }
@@ -804,6 +804,7 @@ mod tests {
             &elsewhere.path().join("digests"),
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
+            None,
         );
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(
@@ -830,6 +831,7 @@ mod tests {
             &digests,
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
+            None,
         );
         assert_eq!(
             outcome,

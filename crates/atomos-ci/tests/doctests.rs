@@ -97,6 +97,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             root,
             directory: &directory,
             environment: &environment,
+            base: None,
             jobserver: &jobserver,
             output: &Output::new(false),
             interrupted: &Arc::new(AtomicI32::new(0)),

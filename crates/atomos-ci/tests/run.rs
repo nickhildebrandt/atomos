@@ -117,6 +117,7 @@ fn held(
             root,
             directory: run,
             environment,
+            base: None,
             jobserver: &jobserver,
             output: &output,
             interrupted: &Arc::new(AtomicI32::new(0)),
