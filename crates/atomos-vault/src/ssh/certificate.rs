@@ -60,8 +60,9 @@ pub const RENEWED_DAYS: u64 = 60;
 /// that a client whose clock is behind the build's still takes it.
 const BACKDATED: u64 = 60 * 60;
 
-/// The longest a certificate's line is read at: far above what a machine's
-/// names make of one, so that nothing is read without bound.
+/// The longest a certificate's line is read at, its comment included: 64
+/// KiB, far above what a machine's names make of one, so that nothing is
+/// read without bound.
 const LONGEST: usize = 64 * 1024;
 
 /// What a certificate is issued for: the host key, the names, its serial
@@ -366,9 +367,7 @@ fn names(list: &[u8]) -> Option<Vec<String>> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{
-        BACKDATED, CERTIFICATE_DAYS, HOST, HostCertificate, Issuing, KIND, LONGEST, NONCE, undrawn,
-    };
+    use super::{HOST, HostCertificate, Issuing, KIND, LONGEST, NONCE, undrawn};
     use crate::administrator::PublicKey;
     use crate::ssh::{Error, HostAuthority};
     use crate::wire::{put_string, put_u32, put_u64};
@@ -410,15 +409,70 @@ mod tests {
         assert_eq!(read.serial(), 1_766_400_000);
         assert_eq!(read.id(), "office/gw01");
         assert_eq!(read.principals(), ["gw01", "gw01.office.example.com"]);
-        assert_eq!(
-            read.validity(),
-            (
-                1_766_400_000 - BACKDATED,
-                1_766_400_000 + CERTIFICATE_DAYS * 86_400
-            )
-        );
         assert_eq!(read.authority(), &authority.public().expect("public"));
         assert!(line.starts_with(KIND));
+    }
+
+    /// Verifies: REQ-VAULT-13. Technique: boundary. Oracle: specification.
+    /// The issue time at, just below and just above the hour it is backdated
+    /// by, and a time of today. Decision 0268, "valid from an hour before it
+    /// is issued, for 365 days", its numbers written here as the decision
+    /// gives them, never the constants the code computes with; seconds since
+    /// 1970 hold no time before it.
+    #[test]
+    fn a_certificate_is_valid_from_an_hour_before_its_issue_for_365_days() {
+        const HOUR: u64 = 3_600;
+        const YEAR: u64 = 365 * 24 * 3_600;
+        let authority = HostAuthority::made().expect("an authority");
+        for (at, after) in [
+            (1_766_400_000, 1_766_400_000 - HOUR),
+            (HOUR + 1, 1),
+            (HOUR, 0),
+            (HOUR - 1, 0),
+        ] {
+            let issued = HostCertificate::issued(
+                &authority,
+                &Issuing {
+                    at,
+                    ..issuing(a_host_key())
+                },
+            )
+            .expect("issued");
+            assert_eq!(issued.validity(), (after, at + YEAR), "issued at {at}");
+            // What its line carries, as a client reads it.
+            let read = HostCertificate::read(&issued.to_string()).expect("read");
+            assert_eq!(read.validity(), (after, at + YEAR), "issued at {at}");
+        }
+    }
+
+    /// Verifies: REQ-VAULT-14. Technique: boundary. Oracle: specification.
+    /// A line one byte below, at and one above the bound: the three values
+    /// critical code takes (the test strategy's rule 11). The bound, 64 KiB, is written here
+    /// as a number of its own; a line within it reads as the certificate it
+    /// carries, whatever its comment.
+    #[test]
+    fn a_certificate_s_line_is_read_up_to_64_kib_and_refused_beyond() {
+        const BOUND: usize = 64 * 1_024;
+        let authority = HostAuthority::made().expect("an authority");
+        let issued = HostCertificate::issued(&authority, &issuing(a_host_key())).expect("issued");
+        // The certificate, then a comment that fills the line to `length`.
+        let line = |length: usize| {
+            let mut line = format!("{issued} ");
+            line.push_str(&"c".repeat(length - line.len()));
+            assert_eq!(line.len(), length);
+            line
+        };
+        for length in [BOUND - 1, BOUND] {
+            assert_eq!(
+                HostCertificate::read(&line(length)).expect("read"),
+                issued,
+                "{length} bytes"
+            );
+        }
+        assert_eq!(
+            refused(&line(BOUND + 1)),
+            "its line is longer than any certificate atomos issues"
+        );
     }
 
     #[test]
