@@ -705,7 +705,7 @@ count=$(printf '%s\n' "$names" | grep -c . || true)
 moments=$(for name in $names; do
     printf '%s\n' "$listed" | sed -n "s|^$pool/$name@\(atomos-[0-9TZ]*\) .*|\1|p" | sort -u
 done | sort | uniq -c | sed -n "s|^ *$count ||p")
-[ -n "$moments" ] || { echo "<3>the hub holds no moment at which it holds every dataset of $pool"; exit 1; }
+[ -n "$moments" ] || { echo "<4>the hub holds no moment at which it holds every dataset of $pool yet"; exit 75; }
 if [ "$asked" = newest ]; then
     moment=$(printf '%s\n' "$moments" | tail -n 1)
 else

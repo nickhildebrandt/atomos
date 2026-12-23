@@ -22,6 +22,7 @@ mod handing;
 mod impairment;
 mod leaving;
 mod plan;
+mod pulling;
 mod qemu;
 mod report;
 mod running;
@@ -109,10 +110,6 @@ pub(crate) struct Asked<'a> {
     /// How the prober finds the machine under test where another machine
     /// runs a network.
     pub(crate) found: Found<'a>,
-    /// The vault of the backup hub that pulls the machine under test, where
-    /// the prober stands for it rather than its being booted beside it
-    /// (Q-454): the hub's keys.
-    pub(crate) hub: Option<&'a atomos_vault::Vault>,
     /// Where each file its tests place is read from, as the configuration
     /// its build read names it (roadmap M3.151): none for an image tested
     /// without it, whose tests' files are said not handed.
@@ -223,8 +220,8 @@ struct Carried {
     /// The DNS threat feeds it fetches, which the world serves at their
     /// hosts (decision 0089).
     feeds: Vec<atomos_config::expectations::wire::Fed>,
-    /// The backup hub that pulls it, which the prober stands for where no
-    /// machine of the project is booted as it (Q-454).
+    /// The backup hub that pulls it (Q-454), a machine of its project booted
+    /// beside it, which the test has pull it ([`booting`]).
     hub: Option<atomos_config::expectations::wire::Pulling>,
     /// The display adapter it is started with: one where something shows
     /// on its screen, a kiosk or a desktop, whose claims about the screen
@@ -466,7 +463,7 @@ impl Built {
     fn tested(
         &self,
         run: &Path,
-        (neighbours, named, hub): (&[Neighbour], Option<&str>, Option<&atomos_vault::Vault>),
+        (neighbours, named): (&[Neighbour], Option<&str>),
         asked: &Asked<'_>,
         output: &Output,
     ) -> Result<()> {
@@ -487,7 +484,6 @@ impl Built {
                 named,
                 class: self.made.class.is_some(),
             },
-            hub,
             sources: Some(&self.made.sources),
             ..*asked
         };
@@ -563,20 +559,6 @@ impl Built {
     }
 }
 
-/// Whether the prober stands for the neighbour `name`, whose image carries
-/// `networks`, rather than its being booted beside the machine under test,
-/// whose backup hub is `hub` (Q-454): where it is that hub, and runs no
-/// network of the two -- a hub pulls on its own clock, and the machine's
-/// claims ask a hub that pulls as it is asked; one that runs the network the
-/// machine is on is booted beside it, as the network is its.
-fn stood_for(
-    hub: Option<&atomos_config::expectations::wire::Pulling>,
-    name: &str,
-    networks: &str,
-) -> bool {
-    hub.is_some_and(|hub| hub.name == name && !runs(networks, &hub.network))
-}
-
 /// `atomos test <configuration>` (Q-185): the image it describes built as
 /// `atomos build` builds it, then tested in the directory it was built in --
 /// removed with the run's other files once the test passed; kept with them,
@@ -591,7 +573,7 @@ fn built_then_tested(
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
         let built = built_for_a_test(place, (asked, command), output)?;
         let neighbours = built.sampled(Vec::new(), output)?;
-        built.tested(&built.run, (&neighbours, None, None), asked, output)
+        built.tested(&built.run, (&neighbours, None), asked, output)
     })
 }
 
@@ -649,27 +631,15 @@ fn built_and_tested(
         if under_test.is_some_and(|only| only != *name) {
             continue;
         }
-        let own = carried(&machine.made.uki)?;
-        let hub = own.hub.as_ref();
-        let mut neighbours = built
+        let neighbours = built
             .iter()
             .enumerate()
             .filter(|(other, _)| *other != index)
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>>>()?;
-        neighbours.retain(|beside| !stood_for(hub, &beside.name, &beside.carried.networks));
         let neighbours = machine.sampled(neighbours, output)?;
-        // The hub stood for: its own vault, which holds its keys, opened
-        // with the passphrase its build had.
-        let hub_vault = hub
-            .and_then(|hub| built.iter().find(|(other, _)| *other == hub.name))
-            .filter(|(other, _)| !neighbours.iter().any(|beside| beside.name == *other))
-            .and_then(|(_, other)| other.made.vault.as_ref())
-            .map(|(vault, passphrase)| crate::vault::open(vault, passphrase))
-            .transpose()?;
         let run = workspace(command.root(), &machine.file)?;
-        let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
-        if let Err(error) = machine.tested(&run, hubbed, asked, output) {
+        if let Err(error) = machine.tested(&run, (&neighbours[..], Some(*name)), asked, output) {
             output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
             failed.get_or_insert(error);
         }
@@ -791,6 +761,22 @@ struct Boot<'a> {
 /// A wire's two ends: what the image's card on it is plugged into, and what
 /// the prober's is.
 type Ends = (Network, Network);
+
+impl Boot<'_> {
+    /// `during` run while the hub that pulls the machine, of its neighbours
+    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]) -- its
+    /// stop or halt said with what `during` came to; the neighbours stopped
+    /// once it ran.
+    fn pulled_meanwhile<T>(
+        &self,
+        mut running: Vec<qemu::Running>,
+        during: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let names = self.neighbours.iter().map(|beside| beside.name.as_str());
+        let hub = pulling::hub(self.carried.hub.as_ref(), names, &mut running);
+        pulling::pulled(hub, (qemu::Running::tell, qemu::Running::watch), during)
+    }
+}
 
 /// The image's wires another machine of the project shares, each by its
 /// index: its card's port on the segment's switch, and the prober's.
@@ -1139,27 +1125,6 @@ mod tests {
     }
 
     #[test]
-    fn the_prober_stands_for_a_machine_s_hub_unless_the_hub_runs_the_network_between_them() {
-        // Q-454: a hub that pulls on its own clock is stood for by the
-        // prober, which pulls as it is asked; one that runs the network the
-        // machine is on is booted beside it all the same, and another
-        // neighbour is never stood for.
-        let hub = atomos_config::expectations::wire::Pulling {
-            network: "lab".to_owned(),
-            name: "keeper".to_owned(),
-            address: "10.9.0.2".to_owned(),
-            machine: "10.9.0.20".to_owned(),
-            pulled: "files".to_owned(),
-        };
-        let joined = "lab\tconsumer\t10.9.0.2/24\n";
-        let runs = "lab\tprovider\t10.9.0.2/24\n";
-        assert!(super::stood_for(Some(&hub), "keeper", joined));
-        assert!(!super::stood_for(Some(&hub), "keeper", runs));
-        assert!(!super::stood_for(Some(&hub), "router", joined));
-        assert!(!super::stood_for(None, "keeper", joined));
-    }
-
-    #[test]
     fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() {
         // Alone, every network it joins is the world's: the prober leases
         // it an address on the one it joins by DHCP and is wired to, and
@@ -1295,7 +1260,6 @@ mod tests {
             building: crate::Where::default(),
             neighbours: &[],
             found: super::Found::default(),
-            hub: None,
             sources: None,
         }
     }
@@ -1404,7 +1368,7 @@ mod tests {
             &path,
             uki_of(
                 "name\tportal.example.net\t-\nname\tfiles.example.net\t192.0.2.7\n\
-                 hub\tlab\tkeeper\t10.9.0.2\t10.9.0.20\tfiles\n",
+                 hub\tkeeper\tfiles\n",
             ),
         )
         .expect("written");

@@ -104,9 +104,8 @@ pub enum Kind {
     /// A DNS threat feed the machine fetches: its word and the vault entry
     /// the feed's key is in, or `-`.
     Feed,
-    /// The backup hub that pulls the machine: the network both are on, the
-    /// hub's name and address there, and the machine's own address there and
-    /// its name.
+    /// The backup hub that pulls the machine: the hub's name, a machine of
+    /// its project, and the machine's own.
     Hub,
     /// The receiver the machine ships its journal to (roadmap M7.5): its
     /// address, as the project's `telemetry.to` names it.
@@ -178,10 +177,15 @@ impl Kind {
     pub const fn fields(self) -> usize {
         match self {
             Self::Clock | Self::Vault | Self::Telemetry | Self::Screen => 1,
-            Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
+            Self::Resolver
+            | Self::Gateway
+            | Self::Name
+            | Self::Feed
+            | Self::Partition
+            | Self::Hub => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
-            Self::Page | Self::Hub => 5,
+            Self::Page => 5,
             Self::Dyndns => 6,
         }
     }

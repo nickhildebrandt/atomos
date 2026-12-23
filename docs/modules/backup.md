@@ -313,40 +313,76 @@ signs every dataset, the signature verified with `allowed_signers`;
 `backup:raw_only/<pool>`, a raw send as the endpoint's account that the
 kernel takes and a plain one it refuses, and the powers as `zfs allow` lists
 them (broken by granting `send` besides); `backup:restorable/<pool>`, the
-pool snapshotted, its newest backups fetched back as of one moment, checked
-and read whole and released (broken by turning a byte of each stream the
-fetch receives, which ZFS refuses); `backup:moment/<pool>`, the same run,
+pool snapshotted, its backups fetched back as of that moment once the hub
+holds it -- a fetch again, a few seconds apart, for four minutes at most,
+while the fetch finds nothing to fetch yet (it ends 75, `NOTHING_TO_FETCH`)
+or an older moment, and the claim failed at once by a fetch refused --
+checked and read whole and released (broken by turning a byte of each stream
+the fetch receives, which ZFS refuses); `backup:moment/<pool>`, the same run,
 each dataset's moment marker naming the moment fetched (broken by handing an
-older snapshot back under the newest's name, as a hub that renames one
-would: the prober holds streams, not datasets, so each new snapshot is
-replaced on the machine, as soon as it is taken, by the one before under its
-name, which is what the hub is then sent, holds and lists). On a hub, per machine:
-`backup:append_only/<machine>`, its receiving account's powers on its part
-alone, without `receive` whole or `destroy`, the part read-only;
-`backup:bounded/<machine>`, its quota below the pool (broken by taking it
-away); `backup:pulled/<machine>`; `backup:current/<machine>`, the newest
-backup the hub received of each of its datasets no older than the interval
-and a day, by the hub's clock -- the age monitoring asks; and
-`backup:thinned/<pool>`.
+older snapshot to the hub under the newest's name, as a hub that renames one
+would hand it back: the breaking run breaks the machine under test, so each
+new snapshot is replaced there, as soon as it is taken, by the oldest under
+its name, and every snapshot and bookmark between is destroyed but the
+oldest's bookmark, the endpoint stopped meanwhile -- the hub, holding
+nothing to go on from, pulls it whole as a generation of its own and lists
+it as the newest). On a hub, per
+machine: `backup:append_only/<machine>`, its receiving account's powers on
+its part alone, without `receive` whole or `destroy`, the part read-only,
+and a rollback by that account to the newest snapshot it received refused by
+the kernel as one it has no permission for (broken by granting `rollback`
+and `destroy` besides, which the kernel then honours);
+`backup:bounded/<machine>`, its quota below the pool, or what it found (broken
+by taking it away); `backup:pulled/<machine>`, a run of the pull that brings
+the machine's datasets up to date, as its own lines say -- a machine that
+lists no snapshot yet is not pulled (broken by a pull that never runs);
+`backup:current/<machine>`, the newest backup the hub received of each of its
+datasets no older than the interval and a day, by the hub's clock -- the age
+monitoring asks (broken by setting the time each was received to the epoch's
+first second, and back); and `backup:thinned/<pool>`, the thinning run on a
+part of the claim's own below the received backups, named as no machine can
+be (`atomos_thinning`) -- an earlier generation and the current one, a
+snapshot each, received at the epoch's first second -- removing the earlier
+whole and keeping the current one's newest, and the part taken away again
+(broken by a thinning that runs and removes nothing). Each says why it fails,
+which the breaking run says of its breaker.
 
-**Scenario (L3-L4).** `a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole`
-(`crates/atomos-cli/tests/qemu.rs`): `files` of
-`crates/atomos-cli/data/machines/backup`, tested by `atomos test`, the
-prober standing for `keeper`, its hub, with the hub's own keys from the
-hub's vault ([the world's backup
-hub](../boot/testd.md#the-worlds-backup-hub)). Real OpenZFS and real
-OpenSSH on both ends: the prober pulls through the machine's endpoint the
-newest snapshot as a step from the one before's bookmark, and whole;
-`backup:restorable` fetches it back and reads it whole, and
-`backup:moment` holds it to its moment marker; the breaking run turns a
-byte of the stream, which `zfs receive` refuses, hands an older snapshot
-back under the newest's name, which the check refuses by its marker, and
-grants the endpoint's account a plain send, which the claim then finds.
-`files` holds a fixed address on `lab`, which nobody runs and which is no
-way out: told no name server, it claims `dns:the_machine_asks_nobody`. A restore
-order carried out across the machine's starts is run against the model
-alone: a scenario of its own, which a test that restarts a machine twice
-asks, is left (roadmap M10.7).
+**Scenario (L3-L4).**
+`a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole`
+(`crates/atomos-cli/tests/qemu.rs`): the project
+`crates/atomos-cli/data/machines/backup`, tested by `atomos test`, each of its
+machines with the other booted beside it -- `keeper`, the hub, and `files`,
+the machine it pulls -- and nothing standing for either ([the backup hub
+beside the machine](../boot/testd.md#the-backup-hub-beside-the-machine)). Real
+OpenZFS and real OpenSSH on both ends: `keeper` pulls `files` through the
+machine's endpoint, as the account it receives it as, into generations below
+its part, the newest held; tested, `files` is pulled by `keeper` as the test
+goes on, `atomos test` asking `keeper`'s daemon for the pull again and again
+and typing its vault's passphrase at its console, and `backup:restorable`
+fetches the moment it snapshotted back from `keeper`'s endpoint and reads it
+whole, and `backup:moment` holds it to its moment marker. The breaking runs
+break each claim on its own machine, and the test holds each to the reason it
+failed for: on `keeper`, a pull that never runs, `rollback` and `destroy`
+granted (the account may roll back), the quota taken away, a thinning that
+removes nothing (what is past keeping is left) and the newest backups made
+stale; on `files`, a byte of the stream turned, which `zfs receive` refuses,
+the oldest snapshot handed to `keeper` under the newest's name, which the
+check refuses by its marker, and a plain send granted to the endpoint's
+account, which the claim then finds sent in the clear. `keeper` makes each
+kind of call the programs make of `zfs` of its own OpenZFS
+(`tests:zfs-answers`, the script `zfs-answers` beside the project) and holds
+the answers to the recording beside it, `zfs-answers.txt`, to which
+`tests/backup.rs` holds the model of `zfs` the programs' own tests run
+against: a model that drifts from OpenZFS fails there. Both machines say what
+their pools hold after each summary ([what its pools
+hold](../boot/testd.md#what-its-pools-hold)), which a failed run keeps.
+`files` holds a fixed address on `lab`, which nobody runs and which is no way
+out: told no name server, it claims `dns:the_machine_asks_nobody`. Left
+(roadmap M10.19, M10.31, M10.43): a restore order carried out across the
+machine's starts, `--confirm` and a pool made anew restored by its signature,
+run against the model alone, since `atomos test` restarts a machine only to
+disturb it and an order travels only with the machine's next image -- the step
+of the harness M10.43 is.
 
 ## Pitfalls
 

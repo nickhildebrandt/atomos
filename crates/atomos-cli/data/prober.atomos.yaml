@@ -34,8 +34,3 @@ packages:
   # What asks the machine's resolver for a name an operator's test names,
   # as a client on the network asks it (Q-186).
   - bind9-dnsutils
-  # The backup hub a machine is pulled by and fetches its backups back
-  # from (Q-454): Debian's sshd, which the daemon starts with a
-  # configuration of its own at the hub's address, its one command the
-  # daemon's stand-in for the hub's endpoint.
-  - openssh-server

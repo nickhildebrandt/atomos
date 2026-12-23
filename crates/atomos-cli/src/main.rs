@@ -411,7 +411,6 @@ fn build_and_test(
                     ..*asked
                 },
                 neighbours: &[],
-                hub: None,
                 found: testing::Found::default(),
                 sources: Some(&made.sources),
             },
@@ -515,7 +514,6 @@ fn tested(
             new_policy_key: false,
         },
         neighbours: &[],
-        hub: None,
         found: testing::Found::default(),
         // A configuration's own, where its image is built for the test; an
         // image tested as it is has none.

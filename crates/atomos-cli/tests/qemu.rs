@@ -105,6 +105,10 @@ mod real_world;
 // through its own (M3.188).
 #[path = "qemu/resolving.rs"]
 mod resolving;
+// A hub on real ZFS pulls the machine beside it, which restores from it
+// (Q-454).
+#[path = "qemu/backed_up.rs"]
+mod backed_up;
 
 use std::path::Path;
 use std::time::Duration;
@@ -166,8 +170,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    APART, BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PLACED, SAMPLED, UPLINKS,
-    UPLINKS_CLAIMS, with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
+    APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PLACED, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
@@ -2502,55 +2506,6 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     });
     let failed = failed.into_inner().expect("nothing else holds it");
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
-}
-
-#[test]
-fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
-    // Q-454 on real ZFS and a real sshd: `files`, its pool encrypted, tested
-    // as its project's test tests it, the prober standing for `keeper`, its
-    // hub -- with the hub's own keys from its vault. Asked to list, the
-    // prober pulls through the machine's endpoint, an sshd run as its own
-    // account whose one program sends raw: the newest snapshot as a step
-    // from the one before's bookmark, and whole. `backup:restorable` takes a
-    // snapshot, fetches the pool back as of one moment from the prober,
-    // holds each dataset to a bookmark of its own and reads every file with
-    // the pool's key; `backup:moment` holds each to the moment marker it
-    // carries. The breaking run asks each claim broken: the stream a fetch
-    // receives with a byte turned, which ZFS refuses; an older snapshot
-    // handed back under the newest's name, whose marker names its own
-    // moment, which the check refuses; a plain send granted to the
-    // endpoint's account, which `send:encrypted` refuses otherwise.
-    let at = workspace();
-    let project = with_its_vault(
-        BACKED_UP,
-        &[
-            "atomos.project.yaml",
-            "keeper.atomos.yaml",
-            "files.atomos.yaml",
-        ],
-        &at.join("backed-up"),
-    );
-    let (said, passed) = atomos_test_told(
-        &project.join("files.atomos.yaml"),
-        &at,
-        &["--yes", "--leave-out", "disturbing"],
-        &[PASSPHRASE],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
-    assert!(said.contains("Test passed"), "{said}");
-    assert!(said.contains("Breaking passed"), "{said}");
-    for claim in [
-        "backup:endpoint",
-        "backup:snapshotted/data",
-        "backup:raw_only/data",
-        "backup:restorable/data",
-        "backup:moment/data",
-        // Nobody runs `lab`, its way out to nothing, and `files` holds a
-        // fixed address on it: told no name server, it asks nobody.
-        "dns:the_machine_asks_nobody",
-    ] {
-        assert_eq!(held_when_first_told(&said, claim), 1, "{claim}:\n{said}");
-    }
 }
 
 #[test]

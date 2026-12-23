@@ -495,12 +495,15 @@ const ROWS: &[Row] = &[
         // what this writes, in the scenario.
         oracle: Tests(&[
             "openssh_verifies_the_signature_a_snapshot_carries_and_refuses_one_changed",
-            "a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole",
+            "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
         ]),
-        // A machine with a pool and a hub stood for by the prober: pulled
-        // raw from bookmarks, fetched back and read whole, a restore order
-        // carried out across its starts.
-        scenario: Tests(&["a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole"]),
+        // A machine with a pool and its hub, each booted beside the other:
+        // pulled raw from bookmarks by the hub's own units on its own ZFS,
+        // fetched back and read whole; a restore order carried out across
+        // its starts is the model's alone yet (M10.31).
+        scenario: Tests(&[
+            "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
+        ]),
         // A stream tampered with, a plain send, a list that is none of the
         // backup's, a snapshot received as another, every request and scope
         // the endpoint does not have, a send cut short, a dataset in the
@@ -508,7 +511,7 @@ const ROWS: &[Row] = &[
         // onto afterwards, an older snapshot handed back under a newer name
         // or GUID, and a link where a moment marker's directory belongs.
         faults: Tests(&[
-            "a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole",
+            "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
             "the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed",
             "a_list_that_is_none_a_snapshot_that_is_another_and_a_clone_fail_the_pull",

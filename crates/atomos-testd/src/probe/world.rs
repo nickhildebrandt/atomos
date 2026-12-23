@@ -119,24 +119,23 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // stands in for atomos Setup (decision 0258).
             (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase" | "tpm") => {
             }
-            // Not the prober's to stand for, each by its kind alone -- how
-            // many fields it has is the world's format's to say, and was
-            // read so: a provider in front of the network, which checks the
-            // account it names; the backup hub that pulls it (Q-454), which
-            // the test hands with its keys; a name an operator's test asks
-            // for, which the world's zone has; a file system it mounts
-            // (M3.24) and a pool on disks of its own (Q-370), which the test
-            // stands disks of the machine's own in for, or on a partition of
-            // its own disk, which the test lays there (decision 0141); the
-            // domain's
+            // Not the prober's to stand for, each by its kind alone -- how many
+            // fields it has is the world's format's to say, and was read so: a
+            // provider in front of the network, which checks the account it
+            // names; the backup hub that pulls it (Q-454), a machine of the
+            // project the test boots beside it; a name an operator's test asks
+            // for, which the world's zone has; a file system it mounts (M3.24)
+            // and a pool on disks of its own (Q-370), which the test stands
+            // disks of the machine's own in for, or on a partition of its own
+            // disk, which the test lays there (decision 0141); the domain's
             // provider, which the test hands as `provider`; a WLAN's access
-            // point, in the machine's own air, which its daemon stands for;
-            // a DNS threat feed, whose page the test hands as a `page`
-            // line; the receiver the machine ships its journal to, which a
-            // test of its own stands up (roadmap M7.5); a file an operator's
-            // test places, which the machine's own daemon places (roadmap
-            // M3.151); and a screen the machine shows on, which the test
-            // gives it a display adapter for.
+            // point, in the machine's own air, which its daemon stands for; a
+            // DNS threat feed, whose page the test hands as a `page` line; the
+            // receiver the machine ships its journal to, which a test of its
+            // own stands up (roadmap M7.5); a file an operator's test places,
+            // which the machine's own daemon places (roadmap M3.151); and a
+            // screen the machine shows on, which the test gives it a display
+            // adapter for.
             (
                 Kind::Provider
                 | Kind::Hub
@@ -991,7 +990,7 @@ mod tests {
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
                  gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\n\
-                 hub\tlab\tkeeper\t10.9.0.2\t10.9.0.20\tfiles\nvault\thypervisor\n"
+                 hub\tkeeper\tfiles\nvault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -1030,8 +1029,8 @@ mod tests {
             "neither the vault, the domain's provider -- which comes with its secret, from \
              the test -- a disk stood in for a mount, which is the machine's own, a WLAN's \
              access point, which the machine's daemon stands for, a DNS threat feed, whose \
-             page the test hands with its key, nor a backup hub, which the test hands with its \
-             keys, is the prober's to stand for"
+             page the test hands with its key, nor a backup hub, which the test boots beside \
+             the machine, is the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine\t-").is_err());
@@ -1044,10 +1043,7 @@ mod tests {
         assert!(super::world("gateway\tuplink\trouter").is_err());
         assert!(super::world("page\tstatus.example.net\t443\t/\tOK\t").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
-        assert!(
-            super::world("hub\tlab\tkeeper\t10.9.0.2").is_err(),
-            "a hub is five fields"
-        );
+        assert!(super::world("hub\tkeeper").is_err(), "a hub is two fields");
         assert!(
             super::world("vault\tpin").is_err(),
             "a PIN is nothing a test hands"
@@ -1099,7 +1095,7 @@ mod tests {
                 ],
                 Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
                 Kind::Feed => &["urlhaus", "abuse-ch"],
-                Kind::Hub => &["lab", "keeper", "10.9.0.2", "10.9.0.20", "gw"],
+                Kind::Hub => &["keeper", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Screen => &["kiosk"],

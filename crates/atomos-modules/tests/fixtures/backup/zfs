@@ -10,6 +10,8 @@
 # Every call is a line of "$S/calls"; one whose arguments a file of
 # "$S/fails" is named for is refused with what it says.
 set -eu
+# Every order as bytes compare, whatever the locale it is run in.
+export LC_ALL=C
 z="$S/z"
 mkdir -p "$z"
 echo "zfs $*" >> "$S/calls"
@@ -36,13 +38,35 @@ value() {
         userrefs) ls "$d/holds" | grep -c . || true ;;
         *) if [ -f "$d/p.$2" ]; then cat "$d/p.$2"; else
                case $2 in
-                   encryption) echo off ;; mounted) echo no ;; *) echo - ;;
+                   encryption) echo off ;; mounted) echo no ;;
+                   used|referenced) echo 98304 ;; available) echo 1073741824 ;;
+                   *) echo - ;;
                esac
            fi ;;
     esac
 }
 source_of() { d=$(at "$1"); if [ -f "$d/s.$2" ]; then cat "$d/s.$2"; elif [ -f "$d/p.$2" ]; then echo local; else echo -; fi; }
 set_value() { d=$(at "$1"); printf '%s\n' "$3" > "$d/p.$2"; echo "${4:-local}" > "$d/s.$2"; }
+# The encryption of a dataset made with `options`, as OpenZFS gives it: `on`
+# is AES-256-GCM, a key's properties have no source, and a dataset below
+# an encrypted one takes its encryption, its key's format and its root.
+encrypted() {
+    one=$1 above=${1%/*} own=
+    for option in $2; do case $option in encryption=*) own=${option#*=} ;; esac; done
+    case $own in
+        '') [ "$above" != "$one" ] && there "$above" || return 0
+            [ "$(value "$above" encryption)" != off ] || return 0
+            set_value "$one" encryption "$(value "$above" encryption)" -
+            set_value "$one" keyformat "$(value "$above" keyformat)" -
+            set_value "$one" encryptionroot "$(value "$above" encryptionroot)" -
+            set_value "$one" keystatus "$(value "$above" keystatus)" - ;;
+        off) ;;
+        *) [ "$own" != on ] || own=aes-256-gcm
+           set_value "$one" encryption "$own" -
+           set_value "$one" encryptionroot "$one" -
+           set_value "$one" keystatus available - ;;
+    esac
+}
 depth_below() {
     # How far $2 is below $1, or nothing where it is not.
     case $2 in
@@ -67,6 +91,9 @@ case $verb in
             shift
         done
         for named; do there "$named" || gone "$named"; done
+        [ "$types" != all ] || types=filesystem,volume,snapshot,bookmark
+        # A filesystem named with snapshots or bookmarks asked for: its own.
+        case ,$types, in *,snapshot,*|*,bookmark,*) [ -n "$recursive" ] || depth=1 ;; esac
         [ "$#" -gt 0 ] || { set -- $(names | grep -v '[/@#]' || true); depth=999; recursive=yes; }
         for named; do
             for one in $(names); do
@@ -79,9 +106,25 @@ case $verb in
                 elif [ "$deep" -gt 0 ] && [ "$type" != filesystem ]; then
                     continue
                 fi
-                printf '%s\t%s\n' "$(value "$one" "$sorted")" "$one"
+                # Equal by the column sorted by, as OpenZFS orders them
+                # (zfs_compare): by the dataset's name, then a dataset before
+                # its snapshots and a snapshot before its bookmark, then the
+                # snapshots by when they were taken, then by the whole name.
+                # By name, the same, the column itself aside.
+                case $type in bookmark) rank=2 ;; snapshot) rank=1 ;; *) rank=0 ;; esac
+                if [ "$sorted" = name ]; then
+                    taken=0
+                    [ "$type" != snapshot ] || taken=$(value "$one" createtxg)
+                else
+                    taken=$(value "$one" "$sorted")
+                fi
+                printf '%s\t%s\t%s\t%s\n' "$taken" "${one%%[@#]*}" "$rank" "$one"
             done
-        done | if [ "$sorted" = name ]; then sort; else sort -n; fi | while IFS='	' read -r _ one; do
+        done | if [ "$sorted" = name ]; then
+            sort -t '	' -k2,2 -k3,3n -k1,1n -k4,4
+        else
+            sort -t '	' -k1,1n -k2,2 -k3,3n -k4,4
+        fi | while IFS='	' read -r _ _ _ one; do
             line=
             for column in $(printf '%s' "$columns" | tr , ' '); do
                 line="$line${line:+	}$(value "$one" "$column")"
@@ -108,7 +151,12 @@ case $verb in
             for one in $targets; do
                 [ -z "$types" ] || [ "$(value "$one" type)" = "$types" ] || continue
                 if [ "$property" = all ]; then
-                    properties=$(ls "$(at "$one")" | sed -n 's/^p\.//p')
+                    # Its own properties: ZFS's, then those of a user's,
+                    # as OpenZFS lists them -- each by name here, where
+                    # OpenZFS lists its own by its table of them, which no
+                    # program reads an order of.
+                    properties=$(ls "$(at "$one")" | sed -n 's/^p\.//p' |
+                        awk '{ print (index($0, ":") ? 1 : 0) "\t" $0 }' | sort | cut -f2)
                 else
                     properties=$property
                 fi
@@ -143,6 +191,7 @@ case $verb in
         done ;;
     bookmark)
         there "$1" || gone "$1"
+        ! there "$2" || { echo "cannot create bookmark '$2': bookmark exists" >&2; exit 1; }
         made "$2" bookmark "$(value "$1" guid)" "$(value "$1" createtxg)" "$(value "$1" creation)" ;;
     create)
         parents= options=
@@ -151,7 +200,7 @@ case $verb in
             shift
         done
         ! there "$1" || { echo "cannot create '$1': dataset already exists" >&2; exit 1; }
-        case $1 in */*) [ -n "$parents" ] || there "${1%/*}" || gone "${1%/*}" ;; esac
+        case $1 in */*) [ -n "$parents" ] || there "${1%/*}" || { echo "cannot create '$1': parent does not exist" >&2; exit 1; } ;; esac
         if [ -n "$parents" ]; then
             above=
             for part in $(printf '%s' "${1%/*}" | tr / ' '); do
@@ -160,19 +209,33 @@ case $verb in
             done
         fi
         made "$1" filesystem "$(( $(counted) * 7919 + 100000 ))"
-        for option in $options; do set_value "$1" "${option%%=*}" "${option#*=}"; done ;;
+        for option in $options; do
+            case ${option%%=*} in encryption|keyformat) ;; *) set_value "$1" "${option%%=*}" "${option#*=}" ;; esac
+        done
+        encrypted "$1" "$options"
+        for option in $options; do
+            case ${option%%=*} in keyformat) set_value "$1" keyformat "${option#*=}" - ;; esac
+        done ;;
     destroy)
         whole=; [ "$1" != -r ] || { whole=yes; shift; }
         there "$1" || gone "$1"
         below=$(names | while read -r one; do d=$(depth_below "$1" "$one"); [ -z "$d" ] || [ "$d" -eq 0 ] || echo "$one"; done)
-        [ -z "$below" ] || [ -n "$whole" ] || { echo "cannot destroy '$1': filesystem has children" >&2; exit 1; }
+        [ -z "$below" ] || [ -n "$whole" ] || {
+            echo "cannot destroy '$1': filesystem has children" >&2
+            echo "use '-r' to destroy the following datasets:" >&2
+            printf '%s\n' $below | sort -r >&2
+            exit 1
+        }
         for one in $below $1; do
-            [ -z "$(ls "$(at "$one")/holds")" ] || { echo "cannot destroy '$one': dataset is busy" >&2; exit 1; }
+            [ -z "$(ls "$(at "$one")/holds")" ] || {
+                echo "cannot destroy snapshot $one: it's being held. Run 'zfs holds -r $one' to see holders." >&2
+                exit 1
+            }
         done
         for one in $below $1; do rm -r "$(at "$one")"; rm -rf "$(held "$one")"; done ;;
     rename)
         there "$1" || gone "$1"
-        ! there "$2" || { echo "cannot rename to '$2': dataset already exists" >&2; exit 1; }
+        ! there "$2" || { echo "cannot rename '$1': dataset already exists" >&2; exit 1; }
         there "${2%/*}" || gone "${2%/*}"
         for one in $(names); do
             d=$(depth_below "$1" "$one")
@@ -180,15 +243,15 @@ case $verb in
             mv "$(at "$one")" "$(at "$2${one#"$1"}")"
             [ ! -d "$(held "$one")" ] || mv "$(held "$one")" "$(held "$2${one#"$1"}")"
             # An encryption root is one under its new name.
-            [ "$(value "$2${one#"$1"}" encryptionroot)" != "$one" ] || set_value "$2${one#"$1"}" encryptionroot "$2${one#"$1"}" received
+            [ "$(value "$2${one#"$1"}" encryptionroot)" != "$one" ] || set_value "$2${one#"$1"}" encryptionroot "$2${one#"$1"}" -
         done ;;
     hold)
         there "$2" || gone "$2"
-        [ ! -e "$(at "$2")/holds/$1" ] || { echo "cannot hold '$2': tag already exists" >&2; exit 1; }
+        [ ! -e "$(at "$2")/holds/$1" ] || { echo "cannot hold snapshot '$2': tag already exists on this dataset" >&2; exit 1; }
         : > "$(at "$2")/holds/$1" ;;
     release)
         there "$2" || gone "$2"
-        [ -e "$(at "$2")/holds/$1" ] || { echo "cannot release '$1' from '$2': no such tag" >&2; exit 1; }
+        [ -e "$(at "$2")/holds/$1" ] || { echo "cannot release hold from snapshot '$2': no such tag on this dataset" >&2; exit 1; }
         rm "$(at "$2")/holds/$1" ;;
     holds)
         [ "$1" != -H ] || shift
@@ -201,12 +264,18 @@ case $verb in
         done
         there "$1" || gone "$1"
         dataset=${1%@*}
-        [ -n "$raw" ] || [ "$(value "$dataset" encryption)" = off ] ||
-            { echo "cannot send '$1': encrypted dataset may not be sent without -w" >&2; exit 1; }
+        # Without -w, what an encrypted dataset holds is sent in the clear --
+        # its key loaded, as OpenZFS does.
+        encryption=$(value "$dataset" encryption) keyformat=$(value "$dataset" keyformat)
+        if [ -z "$raw" ] && [ "$encryption" != off ]; then
+            [ "$(value "$dataset" keystatus)" != unavailable ] ||
+                { echo "cannot send '$1': encryption key not loaded" >&2; exit 1; }
+            encryption=off keyformat=-
+        fi
         [ -z "$from" ] || there "$from" || gone "$from"
         printf 'stream %s %s %s %s %s %s\n' "${1#*@}" "$(value "$1" guid)" \
             "$( [ -n "$from" ] && value "$from" guid || echo -)" \
-            "$(value "$dataset" encryption)" "$(value "$dataset" keyformat)" "$(held "$1")" ;;
+            "$encryption" "$keyformat" "$(held "$1")" ;;
     receive)
         [ "$1" != -u ] || shift
         read -r word name guid from encryption keyformat content || { echo "cannot receive: failed to read from stream" >&2; exit 1; }
@@ -216,12 +285,18 @@ case $verb in
             there "${1%/*}" || gone "${1%/*}"
             made "$1" filesystem "$(( $(counted) * 7919 + 100000 ))"
             if [ "$encryption" != off ]; then
-                set_value "$1" encryption "$encryption" received
-                set_value "$1" keyformat "$keyformat" received
-                set_value "$1" encryptionroot "$1" received
+                set_value "$1" encryption "$encryption" -
+                set_value "$1" keyformat "$keyformat" -
+                set_value "$1" encryptionroot "$1" -
+                set_value "$1" keystatus unavailable -
             fi
         else
-            there "$1" || gone "$1"
+            there "$1" || { echo "cannot receive incremental stream: destination '$1' does not exist" >&2; exit 1; }
+            ! there "$1@$name" || {
+                echo "cannot receive: failed to read from stream" >&2
+                echo "cannot restore to $1@$name: destination already exists" >&2
+                exit 1
+            }
             newest=$(names | while read -r one; do
                 case $one in "$1"@*) printf '%s %s\n' "$(value "$one" createtxg)" "$(value "$one" guid)" ;; esac
             done | sort -n | tail -n 1 | cut -d' ' -f2)
@@ -229,6 +304,21 @@ case $verb in
         fi
         made "$1@$name" snapshot "$guid"
         if [ -d "$content" ]; then mkdir -p "$(held "$1@$name")"; cp -R "$content/." "$(held "$1@$name")"; fi ;;
-    load-key|unload-key|allow|unallow) ;;
+    load-key)
+        for named; do :; done
+        there "$named" || gone "$named"
+        [ "$(value "$named" keystatus)" = unavailable ] ||
+            { echo "Key load error: Key already loaded for '$named'." >&2; exit 255; }
+        names | while read -r one; do
+            [ "$(value "$one" encryptionroot)" != "$named" ] || set_value "$one" keystatus available -
+        done ;;
+    unload-key)
+        # The key of an encryption root, let go of for every dataset that
+        # takes it from there.
+        there "$1" || gone "$1"
+        names | while read -r one; do
+            [ "$(value "$one" encryptionroot)" != "$1" ] || set_value "$one" keystatus unavailable -
+        done ;;
+    allow|unallow) ;;
     *) echo "zfs: the model has no $verb" >&2; exit 2 ;;
 esac

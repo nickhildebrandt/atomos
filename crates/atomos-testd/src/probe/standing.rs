@@ -28,7 +28,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins, hub): (&str, &str, &str, &str, &str),
+        (clock, authority, provider, logins): (&str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         let mut prober = Self {
@@ -99,7 +99,6 @@ impl Prober {
         for index in joined {
             prober.addressed(index)?;
         }
-        prober.hubbed(hub, &super::hub::on_the_prober())?;
         // The machine found where another machine of the project runs the
         // network, once the world it asks as it boots is there: a machine
         // that finds no world is one whose own claims fail before it is

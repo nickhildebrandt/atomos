@@ -339,8 +339,7 @@ pub struct World {
     /// each at its address, its list naming [`super::world::LISTED`].
     pub feeds: Vec<Fed>,
     /// The backup hub that pulls it and that it fetches its backups back
-    /// from (Q-454), which the prober stands for where no machine of the
-    /// project is booted as it.
+    /// from (Q-454), a machine of its project, which a test boots beside it.
     pub hub: Option<Pulling>,
     /// The receiver it ships its journal to (roadmap M7.5), by the address
     /// the project names: a test's own receiver stands there, and the
@@ -424,20 +423,13 @@ impl Shown {
     }
 }
 
-/// The backup hub a machine is pulled by, as the prober stands for it: the
-/// network both are on, the hub's name -- which its keys in the vault are
-/// named for -- and its address, and the machine's own address there and
-/// its name, which its keys are named for.
+/// The backup hub a machine is pulled by: the hub's name, the machine of
+/// its project a test boots beside it, and the machine's own name, which
+/// the hub's claim of pulling it is named for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pulling {
-    /// The network the hub reaches the machine on.
-    pub network: String,
     /// The hub, by its name.
     pub name: String,
-    /// The hub's address there.
-    pub address: String,
-    /// The machine's address there.
-    pub machine: String,
     /// The machine, by its name.
     pub pulled: String,
 }
@@ -686,12 +678,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             (Kind::Feed, [word, entry]) => {
                 read.feeds.push(fed_read(index + 1, word, entry)?);
             }
-            (Kind::Hub, [network, name, address, machine, pulled]) => {
+            (Kind::Hub, [name, pulled]) => {
                 read.hub = Some(Pulling {
-                    network: network.clone(),
                     name: name.clone(),
-                    address: address.clone(),
-                    machine: machine.clone(),
                     pulled: pulled.clone(),
                 });
             }
@@ -862,9 +851,8 @@ fn page_read(
 /// program is built, which needs a vault opened at boot; for each DNS
 /// threat feed it fetches, `feed`, its word and the vault entry abuse.ch's
 /// key is in or `-`, which the world serves (decision 0089); for a machine a
-/// backup hub pulls, `hub`, the network, the hub's name and address, and the
-/// machine's address there and its name, whose hub the prober stands for
-/// (Q-454); for a machine that ships its journal, `telemetry`, the
+/// backup hub pulls, `hub`, the hub's name and the machine's own, which a
+/// test boots the hub beside (Q-454); for a machine that ships its journal, `telemetry`, the
 /// receiver's address, which a test's own receiver stands at (roadmap
 /// M7.5); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
@@ -1068,34 +1056,12 @@ fn fetched_by(out: &mut String, config: &Config) {
     }
 }
 
-/// The backup hub that pulls `config` (Q-454), a `hub` line: the network,
-/// the hub's name, its address, and the machine's own address there and its
-/// name -- which the prober stands for the hub at, where no machine of the
-/// project is booted as it.
+/// The backup hub that pulls `config` (Q-454), a `hub` line: the hub's name
+/// and the machine's own, which a test boots the hub beside.
 fn pulled_by(out: &mut String, config: &Config) {
-    let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
-        return;
-    };
-    let Some(own) = config
-        .networks
-        .iter()
-        .find(|network| network.name.value == hub.network)
-        .and_then(|network| network.address.value.fixed())
-        .map(|fixed| fixed.host().to_string())
-    else {
-        return;
-    };
-    world_line(
-        out,
-        Kind::Hub,
-        &[
-            &hub.network,
-            &hub.name,
-            &hub.address,
-            &own,
-            &config.name.value,
-        ],
-    );
+    if let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) {
+        world_line(out, Kind::Hub, &[&hub.name, &config.name.value]);
+    }
 }
 
 /// The files `config`'s tests place (roadmap M3.151), a `fixture` line
