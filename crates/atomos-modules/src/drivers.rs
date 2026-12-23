@@ -57,6 +57,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_config::layers::Layer;
 use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{Hardware, chosen};
 use atomos_config::schema::{Config, at};
@@ -99,6 +100,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 /// network as before.
 pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     unit: "wpa_supplicant.service",
+    layer: Layer::Network,
     because: &[
         "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
         "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",

@@ -124,6 +124,7 @@ use atomos_config::expectations::{
     SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
     SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_REVOKED_HOSTS, authorised_keys,
 };
+use atomos_config::layers::Layer;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -763,6 +764,8 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
         seal_the_key(build.image, step)?;
     }
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // The agent's way in, which stands in the base (decision 0152).
+    systemd::place(build.image, UNIT, Layer::Agent)?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
     systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)
@@ -814,6 +817,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         image,
         &Changed {
             unit: KEYGEN,
+            slice: None,
             name: "20-atomos-ed25519",
             because: &[
                 "Ed25519 alone (Q-128): whatever a machine makes is as strong as it can",
@@ -826,9 +830,17 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             } else {
                 "Make this machine's SSH host key, which its TPM keeps"
             }),
-            requires: &[],
             // Asked only once the keyring has said whether the vault holds one,
-            // and handed to it once made: kept, and taken from /etc/ssh.
+            // and handed to it once made: kept, and taken from /etc/ssh. And
+            // never without it: a keyring whose vault did not open says
+            // nothing of the key the vault keeps, and a key made then would
+            // be a host key nobody vouched for, in place of the machine's
+            // (decision 0152 §7: what needs a secret does not start).
+            requires: if kept {
+                &["atomos-keyring.service"]
+            } else {
+                &[]
+            },
             after: if kept {
                 &["atomos-keyring.service"]
             } else {
@@ -850,6 +862,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         image,
         &Daemon {
             unit: KEYGEN,
+            layer: Layer::Agent,
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in /etc/ssh, and -- where the machine keeps it -- hands it",
@@ -949,12 +962,14 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             SSH_HOST_KEY_AGENT,
             "Hold this machine's SSH host key, which sshd signs with and never holds",
         )
+        .in_layer(Layer::Trust)
     };
     systemd::install(image, &agent)?;
     systemd::change(
         image,
         &Changed {
             unit: UNIT,
+            slice: None,
             name: "20-atomos-host-key",
             because: &[
                 "sshd signs with the host key through the agent that holds it, and never",
@@ -1059,6 +1074,7 @@ fn opening(name: &str) -> Service {
         SSH_HOST_KEY_OPEN,
         "Open this machine's SSH host key, which its TPM keeps",
     )
+    .in_layer(Layer::Trust)
     .running(&[
         "/usr/bin/systemd-creds",
         "decrypt",
@@ -1103,6 +1119,7 @@ fn sealing(name: &str) -> Service {
         SSH_HOST_KEY_SEAL,
         "Seal this machine's SSH host key to its TPM, which keeps it",
     )
+    .in_layer(Layer::Trust)
     .running(&[
         "/usr/bin/systemd-creds",
         "encrypt",
@@ -1181,6 +1198,7 @@ fn directory_of_the_sealed_key() -> Service {
         SSH_HOST_KEY_DIRECTORY_UNIT,
         "Make the directory of the ESP this machine's sealed SSH host key is kept in",
     )
+    .in_layer(Layer::Trust)
     .running(&["/usr/bin/mkdir", SSH_HOST_KEY_DIRECTORY]);
     directory.writable = vec![ESP_DIRECTORY.to_owned()];
     directory.conditions = vec![(

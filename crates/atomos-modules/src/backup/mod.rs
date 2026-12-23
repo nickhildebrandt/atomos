@@ -72,6 +72,7 @@ pub mod programs;
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS,
@@ -775,6 +776,7 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
         ENDPOINT_UNIT.trim_end_matches(".service"),
         "Answer the backup's hub, or a machine fetching its backups back".to_owned(),
     )
+    .in_layer(Layer::Agent)
     .running(&["/usr/sbin/sshd", "-D", "-e", "-f", SERVER_SETTINGS])
     .reaching(Network::Internet)
     .wanted_by("multi-user.target");
@@ -803,6 +805,7 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
         DELEGATION_UNIT.trim_end_matches(".service"),
         "Grant the backup's accounts their powers over ZFS, and nothing more".to_owned(),
     )
+    .in_layer(Layer::Agent)
     .running(&argv)
     .wanted_by("multi-user.target");
     service.kind = Kind::Standing;
@@ -837,6 +840,7 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
     let unit = snapshot_unit(pool);
     let name = unit.trim_end_matches(".service");
     let mut service = Service::new(name, format!("Snapshot the pool {pool} for its backup"))
+        .in_layer(Layer::Agent)
         .running(&[SNAPSHOT_PROGRAM, pool]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
@@ -875,6 +879,7 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
         unit.trim_end_matches(".service"),
         format!("Make the directories of the pool {pool}'s moment markers the snapshots' own"),
     )
+    .in_layer(Layer::Agent)
     .running(&[MARK_PROGRAM, pool]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
@@ -891,6 +896,7 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
 /// can never use.
 fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
     let mut service = Service::new(name, description)
+        .in_layer(Layer::Storage)
         .running(argv)
         .reaching(Network::Internet);
     service.kind = Kind::Oneshot;
@@ -913,7 +919,9 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
 /// key, which the keyring gives it, and mounts what it reads, in a mount
 /// namespace of its own -- with no network.
 fn checking(name: &str, description: String, argv: &[&str]) -> Service {
-    let mut service = Service::new(name, description).running(argv);
+    let mut service = Service::new(name, description)
+        .in_layer(Layer::Storage)
+        .running(argv);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
     service.user = User::Root(Root::Storage);
@@ -939,6 +947,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         release.trim_end_matches(".service"),
         format!("Take away what a fetch of the pool {pool}'s backups left"),
     )
+    .in_layer(Layer::Storage)
     .running(&[RELEASE_PROGRAM, pool])
     .wanted_by("multi-user.target");
     service.kind = Kind::Oneshot;
@@ -1000,6 +1009,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
             restart.trim_end_matches(".service"),
             format!("Start the machine again to put the pool {pool}'s checked backups in place"),
         )
+        .in_layer(Layer::Storage)
         .running(&["/bin/true"])
         .wanted_by("multi-user.target");
         service.kind = Kind::Oneshot;
@@ -1018,6 +1028,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         restore.trim_end_matches(".service"),
         format!("Carry out the pool {pool}'s restore order before its datasets are mounted"),
     )
+    .in_layer(Layer::Storage)
     .running(&[RESTORE_PROGRAM, pool])
     .wanted_by("local-fs.target");
     service.kind = Kind::Oneshot;
@@ -1042,6 +1053,7 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
     let unit = pull_unit(machine);
     let name = unit.trim_end_matches(".service");
     let mut service = Service::new(name, format!("Pull the backups of {machine}"))
+        .in_layer(Layer::Agent)
         .running(&[PULL_PROGRAM, machine])
         .reaching(Network::Internet);
     service.kind = Kind::Oneshot;
@@ -1077,6 +1089,7 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
 fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
     let name = THIN_UNIT.trim_end_matches(".service");
     let mut service = Service::new(name, format!("Thin the backups the pool {pool} holds"))
+        .in_layer(Layer::Agent)
         .running(&[THIN_PROGRAM]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;

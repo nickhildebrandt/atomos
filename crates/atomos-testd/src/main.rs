@@ -60,6 +60,7 @@ mod provider;
 mod radios;
 mod settling;
 mod systemd;
+mod threads;
 mod tls;
 mod tracked;
 mod tunnels;
@@ -270,6 +271,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
             ),
         ),
+        // Threads held above a machine's base, up to a most, for a while:
+        // the attack of `exhaustion:thread_bomb` (decision 0152).
+        Some("hold-threads") => threads::hold_threads(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),

@@ -49,6 +49,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::journal::{
     DIRECTORY, IN_MEMORY, RECIPIENTS, SEALING, SEALING_DIRECTORY, for_journald,
 };
@@ -281,6 +282,7 @@ fn sealing() -> Service {
         SEALING,
         "Make the journal's sealing key, and escrow the key that verifies it",
     )
+    .in_layer(Layer::Agent)
     .running(&["/bin/sh", "-c", &script])
     .wanted_by("systemd-journal-flush.service")
     .excepted(Exception::JournalSealing);

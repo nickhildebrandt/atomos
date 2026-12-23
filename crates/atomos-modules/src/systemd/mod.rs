@@ -41,6 +41,7 @@ pub mod person;
 mod record;
 mod sealing;
 mod session;
+pub mod slices;
 mod targets;
 mod timers;
 mod user;
@@ -54,6 +55,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -72,8 +74,8 @@ pub use accepting::{Accepting, Address, Answers};
 pub use commands::{Command, Outside};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
-    Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change, condition,
-    disable, enable, harden, made_a_boot_check, take_back, upheld, upholding,
+    PLACED, Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change,
+    condition, disable, enable, harden, made_a_boot_check, place, take_back, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
@@ -138,6 +140,11 @@ pub struct Service {
     /// the build's audit of the finished image reads (§12b). Nothing for any
     /// other service, which has nothing to declare.
     pub leaves_nothing: Option<String>,
+    /// The layer it stands in, and so the slice it runs in (decision 0152):
+    /// [`Layer::Workload`] unless the caller declares it in the base --
+    /// protection is a privilege, and a privilege is declared, as a
+    /// capability is.
+    pub layer: Layer,
     /// What it does when it stops.
     pub restart: Restart,
     /// How long it may go without telling systemd it is alive
@@ -455,6 +462,12 @@ pub enum Failing {
     /// for what nothing may be worked around, as a vault that does not open
     /// is not (decision 0031) -- the early key that does not load (Q-399).
     Halts,
+    /// As [`Failing::Said`], and the updater's fallback started
+    /// (`OnFailure=` it): a version on trial starts the version before, and
+    /// one marked good runs on (decisions 0067, 0078) -- for a unit whose
+    /// failure leaves the base serving and only what needs it down: the
+    /// vault that does not open (decision 0152 §7).
+    FallsBack,
 }
 
 /// How systemd decides a service has started.
@@ -1188,6 +1201,7 @@ impl Service {
             kind: Kind::Simple,
             user: User::Dynamic,
             leaves_nothing: None,
+            layer: Layer::Workload,
             restart: Restart::OnFailure,
             watchdog: None,
             stopped: Stopped::AsAnything,
@@ -1244,6 +1258,13 @@ impl Service {
     #[must_use]
     pub fn running(mut self, argv: &[&str]) -> Self {
         self.start = argv.iter().map(|part| (*part).to_owned()).collect();
+        self
+    }
+
+    /// The layer it stands in ([`Service::layer`]).
+    #[must_use]
+    pub fn in_layer(mut self, layer: Layer) -> Self {
+        self.layer = layer;
         self
     }
 
@@ -1443,8 +1464,14 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.early {
         let _ = writeln!(out, "DefaultDependencies=no");
     }
-    if service.failing == Failing::Halts {
-        let _ = writeln!(out, "FailureAction=halt");
+    match service.failing {
+        Failing::Said => {}
+        Failing::Halts => {
+            let _ = writeln!(out, "FailureAction=halt");
+        }
+        Failing::FallsBack => {
+            let _ = writeln!(out, "OnFailure={}", atomos_config::schema::update::FALLBACK);
+        }
     }
     if service.succeeding == Succeeding::Restarts {
         let _ = writeln!(out, "SuccessAction=reboot");
@@ -1586,10 +1613,12 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described.
+/// The part of `[Service]` the caller described, and its layer's slice,
+/// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
+    let _ = writeln!(out, "Slice={}", service.layer.slice());
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");

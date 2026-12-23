@@ -26,6 +26,41 @@ fn every_writer(built: &common::Built, case: &str) {
 const NAMED: &str =
     "name: office\ndomain: office.example.com\nmachines:\n  - name: gate\n    instances: one\n";
 
+/// A machine whose first pool is encrypted, and so has an early key: the
+/// pool's units as storage writes them, its early key's among them.
+const ENCRYPTED_FIRST: &str = "\
+vault:
+  unlock: passphrase
+pools:
+  - name: system
+    disks: 1
+    mirrored: false
+    encrypted: true
+    datasets:
+      - name: srv
+        path: /srv
+";
+
+#[test]
+fn storage_writes_an_early_key_s_goldens() {
+    built(ENCRYPTED_FIRST).golden("storage", "storage/encrypted-first");
+}
+
+/// A virtual machine with an encrypted pool whose vault its hypervisor
+/// opens at boot, and so a keyring to escrow the journal's sealing key with.
+const SEALABLE: &str = "target: vm\nvault:\n  unlock: hypervisor\npools:\n  - name: data\n    \
+                        disks: 1\n    mirrored: false\n    encrypted: true\n    capacity: 8GiB\n    \
+                        datasets:\n      - name: srv\n        path: /srv\n";
+
+#[test]
+fn journal_writes_a_sealed_journal_s_goldens() {
+    // The journal sealed from its first file, its key escrowed to the
+    // project's administrator: the sealing unit among what it writes.
+    let mut config = common::alone(SEALABLE);
+    config.recipients = vec![atomos_vault::administrator::PublicKey::read(NICK).expect("a key")];
+    common::built_config(config, &common::nothing_to_read()).golden("journal", "journal/sealed");
+}
+
 #[test]
 fn hostname_writes_its_goldens() {
     built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
@@ -47,6 +82,11 @@ fn time_writes_its_goldens() {
     // A virtual machine's clock (round 16, M5.7): the hypervisor's first,
     // where that is KVM, and the unit that hands it to chrony.
     built("target: vm\n").golden("time", "time/kvm-guest");
+}
+
+#[test]
+fn layers_writes_its_goldens() {
+    built("").golden("layers", "layers/every-image");
 }
 
 #[test]

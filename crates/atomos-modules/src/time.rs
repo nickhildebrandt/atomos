@@ -61,6 +61,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::choices::TIME_SERVERS;
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::{Role, subnet};
 use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
@@ -92,6 +93,7 @@ const UNIT: &str = "chrony.service";
 /// answering for it.
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
+    layer: Layer::Network,
     because: &[
         "chrony keeps the clock, and answers for it on the networks this machine serves.",
         "It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,",
@@ -408,6 +410,7 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
         image,
         &systemd::Changed {
             unit: UNIT,
+            slice: None,
             name: "20-atomos-nts",
             because: &[
                 "The clock served over NTS (Q-263): systemd asks the keyring for the certificate",
@@ -470,6 +473,7 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
         HYPERVISOR_CLOCK_UNIT.trim_end_matches(".service"),
         "Hand chrony the hypervisor's clock, where the hypervisor is KVM",
     )
+    .in_layer(Layer::Clock)
     .running(&[
         "/bin/sh",
         "-c",
