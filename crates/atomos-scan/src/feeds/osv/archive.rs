@@ -12,7 +12,7 @@
 //! one record often naming several -- Debian's releases, each with its own
 //! versions; Python's registry beside `crates.io` -- so a record is taken
 //! for the ecosystem's packages alone, another ecosystem's never read as
-//! this one's ([`super::Affected`]).
+//! this one's ([`osv::Affected`]).
 //!
 //! The archive is read where it is kept, an entry at a time, every entry a
 //! record, and kept of it is only what a scan matches: the records that
@@ -36,8 +36,7 @@ use std::io::{Read, Seek};
 use std::time::SystemTime;
 
 use atomos_archive::zip;
-
-use super::Record;
+use atomos_security_documents::osv::{self, Record};
 
 /// What a scan takes of an archive for one ecosystem.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +64,7 @@ pub enum Error {
         name: String,
         /// Its reader's error.
         #[source]
-        error: super::Error,
+        error: osv::Error,
     },
     /// A record of the ecosystem whose `modified` is none, or no RFC 3339
     /// moment.
@@ -103,7 +102,7 @@ pub fn read(
     };
     for entry in &archive.entries {
         let contents = entry.contents(input)?;
-        let record = super::read(&contents).map_err(|error| Error::Record {
+        let record = osv::read(&contents).map_err(|error| Error::Record {
             name: entry.name.clone(),
             error,
         })?;

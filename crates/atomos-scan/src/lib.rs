@@ -5,8 +5,9 @@
 //! vulnerable -- Debian's security tracker, OSV, NVD, CISA's catalogue of
 //! known exploited vulnerabilities and FIRST's scores of exploitation.
 //!
-//! - [`bill`] reads the image's CycloneDX bill of materials, and [`purl`] the
-//!   package URLs it names its packages by.
+//! - The image's CycloneDX bill of materials, the package URLs it names its
+//!   packages by and OSV's records are read by the one reader of each
+//!   (`atomos-security-documents`, decision 0281).
 //! - [`feeds`] names the feeds and reads each; [`fetch`] fetches, keeps and
 //!   takes them again, each held to its digest.
 //! - [`matching`] finds what affects the image's source packages and what
@@ -20,18 +21,17 @@
 //!
 //! `atomos scan` runs it where images are built, never on a device. It is
 //! its own crate because what it holds is a responsibility of its own --
-//! the feeds, their formats and the matching -- that the scans of M4.4 to
+//! the feeds and the matching, their formats being read by
+//! `atomos-security-documents` (decision 0281) -- that the scans of M4.4 to
 //! M4.7 extend.
 
 #![forbid(unsafe_code)]
 
-pub mod bill;
 pub mod cvss;
 pub mod feeds;
 pub mod fetch;
 pub mod finding;
 pub mod matching;
-pub mod purl;
 pub mod report;
 pub mod scanning;
 pub mod semver;

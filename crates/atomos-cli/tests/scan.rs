@@ -316,7 +316,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
     // crates.io, a verdict (M4.117).
     std::fs::write(
         at.join("crates.cdx.json"),
-        "{\"bomFormat\": \"CycloneDX\", \"metadata\": {\"component\": {\"type\": \"application\", \
+        "{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"metadata\": {\"component\": {\"type\": \"application\", \
          \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
          \"purl\": \"pkg:cargo/a-crate@1\"}]}",
     )
@@ -423,7 +423,7 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
 
     std::fs::write(
         at.join("elsewhere.cdx.json"),
-        "{\"bomFormat\": \"CycloneDX\", \"metadata\": {\"component\": {\"type\": \"application\", \
+        "{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"metadata\": {\"component\": {\"type\": \"application\", \
          \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
          \"purl\": \"pkg:cargo/a-crate@1?repository_url=https://registry.example.invalid\"}]}",
     )
