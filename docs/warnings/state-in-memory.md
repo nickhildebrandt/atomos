@@ -11,8 +11,8 @@ acknowledged.
 The machine has no pool, so every place its services keep state in is in
 the writable layer, in memory, and is gone at the next start ([decision
 0094](../decisions/0094-one-state-model.md)). The build says so as a
-decision too. A place is one only where its loss leaves somebody
-unprotected; the warning names each the machine has, with what is lost:
+decision too. The warning is raised where a place's loss leaves somebody
+unprotected, and names each place the machine has, with what is lost:
 
 - **Kea's leases**, where the machine hands addresses out: after a reboot
   Kea knows no lease it handed out, and may hand an address a client still
@@ -25,6 +25,15 @@ unprotected; the warning names each the machine has, with what is lost:
   drops nothing a list names, until the first fetch succeeds -- and nothing
   at all while a feed's server is unreachable or limits its rate, although a
   version was believed for days before.
+- **The timers' records**, on every machine (roadmap M24.61): systemd keeps
+  when each persistent calendar timer last fired in
+  `/var/lib/systemd/timers`, and with no record a timer waits for its next
+  moment -- a run missed while the machine was off or restarting is not made
+  up. Its loss leaves nobody unprotected, only the machine's upkeep behind
+  -- on a machine without a pool, the memory controllers' daily check -- so
+  it is named here where another place raises the warning, and said as the
+  build's decision on every machine without a pool, but it never raises the
+  warning alone.
 
 What a service makes again at its next start is no place, on any machine.
 Nor is a place whose loss leaves nobody unprotected one this warning names:
@@ -46,14 +55,15 @@ threat protection its users rely on is off until the network comes back.
 
 It is a security finding, and so it stops `validate` and `build` until it is
 fixed or acknowledged (the owner's rule of 2026-12-16), wherever it is
-raised: it is raised only for places whose loss leaves somebody
-unprotected.
+raised: it is raised only for places a pool is declared for
+(`state::Loss::Holding`), never for the timers' records alone.
 
 ## What to do
 
 Give the machine a pool: each place is then kept on the first one, in a
 dataset of its own -- `<pool>/atomos-kea` at `/var/lib/kea`,
-`<pool>/atomos-feeds` at `/var/lib/atomos-feeds` -- and outlives every
+`<pool>/atomos-feeds` at `/var/lib/atomos-feeds`, `<pool>/atomos-timers` at
+`/var/lib/systemd/timers` -- and outlives every
 reboot, which a claim of its own holds (`state:outlived<path>`). Where the
 machine is meant to begin every start afresh -- a test bench, a router
 whose clients hold static addresses -- acknowledge the warning with why.
