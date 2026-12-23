@@ -5,12 +5,13 @@
 //! `protocols/atomos-shell-v1.xml`, whose code is generated and checked in
 //! with every protocol's (roadmap M22.74).
 //!
-//! The compositor starts each component on a socket it connected itself,
-//! and the protocol's one global is shown to those connections alone: the
-//! [`ShellState`] is made with the compositor's own test of a client, which
-//! the global's visibility asks, and a client it refuses can neither see
-//! nor bind the global (the rulebook's R22.34: no privileged global on the
-//! public socket).
+//! The protocol's one global is a privileged one,
+//! [`Privilege::Shell`]: it is shown to the
+//! connections of the roles the access table gives it -- the top bar, the
+//! overview and the switcher -- and to no other, and a client not shown it
+//! can neither see nor bind it (the rulebook's R22.34: no privileged global
+//! on the public socket). A component that binds is told the whole state,
+//! which its handler brings up to date first ([`ShellHandler::bound`]).
 //!
 //! The state is the compositor's: it says what changed -- a window shown,
 //! changed or gone, the workspaces, the focus, the overview and its slots,
@@ -21,13 +22,17 @@
 //! application's window brought to the front, a window closed or moved, a
 //! workspace shown, the overview's free areas -- goes to the compositor's
 //! [`ShellHandler`], its values checked first: a value outside a request's
-//! range ends the component with `invalid_value`, as the protocol says.
+//! range ends the component with `invalid_value`, as the protocol says. A
+//! window or a workspace a component names may have gone since it was told
+//! of it, so a number of none is no error: the handler ignores it.
 
 use std::collections::BTreeMap;
 
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use wayland_server::backend::GlobalId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+
+use crate::access::{Privilege, permits};
 
 /// The version of `atomos_shell_v1` served.
 pub const SHELL_VERSION: u32 = 1;
@@ -54,11 +59,21 @@ pub const TITLE_BYTES: usize = 1024;
 pub const SWITCHER_ENTRIES: usize = (4096 - 8 - 4 - 4) / 4;
 
 /// What the compositor does when a component asks. Each value is checked
-/// before it is handed on: an index past the last workspace and a negative
-/// size never reach the handler.
+/// before it is handed on -- `set_overview`'s 0 or 1, an area's size --;
+/// a window or a workspace is the handler's to find, and one it has not is
+/// ignored, as it may have gone since the component was told of it.
 pub trait ShellHandler {
     /// The protocol's state.
     fn shell_state(&mut self) -> &mut ShellState;
+
+    /// A component binds the global, and is told the whole state next: the
+    /// handler brings the state up to date, where it does not keep it so
+    /// while no component is bound.
+    fn bound(&mut self);
+
+    /// A component's binding is gone; [`ShellState::is_bound`] says whether
+    /// another is left.
+    fn unbound(&mut self);
 
     /// Opens the overview where `shown`, or leaves it.
     fn set_overview(&mut self, shown: bool);
@@ -75,11 +90,12 @@ pub trait ShellHandler {
     /// ignored.
     fn close_window(&mut self, window: u32);
 
-    /// Makes the workspace `index` the active one, an index the state holds.
+    /// Makes the workspace `index` the active one; an index past the last
+    /// is ignored.
     fn switch_workspace(&mut self, index: u32);
 
-    /// Moves `window` to the workspace `index`, an index the state holds; a
-    /// number of no window is ignored.
+    /// Moves `window` to the workspace `index`; a number of no window, or
+    /// an index past the last workspace, is ignored.
     fn move_window_to_workspace(&mut self, window: u32, index: u32);
 
     /// The overview's free areas: the windows' and the workspace strip's,
@@ -87,14 +103,9 @@ pub trait ShellHandler {
     fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>);
 }
 
-/// Who may see the global: the compositor's test of a client.
-pub type Visible = fn(&Client) -> bool;
-
-/// The global's data: who may see it.
+/// The global's data: none, as who may see it is the access table's.
 #[derive(Debug, Clone, Copy)]
-pub struct ShellGlobal {
-    visible: Visible,
-}
+pub struct ShellGlobal;
 
 /// A rectangle of the output, in its logical coordinates, of a width and a
 /// height above nought.
@@ -161,15 +172,16 @@ pub struct ShellState {
 }
 
 impl ShellState {
-    /// The protocol's global on `display`, seen only by the clients
-    /// `visible` admits. It starts with one workspace, the active one.
+    /// The protocol's global on `display`, seen only by the clients whose
+    /// role holds [`Privilege::Shell`]. It starts with one workspace, the
+    /// active one.
     #[must_use]
-    pub fn new<D>(display: &DisplayHandle, visible: Visible) -> Self
+    pub fn new<D>(display: &DisplayHandle) -> Self
     where
         D: GlobalDispatch<AtomosShellV1, ShellGlobal> + 'static,
     {
-        let global = display
-            .create_global::<D, AtomosShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal { visible });
+        let global =
+            display.create_global::<D, AtomosShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal);
         Self {
             global,
             instances: Vec::new(),
@@ -186,6 +198,32 @@ impl ShellState {
     #[must_use]
     pub fn global(&self) -> GlobalId {
         self.global.clone()
+    }
+
+    /// Whether a component is bound: one that is is told every change.
+    #[must_use]
+    pub fn is_bound(&self) -> bool {
+        !self.instances.is_empty()
+    }
+
+    /// Forgets what was told: the state as [`Self::new`] made it, the
+    /// global kept. Nothing is sent, and none need be while no component
+    /// is bound -- the handler's way to start afresh in
+    /// [`ShellHandler::bound`], before the state is told whole.
+    pub fn forget_told(&mut self) {
+        self.windows.clear();
+        self.slots.clear();
+        self.workspaces = (1, 0);
+        self.focus = 0;
+        self.overview = false;
+        self.switching = Switching::default();
+    }
+
+    /// Where the overview shows each window, as told: the layout
+    /// [`Self::slots`] changes.
+    #[must_use]
+    pub const fn told_slots(&self) -> &BTreeMap<u32, Area> {
+        &self.slots
     }
 
     /// The window numbered `window` is shown as `shown`, its identifier and
@@ -223,13 +261,6 @@ impl ShellState {
             self.workspaces = (count, active);
             self.tell(|| atomos_shell_v1::Event::Workspaces { count, active });
         }
-    }
-
-    /// How many workspaces there are: what a request's index is checked
-    /// against.
-    #[must_use]
-    pub const fn workspace_count(&self) -> u32 {
-        self.workspaces.0
     }
 
     /// The window numbered `window` has the focus, 0 none: told where it
@@ -408,13 +439,14 @@ where
         data_init: &mut DataInit<'_, D>,
     ) {
         let instance = data_init.init(resource, ());
+        state.bound();
         let shell = state.shell_state();
         shell.tell_all(&instance);
         shell.instances.push(instance);
     }
 
-    fn can_view(client: Client, global: &ShellGlobal) -> bool {
-        (global.visible)(&client)
+    fn can_view(client: Client, _global: &ShellGlobal) -> bool {
+        permits(&client, Privilege::Shell)
     }
 }
 
@@ -446,6 +478,7 @@ where
             .shell_state()
             .instances
             .retain(|other| other.id() != instance.id());
+        state.unbound();
     }
 }
 
@@ -456,14 +489,6 @@ enum Refused {
     /// `set_overview`'s value is neither 0 nor 1.
     #[error("set_overview takes 0 or 1, not {0}")]
     Shown(u32),
-    /// A workspace past the last.
-    #[error("workspace {index} of {count}: the last one's index is {}", count.saturating_sub(1))]
-    Workspace {
-        /// The index asked for.
-        index: u32,
-        /// How many there are.
-        count: u32,
-    },
     /// An area of a negative size.
     #[error("an area of {width}x{height}: no size is negative")]
     NegativeArea {
@@ -480,14 +505,6 @@ fn handle<D: ShellHandler>(
     state: &mut D,
     request: atomos_shell_v1::Request,
 ) -> Result<(), Refused> {
-    let workspace = |state: &mut D, index: u32| {
-        let count = state.shell_state().workspace_count();
-        if index < count {
-            Ok(index)
-        } else {
-            Err(Refused::Workspace { index, count })
-        }
-    };
     match request {
         atomos_shell_v1::Request::SetOverview { shown } => match shown {
             0 | 1 => state.set_overview(shown == 1),
@@ -498,12 +515,8 @@ fn handle<D: ShellHandler>(
         }
         atomos_shell_v1::Request::ActivateWindow { window } => state.activate_window(window),
         atomos_shell_v1::Request::CloseWindow { window } => state.close_window(window),
-        atomos_shell_v1::Request::SwitchWorkspace { index } => {
-            let index = workspace(state, index)?;
-            state.switch_workspace(index);
-        }
+        atomos_shell_v1::Request::SwitchWorkspace { index } => state.switch_workspace(index),
         atomos_shell_v1::Request::MoveWindowToWorkspace { window, index } => {
-            let index = workspace(state, index)?;
             state.move_window_to_workspace(window, index);
         }
         atomos_shell_v1::Request::SetOverviewAreas {

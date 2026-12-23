@@ -18,11 +18,11 @@ use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::access::ShellRole;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
 };
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use atomos_wayland_protocols::virtual_keyboard::client::{
     zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,

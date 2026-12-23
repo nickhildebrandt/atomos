@@ -8,7 +8,7 @@
 
 mod common;
 
-use atomos_wayland::access::{Access, ShellRole};
+use atomos_wayland::access::Access;
 use atomos_wayland::geometry::Size;
 use atomos_wayland::quota;
 use atomos_wayland::session_lock::SessionLockHandler;
@@ -19,6 +19,7 @@ use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_surface
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::{
     self, ExtSessionLockV1,
 };
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput as ServerOutput};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::Proxy;

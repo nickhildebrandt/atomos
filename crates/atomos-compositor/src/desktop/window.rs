@@ -19,6 +19,7 @@
 //! version 2); a full-screen one the output, above the top bar. The work
 //! area is the output less the top bar.
 
+use atomos_wayland::access;
 use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
@@ -29,7 +30,7 @@ use wayland_server::backend::ObjectId;
 use super::Desktop;
 use super::overview::Overview;
 use super::place;
-use super::shell::{Classify, ShellChange, ShellSurface, WindowNumber, next_number};
+use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
 use super::workspace::Workspaces;
 
 /// A side of the work area a window is tiled to.
@@ -111,7 +112,7 @@ impl Window {
 }
 
 /// What the window manager holds beyond the windows: the workspaces, the
-/// overview, what the shell is told, and how it is told apart.
+/// overview, and what the shell is told.
 #[derive(Debug, Default)]
 pub(super) struct Management {
     pub(super) workspaces: Workspaces,
@@ -124,8 +125,6 @@ pub(super) struct Management {
     pub(super) told_focus: Option<ShellChange>,
     /// The last window number given.
     pub(super) numbered: u32,
-    /// How the shell's components' clients are told apart.
-    pub(super) classify: Option<Classify>,
     /// The switcher's popup, while it chooses or fades out.
     pub(super) switcher: Option<super::switcher::Popup>,
     /// The predicted presentation time of the frame being drawn, in
@@ -136,6 +135,9 @@ pub(super) struct Management {
     /// Whether changes are recorded for the shell: while a component is
     /// bound to take them.
     pub(super) recording: bool,
+    /// Whether a window past the most the shell is told was said, since the
+    /// first component bound: said once, not at each of its changes.
+    pub(super) untold_said: bool,
     /// The work area the windows were last laid out for; the output's
     /// before any bar was shown.
     pub(super) work: Option<Rectangle<Logical>>,
@@ -233,13 +235,12 @@ impl Desktop {
         self.management.snap
     }
 
-    /// The part of the shell `toplevel`'s client plays.
-    pub(super) fn part_of(&self, toplevel: &ToplevelSurface) -> Option<ShellSurface> {
-        let classify = self.management.classify?;
-        toplevel
-            .wl_surface()
-            .client()
-            .and_then(|client| classify(&client))
+    /// The part of the shell `toplevel`'s client plays: its role's, by the
+    /// role it was inserted with (`atomos_wayland::access::role_of`), never
+    /// by what it says of itself.
+    pub(super) fn part_of(toplevel: &ToplevelSurface) -> Option<ShellSurface> {
+        let client = toplevel.wl_surface().client()?;
+        ShellSurface::of(access::role_of(&client)?)
     }
 
     /// The first configure of a window: the size of the output it opens on

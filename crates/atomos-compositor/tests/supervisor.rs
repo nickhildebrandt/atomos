@@ -19,15 +19,10 @@ use atomos_compositor::shell::supervisor::{
 };
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland_protocols::role::ShellRole;
 
-/// The tests' roles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
-    Panel,
-    Switcher,
-}
-
-const ROLES: [(Role, &str); 2] = [(Role::Panel, "panel"), (Role::Switcher, "switcher")];
+/// The tests' components: two of the shell's three.
+const ROLES: [ShellRole; 2] = [ShellRole::Panel, ShellRole::Switcher];
 
 /// A program at `directory/name` that runs `body` as a shell script.
 fn program(directory: &Path, name: &str, body: &str) -> std::path::PathBuf {
@@ -55,7 +50,7 @@ fn environment() -> Vec<(OsString, OsString)> {
 
 /// The supervisor reaped until `done` holds of it, or the test fails.
 fn reaped_until(
-    supervisor: &mut Supervisor<Role>,
+    supervisor: &mut Supervisor,
     now_us: i64,
     done: impl Fn(&[(Priority, String)]) -> bool,
 ) -> Vec<(Priority, String)> {
@@ -83,7 +78,7 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         &format!("{{ echo \"$1\"; env | sort; }} >&${SHELL_SOCKET}\nprintf w >&${WAYLAND_SOCKET}"),
     );
     let mut supervisor = Supervisor::new(&shell, &ROLES, environment());
-    let mut started: Vec<Started<Role>> = Vec::new();
+    let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
     assert_eq!(
         supervisor.take_said(),
@@ -92,8 +87,8 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
             (Priority::Info, "started the shell's switcher".to_owned())
         ]
     );
-    let roles: Vec<Role> = started.iter().map(|component| component.role).collect();
-    assert_eq!(roles, [Role::Panel, Role::Switcher]);
+    let roles: Vec<ShellRole> = started.iter().map(|component| component.role).collect();
+    assert_eq!(roles, [ShellRole::Panel, ShellRole::Switcher]);
     let mut components = started.into_iter();
     let [mut panel_shell, mut panel_wayland] = components.next().expect("the panel").sockets;
     assert_eq!(read(&mut panel_wayland), "w");
@@ -182,7 +177,7 @@ fn a_component_holds_the_standard_streams_and_its_two_sockets_and_nothing_else()
         &format!("echo $$ >&{SHELL_SOCKET_NUMBER}\nexec sleep 600"),
     );
     let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
-    let mut started: Vec<Started<Role>> = Vec::new();
+    let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
     let [mut private, _gtk] = started.pop().expect("the panel").sockets;
     let mut id = String::new();
@@ -237,7 +232,7 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
     }
     assert_eq!(waits, [100_000, 200_000, 400_000, 800_000, 1_600_000]);
     assert_eq!(starts, RESTARTS + 1);
-    assert_eq!(supervisor.given_up(), [Role::Panel]);
+    assert_eq!(supervisor.given_up(), [ShellRole::Panel]);
 }
 
 #[test]
@@ -272,7 +267,7 @@ fn a_program_that_cannot_be_started_is_tried_again_with_backoff_then_given_up() 
     );
     assert_eq!(said.len(), RESTARTS);
     assert_eq!(inserted, 0);
-    assert_eq!(supervisor.given_up(), [Role::Panel]);
+    assert_eq!(supervisor.given_up(), [ShellRole::Panel]);
     assert!(now > 0);
 }
 
@@ -293,5 +288,5 @@ fn a_running_component_ends_with_the_compositor() {
     for mut stream in near {
         assert_eq!(stream.read(&mut byte).expect("read"), 0);
     }
-    assert_eq!(supervisor.given_up(), Vec::<Role>::new());
+    assert_eq!(supervisor.given_up(), Vec::<ShellRole>::new());
 }

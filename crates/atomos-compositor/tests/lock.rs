@@ -10,8 +10,8 @@ mod common;
 
 use atomos_compositor::desktop::Mode;
 use atomos_journal::Priority;
-use atomos_wayland::access::ShellRole;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};

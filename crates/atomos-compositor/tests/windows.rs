@@ -570,7 +570,7 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
             .find(|change| matches!(change, ShellChange::Focus(_))),
         Some(&ShellChange::Focus(Some(WindowNumber(2))))
     );
-    let state = world.session.desktop().shell_state();
+    let state = world.session.desktop().whole_shell_state();
     assert!(state.contains(&ShellChange::Workspaces {
         count: 2,
         active: 0
@@ -1216,7 +1216,7 @@ fn ask_areas(windows: Rectangle<Logical>, strip: Rectangle<Logical>, x: f64, y: 
     }
     // The window's slot too, laid out in what was asked or in the work
     // area: on the output.
-    for change in desktop.shell_state() {
+    for change in desktop.whole_shell_state() {
         if let ShellChange::Slot { rect, .. } = change {
             assert_eq!(rect.intersection(output), Some(rect));
         }
@@ -1366,7 +1366,7 @@ fn a_window_shown_or_resized_while_the_overview_is_open_is_given_a_slot() {
     // Left, it has no slots to tell a component that binds.
     assert!(
         !desktop
-            .shell_state()
+            .whole_shell_state()
             .iter()
             .any(|change| matches!(change, ShellChange::Slot { .. }))
     );
@@ -1411,10 +1411,10 @@ fn the_switcher_is_told_its_entries_again_when_a_window_goes() {
     world.key(KEY_TAB, true);
     world.key(KEY_TAB, false);
     // Most recent first: third, second, first; the first chosen. The shell
-    // is told once the popup shows.
+    // is told once the list shows.
     world.until_session(
         |session| session.desktop().is_switcher_shown(),
-        "the switcher's popup",
+        "the switcher's list",
     );
     world.session.desktop_mut().take_shell_changes();
     destroy(&mut world, &second);
