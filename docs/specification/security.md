@@ -7,7 +7,7 @@ requirement it verifies in the first line of its doc comment, as
 `Verifies: REQ-SEC-<n>`. The standards of the rulebook (`STD-SEC-*`) are
 traced the same way and are this page's provenance.
 
-| Id | Requirement | Source | Status | Characteristic | Integrity | Verified by |
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
-| REQ-SEC-1 | Every debt row of the image's hardening shall name its unit, its reason, what settles it and a roadmap row not yet built, and shall end no more than 92 days ahead and not in the past. | Decision 0279 §5 (proposed); CONTRIBUTING §7, temporary exceptions (M0.124) | In force | Security: accountability | Critical | Test: `every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built` (atomos-config) |
-| REQ-SEC-2 | When a claim matches a unit's name against a unit pattern, it shall decide the match exactly as `sh`'s `case` decides it, on the machine and in the build. | Derived: serves STD-SEC-32, STD-SEC-34, STD-SEC-38 (`hardening:exposure/every_unit_held`, `hardening:apparmor/every_process_profiled`) | In force | Security: integrity | Critical | Tests: `a_pattern_matches_a_unit_by_each_of_its_pieces_in_order`, `a_pattern_matches_a_unit_as_sh_s_case_does` (atomos-config) |
+| REQ-SEC-1 | Every debt row of the image's hardening shall name its unit, its reason, what settles it and a roadmap row not yet built, and shall end no more than 92 days ahead and not in the past. | [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) §5 (proposed); CONTRIBUTING §7, temporary exceptions (M0.124) | in force | security.accountability | critical | test: exhaustive |
+| REQ-SEC-2 | When a claim matches a unit's name against a unit pattern, it shall decide the match exactly as `sh`'s `case` decides it, on the machine and in the build. | derived: serves STD-SEC-32, STD-SEC-34, STD-SEC-38 (`hardening:exposure/every_unit_held`, `hardening:apparmor/every_process_profiled`); `crates/atomos-config/src/expectations/hardening.rs` | in force | security.integrity | critical | test: partition, property |

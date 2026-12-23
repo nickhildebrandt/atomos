@@ -1477,6 +1477,10 @@ name = "check_ci_lists"
 path = "targets/check_ci_lists.rs"
 
 [[bin]]
+name = "check_specification"
+path = "targets/check_specification.rs"
+
+[[bin]]
 name = "read_frame_trace"
 path = "targets/read_frame_trace.rs"
 
