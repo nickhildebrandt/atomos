@@ -27,7 +27,7 @@ use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
 
 use common::bus::{Bus, PATIENCE, connected};
-use common::fake::{contents, file};
+use common::descriptors::{contents, file};
 
 /// The name the serving connection holds.
 const SERVICE: &str = "org.atomos.Test";

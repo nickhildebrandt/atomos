@@ -23,7 +23,7 @@ use atomos_testkit::timeout::Timeout;
 
 use common::bus::{self, Bus};
 use common::compositor::{Compositor, Offered};
-use common::logind::{self, Said};
+use common::logind::{self, Losses, Said};
 
 /// The program as built.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-settingsd");
@@ -140,13 +140,11 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
         .prefix("atomos-settingsd-")
         .tempdir()
         .expect("a directory of the test's own");
-    let _logind = logind::start(
-        &system,
-        Said {
-            backlights: directory.path().to_owned(),
-            ..Said::laptop()
-        },
-    );
+    // The daemon runs as the test's user: logind keeps the session of it.
+    let mut said = Said::laptop_of(atomos_syscall::process::getuid().as_raw());
+    said.logind.classes = Some(directory.path().to_owned());
+    let _logind = logind::logind(&system, &said, &Losses::default());
+    let _systemd = logind::systemd(&system, &said);
     // The connection the compositor made for the daemon, handed across
     // its start as a compositor hands a client it starts one.
     let (compositor_side, handed) = UnixStream::pair().expect("a connection");
@@ -203,13 +201,11 @@ fn the_public_display_is_never_asked_for_the_idle_notifier() {
         .prefix("atomos-settingsd-")
         .tempdir()
         .expect("a directory of the test's own");
-    let _logind = logind::start(
-        &system,
-        Said {
-            backlights: directory.path().to_owned(),
-            ..Said::laptop()
-        },
-    );
+    // The daemon runs as the test's user: logind keeps the session of it.
+    let mut said = Said::laptop_of(atomos_syscall::process::getuid().as_raw());
+    said.logind.classes = Some(directory.path().to_owned());
+    let _logind = logind::logind(&system, &said, &Losses::default());
+    let _systemd = logind::systemd(&system, &said);
     // The public display, which every application reaches: listened on,
     // and never connected to.
     let display = directory.path().join("wayland-1");

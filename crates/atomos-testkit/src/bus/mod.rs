@@ -42,6 +42,16 @@
 //! testkit started, whose buses are the ones the testkit gave it
 //! ([`GIVEN`]), and are passed on: the headless display's tests start a
 //! second instance of their app on the display's bus.
+//!
+//! **And what stands on it.** A service the test stands in for -- logind,
+//! a notification server, the bus of a portal -- is one [`Service`]: a
+//! connection that owns its names, answers by the test's [`Answerer`] and
+//! keeps every [`Call`]; logind's own is [`crate::logind`]'s. A client's
+//! refusals of what no bus would send are reached on a [`Scripted`] bus
+//! instead, whose every byte the test writes.
+
+mod scripted;
+mod service;
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -57,6 +67,9 @@ use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 
 use crate::timeout::Timeout;
+
+pub use scripted::{Client, Scripted};
+pub use service::{Answerer, Call, Outbox, Service, answer, refusal};
 
 /// The variable a D-Bus client -- libdbus, sd-bus, GIO -- finds the
 /// machine's system bus by.

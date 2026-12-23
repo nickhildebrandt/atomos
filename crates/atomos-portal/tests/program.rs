@@ -4,18 +4,26 @@
 //! atomos program does (decision 0068); ends saying why where the session's
 //! bus is not named or not there, or its name is another's; and serves its
 //! name until the bus closes the connection -- or ends saying so where the
-//! bus breaks the protocol. Its buses are fakes of the test's own, which
-//! answer the program's questions as the test's script says.
-
-mod common;
+//! bus breaks the protocol. Its buses are scripted ones of the test's own
+//! (`atomos_testkit::bus::Scripted`), which answer the program's questions
+//! as the test's script says.
 
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
+use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
 
-use common::fake::{Fake, Peer};
+/// A bus the test scripts, the one connection it accepts authenticated,
+/// passing descriptors, and its `Hello` answered before `script` goes on.
+fn welcomed(script: impl FnOnce(&mut Client) + Send + 'static) -> Scripted {
+    Scripted::serve(|client| {
+        client.authenticate(true);
+        client.welcome();
+        script(client);
+    })
+}
 
 /// The program, its session's bus at `address`, its settings' files out of
 /// reach.
@@ -41,13 +49,13 @@ fn ended(run: Run) -> (Option<i32>, String) {
 /// The portal's questions before its name read and answered -- the rules
 /// of dconf's notices, from dconf's name alone, and of that name's holder,
 /// and who holds it, nobody -- and then its `RequestName` read.
-fn asked_for_its_name(peer: &mut Peer) -> Message {
+fn asked_for_its_name(peer: &mut Client) -> Message {
     asked_for_its_name_flooded(peer, |_| {})
 }
 
 /// [`asked_for_its_name`], `flood` run while the first rule waits for its
 /// answer.
-fn asked_for_its_name_flooded(peer: &mut Peer, flood: impl FnOnce(&mut Peer)) -> Message {
+fn asked_for_its_name_flooded(peer: &mut Client, flood: impl FnOnce(&mut Client)) -> Message {
     let mut flood = Some(flood);
     for heard in [
         "type='signal',sender='ca.desrt.dconf',interface='ca.desrt.dconf.Writer',member='Notify'",
@@ -74,7 +82,7 @@ fn asked_for_its_name_flooded(peer: &mut Peer, flood: impl FnOnce(&mut Peer)) ->
 
 /// The portal's question who holds dconf's name read, and answered that
 /// nobody does.
-fn nobody_holds_dconf(peer: &mut Peer) {
+fn nobody_holds_dconf(peer: &mut Client) {
     let holder = peer.message();
     assert_eq!(holder.member().map(AsRef::as_ref), Some("GetNameOwner"));
     assert_eq!(
@@ -121,11 +129,11 @@ fn the_program_without_a_session_bus_says_so_and_ends() {
 
 #[test]
 fn the_program_whose_name_another_holds_or_is_refused_ends() {
-    let held = Fake::serve(|peer| {
+    let held = welcomed(|peer| {
         let name = asked_for_its_name(peer);
         peer.answer(&name, vec![Value::Uint32(3)]);
     });
-    let (code, said) = ended(program(&held.address));
+    let (code, said) = ended(program(held.address()));
     held.ended();
     assert_eq!(code, Some(1));
     assert!(
@@ -134,13 +142,13 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
         ),
         "{said}"
     );
-    let refused = Fake::serve(|peer| {
+    let refused = welcomed(|peer| {
         let name = asked_for_its_name(peer);
         let refusal = Message::error(&name, "org.freedesktop.DBus.Error.AccessDenied", "no")
             .expect("a refusal");
         peer.send(&refusal);
     });
-    let (code, said) = ended(program(&refused.address));
+    let (code, said) = ended(program(refused.address()));
     refused.ended();
     assert_eq!(code, Some(1));
     assert!(said.contains("<3>atomos-portal: org.freedesktop.portal.Desktop could not be taken: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"), "{said}");
@@ -148,13 +156,13 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
 
 #[test]
 fn the_program_refused_dconf_s_notices_ends() {
-    let refused = Fake::serve(|peer| {
+    let refused = welcomed(|peer| {
         let rule = peer.message();
         let refusal = Message::error(&rule, "org.freedesktop.DBus.Error.AccessDenied", "no")
             .expect("a refusal");
         peer.send(&refusal);
     });
-    let (code, said) = ended(program(&refused.address));
+    let (code, said) = ended(program(refused.address()));
     refused.ended();
     assert_eq!(code, Some(1));
     assert!(said.contains("<3>atomos-portal: dconf could not be followed: the session's bus failed: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"), "{said}");
@@ -162,7 +170,7 @@ fn the_program_refused_dconf_s_notices_ends() {
 
 #[test]
 fn messages_let_go_while_the_program_waited_make_it_ask_dconf_s_holder_again() {
-    let bus = Fake::serve(|peer| {
+    let bus = welcomed(|peer| {
         let name = asked_for_its_name_flooded(peer, |peer| {
             // More than the connection keeps while a call waits: 17 MiB.
             let large = Value::from("x".repeat(1 << 20));
@@ -178,7 +186,7 @@ fn messages_let_go_while_the_program_waited_make_it_ask_dconf_s_holder_again() {
         // Asked again, what was let go perhaps dconf's name changing hands.
         nobody_holds_dconf(peer);
     });
-    let (code, said) = ended(program(&bus.address));
+    let (code, said) = ended(program(bus.address()));
     bus.ended();
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains(" message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again\n"), "{said}");
@@ -186,20 +194,20 @@ fn messages_let_go_while_the_program_waited_make_it_ask_dconf_s_holder_again() {
 
 #[test]
 fn the_program_serves_until_the_bus_closes_and_ends_where_it_breaks() {
-    let closing = Fake::serve(|peer| {
+    let closing = welcomed(|peer| {
         let name = asked_for_its_name(peer);
         peer.answer(&name, vec![Value::Uint32(1)]);
     });
-    let (code, said) = ended(program(&closing.address));
+    let (code, said) = ended(program(closing.address()));
     closing.ended();
     assert_eq!(code, Some(0), "{said}");
-    let breaking = Fake::serve(|peer| {
+    let breaking = welcomed(|peer| {
         let name = asked_for_its_name(peer);
         peer.answer(&name, vec![Value::Uint32(1)]);
         // A byte order no message has.
         peer.write(&[b'x'; 16]);
     });
-    let (code, said) = ended(program(&breaking.address));
+    let (code, said) = ended(program(breaking.address()));
     breaking.ended();
     assert_eq!(code, Some(1));
     assert!(said.contains("<3>atomos-portal: the session's bus failed: the session's bus failed: a message broke the protocol"), "{said}");
@@ -207,7 +215,7 @@ fn the_program_serves_until_the_bus_closes_and_ends_where_it_breaks() {
 
 #[test]
 fn a_call_without_answer_is_not_answered_and_one_that_does_not_read_is_refused() {
-    let bus = Fake::serve(|peer| {
+    let bus = welcomed(|peer| {
         let name = asked_for_its_name(peer);
         peer.answer(&name, vec![Value::Uint32(1)]);
         // A second answer to the portal's question, which nothing waits
@@ -247,7 +255,7 @@ fn a_call_without_answer_is_not_answered_and_one_that_does_not_read_is_refused()
             Some("org.freedesktop.DBus.Error.InvalidArgs")
         );
     });
-    let (code, said) = ended(program(&bus.address));
+    let (code, said) = ended(program(bus.address()));
     bus.ended();
     assert_eq!(code, Some(0), "{said}");
 }
