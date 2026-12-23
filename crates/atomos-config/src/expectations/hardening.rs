@@ -169,13 +169,34 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 \\005\\000\\000\\000\\000\\020\\000\\000\\270\\001\\000\\000\\000\\061\\333\\315\\200";
 
 /// The most `systemd-analyze security` may score the resolver at, in tenths:
-/// what the drop-in this project lays over Debian's Unbound unit has to keep
-/// it under (Q-091). Debian's unit alone scores 9.4, root with everything
-/// root has; the drop-in brings it to 2.4 -- root until it has bound its
-/// ports and given its control socket to its group, then its own user. 2.7
-/// leaves the room a systemd update moving a weight needs without letting a
-/// lost directive through.
-pub const RESOLVER_EXPOSURE: u32 = 27;
+/// what atomos's own unit of Unbound has to keep it under (Q-091). Debian's
+/// unit, which atomos does not ship, scores 9.4, root with everything root
+/// has; atomos's 1.7 -- its own account from its first instruction, binding
+/// port 53 and nothing more (measured with systemd 257, 2026-12-23,
+/// measurement 0225). 1.9 leaves the room a systemd update moving a weight
+/// needs, and none for the same unit started as root (2.0) or granted what
+/// becoming its own account took before (2.1).
+pub const RESOLVER_EXPOSURE: u32 = 19;
+
+/// Resolver's unit, atomos's own (`atomos_modules::unbound::unit`): the one
+/// unit of Unbound's in an image (Q-091, the owner, 2026-12-23 07:20).
+pub const RESOLVER_UNIT: &str = "/etc/systemd/system/unbound.service";
+
+/// What of Unbound's package an image does not carry, as dpkg is told to
+/// leave it out (`path-exclude`) where atomos runs Unbound under a unit of
+/// its own: Debian's unit; the one other unit, which hands the resolver to a
+/// `resolvconf` no machine has; the helper both ran as root around every
+/// start -- to copy the root's keys into a file Unbound would track by RFC
+/// 5011, register the resolver with `resolvconf` and set a chroot up, none of
+/// which a machine wants (Q-151, Q-053); and the System V script, which ran
+/// the same helper, with the ordering it gives `insserv`.
+pub const RESOLVER_NOT_UNPACKED: [&str; 5] = [
+    "/usr/lib/systemd/system/unbound.service",
+    "/usr/lib/systemd/system/unbound-resolvconf.service",
+    "/usr/libexec/unbound-helper",
+    "/etc/init.d/unbound",
+    "/etc/insserv.conf.d/unbound",
+];
 
 /// The ceiling for the DHCP server of a network, Kea, in tenths: Debian's
 /// unit, which starts it as its own user and confines nothing else, scores
@@ -1331,7 +1352,8 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
     });
 }
 
-/// Debian's daemons, run under the drop-in that confines them: systemd's own
+/// Debian's daemons, run under the drop-in that confines them or a unit of
+/// atomos's own in its place: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
 /// machine -- and running, which a measure of a unit nothing started would not
 /// say (Q-091).
@@ -1401,6 +1423,58 @@ fn confinement(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// That the resolver, where one is served, runs under atomos's own unit and
+/// no other: systemd reads it from [`RESOLVER_UNIT`], as the `unbound`
+/// account, reloaded by `unbound-control` and with nothing run around its
+/// start; and nothing of [`RESOLVER_NOT_UNPACKED`] is on the machine (Q-091,
+/// measurement 0225). Asked of the running machine, as systemd reads the
+/// unit -- so that a package's unit a filter missed, which atomos's own would
+/// shadow and every other claim pass over, is found. Broken by a command
+/// run before its start, laid over the unit by a drop-in.
+///
+/// Verifies: STD-SEC-32 (the resolver held by the one unit its ceiling is
+/// measured on, `hardening:exposure/every_unit_held` holding the rest).
+/// Class P: the unit systemd reads, its account, what runs around its start
+/// and its reload, and each path of [`RESOLVER_NOT_UNPACKED`] absent.
+fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
+    let served = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider);
+    if !served {
+        return None;
+    }
+    let unit = RESOLVER_UNIT.rsplit('/').next().unwrap_or(RESOLVER_UNIT);
+    let shown = |property: &str| format!("$(systemctl show -P {property} {unit})");
+    let gone: Vec<String> = RESOLVER_NOT_UNPACKED
+        .iter()
+        .map(|path| format!("test ! -e {path}"))
+        .collect();
+    Some(Expectation {
+        breaker: dropped_in(unit, Section::Service, "ExecStartPre=/usr/bin/true\n"),
+        id: format!("hardening:own_unit/{unit}"),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
+                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
+                     esac && {}",
+                    shown("FragmentPath"),
+                    shown("User"),
+                    shown("ExecStartPre"),
+                    shown("ExecStopPost"),
+                    shown("ExecReload"),
+                    gone.join(" && "),
+                ),
+            ],
+        },
+    })
 }
 
 /// That `unit` is held under `ceiling`.
@@ -1685,6 +1759,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend([modules(), command_line(), helper_layers()].concat());
 
     out.extend(confinement(config));
+    out.extend(resolver_s_own_unit(config));
     every_unit_held(config, &mut out);
     out.push(nothing_denied());
     if config.desktop.is_none() && config.kiosk.is_none() {
