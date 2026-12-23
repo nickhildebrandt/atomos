@@ -320,8 +320,7 @@ pub(crate) fn held_to(
 /// A file that does not read.
 pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor, Error> {
     let display = project.display().to_string();
-    let (_, rendered) = crate::reading::resolved(project, &display, source)?;
-    let read = atomos_config::project::read(&display, &rendered)?;
+    let (read, _) = crate::reading::project_read(project, &display, source)?;
     Ok(read.with_places(|places| {
         atomos_config::schema::administrators::anchor(
             &display,

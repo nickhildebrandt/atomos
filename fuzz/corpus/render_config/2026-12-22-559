@@ -1,7 +1,0 @@
-variables:
-  # {{ a }} vf
-  a:
-    value: oka
-vm: #*ffHbsvuriables:
-  C {{ a }} vf*  a:
-  |

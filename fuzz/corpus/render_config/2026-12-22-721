@@ -1,7 +1,0 @@
-lbva;	vz
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 0xd8
-bate	$oguubgk	{{ cores * factor + 1 }}(

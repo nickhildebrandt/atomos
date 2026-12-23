@@ -1,7 +1,0 @@
-vcre: gw
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2
-dewoxon: !wohwexs {{ cores	% factor	/ 1 }}"
