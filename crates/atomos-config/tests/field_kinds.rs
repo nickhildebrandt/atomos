@@ -21,9 +21,10 @@
 //!   `removed` for a key the language once had and whose function left it
 //!   (Q-331), which a file never writes: its absence is nothing, and its
 //!   row says it is refused wherever it is written.
-//! - **One kind for one leaf name** (N1), across both files: `reachable_from`
-//!   is an opening wherever it is written, `address` a fact. A leaf that
-//!   holds others in one place and a value in another is two words in one;
+//! - **One kind for one leaf name** (S-CLASS-13), across both files:
+//!   `reachable_from` is an opening wherever it is written, `address` a
+//!   fact. A leaf that holds others in one place and a value in another is
+//!   two words in one;
 //!   among the fields that hold a value the kinds are compared, an opening
 //!   and its narrowing one kind, the two sides of who reaches what. Apart
 //!   are a record, a removed key, a reference named, by P3, for the list it
