@@ -25,7 +25,7 @@
 //! ships for the target, beside the keyring, and the build puts it into
 //! the image with the vault it needs.
 
-use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, Protocol, SETTINGS, UNIT};
+use atomos_config::schema::dyndns::{CREDENTIAL, Protocol, SETTINGS, UNIT};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -33,10 +33,11 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Kind, Network, ProgramManifest};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Kind, Network, Service};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -215,7 +216,6 @@ impl Module for Dyndns {
                 because: "what atomos-dyndns keeps, where and how (dyndns)".to_owned(),
             },
         )?;
-        let unit = UNIT.trim_end_matches(".service");
         // Root's alone, as every part of the table is: the names are nobody
         // else's business.
         build
@@ -232,33 +232,42 @@ impl Module for Dyndns {
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(
-            build.image,
-            &Service {
-                kind: Kind::Exec,
-                // The kernel says when the interface's address changes; with
-                // `address_from` there is nothing of the kernel's to ask.
-                netlink: step.inputs.contains_key("interface"),
-                credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
-                // Asked once there is a way out, once the provider's name
-                // can be asked -- the machine's resolver is up before
-                // `nss-lookup.target`, and a first update asked before it
-                // waits a minute for its second -- and once the keyring that
-                // gives the secret answers.
-                after: vec![
-                    "network-online.target".to_owned(),
-                    "nss-lookup.target".to_owned(),
-                    atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-                ],
-                wants: vec!["network-online.target".to_owned()],
-                ..Service::new(
-                    unit,
-                    "Keep the instance's domain pointing at this machine's public address",
-                )
-                .running(&[PROGRAM])
-                .reaching(Network::Internet)
-                .wanted_by("multi-user.target")
-            },
+        // The kernel says when the interface's address changes; with
+        // `address_from` there is nothing of the kernel's to ask.
+        systemd::install(build.image, &unit(step.inputs.contains_key("interface")))
+    }
+}
+
+/// atomos-dyndns's unit: its program ([`manifest`]), asked once there is a
+/// way out, once the provider's name can be asked -- the machine's resolver
+/// is up before `nss-lookup.target`, and a first update asked before it
+/// waits a minute for its second -- and once the keyring that gives the
+/// secret answers.
+fn unit(netlink: bool) -> Service {
+    let mut service = Service::declared(manifest(netlink));
+    service.after = vec![
+        "network-online.target".to_owned(),
+        "nss-lookup.target".to_owned(),
+        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    service.wanted_by("multi-user.target")
+}
+
+/// atomos-dyndns, as the build knows it (decision 0323): a user of the
+/// moment that reaches the network, asks the kernel over netlink where it
+/// follows an interface -- `netlink` -- and is handed the account's secret
+/// by the keyring.
+fn manifest(netlink: bool) -> ProgramManifest {
+    ProgramManifest {
+        kind: Kind::Exec,
+        network: Network::Internet,
+        netlink,
+        credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        ..ProgramManifest::new(
+            UNIT.trim_end_matches(".service"),
+            "Keep the instance's domain pointing at this machine's public address",
         )
+        .program(&atomos_programs::DYNDNS, &[])
     }
 }

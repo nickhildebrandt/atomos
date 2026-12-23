@@ -45,6 +45,7 @@ crates/atomos-modules/src/systemd/mod.rs	unit rendering, a base module -- `syste
 crates/atomos-modules/src/systemd/mounts.rs	unit rendering, a base module -- The units that mount a filesystem at boot
 crates/atomos-modules/src/systemd/sayable.rs	unit rendering, a base module -- What a unit file cannot say so that systemd reads it back as it was given
 crates/atomos-modules/src/hardening.rs	unit rendering, a base module -- `hardening` — the promises every image keeps, whether or not anybody asked
+crates/atomos-program-manifest/src/compile.rs	unit rendering -- One manifest's walls, compiled into the unit that runs its program (decision 0323)
 crates/atomos-image/src/fat.rs	the image's layout on disk -- A FAT32 filesystem, for the one thing this project puts on one
 crates/atomos-image/src/gpt.rs	the image's layout on disk -- A GUID partition table, for the disk images this project writes
 crates/atomos-image/src/qcow2.rs	the image's layout on disk -- A qcow2 disk image, which is the file a hypervisor is given

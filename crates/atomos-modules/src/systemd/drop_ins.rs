@@ -14,10 +14,11 @@ use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, sayable_value};
-use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED, doing};
+use super::{DIRECTORY, ID, PACKAGED, doing};
 use crate::systemfile::{self, SystemFile};
 
 /// A daemon a package ships, and what it can live with (Q-091).
@@ -36,8 +37,9 @@ pub struct Daemon<'a> {
     pub unit: &'a str,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
-    /// The socket families it opens: `AF_UNIX`, `AF_INET`, `AF_NETLINK` …
-    pub families: &'a [&'a str],
+    /// The socket families it opens, of the one list of them
+    /// ([`AddressFamily`]).
+    pub families: &'a [AddressFamily],
     /// What it keeps of root's power, and nothing else.
     pub capabilities: &'a [Capability],
     /// Where it writes, beside what systemd makes for it.
@@ -165,7 +167,8 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         let _ = writeln!(out, "SystemCallFilter={group}");
     }
     let _ = writeln!(out, "RestrictAddressFamilies=");
-    let _ = writeln!(out, "RestrictAddressFamilies={}", daemon.families.join(" "));
+    let families: Vec<&str> = daemon.families.iter().map(|family| family.word()).collect();
+    let _ = writeln!(out, "RestrictAddressFamilies={}", families.join(" "));
     let mut capabilities = daemon.capabilities.to_vec();
     capabilities.sort_unstable();
     capabilities.dedup();

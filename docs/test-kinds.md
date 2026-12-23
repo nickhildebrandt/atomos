@@ -201,3 +201,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
+| atomos-program-manifest | no -- every function held through its public interface, by the tests of `tests/`, as the unit writer and the claims use it | yes | yes | no -- it reads nothing: a description is Rust the build holds, compiled into lines systemd's own reader and the verifier read |

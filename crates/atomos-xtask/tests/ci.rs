@@ -204,8 +204,8 @@ const CONFORMANT: &[(&str, &str)] = &[
         "// SPDX-License-Identifier: Apache-2.0\n\n//! Saying.\n",
     ),
     (
-        "crates/atomos-modules/src/systemd/mod.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
+        "crates/atomos-program-manifest/src/baseline.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The baseline.\n\n/// The directives every unit gets.\npub const BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
     ),
     (
         "docs/modules/systemd-unit.md",
@@ -383,6 +383,7 @@ const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",

@@ -76,11 +76,13 @@
 //!   its account's, read and written by it and nobody else. Broken by a
 //!   drop-in that gives the report's socket to root.
 
+use atomos_program_manifest::Device;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT, RECEIVE_ACCOUNT,
-    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
-    push_socket, pushed_at, writer,
+    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOTS, TAKE_REFUSED, push_socket,
+    pushed_at, writer,
 };
 
 /// And the writer's: its slot's devices alone -- not the real-time clock's,
@@ -218,10 +220,13 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
     let mut out = Vec::new();
     let template = writer("a");
     let instance = template.replace("@.", "@claim.");
-    let devices = [
-        format!("DeviceAllow={SLOT_LINKS}/a rw"),
-        format!("DeviceAllow={SLOT_LINKS}/a-verity rw"),
-    ];
+    // The grant its unit is written from, read from the same manifest
+    // (decision 0323): its own slot's two partitions, by their links.
+    let devices: Vec<String> = Device::Slot("a")
+        .directives()
+        .into_iter()
+        .map(|directive| format!("DeviceAllow={directive}"))
+        .collect();
     let lines: Vec<&str> = WRITER_CONFINED
         .iter()
         .copied()

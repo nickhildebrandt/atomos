@@ -298,7 +298,7 @@ root's could reach systemd's private one, where root is taken for an
 administrator, and none is needed: the writer and the reporter are handed
 the connection systemd accepted; a command of theirs that reaches what the sandbox refuses even
 to root runs outside it (`+`) only for one of the closed list of reasons
-`systemd::Outside` names, said in the unit above it: asking systemd
+`atomos_program_manifest::Outside` names, said in the unit above it: asking systemd
 (`AsksTheManager`) and reading the firmware's
 variables and the ESP (`ReadsTheBootLoader`). Whether the clock is set is
 none of them: it is asked inside the sandbox -- the time service's own

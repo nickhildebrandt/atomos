@@ -42,13 +42,17 @@ use crate::common;
 /// while it serves the others -- and
 /// the two layers of a helper's confinement only the kernel lays, each
 /// broken by a drop-in that takes the call from the claim's process
-/// (decision 0139) -- and the reflector's, which the prober asks while
-/// they are broken.
+/// (decision 0139), and the same two laid under the walls a program whose
+/// helpers confine themselves is compiled to, each broken by a drop-in that
+/// refuses its unit the calls that lay them (decision 0323) -- and the
+/// reflector's, which the prober asks while they are broken.
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
     "networks:serves_nothing/uplink",
     "hardening:confinement/landlock",
     "hardening:confinement/seccomp",
+    "hardening:confined_helpers/landlock",
+    "hardening:confined_helpers/seccomp",
     // The reflector's (roadmap M5.68), each broken by its table laid over
     // without what it announces -- or with the pair the other way -- while
     // the prober asks it.

@@ -41,7 +41,7 @@ pub const NTS_KE: u16 = 4460;
 /// machine, and on one that serves time ([`serves`]) serve it too; its
 /// `wait` is how a unit that judges by the clock asks the kernel whether the
 /// clock is set.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-time";
+pub const PROGRAM: &str = atomos_programs::TIME.path;
 
 /// The command that waits up to `seconds` for the clock to be set, as the
 /// kernel says it (`STA_UNSYNC` clear, a second of error at most): `atomos-time

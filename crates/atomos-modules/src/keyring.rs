@@ -45,8 +45,8 @@
 use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
     CREDENTIAL, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT, MARK_ATTRIBUTES,
-    MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, PROGRAM, RUNTIME_MOUNT, SEAL_UNIT,
-    SEALED, SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL, TO_SEAL_DIRECTORY, Unlock,
+    MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, RUNTIME_MOUNT, SEAL_UNIT, SEALED,
+    SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL, TO_SEAL_DIRECTORY, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -54,12 +54,13 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-
-use crate::apt::{self, Request};
-use crate::systemd::{
-    self, Device, Failing, Kind, Network, Output, Patience, Restart, Root, Service, SystemCalls,
+use atomos_program_manifest::{
+    Device, Failing, Kind, Network, Output, Patience, ProgramManifest, Restart, Root, SystemCalls,
     User,
 };
+
+use crate::apt::{self, Request};
+use crate::systemd::{self, Service};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "keyring";
@@ -246,33 +247,41 @@ fn services(way: Unlock, runtime: bool, early: Option<&str>) -> Vec<Service> {
 /// person, local sockets alone and no capability, none of the calls that
 /// need one or change what the kernel grants it, a runtime directory its
 /// own, and nothing of its memory swapped or dumped.
-fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
-    service.kind = Kind::Notify;
-    service.user = User::Root(case);
-    service.restart = Restart::Never;
-    service.failing = Failing::Halts;
-    service.network = Network::Unix;
-    service.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
-    service.directories.private_runtime = true;
-    service.limits.unswapped = true;
+fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> ProgramManifest {
+    program.kind = Kind::Notify;
+    program.user = User::Root(case);
+    program.restart = Restart::Never;
+    program.failing = Failing::Halts;
+    program.network = Network::Unix;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    program.directories.private_runtime = true;
+    program.limits.unswapped = true;
     match way {
         Unlock::Hypervisor => {
-            service.imported_credentials = vec![IMPORTED.to_owned()];
+            program.imported_credentials = vec![IMPORTED.to_owned()];
             // Until it is ready, as with a person: the early unit sets a span
             // of its own over this.
-            service.start_patience = Some(Patience::ItsReadiness);
+            program.start_patience = Some(Patience::ItsReadiness);
         }
         Unlock::Tpm => {
-            // What the unit that opens it left, read once that unit ended --
-            // never a question (Q-484, decision 0258).
-            service.after.push(OPEN_UNIT.to_owned());
-            service.start_patience = Some(Patience::ItsReadiness);
+            program.start_patience = Some(Patience::ItsReadiness);
         }
         Unlock::Passphrase => {
             // A person at the console may be a while.
-            service.start_patience = Some(Patience::APerson);
-            service.writable.push(QUESTIONS.to_owned());
+            program.start_patience = Some(Patience::APerson);
+            program.writable.push(QUESTIONS.to_owned());
         }
+    }
+    program
+}
+
+/// The unit of `program`, a program [`holding_a_key`] opened `way`: after
+/// the unit that opens it, where the TPM does -- what that unit left, read
+/// once it ended, never a question (Q-484, decision 0258).
+fn holding(program: ProgramManifest, way: Unlock) -> Service {
+    let mut service = Service::declared(program);
+    if way == Unlock::Tpm {
+        service.after.push(OPEN_UNIT.to_owned());
     }
     service
 }
@@ -284,27 +293,8 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
 /// Before the network is set up, which may ask it for a secret: what asks
 /// it orders itself after it.
 fn keyring(way: Unlock, runtime: bool) -> Service {
-    let name = KEYRING_UNIT.trim_end_matches(".service");
-    let mut start = vec![PROGRAM, way.word()];
-    if runtime {
-        start.push(RUNTIME_MOUNT);
-    }
-    let mut service = holding_a_key(
-        Service::new(name, "Open this machine's vault and hold it")
-            .running(&start)
-            .wanted_by("multi-user.target"),
-        Root::Vault,
-        way,
-    );
-    service.directories.runtime = vec![name.to_owned()];
-    service.private_devices = true;
+    let mut service = holding(manifest(way, runtime), way).wanted_by("multi-user.target");
     service.before = vec!["network-pre.target".to_owned()];
-    if way == Unlock::Tpm {
-        // What the TPM opened, which it takes away once it read it; and the
-        // passphrase left to be sealed again in full, in its own runtime
-        // directory (decision 0258).
-        service.writable.push(format!("-{OPENED_DIRECTORY}"));
-    }
     if runtime {
         let mount = format!(
             "{}.mount",
@@ -312,10 +302,37 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
         );
         service.after.push(mount.clone());
         service.wants = vec![mount];
-        // Made by another unit, which may not have mounted it.
-        service.writable.push(format!("-{RUNTIME_MOUNT}"));
     }
     service
+}
+
+/// atomos-keyring, as the build knows it (decision 0323): the program
+/// [`keyring`]'s unit runs.
+fn manifest(way: Unlock, runtime: bool) -> ProgramManifest {
+    let name = KEYRING_UNIT.trim_end_matches(".service");
+    let mut arguments = vec![way.word()];
+    if runtime {
+        arguments.push(RUNTIME_MOUNT);
+    }
+    let mut program = holding_a_key(
+        ProgramManifest::new(name, "Open this machine's vault and hold it")
+            .program(&atomos_programs::KEYRING, &arguments),
+        Root::Vault,
+        way,
+    );
+    program.directories.runtime = vec![name.to_owned()];
+    program.private_devices = true;
+    if way == Unlock::Tpm {
+        // What the TPM opened, which it takes away once it read it; and the
+        // passphrase left to be sealed again in full, in its own runtime
+        // directory (decision 0258).
+        program.writable.push(format!("-{OPENED_DIRECTORY}"));
+    }
+    if runtime {
+        // Made by another unit, which may not have mounted it.
+        program.writable.push(format!("-{RUNTIME_MOUNT}"));
+    }
+    program
 }
 
 /// The early unit (Q-399): `atomos-keyring early`, opening the early key the
@@ -327,35 +344,41 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
 /// person: the derivation has a minute.
 fn early_key(way: Unlock, pool: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
-    let mut service = holding_a_key(
-        Service::new(
+    let mut program = holding_a_key(
+        ProgramManifest::new(
             name,
             "Open this machine's early key, which its vault needs first (Q-399)",
         )
-        .running(&[PROGRAM, "early", way.word(), EARLY_SEALED]),
+        .program(
+            &atomos_programs::KEYRING,
+            &["early", way.word(), EARLY_SEALED],
+        ),
         Root::EarlyKey,
         way,
     );
-    // The early key as the pool keeps it, sealed: never the key itself.
-    service.start_before = vec![vec![
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        format!("/usr/sbin/zfs get -H -o value {EARLY_KEY_PROPERTY} {pool} > {EARLY_SEALED}"),
-    ]];
     if way != Unlock::Passphrase {
-        service.start_patience = Some(Patience::Span("1min"));
+        program.start_patience = Some(Patience::Span("1min"));
     }
-    service.directories.runtime = vec![
+    program.directories.runtime = vec![
         atomos_config::schema::vault::EARLY_DIRECTORY
             .trim_start_matches("/run/")
             .to_owned(),
     ];
-    service.devices = vec![Device::Zfs];
-    service.early = true;
+    program.devices = vec![Device::Zfs];
+    // The early key as the pool keeps it, sealed: never the key itself.
+    program.start_before = vec![vec![
+        "/bin/sh".to_owned(),
+        "-c".to_owned(),
+        format!("/usr/sbin/zfs get -H -o value {EARLY_KEY_PROPERTY} {pool} > {EARLY_SEALED}"),
+    ]];
+    // Before the local filesystems, once the pool is imported, which it
+    // needs.
     let imported = import_unit(pool);
-    service.requires = vec![imported.clone()];
-    service.after.push(imported);
+    let mut service = holding(program, way);
+    service.after.push(imported.clone());
     service.before = vec![EARLY_KEY_UNIT.to_owned()];
+    service.early = true;
+    service.requires = vec![imported];
     service
 }
 
@@ -366,7 +389,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
 /// ask twice. Root's ([`Root::PasswordAgent`]), with the line its one
 /// device and local sockets alone.
 fn serial_agent() -> Service {
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         SERIAL_AGENT,
         "Ask for passwords on the serial line as well as the console",
     )
@@ -374,12 +397,12 @@ fn serial_agent() -> Service {
         "/usr/bin/systemd-tty-ask-password-agent",
         "--watch",
         "--console=/dev/ttyS0",
-    ])
-    .wanted_by(KEYRING_UNIT);
-    service.user = User::Root(Root::PasswordAgent);
-    service.restart = Restart::Never;
-    service.network = Network::Unix;
-    service.devices = vec![Device::SerialLine];
+    ]);
+    program.user = User::Root(Root::PasswordAgent);
+    program.restart = Restart::Never;
+    program.network = Network::Unix;
+    program.devices = vec![Device::SerialLine];
+    let mut service = Service::declared(program).wanted_by(KEYRING_UNIT);
     service.conditions = vec![
         (
             "ConditionKernelCommandLine".to_owned(),
@@ -498,26 +521,10 @@ fn marked() -> String {
 /// devices, no socket and no capability, and decision 0065's barrier where
 /// the SSH step does not lay it.
 fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
-    let mut open = opening();
-    let mut seal = sealing();
-    let mut directory = directory_of_the_seal();
-    let mut mark = marking();
-    for unit in [&mut open, &mut seal, &mut directory, &mut mark] {
-        unit.kind = Kind::Standing;
-        unit.restart = Restart::Never;
-        unit.user = User::Root(Root::VaultPassphrase);
-        // Why the vault did not open leaves the machine as it is said.
-        unit.standard_error = Output::JournalAndConsole;
-        unit.limits.time = Some(SEALING_LIMIT.to_owned());
-    }
-    for unit in [&mut open, &mut seal, &mut mark] {
-        unit.devices = vec![Device::Tpm];
-        unit.groups = vec![systemd::TPM_GROUP.to_owned()];
-    }
-    for unit in [&mut open, &mut mark] {
-        unit.environment
-            .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
-    }
+    let open = opening();
+    let seal = sealing();
+    let directory = directory_of_the_seal();
+    let mark = marking();
     systemd::install(image, &directory)?;
     systemd::install(image, &open)?;
     systemd::install(image, &seal)?;
@@ -526,6 +533,40 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         systemd::hold_the_pcr_barrier(image, step)?;
     }
     Ok(())
+}
+
+/// How the TPM is reached by the units of [`sealed_to_the_tpm`]'s, `reach`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TpmReach {
+    /// Not at all: the one that makes the directory.
+    None,
+    /// Through `systemd-creds`, which finds it itself.
+    Creds,
+    /// Through the TPM2 tools as well, told the device by [`TCTI`].
+    Tools,
+}
+
+/// `program` as each unit of [`sealed_to_the_tpm`]'s runs: once, standing,
+/// as root for the vault's passphrase, its reason for a vault that did not
+/// open leaving the machine as it is said, within [`SEALING_LIMIT`] -- and
+/// with the TPM where it reaches it (`reach`).
+fn of_the_seal(mut program: ProgramManifest, reach: TpmReach) -> ProgramManifest {
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::VaultPassphrase);
+    // Why the vault did not open leaves the machine as it is said.
+    program.standard_error = Output::JournalAndConsole;
+    program.limits.time = Some(SEALING_LIMIT.to_owned());
+    if reach != TpmReach::None {
+        program.devices = vec![Device::Tpm];
+        program.groups = vec![systemd::TPM_GROUP.to_owned()];
+    }
+    if reach == TpmReach::Tools {
+        program
+            .environment
+            .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
+    }
+    program
 }
 
 /// The unit that opens the passphrase `atomos-init` handed on into
@@ -539,7 +580,7 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
 /// vault is recovered through atomos Setup: the vault's passphrase is never
 /// asked for on the machine (Q-484).
 fn opening() -> Service {
-    let mut open = Service::new(
+    let mut program = ProgramManifest::new(
         OPEN_UNIT.trim_end_matches(".service"),
         "Open the passphrase of this machine's vault, which its TPM keeps",
     )
@@ -550,11 +591,17 @@ fn opening() -> Service {
         &format!("--tpm2-signature={POLICY_SIGNATURE}"),
         HANDED,
         OPENED,
-    ])
-    .wanted_by("sysinit.target");
-    open.directories.runtime = vec![OPENED_DIRECTORY.trim_start_matches("/run/").to_owned()];
+    ]);
+    program.directories.runtime = vec![OPENED_DIRECTORY.trim_start_matches("/run/").to_owned()];
     // The keyring reads it after this unit ended.
-    open.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = true;
+    program.start_before = vec![vec![
+        "/bin/sh".to_owned(),
+        "-c".to_owned(),
+        opened_unconfigured(),
+    ]];
+    let mut open =
+        Service::declared(of_the_seal(program, TpmReach::Tools)).wanted_by("sysinit.target");
     open.early = true;
     open.after = std::iter::once("tpm2.target")
         .chain(EARLY_TPM_UNITS.iter().copied())
@@ -566,11 +613,6 @@ fn opening() -> Service {
         KEYRING_UNIT.to_owned(),
     ];
     open.conditions = vec![("ConditionPathExists".to_owned(), HANDED.to_owned())];
-    open.start_before = vec![vec![
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        opened_unconfigured(),
-    ]];
     open
 }
 
@@ -580,7 +622,7 @@ fn opening() -> Service {
 /// synced before it takes [`SEALED`]'s name, the ESP synced again. What the
 /// keyring left is taken away however it ended.
 fn sealing() -> Service {
-    let mut seal = Service::new(
+    let mut program = ProgramManifest::new(
         SEAL_UNIT.trim_end_matches(".service"),
         "Seal the passphrase of this machine's vault to its TPM",
     )
@@ -594,9 +636,8 @@ fn sealing() -> Service {
         "--tpm2-pcrs=7+12",
         TO_SEAL,
         SEALING,
-    ])
-    .wanted_by("multi-user.target");
-    seal.start_before = vec![
+    ]);
+    program.start_before = vec![
         vec!["/bin/sh".to_owned(), "-c".to_owned(), sealed_unconfigured()],
         // What a sealing cut short left, which `systemd-creds` would not
         // write over.
@@ -606,7 +647,7 @@ fn sealing() -> Service {
             SEALING.to_owned(),
         ],
     ];
-    seal.start_after = vec![
+    program.start_after = vec![
         // On the disk before it takes the seal's name: FAT renames nothing
         // atomically, and a rename cut short must find the new seal written.
         vec![
@@ -630,7 +671,7 @@ fn sealing() -> Service {
     ];
     // The passphrase taken away whether the sealing held or not: it was left
     // for this unit alone.
-    seal.stop_after = vec![vec![
+    program.stop_after = vec![vec![
         "/usr/bin/rm".to_owned(),
         "-f".to_owned(),
         TO_SEAL.to_owned(),
@@ -639,10 +680,12 @@ fn sealing() -> Service {
     // sandbox that cannot be set up, or a dependency that failed, would skip
     // `ExecStopPost=`, and leave the passphrase in `/run` until the machine
     // stops.
-    seal.writable = vec![
+    program.writable = vec![
         format!("-{SEALED_DIRECTORY}"),
         format!("-{TO_SEAL_DIRECTORY}"),
     ];
+    let mut seal =
+        Service::declared(of_the_seal(program, TpmReach::Creds)).wanted_by("multi-user.target");
     seal.after = vec![
         KEYRING_UNIT.to_owned(),
         "tpm2.target".to_owned(),
@@ -661,11 +704,14 @@ fn sealing() -> Service {
 /// the mark would then keep shut for good. Retried at every start until it
 /// holds.
 fn marking() -> Service {
-    let mut mark = Service::new(
-        MARK_UNIT.trim_end_matches(".service"),
-        "Mark in the TPM that this machine's vault is sealed in full",
-    )
-    .running(&["/bin/sh", "-c", &marked()])
+    let mut mark = Service::declared(of_the_seal(
+        ProgramManifest::new(
+            MARK_UNIT.trim_end_matches(".service"),
+            "Mark in the TPM that this machine's vault is sealed in full",
+        )
+        .running(&["/bin/sh", "-c", &marked()]),
+        TpmReach::Tools,
+    ))
     .wanted_by("multi-user.target");
     // Only after the opening held: a seal that did not open proves nothing.
     mark.requires = vec![OPEN_UNIT.to_owned()];
@@ -690,12 +736,13 @@ fn marking() -> Service {
 /// alone -- so that the unit that seals writes that directory and nothing
 /// beside it, the machine ID least of all.
 fn directory_of_the_seal() -> Service {
-    let mut directory = Service::new(
+    let mut program = ProgramManifest::new(
         DIRECTORY_UNIT.trim_end_matches(".service"),
         "Make the directory of the ESP this machine's vault is kept sealed in",
     )
     .running(&["/usr/bin/mkdir", SEALED_DIRECTORY]);
-    directory.writable = vec![ESP_DIRECTORY.to_owned()];
+    program.writable = vec![ESP_DIRECTORY.to_owned()];
+    let mut directory = Service::declared(of_the_seal(program, TpmReach::None));
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),
         format!("!{SEALED_DIRECTORY}"),
@@ -750,7 +797,7 @@ mod tests {
             crate::systemd::install(&mut image, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
-                    service.name,
+                    service.program.name,
                     atomos_error::said(&error)
                 )
             });

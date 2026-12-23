@@ -625,6 +625,7 @@ dependencies = [
  "atomos-kiosk-options",
  "atomos-network-plan",
  "atomos-password-policy",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
@@ -1601,6 +1602,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-realtime",
  "atomos-reflect",
@@ -2057,6 +2059,14 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-program-manifest"
+version = "0.1.0"
+dependencies = [
+ "atomos-programs",
+ "proptest",
 ]
 
 [[package]]
@@ -2675,6 +2685,7 @@ dependencies = [
  "atomos-modules",
  "atomos-netlink",
  "atomos-oci",
+ "atomos-program-manifest",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",

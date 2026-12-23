@@ -5,8 +5,9 @@
 //! switches hardening off.
 //!
 //! Units are rendered in Rust by one module (§5a), atomos-modules'
-//! `systemd`, whose `mod.rs` holds the baseline in `const BASELINE`. So
-//! three rules hold it:
+//! `systemd`, which writes into every unit the baseline the program
+//! manifest's leaf holds in `baseline.rs`'s `const BASELINE` (decision
+//! 0323). So three rules hold it:
 //!
 //! - [`BASELINE`]: the baseline the unit module writes is the table its page,
 //!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
@@ -51,8 +52,9 @@ const UNIT_WRITERS_PARAGRAPH: &str = "\u{a7}12 one unit writer";
 /// The paragraph of hardening that has no switch.
 const SWITCHES_PARAGRAPH: &str = "\u{a7}12 not switchable";
 
-/// The file that writes the baseline into every unit.
-const WRITER: &str = "crates/atomos-modules/src/systemd/mod.rs";
+/// The file that holds the baseline the unit module writes into every unit
+/// (decision 0323).
+const WRITER: &str = "crates/atomos-program-manifest/src/baseline.rs";
 
 /// The page that says what the baseline is.
 const PAGE: &str = "docs/modules/systemd-unit.md";
@@ -799,7 +801,7 @@ mod tests {
             said(&BASELINE, &BASELINE.breakers[1].tree()),
             [
                 "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
-                 crates/atomos-modules/src/systemd/mod.rs's BASELINE does not write it: \
+                 crates/atomos-program-manifest/src/baseline.rs's BASELINE does not write it: \
                  hardening is the default; a service that genuinely needs it relaxed is a named \
                  exception, not a missing line (\u{a7}12 baseline)"
             ]
@@ -807,7 +809,7 @@ mod tests {
         assert_eq!(
             said(&BASELINE, &BASELINE.breakers[2].tree()),
             [
-                "crates/atomos-modules/src/systemd/mod.rs:5:0: writes UMask=0077 into every \
+                "crates/atomos-program-manifest/src/baseline.rs:5:0: writes UMask=0077 into every \
                  unit, and docs/modules/systemd-unit.md does not say so: add it to the table \
                  under \"Every unit gets these\", with why (\u{a7}8) (\u{a7}12 baseline)"
             ]
@@ -820,7 +822,10 @@ mod tests {
         assert_eq!(
             changed,
             [
-                ("crates/atomos-modules/src/systemd/mod.rs".to_owned(), 3),
+                (
+                    "crates/atomos-program-manifest/src/baseline.rs".to_owned(),
+                    3
+                ),
                 ("docs/modules/systemd-unit.md".to_owned(), 10)
             ]
         );
@@ -834,8 +839,8 @@ mod tests {
         assert_eq!(
             said(&BASELINE, &BASELINE.breakers[0].tree()),
             [
-                "crates/atomos-modules/src/systemd/mod.rs:0:0: is not there, and with it the one \
-                 place the \u{a7}12 baseline is written: point the rule at where it went \
+                "crates/atomos-program-manifest/src/baseline.rs:0:0: is not there, and with it \
+                 the one place the \u{a7}12 baseline is written: point the rule at where it went \
                  (\u{a7}12 baseline)",
                 "docs/modules/systemd-unit.md:0:0: is not there, and with it the statement of \
                  what the \u{a7}12 baseline is: point the rule at where it went (\u{a7}12 baseline)"
@@ -869,7 +874,7 @@ mod tests {
         assert_eq!(
             found,
             [
-                "crates/atomos-modules/src/systemd/mod.rs:1",
+                "crates/atomos-program-manifest/src/baseline.rs:1",
                 "docs/modules/systemd-unit.md:0"
             ]
         );
