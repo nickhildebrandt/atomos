@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bogons the firewall refuses on a network the internet reaches into,
-//! held to IANA's IPv4 Special-Purpose Address Registry (RFC 6890) as it
-//! stood at its last update, a dated copy in `tests/fixtures/iana/`
-//! (`make-fixtures.sh` fetches it again): every block marked *globally
-//! reachable: false*, less every block inside one marked true or not
-//! applicable -- and, beside the registry, multicast, which is never a
-//! source. IPv6 is off on every machine, and the firewall filters IPv4
-//! alone.
+//! The bogons the firewall refuses, held to IANA's Special-Purpose Address
+//! Registries (RFC 6890) as they stood at their last updates, dated copies
+//! in `tests/fixtures/iana/` (`make-fixtures.sh` fetches them again): every
+//! block marked *globally reachable: false*, less every block inside one
+//! marked true or not applicable -- and, beside the registries, IPv4's
+//! multicast, which is never a source, and over IPv6 all but the global
+//! unicast space (RFC 4291 2.4).
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_config::filtering::BOGONS;
 
 /// A set of addresses as its runs, each the first and the last address:
 /// sorted, and none touching another.
-type Runs = Vec<(u64, u64)>;
+type Runs = Vec<(u128, u128)>;
 
-/// The registry as IANA published it at its update of 2026-12-08.
+/// The IPv4 registry as IANA published it at its update of 2026-12-08.
 const IPV4: &str = include_str!("fixtures/iana/iana-ipv4-special-registry-2026-12-08.csv");
+
+/// The IPv6 registry as IANA published it at its update of 2025-10-09.
+const IPV6: &str = include_str!("fixtures/iana/iana-ipv6-special-registry-2025-10-09.csv");
 
 /// The fields of one line of IANA's CSV: commas inside quotes are the
 /// field's, and a doubled quote is one.
@@ -40,19 +42,23 @@ fn fields(line: &str) -> Vec<String> {
     out
 }
 
-/// The run `written` is: an address and its prefix length, or an address
-/// alone.
-fn run(written: &str) -> (u64, u64) {
-    let (base, length) = written
-        .split_once('/')
-        .map_or((written, 32), |(base, length)| {
-            (base, length.parse().expect("a prefix length"))
-        });
-    let host = u64::from(u32::MAX.checked_shr(length).unwrap_or(0));
-    let first = u64::from(u32::from(
-        base.parse::<Ipv4Addr>()
-            .unwrap_or_else(|_| panic!("{written}")),
-    ));
+/// The run `written` is: an address of either family and its prefix
+/// length, or an address alone.
+fn run(written: &str) -> (u128, u128) {
+    let (base, length) = written.split_once('/').unwrap_or((written, ""));
+    let (first, bits) = match base
+        .parse::<IpAddr>()
+        .unwrap_or_else(|_| panic!("{written}"))
+    {
+        IpAddr::V4(address) => (u128::from(u32::from(address)), 32),
+        IpAddr::V6(address) => (u128::from(address), 128),
+    };
+    let length: u32 = if length.is_empty() {
+        bits
+    } else {
+        length.parse().expect("a prefix length")
+    };
+    let host = (u128::MAX >> (128 - bits)).checked_shr(length).unwrap_or(0);
     assert_eq!(first & host, 0, "{written} has a host bit set");
     (first, first | host)
 }
@@ -95,10 +101,24 @@ fn less(from: &Runs, taken: &Runs) -> Runs {
     merged(out)
 }
 
+/// What a registry says of its blocks' reach: those marked *globally
+/// reachable: false*, and those marked true or not applicable, each merged.
+/// A deprecated block, its fields empty, says neither.
+struct Reach {
+    unreachable: Runs,
+    reachable: Runs,
+}
+
 /// What a registry says no internet sender has: the blocks marked
 /// *globally reachable: false*, less those inside them marked true or not
-/// applicable. A deprecated block, its fields empty, says neither.
+/// applicable.
 fn not_globally_reachable(registry: &str) -> Runs {
+    let reach = registry_runs(registry);
+    less(&reach.unreachable, &reach.reachable)
+}
+
+/// A registry's blocks by their reach.
+fn registry_runs(registry: &str) -> Reach {
     let mut header = None;
     let (mut unreachable, mut reachable) = (Vec::new(), Vec::new());
     for line in registry.lines().filter(|line| !line.is_empty()) {
@@ -127,7 +147,10 @@ fn not_globally_reachable(registry: &str) -> Runs {
             }
         }
     }
-    less(&merged(unreachable), &merged(reachable))
+    Reach {
+        unreachable: merged(unreachable),
+        reachable: merged(reachable),
+    }
 }
 
 #[test]
@@ -146,6 +169,24 @@ fn the_bogons_are_the_registry_s_unreachable_blocks_and_multicast() {
 }
 
 #[test]
+fn the_ipv6_bogons_are_the_registry_s_unreachable_blocks_and_all_but_global_unicast() {
+    let (base, length) = atomos_config::ipv6::GLOBAL_UNICAST;
+    let global = vec![run(&format!("{base}/{length}"))];
+    let outside = less(&vec![(0, u128::MAX)], &global);
+    let registry = registry_runs(IPV6);
+    let expected = less(
+        &merged([registry.unreachable, outside].concat()),
+        &registry.reachable,
+    );
+    let ours: Runs = atomos_config::ipv6::BOGONS
+        .iter()
+        .map(|(first, last)| (u128::from(*first), u128::from(*last)))
+        .collect();
+    // Exactly the table's runs, each apart from the next.
+    assert_eq!(ours, expected);
+}
+
+#[test]
 fn a_csv_line_s_quoted_commas_and_footnotes_are_read_as_iana_means_them() {
     assert_eq!(
         fields("\"192.0.0.170/32, 192.0.0.171/32\",\"\"\"This\"\"\",False [1]"),
@@ -154,6 +195,9 @@ fn a_csv_line_s_quoted_commas_and_footnotes_are_read_as_iana_means_them() {
     assert_eq!(run("192.0.0.9"), (0xc000_0009, 0xc000_0009));
     assert_eq!(run("10.0.0.0/8"), (0x0a00_0000, 0x0aff_ffff));
     assert_eq!(run("0.0.0.0/0"), (0, 0xffff_ffff));
+    assert_eq!(run("::1"), (1, 1));
+    assert_eq!(run("fe80::/10"), (0xfe80 << 112, (0xfec0 << 112) - 1));
+    assert_eq!(run("::/0"), (0, u128::MAX));
     // Two runs that touch are one; what is taken out of the middle leaves
     // two.
     assert_eq!(merged(vec![(5, 9), (0, 4)]), [(0, 9)]);
