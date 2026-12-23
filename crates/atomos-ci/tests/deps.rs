@@ -912,6 +912,55 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     );
 }
 
+/// Verifies: REQ-DEP-7. Technique: equivalence partitions of the file the
+/// cache epochs read, in a workspace that builds them -- not there, then
+/// other than cargo resolves. Oracle: specification -- the resolved
+/// features' job fails with one finding, its cause (decision 0159's
+/// amendment of 2026-12-22).
+#[test]
+fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
+    const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
+    let repository = Repository::new();
+    repository.write(
+        "Cargo.toml",
+        &root(
+            "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\"",
+            "",
+        ),
+    );
+    repository.write(
+        "crates/atomos-epoch/Cargo.toml",
+        &member("atomos-epoch", "The epochs.", ""),
+    );
+    repository.write("crates/atomos-epoch/src/lib.rs", "");
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let absent = judged(&repository, deps::features);
+    assert_eq!(
+        absent.failed,
+        [format!(
+            "{FILE} is not there; `cargo xtask features regenerate` writes it"
+        )]
+    );
+    assert!(
+        matches!(&absent.outcome, Outcome::Failed(said)
+            if said == "1 finding(s) of the resolved features"),
+        "{:?}",
+        absent.outcome
+    );
+    repository.write(FILE, "workspace\tatomos-alpha 0.1.0\t-\n");
+    repository.git(&["add", FILE]);
+    let differs = judged(&repository, deps::features);
+    assert!(
+        differs.failed.len() == 1
+            && differs.failed[0].starts_with(&format!(
+                "{FILE} is not what cargo resolves from this workspace's lock and manifests"
+            )),
+        "{:#?}",
+        differs.failed
+    );
+}
+
 /// Verifies: REQ-DEP-8. Technique: fault injection -- a cargo that cannot
 /// be started, no repository. Oracle: specification -- each job's one
 /// finding, never a pass of a check that did not run (§10).
