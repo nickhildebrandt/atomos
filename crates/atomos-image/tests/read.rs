@@ -509,24 +509,55 @@ fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
 
     // An ESP that ends at the last sector a GPT can name -- its size one
     // sector more than a count holds -- and one that starts there, past any
-    // disk. Each is refused for what it then reads.
+    // disk. Each is refused by the one check of a table's partitions, for
+    // where it lies, before anything is counted of it (archreview-r28
+    // R28-8).
     for (first, last, why) in [
-        (0, u64::MAX, "sectors of 0 bytes"),
-        (u64::MAX, u64::MAX, "past the end of the disk"),
+        (
+            0,
+            u64::MAX,
+            "starts before the first sector its table lets a partition use",
+        ),
+        (u64::MAX, u64::MAX, "and the disk's last usable sector is"),
     ] {
         let raw = disk_file(at, Format::Raw, &uki);
-        let header: [u8; 92] = peek(&raw, 512);
-        let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
-        let size = u64::from(u32::from_le_bytes(header[84..88].try_into().expect("four")));
-        let esp = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
-        let entry = (0..128)
-            .map(|index| entries + index * size)
-            .find(|entry| peek::<16>(&raw, *entry) == esp)
-            .expect("an ESP");
+        let (entry, number) = esp_entry(&raw);
         patch(&raw, entry + 32, &first.to_le_bytes());
         patch(&raw, entry + 40, &last.to_le_bytes());
-        says(&refused(&raw), why);
+        let refused = refused(&raw);
+        says(
+            &refused,
+            &format!("the partition table's entry {number} is no partition a disk can hold"),
+        );
+        says(&refused, why);
     }
+}
+
+/// The disk image at `path` with every entry but the ESP's given up -- its
+/// type nought -- so that the ESP may be moved to any sector.
+fn esp_alone(path: &Path) {
+    let header: [u8; 92] = peek(path, 512);
+    let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
+    let size = u64::from(u32::from_le_bytes(header[84..88].try_into().expect("four")));
+    let (esp, _) = esp_entry(path);
+    for entry in (0..128).map(|index| entries + index * size) {
+        if entry != esp {
+            patch(path, entry, &[0; 16]);
+        }
+    }
+}
+
+/// Where the ESP's entry of the disk image at `path` is, in bytes, and its
+/// number, as the kernel numbers a partition.
+fn esp_entry(path: &Path) -> (u64, u64) {
+    let header: [u8; 92] = peek(path, 512);
+    let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
+    let size = u64::from(u32::from_le_bytes(header[84..88].try_into().expect("four")));
+    let esp = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
+    (0..128)
+        .map(|index| (entries + index * size, index + 1))
+        .find(|(entry, _)| peek::<16>(path, *entry) == esp)
+        .expect("an ESP")
 }
 
 #[test]
@@ -579,18 +610,58 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     let sized = disk_file(at, Format::Raw, &uki);
     patch(&sized, 512 + 84, &100u32.to_le_bytes());
     says(&refused(&sized), "entries of 100 bytes");
+    // Boundary values of the ESP's entry against the header's usable
+    // sectors and the disk (the UEFI Specification 2.10, 5.3.2 and 5.3.3):
+    // ending before it begins, ending on the last usable sector -- read --
+    // and on the one after it, each refused naming the entry.
     let backwards = disk_file(at, Format::Raw, &uki);
-    let table: [u8; 92] = peek(&backwards, 512);
-    let entries = u64::from_le_bytes(table[72..80].try_into().expect("eight")) * 512;
-    let size = u64::from(u32::from_le_bytes(table[84..88].try_into().expect("four")));
-    let esp_guid = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
-    let entry = (0..128)
-        .map(|index| entries + index * size)
-        .find(|entry| peek::<16>(&backwards, *entry) == esp_guid)
-        .expect("an ESP");
+    let (entry, number) = esp_entry(&backwards);
+    let named = format!("the partition table's entry {number} is no partition a disk can hold");
     patch(&backwards, entry + 32, &100u64.to_le_bytes());
     patch(&backwards, entry + 40, &50u64.to_le_bytes());
-    says(&refused(&backwards), "ends before it starts");
+    let reversed = refused(&backwards);
+    says(&reversed, &named);
+    says(&reversed, "ends before it begins");
+    let header: [u8; 92] = peek(&backwards, 512);
+    let last_usable = u64::from_le_bytes(header[48..56].try_into().expect("eight"));
+    let whole = disk_file(at, Format::Raw, &uki);
+    esp_alone(&whole);
+    patch(&whole, entry + 40, &last_usable.to_le_bytes());
+    let image = read::image(&whole).expect("an ESP to the last usable sector");
+    assert_eq!(differs(&image.uki, &uki), None);
+    let past = disk_file(at, Format::Raw, &uki);
+    esp_alone(&past);
+    patch(&past, entry + 40, &(last_usable + 1).to_le_bytes());
+    let outside = refused(&past);
+    says(&outside, &named);
+    says(
+        &outside,
+        &format!("and the disk's last usable sector is {last_usable}"),
+    );
+    // A header that says the disk is larger than it is: an ESP inside its
+    // usable sectors is still held to the disk -- to its last sector, read;
+    // to the one after it, refused.
+    let disk_sectors = std::fs::metadata(&past).expect("there").len() / 512;
+    for (last, read) in [(disk_sectors - 1, true), (disk_sectors, false)] {
+        let larger = disk_file(at, Format::Raw, &uki);
+        esp_alone(&larger);
+        patch(&larger, 512 + 48, &(disk_sectors + 100).to_le_bytes());
+        patch(&larger, entry + 40, &last.to_le_bytes());
+        if read {
+            let image = read::image(&larger).expect("an ESP to the disk's last sector");
+            assert_eq!(differs(&image.uki, &uki), None);
+        } else {
+            let first = u64::from_le_bytes(peek(&larger, entry + 32));
+            says(
+                &refused(&larger),
+                &format!(
+                    "an EFI System Partition from sector {first} to {last}, and the disk's last \
+                     sector is {}",
+                    disk_sectors - 1
+                ),
+            );
+        }
+    }
 }
 
 #[test]

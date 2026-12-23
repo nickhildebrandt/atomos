@@ -46,9 +46,9 @@ parser boundary):
 | `read_ssh_host_certificate` | A machine's SSH host certificate and host key, as the build reads them back from beside the project before it issues the certificate again: read or refused, a certificate written back as the same line and read as itself, a key likewise (decision 0268). Its seeds are a certificate `ssh-keygen -s` issued and a host key `ssh-keygen` made | Whoever writes beside the project: a keys directory copied in |
 | `check_boot_entry` | The entry systemd-boot says it started, read by PID 1 from its EFI variables: a version's UKI, or one of its profiles' entries (`<file>@<ID>`, decision 0260) | Whoever reaches the ESP, who names its files |
 | `read_boot_count` | A UKI's boot count in its file name, read by PID 1 as atomos Setup gives back its try and by the updater, and every transition of the state machine over it: written back, started, given back, failed (roadmap M8.32) | Whoever reaches the ESP, who names its files |
-| `read_partition_table` | What `atomos install --beside` reads of a disk that holds another system: the front of its GPT, its partitions, its backup, and the table with the slots added, read in sectors of 512 bytes and of 4096 (decisions 0061, 0133) | The disk, another system's tool |
-| `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file | The firmware, the disk, the image |
-| `repair_esp` | The ESP as PID 1 reads and repairs it before it is mounted, and `atomos install --beside` writes it: FAT32's boot sector, tables, directories and long names, the names a cut power left on one chain, and what of each is forgotten (decision 0067) | The disk, a power cut, another system's tool |
+| `read_partition_table` | What `atomos install --beside` reads of a disk that holds another system: the front of its GPT, its partitions, its backup, and the table with the slots added, read in sectors of 512 bytes and of 4096 (decisions 0061, 0133) -- each as it is, and with the header's and the entry array's CRC32 taken anew, so that the header's usable sectors and every entry's range behind them are reached (archreview-r28 R28-8). Its seeds are a table `sfdisk` wrote, one of 4096-byte sectors, and one whose entry ends on the largest sector number | The disk, another system's tool |
+| `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file; and what `atomos-pools` reads of a member -- an input beginning with `Z` laid into four ZFS labels, each block sealed with its SHA-256 as ZFS seals it, so that the labels' reading behind the checksums is reached (archreview-r28 R28-8). Its seeds include the labels of a creation cut short and of a pool | The firmware, the disk, the image |
+| `repair_esp` | The ESP as PID 1 reads and repairs it before it is mounted, and `atomos install --beside` writes it: FAT32's boot sector, tables, directories and long names, the names a cut power left on one chain, and what of each is forgotten (decision 0067) -- each as it is, and with every long name's pieces carrying the checksum of the entry they come before (archreview-r28 R28-8) | The disk, a power cut, another system's tool |
 | `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
 | `read_dns_message` | A DNS message as `atomos-dns` reads it for every reader of the project (decision 0271): its header, questions and records -- A, AAAA, NS, CNAME, PTR, SOA, TXT, SRV, a transaction signature only as the last record, any other type kept as its bytes -- names through compression pointers that point only backwards; what reads, written again, reads as itself, its signature split off and appended again gives the message as it was signed, and each name's text names it again. Its seeds are a response compressed as RFC 1035 section 4.1.4 compresses, a response of every type and a signed update | Anybody who answers a question of the machine's, or sends it a datagram: a resolver, a zone's primary, a responder on the link |
 | `read_dns_name` | A DNS name as `atomos-dns` reads it (decision 0271): from the wire, where names begin and where it starts chosen by the first two bytes, through pointers that each point before the last, at most 255 bytes and 128 pointers; and from its text (RFC 1035 section 5.1), escapes and all -- whatever is read within the bounds, its text naming it again. Its seeds are a name through a pointer, the longest name, an escaped text and a pointer to itself | As `read_dns_message`, and whoever writes a name the machine is configured with |
@@ -388,6 +388,20 @@ budget. Whoever learns what one of them is renames it
 so. A crash whose input no file of the repository may hold -- a text beyond
 ASCII (CONTRIBUTING.md §1), or one past a seed's budget -- is held by a unit
 test instead, its bytes escaped, which `ci/fuzz-regressions.tsv` names.
+
+## A checksum is sealed by the target
+
+AFL's feedback is coverage, and a mutated input whose CRC32 or SHA-256 no
+longer holds is refused at the checksum: what lies behind it is never
+reached. A target of a format that carries one reads its input as it is,
+so that the check of the checksum stays fuzzed, and with its checksums
+taken anew as the format's specification computes them -- every input, or
+where sealing costs far more than the reading, every input that begins
+with a byte the target names -- the sealing the harness's, never the
+product's (CONTRIBUTING §7;
+archreview-r28 R28-8). `read_partition_table` reseals a GPT's header and
+entry array, `repair_esp` a FAT long name's pieces, and `read_esp` lays an
+input that begins with `Z` into four sealed ZFS labels.
 
 ## What the replay and fuzz stages actually check
 
