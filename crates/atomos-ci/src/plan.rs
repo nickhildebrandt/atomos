@@ -844,7 +844,7 @@ mod tests {
             assert_eq!(
                 suites.does(),
                 "cargo metadata of both workspaces, every test target in the stages of its \
-                 suite, in the driver"
+                 suite, the driver's own program: cargo xtask job contract/suites"
             );
             assert!(planned.jobs.iter().any(|job| job.id() == "contract/legacy"));
         }
