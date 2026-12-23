@@ -58,6 +58,9 @@ pub enum Claim {
     Thermal,
     /// The session's compositor draws on the GPU.
     Gpu,
+    /// The session's compositor's renderer is a GPU's, on its render node,
+    /// and Mesa keeps no shader cache for it.
+    Renderer,
     /// A pointer's motion reaches the screen within its budget.
     PointerLatency,
     /// A touchpad's motion reaches the screen within its budget.
@@ -84,11 +87,12 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
         Self::Gpu,
+        Self::Renderer,
         Self::PointerLatency,
         Self::TouchpadLatency,
         Self::Overview,
@@ -109,6 +113,7 @@ impl Claim {
             Self::Power => "power",
             Self::Thermal => "thermal",
             Self::Gpu => "gpu",
+            Self::Renderer => "renderer",
             Self::PointerLatency => "pointer-latency",
             Self::TouchpadLatency => "touchpad-latency",
             Self::Overview => "overview",
@@ -135,6 +140,7 @@ impl Claim {
             Self::Power => &["package-power"],
             Self::Thermal => &["hottest"],
             Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
+            Self::Renderer => &["shader-cache-lines"],
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
             Self::Overview | Self::WindowSwitcher => &["dropped"],
             Self::Lid => &["resume"],
