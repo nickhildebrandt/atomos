@@ -58,6 +58,17 @@ state on its pool is opened by a key derived from it. So the keys directory is
 an input of the image like the configuration and the packages, and the same
 project and the same keys directory build the same image, bit for bit.
 
+The vault and its passphrase, which the project's vault keeps as
+`passphrase_<machine>`, are one pair: the first build makes both, and every
+later build needs both; the build that makes them says so. To build a
+machine on another computer, bring its keys directory from the computer that
+built it, whole, to `atomos.project.keys/<machine>/` beside the project file:
+git keeps no copy of it. A build that finds the passphrase but not the vault
+stops before it writes anything and says so: a new vault would be a machine
+that cannot open what it keeps on its pool. Only a machine that is set up
+anew, and keeps nothing, starts over with `atomos vault remove <project>
+passphrase_<machine>`; the next build then makes a new pair.
+
 Where a person types the key that opens a vault, atomos stretches it with
 Argon2id (RFC 9106) at 128 MiB of memory and three passes, so that every guess
 costs an attacker the same.
