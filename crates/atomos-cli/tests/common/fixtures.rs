@@ -7,6 +7,9 @@
 //! review, M5). And the fixtures whose tests build them with no
 //! administrator.
 
+use std::path::{Path, PathBuf};
+
+use super::administrator::{Acknowledged, acknowledging};
 use super::guarding::{ALLOWANCE, NARROWED, POOL, collection, tests};
 
 /// `text`, a fixture's, with `from` -- which it holds exactly once -- in
@@ -63,51 +66,68 @@ pub(crate) struct Form {
     pub(crate) machine: Option<(&'static str, Change)>,
     /// The change of its project's file, where it changes that.
     pub(crate) project: Option<Change>,
+    /// What its machine raises and the test acknowledges, after the
+    /// changes: written by [`acknowledging`] as the findings raised say it.
+    pub(crate) acknowledges: &'static [Acknowledged],
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 7] = [
+pub(crate) const FORMS: [Form; 8] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
         machine: Some(("kept.atomos.yaml", kept_encrypted)),
         project: None,
+        acknowledges: &[],
     },
     Form {
         name: "kept, its vault opened by a passphrase typed",
         fixture: "kept",
         machine: Some(("kept.atomos.yaml", kept_unlocked_by_a_passphrase)),
         project: None,
+        acknowledges: &[],
     },
     Form {
         name: "the gateway, with its WireGuard access",
         fixture: "gateway",
         machine: None,
         project: Some(gateway_project_with_wireguard),
+        acknowledges: &[],
     },
     Form {
         name: "the guarding gateway",
         fixture: "gateway",
         machine: Some(("gateway.atomos.yaml", guarding_gateway)),
         project: Some(guarding_project),
+        acknowledges: &[],
     },
     Form {
         name: "the guarding gateway on a pool",
         fixture: "gateway",
         machine: Some(("gateway.atomos.yaml", gateway_on_a_pool)),
         project: None,
+        acknowledges: ON_A_POOL,
     },
     Form {
         name: "the flipped machine, taking pushed versions",
         fixture: "flipped",
         machine: Some(("flipped.atomos.yaml", flipped_pushed)),
         project: Some(flipped_project_wired),
+        acknowledges: &[],
+    },
+    Form {
+        name: "the flipped machine, taking pushed versions, its vault the one its TPM opens",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_sealed)),
+        project: Some(flipped_project_wired),
+        acknowledges: SEALED_ACKNOWLEDGES,
     },
     Form {
         name: "the bounded machine, of a project with administrators",
         fixture: "bounded",
         machine: Some(("bounded.atomos.yaml", bounded_updated_by_stick)),
         project: None,
+        acknowledges: BY_STICK,
     },
 ];
 
@@ -173,34 +193,50 @@ pub(crate) fn guarding_project(project: &str) -> String {
 /// The gateway as it ships, a name let through, on a pool its services keep
 /// their state on (decision 0094) -- so that its state in memory is
 /// acknowledged no more, an acknowledgement nothing answers being refused
-/// (decision 0154) -- the pool's lack of integrity acknowledged, and the
-/// share of its memory its file cache may take written, as every machine
-/// with a pool writes it.
+/// (decision 0154) -- and the share of its memory its file cache may take
+/// written, as every machine with a pool writes it. What the pool raises,
+/// its test acknowledges ([`ON_A_POOL`]).
 pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
-    let kept = edited(
-        &allowed,
-        "  - warning: state-in-memory\n    digest: \
-         51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7\n    because: a test \
-         machine, started for its claims and thrown away with all it handed out\n",
-        "",
+    let kept = withdrawn(&allowed, "state-in-memory");
+    format!("{kept}\n{POOL}file_cache: 50%\n")
+}
+
+/// What [`gateway_on_a_pool`] raises, and why its test builds it anyway.
+pub(crate) const ON_A_POOL: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "pool-without-integrity",
+        because: "the hypervisor keeps the virtual disk on redundant storage",
+    },
+    Acknowledged {
+        warning: "data-without-backup",
+        because: "a test's gateway, whose leases and zones nobody restores",
+    },
+];
+
+/// `text`, a machine's file, without its acknowledgement of the finding
+/// `id`: the item -- which it holds exactly once -- with every line
+/// indented beneath it, whatever its subject, digest or reason say; and the
+/// list's key with it where the item was its only one.
+fn withdrawn(text: &str, id: &str) -> String {
+    let item = format!("  - warning: {id}\n");
+    assert_eq!(
+        text.matches(&item).count(),
+        1,
+        "the fixture does not acknowledge {id} exactly once:\n{text}"
     );
-    let acknowledged = edited(
-        &kept,
-        "\nacknowledge:\n",
-        // The digests of their facts, the framed digest (`digest::framed`, domain "atomos finding
-        // facts") of "pool-without-integrity", "state", "pools.mirrored: false, redundancy
-        // required" and of "data-without-backup", "", "pools: state; backed up: no", as an
-        // independent implementation (Python's hashlib over the length-prefixed fields) computes
-        // it.
-        "\nacknowledge:\n  - warning: pool-without-integrity\n    subject: state\n    digest: \
-         051d94a690711e811d4b75a91294e4667c0b7a5a20184020d82ac8565de27670\n    because: the \
-         hypervisor keeps the virtual disk on redundant storage\n  - warning: \
-         data-without-backup\n    digest: \
-         23ceb57fad01b25923adc3154bf2a46c34b0f9dd923ca6af9491b5733137ffab\n    because: a test's \
-         gateway, whose leases and zones nobody restores\n",
-    );
-    format!("{acknowledged}\n{POOL}file_cache: 50%\n")
+    let (before, after) = text.split_once(&item).expect("counted once");
+    let rest = after
+        .split_inclusive('\n')
+        .skip_while(|line| line.starts_with("    "))
+        .collect::<String>();
+    let emptied = before.ends_with("\nacknowledge:\n") && !rest.starts_with("  - ");
+    let before = if emptied {
+        before.strip_suffix("acknowledge:\n").expect("its key")
+    } else {
+        before
+    };
+    format!("{before}{rest}")
 }
 
 /// The network a machine that takes pushed versions is on, as its project
@@ -226,12 +262,17 @@ pub(crate) fn flipped_pushed(fixture: &str) -> String {
 
 /// What a machine that takes pushed versions carries where its TPM opens
 /// its vault (decision 0258): [`VAULTED`] with the TPM's way.
-const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\nacknowledge:\n  - \
-                      warning: unbuilt-tpm-staging\n    because: the test stands in for atomos \
-                      Setup, which seals the vault at the first start\n";
+const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\n";
+
+/// What [`flipped_sealed`] raises, and why its test builds it anyway.
+pub(crate) const SEALED_ACKNOWLEDGES: &[Acknowledged] = &[Acknowledged {
+    warning: "unbuilt-tpm-staging",
+    because: "the test stands in for atomos Setup, which seals the vault at the first start",
+}];
 
 /// The flipped machine taking pushed versions on [`WIRED`]'s network, its
-/// vault the one its TPM opens ([`SEALED`]).
+/// vault the one its TPM opens ([`SEALED`]), which its test acknowledges
+/// ([`SEALED_ACKNOWLEDGES`]).
 pub(crate) fn flipped_sealed(fixture: &str) -> String {
     format!("{fixture}{}{SEALED}", WIRED.1)
 }
@@ -244,17 +285,66 @@ pub(crate) fn flipped_project_wired(project: &str) -> String {
 /// The bounded machine of a project that admits administrators, whose
 /// versions it then takes signed (decision 0098): booted from its first
 /// build and pushed none, its vault opened at no boot, so that no receiver
-/// runs there and the stick is written and acknowledged as its one way to
-/// a version.
+/// runs there and the stick is written, and acknowledged by its test
+/// ([`BY_STICK`]), as its one way to a version.
 pub(crate) fn bounded_updated_by_stick(fixture: &str) -> String {
     edited(
         fixture,
         "acknowledge:\n",
-        // The framed digest (`digest::framed`, domain "atomos finding facts") of
-        // "updates-by-stick-alone", "", "updates.reachable_from: []", as an independent
-        // implementation (Python's hashlib over the length-prefixed fields) computes it.
-        "updates: { reachable_from: [] }\nacknowledge:\n  - warning: updates-by-stick-alone\n    \
-         digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173\n    because: \
-         the test boots the first build and pushes no version to it\n",
+        "updates: { reachable_from: [] }\nacknowledge:\n",
     )
+}
+
+/// What [`bounded_updated_by_stick`] raises, and why its tests build it
+/// anyway.
+pub(crate) const BY_STICK: &[Acknowledged] = &[Acknowledged {
+    warning: "updates-by-stick-alone",
+    because: "the test boots the first build and pushes no version to it",
+}];
+
+/// The office's range as QEMU's user network hands it out, which SSH is
+/// accepted from: a network the internet is behind names the subnet an
+/// inward service is accepted from.
+const OFFICE_RANGE: &str = "10.0.2.0/24";
+
+/// The kiosk example: an installed machine that shows one page, the one
+/// machine of the lobby's project.
+pub(crate) const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
+
+/// root reaching a machine of the lobby over SSH from the office, by a key
+/// its build makes: what a kiosk's test reads it by.
+pub(crate) const ROOT_OVER_SSH: &str =
+    "ssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      keys: [generate]\n";
+
+/// What [`ROOT_OVER_SSH`] raises, and why the kiosks' tests build it anyway.
+const ROOT_READS_THE_KIOSK: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test reads the kiosk as root, with the key its build made",
+}];
+
+/// The lobby example's project in `at`, its office given QEMU's range
+/// ([`OFFICE_RANGE`]), and its kiosk's file `kiosk`, which root reaches
+/// over SSH ([`ROOT_OVER_SSH`]), acknowledged ([`ROOT_READS_THE_KIOSK`]):
+/// the kiosk a test reads as root. Answers the kiosk's file.
+pub(crate) fn lobby_kiosk_reached_as_root(at: &Path, kiosk: &str) -> PathBuf {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION);
+    let project = std::fs::read_to_string(example.with_file_name(atomos_config::project::FILE))
+        .expect("the example's project");
+    std::fs::write(
+        at.join(atomos_config::project::FILE),
+        edited(
+            &project,
+            "    internet: outbound\n",
+            &format!("    internet: outbound\n    range: {OFFICE_RANGE}\n"),
+        ),
+    )
+    .expect("the project");
+    assert!(
+        kiosk.contains(ROOT_OVER_SSH),
+        "root reaches no kiosk:\n{kiosk}"
+    );
+    let file = at.join("kiosk01.atomos.yaml");
+    std::fs::write(&file, kiosk).expect("the kiosk");
+    acknowledging(at, "kiosk01.atomos.yaml", ROOT_READS_THE_KIOSK);
+    file
 }

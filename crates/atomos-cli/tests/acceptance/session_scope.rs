@@ -31,9 +31,11 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{it_handed_over, tail};
 use super::building::{Starting, around, build_for_with_its_compositor, enrolled_firmware, output};
 use super::kept::with_ssh_forwarded;
-use super::kiosk::{KIOSK_CONFIGURATION, KIOSK_PAGE, PAGE};
+use super::kiosk::{KIOSK_PAGE, PAGE};
 use super::login::logged_in_as;
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{
+    KIOSK_CONFIGURATION, ROOT_OVER_SSH, edited, lobby_kiosk_reached_as_root,
+};
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ DQ-3";
@@ -45,11 +47,6 @@ const UNIT: &str = "atomos-kiosk.service";
 /// -- runs as: the compositor's own, which the kiosk module makes; the
 /// example's account runs the program beside it.
 const ACCOUNT: &str = "atomos-kiosk-screen";
-
-/// The office's range as QEMU's user network hands it out, which SSH is
-/// accepted from: a network the internet is behind names the subnet an
-/// inward service is accepted from.
-pub(crate) const OFFICE_RANGE: &str = "10.0.2.0/24";
 
 /// The kiosk example booted, root logged in over SSH by the key its build
 /// made: what root runs there.
@@ -89,28 +86,12 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     let served = Served::start(&served_from);
 
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION);
-    let project = example.with_file_name(atomos_config::project::FILE);
-    std::fs::write(
-        at.join(atomos_config::project::FILE),
-        edited(
-            &std::fs::read_to_string(&project).expect("the example's project"),
-            "    internet: outbound\n",
-            &format!("    internet: outbound\n    range: {OFFICE_RANGE}\n"),
-        ),
-    )
-    .expect("the project");
-    let configuration = at.join("kiosk01.atomos.yaml");
-    std::fs::write(
-        &configuration,
-        edited(
-            &std::fs::read_to_string(&example).expect("the example"),
-            &format!("url: {KIOSK_PAGE}\n"),
-            &format!("url: {}\n", served.url("kiosk.html")),
-        ) + "\nssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      \
-             keys: [generate]\nacknowledge:\n  - warning: root-over-ssh\n    because: \
-             the test reads the kiosk's session as root, with the key its build made\n",
-    )
-    .expect("the configuration");
+    let shown = edited(
+        &std::fs::read_to_string(&example).expect("the example"),
+        &format!("url: {KIOSK_PAGE}\n"),
+        &format!("url: {}\n", served.url("kiosk.html")),
+    );
+    let configuration = lobby_kiosk_reached_as_root(at, &format!("{shown}\n{ROOT_OVER_SSH}"));
 
     let image = build_for_with_its_compositor(
         at,

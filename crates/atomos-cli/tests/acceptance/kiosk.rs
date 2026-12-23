@@ -14,10 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::vm::in_its_project;
-use crate::common::fixtures::edited;
-
-/// The kiosk example: an installed machine that shows one page.
-pub(crate) const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
+use crate::common::fixtures::{KIOSK_CONFIGURATION, edited};
 
 /// The page the example shows, which the test serves in its place.
 pub(crate) const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";

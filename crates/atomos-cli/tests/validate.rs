@@ -235,6 +235,22 @@ fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
     }
 }
 
+/// The lobby's kiosk as the kiosks' tests build it, in `at`, with no
+/// administrator: root reaching it over SSH, acknowledged as `atomos
+/// validate` raises it ([`common::fixtures::lobby_kiosk_reached_as_root`]),
+/// validated -- or what refused it.
+fn the_lobby_s_kiosk_validates(at: &std::path::Path) -> Result<(), String> {
+    let lobby = at.join("lobby");
+    std::fs::create_dir_all(&lobby).expect("a directory for the lobby");
+    let kiosk =
+        std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk");
+    common::fixtures::lobby_kiosk_reached_as_root(
+        &lobby,
+        &format!("{kiosk}\n{}", common::fixtures::ROOT_OVER_SSH),
+    );
+    validates(&lobby, 1)
+}
+
 /// The machines' files of the project in `project`.
 fn machines_of(project: &std::path::Path) -> Vec<String> {
     let mut machines: Vec<String> = std::fs::read_dir(project)
@@ -331,9 +347,22 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
             let text = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(&file, change(&text)).expect("the project, changed");
         }
+        match form.machine {
+            Some((machine, _)) => {
+                common::administrator::acknowledging(&project, machine, form.acknowledges);
+            }
+            None => assert!(
+                form.acknowledges.is_empty(),
+                "{}: what it acknowledges is of no machine's file",
+                form.name
+            ),
+        }
         if let Err(why) = validates(&project, machines_of(&project).len()) {
             refused.push(format!("{}:\n{why}", form.name));
         }
+    }
+    if let Err(why) = the_lobby_s_kiosk_validates(temporary.path()) {
+        refused.push(format!("the lobby's kiosk, read as root:\n{why}"));
     }
     // The prober's, which is no project's: the one machine of a project
     // that declares nothing else, as the tests build it.

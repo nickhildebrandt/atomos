@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use crate::common::fixtures::{bounded_updated_by_stick, edited};
+use crate::common::administrator::acknowledging;
+use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick, edited};
 
 /// The account an administrator who holds `diagnostics` logs in to.
 pub(crate) const DIAGNOSTICS: &str = "atomos-diagnostics";
@@ -56,6 +57,11 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
     // One owner, whatever rights the others are given: the lone
     // administrator a machine that weighs warns of (decision 0097).
     super::vaulted::admitted(at.as_os_str());
+    // Admitted, each machine's versions come by stick alone, as each
+    // acknowledges.
+    for machine in ["bounded.atomos.yaml", "elsewhere.atomos.yaml"] {
+        acknowledging(at, machine, BY_STICK);
+    }
     let diagnosing = Diagnosing {
         here: admitted_holding_diagnostics(at, "dora", "bounded"),
         elsewhere: admitted_holding_diagnostics(at, "erin", "elsewhere"),

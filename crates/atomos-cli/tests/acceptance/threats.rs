@@ -161,6 +161,7 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
         fixtures::gateway_on_a_pool(&shipped)
     });
     admitted(at.as_os_str());
+    crate::common::administrator::acknowledging(at, "gateway.atomos.yaml", fixtures::ON_A_POOL);
     let claims = [LEASES, FEEDS].map(|place| format!("state:outlived{}", place.path));
     // Every kind of claim but the state model's answered and not broken:
     // the gateway's own test breaks them (Q-239).

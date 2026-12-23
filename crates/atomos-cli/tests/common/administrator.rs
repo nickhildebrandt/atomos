@@ -127,16 +127,48 @@ pub(crate) fn held_acknowledged(at: &Path, because: &str) {
     }
 }
 
-/// The finding `id` the machine of the file `file` in the project at `at`
-/// raises, as `atomos validate` raises it: what an acknowledgement of it
-/// names, its digest among it.
-pub(crate) fn raised(at: &Path, file: &str, id: &str) -> atomos_config::warnings::Warning {
-    every_machine(&at.join(atomos_config::project::FILE))
-        .into_iter()
-        .filter(|(path, _)| path.ends_with(file))
-        .flat_map(|(_, config)| atomos_config::warnings::of_the_configuration(&config))
-        .find(|warning| warning.id() == id)
-        .unwrap_or_else(|| panic!("{file} raises {id}"))
+/// A held finding a test's machine raises and acknowledges, by its
+/// identifier, with why the machine is right anyway for its test: written
+/// by [`acknowledging`] as the finding raised says it -- the digest of its
+/// facts among it -- never a copy, so that a change of the facts changes
+/// the acknowledgement with them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Acknowledged {
+    /// The finding's identifier.
+    pub(crate) warning: &'static str,
+    /// Why the test's machine is right anyway.
+    pub(crate) because: &'static str,
+}
+
+/// Each of `findings` that the machine of the file `file` in
+/// the project at `at` raises, acknowledged as `atomos validate` raises it
+/// and says it to copy ([`atomos_config::warnings::Warning::acknowledgement_item`]),
+/// in the file whose line raises it: the machine's, or the project's. One
+/// finding of each identifier: the first the machine raises, where an entry
+/// raises one for each of several subjects.
+///
+/// # Panics
+///
+/// Where the machine raises one of them not: a test that acknowledges
+/// what nothing raises is refused, as `atomos validate` refuses it.
+pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
+    let project = at.join(atomos_config::project::FILE);
+    for one in findings {
+        let (path, config) = every_machine(&project)
+            .into_iter()
+            .find(|(path, _)| path.ends_with(file))
+            .unwrap_or_else(|| panic!("{file} is no machine of {}", project.display()));
+        let warning = atomos_config::warnings::of_the_configuration(&config)
+            .into_iter()
+            .find(|warning| warning.id() == one.warning)
+            .unwrap_or_else(|| panic!("{file} raises no {}", one.warning));
+        let into = if atomos_config::warnings::of_the_project(&config, &warning) {
+            project.clone()
+        } else {
+            path
+        };
+        acknowledged(&into, &warning, one.because);
+    }
 }
 
 /// The file `file` -- a project's, or a machine's where the finding is
@@ -146,17 +178,16 @@ pub(crate) fn raised(at: &Path, file: &str, id: &str) -> atomos_config::warnings
 /// acknowledges already, or in a list of its own.
 pub(crate) fn acknowledged(file: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(file).expect("the file to acknowledge in");
-    let subject = warning
-        .subject
-        .as_ref()
-        .map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
-    let digest = warning
-        .digest()
-        .map_or_else(String::new, |digest| format!("    digest: {digest}\n"));
-    let entry = format!(
-        "  - warning: {}\n{subject}{digest}    because: {because}\n",
-        warning.id()
-    );
+    let entry =
+        warning
+            .acknowledgement_item(because)
+            .lines()
+            .fold(String::new(), |mut listed, line| {
+                listed.push_str("  ");
+                listed.push_str(line);
+                listed.push('\n');
+                listed
+            });
     let text = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}\nacknowledge:\n{entry}"),

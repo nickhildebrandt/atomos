@@ -98,6 +98,15 @@ pub(crate) fn build_the_image(at: &Path) -> Vec<u8> {
     image
 }
 
+/// What the flagship's file server raises once an administrator is
+/// admitted, and why its tests build it anyway ([`flagship_in`]).
+const FILES_BY_STICK: &[crate::common::administrator::Acknowledged] =
+    &[crate::common::administrator::Acknowledged {
+        warning: "updates-by-stick-alone",
+        because: "the file server is on a network with a pool alone and keeps no vault, so \
+                  versions reach it by its installer stick alone",
+    }];
+
 /// The flagship example's project copied into `at/office`, every file of
 /// it, with its vault made as its operator makes it: an administrator
 /// admitted, with the choices written that apply from the admission on
@@ -143,12 +152,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     // writes `updates.reachable_from: []` for it, acknowledged as `atomos
     // validate` asks. The gateway needs no such answer: it is pushed to from
     // `admin`, the administrators' own network, which its file names.
-    crate::common::administrator::acknowledged(
-        &copy.join("files.atomos.yaml"),
-        &crate::common::administrator::raised(&copy, "files.atomos.yaml", "updates-by-stick-alone"),
-        "the file server is on a network with a pool alone and keeps no vault, so versions reach it \
-         by its installer stick alone",
-    );
+    crate::common::administrator::acknowledging(&copy, "files.atomos.yaml", FILES_BY_STICK);
     super::vaulted::atomos_typed(
         &[
             "vault".as_ref(),

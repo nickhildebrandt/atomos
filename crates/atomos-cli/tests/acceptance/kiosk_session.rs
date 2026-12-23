@@ -45,8 +45,7 @@ use super::building::{
 };
 use super::kept::with_ssh_forwarded;
 use super::login::logged_in_as;
-use super::session_scope::OFFICE_RANGE;
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{ROOT_OVER_SSH, lobby_kiosk_reached_as_root};
 
 /// The kiosk's unit: the compositor's, in the session.
 const UNIT: &str = "atomos-kiosk.service";
@@ -92,7 +91,8 @@ const PROCESSES_NAMED: &str = "named() { for process in /proc/[0-9]*; do \
                                echo \"${process#/proc/}\"; done; return 0; }";
 
 /// The machine's file: the kiosk of one program on a graphical display, on
-/// a US keyboard, with root reachable over SSH by a key its build makes.
+/// a US keyboard, with root reachable over SSH by a key its build makes
+/// ([`ROOT_OVER_SSH`]).
 fn configuration() -> String {
     let (key, _) = ADMINISTRATOR_KEY;
     let (blank, _) = BLANK_AFTER;
@@ -110,9 +110,7 @@ fn configuration() -> String {
          target: installation\n\
          journal: {{ keep: 90d }}\n\
          sleep: allowed\n\
-         ssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      keys: [generate]\n\
-         acknowledge:\n  - warning: root-over-ssh\n    because: the test reads the kiosk as \
-         root, with the key its build made\n"
+         {ROOT_OVER_SSH}"
     )
 }
 
@@ -138,24 +136,12 @@ impl OneProgram {
     }
 }
 
-/// The kiosk of one program in `at`, its project the lobby example's with
-/// the office given its range: built with the compositor, its sizes said,
-/// and started from its disk with a screen -- its console watched from
+/// The kiosk of one program in `at`, of the lobby example's project
+/// ([`lobby_kiosk_reached_as_root`]): built with the compositor, its sizes
+/// said, and started from its disk with a screen -- its console watched from
 /// power-on, before anything else is asked of it.
 pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
-    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join(super::kiosk::KIOSK_CONFIGURATION);
-    let project = example.with_file_name(atomos_config::project::FILE);
-    std::fs::write(
-        at.join(atomos_config::project::FILE),
-        edited(
-            &std::fs::read_to_string(&project).expect("the example's project"),
-            "    internet: outbound\n",
-            &format!("    internet: outbound\n    range: {OFFICE_RANGE}\n"),
-        ),
-    )
-    .expect("the project");
-    let file = at.join("kiosk01.atomos.yaml");
-    std::fs::write(&file, configuration()).expect("the configuration");
+    let file = lobby_kiosk_reached_as_root(at, &configuration());
     let image = build_for_with_its_compositor(
         at,
         file.to_str().expect("a path that is text"),
