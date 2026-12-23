@@ -134,16 +134,18 @@ fn computes(lexemes: &[Lexeme]) -> Option<usize> {
     })
 }
 
-/// The code of the file at `path` a build compiles, read: a crate's build
-/// script whole -- `every`, its every lexeme, already read -- a crate's
-/// `src/` outside its tests, nothing else.
-fn built(path: &str, bytes: &[u8], every: Vec<Lexeme>) -> Option<Result<Vec<Lexeme>, Finding>> {
+/// The code of the file at `path` a build compiles, of `every`, its every
+/// lexeme, already read: a crate's build script whole, a crate's `src/`
+/// outside its tests -- whole where its tests could not be set apart,
+/// which the same tokens read whole never are: held whole, never less --
+/// nothing else.
+fn built(path: &str, bytes: &[u8], every: Vec<Lexeme>) -> Option<Vec<Lexeme>> {
     let crate_path = path.strip_prefix("crates/")?;
     let (_, within) = crate_path.split_once('/')?;
     if within == "build.rs" {
-        Some(Ok(every))
+        Some(every)
     } else if within.starts_with("src/") {
-        Some(production_lexemes(path, bytes, PARAGRAPH))
+        Some(production_lexemes(path, bytes, PARAGRAPH).unwrap_or(every))
     } else {
         None
     }
@@ -205,15 +207,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if computes(&every).is_none() {
             continue;
         }
-        let Some(read) = built(path, bytes, every) else {
+        let Some(lexemes) = built(path, bytes, every) else {
             continue;
-        };
-        let lexemes = match read {
-            Ok(lexemes) => lexemes,
-            Err(unread) => {
-                findings.push(unread);
-                continue;
-            }
         };
         let Some(index) = computes(&lexemes) else {
             continue;
@@ -248,11 +243,9 @@ fn rows_of_the_list(listed: &Listed, computing: &BTreeSet<String>) -> Vec<Findin
     let mut excepted = Vec::new();
     let mut seen = BTreeSet::new();
     for (key, line) in listed.rows() {
-        // A row without its kind's column is said by the list's reader,
-        // and still excepts its source.
-        let Some(path) = key.first().map(String::as_str) else {
-            continue;
-        };
+        // Every row the list's reader keeps names its source; one without
+        // its kind's column is said by the reader, and still excepts it.
+        let path = key[0].as_str();
         if let Some(kind) = key.get(1).map(String::as_str)
             && !KINDS.contains(&kind)
         {
