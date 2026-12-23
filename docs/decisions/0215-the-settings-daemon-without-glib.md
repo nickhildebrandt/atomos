@@ -229,3 +229,18 @@ everything it listens to.**
   nowhere else: the daemon guesses no path.
 - Reversing it is one crate: the policy (`idle`, `state`) is pure and its
   inputs are each one module.
+
+## Amended 2026-12-22: the empty battery's notice, now that it is true (roadmap M22.73)
+
+The power service powers the machine off at 2 % on battery (decision 0202,
+amended the same day), and says so while it does (`poweringOff`, from the
+first empty reading of its 20-second hold until the machine is down). The
+daemon's `action` level is now that word of the service's and no charge
+of its own: `ACTION` is gone, the levels it counts itself are low (20 %)
+and critical (5 %). The empty battery's notice says GNOME's words again,
+"This device is about to shutdown", which the service makes true; where
+the service calls the power-off off -- power connected, or a reading
+above 2 % -- the notice is replaced by the level's (critical, or low with
+its charge), so that the screen never announces a power-off that is not
+coming. The departure from GNOME's words in point 1 ("Connect power.
+The battery is almost empty.") ends with it.

@@ -10,8 +10,9 @@ a program say which it wants. atomos says it with three **power profiles**,
 named as GNOME names them: **power-saver**, **balanced** and
 **performance**. A person chooses one in the quick settings, and a program
 may hold one while it works. On a low battery atomos holds power-saver by
-itself. This page explains what a profile changes, who decides which
-profile is in force, and what atomos does not do.
+itself, and on an empty one it powers the machine off cleanly. This page
+explains what a profile changes, who decides which profile is in force,
+what happens when the battery runs empty, and what atomos does not do.
 
 ## What a profile changes
 
@@ -99,6 +100,50 @@ a minute, because not every battery's firmware announces every percent.
 The machine counts as on battery only while a battery discharges and no
 charger is on line.
 
+## When the battery runs empty
+
+At 2 % or less on battery, the power service powers the machine off,
+whether anyone is signed in or not. It is what GNOME's machines do through
+UPower (`PercentageAction` 2, `CriticalPowerAction`); atomos has no
+hibernation, so the action is a clean power-off. A clean power-off stops
+every service in order and writes every file system out; a battery that
+runs out cuts the power wherever the machine is.
+
+1. **The first empty reading starts a hold of 20 seconds**, UPower's own
+   delay. The journal says it, with the reading, and the desktop shows
+   the notice "Battery is Empty" with GNOME's words for it: "This device
+   is about to shutdown."
+2. **Anything else calls it off**: a charger plugged in, a reading over
+   2 %, or a charge no longer known. As the hold ends the service reads
+   the batteries once more, so a charger plugged in at the last moment
+   counts, announced by the kernel or not. A gauge that jumps between 2 and
+   3 % starts a new hold each time it reads empty again. The desktop's
+   notice then says the battery's level again.
+3. **Then systemd powers the machine off.** The service asks systemd's
+   manager to start `poweroff.target`, as logind itself does at the end of
+   its own power-off. A program that holds off a shutdown (a logind
+   inhibitor) does not hold off this one: the battery would end that
+   program anyway, and the clean end is the better one. If systemd cannot
+   be asked, the journal says why and the service asks again every 5
+   seconds while the battery stays empty.
+
+The hold counts only the time the machine is awake, and a suspend begins
+it again. A machine whose lid closed during the hold, like one that wakes
+with an empty battery, is held its whole 20 seconds after it wakes, so the
+person who opened the lid sees the warning and can plug in. The service's
+other waits count on the boot clock, which keeps running while the machine
+sleeps: a look at the batteries that fell due during a suspend happens as
+the machine wakes, since a battery that ran down meanwhile announces
+nothing.
+
+The charge is counted in whole percent, rounded to the nearest, so a
+battery at 2.4 % counts as empty.
+
+One case it cannot catch: a machine that suspends with a nearly empty
+battery and stays asleep until the battery is spent. Nothing runs during
+a suspend; a wake set before it is what can catch it, and atomos's
+standby power-off is to bring one (roadmap M22.16).
+
 ## Who may change it
 
 Anyone on the machine may read the state, over the service's Varlink
@@ -131,7 +176,7 @@ Some parts are still to come:
 
 - the quick settings, the Settings page and the low-battery notification;
 - the portal through which sandboxed apps see power-saver;
-- the service in every image;
+- the service in every image, with the empty battery's power-off;
 - the UPS's shutdown.
 
 They are rows M12.50 to M12.52 of atomos's roadmap.

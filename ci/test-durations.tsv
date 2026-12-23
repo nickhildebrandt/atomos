@@ -472,3 +472,9 @@ crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeo
 crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
+crates/atomos-power/tests/service.rs	Duration::from_millis(30)	the time a wait of the boot clock's timer is asked to last, which the test measures it waited out
+crates/atomos-power/tests/service.rs	Duration::from_millis(100)	an empty battery's hold, which the test shortens from 20 s to see the machine powered off
+crates/atomos-power/tests/service.rs	Duration::from_millis(25)	how long after a refused power-off it is asked again, which the test shortens from 5 s
+crates/atomos-power/tests/service.rs	Duration::from_secs(3)	an empty battery's hold, which the test shortens from 20 s, long enough that the charger it plugs in unannounced is written before it ends
+crates/atomos-power/tests/critical.rs	Duration::from_secs(15)	what is left of a hold, awake, when the machine wakes from a sleep
+crates/atomos-power/tests/critical.rs	Duration::from_millis(10_050)	what is left of a hold, awake, after a pause shorter than a sleep

@@ -1,9 +1,10 @@
 # The machine's power profiles (decision 0202): the profile in force, the
 # one the person chose, those the hardware offers, the holds programs place
-# and the one a low battery places, what holds performance back, what
-# powers the machine, and every setting of the profile in force that the
-# hardware did not take as written. Anyone may read; root and the user in
-# front of the machine's first seat may change the profile and hold one.
+# and the one a low battery places, whether an empty battery powers the
+# machine off, what holds performance back, what powers the machine, and
+# every setting of the profile in force that the hardware did not take as
+# written. Anyone may read; root and the user in front of the machine's
+# first seat may change the profile and hold one.
 interface org.atomos.Power
 
 # A program's hold of a profile, as long as its call lasts; its holder's
@@ -33,7 +34,11 @@ type Unmet (
 # The machine's power. A profile is power-saver, balanced or performance;
 # degraded lists lap-detected and high-operating-temperature. While
 # defaults is true nothing is kept or held: the settings the kernel and
-# the firmware chose stand, as the service found them.
+# the firmware chose stand, as the service found them. poweringOff is true
+# from the first reading of a battery at 2 % or less on battery: the
+# machine is powered off 20 seconds later unless power is connected or a
+# reading says more charge, and it stays true once the power-off is under
+# way.
 type State (
   defaults: bool,
   profile: string,
@@ -41,6 +46,7 @@ type State (
   profiles: []string,
   holds: []Hold,
   lowBattery: bool,
+  poweringOff: bool,
   degraded: []string,
   mains: bool,
   battery: ?Battery,

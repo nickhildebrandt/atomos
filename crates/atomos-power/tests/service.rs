@@ -5,8 +5,11 @@
 //! is ready, a person's choice written, kept and sent to the subscribers,
 //! a hold that lasts as long as its call, a choice that ends every hold,
 //! the low battery's hold placed at 20 % on battery and ended on mains
-//! (P-5, Q-631), and every caller but root and the user in front refused
-//! a change. The kernel's announcements come on a stream the test holds,
+//! (P-5, Q-631), every caller but root and the user in front refused
+//! a change, and the empty battery's power-off (roadmap M22.73) -- held,
+//! said before, asked of a systemd manager the test plays, called off by
+//! power connected or a reading that is not empty, and asked again where
+//! refused. The kernel's announcements come on a stream the test holds,
 //! and its end ends the service.
 
 mod common;
@@ -35,6 +38,8 @@ use atomos_varlink::message::{Call, Reply};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
+use common::manager::{Answer, Called, JOB, Manager, REFUSAL};
+
 /// systemd, as the test hears what it is told.
 struct Told(Sender<String>);
 
@@ -59,13 +64,20 @@ struct Service {
     running: JoinHandle<(u8, String)>,
 }
 
-/// The places of a service on `root` and `run`.
-fn places(root: &Path, run: &Path) -> Places {
+/// The kernel's announcements, as the test sends them on `heard`.
+fn kernel(heard: OwnedFd) -> Kernel {
+    Kernel::over(heard).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The places of a service on `root` and `run`, systemd's manager at
+/// `manager`.
+fn places(root: &Path, run: &Path, manager: String) -> Places {
     Places {
         sysfs: root.join("sys"),
         socket: run.join("org.atomos.Power"),
         seat: root.join("seat0"),
         remembered: root.join("state/profile"),
+        manager,
     }
 }
 
@@ -83,6 +95,8 @@ fn slow(look: Duration) -> Pace {
         look,
         retry: Timeout::Answer.duration(),
         patience: Timeout::Answer.duration(),
+        hold: Timeout::Answer.duration(),
+        again: Timeout::Answer.duration(),
     }
 }
 
@@ -94,8 +108,21 @@ fn started(make: impl FnOnce(&Path), look: Duration) -> Service {
 }
 
 /// The service started on the machine `make` lays out at `pace`, its
-/// seat's user the test's; returned once it says it is ready.
+/// seat's user the test's, and no systemd manager listening; returned once
+/// it says it is ready.
 fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
+    served(make, pace, nowhere())
+}
+
+/// An address where no systemd manager listens.
+fn nowhere() -> String {
+    "unix:path=/nonexistent/systemd/private".to_owned()
+}
+
+/// The service started on the machine `make` lays out at `pace`, its
+/// seat's user the test's, systemd's manager at `manager`; returned once
+/// it says it is ready.
+fn served(make: impl FnOnce(&Path), pace: Pace, manager: String) -> Service {
     let root = common::directory();
     // The service binds its socket by its path, which an address holds
     // only 107 bytes of: a shallow directory, wherever the checkout lies
@@ -111,13 +138,13 @@ fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
     );
     std::fs::create_dir_all(root.path().join("state"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let places = places(root.path(), run.path());
+    let places = places(root.path(), run.path(), manager);
     let (announce, heard) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sender, told) = channel();
     let running = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = Kernel::over(OwnedFd::from(heard));
+        let kernel = kernel(OwnedFd::from(heard));
         let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
@@ -225,6 +252,7 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
             "profiles": ["power-saver", "balanced", "performance"],
             "holds": [],
             "lowBattery": false,
+            "poweringOff": false,
             "degraded": [],
             "mains": true,
             "battery": {"percent": 64, "charging": true},
@@ -811,7 +839,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     // rule 31), so that what fails is the directory.
     let run = atomos_testkit::shallow::directory("power-absent")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut places = places(root.path(), run.path());
+    let mut places = places(root.path(), run.path(), nowhere());
     places.socket = run.path().join("absent/org.atomos.Power");
     let (_announce, heard) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -820,7 +848,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     let code = serve(
         &places,
         &mut Told(sender),
-        Ok(Kernel::over(OwnedFd::from(heard))),
+        Ok(kernel(OwnedFd::from(heard))),
         &mut journal,
         slow(Timeout::Answer.duration()),
     );
@@ -841,7 +869,7 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     let root = common::directory();
     common::intel_laptop(&root.path().join("sys"));
     common::write(root.path(), "state/profile", "performance\n");
-    let places = places(root.path(), root.path());
+    let places = places(root.path(), root.path(), nowhere());
     let (sender, told) = channel();
     let mut journal = Vec::new();
     let code = serve(
@@ -872,7 +900,7 @@ fn a_listener_that_cannot_accept_is_said() {
     let mut server = Server::listening(listener)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
-    let state = State::of(&policy, &[], &[], false);
+    let state = State::of(&policy, &[], &[], false, false);
     server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
     let notes = server.notes();
     assert_eq!(notes.len(), 1);
@@ -893,13 +921,24 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     // announced a supply's change just now.
     let heard = kernel.wait(&[], Some(Duration::ZERO));
     assert!(heard.is_ok(), "{heard:?}");
+    // A time waited for is waited out on the boot clock's timer, and a
+    // wait after it is not cut short by what it counted.
+    let (_quiet, silent) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut timed = self::kernel(OwnedFd::from(silent));
+    for _ in 0..2 {
+        let began = std::time::Instant::now();
+        let waited = timed.wait(&[], Some(Duration::from_millis(30)));
+        assert!(matches!(waited, Ok(false)), "{waited:?}");
+        assert!(began.elapsed() >= Duration::from_millis(30));
+    }
     // What is no socket cannot be read as one.
     let (reader, mut writer) =
         std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     writer
         .write_all(b"x")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut piped = Kernel::over(OwnedFd::from(reader));
+    let mut piped = self::kernel(OwnedFd::from(reader));
     let failed = piped.wait(&[], None);
     assert!(matches!(failed, Err(Error::Wait(_))), "{failed:?}");
     assert_eq!(
@@ -911,6 +950,10 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
         atomos_error::said(&Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         "the kernel's announcements of power supplies could not be listened to: Permission \
          denied (os error 13)"
+    );
+    assert_eq!(
+        atomos_error::said(&Error::Timer(atomos_syscall_process::Errno::MFILE)),
+        "a timer of the boot clock could not be made: Too many open files (os error 24)"
     );
 }
 
@@ -1144,6 +1187,7 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
             look: Timeout::Answer.duration(),
             retry: Duration::from_millis(10),
             patience: Duration::from_millis(20),
+            ..slow(Timeout::Answer.duration())
         },
     );
     // The first policy's preference cannot be written for a while.
@@ -1229,4 +1273,252 @@ fn a_connection_whose_process_ended_speaks_for_the_user_that_made_it() {
     assert_eq!(chosen, Reply::new(Map::new()));
     assert_eq!(preference(&service.sysfs()), "performance");
     service.stopped();
+}
+
+/// A pace whose empty battery is held `hold`, and whose refused power-off
+/// is asked again after `again`; the supplies looked at on battery only
+/// after a test's wait for an answer, so that only an announcement or the
+/// end of the hold reads them.
+fn emptying(hold: Duration, again: Duration) -> Pace {
+    Pace {
+        hold,
+        again,
+        ..slow(Timeout::Answer.duration())
+    }
+}
+
+/// The Intel laptop on battery, its battery holding `energy` µWh of 50 Wh:
+/// 500,000 is 1 %, 1,500,000 is 3 %.
+fn laptop_draining(energy: u64) -> impl FnOnce(&Path) {
+    move |sysfs| {
+        common::intel_laptop(sysfs);
+        common::mains(sysfs, false);
+        common::battery(sysfs, "BAT0", "Discharging", energy);
+    }
+}
+
+/// Where `line` stands in `journal`, which must say it.
+fn said_at(journal: &str, line: &str) -> usize {
+    journal
+        .find(line)
+        .unwrap_or_else(|| panic!("not said: {line}\n{journal}"))
+}
+
+/// What the service says as it holds a battery at `percent`, held `hold`.
+fn held_line(percent: u8, hold: &str) -> String {
+    format!(
+        "<2>atomos-power: on battery, the battery at {percent} %: the battery is empty, and the \
+         machine is powered off in {hold} unless power is connected\n"
+    )
+}
+
+/// What the service says as it powers a battery at `percent` off.
+fn now_line(percent: u8) -> String {
+    format!(
+        "<2>atomos-power: on battery, the battery at {percent} %, the battery empty: the machine \
+         is powered off now\n"
+    )
+}
+
+#[test]
+fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
+    let manager = Manager::start(&[Answer::Job]);
+    let mut service = served(
+        laptop_draining(1_500_000),
+        emptying(Duration::from_millis(100), Timeout::Answer.duration()),
+        manager.address(),
+    );
+    // Nobody in front of the machine, and nobody signed in: the seat has
+    // no user.
+    common::write(service.root.path(), "seat0", "IS_SEAT0=1\n");
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&first)["poweringOff"], false);
+    assert_eq!(state(&first)["battery"]["percent"], 3);
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 500_000);
+    service.announce();
+    let held = received(&mut subscriber);
+    assert_eq!(state(&held)["poweringOff"], true);
+    assert_eq!(state(&held)["battery"]["percent"], 1);
+    // The hold over, systemd's manager asked to start poweroff.target, as
+    // logind asks it once its own checks are passed.
+    assert_eq!(
+        manager.called(),
+        Called {
+            path: "/org/freedesktop/systemd1".to_owned(),
+            interface: "org.freedesktop.systemd1.Manager".to_owned(),
+            member: "StartUnit".to_owned(),
+            destination: "org.freedesktop.systemd1".to_owned(),
+            arguments: vec!["poweroff.target".into(), "replace-irreversibly".into()],
+        }
+    );
+    // Under way: power connected now calls nothing off.
+    common::mains(&service.sysfs(), true);
+    common::battery(&service.sysfs(), "BAT0", "Charging", 500_000);
+    service.announce();
+    let plugged = received(&mut subscriber);
+    assert_eq!(state(&plugged)["mains"], true);
+    assert_eq!(state(&plugged)["poweringOff"], true);
+    let (_, journal) = service.stopped();
+    let held = said_at(&journal, &held_line(1, "0.1 s"));
+    let now = said_at(&journal, &now_line(1));
+    let took = said_at(
+        &journal,
+        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+    );
+    assert!(held < now && now < took, "{journal}");
+}
+
+#[test]
+fn power_connected_within_the_hold_calls_it_off() {
+    let manager = Manager::start(&[Answer::Job]);
+    let mut service = served(
+        laptop_draining(500_000),
+        emptying(Timeout::Answer.duration(), Timeout::Answer.duration()),
+        manager.address(),
+    );
+    // Empty at the start: held from the start.
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&first)["poweringOff"], true);
+    common::mains(&service.sysfs(), true);
+    common::battery(&service.sysfs(), "BAT0", "Charging", 500_000);
+    service.announce();
+    let plugged = received(&mut subscriber);
+    assert_eq!(state(&plugged)["poweringOff"], false);
+    let (_, journal) = service.stopped();
+    let held = said_at(
+        &journal,
+        &held_line(
+            1,
+            &format!("{} s", Timeout::Answer.duration().as_secs_f64()),
+        ),
+    );
+    let off = said_at(
+        &journal,
+        "<5>atomos-power: on mains, the battery at 1 %, charging: the power-off is called off\n",
+    );
+    assert!(held < off, "{journal}");
+}
+
+#[test]
+fn power_connected_unannounced_is_read_as_the_hold_ends() {
+    let manager = Manager::start(&[Answer::Job]);
+    let mut service = served(
+        laptop_draining(1_500_000),
+        emptying(Duration::from_secs(3), Timeout::Answer.duration()),
+        manager.address(),
+    );
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 500_000);
+    service.announce();
+    assert_eq!(state(&received(&mut subscriber))["poweringOff"], true);
+    // A charger the kernel does not announce: read only as the hold ends,
+    // the supplies read again before anything is powered off.
+    common::mains(&service.sysfs(), true);
+    common::battery(&service.sysfs(), "BAT0", "Charging", 500_000);
+    let read = received(&mut subscriber);
+    assert_eq!(state(&read)["poweringOff"], false);
+    assert_eq!(state(&read)["mains"], true);
+    let (_, journal) = service.stopped();
+    said_at(
+        &journal,
+        "<5>atomos-power: on mains, the battery at 1 %, charging: the power-off is called off\n",
+    );
+}
+
+#[test]
+fn a_reading_that_flaps_is_called_off_and_held_anew() {
+    let mut service = served(
+        laptop_draining(1_500_000),
+        emptying(Timeout::Answer.duration(), Timeout::Answer.duration()),
+        nowhere(),
+    );
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    for (energy, powering_off) in [(500_000, true), (1_500_000, false), (500_000, true)] {
+        common::battery(&service.sysfs(), "BAT0", "Discharging", energy);
+        service.announce();
+        assert_eq!(
+            state(&received(&mut subscriber))["poweringOff"],
+            powering_off
+        );
+    }
+    let (_, journal) = service.stopped();
+    let hold = format!("{} s", Timeout::Answer.duration().as_secs_f64());
+    let first = said_at(&journal, &held_line(1, &hold));
+    let off = said_at(
+        &journal,
+        "<5>atomos-power: on battery, the battery at 3 %: the power-off is called off\n",
+    );
+    let again = journal.rfind(&held_line(1, &hold)).unwrap_or_default();
+    assert!(first < off && off < again, "{journal}");
+}
+
+#[test]
+fn a_refused_power_off_is_asked_again_and_each_refusal_said_once() {
+    let manager = Manager::start(&[
+        Answer::Refused,
+        Answer::Refused,
+        Answer::Garbled,
+        Answer::Job,
+    ]);
+    let service = served(
+        laptop_draining(500_000),
+        emptying(Duration::ZERO, Duration::from_millis(25)),
+        manager.address(),
+    );
+    for _ in 0..4 {
+        assert_eq!(manager.called().member, "StartUnit");
+    }
+    let (_, journal) = service.stopped();
+    let refused = said_at(
+        &journal,
+        &format!(
+            "<2>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
+             while the battery stays empty: systemd's manager did not start poweroff.target: the \
+             call was refused as {REFUSAL}: refused by the test\n"
+        ),
+    );
+    let garbled = said_at(
+        &journal,
+        "<2>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
+         while the battery stays empty: systemd's manager answered the start of poweroff.target \
+         with no job\n",
+    );
+    let took = said_at(
+        &journal,
+        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+    );
+    assert!(refused < garbled && garbled < took, "{journal}");
+    assert_eq!(
+        journal.matches("could not be powered off").count(),
+        2,
+        "{journal}"
+    );
+    assert_eq!(journal.matches(&now_line(1)).count(), 4, "{journal}");
+}
+
+#[test]
+fn a_manager_that_cannot_be_reached_is_said_with_its_address() {
+    // Held for nought: asked in the first round, before the first wait.
+    let service = served(
+        laptop_draining(500_000),
+        emptying(Duration::ZERO, Timeout::Answer.duration()),
+        nowhere(),
+    );
+    let (code, journal) = service.stopped();
+    assert_eq!(code, 1, "{journal}");
+    said_at(
+        &journal,
+        "<2>atomos-power: the machine could not be powered off, and is asked again in ",
+    );
+    said_at(
+        &journal,
+        "while the battery stays empty: systemd's manager could not be reached at \
+         unix:path=/nonexistent/systemd/private: the bus at \
+         unix:path=/nonexistent/systemd/private could not be connected to: No such file or \
+         directory (os error 2)\n",
+    );
 }
