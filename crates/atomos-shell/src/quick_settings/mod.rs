@@ -1,0 +1,767 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The quick settings' `ViewModel` (the rulebook, R4.2): what the menu the
+//! top bar's system area opens shows, each from the one owner of its
+//! setting (decision 0217), and the commands the person gives there.
+//!
+//! - **The brightness and the battery** are the settings daemon's
+//!   (decision 0215): `de.ts13.atomos.SettingsDaemon.Power`, read whole as
+//!   its name gains an owner and then from each `PropertiesChanged` of that
+//!   owner's; a slider dragged writes `Brightness`, shown at once and not
+//!   pulled back by the daemon's echoes while writes run, a key steps it
+//!   by the daemon's own `StepUp` and `StepDown`. Without the daemon there
+//!   is neither.
+//! - **Do Not Disturb** is the notification daemon's
+//!   (`de.ts13.atomos.Notifications1`), which answers the owner of
+//!   `de.ts13.atomos.Shell` alone: the top bar owns the name -- the
+//!   component that shows the notifications' list once it is ported -- and
+//!   asks the daemon's `State` as it gets it and as the daemon comes, then
+//!   follows its `StateChanged`; the toggle asks `SetDoNotDisturb`.
+//! - **Suspend** is logind's `Suspend`, asked interactively, which honours
+//!   logind's inhibitors -- the apps' ones among them, which the session
+//!   holds there (decision 0209) -- and is offered as logind's
+//!   `CanSuspend` says.
+//! - **Restart, Power Off and Log Out** end the session, which is the
+//!   session manager's alone (`org.gnome.SessionManager`, roadmap M22.94):
+//!   it asks first where an app is busy. They are asked as gnome-shell main
+//!   asks them (`js/misc/systemActions.js`): `Reboot`, `Shutdown`, and
+//!   `Logout` with mode 0, offered as `CanReboot` and `CanShutdown` answer.
+//!   An answered `CanShutdown` is what offers them, Log Out too -- never
+//!   the name's owner alone: an owner that does not serve the session's
+//!   end (one serving only the inhibitions) offers nothing. The shell
+//!   never ends the session another way.
+//! - **Lock** is not offered until the compositor locks the screen on
+//!   logind's `Lock` (roadmap M22.109): a control that looked as if it
+//!   locked and did not would leave a machine open.
+//! - **Settings** is the desktop's Settings app, started by D-Bus
+//!   activation (decision 0238) as the dock starts an app.
+//!
+//! A call refused or unanswered is said to the journal and changes nothing
+//! shown: what is shown is what the owners said.
+
+mod imp;
+
+use atomos_desktop_kit::journal;
+use atomos_gettext::filled;
+use atomos_journal::Priority;
+use atomos_shell_model::quick_settings::{self, Action, Availability, PowerMenu};
+use gio::prelude::*;
+use glib::subclass::prelude::*;
+
+use crate::messages;
+
+/// The Settings' desktop entry (decision 0217).
+pub const SETTINGS: &str = "de.ts13.atomos.SystemSettings.desktop";
+
+/// The settings daemon's name (decision 0215), as its interface says: the
+/// shell depends on no daemon's crate (CONTRIBUTING §5), its names checked
+/// against the daemon's by the tests.
+pub const SETTINGS_DAEMON: &str = "de.ts13.atomos.SettingsDaemon";
+
+/// The settings daemon's object of power.
+pub const POWER_PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
+
+/// The settings daemon's interface of power.
+pub const POWER_INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Power";
+
+/// The notification daemon's interface for the shell, which is its name as
+/// well.
+pub const NOTIFICATIONS: &str = "de.ts13.atomos.Notifications1";
+
+/// The notification daemon's object.
+pub const NOTIFICATIONS_PATH: &str = "/de/ts13/atomos/Notifications1";
+
+/// The name the shell owns, whose owner alone the notification daemon
+/// answers.
+pub const SHELL: &str = "de.ts13.atomos.Shell";
+
+/// logind's name, its manager's object and interface.
+pub const LOGIND: &str = "org.freedesktop.login1";
+
+/// logind's manager's object.
+pub const LOGIND_PATH: &str = "/org/freedesktop/login1";
+
+/// logind's manager's interface.
+pub const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
+
+/// The session manager's name, which is its interface's as well.
+pub const SESSION_MANAGER: &str = "org.gnome.SessionManager";
+
+/// The session manager's object.
+pub const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
+
+/// The interface every object's properties are read and written by.
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// The settings daemon's Settings entry, where it is installed and D-Bus
+/// activatable: none otherwise, and the system row shows no Settings
+/// button (`SettingsItem._sync`).
+#[must_use]
+pub fn settings_entry() -> Option<gio::AppInfo> {
+    let info: gio::AppInfo = gio_unix::DesktopAppInfo::new(SETTINGS)?.upcast();
+    atomos_activation::activatable(&info).map(|_| info)
+}
+
+/// The bus's name, object and interface.
+const BUS: &str = "org.freedesktop.DBus";
+
+/// The bus's object.
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// Asks the bus for the shell's name on `bus`, for the process: queued
+/// behind another owner, never taking it from one and never giving it to
+/// another (`RequestName` with no flags). The name is the connection's, not
+/// a `ViewModel`'s -- one process, one connection, one owner -- so it is
+/// asked once, as the top bar starts, and kept until the connection
+/// closes. A name another holds is said to the journal: the notification
+/// daemon answers that one, and the quick settings show Do Not Disturb as
+/// unknown until the bus hands the name over.
+pub fn own_shell_name(bus: &gio::DBusConnection) {
+    let bus = bus.clone();
+    glib::spawn_future_local(async move {
+        let answer = bus
+            .call_future(
+                Some(BUS),
+                BUS_PATH,
+                BUS,
+                "RequestName",
+                Some(&(SHELL, 0_u32).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+            )
+            .await;
+        // 1: the owner now; 4: already the owner. 2: queued behind
+        // another.
+        match answer.map(|reply| reply.get::<(u32,)>()) {
+            Ok(Some((1 | 4,))) => {}
+            Ok(reply) => journal::say(
+                Priority::Warning,
+                &format!("{SHELL} is another's, the shell waits for it ({reply:?})"),
+            ),
+            Err(error) => journal::failed(
+                Priority::Warning,
+                "the shell's name could not be asked for",
+                &error,
+            ),
+        }
+    });
+}
+
+/// What the quick settings follow on the buses: the owners' names watched
+/// and their signals; each ended when it is dropped.
+#[derive(Debug)]
+pub struct Following {
+    /// The watches of the owners' names.
+    watches: Vec<gio::WatcherId>,
+    /// The owners' signals, and the bus's of the shell's name.
+    _signals: Vec<gio::SignalSubscription>,
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        self.watches.drain(..).for_each(gio::bus_unwatch_name);
+    }
+}
+
+glib::wrapper! {
+    /// The quick settings' ViewModel.
+    pub struct QuickSettings(ObjectSubclass<imp::QuickSettings>);
+}
+
+impl Default for QuickSettings {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl QuickSettings {
+    /// Nothing known yet: no backlight, no battery, nothing offered; the
+    /// Settings the machine's.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_settings(settings_entry().as_ref())
+    }
+
+    /// Nothing known yet, the Settings' entry `settings`: none where they
+    /// are not installed.
+    #[must_use]
+    pub fn with_settings(settings: Option<&gio::AppInfo>) -> Self {
+        glib::Object::builder()
+            .property("settings", settings)
+            .build()
+    }
+
+    /// Follows the owners: the settings daemon, the notification daemon and
+    /// the session manager on `session`, logind on `system` where it was
+    /// reached. The notification daemon is asked as it comes, and again as
+    /// the bus hands the shell its name ([`own_shell_name`]); the name lost,
+    /// nothing is known of Do Not Disturb.
+    pub fn follow(&self, session: &gio::DBusConnection, system: Option<&gio::DBusConnection>) {
+        let imp = self.imp();
+        imp.session.replace(Some(session.clone()));
+        imp.system.replace(system.cloned());
+        let mut signals = vec![
+            session.subscribe_to_signal(
+                Some(SETTINGS_DAEMON),
+                Some(PROPERTIES),
+                Some("PropertiesChanged"),
+                Some(POWER_PATH),
+                Some(POWER_INTERFACE),
+                gio::DBusSignalFlags::NONE,
+                glib::clone!(
+                    #[weak(rename_to = model)]
+                    self,
+                    move |signal| {
+                        // A signal of another shape publishes nothing.
+                        let changed = signal
+                            .parameters
+                            .get::<(String, glib::VariantDict, Vec<String>)>()
+                            .map_or_else(glib::VariantDict::default, |(_, changed, _)| changed);
+                        model.published(&changed);
+                    }
+                ),
+            ),
+            session.subscribe_to_signal(
+                Some(NOTIFICATIONS),
+                Some(NOTIFICATIONS),
+                Some("StateChanged"),
+                Some(NOTIFICATIONS_PATH),
+                None,
+                gio::DBusSignalFlags::NONE,
+                glib::clone!(
+                    #[weak(rename_to = model)]
+                    self,
+                    move |signal| model.told_do_not_disturb(signal.parameters)
+                ),
+            ),
+        ];
+        let watches = vec![
+            self.watched(session, SETTINGS_DAEMON, Self::read_power, Self::power_gone),
+            self.watched(
+                session,
+                NOTIFICATIONS,
+                Self::ask_state,
+                Self::forget_do_not_disturb,
+            ),
+            self.watched(
+                session,
+                SESSION_MANAGER,
+                |model, _| {
+                    model.imp().manager.set(true);
+                    model.set_power(PowerMenu::unanswered);
+                    model.refresh();
+                },
+                |model| {
+                    model.imp().manager.set(false);
+                    model.set_power(PowerMenu::unanswered);
+                },
+            ),
+        ];
+        let named = |member: &str, told: fn(&Self, &gio::DBusConnection)| {
+            let bus = session.clone();
+            session.subscribe_to_signal(
+                Some(BUS),
+                Some(BUS),
+                Some(member),
+                Some(BUS_PATH),
+                Some(SHELL),
+                gio::DBusSignalFlags::NONE,
+                glib::clone!(
+                    #[weak(rename_to = model)]
+                    self,
+                    move |_| told(&model, &bus)
+                ),
+            )
+        };
+        signals.push(named("NameAcquired", Self::ask_state));
+        signals.push(named("NameLost", |model, _| {
+            journal::say(
+                Priority::Warning,
+                &format!("the shell lost {SHELL}: Do Not Disturb is not known"),
+            );
+            model.forget_do_not_disturb();
+        }));
+        imp.following.replace(Some(Following {
+            watches,
+            _signals: signals,
+        }));
+        self.refresh();
+    }
+
+    /// A watch of `name` on `bus`, `appeared` run when it gains an owner
+    /// and `vanished` when it loses it.
+    fn watched(
+        &self,
+        bus: &gio::DBusConnection,
+        name: &str,
+        appeared: fn(&Self, &gio::DBusConnection),
+        vanished: fn(&Self),
+    ) -> gio::WatcherId {
+        gio::bus_watch_name_on_connection(
+            bus,
+            name,
+            gio::BusNameWatcherFlags::NONE,
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |bus, _, _| appeared(&model, &bus)
+            ),
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |_, _| vanished(&model)
+            ),
+        )
+    }
+
+    /// Asks the owners again what the power menu may offer: logind whether
+    /// the machine may suspend, the session manager, where its name has an
+    /// owner, whether it may restart and power off -- its answer to
+    /// `CanShutdown` the one that offers the session's end at all. The menu asks as it opens, as
+    /// polkit's answers change without a signal (`ShutdownItem`'s
+    /// `forceUpdate`).
+    pub fn refresh(&self) {
+        let imp = self.imp();
+        if let Some(system) = imp.system.borrow().clone() {
+            self.asked(
+                &system,
+                (LOGIND, LOGIND_PATH, LOGIND_MANAGER, "CanSuspend"),
+                None,
+                "logind could not say whether the machine may suspend",
+                |model, answer| {
+                    let said = answer.get::<(String,)>().map(|(said,)| said);
+                    let suspend = Availability::of_logind(said.as_deref().unwrap_or_default());
+                    model.set_power(|power| power.suspend = suspend);
+                },
+            );
+        }
+        let session = imp.session.borrow().clone();
+        if let Some(session) = session.filter(|_| imp.manager.get()) {
+            let failed = "the session manager could not say whether the session may end";
+            self.asked(
+                &session,
+                session_call("CanReboot"),
+                None,
+                failed,
+                |model, answer| {
+                    let restart = Availability::of_session(said_availability(answer));
+                    model.set_power(|power| power.restart = restart);
+                },
+            );
+            self.asked(
+                &session,
+                session_call("CanShutdown"),
+                None,
+                failed,
+                |model, answer| {
+                    // Answered in gnome-session's shape: the session's end
+                    // is served.
+                    let said = answer.get::<(u32,)>();
+                    let power_off = Availability::of_session(said.map_or(0, |(said,)| said));
+                    model.set_power(|power| {
+                        power.session = said.is_some();
+                        power.power_off = power_off;
+                    });
+                },
+            );
+        }
+    }
+
+    /// Writes the brightness `percent` (decision 0215), as the person drags
+    /// the slider: shown at once, and the daemon's echoes of earlier writes
+    /// not shown while writes run, which would pull the slider back; the
+    /// last one answered, what the daemon said last is shown. Nothing is
+    /// written where there is no backlight.
+    pub fn ask_brightness(&self, percent: u8) {
+        let imp = self.imp();
+        let Some(session) = imp.session.borrow().clone() else {
+            return;
+        };
+        let mut slider = imp.slider.get();
+        if !slider.write(percent) {
+            return;
+        }
+        imp.slider.set(slider);
+        self.shown_again();
+        let model = self.clone();
+        let value = i32::from(percent).to_variant();
+        glib::spawn_future_local(async move {
+            let answer = session
+                .call_future(
+                    Some(SETTINGS_DAEMON),
+                    POWER_PATH,
+                    PROPERTIES,
+                    "Set",
+                    Some(&(POWER_INTERFACE, "Brightness", value).to_variant()),
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            if let Err(error) = &answer {
+                journal::failed(
+                    Priority::Warning,
+                    "the settings daemon did not take the brightness",
+                    error,
+                );
+            }
+            let imp = model.imp();
+            let mut slider = imp.slider.get();
+            slider.answered();
+            imp.slider.set(slider);
+            model.shown_again();
+        });
+    }
+
+    /// Steps the brightness by one of the daemon's steps, up or down, as
+    /// its keys do (`StepUp`, `StepDown`): the slider moves as the daemon
+    /// announces the brightness reached, as it announces every change.
+    pub fn step_brightness(&self, up: bool) {
+        if let Some(session) = self.imp().session.borrow().clone() {
+            let method = if up { "StepUp" } else { "StepDown" };
+            self.asked(
+                &session,
+                (SETTINGS_DAEMON, POWER_PATH, POWER_INTERFACE, method),
+                None,
+                "the settings daemon did not step the brightness",
+                nothing_to_show,
+            );
+        }
+    }
+
+    /// The person asks for Do Not Disturb `on`: shown at once, asked of the
+    /// notification daemon, and shown as it was again where the daemon
+    /// refuses.
+    pub(crate) fn ask_do_not_disturb(&self, on: bool) {
+        let imp = self.imp();
+        let mut toggle = imp.toggle.get();
+        // Asked for what it shows already -- a binding handing the value
+        // back -- nothing is asked.
+        let Some(ticket) = toggle.ask(on) else {
+            return;
+        };
+        imp.toggle.set(toggle);
+        self.shown_again();
+        let Some(session) = imp.session.borrow().clone() else {
+            self.answered_do_not_disturb(ticket, on, false);
+            return;
+        };
+        let (model, call) = (self.clone(), session.clone());
+        glib::spawn_future_local(async move {
+            let answer = call
+                .call_future(
+                    Some(NOTIFICATIONS),
+                    NOTIFICATIONS_PATH,
+                    NOTIFICATIONS,
+                    "SetDoNotDisturb",
+                    Some(&(on,).to_variant()),
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            if let Err(error) = &answer {
+                journal::failed(
+                    Priority::Warning,
+                    "the notification daemon did not take Do Not Disturb",
+                    error,
+                );
+            }
+            model.answered_do_not_disturb(ticket, on, answer.is_ok());
+        });
+    }
+
+    /// The session bus, once reached: the one apps are started over.
+    #[must_use]
+    pub fn session(&self) -> Option<gio::DBusConnection> {
+        self.imp().session.borrow().clone()
+    }
+
+    /// Takes `action` of the power menu, by its owner: suspending by logind,
+    /// the session's end by the session manager. An action not offered --
+    /// which it never is without its owner's bus -- is not taken
+    /// (`SystemActions.activate*`).
+    pub fn act(&self, action: Action) {
+        let imp = self.imp();
+        let (bus, call, arguments) = match action {
+            Action::Suspend => (
+                imp.system.borrow().clone(),
+                (LOGIND, LOGIND_PATH, LOGIND_MANAGER, "Suspend"),
+                Some((true,).to_variant()),
+            ),
+            Action::Restart => (imp.session.borrow().clone(), session_call("Reboot"), None),
+            Action::PowerOff => (imp.session.borrow().clone(), session_call("Shutdown"), None),
+            Action::LogOut => (
+                imp.session.borrow().clone(),
+                session_call("Logout"),
+                Some((0_u32,).to_variant()),
+            ),
+        };
+        let Some(bus) = bus.filter(|_| imp.power.get().offers(action)) else {
+            return;
+        };
+        self.asked(
+            &bus,
+            call,
+            arguments,
+            "the power menu's action was refused",
+            nothing_to_show,
+        );
+    }
+
+    /// Calls `call` -- name, object, interface, method -- on `bus` with
+    /// `arguments`, starting nothing: `answered` takes the reply; a failure
+    /// is said to the journal as `failed`. The answer is a function, not a
+    /// closure holding anything: one function asks every call.
+    fn asked(
+        &self,
+        bus: &gio::DBusConnection,
+        call: (&'static str, &'static str, &'static str, &'static str),
+        arguments: Option<glib::Variant>,
+        failed: &'static str,
+        answered: fn(&Self, &glib::Variant),
+    ) {
+        // The model is held until the answer: it lives as long as the
+        // shell's state does, and an answer is never lost.
+        let (model, bus) = (self.clone(), bus.clone());
+        let (name, path, interface, method) = call;
+        glib::spawn_future_local(async move {
+            let answer = bus
+                .call_future(
+                    Some(name),
+                    path,
+                    interface,
+                    method,
+                    arguments.as_ref(),
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            match answer {
+                Ok(reply) => answered(&model, &reply),
+                Err(error) => journal::failed(Priority::Warning, failed, &error),
+            }
+        });
+    }
+
+    /// Reads the settings daemon's properties whole, on `bus`.
+    fn read_power(&self, bus: &gio::DBusConnection) {
+        self.asked(
+            bus,
+            (SETTINGS_DAEMON, POWER_PATH, PROPERTIES, "GetAll"),
+            Some((POWER_INTERFACE,).to_variant()),
+            "the settings daemon's properties could not be read",
+            |model, answer| {
+                // An answer of another shape publishes nothing.
+                let all = answer
+                    .get::<(glib::VariantDict,)>()
+                    .map_or_else(glib::VariantDict::default, |(all,)| all);
+                model.published(&all);
+            },
+        );
+    }
+
+    /// Takes what the settings daemon published: `changed`, its properties
+    /// by name; one not named keeps its value.
+    fn published(&self, changed: &glib::VariantDict) {
+        let imp = self.imp();
+        if let Some(brightness) = changed.lookup::<i32>("Brightness").ok().flatten() {
+            let mut slider = imp.slider.get();
+            slider.told(quick_settings::percent(brightness));
+            imp.slider.set(slider);
+            self.shown_again();
+        }
+        if let Some(battery) = changed.lookup::<i32>("Battery").ok().flatten() {
+            self.set_battery(battery, imp.charging.get());
+        }
+        if let Some(charging) = changed.lookup::<bool>("Charging").ok().flatten() {
+            self.set_battery(imp.battery.get(), charging);
+        }
+    }
+
+    /// The settings daemon left the bus: no backlight and no battery known.
+    fn power_gone(&self) {
+        let imp = self.imp();
+        let mut slider = imp.slider.get();
+        slider.told(None);
+        imp.slider.set(slider);
+        self.set_battery(-1, false);
+    }
+
+    /// The battery's charge the daemon says, -1 for none and for anything
+    /// else outside 0 to 100, and whether it is being charged.
+    fn set_battery(&self, published: i32, charging: bool) {
+        let imp = self.imp();
+        let battery = quick_settings::percent(published).map_or(-1, i32::from);
+        if imp.battery.replace(battery) != battery {
+            self.notify_battery();
+        }
+        if imp.charging.replace(charging) != charging {
+            self.notify_charging();
+        }
+        self.shown_again();
+    }
+
+    /// Asks the notification daemon its state on `bus`, where the shell
+    /// owns its name.
+    fn ask_state(&self, bus: &gio::DBusConnection) {
+        self.asked(
+            bus,
+            (NOTIFICATIONS, NOTIFICATIONS_PATH, NOTIFICATIONS, "State"),
+            None,
+            "the notification daemon's state could not be read",
+            Self::told_do_not_disturb,
+        );
+    }
+
+    /// The notification daemon says its state, `said`: Do Not Disturb and
+    /// the unread count (`(bu)`), Do Not Disturb not known where it is of
+    /// another shape.
+    fn told_do_not_disturb(&self, said: &glib::Variant) {
+        let imp = self.imp();
+        let mut toggle = imp.toggle.get();
+        toggle.told(said.get::<(bool, u32)>().map(|(on, _unread)| on));
+        imp.toggle.set(toggle);
+        self.shown_again();
+    }
+
+    /// The notification daemon answered the asking of `ticket` for `on`:
+    /// `done` or not.
+    fn answered_do_not_disturb(&self, ticket: u32, on: bool, done: bool) {
+        let imp = self.imp();
+        let mut toggle = imp.toggle.get();
+        toggle.answered(ticket, on, done);
+        imp.toggle.set(toggle);
+        self.shown_again();
+    }
+
+    /// The notification daemon left, or the shell lost its name: nothing
+    /// is known of Do Not Disturb.
+    fn forget_do_not_disturb(&self) {
+        let imp = self.imp();
+        let mut toggle = imp.toggle.get();
+        toggle.forgotten();
+        imp.toggle.set(toggle);
+        self.shown_again();
+    }
+
+    /// Changes what the power menu's owners said by `change`.
+    fn set_power(&self, change: impl FnOnce(&mut quick_settings::PowerMenu)) {
+        let imp = self.imp();
+        let mut power = imp.power.get();
+        change(&mut power);
+        imp.power.set(power);
+        self.shown_again();
+    }
+
+    /// Every property made of what the owners said, made again, and each
+    /// that changed notified.
+    fn shown_again(&self) {
+        let imp = self.imp();
+        let level = imp.slider.get().shown();
+        let brightness = level.map_or(-1, i32::from);
+        if imp.brightness.replace(brightness) != brightness {
+            self.notify_brightness();
+        }
+        if imp.backlight.replace(level.is_some()) != level.is_some() {
+            self.notify_backlight();
+        }
+        let battery = quick_settings::percent(imp.battery.get());
+        let charging = imp.charging.get();
+        let icon = quick_settings::power_icon(battery, charging);
+        if *imp.power_icon.borrow() != icon {
+            imp.power_icon.replace(icon);
+            self.notify_power_icon();
+        }
+        let percentage = battery.map_or_else(String::new, |percent| {
+            filled(
+                &messages::text(&messages::BATTERY_PERCENTAGE),
+                &[percent.to_string()],
+            )
+        });
+        if *imp.percentage.borrow() != percentage {
+            imp.percentage.replace(percentage);
+            self.notify_percentage();
+        }
+        if imp.battery_shown.replace(battery.is_some()) != battery.is_some() {
+            self.notify_battery_shown();
+        }
+        let shown = imp.show_percentage.get() && battery.is_some();
+        if imp.percentage_shown.replace(shown) != shown {
+            self.notify_percentage_shown();
+        }
+        let toggle = imp.toggle.get();
+        if imp.do_not_disturb.replace(toggle.shown()) != toggle.shown() {
+            self.notify_do_not_disturb();
+        }
+        if imp.notifications_reached.replace(toggle.known()) != toggle.known() {
+            self.notify_notifications_reached();
+        }
+        let power = imp.power.get();
+        for (cell, action, notify) in [
+            (
+                &imp.can_suspend,
+                Action::Suspend,
+                Self::notify_can_suspend as fn(&Self),
+            ),
+            (&imp.can_restart, Action::Restart, Self::notify_can_restart),
+            (
+                &imp.can_power_off,
+                Action::PowerOff,
+                Self::notify_can_power_off,
+            ),
+            (&imp.can_log_out, Action::LogOut, Self::notify_can_log_out),
+        ] {
+            if cell.replace(power.offers(action)) != power.offers(action) {
+                notify(self);
+            }
+        }
+        if imp.power_menu_shown.replace(power.shown()) != power.shown() {
+            self.notify_power_menu_shown();
+        }
+    }
+}
+
+/// A call whose reply carries nothing to show was answered: what it
+/// changed, its owner announces.
+const fn nothing_to_show(_model: &QuickSettings, _reply: &glib::Variant) {}
+
+/// The `ActionAvailability` the session manager answered, `UNAVAILABLE`
+/// for an answer of another shape.
+fn said_availability(answer: &glib::Variant) -> u32 {
+    answer.get::<(u32,)>().map_or(0, |(said,)| said)
+}
+
+/// The session manager's `method`, as a call.
+const fn session_call(
+    method: &'static str,
+) -> (&'static str, &'static str, &'static str, &'static str) {
+    (
+        SESSION_MANAGER,
+        SESSION_MANAGER_PATH,
+        SESSION_MANAGER,
+        method,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE, POWER_PATH, SETTINGS_DAEMON, SHELL,
+    };
+
+    #[test]
+    fn the_names_are_the_daemons_own() {
+        // Technique: oracle comparison. Oracle: the daemons' crates, which
+        // serve these names -- the shell holds its own copies, depending on
+        // no daemon (CONTRIBUTING §5).
+        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME);
+        assert_eq!(POWER_PATH, atomos_settingsd::interface::PATH);
+        assert_eq!(POWER_INTERFACE, atomos_settingsd::interface::INTERFACE);
+        assert_eq!(NOTIFICATIONS, atomos_notifications::service::INTERFACE);
+        assert_eq!(NOTIFICATIONS_PATH, atomos_notifications::service::PATH);
+        assert_eq!(SHELL, atomos_notifications::service::SHELL);
+    }
+}

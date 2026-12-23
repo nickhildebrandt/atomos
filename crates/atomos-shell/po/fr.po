@@ -51,6 +51,35 @@ msgstr "Activités"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "Système"
+
+msgid "Power Off Menu"
+msgstr "Menu d’extinction"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Éteindre"
+
+msgid "Suspend"
+msgstr "Mettre en veille"
+
+msgid "Restart…"
+msgstr "Redémarrer…"
+
+msgid "Power Off…"
+msgstr "Éteindre…"
+
+msgid "Log Out…"
+msgstr "Fermer la session…"
+
+msgid "Brightness"
+msgstr "Luminosité"
+
+msgid "Do Not Disturb"
+msgstr "Ne pas déranger"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Impossible de lancer « %s »"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""

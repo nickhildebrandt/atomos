@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Exec=/usr/bin/true
+DBusActivatable=true
+Icon=preferences-system
+NoDisplay=true

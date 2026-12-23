@@ -51,6 +51,35 @@ msgstr "Virkni"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "Kerfið"
+
+msgid "Power Off Menu"
+msgstr "Slökkva-valmynd"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Slökkva"
+
+msgid "Suspend"
+msgstr "Hvíla"
+
+msgid "Restart…"
+msgstr "Endurræsa…"
+
+msgid "Power Off…"
+msgstr "Slökkva..."
+
+msgid "Log Out…"
+msgstr "Skrá út..."
+
+msgid "Brightness"
+msgstr "Birtustig"
+
+msgid "Do Not Disturb"
+msgstr "Ekki trufla"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Mistókst að ræsa \"“%s”"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""

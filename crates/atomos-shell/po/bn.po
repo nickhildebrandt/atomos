@@ -48,6 +48,35 @@ msgstr "ক্রিয়াকলাপ"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "সিস্টেম"
+
+msgid "Power Off Menu"
+msgstr "পাওয়ার অফ মেন্যু"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "পাওয়ার বন্ধ করুন"
+
+msgid "Suspend"
+msgstr "সাসপেন্ড"
+
+msgid "Restart…"
+msgstr "রিস্টার্ট..."
+
+msgid "Power Off…"
+msgstr "পাওয়ার অফ..."
+
+msgid "Log Out…"
+msgstr "লগআউট..."
+
+msgid "Brightness"
+msgstr "ঔজ্জ্বল্য"
+
+msgid "Do Not Disturb"
+msgstr "বিরক্ত করবেন না"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -221,4 +250,8 @@ msgstr ""
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
+msgstr ""
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
 msgstr ""
