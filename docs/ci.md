@@ -28,6 +28,7 @@ cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commi
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
 cargo xtask generate             # every file ci/generated.tsv names written again by its command
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
+cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask suites list          # every test in its suite and the stages that run it
@@ -819,6 +820,73 @@ and why:
 - **One finding per cause.** A graph Cargo could not read is one finding;
   the checks that need it say nothing further, and the shipped programs'
   bans stop at the first graph cargo-deny could not read.
+
+## The caller's variables
+
+A job of a run is handed of its caller's variables of the project's own
+(`ATOMOS_*`) only the inputs the driver lists (`atomos_ci::inputs`), each
+with why a caller sets it and what it changes in the run; every other is
+taken out of the job's environment, and the plan -- the run's `plan.txt`,
+`--plan`, and the notes before the first job -- says each the caller set
+but the driver's own: an input with its value, its effect and why it is
+set, any other as handed to no job. So
+no switch of the shell a gate was started from changes what the gate
+judges. `ATOMOS_BLESS` would make a test write its golden rather than hold
+its output to it, `ATOMOS_COVERAGE_GAPS=write` the coverage stage write the
+list it judges by, and either would pass. Writing them is a person's
+command of its own: `cargo xtask bless <package> <test>` for a test's
+goldens (below), and `cargo xtask ci coverage --write-gaps` for the list
+of coverage gaps, which hands its one job the writer's mode itself and is
+refused with a tier or another stage. The driver reads `ATOMOS_CI_CORES`
+and `ATOMOS_CI_HISTORY` itself, and hands its jobs the tier, the run's
+directory and the revision under names of its own.
+
+```text
+ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine's, at most CARGO_BUILD_JOBS)
+  set for a machine shared with other runs
+ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
+  set for a test or a machine that keeps its times apart
+ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then not counted
+  set for a machine whose memory the acceptance stage cannot weigh by itself
+ATOMOS_ACCEPTANCE_RESERVE: the memory in megabytes the acceptance stage leaves free (default: 4096)
+  set for a machine that runs more than the acceptance tests
+ATOMOS_AFFECTED_BASE: the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
+  set for a block judged for its own change, from the base its gate names
+ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
+  set for a machine whose /var/tmp has no room for the distributions' images
+ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
+  set for a machine whose /var/tmp has no room for the distributions' machines
+ATOMOS_FLAKES_BASE: the commit the flakes stage compares with (default: main)
+  set for a hunt for the flaky tests of another range than the last release's
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42)
+  set for a machine given more time, or less, than a release's run
+ATOMOS_FLAKES_ROWS: the rows of ci/flakes.py the flakes stage's rounds take, by number (default: all six)
+  set for a flaky test hunted under the conditions it failed in
+ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
+  set for a machine given to fuzzing, which no tier runs
+ATOMOS_MUTATION_AGAIN: the mutation stage tries only what its last run did not catch
+  set for the tests written for the mutants that survived the last run
+ATOMOS_MUTATION_BASE: the commit the mutation stage takes the changed files from (default: main)
+  set for a release other than the last one
+ATOMOS_MUTATION_JOBS: how many mutants are built and tested at once (default: 4)
+  set for a machine of more cores, or fewer
+ATOMOS_MUTATION_MEMORY: the memory the mutation stage's builds may hold together (default: 24G)
+  set for a machine of more memory, or less
+ATOMOS_MUTATION_SCOPE: the files whose mutants are tried: core, or all of them (default: the changed files')
+  set for a machine given to mutation testing, which no tier runs
+ATOMOS_MUTATION_SHARD: which share of the mutants the mutation stage tries (default: the day of the week's)
+  set for a run that tries a share of the mutants other than the day's
+ATOMOS_MUTATION_SHARDS: how many shares the mutants are tried in (default: 1)
+  set for a machine that tries every mutant over several runs
+ATOMOS_PACKAGE_WORK: where the package stage checks the release's Debian package (default: target/package-check)
+  set for a machine whose build directory has no room for the package's check
+ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/legacy.sh (default: 256)
+  set for a machine given more time, or less, for the property tests
+ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
+  set for a machine whose test programs contend with other runs
+ATOMOS_VARIANT: the one pairwise variant the acceptance tests boot, by name (default: every one in the release tier, the day's in another)
+  set for a variant that failed, booted again in the tier it failed in
+```
 
 ## Folding a batch
 

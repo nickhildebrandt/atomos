@@ -268,6 +268,11 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
     });
     let steps: Vec<usize> = plan.jobs.iter().map(|job| route.add(job.id())).collect();
     route.plan();
+    // The caller's variables as the jobs take them, said before any job
+    // starts: a switch no job is handed is never dropped unsaid (§6a).
+    for line in plan.inputs.said().lines().filter(|line| !line.is_empty()) {
+        setting.output.note(line.trim_start());
+    }
     let mut slots = slots(plan, setting);
     let mut allotment = Allotment::new(plan.machine.cores, plan.machine.memory);
     let mut bank = Bank::new(setting.jobserver)?;
@@ -441,10 +446,10 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(setting.root.join("ci/legacy.sh"))
             .arg(job.stage.word())
             .args(arguments)
-            .env("ATOMOS_CI_SKIPS", &slot.skips)
+            .env(crate::inputs::SKIPS, &slot.skips)
             // The cores the allotment granted it, which a stage whose
             // checks run side by side runs them on (decision 0144).
-            .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
+            .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
         Work::Cargo { arguments } => Program::cargo().args(arguments),
         // rustfmt, as cargo runs it over the workspace.
         Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
@@ -452,11 +457,13 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(crate::task::JOB)
             .arg(job.id())
             .args(own.handed())
-            .env("ATOMOS_CI_SKIPS", &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips),
     };
     setting
         .environment
         .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .chain(job.handed.iter().copied())
         .fold(
             program.current_dir(setting.root),
             |program, (name, value)| program.env(name, value),

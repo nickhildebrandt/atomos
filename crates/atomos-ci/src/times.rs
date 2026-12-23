@@ -451,6 +451,7 @@ mod tests {
                 memory: 8 * GIB,
                 key: "builder".to_owned(),
             },
+            crate::inputs::Inputs::default(),
         )
     }
 

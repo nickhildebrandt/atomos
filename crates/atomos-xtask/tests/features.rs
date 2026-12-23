@@ -155,17 +155,17 @@ impl Workspace {
     }
 
     /// A stand-in for cargo in the workspace, its path: it answers
-    /// `metadata` and `tree` with what `ATOMOS_FIXTURE_METADATA` and
-    /// `ATOMOS_FIXTURE_TREE` say, and refuses with
-    /// `ATOMOS_FIXTURE_REFUSED` where that is set.
+    /// `metadata` and `tree` with what `FIXTURE_METADATA` and
+    /// `FIXTURE_TREE` say, and refuses with
+    /// `FIXTURE_REFUSED` where that is set.
     fn stand_in_cargo(&self) -> String {
         let cargo = self.root().join("cargo");
         atomos_testkit::executable::write(
             &cargo,
             "#!/bin/sh\ncase \"$1\" in\n\
-             metadata) printf '%s' \"$ATOMOS_FIXTURE_METADATA\" ;;\n\
-             tree) printf '%s' \"$ATOMOS_FIXTURE_TREE\" ;;\nesac\n\
-             [ -n \"$ATOMOS_FIXTURE_REFUSED\" ] && { echo \"$ATOMOS_FIXTURE_REFUSED\" >&2; exit 101; }\n\
+             metadata) printf '%s' \"$FIXTURE_METADATA\" ;;\n\
+             tree) printf '%s' \"$FIXTURE_TREE\" ;;\nesac\n\
+             [ -n \"$FIXTURE_REFUSED\" ] && { echo \"$FIXTURE_REFUSED\" >&2; exit 101; }\n\
              exit 0\n",
             0o755,
         );
@@ -310,28 +310,25 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
             "cargo could not be asked",
         ),
         (
-            vec![
-                ("CARGO", cargo.as_str()),
-                ("ATOMOS_FIXTURE_REFUSED", "no lock"),
-            ],
+            vec![("CARGO", cargo.as_str()), ("FIXTURE_REFUSED", "no lock")],
             "--format-version 1 --no-deps --frozen --offline failed: no lock",
         ),
         (
-            vec![("CARGO", cargo.as_str()), ("ATOMOS_FIXTURE_METADATA", "[]")],
+            vec![("CARGO", cargo.as_str()), ("FIXTURE_METADATA", "[]")],
             "cargo metadata's answer is not in its form",
         ),
         (
             vec![
                 ("CARGO", cargo.as_str()),
-                ("ATOMOS_FIXTURE_METADATA", &members("/elsewhere/Cargo.toml")),
+                ("FIXTURE_METADATA", &members("/elsewhere/Cargo.toml")),
             ],
             "/elsewhere/Cargo.toml is no file of the workspace at",
         ),
         (
             vec![
                 ("CARGO", cargo.as_str()),
-                ("ATOMOS_FIXTURE_METADATA", &inside),
-                ("ATOMOS_FIXTURE_TREE", "json 1.0.0\tstd\n"),
+                ("FIXTURE_METADATA", &inside),
+                ("FIXTURE_TREE", "json 1.0.0\tstd\n"),
             ],
             "line 1 of tree --prefix none --format {p}\t{f} --workspace --edges normal,build's \
              answer, \"json 1.0.0\\tstd\", is no package and its features",
@@ -339,8 +336,8 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
         (
             vec![
                 ("CARGO", cargo.as_str()),
-                ("ATOMOS_FIXTURE_METADATA", &gone),
-                ("ATOMOS_FIXTURE_TREE", ""),
+                ("FIXTURE_METADATA", &gone),
+                ("FIXTURE_TREE", ""),
             ],
             "crates/gone/Cargo.toml cannot be read",
         ),
@@ -391,8 +388,8 @@ fn a_program_whose_own_build_holds_no_epoch_is_no_root() {
         "regenerate",
         &[
             ("CARGO", cargo.as_str()),
-            ("ATOMOS_FIXTURE_METADATA", &program),
-            ("ATOMOS_FIXTURE_TREE", "a v0.1.0\t\n"),
+            ("FIXTURE_METADATA", &program),
+            ("FIXTURE_TREE", "a v0.1.0\t\n"),
         ],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
