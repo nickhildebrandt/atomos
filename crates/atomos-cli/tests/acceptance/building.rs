@@ -957,6 +957,30 @@ pub(crate) fn signing_keys(keys: &Path) {
 pub(crate) const SIGNING_KEYS: [&str; 3] =
     ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
 
+/// The files of a keys directory every machine of one project shares: the
+/// db key and its certificate (Q-405). The PCR policy key is each machine's
+/// own (decision 0065), and so is its vault.
+pub(crate) const PROJECT_KEYS: [&str; 2] = ["secure-boot-db.key", "secure-boot-db.crt"];
+
+/// The keys of the project the build in `first` kept, [`PROJECT_KEYS`], for
+/// a build of another machine of that project in `second`: a directory of
+/// the builder's alone, each file its own. Two machines of one project sign
+/// with one db key -- what a build signs is part of its bytes (the UKI, the
+/// loader, the modules it builds), so two keys are two images.
+pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let keys = second.join("keys");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&keys)
+        .expect("a keys directory");
+    for name in PROJECT_KEYS {
+        // A copy keeps the file's mode: the key stays the builder's alone.
+        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
+    }
+}
+
 /// The keys directory the build in `first` kept, for the build in `second`,
 /// as one project keeps one machine's: a directory of the builder's alone,
 /// every file of it, each its own. Everything a build keeps there is an
