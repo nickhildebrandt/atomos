@@ -430,7 +430,6 @@ fn arguments_of(process: u32) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::process::Stdio;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -438,7 +437,7 @@ mod tests {
 
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::rootfs::Rootfs;
-    use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Bound, Overran, Running, end, found, held_to, script, within};
@@ -449,12 +448,7 @@ mod tests {
     struct Helper(Mutex<Vec<u32>>);
 
     impl Sandbox for Helper {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
 
@@ -807,12 +801,7 @@ mod tests {
     struct Looked(AtomicBool);
 
     impl Sandbox for Looked {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
 

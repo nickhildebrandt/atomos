@@ -36,6 +36,7 @@ use atomos_config::expectations::world::NAMES;
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::tls::trust::Hashed;
 use atomos_dns::name::Name;
 
 /// The name served with its signature broken.
@@ -279,19 +280,20 @@ fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(Strin
 }
 
 /// The name OpenSSL looks the test world's authority up by in a directory
-/// of certificates, `<hash of its subject>.0`, as `c_rehash` names Debian's
-/// -- what a program that reads `SSL_CERT_DIR` through OpenSSL finds it as.
+/// of certificates, `<hash of its subject>.0`, as `openssl rehash` names
+/// Debian's ([`Hashed`]) -- what a program
+/// that reads `SSL_CERT_DIR` through OpenSSL finds it as.
 ///
 /// # Errors
 ///
 /// [`Error`] where OpenSSL could not make or read the certificate.
 pub fn authority_looked_up_as() -> Result<String, Error> {
     let pem = authority()?;
-    let certificate = Certificate::read_pem(pem.as_bytes()).map_err(|error| Error {
+    let root = Hashed::read(pem.as_bytes()).map_err(|error| Error {
         what: "reading the authority's certificate",
         why: atomos_error::said(&error),
     })?;
-    Ok(format!("{:08x}.0", certificate.subject_name_hash()))
+    Ok(root.name(0))
 }
 
 /// The certificate of the test world's authority, PEM: made from its seed,
