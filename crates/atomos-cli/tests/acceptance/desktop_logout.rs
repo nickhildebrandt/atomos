@@ -380,6 +380,10 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
                 tail(&plain(&machine.said()))
             );
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's login again asked over ssh every 500 ms; the event it should wait on instead: logind's line of her new session, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     };
     println!("{READ} the session logged in to again: {second:?}");

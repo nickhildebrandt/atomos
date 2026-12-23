@@ -93,6 +93,10 @@ impl Manager {
             std::thread::spawn(move || {
                 while !stopped.load(Ordering::Relaxed) {
                     let Ok((stream, _)) = listener.accept() else {
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "debt (ci/pauses.tsv): the listener asked every 5 ms for a connection; the event it should wait on instead: the listener readable, polled beside a descriptor of the stop"
+                        )]
                         std::thread::sleep(Duration::from_millis(5));
                         continue;
                     };
@@ -152,6 +156,10 @@ fn answered(socket: OwnedFd, answer: Answer) -> Option<Called> {
     let within = Timeout::Answer.duration();
     let late = || {
         if let Answer::Late(wait) = answer {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "answered late on purpose, by the wait the test asks for"
+            )]
             std::thread::sleep(wait);
         }
     };
