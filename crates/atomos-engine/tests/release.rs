@@ -183,6 +183,60 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     ));
 }
 
+/// Requirement: a key file atomos carries holds the pinned certificate
+/// alone; one that holds a second beside it is refused, naming the pins it
+/// holds, so that the second never signs a release the recipe pins to the
+/// first -- and the pinned one alone is taken, its primary the signer.
+/// Technique: breaker -- the two certificates concatenated, a release
+/// signed by the second. Oracle: OpenPGP signatures made by gpg
+/// (`make-fixtures.sh`), the fixture keys' pins.
+#[test]
+fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
+    let now = SystemTime::now();
+    let (file, how, _) = &the_four_kinds()[0];
+    let source = fixture_source(file, how);
+    let bytes = fixture(file);
+    let both = fixture("signer-and-other.pgp");
+    let (signer, other) = (pin("signer.asc"), pin("other.asc"));
+    let holds = format!(
+        "the key file is to hold the pin {signer} alone, and holds the pin {signer}, the pin {other}"
+    );
+    for signature in ["release-1.0.tar.gz.other.asc", "release-1.0.tar.gz.asc"] {
+        let evidence = fixture(signature);
+        let refused = verify(&source, "v1.0", &bytes, presented(&evidence, &both), now)
+            .expect_err("a second certificate");
+        match &refused {
+            Unverified::Key { pin, why, .. } => {
+                assert_eq!((pin, why), (&signer, &holds), "{signature}");
+            }
+            refused => panic!("{signature}: {}", atomos_error::said(refused)),
+        }
+    }
+    let alone = fixture("signer.asc");
+    let mut keyring = Keyring::default();
+    keyring.read(&alone).expect("a key");
+    let evidence = fixture("release-1.0.tar.gz.asc");
+    let verified =
+        verify(&source, "v1.0", &bytes, presented(&evidence, &alone), now).expect("alone");
+    assert_eq!(verified.signers, keyring.fingerprints());
+}
+
+/// Requirement: every key the line carries is its recipe's pinned
+/// certificate alone, so that a recipe added with a key file that holds
+/// another is refused here, before any release is verified against it.
+/// Technique: exhaustive over the line. Oracle: each recipe's own pin.
+#[test]
+fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
+    for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
+        let key = recipe.source.authentication.key().expect("each is signed");
+        let file = atomos_recipe::line::key(key.file.as_str()).expect("carried");
+        let pin = key.sha256.to_string();
+        let keyring = Keyring::pinned(file, &[&pin])
+            .unwrap_or_else(|error| panic!("{}: {}", key.file, atomos_error::said(&error)));
+        assert_eq!(keyring.pins(), [pin], "{}", key.file);
+    }
+}
+
 /// Requirement: the evidence must say what the recipe says -- a list that
 /// names the file, within the bound of evidence -- and an unsigned source
 /// is taken on atomos's own pin alone, said so. Technique: breakers per

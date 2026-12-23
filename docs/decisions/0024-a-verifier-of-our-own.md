@@ -113,7 +113,7 @@ O1: nothing weak or outdated anywhere atomos builds):
   verifier time. A key outside it signs nothing.
 - **A key is pinned by the SHA-256 of its key packet**, framed as a
   version-4 fingerprint frames it (0x99, two bytes of length, the body) --
-  `Keyring::anchor` and `Pinned::key_sha256`. The fingerprint, SHA-1, stays
+  `Keyring::pinned` and `Pinned::key_sha256`. The fingerprint, SHA-1, stays
   the key's *name*, the one it is published and said by, and pins nothing.
 - **An anchored key's revocation of itself is honoured.** The anchor
   believes none of the key's own signatures *for* it; a revocation the key
@@ -152,3 +152,16 @@ stays outside it: the manual's build checks the Wayland protocols' tarball
 it reads (`atomos-manual-build`, `wayland.rs`) with this reader's
 `verify_detached` directly, under keys it pins by the same SHA-256 -- until
 that tarball is a recipe's source.
+
+A pinned key's file holds the pinned certificates alone, and is refused
+otherwise (`Keyring::pinned`, the one way to read a key atomos pins). An
+anchor added trust to one key of a keyring and restricted none: a key file
+holding the pinned certificate and a second let the second sign by its own
+self-signatures, though the recipe named only the first. Now another
+certificate beside the pinned ones -- of a kind the reader leaves out as
+well, never dropped unseen -- refuses the file, the refusal naming the pins
+it holds, and a key read into a pinned keyring later signs nothing. Every
+reader of a carried key goes through it: a release (`release::keyring`),
+Rust's manifest (`programs::toolchain`), the Wayland tarball's keys
+(`atomos-manual-build`); Debian's keyring, many keys by design and none
+pinned, is read as before.

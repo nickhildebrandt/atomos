@@ -187,6 +187,38 @@ pub enum Error {
     /// No signature on it was made by a key the image trusts to sign now.
     #[error("no signature on it holds: {0}")]
     Unsigned(String),
+
+    /// A key file that is to hold the pinned certificates alone, and holds
+    /// another, fewer, or one of a kind this does not read
+    /// ([`Keyring::pinned`]).
+    #[error(
+        "the key file is to hold {} alone, and holds {}",
+        held(pins, 0),
+        held(found, *unread)
+    )]
+    Unpinned {
+        /// The pins of the certificates it is to hold.
+        pins: Vec<String>,
+        /// The pin of each certificate it holds that this reads.
+        found: Vec<String>,
+        /// How many it holds of a kind this does not read.
+        unread: usize,
+    },
+}
+
+/// What a key file holds, said: each pin, and the certificates unread.
+fn held(found: &[String], unread: usize) -> String {
+    let mut said: Vec<String> = found.iter().map(|pin| format!("the pin {pin}")).collect();
+    if unread > 0 {
+        said.push(format!(
+            "{unread} certificate(s) of a kind this does not read"
+        ));
+    }
+    if said.is_empty() {
+        "no certificate".to_owned()
+    } else {
+        said.join(", ")
+    }
 }
 
 #[cfg(test)]
