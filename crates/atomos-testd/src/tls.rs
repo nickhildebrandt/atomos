@@ -20,11 +20,14 @@
 //!   agrees its key in it (decision 0066) -- read from the server's hello --
 //!   and so does one that lists it but sends a share of X25519 alone, which
 //!   the server asks again for the hybrid's; one that offers X25519 alone is
-//!   still served. A server of Debian 13's that has no hybrid is held to
-//!   the group it agrees instead, so that the day it has one is seen:
-//!   chrony's NTS key exchange, whose `GnuTLS` 3.8.9 has no ML-KEM, X25519.
-//!   Whether a handshake is agreed is OpenSSL's to say alone: a hello the
-//!   checker cannot read is a finding of its own, never a refusal.
+//!   still served. Every server is held to it, the clock's key exchange
+//!   among them: `atomos-time serve`'s is OpenSSL's, as every other server
+//!   of atomos's is. Whether a handshake is agreed is OpenSSL's to say
+//!   alone: a hello the checker cannot read is a finding of its own, never
+//!   a refusal.
+//! - A server is met as its clients meet it: the clock's key exchange with
+//!   `ntske/1` offered by ALPN at every handshake, and that protocol agreed
+//!   (RFC 8915 section 4).
 //! - The certificate is for the name, within its lifetime now, and chains
 //!   to the root its clients trust, where the prober holds it; its key is EC
 //!   of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448; nothing
@@ -93,16 +96,22 @@ const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
 /// The usage `audit-tls` says when it is called otherwise.
 const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts>";
 
+/// What NTS's key exchange is asked for by ALPN, as ALPN's list writes it:
+/// `ntske/1` after the byte of its length (RFC 8915 section 4).
+const NTS_KE: &[u8] = b"\x07ntske/1";
+
 /// What a server speaks once its handshake is made, as `audit-tls` is told
-/// it by the claim that knows which server it audits: how it is met, and the
-/// group its key is held to (decision 0066).
+/// it by the claim that knows which server it audits: how it is met. Every
+/// one is held to the hybrid (decision 0066).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Served {
     /// A site: its page's headers asked too.
     Page,
     /// Something met by its handshake alone.
     Bare,
-    /// chrony's NTS key exchange (RFC 8915).
+    /// NTS's key exchange (RFC 8915 section 4), `atomos-time serve`'s: met as
+    /// its clients meet it, `ntske/1` offered by ALPN, and held to agreeing
+    /// it.
     Nts,
 }
 
@@ -117,16 +126,11 @@ impl Served {
         }
     }
 
-    /// The group a client offering atomos's groups ([`Offer::tls13`]) agrees
-    /// its key in with the server: the hybrid (decision 0066), but for the
-    /// server of Debian 13's that has none -- held to the group it agrees
-    /// instead, so that a change is seen when it comes.
-    fn agreed(self) -> &'static str {
+    /// What its clients ask for by ALPN, where they ask for anything.
+    fn protocols(self) -> Option<&'static [u8]> {
         match self {
-            // chrony speaks TLS with GnuTLS, whose 3.8.9 has no ML-KEM: it
-            // picks X25519 from what the client shares.
-            Self::Nts => FALLBACK,
-            Self::Page | Self::Bare => HYBRID,
+            Self::Nts => Some(NTS_KE),
+            Self::Page | Self::Bare => None,
         }
     }
 }
@@ -166,24 +170,35 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
     };
+    // Every offer asks by ALPN what the server's clients ask for.
+    let asked = Offer {
+        protocols: served.protocols(),
+        ..Offer::tls13()
+    };
     let mut found = Vec::new();
     let mut met = match offered(&Offer {
         roots: root,
-        ..Offer::tls13()
+        ..asked
     }) {
         Ok(met) => met,
         // Nothing more is asked of a server that does not speak TLS 1.3: all
         // that follows is of what it agrees to.
         Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
     };
-    let expected = served.agreed();
-    found.extend(group(&met, expected));
+    found.extend(group(&met, HYBRID));
     found.extend(certificate(&met, name));
-    if served == Served::Page {
-        found.extend(match headers(&mut met, name) {
+    match served {
+        Served::Page => found.extend(match headers(&mut met, name) {
             Ok(head) => strict(&head),
             Err(why) => Some(why),
-        });
+        }),
+        Served::Nts if met.protocol() != Some(&NTS_KE[1..]) => {
+            found.push(
+                "ntske/1 is not agreed by ALPN, which an NTS client asks for (RFC 8915 section 4)"
+                    .to_owned(),
+            );
+        }
+        Served::Nts | Served::Bare => {}
     }
     // Closed before the next is opened: a server that takes one connection
     // at a time would otherwise refuse each by keeping it waiting.
@@ -195,7 +210,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         if offered(&Offer {
             versions: (version, version),
             groups: None,
-            ..Offer::tls13()
+            ..asked
         })
         .is_ok()
         {
@@ -206,7 +221,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         if offered(&Offer {
             suites: Some(suite),
             groups: None,
-            ..Offer::tls13()
+            ..asked
         })
         .is_ok()
         {
@@ -216,35 +231,33 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     for group in REFUSED_GROUPS {
         if offered(&Offer {
             groups: Some(group),
-            ..Offer::tls13()
+            ..asked
         })
         .is_ok()
         {
             found.push(format!("the group {group} is agreed"));
         }
     }
-    if expected == HYBRID {
-        if offered(&Offer {
-            groups: Some(FALLBACK),
-            ..Offer::tls13()
-        })
-        .is_err()
-        {
-            found.push(format!(
-                "a client without the hybrid, offering {FALLBACK} alone, is refused"
-            ));
-        }
-        let said = "a client that lists the hybrid and shares a key of x25519 alone";
-        found.extend(
-            match offered(&Offer {
-                groups: Some(LISTED_NOT_SHARED),
-                ..Offer::tls13()
-            }) {
-                Ok(met) => group(&met, HYBRID).map(|why| format!("{said}: {why}")),
-                Err(why) => Some(format!("{said} is refused: {why}")),
-            },
-        );
+    if offered(&Offer {
+        groups: Some(FALLBACK),
+        ..asked
+    })
+    .is_err()
+    {
+        found.push(format!(
+            "a client without the hybrid, offering {FALLBACK} alone, is refused"
+        ));
     }
+    let said = "a client that lists the hybrid and shares a key of x25519 alone";
+    found.extend(
+        match offered(&Offer {
+            groups: Some(LISTED_NOT_SHARED),
+            ..asked
+        }) {
+            Ok(met) => group(&met, HYBRID).map(|why| format!("{said}: {why}")),
+            Err(why) => Some(format!("{said} is refused: {why}")),
+        },
+    );
     found
 }
 
@@ -805,25 +818,54 @@ mod tests {
             found("X25519MLKEM768", Served::Bare),
             ["a client without the hybrid, offering x25519 alone, is refused"]
         );
-        // chrony that agrees the hybrid is a change to be seen: its claim is
-        // moved to the hybrid then.
-        assert_eq!(
-            found("X25519MLKEM768/X25519", Served::Nts),
-            ["the key is agreed in X25519MLKEM768, where x25519 is asked of it"]
-        );
-        // chrony as GnuTLS 3.8.9 has it: X25519, and nothing asked beyond.
-        assert_eq!(found("X25519", Served::Nts), Vec::<String>::new());
     }
 
     #[test]
-    fn each_server_is_met_as_its_claim_writes_it_and_held_to_its_group() {
-        for (written, served, agreed) in [
-            ("page", Served::Page, "X25519MLKEM768"),
-            ("bare", Served::Bare, "X25519MLKEM768"),
-            ("nts", Served::Nts, "x25519"),
+    fn the_clock_s_key_exchange_is_met_with_ntske_1_and_held_to_agreeing_it() {
+        // `atomos-time serve`'s key exchange, as OpenSSL's server stands for
+        // it: TLS 1.3, the hybrid first beside X25519, `ntske/1` agreed by
+        // ALPN (RFC 8915 section 4) -- measured on 2026-12-22 against the
+        // server itself, which agreed X25519MLKEM768 with atomos's groups,
+        // X25519 offered alone, and refused TLS 1.2 and ffdhe2048 -- held to
+        // all of it, and found nothing.
+        let temporary = directory("nts");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:clock.test", &["-days", "2"]);
+        let root = at.join("server.crt");
+        let found = |alpn: &[&str]| {
+            let server = Server::start(
+                at,
+                &[&["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"], alpn].concat(),
+            );
+            findings(server.at(), "clock.test", Some(&root), Served::Nts)
+        };
+        assert_eq!(found(&["-alpn", "ntske/1"]), Vec::<String>::new());
+        // A server that speaks no protocol by ALPN: it completes the
+        // handshake, and agrees none.
+        assert_eq!(
+            found(&[]),
+            ["ntske/1 is not agreed by ALPN, which an NTS client asks for (RFC 8915 section 4)"]
+        );
+        // A server of another protocol: OpenSSL's refuses a client that
+        // offers only `ntske/1` with the fatal `no_application_protocol`
+        // (RFC 7301 section 3.2), measured on 2026-12-22.
+        let refused = found(&["-alpn", "http/1.1"]);
+        assert!(
+            matches!(&refused[..], [one] if one.starts_with("TLS 1.3 is not agreed: ")
+                && one.contains("no application protocol")),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn each_server_is_met_as_its_claim_writes_it() {
+        for (written, served, protocols) in [
+            ("page", Served::Page, None),
+            ("bare", Served::Bare, None),
+            ("nts", Served::Nts, Some(&b"\x07ntske/1"[..])),
         ] {
             assert_eq!(Served::written(written), Some(served));
-            assert_eq!(served.agreed(), agreed);
+            assert_eq!(served.protocols(), protocols);
         }
         assert_eq!(Served::written("ntp"), None);
         // Told a way to meet it that is none, the checker says how it is

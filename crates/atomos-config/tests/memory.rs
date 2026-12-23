@@ -403,7 +403,11 @@ fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare()
     // Measurement 0193, run 5: what each held at most, `memory.peak` in MiB
     // -- the console's getty as the serial console's, the same program --
     // rounded up to a power of two with at least a quarter to spare.
-    let peaks = [2.6, 11.2, 11.1, 4.0, 2.1, 2.1];
+    // The time service's two processes are not measured yet: each is held
+    // to what chrony, which did both, held (4.0 MiB), until a run measures
+    // them.
+    let peaks = [2.6, 11.2, 11.1, 4.0, 4.0, 2.1, 2.1];
+    assert_eq!(peaks.len(), SURVIVORS.len());
     for (survivor, peak) in SURVIVORS.iter().zip(peaks) {
         let kept = f64::from(survivor.mebibytes);
         assert!(survivor.mebibytes.is_power_of_two(), "{survivor:?}");

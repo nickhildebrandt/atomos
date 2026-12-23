@@ -274,7 +274,8 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     // served, so neither holds, though OpenSSL's client says it connected
     // and verified the nothing it read with code 0. One completes the
     // handshake and drops the connection at once, without close_notify, as
-    // chrony's key exchange does to a client that offers no `ntske/1`: the
+    // a server may that refuses what it was asked once the handshake is
+    // made -- an NTS key exchange a client that offers no `ntske/1`: the
     // certificate is trusted however the race of the two ends goes, asked
     // this often. One serves a certificate of a root the bundle does not
     // hold: refused.
@@ -424,9 +425,9 @@ fn closing_before_the_handshake(
 /// A TLS server that completes the handshake with each of `clients`, with
 /// the certificate and key [`issued`] in `at`, as the policy says a server
 /// speaks ([`atomos_cryptography::tls::Server`]), and drops the connection at
-/// once: no ticket after it and no `close_notify`, as chrony's key exchange
-/// ends a connection with a client that offers no `ntske/1`. Its port; each connection said on
-/// `served`, as `name`.
+/// once: no ticket after it and no `close_notify`, as a server may end a
+/// connection whose request it refuses once the handshake is made. Its port;
+/// each connection said on `served`, as `name`.
 fn closing_after_the_handshake(
     name: &'static str,
     at: &std::path::Path,

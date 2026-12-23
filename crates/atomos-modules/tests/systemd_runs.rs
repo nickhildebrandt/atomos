@@ -293,8 +293,8 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             root(Root::Storage, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
         ),
-        // The updater's units ask systemd and chrony outside their sandbox
-        // and are handed their connections: no case for a socket.
+        // The updater's units ask systemd and the time service outside their
+        // sandbox and are handed their connections: no case for a socket.
         (
             root(Root::Update, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",

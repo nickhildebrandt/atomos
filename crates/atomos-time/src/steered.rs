@@ -120,7 +120,8 @@ impl Steered {
             tv_sec: i64::try_from(budget.as_secs()).unwrap_or(1),
             tv_nsec: 0,
         };
-        // The process catches no signal, so the kernel restarts a wait a
+        // The process catches no signal -- its word to stop, SIGTERM, is
+        // blocked and read from a signalfd -- so the kernel restarts a wait a
         // signal stopped rather than end it with EINTR (signal(7)).
         let ready = poll(&mut descriptors, Some(&within)).map_err(Error::Lost)?;
         if ready == 0 {

@@ -22,7 +22,18 @@ where a second, independent operator agrees -- no Roughtime; (3)
 `time-sync.target` is reached through `atomos-time-wait.service`, as
 Debian's `chrony-wait.service` reaches it; (4) the steerer names its
 caller through `atomos-peer` (decision 0216); (5) chrony stays on the
-machines that serve time until the server slice (M5.155) lands.
+machines that serve time until the server slice (M5.155) lands. **Amended
+again 2026-12-22, the server slice (M5.155; the owner, 2026-12-20 and
+2026-12-22: "no chrony anywhere, not even in tests"):** (6) `atomos-time
+serve`, a fourth process with an account of its own, serves NTS and NTP
+from a router to its networks, and chrony is gone from every image and
+every test -- the test world's time servers are this same server; (7) the
+clock at start (the owner, 2026-12-22, the choice left to the
+coordinator): the image's date is systemd's `/usr/lib/clock-epoch`, and
+the last authenticated time is kept in systemd's
+`/var/lib/systemd/timesync/clock` and applied by the time service as it
+starts, as systemd-timesyncd applies it -- PID 1 cannot, on atomos
+(below). Both are written in *The server* and *The clock at start*.
 **Amended 2026-12-23** (the coordinator, after a security review of the
 service): every certificate judged before the clock is set counts only
 inside its window; every session agreed before the clock was set is
@@ -52,8 +63,8 @@ the daemon is written here, as `atomos-time`.
 ## Decision
 
 **One program, its role named by its first argument** (as decision 0067's
-updater): `atomos-time synchronise`, `steer`, `wait`, `status` and
-`check`; `serve` follows with the server slice (M5.155).
+updater): `atomos-time synchronise`, `steer`, `wait`, `status`, `check` and,
+on a machine that serves time, `serve` (M5.155, *The server* below).
 
 **The process that talks to the network sets nothing.** `synchronise`
 holds no capability. It asks the NTS servers, reads the hypervisor's clock,
@@ -275,7 +286,9 @@ is still that far off.
 **No listener.** What the service knows is a record written whole after
 every poll into `/run/atomos-time/status` (beside it, then renamed over
 it) and read by `atomos-time status`, which the claims and `atomos-node`
-ask (`atomos_time::status`). Nothing answers on a socket for it.
+ask (`atomos-time-record`, the record's one definition, a leaf the
+time service and atomos-testd's keeper of the world's clock both write
+by). Nothing answers on a socket for it.
 
 **Names asked with checking disabled.** A validating resolver judges
 signatures by its clock, and a clock far off finds every one invalid: the
@@ -345,10 +358,11 @@ certificate that ended after the image's date counts only where two
 independent operators agree.
 
 **What is left, in plain words.** The image's date is the only lower
-bound a machine has while its clock is not set: nothing stores the last
-time the clock was right (a floor kept beside the minimum version in the
-TPM is briefed on its own; a place under `/var/lib` would make the clock
-wait for the pool, which decision 0094 rules out). So:
+bound a step is held to while the clock is not set: the last
+authenticated time, kept where the machine has a pool, only raises the
+clock as the time service starts, and bounds no step (*The clock at
+start*), and a floor kept beside the minimum version in the TPM is briefed
+on its own. So:
 
 - *Two keys, any project.* Someone who holds the private keys of two
   independent operators' NTS certificates that ended after the image's
@@ -379,8 +393,10 @@ says each lapsed admission and each window, and the claims fail.
 
 **Time depends on nothing above it.** No keyring, no vault, no pool: the
 client needs the kernel, the links, a resolver and the trust store. The
-server's certificate, which the keyring issues, comes with the server
-slice, and only the serving process will wait for it.
+server's certificate, which the keyring issues, is the serving process's
+alone (*The server*): only `atomos-time serve` waits for the keyring, and
+a keyring that does not start leaves the machine's clock kept and its
+networks unserved.
 
 **Where the build writes it:** `/etc/atomos/time.yaml`, one type the
 module writes and the program reads (`atomos_time::configuration`): the
@@ -389,6 +405,241 @@ its networks first, `nearby`), the hypervisor and the image's date. The
 authority a test's world signs its servers with is no part of it: a test
 image tells `atomos-time` of it as every TLS client of atomos's, by
 `SSL_CERT_DIR` in a drop-in of the test's over its unit.
+
+## The server (amended 2026-12-22, M5.155)
+
+**A fourth process, with nothing the other three hold.** A machine that
+serves time on a network (a network of `role: provider`; Q-263, Q-278:
+where it has a domain, a certificate) keeps its clock as every other machine
+does -- `synchronise`, `steer`, `wait` -- and serves it with `atomos-time
+serve`, under an account of its own, `atomos-time-serve`, with no
+capability and an empty bounding set. It holds what the others never see:
+the key of the certificate its key exchange presents, and the keys its
+cookies are sealed under; the synchroniser, which parses what the internet
+sends, holds neither, and the server, which parses what a served network
+sends, can move no clock. It binds nothing: systemd binds its sockets
+(`atomos-time-serve.socket`), a datagram socket on 123 and a stream socket
+on 4460 for each address the machine serves on -- each served network's
+own address, and a router pair's shared one (`FreeBind=yes`, so that the
+member that does not hold it yet binds it too; decision 0128) -- so an
+answer leaves from the address it was asked at, and nothing answers on an
+address no network is served on. `IPAddressAllow=` names the served
+networks and `IPAddressDeny=any` the rest, said twice with the firewall,
+as chrony's `allow` lines were.
+
+**What it answers with** is what the time service knows: the status record
+(`/run/atomos-time/status`, still no listener) holds, besides what it held,
+what a server says of its clock by RFC 5905 section 7.3 -- the stratum it
+answers with, the reference ID of its system peer, the root delay and the
+root dispersion at the last update (the estimate's own standard deviation
+at its moment, grown by PHI to the record's -- its moment a reading of the
+clock, moved with a step, so that a step never counts as time elapsed;
+the estimate's frequency variance is not extrapolated, as that of filters
+still starting is no bound: grown so, the record said 7.07 times every
+step), that update's time and the leap second
+announced -- written by `synchronise` after every poll. `serve` reads it
+again at most once a second and adds to the root dispersion the clock's
+dispersion since the update (PHI, 15 parts per million). The recorded
+root dispersion holds the offset still to be slewed, as RFC 5905's clock
+update adds it, so that a clock found far off after it was set -- a
+virtual machine paused for long -- reads as far off as it is. A record that
+is missing, unreadable, says the clock is not synchronised, is stale, is
+dated more than a second ahead of the clock (written before the clock was
+set back, it would otherwise never grow stale), or puts the root distance (half the root delay and the root dispersion) past
+RFC 5905's MAXDIST, 1 second (section 7.2), is answered with the alarm (leap indicator 3, stratum 0 on the wire), which
+no client takes the time from -- a router never serves a clock it does not
+know set.
+
+**NTS (RFC 8915)**, its key exchange on 4460 and its time on 123:
+
+- the key exchange's TLS is OpenSSL's, through `atomos_cryptography::tls`:
+  TLS 1.3 alone, `ntske/1` required by ALPN (section 4: a client that
+  offers other protocols is refused with the fatal
+  `no_application_protocol` alert, RFC 7301 section 3.2, and one that
+  offers none, with which OpenSSL's server completes the handshake as RFC
+  7301 allows, is closed at once), the key agreed in the server profile's
+  hybrids first, SecP384r1MLKEM1024 and X25519MLKEM768 -- the latter with
+  every atomos client, which offers it first -- and in X25519, P-384 or
+  P-256 for a client that offers no hybrid (EX-8; [decision
+  0066](0066-post-quantum-key-exchange.md), whose GnuTLS exception goes
+  with chrony), on the certificate the keyring
+  issues the unit at every start for its names (Q-263) -- as it issued
+  chrony's;
+- the request's records read by section 4.1: Next Protocol Negotiation,
+  critical, naming NTPv4; the AEAD algorithms, the first of the client's
+  the server has chosen (`AEAD_AES_SIV_CMAC_256`, which section 5.1 makes
+  mandatory, or `AEAD_AES_SIV_CMAC_512`); an unrecognised critical record
+  answered with Error 0, a malformed request with Error 1; Server and Port
+  Negotiation not answered, as the time is served on the address asked;
+- **cookies sealed under a rotated key set** (section 6, its recommended
+  form): a cookie is the key's identifier, a nonce, and the algorithm and
+  both session keys sealed under the key with `AEAD_AES_SIV_CMAC_512`, the
+  identifier its associated data. A key of 64 bytes is made every 24 hours
+  from the cryptography library's randomness, and the seven before it still
+  open the cookies they sealed -- a week -- older ones answered with the
+  negative acknowledgement (`NTSN`), after which a client agrees keys
+  again. The set lives in the process alone and is never written: a
+  restart, or a router pair's failover to the member that holds another
+  set, costs each client one key exchange, as section 6 allows;
+- a time request with an NTS cookie is opened with the cookie's keys, its
+  authenticator verified, and answered sealed under the server-to-client
+  key, its one unique identifier back -- the one it carries in the clear,
+  as section 5.7 asks; a request with none, more than one, or one inside
+  the seal is dropped, as an answer that echoed them would be longer than
+  the request -- and one fresh cookie for each cookie and placeholder it
+  carried, eight at most (as many as a client keeps) and as many as the
+  request's length has room for, counted before any is sealed, so a
+  request costs at most eight seals whatever it carries; one whose cookie
+  or authenticator does not open is answered with the negative
+  acknowledgement. Every answer passes one bound: one longer than its
+  request is dropped, so the server amplifies nothing (section 5.7);
+- **without a certificate** -- a machine whose instance has no domain
+  -- the unit is handed NTP's datagram sockets alone
+  and no credentials, and the server reads none: it answers NTP plain,
+  and a request over NTS with the negative acknowledgement, as section
+  5.7 bids for a cookie it cannot open (no key exchange ever handed out
+  its keys); that tells a client holding cookies of an earlier run to
+  agree keys anew at once, and amplifies nothing.
+
+**The reference ID, and one departure from RFC 5905.** An answer names
+the server the machine follows by its reference ID (section 7.3): an IPv4
+address itself; of an IPv6 address, the RFC takes the first four bytes
+of its MD5. MD5 is computed in atomos for CHAP's response alone (A-7,
+EX-5), so atomos takes the first four bytes of the address's SHA-256 --
+accepted by the coordinator on 2026-12-22: the value is opaque, compared
+for loop detection alone. atomos's client makes that comparison (RFC
+5905's loop check, built with this slice): an answer whose reference ID is
+that of the address the request left from is a server that follows this
+machine, and is not taken. Between atomos's own machines it holds for both
+families. A foreign server that computes MD5 cannot recognise a loop
+through an atomos server over IPv6, nor atomos one through it -- a loop
+that does not arise, as atomos serves its own networks and follows
+operators' servers, never a machine it serves.
+
+**Plain NTP beside it** (Q-263: "beside it an ordinary NTP server as the
+fallback for devices that cannot speak NTS"): a request without NTS's
+fields is answered as RFC 5905 answers it, unauthenticated, in its own
+version, 4 or 3, and no longer than the request. atomos's own machines never ask so (Q-243): their
+synchroniser speaks NTS alone. Anything that is no client's request --
+another mode, the control and private modes 6 and 7, a short packet -- is
+dropped unanswered.
+
+**Its bounds.** The firewall's per-source limits (60 time requests and 30
+key exchanges a minute) are the one rate limit, written once; the server
+bounds itself where only it can: 32 key exchanges at once and 4 of one
+peer's address, each finished within 10 seconds or closed, and a key exchange's request of 1024 bytes
+at most -- RFC 8915 sets no bound; an honest request is some twenty bytes,
+and one that names a server some 255 more.
+
+**The test world serves the same way.** Its time servers are `atomos-time
+serve`, the program a router runs, started by the test daemon as a
+transient service and socket of systemd's in each of the world's network
+namespaces, with the world's certificate as its credentials; it reads a
+record the test daemon writes, which says the prober's clock is
+synchronised at stratum 1, while the daemon holds the prober's clock to
+the true one -- the harness's on the virtual clock (decision 0132), the
+hypervisor's, `/dev/ptp_kvm`, on the real clock. So no test asks another
+implementation, and every test of a machine's clock tests this server too.
+
+## The clock at start (amended 2026-12-22)
+
+**What the owner decided** (2026-12-22, the choice left to the coordinator:
+"the best and cleanest solution, stable, secure, no tape"): the time
+service keeps the last true time on the disk through systemd's own
+mechanism, written at bounded intervals and at shutdown, only while the
+time is authenticated, so that a machine starts at worst with the time it
+was switched off.
+
+**What systemd's mechanism is, and where it falls short on atomos.**
+systemd(1), *System clock epoch*: PID 1 advances the clock to the latest of
+its own build time, the modification time of `/usr/lib/clock-epoch` and
+that of `/var/lib/systemd/timesync/clock` -- and does so only as it
+starts: in the initrd and right after it switched root (systemd 257,
+`src/core/main.c`, `clock_apply_epoch()` in `src/core/clock-warp.c`). On
+atomos `/var` is then the writable layer in memory, and the pool that
+keeps a place across starts is imported later ([decision
+0094](0094-one-state-model.md)): PID 1 never sees a saved time. systemd's
+own answer for that case is systemd-timesyncd's: the time service applies
+the file as it starts. So:
+
+- **The image's date is `/usr/lib/clock-epoch`** (Q-244's decided
+  `clock-epoch`, built here): its modification time the image's date, the
+  `epoch` of `time.yaml` (Q-277). PID 1 never starts the clock before it,
+  in the initrd and after it alike.
+- **The last authenticated time is `/var/lib/systemd/timesync/clock`**,
+  systemd's file in systemd's form (an empty file whose modification time
+  is the time). `synchronise` touches it while the clock is synchronised
+  -- set from sources that met the quorum, and the kernel's maximum error a
+  second at most -- at most every 60 seconds (systemd-timesyncd's
+  `SaveIntervalSec=`) and as it stops, and only with a time within the
+  image's dates. It is a kept place of the state model where the machine
+  has a pool, one the clock never waits for (no `StateDirectory=`, an
+  optional `ReadWritePaths=-`): a pool that did not import leaves the file
+  in memory, never the machine without its clock.
+- **Applied as the time service starts**: `synchronise`, before its first
+  key exchange, asks the steerer to **raise** the clock to that time -- a
+  request of its own, forward only, at most once a boot, only before the
+  clock is set, only to a time within the image's dates; it is not the
+  boot's one step, and it leaves the clock marked unsynchronised. The
+  first authenticated time then steps the clock once, as before.
+
+The saved file has one writer and one reader, both the synchroniser's,
+and nothing else reads it: systemd-timesyncd is in no image, and PID 1,
+which would, never finds it (above).
+
+**The coordinator's ruling (2026-12-23).** The brief asked for the saved
+time through systemd's own mechanism and no second one beside it; the
+raise is the time service applying systemd's file, and the coordinator
+ruled it the way, for two reasons:
+
+- **Measured, beside the source.** On the QEMU tier's second starts of the
+  saved-time tests (`clocked.rs`, four machines whose pool held the file
+  written at their first start), PID 1's journal says each time only
+  "System time advanced to timestamp on /usr/lib/clock-epoch", never the
+  saved file's: as `clock_apply_epoch()` reads it, before the pool is
+  imported. Only the raise brought each clock to its saved time.
+- **Bounded as systemd bounds it, and no more.** One writer, the
+  synchroniser, and one reader, the synchroniser as it starts; a time
+  within the image's dates alone, written and raised to; the raise once a
+  boot, before the clock is set, and forward only.
+
+What a wrong or forged file can do at most: raise the clock, once, to a
+time no later than the image's horizon. It never moves the clock back, it
+grants no step the synchroniser could not already ask for, and the time
+servers correct it at the first authenticated answer -- the threats below.
+
+**What it does not cover, stated openly.** A machine without a pool, or
+whose pool opens late or not at all, finds no saved time and starts at the
+image's date (`clock-epoch`) at the earliest -- a battery gone flat then
+costs the time since the image was built, until the first authenticated
+step. And on every machine, everything written before the raise -- the
+initrd's lines, the early boot's journal up to the time service's start --
+carries the earlier time, the firmware's clock or the image's date, not
+the saved one: the raise moves the clock forward, it does not rewrite what
+was stamped before it. A retention or an order that counts time must know
+that the boot's first entries may lie before the saved time, and before
+the true time by as much as the machine was off. Measured on the QEMU
+tier (2026-12-23, a dead battery after 91 days): the raise and the one
+step held, and journald's 90-day retention (`journal.keep`) then removed
+the boot's entries stamped before the step together with the boot before
+-- which retention settles, not the clock; the test that reads the boot's
+whole journal waits for it, ignored with that reason.
+
+**The threats, stated openly.** A saved time rolled back (an old copy of
+the pool restored) raises the clock less, or not at all: no lock-out, the
+first authenticated step corrects it. A saved time in the future can come
+only from a writer of the file -- the synchroniser, which writes the
+kernel's clock and only within the image's dates, or whoever writes the
+pool offline -- and is bounded by the image's horizon; the clock raised to
+it is stepped back by the first authenticated time, which the raise leaves
+granted, and certificates are judged meanwhile as on a clock that runs
+ahead (*Certificates and the clock*: lapsed ones beside a second operator,
+for a time before their end). The raise gives the synchroniser no power it
+did not have: it could already ask for the boot's one step, within the
+same dates. What remains: a clock raised into the future on a machine
+that reaches fewer than two operators and no hypervisor's clock stays
+there until one answers -- the price already stated for a clock that runs
+ahead.
 
 ## Alternatives
 
@@ -413,6 +664,25 @@ image tells `atomos-time` of it as every TLS client of atomos's, by
   cut). Where the configuration names no known operator, one that lies
   then empties their intersection and none sets the clock, and the first
   to answer sets it alone.
+- **The server in the synchronising process** (one process for the
+  network, as chrony and ntpd-rs have it). It would hand the process that
+  parses the internet the key of the router's certificate and the cookie
+  keys, and the process that parses a served network's packets the
+  steerer's socket: two attack surfaces in one account.
+- **One wildcard socket and `IP_PKTINFO`** for the answer's source
+  address, as chrony does. A socket per served address, bound by systemd,
+  answers from the address asked by construction and listens on no
+  address no network is served on.
+- **The cookie keys shared by a router pair's members**, through the
+  vault. A failover costs each client one key exchange without it; a key
+  distribution would be a secret moving between machines for a saving of
+  one handshake.
+- **PID 1 alone applying the saved time**, as the brief of 2026-12-22
+  assumed. It reads the file only as it starts, before atomos's pool is
+  imported (*The clock at start*); it would never read one.
+- **The steerer keeping the saved time.** It would give the process that
+  holds `CAP_SYS_TIME`, a user of the moment, a place on the disk, and the
+  file nothing the synchroniser does not already decide.
 - **Each server of no known operator always a voice of its own** (the
   third cut). Beside known operators, three routers of one site that are
   wrong together outvote two operators that agree, and two addresses of
@@ -433,14 +703,13 @@ image tells `atomos-time` of it as every TLS client of atomos's, by
   owner's alone (`SocketUser=`, mode 0600), so the user is the whole
   judgment: `Caller`, which judges a caller's unit or session, is for a
   socket several units may open.
-- **Which machines run what until the server slice lands** (amended
-  2026-12-22): a machine that serves time on a network (a network of
-  `role: provider`, or NTS names served) keeps chrony, its client and its
-  server, as the `time` module wrote it before; every other machine runs
-  atomos-time and no chrony. Never both on one machine: two clients
-  disciplining one clock fight, and both kinds of machine carry the claim
-  that the other keeper's unit is absent (`time:one_keeper`). chrony
-  leaves the serving machines, and the test world's, with M5.155.
+- **One keeper on every machine** (amended 2026-12-22, M5.155): every
+  machine keeps its clock with the time service, and a machine that serves
+  time on a network serves it with `atomos-time serve` beside it. chrony is
+  in no image and no test. Between the client slice and the server slice a
+  machine that served time kept chrony, client and server, and every
+  other ran the time service; that split ended with M5.155, which lands in
+  the same line as M5.156, so no released image had two time services.
 - **The units** (M5.156): the steerer's socket and service -- its unit
   started once a boot, by `Restart=no` and a start limit of one
   (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, which only
@@ -452,13 +721,13 @@ image tells `atomos-time` of it as every TLS client of atomos's, by
   `atomos-time`, read-only, as the device is otherwise root's. The image's
   date the build writes is the Debian archive's date (Q-277), and where
   none is known Debian 13's release (`atomos_config::debian::RELEASED`).
-- This slice builds the client: `synchronise`, `steer`, `wait`, `status`
-  and `check`, with their tests. The server (`serve`, the cookie keys, the
-  rate limit), the `time` module's units, the claims and the removal of
-  chrony from images and tests follow as one slice (M5.155, M5.156): a
-  router serves time to its networks, and the test world needs an NTS
-  server of its own before chrony can leave it, so neither half lands
-  without the other.
+- The client slice built `synchronise`, `steer`, `wait`, `status` and
+  `check`; the server slice (M5.155) builds `serve`, its unit and account,
+  the cookie key set, the claims of a serving machine, the test world's
+  servers, the clock at start, and takes chrony out of every image and
+  every test. Both land in one line: a router serves time to its networks,
+  and the test world needs an NTS server of its own before chrony can
+  leave it.
 - Measurement 0141 measures the alternatives the owner's standard asks
   for (time to the first synchronisation, traffic, processor and memory,
   a day's offset against the hypervisor's clock, kernel against user-space

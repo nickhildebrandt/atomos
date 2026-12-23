@@ -25,7 +25,7 @@ fn stderr(output: &Output) -> String {
 fn a_call_that_names_no_role_is_refused_with_its_usage() {
     for words in [
         &[][..],
-        &["serve"],
+        &["serve", "a", "b"],
         &["wait"],
         &["wait", "soon"],
         &["check", "a", "b"],
