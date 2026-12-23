@@ -24,7 +24,7 @@ pub const MILLISECONDS: u32 = 200;
 /// [`MILLISECONDS`] in microseconds, the compositor's clock.
 pub const MICROSECONDS: i64 = 200_000;
 
-/// How long a pulse takes each way, from dim to full and back, in
+/// How long a pulse takes each way, from full to dim and back, in
 /// milliseconds: a second, as GNOME's apps blink a paused time.
 pub const PULSE_MILLISECONDS: u32 = 1000;
 
