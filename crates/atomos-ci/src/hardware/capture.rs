@@ -33,8 +33,23 @@ use super::{
 };
 
 /// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 8] = [
-    "firmware", "display", FRAMES, "input", "power", "kms", SUSPEND, GESTURES,
+pub const TOPICS: [&str; 16] = [
+    "firmware",
+    "display",
+    FRAMES,
+    "input",
+    "power",
+    "kms",
+    SUSPEND,
+    GESTURES,
+    "tpm",
+    "variables",
+    "sound",
+    "camera",
+    "wifi",
+    "bluetooth",
+    "devices",
+    "kdf",
 ];
 
 /// The topic that runs the latency and animation claims, and so takes
@@ -495,8 +510,8 @@ mod tests {
             }
         );
         assert_eq!(
-            refused("--machine m --program /p camera"),
-            Error::Topic("camera".to_owned())
+            refused("--machine m --program /p weather"),
+            Error::Topic("weather".to_owned())
         );
         assert_eq!(
             refused("--machine m --program /p power input"),

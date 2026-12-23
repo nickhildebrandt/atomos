@@ -53,10 +53,13 @@ Three constraints shape the answer:
   `atomos-frametrace` (the recorder and the latency judgement),
   `atomos-node` (the journal's one reader of its format, for `renderer`)
   and at run time the C library's own parts (libc, libm and GCC's
-  unwinder) and Debian's liblzma and libzstd, which journald's compressed
-  fields need and dpkg itself pre-depends on: its tests hold that list, so
-  the one file runs on any Debian 13 machine, and on the desktop's image,
-  which has no dpkg but both libraries (amended 2026-12-23, below).
+  unwinder), Debian's liblzma and libzstd, which journald's compressed
+  fields need and dpkg itself pre-depends on, and, since 2026-12-23,
+  OpenSSL's libcrypto and libssl through `atomos-cryptography`, for
+  `capture kdf`'s Argon2id: its tests hold that list, so the one file runs
+  on any Debian 13 machine, and on the desktop's image, which has no dpkg
+  but these libraries, OpenSSL 3's one package of both (`libssl3t64`)
+  among them (amended 2026-12-23, below).
 - **The controller, `cargo xtask hardware`**, `atomos-ci`'s task, as
   `frametrace` is: it copies the program -- built on a build machine and
   named with `--program`, as nothing is built where the controller runs --
@@ -426,6 +429,76 @@ two switches of the kernel's log, and puts them back; it sleeps the
 machine only as the `suspend` claim does, each cycle woken by its RTC's
 alarm. `gestures` opens its nodes to read and never grabs them: the
 session receives everything as before.
+
+## Amended 2026-12-23: tier 2's topics, and a scrub through the check
+
+The decemberplan's tier 2, #13 to #19 (block laptopcapture2b, roadmap
+[M22.303](../planning/roadmap.md)), on the same mechanism and the same
+check; laptopcapture2a's topics (`kms`, `suspend`, `gestures`) are its own
+amendment.
+
+| Topic | What it records | For |
+| --- | --- | --- |
+| `tpm` | the firmware's TCG event log and systemd's measure log, each kept under its path with every identifier written over in place by the check (below), so that each still reads as its format lays it out; every PCR of every bank from sysfs; the fixed properties (maker, family, firmware version) by one `TPM2_GetCapability`, its answer -- the variable properties a TPM answers after them (its lockout counter, its permanent flags) taken out -- and a table -- never the endorsement key, no object loaded, no NV index written, no authorisation tried | M8.40, M4.27, M9.19 |
+| `variables` | efivarfs by an allowlist of name and vendor alone: the Secure Boot state (`SecureBoot`, `SetupMode`, `AuditMode`, `DeployedMode`, `VendorKeys`, `SignatureSupport`), `PK`, `KEK`, `db`, `dbx`, `dbt`, `dbr` and the defaults of the first five, kept whole and refused on an identifier; `BootOrder`, `BootCurrent`, `BootNext`, `Timeout`, `OsIndicationsSupported`, and each `Boot####`, scrubbed through the check -- never a vendor's variable or a MOK list | M4.26, M17.3; `read_load_option`, `read_variables` |
+| `sound` | ALSA's cards, devices, PCMs and version (`/proc/asound`), each card's identifier, HDA codecs, PCM descriptions and displays' ELDs (a maker and a model, no serial), its sysfs description and driver, and the names of the UCM files its driver is given -- no device opened, nothing recorded | `read_sound_cards`; M22.18, decision 0241 |
+| `camera` | each V4L2 node's sysfs description and driver, and a USB camera's identity and descriptors as it sent them -- UVC's controls, formats, frame sizes and intervals among them -- never its serial, and no node opened | the UVC gadget of M22.178 |
+| `wifi` | each radio's sysfs files but its addresses, each wireless interface's device and driver, cfg80211's regulatory domain; `wpa_supplicant`'s `Capabilities` and `EapMethods` and each interface's `Capabilities`; of each access point only what the supplicant parsed (`Frequency`, `Rates`, `Mode`, `Privacy`, `RSN`, `WPA`), one withheld whose lines the check still finds an identifier in -- never an SSID, a BSSID, the raw elements (WPS names a neighbour's router by model, serial and UUID, which the check cannot know, and the elements' one reader links OpenSSL) or a scan of the harness's; no nl80211 (`atomos-syscall`'s netlink has no generic family yet) | `read_bss_ies`, `read_supplicant_properties`; M21.30 |
+| `bluetooth` | each adapter's sysfs description and device, the controller's description in debugfs by an allowlist (HCI version and revision, maker, LMP features, LE states, class) -- never its addresses, keys or the devices it knows -- and every radio's switch (`rfkill`) | M22.20's `BlueZ` stand-in |
+| `devices` | each PCI function's identity, class, link and power state, driver and place in the tree, and its configuration space's 64-byte standard header -- never the extended capabilities, where PCIe's Device Serial Number would be; each USB device's identity, strings and descriptors and each interface's class and driver, a serial never; and the processor's features the cryptography chooses by (`aes`, `vaes`, `vpclmulqdq`, `avx2`, `sha_ni`) and whether its cores are of two kinds | `read_usb_descriptors`; M17.3, M8.40; M19.28 |
+| `kdf` | Argon2id through `atomos-cryptography`'s one password derivation at today's cost and the floor (`m=128 MiB, t=3, p=4` and `m=64 MiB, t=3, p=4`), 30 times each after one not counted, the costs in turn, unpinned; each time, the processor it ended on and its kind of core; each cost's distribution and its noise; the processor's features and kinds of core as `devices` says them, mains or battery and the package's temperature before and after -- the governor, energy preference and platform profile being atomos-power's alone to read (decision 0202) -- a passphrase and salt of the harness's own, no person's | M19.28, measurement 0245 |
+
+**A source that holds identifiers by its nature is scrubbed through the
+check, never by a second list.** A boot entry names its partition by GUID,
+the event log measures the boot disk's GPT and systemd's record of the
+machine id: the check would refuse each whole. Such a topic hands the
+source to `Check::scrubbed`, which overwrites every place any of the
+check's own patterns finds -- a pattern of text's letters and digits by
+`0`, its punctuation kept (`3c:52:82:0a:bc:de` becomes
+`00:00:00:00:00:00`, so that a name's shape -- its spaces and punctuation
+-- is left, never a letter), UTF-16LE a character at a time, letters
+beyond ASCII too; a pattern of bytes by noughts, whatever its bytes read
+as -- keeping every length, so that the structure still reads, and says in
+how many places it wrote over each kind, never a value. The access points
+a scan names are not scrubbed: the `wifi` topic withholds one whole
+(above). What the scrub leaves is held to
+the check like every other member. Sources that are public by nature --
+the Secure Boot databases' certificates and hashes -- are never scrubbed:
+an identifier there is refused, since a scrub would corrupt them.
+
+**The forms of 2026-12-22's last paragraph.** The event log (TCG PC Client
+PFP) and the variables (UEFI 2.10) hold the machine's identifiers in forms
+the table already has: GUIDs in a GUID's mixed order, a MAC's bytes, a
+variable's name in UTF-16LE, text; neither holds base64. What they add is
+a **digest over an identifier** (the GPT event's, a boot entry's, systemd's
+`machine-id` record's, and the PCRs they extend), which no search can find.
+In the private archive these digests stay, and the `tpm` record says so:
+a digest over an identifier links two captures of one machine and
+confirms a guessed identifier, so this is no part of the rule above that
+an archive holds no identifier in any form but an **acceptance, the
+coordinator's (session `atomos`, 2026-12-23, 20:48 CET)**: without the
+digests the log does not replay. The private copy stays in the
+developer's private archive (0700), never enters the repository, and goes
+with the laptop's archive when the laptop goes. Whatever the repository
+takes from it is synthetic or scrubbed in every form. The committed copy
+-- every event's data scrubbed and its digests made again over what is
+left -- is a generator's over the one event-log reader,
+`atomos_attestation::event_log` (lane pcr7replay, archreview-r28 R28-3),
+M8.40's.
+
+**Not captured** in tier 2: the person's sound server (PipeWire's
+PulseAudio-protocol view), whose socket and cookie are the session's; V4L2's
+own enumeration (`VIDIOC_ENUM_FMT` and its sizes and intervals), which is
+`uvcvideo`'s reading of the descriptors the `camera` topic keeps and would
+be a new `unsafe` request of `atomos-syscall`'s; a frame, a recording, a
+scan the harness starts. Each has its row (roadmap): the access points a
+supplicant that manages the radio parses, the raw elements' synthetic
+seeds and nl80211's view M22.310, V4L2's enumeration M22.311. **The
+Argon2id derivation's time** (roadmap M19.28) is the `kdf` topic: the
+derivation atomos uses is OpenSSL's, so the harness links OpenSSL
+(above) rather than a second program timing it. Tier 4's ACPI capture
+must leave MSDM out by name: the check does not know the Windows product
+key.
 
 ## Amended 2026-12-24: the thermal claim counts what it says and records what decides it; sleep and lid split every resume
 

@@ -964,12 +964,14 @@ name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
